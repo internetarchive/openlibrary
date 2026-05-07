@@ -1,4 +1,3 @@
-import hashlib
 import json
 from dataclasses import dataclass
 from json.decoder import JSONDecodeError
@@ -19,19 +18,6 @@ from openlibrary.plugins.importapi.import_edition_builder import import_edition_
 
 if TYPE_CHECKING:
     from pydantic_core import ErrorDetails
-
-
-def generate_hash(data: bytes, length: int = 20):
-    """
-    Generate a SHA256 hash of data and truncate it to length.
-
-    This is used to help uniquely identify a batch_import. Truncating
-    to 20 characters gives about a 50% chance of collision after 1 billion
-    hash imports. According to ChatGPT, anyway. :)
-    """
-    hash = hashlib.sha256()
-    hash.update(data)
-    return hash.hexdigest()[:length]
 
 
 @dataclass
@@ -71,7 +57,7 @@ class BatchResult:
     errors: list[BatchImportError] | None = None
 
 
-def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
+def batch_import(raw_data: bytes, import_status: str, batch_name: str | None = None) -> BatchResult:
     """
     This processes raw byte data from a JSONL POST to the batch import endpoint.
 
@@ -84,10 +70,13 @@ def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
     The line numbers errors use 1-based counting because they are line numbers in a file.
 
     import_status: "pending", "needs_review", etc.
+    batch_name: optional suffix; the batch is named "{username}:{batch_name}". Defaults
+                to "main", so repeated submissions land in the same batch by default.
     """
     user = accounts.get_current_user()
     username = user.get_username() if user else None
-    batch_name = f"batch-{generate_hash(raw_data)}"
+    suffix = batch_name.strip() if batch_name and batch_name.strip() else "main"
+    batch_name = f"{username}:{suffix}"
     errors: list[BatchImportError] = []
     raw_import_records: list[dict] = []
 
