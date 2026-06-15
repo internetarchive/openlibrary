@@ -22,7 +22,7 @@ let _idCounter = 0;
  *
  * @element ol-select-popover
  *
- * @prop {Array} items - List of `{ value, label }` objects. Settable as JSON
+ * @prop {Array} items - List of `{ value, label, count? }` objects. Settable as JSON
  *     attribute (`items='[{"value":"en","label":"English"}]'`) or property.
  * @prop {Array} selected - Array of selected `value`s. Reflects to attribute
  *     as JSON.
