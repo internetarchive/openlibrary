@@ -58,7 +58,7 @@
     "chartjs-plugin-datalabels": "2.2.0",
     "chartjs-plugin-zoom": "2.2.0",
     "concurrently": "^10.0.7",
-    "datatables.net-dt": "1.13.11",
+    "datatables.net-dt": "2.3.8",
     "diff": "^4.0.4",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
