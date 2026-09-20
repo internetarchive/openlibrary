@@ -1273,6 +1273,7 @@ def setup():
         design,
         events,
         home,
+        more_like_this,
         partials,
         sentry,
         stats,
@@ -1291,6 +1292,7 @@ def setup():
     home.setup()
     design.setup()
     contribute.setup()
+    more_like_this.setup()
     events.setup()
     status.setup()
     partials.setup()

@@ -98,6 +98,8 @@ SolrRequestLabel = Literal[
     "READ_API",
     # /export calls from the trending score cron jobs
     "TRENDING_UPDATER",
+    # /developers/more-like-this sampling its comparison set
+    "MORE_LIKE_THIS_SAMPLE",
 ]
 
 
