@@ -5,7 +5,7 @@
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None for non-librarians),
-   passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
+   did_you_mean, passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
 #}
 {% from "search/searchbox.html.jinja" import searchbox %}
@@ -146,6 +146,12 @@
         {% if param and not search_response.docs %}
             <div class="search-no-direct-match">
                 <p class="search-no-direct-match__message">{{ _("No matching books or authors") }}</p>
+                {# Spellcheck suggestion, only when the correction was validated against Solr. #}
+                {% if did_you_mean_link_html %}
+                    <p class="search-did-you-mean">
+                        {{ _("Did you mean %(link)s?", link=did_you_mean_link_html) | safe }}
+                    </p>
+                {% endif %}
                 <ol-button variant="secondary" href="/books/add">
                     {{ _("Add a new book") }}
                 </ol-button>

@@ -28,6 +28,7 @@ from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     WorkSearchPageData,
     _run_work_search_async,
+    find_did_you_mean_async,
     prepare_search_input,
     render_work_search_body,
     search_param,
@@ -94,6 +95,14 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     reader = get_current_user() if user else None
     is_admin = bool(user and user.is_super_librarian and reader and reader.is_admin())
 
+    # Solr's spelling correction, offered only when this search found nothing.
+    did_you_mean = await find_did_you_mean_async(
+        param,
+        search_response.spellcheck,
+        search_response.num_found,
+        solr_editions=req_context.get().solr_editions,
+    )
+
     body = render_work_search_body(
         WorkSearchPageData(
             q=str(params.get("q") or ""),
@@ -118,6 +127,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             debug_fulltext=bool(params.get("debug_fulltext")),
             # Librarians are the ones who notice when an edit is slow to reach search.
             search_status=await search_status() if is_librarian else None,
+            did_you_mean=did_you_mean,
         )
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))
