@@ -274,6 +274,14 @@ class team(delegate.page):
         return web.template.TemplateResult(__body__=body, title=escape(_("The Open Library Team")))
 
 
+class snippets(delegate.page):
+    path = "/snippets"
+
+    def GET(self):
+        # Lightweight shell; the grid is populated client-side from /api/snippets.
+        return render_template("snippets.html")
+
+
 class addbook(delegate.page):
     path = "/addbook"
 
