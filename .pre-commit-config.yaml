@@ -11,6 +11,10 @@ ci:
   # Renovate keeps hook revs updated (see renovate.json). pre-commit.ci can't turn its autoupdate off
   # (pre-commit-ci/issues#83), so run it rarely; its PRs can be closed.
   autoupdate_schedule: "quarterly"
+  # ty-pre-commit resolves the project's dependencies through uv, which
+  # requires network access that pre-commit.ci does not provide. The hook is
+  # run explicitly in the Python CI workflow instead.
+  skip: [ty]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -134,6 +138,7 @@ repos:
     hooks:
       - id: ty
         files: ^openlibrary/(fastapi/|tests/fastapi/)|^openlibrary/asgi_app\.py$
+        args: [--no-default-groups, --group=typecheck]
 
   - repo: https://github.com/oxc-project/mirrors-oxfmt
     # Mirror tag lags npm; pin the same version as package.json.
