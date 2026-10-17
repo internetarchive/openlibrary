@@ -119,6 +119,7 @@ repos:
       - id: mypy  # See pyproject.toml for args
         # Declared so Renovate updates additional_dependencies (it only reads hooks with an explicit language).
         language: python
+        exclude: ^openlibrary/(fastapi/|tests/fastapi/)|^openlibrary/asgi_app\.py$
         additional_dependencies:
           - types-PyYAML
           - types-aiofiles
@@ -127,6 +128,12 @@ repos:
           - types-simplejson
           - fastapi
           - psycopg[binary,pool]==3.3.5
+
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v0.0.89
+    hooks:
+      - id: ty
+        files: ^openlibrary/(fastapi/|tests/fastapi/)|^openlibrary/asgi_app\.py$
 
   - repo: https://github.com/oxc-project/mirrors-oxfmt
     # Mirror tag lags npm; pin the same version as package.json.
