@@ -89,8 +89,8 @@ class TestImportAuthor:
             }
             mock_site.save(existing_author)
 
-    def test_author_match_is_case_insensitive_for_names(self, mock_site):
-        """Ensure name searches for John Smith and JOHN SMITH return the same record."""
+    def test_author_match_is_case_sensitive_for_names(self, mock_site):
+        """Name searches use Infobase's case sensitive `~`, so JoHN SmITh doesn't match John Smith."""
         self.add_three_existing_authors(mock_site)
         existing_author = {
             "name": "John Smith",
@@ -100,12 +100,12 @@ class TestImportAuthor:
         mock_site.save(existing_author)
 
         author = {"name": "John Smith"}
-        case_sensitive_author = find_entity(author)
+        same_case_author = find_entity(author)
         author = {"name": "JoHN SmITh"}
-        case_insensitive_author = find_entity(author)
+        different_case_author = find_entity(author)
 
-        assert case_insensitive_author is not None
-        assert case_sensitive_author == case_insensitive_author
+        assert same_case_author is not None
+        assert different_case_author is None
 
     def test_author_wildcard_match_with_no_matches_creates_author_with_wildcard(self, mock_site):
         """This test helps ensure compatibility with production; we should not use this."""
