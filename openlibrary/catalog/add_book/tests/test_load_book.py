@@ -393,7 +393,7 @@ class TestImportAuthor:
         mock_site.save(author)
 
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1910",
         }
@@ -402,7 +402,7 @@ class TestImportAuthor:
 
         # But non-exact birth/death date doesn't match.
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1911",
         }
@@ -410,7 +410,7 @@ class TestImportAuthor:
         # No match, so create a new author.
         assert found == {
             "type": {"key": "/type/author"},
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1911",
         }
@@ -455,7 +455,7 @@ class TestImportAuthor:
         mock_site.save(author)
 
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829-09-14",
             "death_date": "November 1910",
         }
