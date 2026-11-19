@@ -59,11 +59,11 @@ $def sort_link(field, label):
           <td><a href="/import/batch/$row.batch_id">$(row.name or "—")</a></td>
           <td>$(row.submitter or "")</td>
           <td>$datestr(row.added_time)</td>
-          <td class="batch-table__progress">
-            <div class="batch-table__bar" style="--batch-item-count: $total;">
-              $:render_template("batch_import_progress", row, statuses)
-              <span class="batch-table__count">$commify(total)</span>
-            </div>
+          <td>
+            <ul>
+              $for s, count in row.status_counts.items():
+                <li><a href="/import/batch/$row.batch_id?status=$s">$s</a>: $count</li>
+            </ul>
           </td>
         </tr>
     </tbody>
