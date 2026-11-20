@@ -46,9 +46,6 @@
 <section class="tasks-stats__main recentchanges-chart"
          data-kind="{{ kind }}"
          data-i18n="{{ chart_i18n | tojson | force_escape }}">
-    <div class="tasks-stats__chart-head">
-        <span class="tasks-stats__legend tasks-stats__parts"></span>
-    </div>
     <div class="tasks-stats__controls">
         <ol-segmented-control class="recentchanges-chart__range" size="small" value="28" accessible-label="{{ _('Date range') }}">
             <ol-segment value="7">
@@ -87,9 +84,9 @@
             </ol-button>
         </ol-options-popover>
     </div>
-    <div class="tasks-stats__controls recentchanges-chart__query-row" hidden>
+    <div class="tasks-stats__controls recentchanges-chart__query-row">
         <form class="recentchanges-chart__query">
-            {# Searching only the changes these let through is faster: the others' records are never read #}
+            {# Filter the chart in every mode; a search checks only the changes they let through, which is faster #}
             <ol-options-popover class="recentchanges-chart__bot-filter" label="{{ _('Bot') }}" selected="any" items="{{ bot_options | tojson | force_escape }}">
                 <ol-button slot="trigger" size="small">
                     {{ _("Bot: %(choice)s", choice=_("Any")) }}
@@ -106,29 +103,31 @@
                     </ol-button>
                 {% endif %}
             </ol-select-popover>
-            <span class="recentchanges-chart__search-box">
-                <input type="search"
-                       name="q"
-                       required
-                       minlength="3"
-                       maxlength="100"
-                       placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
-                       aria-label="{{ _('Text to search edited records for') }}">
-                {# "Aa" is an icon, as in VS Code's find box; its title and label carry the text #}
-                <button type="button"
-                        class="recentchanges-chart__search-toggle recentchanges-chart__match-case"
-                        aria-pressed="false"
-                        title="{{ _('Match case') }}"
-                        aria-label="{{ _('Match case') }}">Aa</button>
-                <button type="button"
-                        class="recentchanges-chart__search-toggle recentchanges-chart__regex"
-                        aria-pressed="false"
-                        title="{{ _('Use regular expression') }}"
-                        aria-label="{{ _('Use regular expression') }}">.*</button>
-            </span>
-            <ol-button type="submit" size="small">
-                {{ _("Search") }}
-            </ol-button>
+            {% if is_librarian %}
+                <span class="recentchanges-chart__search-box">
+                    <input type="search"
+                           name="q"
+                           required
+                           minlength="3"
+                           maxlength="100"
+                           placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
+                           aria-label="{{ _('Text to search edited records for') }}">
+                    {# "Aa" is an icon, as in VS Code's find box; its title and label carry the text #}
+                    <button type="button"
+                            class="recentchanges-chart__search-toggle recentchanges-chart__match-case"
+                            aria-pressed="false"
+                            title="{{ _('Match case') }}"
+                            aria-label="{{ _('Match case') }}">Aa</button>
+                    <button type="button"
+                            class="recentchanges-chart__search-toggle recentchanges-chart__regex"
+                            aria-pressed="false"
+                            title="{{ _('Use regular expression') }}"
+                            aria-label="{{ _('Use regular expression') }}">.*</button>
+                </span>
+                <ol-button type="submit" size="small">
+                    {{ _("Search") }}
+                </ol-button>
+            {% endif %}
         </form>
     </div>
     <p class="tasks-stats__note recentchanges-chart__status" hidden>
@@ -136,6 +135,9 @@
         <ol-button class="recentchanges-chart__walk-toggle" size="small" variant="ghost" hidden>
         </ol-button>
     </p>
+    <div class="tasks-stats__chart-head">
+        <span class="tasks-stats__legend tasks-stats__parts"></span>
+    </div>
     <div class="tasks-stats__canvas tasks-stats__canvas--main">
         <canvas role="img" aria-label="{{ _('Changes over the chosen range') }}"></canvas>
     </div>
