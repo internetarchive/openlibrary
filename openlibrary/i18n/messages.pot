@@ -6019,16 +6019,16 @@ msgstr ""
 msgid "Color by"
 msgstr ""
 
+#: recentchanges/chart.html.jinja type/type/view.html
+msgid "Kind"
+msgstr ""
+
 #: recentchanges/chart.html.jinja
 msgid "Text in the edited record, e.g. airlines"
 msgstr ""
 
 #: recentchanges/chart.html.jinja
 msgid "Text to search edited records for"
-msgstr ""
-
-#: recentchanges/chart.html.jinja type/type/view.html
-msgid "Kind"
 msgstr ""
 
 #: recentchanges/chart.html.jinja

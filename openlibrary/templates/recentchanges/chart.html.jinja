@@ -85,13 +85,6 @@
     </div>
     <div class="tasks-stats__controls recentchanges-chart__query-row" hidden>
         <form class="recentchanges-chart__query">
-            <input type="search"
-                   name="q"
-                   required
-                   minlength="3"
-                   maxlength="100"
-                   placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
-                   aria-label="{{ _('Text to search edited records for') }}">
             {# Searching only the changes these let through is faster: the others' records are never read #}
             <ol-options-popover class="recentchanges-chart__bot-filter" label="{{ _('Bot') }}" selected="any" items="{{ bot_options | tojson | force_escape }}">
                 <ol-button slot="trigger" size="small">
@@ -109,6 +102,13 @@
                     </ol-button>
                 {% endif %}
             </ol-options-popover>
+            <input type="search"
+                   name="q"
+                   required
+                   minlength="3"
+                   maxlength="100"
+                   placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
+                   aria-label="{{ _('Text to search edited records for') }}">
             <ol-button type="submit" size="small">
                 {{ _("Search") }}
             </ol-button>
