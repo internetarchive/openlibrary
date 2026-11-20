@@ -715,7 +715,7 @@ msgstr ""
 msgid "Server status"
 msgstr ""
 
-#: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja status.html.jinja type/local_id/view.html
+#: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja recentchanges/chart.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja status.html.jinja type/local_id/view.html
 msgid "Search"
 msgstr ""
 
@@ -5905,6 +5905,24 @@ msgid "Color by: %(choice)s"
 msgstr ""
 
 #: recentchanges/chart.html.jinja
+#, python-format
+msgid "Matches “%(text)s”"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Other changes"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Searching edited records… this can take up to a minute."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "The search failed: %(reason)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
 msgid "Edit kind"
 msgstr ""
 
@@ -5914,6 +5932,14 @@ msgstr ""
 
 #: recentchanges/chart.html.jinja
 msgid "Bots v. Humans"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Custom query…"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Edits whose saved record contains some text. Slow."
 msgstr ""
 
 #: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
@@ -5954,6 +5980,14 @@ msgstr ""
 
 #: recentchanges/chart.html.jinja
 msgid "Color by"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Text in the edited record, e.g. airlines"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Text to search edited records for"
 msgstr ""
 
 #: recentchanges/chart.html.jinja

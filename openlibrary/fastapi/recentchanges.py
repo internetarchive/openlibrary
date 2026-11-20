@@ -48,6 +48,7 @@ def recentchanges_index(request: Request, user: CurrentUserDep, page: Annotated[
         url_with=url_with,
         ip=ip,
         is_admin=is_admin,
+        is_librarian=bool(user and user.is_librarian),
         blocked_ips=get_blocked_ips() if is_admin else [],
         datestr=datestr,
         truncate=truncate,

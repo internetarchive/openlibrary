@@ -1,5 +1,5 @@
 {#- The chart of changes over time on /recentchanges and its per-kind pages, drawn by recentchanges_chart.js from
-    /stats/recentchanges.json. Takes `kind`, blank on the page of every kind. -#}
+    /stats/recentchanges.json. Takes `kind`, blank on the page of every kind, and `is_librarian`, who may search the records. -#}
 {% set kind_labels = {
     "edit-book": _("Books Edited"),
     "add-book": _("Books Added"),
@@ -20,6 +20,10 @@
     "noData": _("No changes in this range."),
     "loadFailed": _("The chart couldn't load. Reload the page to try again."),
     "colorBy": _("Color by: %(choice)s", choice="%(choice)s"),
+    "matches": _("Matches “%(text)s”", text="%(text)s"),
+    "nonMatches": _("Other changes"),
+    "searching": _("Searching edited records… this can take up to a minute."),
+    "searchFailed": _("The search failed: %(reason)s", reason="%(reason)s"),
     "kinds": kind_labels,
 } %}
 {% set kind_option = {"value": "kind", "label": _("Edit kind")} %}
@@ -27,6 +31,9 @@
     {% set kind_option = {"value": "kind", "label": _("Edit kind"), "disabled": true, "description": _("Every change here is the same kind")} %}
 {% endif %}
 {% set color_options = [{"value": "none", "label": _("None")}, {"value": "bot", "label": _("Bots v. Humans")}, kind_option] %}
+{% if is_librarian %}
+    {% set color_options = color_options + [{"value": "query", "label": _("Custom query…"), "description": _("Edits whose saved record contains some text. Slow.")}] %}
+{% endif %}
 <section class="tasks-stats__main recentchanges-chart"
          data-kind="{{ kind }}"
          data-i18n="{{ chart_i18n | tojson | force_escape }}">
@@ -65,7 +72,20 @@
                 {{ _("Color by: %(choice)s", choice=_("None")) }}
             </ol-button>
         </ol-options-popover>
+        <form class="recentchanges-chart__query" hidden>
+            <input type="search"
+                   name="q"
+                   required
+                   minlength="3"
+                   maxlength="100"
+                   placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
+                   aria-label="{{ _('Text to search edited records for') }}">
+            <ol-button type="submit" size="small">
+                {{ _("Search") }}
+            </ol-button>
+        </form>
     </div>
+    <p class="tasks-stats__note recentchanges-chart__status" hidden></p>
     <div class="tasks-stats__canvas tasks-stats__canvas--main">
         <canvas role="img" aria-label="{{ _('Changes over the chosen range') }}"></canvas>
     </div>
