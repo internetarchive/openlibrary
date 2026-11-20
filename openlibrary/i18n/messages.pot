@@ -5960,6 +5960,11 @@ msgid "Kind: %(choice)s"
 msgstr ""
 
 #: recentchanges/chart.html.jinja
+#, python-format
+msgid "%(count)s kinds"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
 msgid "Edit kind"
 msgstr ""
 
@@ -6021,6 +6026,14 @@ msgstr ""
 
 #: recentchanges/chart.html.jinja type/type/view.html
 msgid "Kind"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Kinds"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Filter kinds…"
 msgstr ""
 
 #: recentchanges/chart.html.jinja

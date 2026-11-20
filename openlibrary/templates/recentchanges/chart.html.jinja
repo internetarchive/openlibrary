@@ -32,6 +32,7 @@
     "any": _("Any"),
     "botFilter": _("Bot: %(choice)s", choice="%(choice)s"),
     "kindFilter": _("Kind: %(choice)s", choice="%(choice)s"),
+    "kindCount": _("%(count)s kinds", count="%(count)s"),
     "kinds": kind_labels,
 } %}
 {% set kind_option = {"value": "kind", "label": _("Edit kind")} %}
@@ -43,7 +44,7 @@
     {% set color_options = color_options + [{"value": "query", "label": _("Custom query…"), "description": _("Edits whose saved record contains some text, searched newest first.")}] %}
 {% endif %}
 {% set bot_options = [{"value": "any", "label": _("Any")}, {"value": "humans", "label": _("Humans")}, {"value": "bots", "label": _("Bots")}] %}
-{% set kind_filter_options = [{"value": "any", "label": _("Any")}, {"value": "edit-book", "label": kind_labels["edit-book"]}, {"value": "add-book", "label": kind_labels["add-book"]}, {"value": "add-cover", "label": kind_labels["add-cover"]}, {"value": "merge-authors", "label": kind_labels["merge-authors"]}, {"value": "merge-works", "label": kind_labels["merge-works"]}, {"value": "lists", "label": kind_labels["lists"]}] %}
+{% set kind_filter_options = [{"value": "edit-book", "label": kind_labels["edit-book"]}, {"value": "add-book", "label": kind_labels["add-book"]}, {"value": "add-cover", "label": kind_labels["add-cover"]}, {"value": "merge-authors", "label": kind_labels["merge-authors"]}, {"value": "merge-works", "label": kind_labels["merge-works"]}, {"value": "lists", "label": kind_labels["lists"]}] %}
 <section class="tasks-stats__main recentchanges-chart"
          data-kind="{{ kind }}"
          data-i18n="{{ chart_i18n | tojson | force_escape }}">
@@ -91,7 +92,7 @@
                     {{ _("Bot: %(choice)s", choice=_("Any")) }}
                 </ol-button>
             </ol-options-popover>
-            <ol-options-popover class="recentchanges-chart__kind-filter" label="{{ _('Kind') }}" selected="any" items="{{ kind_filter_options | tojson | force_escape }}">
+            <ol-select-popover class="recentchanges-chart__kind-filter" label="{{ _('Kind') }}" unselected-heading="{{ _('Kinds') }}" placeholder="{{ _('Filter kinds…') }}" items="{{ kind_filter_options | tojson | force_escape }}">
                 {% if kind %}
                     <ol-button slot="trigger" size="small" disabled>
                         {{ _("Kind: %(choice)s", choice=kind_labels.get(kind, kind)) }}
@@ -101,7 +102,7 @@
                         {{ _("Kind: %(choice)s", choice=_("Any")) }}
                     </ol-button>
                 {% endif %}
-            </ol-options-popover>
+            </ol-select-popover>
             <input type="search"
                    name="q"
                    required
