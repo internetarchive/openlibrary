@@ -70,8 +70,12 @@ def ol_import_request(item, retries=5, servername=None, require_marc=True):
                 return e.text
 
 
-def do_import(item, servername=None, require_marc=True):
+def do_import(item, servername=None, require_marc=True, only_pending=False):
     logger.info(f"do_import START (pid:{os.getpid()})")
+    # import-all fetches items in bulk before importing them, so their batch may have been paused since.
+    if only_pending and not item.is_pending():
+        logger.info(f"skipping item {item.id}: no longer pending")
+        return
     try:
         response = ol_import_request(item, servername=servername, require_marc=require_marc)
         if response and response.startswith("{"):
