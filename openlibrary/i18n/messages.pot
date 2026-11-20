@@ -5858,6 +5858,14 @@ msgstr ""
 msgid "Work Merges"
 msgstr ""
 
+#: recentchanges/chart.html.jinja
+msgid "Per hour"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "This hour so far"
+msgstr ""
+
 #: activity_stats.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
 msgid "Per day"
 msgstr ""
@@ -6006,6 +6014,10 @@ msgstr ""
 
 #: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
 msgid "Group by"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Hour"
 msgstr ""
 
 #: lit/OlShelfActions.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja

@@ -9,6 +9,8 @@
     "lists": _("Lists"),
 } %}
 {% set chart_i18n = {
+    "perHour": _("Per hour"),
+    "hourSoFar": _("This hour so far"),
     "perDay": _("Per day"),
     "perWeek": _("Per week"),
     "perMonth": _("Per 4 weeks"),
@@ -68,6 +70,9 @@
             </ol-segment>
         </ol-segmented-control>
         <ol-segmented-control class="recentchanges-chart__granularity" size="small" value="day" accessible-label="{{ _('Group by') }}">
+            <ol-segment value="hour">
+                {{ _("Hour") }}
+            </ol-segment>
             <ol-segment value="day">
                 {{ _("Day") }}
             </ol-segment>
