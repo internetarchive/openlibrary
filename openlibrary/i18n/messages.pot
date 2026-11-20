@@ -5859,23 +5859,7 @@ msgid "Work Merges"
 msgstr ""
 
 #: recentchanges/chart.html.jinja
-msgid "Per hour"
-msgstr ""
-
-#: recentchanges/chart.html.jinja
 msgid "This hour so far"
-msgstr ""
-
-#: activity_stats.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
-msgid "Per day"
-msgstr ""
-
-#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
-msgid "Per week"
-msgstr ""
-
-#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
-msgid "Per 4 weeks"
 msgstr ""
 
 #: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
@@ -5996,6 +5980,10 @@ msgstr ""
 msgid "Date range"
 msgstr ""
 
+#: recentchanges/chart.html.jinja
+msgid "7 days"
+msgstr ""
+
 #: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
 msgid "28 days"
 msgstr ""
@@ -6054,6 +6042,14 @@ msgstr ""
 
 #: recentchanges/chart.html.jinja
 msgid "Text to search edited records for"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Match case"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Use regular expression"
 msgstr ""
 
 #: recentchanges/chart.html.jinja
@@ -6621,6 +6617,10 @@ msgstr ""
 
 #: stats/activity.html.jinja stats/tasks.html.jinja
 msgid "Metrics. Choose one to chart it."
+msgstr ""
+
+#: activity_stats.js stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
+msgid "Per day"
 msgstr ""
 
 #: stats/activity.html.jinja
@@ -14820,6 +14820,14 @@ msgstr ""
 
 #: activity_stats.js tasks_stats.js
 msgid "No counts for this range yet."
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Per week"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Per 4 weeks"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js

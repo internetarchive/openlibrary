@@ -9,11 +9,7 @@
     "lists": _("Lists"),
 } %}
 {% set chart_i18n = {
-    "perHour": _("Per hour"),
     "hourSoFar": _("This hour so far"),
-    "perDay": _("Per day"),
-    "perWeek": _("Per week"),
-    "perMonth": _("Per 4 weeks"),
     "total": _("Total: %(count)s", count="%(count)s"),
     "humans": _("Humans"),
     "bots": _("Bots"),
@@ -51,11 +47,13 @@
          data-kind="{{ kind }}"
          data-i18n="{{ chart_i18n | tojson | force_escape }}">
     <div class="tasks-stats__chart-head">
-        <span class="tasks-stats__chart-unit">{{ _("Per day") }}</span>
         <span class="tasks-stats__legend tasks-stats__parts"></span>
     </div>
     <div class="tasks-stats__controls">
         <ol-segmented-control class="recentchanges-chart__range" size="small" value="28" accessible-label="{{ _('Date range') }}">
+            <ol-segment value="7">
+                {{ _("7 days") }}
+            </ol-segment>
             <ol-segment value="28">
                 {{ _("28 days") }}
             </ol-segment>
@@ -108,13 +106,25 @@
                     </ol-button>
                 {% endif %}
             </ol-select-popover>
-            <input type="search"
-                   name="q"
-                   required
-                   minlength="3"
-                   maxlength="100"
-                   placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
-                   aria-label="{{ _('Text to search edited records for') }}">
+            <span class="recentchanges-chart__search-box">
+                <input type="search"
+                       name="q"
+                       required
+                       minlength="3"
+                       maxlength="100"
+                       placeholder="{{ _('Text in the edited record, e.g. airlines') }}"
+                       aria-label="{{ _('Text to search edited records for') }}">
+                <button type="button"
+                        class="recentchanges-chart__search-toggle recentchanges-chart__match-case"
+                        aria-pressed="false"
+                        title="{{ _('Match case') }}"
+                        aria-label="{{ _('Match case') }}">Aa</button>
+                <button type="button"
+                        class="recentchanges-chart__search-toggle recentchanges-chart__regex"
+                        aria-pressed="false"
+                        title="{{ _('Use regular expression') }}"
+                        aria-label="{{ _('Use regular expression') }}">.*</button>
+            </span>
             <ol-button type="submit" size="small">
                 {{ _("Search") }}
             </ol-button>
