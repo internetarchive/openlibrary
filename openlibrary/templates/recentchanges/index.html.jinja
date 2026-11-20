@@ -18,6 +18,9 @@
         {% set hash = "" %}
         {% include "recentchanges/render.html.jinja" %}
     {% else %}
+        {% with kind = "" %}
+            {% include "recentchanges/chart.html.jinja" %}
+        {% endwith %}
         <ol-tabs sync-hash>
             <a slot="tab" href="#humans">{{ _("By Humans") }}</a>
             <a slot="tab" href="#bots">{{ _("By Bots") }}</a>

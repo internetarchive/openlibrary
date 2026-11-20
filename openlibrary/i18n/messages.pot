@@ -1712,7 +1712,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -2140,7 +2140,7 @@ msgstr ""
 msgid "Authors Added"
 msgstr ""
 
-#: admin/index.html recentchanges/index.html recentchanges/index.html.jinja
+#: admin/index.html recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
 msgid "Covers Added"
 msgstr ""
 
@@ -2465,7 +2465,7 @@ msgstr ""
 msgid "Admin page"
 msgstr ""
 
-#: admin/new_accounts.html.jinja
+#: admin/new_accounts.html.jinja recentchanges/chart.html.jinja
 msgid "None"
 msgstr ""
 
@@ -5842,6 +5842,124 @@ msgstr ""
 msgid "Yearly Reading Goal"
 msgstr ""
 
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Books Edited"
+msgstr ""
+
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Books Added"
+msgstr ""
+
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Author Merges"
+msgstr ""
+
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Work Merges"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
+msgid "Per day"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
+msgid "Per week"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
+msgid "Per 4 weeks"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
+#, python-format
+msgid "Total: %(count)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Humans"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Bots"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Today so far"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
+msgid "Still in progress"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "No changes in this range."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "The chart couldn't load. Reload the page to try again."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Color by: %(choice)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Edit kind"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Every change here is the same kind"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Bots v. Humans"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Date range"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "28 days"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "90 days"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "6 months"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "12 months"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Group by"
+msgstr ""
+
+#: lit/OlShelfActions.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Day"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Week"
+msgstr ""
+
+#: lit/OlShelfActions.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Month"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Color by"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Changes over the chosen range"
+msgstr ""
+
 #: recentchanges/header.html
 msgid "By"
 msgstr ""
@@ -5852,22 +5970,6 @@ msgstr ""
 
 #: openlibrary/fastapi/recentchanges.py recentchanges/header.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Recent Changes"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Books Edited"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Author Merges"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Work Merges"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Books Added"
 msgstr ""
 
 #: RecentChanges.html recentchanges/index.html recentchanges/index.html.jinja
@@ -6421,48 +6523,8 @@ msgstr ""
 msgid "Metrics. Choose one to chart it."
 msgstr ""
 
-#: activity_stats.js stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
-msgid "Per day"
-msgstr ""
-
 #: stats/activity.html.jinja
 msgid "Show or hide each part of the chart"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Date range"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "28 days"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "90 days"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "6 months"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "12 months"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Group by"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Day"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Week"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Month"
 msgstr ""
 
 #: stats/activity.html.jinja stats/tasks.html.jinja
@@ -14669,24 +14731,7 @@ msgid "No counts for this range yet."
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
-msgid "Per week"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
-msgid "Per 4 weeks"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
-#, python-format
-msgid "Total: %(count)s"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
 msgid "Today so far, updated hourly"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
-msgid "Still in progress"
 msgstr ""
 
 #: activity_stats.js

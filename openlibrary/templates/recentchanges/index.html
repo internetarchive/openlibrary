@@ -43,6 +43,8 @@ $def subnav():
     $if ip:
         $:render_template("recentchanges/render", limit=50, ip=ip, **query)</div>
     $else:
+        $if "begin_date" not in query:
+            $:render_jinja_template("recentchanges/chart.html.jinja", kind=query.get("kind", ""))
         <ol-tabs sync-hash>
             <a slot="tab" href="#humans">$_('By Humans')</a>
             <a slot="tab" href="#bots">$_('By Bots')</a>
