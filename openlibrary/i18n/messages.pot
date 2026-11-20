@@ -5937,6 +5937,18 @@ msgstr ""
 msgid "The search failed: %(reason)s"
 msgstr ""
 
+#: SearchResultsWork.html.jinja recentchanges/chart.html.jinja
+msgid "Show more"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "No matching changes found yet."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "No matching changes in this range."
+msgstr ""
+
 #: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py recentchanges/chart.html.jinja
 msgid "Any"
 msgstr ""
@@ -8099,10 +8111,6 @@ msgstr[1] ""
 
 #: SearchResultsWork.html.jinja
 msgid "added to"
-msgstr ""
-
-#: SearchResultsWork.html.jinja
-msgid "Show more"
 msgstr ""
 
 #: SearchResultsWork.html.jinja

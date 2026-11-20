@@ -77,6 +77,8 @@ GET /stats/lists.json
 GET /stats/merges
 GET /stats/readinglog
 GET /stats/readinglog.json
+GET /stats/recentchanges.json
+GET /stats/recentchanges/matches.json
 GET /stats/series
 GET /stats/series.json
 GET /stats/tasks.json
