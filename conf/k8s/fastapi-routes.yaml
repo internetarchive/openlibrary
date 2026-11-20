@@ -185,6 +185,7 @@ fastapiRoutes:
     - GET /search/subjects.json
     - GET /stats/lists.json
     - GET /stats/readinglog.json
+    - GET /stats/recentchanges.json
     - GET /stats/series.json
     - GET /stats/tasks.json
     - POST /verify_human
