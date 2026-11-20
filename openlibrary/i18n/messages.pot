@@ -2104,7 +2104,7 @@ msgstr ""
 msgid "Human"
 msgstr ""
 
-#: admin/index.html admin/people/view.html
+#: admin/index.html admin/people/view.html recentchanges/chart.html.jinja
 msgid "Bot"
 msgstr ""
 
@@ -5945,6 +5945,20 @@ msgstr ""
 msgid "The search failed: %(reason)s"
 msgstr ""
 
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py recentchanges/chart.html.jinja
+msgid "Any"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Bot: %(choice)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Kind: %(choice)s"
+msgstr ""
+
 #: recentchanges/chart.html.jinja
 msgid "Edit kind"
 msgstr ""
@@ -6011,6 +6025,10 @@ msgstr ""
 
 #: recentchanges/chart.html.jinja
 msgid "Text to search edited records for"
+msgstr ""
+
+#: recentchanges/chart.html.jinja type/type/view.html
+msgid "Kind"
 msgstr ""
 
 #: recentchanges/chart.html.jinja
@@ -7658,10 +7676,6 @@ msgstr ""
 
 #: type/template/view.html
 msgid "plugin"
-msgstr ""
-
-#: type/type/view.html
-msgid "Kind"
 msgstr ""
 
 #: type/type/view.html
@@ -13554,10 +13568,6 @@ msgstr ""
 
 #: LibraryExplorer/components/LibraryToolbar.vue
 msgid "First Published Year"
-msgstr ""
-
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py
-msgid "Any"
 msgstr ""
 
 #: LibraryExplorer/components/LibraryToolbar.vue

@@ -29,6 +29,9 @@
     "stop": _("Stop"),
     "resume": _("Resume"),
     "searchFailed": _("The search failed: %(reason)s", reason="%(reason)s"),
+    "any": _("Any"),
+    "botFilter": _("Bot: %(choice)s", choice="%(choice)s"),
+    "kindFilter": _("Kind: %(choice)s", choice="%(choice)s"),
     "kinds": kind_labels,
 } %}
 {% set kind_option = {"value": "kind", "label": _("Edit kind")} %}
@@ -39,6 +42,8 @@
 {% if is_librarian %}
     {% set color_options = color_options + [{"value": "query", "label": _("Custom query…"), "description": _("Edits whose saved record contains some text, searched newest first.")}] %}
 {% endif %}
+{% set bot_options = [{"value": "any", "label": _("Any")}, {"value": "humans", "label": _("Humans")}, {"value": "bots", "label": _("Bots")}] %}
+{% set kind_filter_options = [{"value": "any", "label": _("Any")}, {"value": "edit-book", "label": kind_labels["edit-book"]}, {"value": "add-book", "label": kind_labels["add-book"]}, {"value": "add-cover", "label": kind_labels["add-cover"]}, {"value": "merge-authors", "label": kind_labels["merge-authors"]}, {"value": "merge-works", "label": kind_labels["merge-works"]}, {"value": "lists", "label": kind_labels["lists"]}] %}
 <section class="tasks-stats__main recentchanges-chart"
          data-kind="{{ kind }}"
          data-i18n="{{ chart_i18n | tojson | force_escape }}">
@@ -77,7 +82,9 @@
                 {{ _("Color by: %(choice)s", choice=_("None")) }}
             </ol-button>
         </ol-options-popover>
-        <form class="recentchanges-chart__query" hidden>
+    </div>
+    <div class="tasks-stats__controls recentchanges-chart__query-row" hidden>
+        <form class="recentchanges-chart__query">
             <input type="search"
                    name="q"
                    required
@@ -89,6 +96,23 @@
                 {{ _("Search") }}
             </ol-button>
         </form>
+        {# Searching only the changes these let through is faster: the others' records are never read #}
+        <ol-options-popover class="recentchanges-chart__bot-filter" label="{{ _('Bot') }}" selected="any" items="{{ bot_options | tojson | force_escape }}">
+            <ol-button slot="trigger" size="small">
+                {{ _("Bot: %(choice)s", choice=_("Any")) }}
+            </ol-button>
+        </ol-options-popover>
+        <ol-options-popover class="recentchanges-chart__kind-filter" label="{{ _('Kind') }}" selected="any" items="{{ kind_filter_options | tojson | force_escape }}">
+            {% if kind %}
+                <ol-button slot="trigger" size="small" disabled>
+                    {{ _("Kind: %(choice)s", choice=kind_labels.get(kind, kind)) }}
+                </ol-button>
+            {% else %}
+                <ol-button slot="trigger" size="small">
+                    {{ _("Kind: %(choice)s", choice=_("Any")) }}
+                </ol-button>
+            {% endif %}
+        </ol-options-popover>
     </div>
     <p class="tasks-stats__note recentchanges-chart__status" hidden>
         <span class="recentchanges-chart__status-text"></span>
