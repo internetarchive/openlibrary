@@ -22,7 +22,12 @@
     "colorBy": _("Color by: %(choice)s", choice="%(choice)s"),
     "matches": _("Matches “%(text)s”", text="%(text)s"),
     "nonMatches": _("Other changes"),
-    "searching": _("Searching edited records… this can take up to a minute."),
+    "notSearched": _("Not searched yet"),
+    "walking": _("Searching back through the changes: %(count)s checked so far, back to %(date)s…", count="%(count)s", date="%(date)s"),
+    "walkStopped": _("Stopped after checking %(count)s changes, back to %(date)s.", count="%(count)s", date="%(date)s"),
+    "walkDone": _("Checked %(count)s changes, back to %(date)s.", count="%(count)s", date="%(date)s"),
+    "stop": _("Stop"),
+    "resume": _("Resume"),
     "searchFailed": _("The search failed: %(reason)s", reason="%(reason)s"),
     "kinds": kind_labels,
 } %}
@@ -32,7 +37,7 @@
 {% endif %}
 {% set color_options = [{"value": "none", "label": _("None")}, {"value": "bot", "label": _("Bots v. Humans")}, kind_option] %}
 {% if is_librarian %}
-    {% set color_options = color_options + [{"value": "query", "label": _("Custom query…"), "description": _("Edits whose saved record contains some text. Slow.")}] %}
+    {% set color_options = color_options + [{"value": "query", "label": _("Custom query…"), "description": _("Edits whose saved record contains some text, searched newest first.")}] %}
 {% endif %}
 <section class="tasks-stats__main recentchanges-chart"
          data-kind="{{ kind }}"
@@ -85,7 +90,11 @@
             </ol-button>
         </form>
     </div>
-    <p class="tasks-stats__note recentchanges-chart__status" hidden></p>
+    <p class="tasks-stats__note recentchanges-chart__status" hidden>
+        <span class="recentchanges-chart__status-text"></span>
+        <ol-button class="recentchanges-chart__walk-toggle" size="small" variant="ghost" hidden>
+        </ol-button>
+    </p>
     <div class="tasks-stats__canvas tasks-stats__canvas--main">
         <canvas role="img" aria-label="{{ _('Changes over the chosen range') }}"></canvas>
     </div>
