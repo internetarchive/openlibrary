@@ -3,7 +3,9 @@
 fastapiRoutes:
   default:
     # Pages (SitePageRoute)
+    - GET /about/team
     - GET /advancedsearch
+    - GET /barcodescanner
     - GET /explore
     - GET /publishers
     - GET /publishers/{name}
@@ -15,6 +17,8 @@ fastapiRoutes:
     - GET /search/subjects
     - GET /stats/merges
     - GET /status
+    - GET /tag/add
+    - GET /tags
     - GET /tasks/admin
     - GET POST /tasks/admin/new
     - GET /tasks/admin/{slug}
