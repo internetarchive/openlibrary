@@ -8,8 +8,10 @@
 ^GET /api/volumes/[^/]+/json/[^/]+\.json$
 ^GET /authors/OL[^/]+A/lists\.json$
 ^GET /authors/OL[^/]+A/works\.json$
+^GET /authors/[^/]+/photos\.json$
 ^GET /books/OL[^/]+M/lists\.json$
 ^GET /books/[^/]+/[^/]+/borrow$
+^GET /books/[^/]+/covers\.json$
 ^GET /borrow/ia/[^/]+$
 ^GET /cdn/archive\.org/[^/]+$
 ^GET /cdn/graphite/[^/]+$
@@ -39,7 +41,12 @@
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
 ^GET /works/OL[^/]+W/ratings\.json$
+^GET /works/[^/]+/covers\.json$
+^POST /authors/[^/]+/photos/upload\.json$
+^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$
+^POST /books/[^/]+/covers/upload\.json$
+^POST /books/[^/]+/covers\.json$
 ^POST /borrow/ia/[^/]+$
 ^POST /lists/[^/]+/delete\.json$
 ^POST /lists/[^/]+/seeds\.json$
@@ -62,3 +69,5 @@
 ^POST /works/OL[^/]+W/notes$
 ^POST /works/OL[^/]+W/notes\.json$
 ^POST /works/OL[^/]+W/ratings\.json$
+^POST /works/[^/]+/covers/upload\.json$
+^POST /works/[^/]+/covers\.json$
