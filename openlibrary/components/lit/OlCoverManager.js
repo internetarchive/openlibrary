@@ -3,78 +3,90 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import './OLButton.js';
 import './OlIcon.js';
-import { focusRingLayered, pressable, raised } from './control-styles.js';
+import { menuRow } from './control-styles.js';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
+import { _, lookup, ngettext } from '../../plugins/openlibrary/js/i18n.js';
 import { showToast } from './toast.js';
-import { getNextKeyboardFocusIndex } from './utils/keyboard-nav.js';
-import { translate } from './utils/labels.js';
 
-export const DEFAULT_LABELS = {
-    titleAdd: 'Add a cover',
-    titleChange: 'Change the cover',
-    currentHeading: 'Current cover',
-    newHeading: 'New cover',
-    noCoverTitle: 'This edition has no cover',
-    noCoverIntro: 'Add one and it shows everywhere the book appears.',
-    chooseHeading: 'Choose the new cover',
-    chooseHeadingAdd: 'Choose a cover',
-    replaces: 'Replaces the current cover',
-    reasonHeading: 'Why are you replacing it?',
-    reasonWrong: 'Wrong cover',
-    reasonWrongHint: 'The image belongs to another edition or another book.',
-    reasonBetter: 'Better image',
-    reasonBetterHint: 'A sharper, cleaner, or more complete version of the same cover.',
-    reasonNotFront: 'Not the front cover',
-    reasonNotFrontHint: 'A back cover, spine, or a “no image” placeholder.',
-    reasonOther: 'Something else',
-    reasonNoteLabel: 'What’s wrong with the current cover?',
-    reasonPrompt: 'Choose why you’re replacing it',
-    images: 'Images',
-    uploadTitle: 'Upload a new image',
-    addHint: 'Drop a file here, paste, or browse',
-    addHintTouch: 'Take a photo or choose a file',
-    fileTypes: 'JPG, GIF, PNG or WebP, up to 10 MB.',
-    paste: 'Paste image',
-    errorClipboard: 'No image found on your clipboard.',
-    dropHere: 'Drop the image to upload it',
-    current: 'Current',
-    sourceArchive: 'Scanned by Internet Archive',
-    sourceWikidata: 'From Wikimedia Commons',
-    sourceAmazon: 'From Amazon',
-    titleCover: 'Cover',
-    titleTitlePage: 'Title page',
-    titlePhoto: 'Photo',
-    titleUpload: 'Uploaded cover',
-    titleYou: 'Your upload',
-    detailJustNow: 'Just now',
-    detailSize: '%(width)s × %(height)s px',
-    detailId: 'Image %(id)s',
-    pickLabelCurrent: '%(name)s (current cover)',
-    remove: 'Remove',
-    removeLabel: 'Remove %(name)s',
-    undo: 'Undo',
-    undoLabel: 'Keep %(name)s',
-    uploading: 'Uploading…',
-    statusAdd: { one: '%(count)s new image will be added.', other: '%(count)s new images will be added.' },
-    statusRemove: { one: '%(count)s image will be removed.', other: '%(count)s images will be removed.' },
-    guidelines: 'Cover guidelines',
-    cancel: 'Cancel',
-    save: 'Save',
-    saved: 'Cover updated',
-    loading: 'Loading images…',
-    errorLoad: 'The images couldn’t be loaded.',
-    retry: 'Try again',
-    errorType: 'Choose a JPG, GIF, PNG or WebP image.',
-    errorSize: 'Images must be 10 MB or smaller.',
-    errorUpload: 'That image couldn’t be uploaded.',
-    errorSave: 'Your changes couldn’t be saved. Try again.'
+/** Strings that read the same for a book's covers and an author's photos. */
+const SHARED_STRINGS = {
+    reasonHeading: _('Why are you replacing it?'),
+    reasonWrong: _('Wrong cover'),
+    reasonBetter: _('Better image'),
+    reasonNotFront: _('Not the front cover'),
+    reasonOther: _('Something else'),
+    reasonNoteLabel: _('What’s wrong with the current cover?'),
+    reasonChoose: _('Choose a reason'),
+    images: _('Images'),
+    upload: _('Upload'),
+    slotHint: _('Pick an image, or drop one here'),
+    slotHintTouch: _('Pick an image, or add your own'),
+    fileTypes: _('JPG, GIF, PNG or WebP, up to 10 MB.'),
+    paste: _('Paste image'),
+    errorClipboard: _('No image found on your clipboard.'),
+    dropHere: _('Drop to upload'),
+    current: _('Current'),
+    sourceArchive: _('Internet Archive scan'),
+    sourceWikidata: _('Wikimedia Commons'),
+    sourceAmazon: _('Amazon'),
+    kindCover: _('Cover'),
+    kindTitlePage: _('Title page'),
+    kindPhoto: _('Photo'),
+    kindIsbn: _('Cover for this ISBN'),
+    uploadedBy: _('Uploaded by %(name)s'),
+    titleYou: _('Your upload'),
+    detailJustNow: _('Just now'),
+    detailSize: _('%(width)s × %(height)s px'),
+    detailId: _('Image %(id)s'),
+    remove: _('Remove'),
+    removeLabel: _('Remove %(name)s'),
+    undo: _('Undo'),
+    undoLabel: _('Keep %(name)s'),
+    uploading: _('Uploading…'),
+    // Functions of count; the plural form is picked by the page language's rules.
+    statusAdd: count => ngettext('%(count)s new image will be added.', '%(count)s new images will be added.', count),
+    statusRemove: count => ngettext('%(count)s image will be removed.', '%(count)s images will be removed.', count),
+    cancel: _('Cancel'),
+    save: _('Save'),
+    loading: _('Loading images…'),
+    errorLoad: _('The images couldn’t be loaded.'),
+    retry: _('Try again'),
+    errorType: _('Choose a JPG, GIF, PNG or WebP image.'),
+    errorSize: _('Images must be 10 MB or smaller.'),
+    errorUpload: _('That image couldn’t be uploaded.'),
+    errorSave: _('Your changes couldn’t be saved. Try again.')
+};
+
+/** The strings that name the image: a book has covers, an author has photos. */
+export const COVER_STRINGS = {
+    ...SHARED_STRINGS,
+    titleAdd: _('Add a cover'),
+    titleChange: _('Change the cover'),
+    currentHeading: _('Current cover'),
+    newHeading: _('New cover'),
+    pickLabelCurrent: _('%(name)s (current cover)'),
+    titleUpload: _('Uploaded cover'),
+    guidelines: _('Cover guidelines'),
+    saved: _('Cover updated')
+};
+
+export const PHOTO_STRINGS = {
+    ...SHARED_STRINGS,
+    titleAdd: _('Add a photo'),
+    titleChange: _('Change the photo'),
+    currentHeading: _('Current photo'),
+    newHeading: _('New photo'),
+    pickLabelCurrent: _('%(name)s (current photo)'),
+    titleUpload: _('Uploaded photo'),
+    guidelines: _('Image guidelines'),
+    saved: _('Photo updated')
 };
 
 /** Why a cover is being replaced; the values match REPLACE_REASONS in plugins/upstream/covers.py. */
 const REASONS = [
-    { value: 'wrong', label: 'reasonWrong', hint: 'reasonWrongHint' },
-    { value: 'better', label: 'reasonBetter', hint: 'reasonBetterHint' },
-    { value: 'not_front', label: 'reasonNotFront', hint: 'reasonNotFrontHint' },
+    { value: 'wrong', label: 'reasonWrong' },
+    { value: 'better', label: 'reasonBetter' },
+    { value: 'not_front', label: 'reasonNotFront' },
     { value: 'other', label: 'reasonOther' }
 ];
 
@@ -82,7 +94,7 @@ const REASONS = [
 const ANALYTICS = 'CoverManager';
 
 const ACCEPT = '.jpg,.jpeg,.gif,.png,.webp,image/jpeg,image/gif,image/png,image/webp';
-const IMAGE_TYPES = ['image/jpeg', 'image/gif', 'image/png', 'image/webp'];
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/gif', 'image/png', 'image/webp']);
 const MAX_BYTES = 10 * 1024 * 1024;
 const NOTE_MAX = 200;
 // How long the skeleton waits on suggestion thumbnails; one that answers later still joins the list.
@@ -92,13 +104,15 @@ const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && typeof navigator.
 /**
  * Picks and manages the images for a book, work, or author: every image
  * attached to it, plus suggestions that are always listed (Internet Archive
- * scans, Amazon's cover for the ISBN, a Wikidata photo). The cover column
- * shows the current image, or the one that will replace it. Once a
- * replacement is picked, a band under both columns shows the swap with a way
- * back and, when a book's own cover is being replaced, asks why. Adding a
- * spare image or removing an old one never asks. New images are added by drop,
- * paste, or file picker; uploaded images can be removed from the record.
- * Nothing is saved until Save.
+ * scans, Amazon's cover for the ISBN, a Wikidata photo).
+ *
+ * Two slots sit side by side at the same size: the current image, and the one
+ * Save will put in its place. Until something is picked the New slot is the
+ * drop target. When a book's own cover is being replaced, the footer asks why,
+ * beside Save; answering is not required. Adding a spare image or removing an
+ * old one never asks. New images are added by drop, paste, or
+ * file picker; uploaded images can be removed from the record. Nothing is
+ * saved until Save.
  *
  * Lives inside an `<ol-dialog>`: it loads when the dialog opens, titles the
  * dialog for adding or changing, listens for pasted images while open, and
@@ -109,7 +123,6 @@ const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && typeof navigator.
  * @prop {String} docKey - The record whose images are managed, e.g. `/books/OL1M`.
  *     Attribute: `doc-key`.
  * @prop {String} guidelinesUrl - Link shown in the footer. Attribute: `guidelines-url`.
- * @prop {Object} labels - Translated strings, merged over DEFAULT_LABELS.
  *
  * @fires ol-cover-manager-save - The cover was saved. detail: { coverId: Number }
  */
@@ -117,7 +130,6 @@ export class OlCoverManager extends LitElement {
     static properties = {
         docKey: { type: String, attribute: 'doc-key' },
         guidelinesUrl: { type: String, attribute: 'guidelines-url' },
-        labels: { type: Object },
         _data: { state: true },
         _loadState: { state: true },
         _reason: { state: true },
@@ -129,15 +141,11 @@ export class OlCoverManager extends LitElement {
         _checked: { state: true },
         _saving: { state: true },
         _dragging: { state: true },
-        _error: { state: true },
-        _wide: { state: true },
-        _bandInView: { state: true }
+        _error: { state: true }
     };
 
     static styles = [
-        raised,
-        pressable,
-        focusRingLayered,
+        menuRow,
         css`
             :host {
                 display: block;
@@ -156,19 +164,14 @@ export class OlCoverManager extends LitElement {
             /* --width-breakpoint-tablet */
             @media (min-width: 768px) {
                 .layout {
-                    grid-template-columns: minmax(180px, 2fr) minmax(0, 3fr);
+                    grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
                     align-items: start;
                 }
 
-                /* The preview stays put while a long list scrolls past it. */
-                .cover {
+                /* The two slots stay put while a long list scrolls past them. */
+                .compare {
                     position: sticky;
                     top: 0;
-                }
-
-                /* A record with nothing to show yet: the list is the whole dialog. */
-                .layout.single {
-                    grid-template-columns: minmax(0, 1fr);
                 }
             }
 
@@ -181,218 +184,118 @@ export class OlCoverManager extends LitElement {
                 text-transform: var(--text-transform-overline);
             }
 
-            /* The cover column: the current cover, or the one Save will put in its place. */
-            .cover {
-                display: flex;
-                flex-direction: column;
-                gap: var(--spacing-sm);
-            }
-
-            /* No fixed ratio: a cover keeps its own shape, so its caption sits right under it. */
-            .cover-frame {
+            /* Current and New, always two equal columns, so the side never changes shape on a pick.
+               A record with no image yet has only the New slot, in the first column. */
+            .pair {
                 display: grid;
-                justify-items: start;
-                overflow: hidden;
-                border-radius: var(--border-radius-thumbnail);
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: var(--spacing-lg);
+                align-items: start;
             }
 
-            .cover-frame.skeleton {
-                aspect-ratio: 2 / 3;
+            /* On a phone the slots stay small, so the list is in view under them. */
+            @media (max-width: 767px) {
+                .pair {
+                    grid-template-columns: repeat(2, minmax(0, 128px));
+                }
             }
 
-            /* Short enough that the preview and its caption fit a laptop viewport without scrolling. */
-            .cover-frame img {
+            .slot {
+                min-width: 0;
+            }
+
+            .slot-frame {
+                position: relative;
+            }
+
+            /* Both at the column's width: the comparison is two images at one size. */
+            .slot-frame img {
                 display: block;
-                max-width: 100%;
-                max-height: min(420px, 44vh);
-                object-fit: contain;
-                box-shadow: var(--box-shadow-raised);
+                width: 100%;
+                height: auto;
+                border-radius: var(--border-radius-thumbnail);
+                box-shadow: var(--box-shadow-cover);
             }
 
-            /* On a phone the cover sits beside its caption, so the list stays in view. */
-            @media (max-width: 767px) {
-                .cover-body {
-                    display: grid;
-                    grid-template-columns: 96px minmax(0, 1fr);
-                    gap: var(--spacing-md);
-                    align-items: start;
-                }
-            }
-
-            /* With the band under it, the preview shrinks with the viewport so the sticky column,
-               card included, still fits above the footer (about 624px of the height is everything else). */
-            .cover.has-band .cover-frame img {
-                max-height: clamp(120px, 100vh - 624px, 260px);
-            }
-
-            .cover-caption {
-                display: flex;
-                flex-direction: column;
-                gap: var(--spacing-sm);
-                min-width: 0;
-                margin-top: var(--spacing-sm);
-            }
-
-            @media (max-width: 767px) {
-                .cover-caption {
-                    margin-top: 0;
-                }
-            }
-
-            /* The band, once a replacement is picked: the swap, then the question. Under the preview
-               on wide screens, under the list on phones. The scroll margin keeps it clear of the sticky footer. */
-            .band {
+            /* The empty New slot opens the file picker and marks where a drop lands. */
+            .slot-empty {
                 display: grid;
-                gap: var(--spacing-sm);
-                margin-top: var(--spacing-lg);
-                padding: var(--spacing-lg);
-                border: var(--border-width-thin) solid var(--color-border-subtle);
-                border-radius: var(--border-radius-card);
-                background: var(--color-surface-sunken);
-                scroll-margin-bottom: calc(var(--control-height-medium) + 2 * var(--spacing-lg) + var(--spacing-md));
-            }
-
-            .band-heading {
-                margin: 0;
-                font-size: var(--font-size-body-medium);
-                font-weight: var(--font-weight-semibold);
-                line-height: var(--line-height-meta);
-            }
-
-            .swap {
-                display: flex;
-                align-items: center;
-                gap: var(--spacing-md);
-            }
-
-            .swap img {
-                width: 48px;
-                height: 72px;
-                object-fit: cover;
-                border-radius: var(--border-radius-sm);
-                box-shadow: var(--box-shadow-raised);
-            }
-
-            .swap ol-icon {
-                color: var(--color-text-secondary);
-            }
-
-            :host(:dir(rtl)) .swap ol-icon {
-                transform: scaleX(-1);
-            }
-
-            .reason-heading {
-                margin-top: var(--spacing-sm);
-            }
-
-            .why {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: var(--spacing-sm) var(--spacing-md);
-                min-width: 0;
-            }
-
-            .reason-chips {
-                display: flex;
-                flex-wrap: wrap;
+                place-items: center;
+                align-content: center;
                 gap: var(--spacing-xs);
-                margin: 0;
-                padding: 0;
-                list-style: none;
-            }
-
-            /* A pressable pill, one per reason; the pressed one takes the control-selected look. */
-            .chip {
-                --control-surface: var(--color-control-bg);
-                --control-highlight-strength: 60%;
-                display: inline-flex;
-                align-items: center;
-                min-height: var(--control-height-small);
-                padding: 0 var(--spacing-md);
-                border: var(--border-width-thin) solid var(--color-control-border);
-                border-radius: var(--border-radius-pill);
-                background: var(--color-control-bg);
-                color: var(--color-text);
-                font-family: var(--font-family-button);
-                font-size: var(--font-size-label-medium);
-                font-weight: var(--font-weight-button);
-                line-height: var(--line-height-control);
+                width: 100%;
+                aspect-ratio: 2 / 3;
+                padding: var(--spacing-sm);
+                border: var(--border-width-thick) dashed var(--color-border);
+                border-radius: var(--border-radius-card);
+                background: none;
+                color: var(--color-text-secondary);
+                font: inherit;
+                font-size: var(--font-size-body-small);
+                line-height: var(--line-height-meta);
+                text-align: center;
                 cursor: pointer;
                 box-sizing: border-box;
             }
 
-            .chip[aria-pressed='true'] {
-                --control-surface: var(--color-control-selected-surface);
-                border-color: var(--color-control-selected-border);
-                background: var(--color-control-selected-bg);
-                color: var(--color-link);
+            .slot-empty:focus-visible {
+                outline: var(--focus-width) solid var(--color-focus-ring);
+                outline-offset: 2px;
             }
 
-            .reason-hint {
-                flex-basis: 100%;
-                margin: 0;
-                color: var(--color-text-secondary);
-                font-size: var(--font-size-body-small);
-                line-height: var(--line-height-body);
+            /* Shown over the New slot while a file is dragged anywhere over the dialog. */
+            .drop-target {
+                position: absolute;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                padding: var(--spacing-sm);
+                border: var(--border-width-thick) dashed var(--color-primary);
+                border-radius: var(--border-radius-card);
+                background: color-mix(in srgb, var(--color-primary-subtle) 92%, transparent);
+                color: var(--color-primary);
+                font-size: var(--font-size-body-medium);
+                font-weight: var(--font-weight-medium);
+                text-align: center;
+                pointer-events: none;
             }
 
-            .note {
-                flex-basis: 100%;
+            .caption {
                 display: flex;
                 flex-direction: column;
-                gap: var(--spacing-xs);
-                margin: 0;
-                font-size: var(--font-size-label-large);
+                gap: var(--spacing-3xs);
+                min-width: 0;
+                margin-top: var(--spacing-sm);
+                font-size: var(--font-size-body-small);
+                line-height: var(--line-height-meta);
+            }
+
+            .caption .title {
                 font-weight: var(--font-weight-medium);
+                overflow-wrap: anywhere;
             }
 
-            /* 16px so iOS doesn't zoom on focus. */
-            .note input {
-                scroll-margin-bottom: calc(var(--control-height-medium) + 2 * var(--spacing-lg) + var(--spacing-md));
-                min-height: var(--control-height-medium);
-                padding: 0 var(--spacing-sm);
-                border: var(--border-width-thin) solid var(--color-border);
-                border-radius: var(--border-radius-input);
-                background: var(--color-surface);
-                color: var(--color-text);
-                font: inherit;
-                font-size: 16px;
-                font-weight: var(--font-weight-regular);
-                box-sizing: border-box;
+            /* A slot is narrow: its details stack as lines rather than run on with dots. */
+            .caption .meta {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: var(--spacing-3xs);
             }
 
-            .note input:focus-visible {
-                border-color: var(--color-border-focused);
-                outline: var(--focus-width) solid var(--color-focus-ring);
-                outline-offset: 0;
+            /* The list side: a heading with Upload, then one row per image. */
+            .list-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--spacing-md);
+                margin-bottom: var(--spacing-xs);
             }
 
-            /* The list side: a heading, then one row per image, the upload row first. */
-            .step-title {
-                margin: 0 0 var(--spacing-xs);
-                font-family: var(--font-family-heading);
-                font-size: var(--font-size-title-medium);
-                font-weight: var(--font-weight-heading);
-                line-height: var(--line-height-heading);
-                text-wrap: balance;
-            }
-
-            .step-intro {
-                margin: 0 0 var(--spacing-lg);
-                color: var(--color-text-secondary);
-                font-size: var(--font-size-body-medium);
-                line-height: var(--line-height-body);
-            }
-
-            .list-wrap {
-                position: relative;
+            .list-head .overline {
+                margin: 0;
             }
 
             .options {
-                display: flex;
-                flex-direction: column;
-                gap: var(--spacing-sm);
                 margin: 0;
                 padding: 0;
                 list-style: none;
@@ -402,36 +305,40 @@ export class OlCoverManager extends LitElement {
                 position: relative;
             }
 
+            /* Repeated rows are split by the lightest rule, not boxed; the selected pill drops the rules around it. */
+            .row + .row::before {
+                content: '';
+                position: absolute;
+                inset-block-start: 0;
+                inset-inline: var(--spacing-sm);
+                border-top: var(--border-width-thin) solid var(--color-border-extra-subtle);
+            }
+
+            .row:has(:checked)::before,
+            .row:has(:checked) + .row::before {
+                display: none;
+            }
+
+            /* A menu row, flush with the column rather than inset in a panel. */
             .option {
-                display: flex;
-                align-items: center;
                 gap: var(--spacing-md);
-                width: 100%;
-                min-height: 84px;
+                margin-inline: 0;
                 padding: var(--spacing-sm);
-                padding-inline-end: var(--spacing-md);
-                border: var(--border-width-thin) solid var(--color-border-subtle);
-                border-radius: var(--border-radius-card);
-                background: var(--color-surface);
-                color: inherit;
-                font: inherit;
-                text-align: start;
-                cursor: pointer;
-                box-sizing: border-box;
+                user-select: none;
             }
 
-            .option:focus-visible {
+            /* The row wears the focus ring, not the radio inside it. */
+            .option input:focus-visible {
+                outline: none;
+            }
+
+            .option:has(:focus-visible) {
                 outline: var(--focus-width) solid var(--color-focus-ring);
-                outline-offset: 2px;
+                outline-offset: -2px;
             }
 
-            .option[aria-pressed='true'] {
-                border-color: var(--color-primary);
-                background: var(--color-control-selected-bg);
-                box-shadow: 0 0 0 var(--border-width-thin) var(--color-primary);
-            }
-
-            .option:disabled {
+            .option:has(:disabled) {
+                background: none;
                 cursor: default;
             }
 
@@ -445,10 +352,8 @@ export class OlCoverManager extends LitElement {
                 flex: none;
                 display: grid;
                 place-items: center;
-                width: 56px;
-                height: 84px;
-                overflow: hidden;
-                border-radius: var(--border-radius-sm);
+                width: 36px;
+                height: 54px;
             }
 
             .thumb img {
@@ -456,56 +361,12 @@ export class OlCoverManager extends LitElement {
                 max-width: 100%;
                 max-height: 100%;
                 object-fit: contain;
-                box-shadow: var(--box-shadow-raised);
+                border-radius: var(--border-radius-thumbnail);
+                box-shadow: var(--box-shadow-cover);
             }
 
             .removed .thumb img {
                 opacity: 0.3;
-            }
-
-            /* The whole upload row is the drop target, so the whole row wears the dashed edge. */
-            .upload .option {
-                border: var(--border-width-thick) dashed var(--color-border);
-                background: var(--color-surface-raised);
-            }
-
-            .upload .thumb {
-                background: var(--color-surface-sunken);
-                color: var(--color-text-secondary);
-            }
-
-            /* Drawn like a native radio; the upload row keeps the space so thumbnails line up. */
-            .radio {
-                flex: none;
-                display: grid;
-                place-items: center;
-                width: 18px;
-                height: 18px;
-                border: var(--border-width-thin) solid var(--color-border);
-                border-radius: var(--border-radius-circle);
-                background: var(--color-surface);
-                box-sizing: border-box;
-            }
-
-            .upload .radio {
-                visibility: hidden;
-            }
-
-            .option[aria-pressed='true'] .radio {
-                border-color: var(--color-primary);
-                background: var(--color-primary);
-            }
-
-            .option[aria-pressed='true'] .radio::after {
-                content: '';
-                width: 6px;
-                height: 6px;
-                border-radius: var(--border-radius-circle);
-                background: var(--color-on-primary);
-            }
-
-            .option:disabled .radio {
-                opacity: 0.4;
             }
 
             .busy {
@@ -514,6 +375,7 @@ export class OlCoverManager extends LitElement {
                 display: grid;
                 place-items: center;
                 background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+                color: var(--color-text);
             }
 
             .busy ol-icon {
@@ -533,10 +395,9 @@ export class OlCoverManager extends LitElement {
                 min-width: 0;
             }
 
-            .title {
+            .option .title {
                 overflow: hidden;
                 font-size: var(--font-size-body-medium);
-                font-weight: var(--font-weight-semibold);
                 line-height: var(--line-height-meta);
                 white-space: nowrap;
                 text-overflow: ellipsis;
@@ -549,10 +410,11 @@ export class OlCoverManager extends LitElement {
                 gap: var(--spacing-xs);
                 color: var(--color-text-secondary);
                 font-size: var(--font-size-body-small);
+                font-weight: var(--font-weight-regular);
                 line-height: var(--line-height-meta);
             }
 
-            .meta > :is(.tag, .source, .detail) + :is(.source, .detail)::before {
+            .option .meta > :is(.tag, .detail) + .detail::before {
                 content: '·' / '';
                 margin-inline-end: var(--spacing-xs);
             }
@@ -563,7 +425,8 @@ export class OlCoverManager extends LitElement {
             }
 
             .tag {
-                font-weight: var(--font-weight-semibold);
+                color: var(--color-text);
+                font-weight: var(--font-weight-medium);
             }
 
             /* Remove / Undo and the footer's reason link: quiet text links. */
@@ -624,31 +487,14 @@ export class OlCoverManager extends LitElement {
                     display: inline;
                 }
 
-                .option:hover:not(:disabled):not([aria-pressed='true']) {
-                    background: var(--color-hover-overlay);
-                    border-color: var(--color-border-muted);
-                }
-
-                .upload .option:hover {
+                .slot-empty:hover {
                     border-color: var(--color-primary);
                     background: var(--color-primary-subtle);
-                }
-
-                .upload .option:hover .thumb {
                     color: var(--color-primary);
                 }
 
-                /* Border tracks the fill, as ol-button does; the pressed chip deepens its tint. */
-                .chip:hover:not([aria-pressed='true']) {
-                    --control-surface: var(--color-control-hover);
-                    background: var(--color-control-hover);
-                    border-color: var(--color-border-muted);
-                }
-
-                .chip[aria-pressed='true']:hover {
-                    --control-surface: var(--color-control-selected-surface-hover);
-                    background: var(--color-control-selected-bg-hover);
-                    border-color: var(--color-control-selected-border-hover);
+                .option:has(:disabled):hover {
+                    background: none;
                 }
 
                 .text-action:hover {
@@ -675,29 +521,10 @@ export class OlCoverManager extends LitElement {
                 }
             }
 
-            .drop-target {
-                position: absolute;
-                inset: calc(-1 * var(--spacing-sm));
-                display: grid;
-                place-items: center;
-                border: var(--border-width-thick) dashed var(--color-primary);
-                border-radius: var(--border-radius-card);
-                background: color-mix(in srgb, var(--color-primary-subtle) 92%, transparent);
-                color: var(--color-primary);
-                font-size: var(--font-size-title-small);
-                font-weight: var(--font-weight-semibold);
-                pointer-events: none;
-            }
-
             .error {
                 display: flex;
                 align-items: center;
                 gap: var(--spacing-xs);
-                margin: var(--spacing-lg) 0 0;
-                padding: var(--spacing-sm) var(--spacing-md);
-                border: var(--border-width-thin) solid var(--color-error-border);
-                border-radius: var(--border-radius-notification);
-                background: var(--color-error-bg);
                 color: var(--color-error-fg);
                 font-size: var(--font-size-body-small);
             }
@@ -716,8 +543,67 @@ export class OlCoverManager extends LitElement {
                 background: var(--color-surface);
             }
 
+            /* The footer's start: the replace question when it applies, then status or an error. */
+            .footer-start {
+                flex: 1 1 260px;
+                display: flex;
+                flex-direction: column;
+                gap: var(--spacing-xs);
+                min-width: 0;
+            }
+
+            .reason {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: var(--spacing-xs) var(--spacing-sm);
+            }
+
+            .reason label {
+                color: var(--color-text-secondary);
+                font-size: var(--font-size-body-small);
+                line-height: var(--line-height-meta);
+            }
+
+            .reason select,
+            .reason input {
+                min-width: 0;
+                min-height: var(--control-height-medium);
+                padding: 0 var(--spacing-sm);
+                border: var(--border-width-thin) solid var(--color-border);
+                border-radius: var(--border-radius-input);
+                background-color: var(--color-surface);
+                color: var(--color-text);
+                font: inherit;
+                font-size: var(--font-size-body-medium);
+                box-sizing: border-box;
+            }
+
+            .reason input {
+                flex: 1 1 180px;
+            }
+
+            .reason :is(select, input):focus-visible {
+                border-color: var(--color-border-focused);
+                outline: var(--focus-width) solid var(--color-focus-ring);
+                outline-offset: 0;
+            }
+
+            /* On a phone the question takes its own lines above the buttons, each control full width,
+               at body-large (16px) so iOS doesn't zoom on focus. */
+            @media (max-width: 767px) {
+                .reason label {
+                    flex-basis: 100%;
+                }
+
+                .reason select,
+                .reason input {
+                    flex: 1 1 100%;
+                    font-size: var(--font-size-body-large);
+                }
+            }
+
             .status {
-                flex: 1 1 220px;
                 margin: 0;
                 color: var(--color-text-secondary);
                 font-size: var(--font-size-body-small);
@@ -725,10 +611,6 @@ export class OlCoverManager extends LitElement {
             }
 
             .status.error {
-                margin: 0;
-                padding: 0;
-                border: 0;
-                background: none;
                 color: var(--color-error-fg);
             }
 
@@ -760,11 +642,6 @@ export class OlCoverManager extends LitElement {
                 animation: pulse var(--duration-slower) var(--ease-in-out-cubic) infinite alternate;
             }
 
-            .loading .cover-frame {
-                width: min(100%, 240px);
-                aspect-ratio: 2 / 3;
-            }
-
             .skeleton-line {
                 width: 40%;
                 height: 12px;
@@ -772,15 +649,15 @@ export class OlCoverManager extends LitElement {
                 border-radius: var(--border-radius-sm);
             }
 
-            .skeleton-row {
-                height: 102px;
-                border-radius: var(--border-radius-card);
+            .skeleton-slot {
+                aspect-ratio: 2 / 3;
+                border-radius: var(--border-radius-thumbnail);
             }
 
-            @media (max-width: 767px) {
-                .loading .cover-frame {
-                    width: 96px;
-                }
+            .skeleton-row {
+                height: 70px;
+                margin-bottom: var(--spacing-xs);
+                border-radius: var(--border-radius-menu-row);
             }
 
             .load-error {
@@ -828,7 +705,6 @@ export class OlCoverManager extends LitElement {
         super();
         this.docKey = '';
         this.guidelinesUrl = '/help/faq/editing#picture';
-        this.labels = {};
         this._data = null;
         this._loadState = 'idle';
         this._reason = null;
@@ -844,12 +720,6 @@ export class OlCoverManager extends LitElement {
         this._dragDepth = 0;
         this._pendingCount = 0;
         this._dialog = null;
-        this._wideQuery = typeof matchMedia === 'function' ? matchMedia('(min-width: 768px)') : null;
-        this._wide = Boolean(this._wideQuery?.matches);
-        this._onWideChange = e => (this._wide = e.matches);
-        this._bandInView = true;
-        this._bandObserver = null;
-        this._observedBand = null;
         this._onOpen = () => this.load();
         this._onClosed = e => {
             if (e.detail?.returnValue !== 'saved') this._trackClose();
@@ -869,7 +739,6 @@ export class OlCoverManager extends LitElement {
             this.load();
         }
         document.addEventListener('paste', this._onPaste);
-        this._wideQuery?.addEventListener('change', this._onWideChange);
         // The whole dialog body takes drops, not just the list: people aim at the cover.
         this.addEventListener('dragenter', this._onDragEnter);
         this.addEventListener('dragover', this._onDragOver);
@@ -879,25 +748,26 @@ export class OlCoverManager extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        this._wideQuery?.removeEventListener('change', this._onWideChange);
         this.removeEventListener('dragenter', this._onDragEnter);
         this.removeEventListener('dragover', this._onDragOver);
         this.removeEventListener('dragleave', this._onDragLeave);
         this.removeEventListener('drop', this._onDrop);
-        this._bandObserver?.disconnect();
-        this._observedBand = null;
         this._dialog?.removeEventListener('ol-open', this._onOpen);
         this._dialog?.removeEventListener('ol-after-close', this._onClosed);
         document.removeEventListener('paste', this._onPaste);
         this._reset();
     }
 
+    get _isAuthor() {
+        return this.docKey.startsWith('/authors/');
+    }
+
     _t(key, vars) {
-        return translate(this.labels, DEFAULT_LABELS, key, vars);
+        return lookup(this._isAuthor ? PHOTO_STRINGS : COVER_STRINGS, key, vars);
     }
 
     get _endpoint() {
-        return this.docKey.startsWith('/authors/') ? `${this.docKey}/photos` : `${this.docKey}/covers`;
+        return this._isAuthor ? `${this.docKey}/photos` : `${this.docKey}/covers`;
     }
 
     /** Fetch the record's images and start a fresh session. */
@@ -947,7 +817,7 @@ export class OlCoverManager extends LitElement {
 
     /** What the dialog opened on: a photo, a cover to change, a scan shown in place of a cover, or nothing. */
     get _openKind() {
-        if (this.docKey.startsWith('/authors/')) return 'photo';
+        if (this._isAuthor) return 'photo';
         if (this._hasOwnImage) return 'change';
         return this._isFallback ? 'fallback' : 'add';
     }
@@ -993,9 +863,9 @@ export class OlCoverManager extends LitElement {
         return Boolean(this._data?.current?.startsWith('suggestion:'));
     }
 
-    /** Replacing a book's own cover asks why; adding a first cover or changing an author photo doesn't. */
+    /** Replacing a book's own cover asks why, as an optional question; adding a first cover or changing an author photo doesn't. */
     get _needsReason() {
-        return this._hasOwnImage && !this.docKey.startsWith('/authors/') && this._selected !== this._data.current;
+        return this._hasOwnImage && !this._isAuthor && this._selected !== this._data.current;
     }
 
     get _reasonComplete() {
@@ -1019,7 +889,7 @@ export class OlCoverManager extends LitElement {
     }
 
     get _canSave() {
-        return this._isDirty && !this._added.some(item => item.pending) && (!this._needsReason || this._reasonComplete);
+        return this._isDirty && !this._added.some(item => item.pending);
     }
 
     _isOpen() {
@@ -1035,27 +905,7 @@ export class OlCoverManager extends LitElement {
     async _setReason(value) {
         this._reason = value;
         await this.updateComplete;
-        if (value === 'other') this.shadowRoot.querySelector('.note input')?.focus();
-    }
-
-    /** Tracks whether the band is on screen, so the footer can point to the question when it isn't. */
-    updated() {
-        const band = this.shadowRoot.querySelector('.band');
-        if (band === this._observedBand) return;
-        this._bandObserver?.disconnect();
-        this._observedBand = band;
-        this._bandInView = true;
-        if (!band || typeof IntersectionObserver !== 'function') return;
-        // The bottom margin leaves out the strip the sticky footer covers.
-        this._bandObserver = new IntersectionObserver(([entry]) => (this._bandInView = entry.intersectionRatio > 0.5), {
-            rootMargin: '0px 0px -96px 0px',
-            threshold: [0, 0.5, 1]
-        });
-        this._bandObserver.observe(band);
-    }
-
-    _scrollToBand() {
-        this.shadowRoot.querySelector('.band')?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        if (value === 'other') this.shadowRoot.querySelector('.reason .note')?.focus();
     }
 
     // Adding images
@@ -1075,7 +925,7 @@ export class OlCoverManager extends LitElement {
         const files = [];
         try {
             for (const item of await navigator.clipboard.read()) {
-                const type = item.types.find(t => IMAGE_TYPES.includes(t));
+                const type = item.types.find(t => IMAGE_TYPES.has(t));
                 if (type) files.push(new File([await item.getType(type)], 'pasted', { type }));
             }
         } catch {
@@ -1127,7 +977,7 @@ export class OlCoverManager extends LitElement {
     _addFiles(files) {
         this._error = '';
         for (const file of files) {
-            if (!IMAGE_TYPES.includes(file.type)) {
+            if (!IMAGE_TYPES.has(file.type)) {
                 this._error = this._t('errorType');
                 continue;
             }
@@ -1186,22 +1036,6 @@ export class OlCoverManager extends LitElement {
         this._hidden = new Set(this._hidden).add(item.id);
     }
 
-    _onListKeydown(e) {
-        const options = [...this.shadowRoot.querySelectorAll('.option')];
-        const current = options.indexOf(this.shadowRoot.activeElement);
-        if (current === -1) return;
-        const next = getNextKeyboardFocusIndex(e.key, {
-            count: options.length,
-            current,
-            orientation: 'vertical',
-            wrap: false,
-            isDisabled: i => options[i].disabled
-        });
-        if (next === -1) return;
-        e.preventDefault();
-        options[next].focus();
-    }
-
     // Saving
 
     async _save() {
@@ -1211,7 +1045,10 @@ export class OlCoverManager extends LitElement {
         // An image the record has is picked by id; a suggestion not copied in yet, by name.
         const selected = this._items.find(item => item.id === this._selected);
         const selection = selected.image_id ? { image_id: selected.image_id } : { suggestion: selected.suggestion };
-        const reason = this._needsReason ? { reason: this._reason, ...(this._reason === 'other' ? { reason_note: this._reasonNote.trim() } : {}) } : {};
+        // The reason is optional; a note only goes with "Something else".
+        const asked = this._needsReason;
+        const note = this._reason === 'other' ? this._reasonNote.trim() : '';
+        const reason = asked && this._reason ? { reason: this._reason, ...(note ? { reason_note: note } : {}) } : {};
         try {
             const response = await fetch(`${this._endpoint}.json`, {
                 method: 'POST',
@@ -1222,7 +1059,8 @@ export class OlCoverManager extends LitElement {
             if (!response.ok) throw new Error(response.statusText);
             const { cover_id: coverId } = await response.json();
             trackEvent(ANALYTICS, 'Save', this._saveSource(selected));
-            if (reason.reason) trackEvent(ANALYTICS, 'Reason', reason.reason);
+            // The question is optional, so count how often it is skipped.
+            if (asked) trackEvent(ANALYTICS, 'Reason', reason.reason ?? 'skipped');
             this.dispatchEvent(
                 new CustomEvent('ol-cover-manager-save', {
                     detail: { coverId },
@@ -1247,117 +1085,108 @@ export class OlCoverManager extends LitElement {
 
     // Rendering
 
-    /** A row's title says what the image is; its meta line says where it came from. */
+    /** A row's title says where the image came from; its details say what it is. */
     _describe(item) {
         switch (item.kind) {
             case 'archive_cover':
-                return { title: this._t('titleCover'), source: this._t('sourceArchive') };
+                return { title: this._t('sourceArchive'), details: [this._t('kindCover')] };
             case 'archive_title':
-                return { title: this._t('titleTitlePage'), source: this._t('sourceArchive') };
+                return { title: this._t('sourceArchive'), details: [this._t('kindTitlePage')] };
             case 'amazon':
-                return { title: this._t('titleCover'), source: this._t('sourceAmazon') };
+                return { title: this._t('sourceAmazon'), details: [this._t('kindIsbn')] };
             case 'wikidata':
-                return { title: this._t('titlePhoto'), source: this._t('sourceWikidata') };
+                return { title: this._t('sourceWikidata'), details: [this._t('kindPhoto')] };
             default: {
-                if (item.session || item.pending) return { title: this._t('titleYou'), detail: this._t('detailJustNow') };
+                if (item.session || item.pending) return { title: this._t('titleYou'), details: [this._t('detailJustNow')] };
                 const uploader = item.added_by?.name;
                 const lang = document.documentElement.lang || 'en';
                 const date = item.created ? new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(item.created)) : '';
                 const number = new Intl.NumberFormat(lang);
                 const size = item.width && item.height ? this._t('detailSize', { width: number.format(item.width), height: number.format(item.height) }) : '';
-                // With no uploader, date or size on file, the id still tells two images apart.
                 const details = [date, size].filter(Boolean);
-                const detail = details.length || uploader ? details : [this._t('detailId', { id: item.image_id })];
-                return { title: this._t('titleUpload'), source: uploader, detail };
+                // With no uploader, date or size on file, the id still tells two images apart.
+                if (!details.length && !uploader) details.push(this._t('detailId', { id: item.image_id }));
+                return { title: uploader ? this._t('uploadedBy', { name: uploader }) : this._t('titleUpload'), details };
             }
         }
     }
 
-    _name({ title, source, detail }) {
-        return [title, source, ...[detail].flat()].filter(Boolean).join(', ');
+    _name({ title, details }) {
+        return [title, ...details].join(', ');
     }
 
-    _renderMeta({ source, detail }, tag) {
-        if (!source && ![detail].flat().some(Boolean) && !tag) return nothing;
+    _renderMeta({ details }, tag) {
+        if (!details.length && !tag) return nothing;
         return html`<span class="meta"
-            >${tag ? html`<span class="tag">${tag}</span>` : nothing}${source ? html`<span class="source">${source}</span>` : nothing}${[detail]
-                .flat()
-                .filter(Boolean)
-                .map(d => html`<span class="detail">${d}</span>`)}</span
+            >${tag ? html`<span class="tag">${tag}</span>` : nothing}${details.map(d => html`<span class="detail">${d}</span>`)}</span
         >`;
     }
 
-    /** The image shown large: the selection, or the current cover while a selection is settling. */
+    /** The image picked to be the cover: the selection, or the current cover while a selection is settling. */
     get _shown() {
         const items = this._items;
         return items.find(item => item.id === this._selected) ?? items.find(item => item.id === this._data?.current);
     }
 
-    _renderCover(selected, band) {
-        const current = this._items.find(item => item.id === this._data.current);
-        const heading = selected === current ? 'currentHeading' : 'newHeading';
-        const description = this._describe(selected);
+    _renderCaption(item) {
+        const description = this._describe(item);
+        return html`<div class="caption"><span class="title">${description.title}</span>${this._renderMeta(description)}</div>`;
+    }
 
-        return html`<section class="cover ${band ? 'has-band' : ''}" aria-labelledby="cover-heading">
-            <h3 class="overline" id="cover-heading">${this._t(heading)}</h3>
-            <div class="cover-body">
-                <div class="cover-frame"><img src=${selected.preview ?? selected.thumb} alt="" /></div>
-                <div class="cover-caption">
-                    <div class="text"><span class="title">${description.title}</span>${this._renderMeta(description)}</div>
+    /** Current and New at one size. The New slot is empty, and the way to upload, until something is picked. */
+    _renderCompare(current, picked) {
+        return html`<section class="compare">
+            <div class="pair">
+                ${
+                    current
+                        ? html`<div class="slot current">
+                              <h3 class="overline">${this._t('currentHeading')}</h3>
+                              <div class="slot-frame"><img src=${current.preview ?? current.thumb} alt="" /></div>
+                              ${this._renderCaption(current)}
+                          </div>`
+                        : nothing
+                }
+                <div class="slot new">
+                    <h3 class="overline">${this._t('newHeading')}</h3>
+                    <div class="slot-frame">
+                        ${
+                            picked
+                                ? html`<img src=${picked.preview ?? picked.thumb} alt="" />`
+                                : html`<button class="slot-empty" type="button" @click=${this._openPicker}>
+                                      <ol-icon name="upload"></ol-icon>
+                                      <span class="hint-touch">${this._t('slotHintTouch')}</span>
+                                      <span class="hint-pointer">${this._t('slotHint')}</span>
+                                  </button>`
+                        }
+                        ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
+                    </div>
+                    ${picked ? this._renderCaption(picked) : nothing}
                 </div>
             </div>
-            ${band ?? nothing}
         </section>`;
     }
 
-    /** Once a replacement is picked: current → new, then the question if one is due.
-        Under the preview on wide screens, so it stays in view beside the list; under the list on phones. */
-    _renderBand(current, selected) {
-        const asks = this._needsReason;
-        return html`<div class="band">
-            <strong class="band-heading">${this._t('replaces')}</strong>
-            <div class="swap">
-                <img src=${current.thumb} alt="" />
-                <ol-icon name="arrow-right"></ol-icon>
-                <img src=${selected.thumb} alt="" />
-            </div>
-            ${asks ? html`<h4 class="band-heading reason-heading" id="reason-heading">${this._t('reasonHeading')}</h4>` : nothing}
-            ${asks ? this._renderReason() : nothing}
-        </div>`;
-    }
-
+    /** Why the book's own cover is being replaced: a select in the footer, beside Save. "Something else" opens a short note. */
     _renderReason() {
-        const chosen = REASONS.find(r => r.value === this._reason);
-        return html`<div class="why" role="group" aria-labelledby="reason-heading">
-            <ul class="reason-chips">
-                ${REASONS.map(
-                    ({ value, label }) =>
-                        html`<li>
-                            <button
-                                class="chip raised pressable focus-ring-layered"
-                                type="button"
-                                data-value=${value}
-                                aria-pressed=${this._reason === value ? 'true' : 'false'}
-                                @click=${() => this._setReason(value)}
-                            >
-                                ${this._t(label)}
-                            </button>
-                        </li>`
-                )}
-            </ul>
-            ${chosen?.hint ? html`<p class="reason-hint">${this._t(chosen.hint)}</p>` : nothing}
+        const noteLabel = this._t('reasonNoteLabel');
+        return html`<div class="reason">
+            <label for="reason">${this._t('reasonHeading')}</label>
+            <select id="reason" @change=${e => this._setReason(e.target.value || null)}>
+                <option value="" ?selected=${!this._reason}>${this._t('reasonChoose')}</option>
+                ${REASONS.map(({ value, label }) => html`<option value=${value} ?selected=${this._reason === value}>${this._t(label)}</option>`)}
+            </select>
             ${
                 this._reason === 'other'
-                    ? html`<label class="note">
-                          ${this._t('reasonNoteLabel')}
-                          <input
-                              type="text"
-                              maxlength=${NOTE_MAX}
-                              .value=${this._reasonNote}
-                              @input=${e => (this._reasonNote = e.target.value)}
-                              @keydown=${e => e.key === 'Enter' && this._save()}
-                          />
-                      </label>`
+                    ? html`<input
+                          class="note"
+                          type="text"
+                          maxlength=${NOTE_MAX}
+                          aria-label=${noteLabel}
+                          placeholder=${noteLabel}
+                          .value=${this._reasonNote}
+                          @input=${e => (this._reasonNote = e.target.value)}
+                          @keydown=${e => e.key === 'Enter' && this._save()}
+                      />`
                     : nothing
             }
         </div>`;
@@ -1374,15 +1203,15 @@ export class OlCoverManager extends LitElement {
         const label = isCurrent ? this._t('pickLabelCurrent', { name }) : name;
 
         return html`<li class="row ${removed ? 'removed' : ''} ${canRemove || removed ? 'removable' : ''}">
-            <button
-                class="option"
-                type="button"
-                aria-pressed=${selected ? 'true' : 'false'}
-                aria-label=${label}
-                ?disabled=${removed || item.pending}
-                @click=${() => this._select(item)}
-            >
-                <span class="radio" aria-hidden="true"></span>
+            <label class="option menu-row">
+                <input
+                    type="radio"
+                    name="image"
+                    aria-label=${label}
+                    .checked=${selected}
+                    ?disabled=${removed || item.pending}
+                    @change=${() => this._select(item)}
+                />
                 <span class="thumb">
                     <img src=${item.thumb} alt="" loading="lazy" @error=${() => this._hide(item)} />
                     ${item.pending ? html`<span class="busy"><ol-icon name="loader"></ol-icon></span>` : nothing}
@@ -1391,7 +1220,7 @@ export class OlCoverManager extends LitElement {
                     <span class="title" title=${description.title}>${description.title}</span>
                     ${this._renderMeta(description, isCurrent ? this._t('current') : '')}
                 </span>
-            </button>
+            </label>
             ${
                 canRemove && !removed
                     ? html`<button type="button" class="text-action danger" aria-label=${this._t('removeLabel', { name })} @click=${() => this._remove(item)}>
@@ -1404,37 +1233,21 @@ export class OlCoverManager extends LitElement {
     }
 
     _renderList() {
-        let heading;
-        if (this._data.current) heading = html`<h3 class="overline">${this._t('chooseHeading')}</h3>`;
-        else if (this._shown) heading = html`<h3 class="overline">${this._t('chooseHeadingAdd')}</h3>`;
-        else
-            heading = html`<h3 class="step-title">${this._t('noCoverTitle')}</h3>
-                <p class="step-intro">${this._t('noCoverIntro')}</p>`;
         return html`<div class="panel">
-            ${heading}
-            <div class="list-wrap">
-                <ul class="options" aria-label=${this._t('images')} @keydown=${this._onListKeydown}>
-                    <li class="row upload">
-                        <button class="option" type="button" @click=${this._openPicker}>
-                            <span class="radio" aria-hidden="true"></span>
-                            <span class="thumb"><ol-icon name="upload"></ol-icon></span>
-                            <span class="text">
-                                <span class="title">${this._t('uploadTitle')}</span>
-                                <span class="meta"
-                                    ><span class="hint-touch">${this._t('addHintTouch')}</span><span class="hint-pointer">${this._t('addHint')}</span></span
-                                >
-                            </span>
-                        </button>
-                        <input class="visually-hidden" type="file" accept=${ACCEPT} multiple tabindex="-1" aria-hidden="true" @change=${this._onFileInput} />
-                    </li>
-                    ${repeat(
-                        this._items,
-                        item => item.id,
-                        item => this._renderRow(item)
-                    )}
-                </ul>
-                ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
+            <div class="list-head">
+                <h3 class="overline" id="images-heading">${this._t('images')}</h3>
+                <ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
+                    <ol-icon slot="icon-start" name="upload" size="sm"></ol-icon>${this._t('upload')}
+                </ol-button>
+                <input class="visually-hidden" type="file" accept=${ACCEPT} multiple tabindex="-1" aria-hidden="true" @change=${this._onFileInput} />
             </div>
+            <ul class="options" role="radiogroup" aria-labelledby="images-heading">
+                ${repeat(
+                    this._items,
+                    item => item.id,
+                    item => this._renderRow(item)
+                )}
+            </ul>
             <p class="list-note">
                 <span>${this._t('fileTypes')}</span>
                 ${
@@ -1460,11 +1273,9 @@ export class OlCoverManager extends LitElement {
     _renderFooter() {
         let status;
         if (this._error) status = html`<p class="status error" role="alert"><ol-icon name="circle-alert" size="sm"></ol-icon>${this._error}</p>`;
-        else if (this._needsReason && !this._reasonComplete && !this._bandInView)
-            status = html`<p class="status"><button type="button" class="text-action" @click=${this._scrollToBand}>${this._t('reasonPrompt')}</button></p>`;
         else status = html`<p class="status" aria-live="polite">${this._renderStatus()}</p>`;
         return html`<div class="footer">
-            ${status}
+            <div class="footer-start">${this._needsReason ? this._renderReason() : nothing} ${status}</div>
             <div class="actions">
                 <a href=${this.guidelinesUrl} target="_blank" rel="noopener">${this._t('guidelines')}</a>
                 <div class="buttons">
@@ -1487,27 +1298,31 @@ export class OlCoverManager extends LitElement {
             </div>`;
         }
 
-        // Shaped like the loaded dialog (preview, then the upload row and three images), so nothing jumps when it arrives.
+        // Shaped like the loaded dialog (two slots, then a few rows), so nothing jumps when it arrives.
         if (this._loadState !== 'ready') {
             return html`<div class="layout loading" aria-busy="true" aria-label=${this._t('loading')}>
-                <div class="cover">
-                    <div class="skeleton skeleton-line"></div>
-                    <div class="cover-body"><div class="cover-frame skeleton"></div></div>
+                <div class="pair">
+                    ${[0, 1].map(
+                        () =>
+                            html`<div>
+                                <div class="skeleton skeleton-line"></div>
+                                <div class="skeleton skeleton-slot"></div>
+                            </div>`
+                    )}
                 </div>
                 <div class="panel">
                     <div class="skeleton skeleton-line"></div>
-                    <div class="options">${[0, 1, 2, 3].map(() => html`<div class="skeleton skeleton-row"></div>`)}</div>
+                    ${[0, 1, 2, 3].map(() => html`<div class="skeleton skeleton-row"></div>`)}
                 </div>
             </div>`;
         }
 
-        // With nothing to show yet, the list is the whole dialog; the cover column appears with the first pick.
         const shown = this._shown;
         const current = this._items.find(item => item.id === this._data.current);
-        const band = current && shown && shown !== current ? this._renderBand(current, shown) : null;
+        const picked = shown && shown !== current ? shown : null;
         return html`
-            <div class="layout ${shown ? '' : 'single'}">${shown ? this._renderCover(shown, this._wide ? band : null) : nothing} ${this._renderList()}</div>
-            ${this._wide ? nothing : (band ?? nothing)} ${this._renderFooter()}
+            <div class="layout">${this._renderCompare(current, picked)} ${this._renderList()}</div>
+            ${this._renderFooter()}
         `;
     }
 }

@@ -116,9 +116,8 @@ test('choosing a real file uploads it, and Save puts it on the page at full reso
     expect(upload.init.body.get('file').name).toBe('image.png');
 
     await manager.updateComplete;
-    // The upload replaces the edition's own cover, so Save waits for a reason.
-    expect(saveButton(manager).disabled).toBe(true);
-    await userEvent.click(q(manager, '.chip[data-value="wrong"]'));
+    // The upload replaces the edition's own cover, so the dialog asks why.
+    await userEvent.selectOptions(q(manager, '.reason select'), 'wrong');
     await vi.waitFor(() => expect(saveButton(manager).disabled).toBe(false));
     await userEvent.click(saveButton(manager));
 
@@ -131,7 +130,7 @@ test('choosing a real file uploads it, and Save puts it on the page at full reso
     await vi.waitFor(() => expect(document.getElementById('addImage-0').open).toBe(false));
 });
 
-test('dragging a file over the list shows the drop target, and dropping it uploads', async () => {
+test('dragging a file over the dialog shows the drop target on the New slot, and dropping it uploads', async () => {
     seedEditionPage();
     stubFetch({
         'GET /books/OL1M/covers.json': EDITION_STATE,
@@ -139,14 +138,14 @@ test('dragging a file over the list shows the drop target, and dropping it uploa
     });
     const manager = await openManager('addImage-0');
 
-    const zone = q(manager, '.list-wrap');
+    const zone = q(manager, '.options');
     const transfer = new DataTransfer();
     transfer.items.add(new File(['x'], 'drop.jpg', { type: 'image/jpeg' }));
 
     zone.dispatchEvent(new DragEvent('dragenter', { bubbles: true, composed: true, cancelable: true, dataTransfer: transfer }));
     zone.dispatchEvent(new DragEvent('dragover', { bubbles: true, composed: true, cancelable: true, dataTransfer: transfer }));
     await manager.updateComplete;
-    expect(q(manager, '.drop-target')).not.toBeNull();
+    expect(q(manager, '.slot.new .drop-target')).not.toBeNull();
 
     zone.dispatchEvent(new DragEvent('drop', { bubbles: true, composed: true, cancelable: true, dataTransfer: transfer }));
     await manager.updateComplete;
@@ -174,7 +173,7 @@ test('saving an author photo updates both infobox copies and both preview dialog
     // Save from the desktop copy; the mobile copy must follow.
     const manager = await openManager('addImage-desktop');
 
-    await userEvent.click(manager.renderRoot.querySelectorAll('.row:not(.upload) .option')[1]);
+    await userEvent.click(manager.renderRoot.querySelectorAll('.row .option')[1]);
     await manager.updateComplete;
     await userEvent.click(saveButton(manager));
 

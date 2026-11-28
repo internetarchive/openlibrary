@@ -70,17 +70,21 @@ const q = (el, selector) => el.renderRoot.querySelector(selector);
 const qa = (el, selector) => [...el.renderRoot.querySelectorAll(selector)];
 const status = el => q(el, '.status').textContent.trim();
 const saveButton = el => q(el, 'ol-button[variant="primary"]');
-const picks = el => qa(el, '.row:not(.upload) .option');
-const rows = el => qa(el, '.row:not(.upload)');
+const picks = el => qa(el, '.row input[type="radio"]');
+const rows = el => qa(el, '.row');
+const picked = el => picks(el).filter(input => input.checked);
+const slotImage = (el, slot) => q(el, `.slot.${slot} img`)?.getAttribute('src');
 const currentPick = el => picks(el).find(b => b.getAttribute('aria-label').endsWith('(current cover)'));
 const file = (name, type, size = 10) => new File([new Uint8Array(size)], name, { type });
 
 async function chooseReason(el, value, note) {
-    q(el, `.chip[data-value="${value}"]`).click();
+    const select = q(el, '.reason select');
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
     await el.updateComplete;
     await el.updateComplete;
     if (note !== undefined) {
-        const input = q(el, '.note input');
+        const input = q(el, '.reason .note');
         input.value = note;
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
@@ -101,24 +105,24 @@ afterEach(() => {
 });
 
 describe('ol-cover-manager listing', () => {
-    test('loads the covers endpoint and lists suggestions before uploads, after the upload row', async () => {
+    test('loads the covers endpoint and lists suggestions before uploads, under an Upload button', async () => {
         stubFetch();
         const el = await mount();
         expect(calls[0].url).toBe('/books/OL1M/covers.json');
-        expect(q(el, '.options > li').classList.contains('upload')).toBe(true);
+        expect(q(el, '.list-head ol-button.upload').textContent.trim()).toBe('Upload');
         const labels = picks(el).map(b => b.getAttribute('aria-label'));
         expect(labels).toEqual([
-            'Cover, Scanned by Internet Archive',
-            'Title page, Scanned by Internet Archive',
-            'Uploaded cover, Ada, March 2024, 1,200 × 1,800 px (current cover)',
+            'Internet Archive scan, Cover',
+            'Internet Archive scan, Title page',
+            'Uploaded by Ada, March 2024, 1,200 × 1,800 px (current cover)',
             'Uploaded cover, Image 11'
         ]);
     });
 
-    test('Amazon’s cover is tagged by source', async () => {
+    test('Amazon’s cover is named by its source', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: NO_COVER } });
         const el = await mount();
-        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Cover, From Amazon']);
+        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon, Cover for this ISBN']);
     });
 
     test('a suggestion whose image doesn’t exist is never listed, not even briefly', async () => {
@@ -151,39 +155,39 @@ describe('ol-cover-manager listing', () => {
         await vi.waitFor(() => expect(calls[0]?.url).toBe('/authors/OL1A/photos.json'));
     });
 
-    test('opens on the list with the current cover selected, shown large, and nothing asked', async () => {
+    test('opens with the current cover selected and in its slot, the New slot empty, and nothing asked', async () => {
         stubFetch();
         const el = await mount();
-        const pressed = picks(el).filter(b => b.getAttribute('aria-pressed') === 'true');
-        expect(pressed).toHaveLength(1);
-        expect(pressed[0].getAttribute('aria-label')).toContain('current cover');
-        expect(q(el, '#cover-heading').textContent).toBe('Current cover');
-        expect(q(el, '.panel .overline').textContent).toBe('Choose the new cover');
-        expect(q(el, '.why')).toBeNull();
+        expect(picked(el)).toHaveLength(1);
+        expect(picked(el)[0].getAttribute('aria-label')).toContain('current cover');
+        expect(q(el, '.slot.current .overline').textContent).toBe('Current cover');
+        expect(slotImage(el, 'current')).toBe('10-M.jpg');
+        expect(q(el, '.slot.new .overline').textContent).toBe('New cover');
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(q(el, '.panel .overline').textContent).toBe('Images');
+        expect(q(el, '.reason')).toBeNull();
         expect(status(el)).toBe('');
         expect(saveButton(el).disabled).toBe(true);
     });
 
-    test('a book without a cover is one column until something is picked', async () => {
+    test('a book without a cover has only the New slot, empty until something is picked', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: NO_COVER } });
         const el = await mount();
-        expect(q(el, '.layout').classList.contains('single')).toBe(true);
-        expect(q(el, '.cover')).toBeNull();
-        expect(q(el, '.panel > h3').textContent).toBe('This edition has no cover');
+        expect(q(el, '.slot.current')).toBeNull();
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(picked(el)).toHaveLength(0);
         picks(el)[0].click();
         await el.updateComplete;
-        expect(q(el, '.layout').classList.contains('single')).toBe(false);
-        expect(q(el, '#cover-heading').textContent).toBe('New cover');
-        // Something is picked now, so the list stops saying the edition has no cover.
-        expect(q(el, '.panel > h3').textContent).toBe('Choose a cover');
-        expect(q(el, '.why')).toBeNull();
+        expect(q(el, '.slot.new .slot-empty')).toBeNull();
+        expect(slotImage(el, 'new')).toBe('amazon.jpg');
+        expect(q(el, '.reason')).toBeNull();
         expect(saveButton(el).disabled).toBe(false);
     });
 
     test('a scan page that fails to load is dropped', async () => {
         stubFetch();
         const el = await mount();
-        qa(el, '.row:not(.upload) img')[1].dispatchEvent(new Event('error'));
+        qa(el, '.row img')[1].dispatchEvent(new Event('error'));
         await el.updateComplete;
         expect(picks(el)).toHaveLength(3);
     });
@@ -200,25 +204,25 @@ describe('ol-cover-manager listing', () => {
 });
 
 describe('ol-cover-manager choosing and removing', () => {
-    test('picking another image previews it as the new cover, and picking the current row undoes it', async () => {
+    test('picking another image fills the New slot beside the current cover, and picking the current row empties it', async () => {
         stubFetch();
         const el = await mount();
         picks(el)[0].click();
         await el.updateComplete;
-        expect(q(el, '#cover-heading').textContent).toBe('New cover');
-        expect(q(el, '.cover-frame img').getAttribute('src')).toBe('scan-cover.jpg');
+        expect(slotImage(el, 'new')).toBe('scan-cover.jpg');
+        expect(slotImage(el, 'current')).toBe('10-M.jpg');
         currentPick(el).click();
         await el.updateComplete;
         expect(el._selected).toBe('img:10');
-        expect(q(el, '#cover-heading').textContent).toBe('Current cover');
-        expect(q(el, '.why')).toBeNull();
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(q(el, '.reason')).toBeNull();
     });
 
     test('suggestions have no Remove; the selected image has none either', async () => {
         stubFetch();
         const el = await mount();
         const removable = rows(el).filter(row => row.querySelector('.text-action.danger'));
-        expect(removable.map(row => row.querySelector('.option').getAttribute('aria-label'))).toEqual(['Uploaded cover, Image 11']);
+        expect(removable.map(row => row.querySelector('input').getAttribute('aria-label'))).toEqual(['Uploaded cover, Image 11']);
     });
 
     test('the current cover can be removed once something else is picked', async () => {
@@ -229,50 +233,54 @@ describe('ol-cover-manager choosing and removing', () => {
         expect(rows(el)[2].querySelector('.text-action.danger')).not.toBeNull();
     });
 
-    test('remove disables the tile and Undo restores it, with no reason asked', async () => {
+    test('remove disables the row and Undo restores it, with no reason asked', async () => {
         stubFetch();
         const el = await mount();
         const row = () => rows(el)[3];
         row().querySelector('.text-action.danger').click();
         await el.updateComplete;
-        expect(row().querySelector('.option').disabled).toBe(true);
+        expect(row().querySelector('input').disabled).toBe(true);
         expect(status(el)).toBe('1 image will be removed.');
-        expect(q(el, '.why')).toBeNull();
+        expect(q(el, '.reason')).toBeNull();
         expect(saveButton(el).disabled).toBe(false);
         row().querySelector('.text-action:not(.danger)').click();
         await el.updateComplete;
-        expect(row().querySelector('.option').disabled).toBe(false);
+        expect(row().querySelector('input').disabled).toBe(false);
         expect(saveButton(el).disabled).toBe(true);
     });
 });
 
 describe('ol-cover-manager asking why', () => {
-    test('replacing a book’s own cover asks why in the band, and Save waits for an answer', async () => {
+    test('replacing a book’s own cover asks why, without holding Save back', async () => {
         stubFetch();
         const el = await mount();
         picks(el)[1].click();
         await el.updateComplete;
-        expect(q(el, '.band .why')).not.toBeNull();
-        expect(qa(el, '.chip').map(c => c.textContent.trim())).toEqual(['Wrong cover', 'Better image', 'Not the front cover', 'Something else']);
+        expect(q(el, '.reason')).not.toBeNull();
+        expect(q(el, '.footer .reason label').textContent).toBe('Why are you replacing it?');
+        expect(qa(el, '.reason option').map(o => o.textContent.trim())).toEqual([
+            'Choose a reason',
+            'Wrong cover',
+            'Better image',
+            'Not the front cover',
+            'Something else'
+        ]);
         expect(status(el)).toBe('');
-        expect(saveButton(el).disabled).toBe(true);
+        expect(saveButton(el).disabled).toBe(false);
         await chooseReason(el, 'not_front');
-        expect(q(el, '.chip[aria-pressed="true"]').dataset.value).toBe('not_front');
-        expect(q(el, '.reason-hint').textContent).toContain('spine');
+        expect(el._reason).toBe('not_front');
+        expect(q(el, '.reason .note')).toBeNull();
         expect(status(el)).toBe('');
         expect(saveButton(el).disabled).toBe(false);
     });
 
-    test('“Something else” opens a note and needs a few words', async () => {
+    test('“Something else” opens a note and puts focus in it', async () => {
         stubFetch();
         const el = await mount();
         picks(el)[0].click();
         await el.updateComplete;
         await chooseReason(el, 'other');
-        expect(el.renderRoot.activeElement).toBe(q(el, '.note input'));
-        expect(q(el, '.reason-hint')).toBeNull();
-        expect(saveButton(el).disabled).toBe(true);
-        await chooseReason(el, 'other', 'Movie tie-in');
+        expect(el.renderRoot.activeElement).toBe(q(el, '.reason .note'));
         expect(saveButton(el).disabled).toBe(false);
     });
 
@@ -283,10 +291,10 @@ describe('ol-cover-manager asking why', () => {
         await vi.waitFor(() => expect(el._selected).toBe('img:99'));
         await el.updateComplete;
         // The upload is picked as the new cover, so the question appears; picking the current cover again withdraws it.
-        expect(q(el, '.why')).not.toBeNull();
+        expect(q(el, '.reason')).not.toBeNull();
         currentPick(el).click();
         await el.updateComplete;
-        expect(q(el, '.why')).toBeNull();
+        expect(q(el, '.reason')).toBeNull();
         expect(status(el)).toBe('1 new image will be added.');
         expect(saveButton(el).disabled).toBe(false);
     });
@@ -294,13 +302,12 @@ describe('ol-cover-manager asking why', () => {
     test('a scan shown in place of a cover is the current cover, and replacing it asks nothing', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         const el = await mount();
-        expect(q(el, '#cover-heading').textContent).toBe('Current cover');
-        expect(currentPick(el).getAttribute('aria-pressed')).toBe('true');
-        expect(q(el, '.panel .overline').textContent).toBe('Choose the new cover');
+        expect(slotImage(el, 'current')).toBe('scan-cover.jpg');
+        expect(currentPick(el).checked).toBe(true);
         picks(el)[1].click();
         await el.updateComplete;
-        expect(q(el, '.band .swap')).not.toBeNull();
-        expect(q(el, '.why')).toBeNull();
+        expect(slotImage(el, 'new')).toBe('scan-title.jpg');
+        expect(q(el, '.reason')).toBeNull();
         expect(saveButton(el).disabled).toBe(false);
     });
 
@@ -320,7 +327,7 @@ describe('ol-cover-manager asking why', () => {
         const el = await mount('/authors/OL1A');
         picks(el)[1].click();
         await el.updateComplete;
-        expect(q(el, '.why')).toBeNull();
+        expect(q(el, '.reason')).toBeNull();
         expect(saveButton(el).disabled).toBe(false);
     });
 
@@ -358,7 +365,7 @@ describe('ol-cover-manager adding', () => {
         await el.updateComplete;
         expect(paste.defaultPrevented).toBe(true);
         expect(picks(el)[2].getAttribute('aria-label')).toBe('Your upload, Just now');
-        expect(q(el, '#cover-heading').textContent).toBe('New cover');
+        expect(slotImage(el, 'new')).toBe('blob:preview');
     });
 
     test('uploads under a neutral filename with the type’s extension', async () => {
@@ -412,13 +419,25 @@ describe('ol-cover-manager saving', () => {
         expect(JSON.parse(post.init.body)).toMatchObject({ suggestion: 'archive-title', reason: 'other', reason_note: 'Movie tie-in' });
     });
 
-    test('Save does nothing until the reason is given', async () => {
+    test('the reason is optional: Save without one sends none', async () => {
         stubFetch({ 'POST /books/OL1M/covers.json': { body: { cover_id: 10 } } });
         const el = await mount();
         el._select(STATE.items[1]);
         await el.updateComplete;
         await el._save();
-        expect(calls.some(c => c.init.method === 'POST')).toBe(false);
+        const post = calls.find(c => c.init.method === 'POST');
+        expect(JSON.parse(post.init.body)).toEqual({ suggestion: 'archive-title', added: [], removed: [] });
+    });
+
+    test('“Something else” with an empty note sends the reason alone', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { body: { cover_id: 10 } } });
+        const el = await mount();
+        el._select(STATE.items[1]);
+        await el.updateComplete;
+        await chooseReason(el, 'other', '   ');
+        await el._save();
+        const post = calls.find(c => c.init.method === 'POST');
+        expect(JSON.parse(post.init.body)).toEqual({ suggestion: 'archive-title', added: [], removed: [], reason: 'other' });
     });
 
     test('a change that keeps the cover sends no reason', async () => {
@@ -444,18 +463,6 @@ describe('ol-cover-manager saving', () => {
         expect(el._selected).toBe('suggestion:archive-title');
         expect(el._reason).toBe('better');
     });
-
-    test('when the question is scrolled out of view, the footer points to it', async () => {
-        stubFetch();
-        const el = await mount();
-        picks(el)[1].click();
-        await el.updateComplete;
-        el._bandInView = false;
-        await el.updateComplete;
-        expect(status(el)).toBe('Choose why you’re replacing it');
-        await chooseReason(el, 'wrong');
-        expect(status(el)).toBe('');
-    });
 });
 
 describe('ol-cover-manager analytics', () => {
@@ -477,6 +484,15 @@ describe('ol-cover-manager analytics', () => {
         await chooseReason(el, 'not_front');
         await el._save();
         expect(events()).toEqual(['Open|change', 'Save|archive_title', 'Reason|not_front']);
+    });
+
+    test('a replacement saved without a reason is counted as skipped', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { body: { cover_id: 77 } } });
+        const el = await mount();
+        el._select(STATE.items[1]);
+        await el.updateComplete;
+        await el._save();
+        expect(events()).toEqual(['Open|change', 'Save|archive_title', 'Reason|skipped']);
     });
 
     test('a fresh upload saves as upload, with no reason when adding a first cover', async () => {
