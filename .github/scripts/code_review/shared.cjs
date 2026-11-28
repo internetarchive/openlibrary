@@ -45,10 +45,39 @@ const supersededCommit = body => {
     const m = /<!-- ol-pr-review-bot superseded reviewed=([0-9a-f]{40}) -->/.exec(String(body || ''));
     return m ? m[1] : null;
 };
-// Threads that block the status: unresolved and not outdated. This includes the bot's own
-// just-posted findings, so a review with findings stays red until they are addressed.
+// Starts the bot's suggestion comments, whose threads never block. It counts only at the start of a
+// bot-authored first comment, which model-written text can't reach.
+// A push review that finds nothing new, when the bot's last review is already a clean approval, is
+// added to that approval instead of being posted as another review (see post.cjs). It leaves one
+// marker per commit, after the review's own f= marker, so only text `post` wrote can carry one:
+// model text sits above that marker. With them the approval counts as each commit's review for
+// range and status, and as one more review in the weekly report, at the marker's time.
+const rereviewedMarker = (sha, at) => `<!-- ol-pr-review-bot rereviewed=${sha} at=${at} -->`;
+const rereviews = body => {
+    const text = String(body || '');
+    const end = text.lastIndexOf('<!-- ol-pr-review-bot f=');
+    if (end < 0) return [];
+    return [...text.slice(end).matchAll(/<!-- ol-pr-review-bot rereviewed=([0-9a-f]{40}) at=([0-9TZ:.-]+) -->/g)].map(m => ({ sha: m[1], at: m[2] }));
+};
+const rereviewedShas = body => rereviews(body).map(r => r.sha);
+// The commits a review is the verdict for, oldest first: the one GitHub recorded it on, then each
+// commit added to it.
+const reviewedShas = review => [review.commit_id, ...rereviewedShas(review.body)].filter(Boolean);
+const lastReviewedSha = review => {
+    const shas = reviewedShas(review);
+    return shas.length ? shas[shas.length - 1] : null;
+};
+const coversSha = (review, sha) => reviewedShas(review).includes(sha);
+const SUGGESTION_MARKER = '<!-- ol-pr-review-bot suggestion -->';
+const isSuggestionThread = (t, botLogin = 'openlibrary-bot') => {
+    const c = t && t.comments && t.comments.nodes && t.comments.nodes[0];
+    return !!(c && c.author && c.author.login === botLogin && String(c.body || '').startsWith(SUGGESTION_MARKER));
+};
+// Threads that block the status: unresolved, not outdated, and not one of the bot's suggestions.
+// This includes the bot's own just-posted findings, so a review with findings stays red until they
+// are addressed. Threads need their first comment's author and body to tell suggestions apart.
 const unresolvedThreadCount = threads => {
-    return threads.reduce((n, t) => n + (!t.isResolved && !t.isOutdated ? 1 : 0), 0);
+    return threads.reduce((n, t) => n + (!t.isResolved && !t.isOutdated && !isSuggestionThread(t) ? 1 : 0), 0);
 };
 
 // The parts of a unified diff for the given paths (old or new name). A re-review sees only these.
@@ -120,8 +149,11 @@ const threadKind = (f, anchors) => {
     const ln = anchors.lines.get(f.path);
     const end = Number(f.line),
         start = Number(f.start_line || f.line);
-    if (f.line && ln.has(end) && ln.has(start) && start <= end) return 'line';
-    return 'file';
+    // Every line of the range must be in the diff: GitHub rejects a comment across two hunks, and that
+    // one rejection would move every blocking finding out of its thread.
+    if (!f.line || !(start <= end)) return 'file';
+    for (let n = start; n <= end; n++) if (!ln.has(n)) return 'file';
+    return 'line';
 };
 
 module.exports = {
@@ -135,7 +167,15 @@ module.exports = {
     heldBackReview,
     verdictFindings,
     unresolvedThreadCount,
+    SUGGESTION_MARKER,
+    isSuggestionThread,
     filterDiff,
     supersededMarker,
-    supersededCommit
+    supersededCommit,
+    rereviewedMarker,
+    rereviews,
+    rereviewedShas,
+    reviewedShas,
+    lastReviewedSha,
+    coversSha
 };

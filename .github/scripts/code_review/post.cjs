@@ -9,11 +9,15 @@ const {
     headIsCurrent,
     supersededMarker,
     supersededCommit,
+    rereviewedMarker,
+    rereviewedShas,
     reviewMarker,
     heldBackReview,
     heldBackBlocking,
     diffAnchors,
-    threadKind
+    threadKind,
+    SUGGESTION_MARKER,
+    isSuggestionThread
 } = require('./shared.cjs');
 
 // The review's verdict. Only APPROVE or REQUEST_CHANGES clears a pending review request; COMMENT
@@ -30,6 +34,29 @@ const selectReviewEvent = ({ selfAuthored, findingCount, unresolvedOwnThreads })
 // A COMMENT on the bot's own PR doesn't clear the team's review request, so `post` removes it.
 const shouldDismissTeamRequest = ({ selfAuthored, event }) => {
     return selfAuthored && event === 'COMMENT';
+};
+
+// A re-review with nothing to say isn't posted when the bot's last review already approved: the
+// approval stays the one review, and lists each later commit it also covers. Merging needs only the
+// `code-review` status, not an approval, so another approval would only notify everyone again.
+const CLEAN_FIRST_LINE = /^\*\*No issues found\*\* on `[0-9a-f]{7}`\.$/;
+const LATER_PREFIX = '*No new issues in later pushes:';
+// The review to add this commit to: the bot's latest review, if it is a clean approval that still stands.
+const quietTarget = ({ reviews, botLogin }) => {
+    const ours = (reviews || []).filter(r => r && r.user && r.user.login === botLogin && r.state !== 'PENDING' && r.body && !supersededCommit(r.body));
+    const last = ours.length ? ours[ours.length - 1] : null;
+    if (!last || last.state !== 'APPROVED' || !CLEAN_FIRST_LINE.test(String(last.body).split('\n')[0])) return null;
+    return /<!-- ol-pr-review-bot f=0 -->/.test(last.body) ? last : null;
+};
+// The approval's body with `sha` added at time `at`: the visible list under its first line, and the marker at the end.
+const rereviewedBody = (body, sha, at = new Date().toISOString()) => {
+    const text = String(body || '');
+    if (rereviewedShas(text).includes(sha)) return null;
+    const shas = [...rereviewedShas(text), sha];
+    const [first, ...rest] = text.split('\n');
+    if (rest[0] === '' && String(rest[1] || '').startsWith(LATER_PREFIX)) rest.splice(0, 2);
+    const line = `${LATER_PREFIX} ${shas.map(s => `\`${s.slice(0, 7)}\``).join(', ')}.*`;
+    return `${[first, '', line, ...rest].join('\n')}\n${rereviewedMarker(sha, at)}`;
 };
 
 // On a re-review, the threads the model listed as fixed (review.resolved) that are still open and
@@ -240,18 +267,50 @@ async function validateAndPost({ github, context, core, require, process, sleep 
 
     // Every finding that blocks gets a thread, so the author can reply to it and a later review can
     // resolve it (see threadKind): a line comment, or a comment on the whole file when there's no line
-    // to use. Low severity findings are suggestions in the summary. A finding about no file the PR
-    // changes is a note in the summary that doesn't block (analyze counts it the same way).
+    // to use. Low severity findings are suggestions: a line comment that never blocks when there's a
+    // change to apply, otherwise an item in the summary. A finding about no file the PR changes is a
+    // note in the summary that doesn't block (analyze counts it the same way).
     const inline = [],
         inlineFindings = [],
         fileLevel = [],
         orphaned = [],
         notes = [],
-        suggestions = [];
-    const heading = f => `**${(f.severity || 'note').toUpperCase()} · ${gate.dimensions[f.dimension]} — ${f.title}**\n\n${f.body}`;
+        suggestions = [],
+        suggestionComments = [],
+        suggestionFindings = [];
+    const heading = (f, label = (f.severity || 'note').toUpperCase()) => `**${label} · ${gate.dimensions[f.dimension]} — ${f.title}**\n\n${f.body}`;
+    // A one-click suggestion; an empty one deletes the range. Dropped if it changes nothing.
+    const suggestionBlock = f => {
+        // oxlint-disable-next-line eqeqeq -- loose on purpose: null or undefined
+        if (f.suggestion == null) return '';
+        const start = Number(f.start_line || f.line);
+        const range = Array.from({ length: Number(f.line) - start + 1 }, (_, i) => anchorable.get(f.path).get(start + i));
+        // A trailing newline would add a blank line when applied.
+        const text = f.suggestion.replace(/\n$/, '');
+        if (text === range.join('\n')) {
+            core.warning(`Dropped suggestion on ${f.path}:${start}-${f.line} (no change).`);
+            return '';
+        }
+        // Longer than any backtick run inside, so the suggestion can't close the fence.
+        const fence = '`'.repeat(Math.max(2, ...(text.match(/`+/g) || []).map(r => r.length)) + 1);
+        return text === '' ? `\n\n${fence}suggestion\n${fence}` : `\n\n${fence}suggestion\n${text}\n${fence}`;
+    };
+    const lineComment = (f, body) => {
+        const start = f.start_line || f.line;
+        const c = { path: f.path, line: Number(f.line), side: 'RIGHT', body };
+        if (Number(start) !== Number(f.line)) {
+            c.start_line = Number(start);
+            c.start_side = 'RIGHT';
+        }
+        return c;
+    };
     for (const f of review.findings || []) {
         if (f.severity === 'low') {
-            suggestions.push(f);
+            const block = inlineKeyIssues && threadKind(f, anchors) === 'line' ? suggestionBlock(f) : '';
+            if (block) {
+                suggestionComments.push(lineComment(f, `${SUGGESTION_MARKER}\n${heading(f, "Suggestion (won't block)")}\n\nApply it or ignore it.${block}`));
+                suggestionFindings.push(f);
+            } else suggestions.push(f);
             continue;
         }
         // .pr_agent.toml inline_key_issues = false keeps every finding in the review summary.
@@ -276,28 +335,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             });
             continue;
         }
-        const start = f.start_line || f.line;
-
-        let body = heading(f);
-        // oxlint-disable-next-line eqeqeq -- loose on purpose: null or undefined
-        if (f.suggestion != null) {
-            // A suggestion must replace exactly start..line, and change something, or it is no use.
-            const want = Number(f.line) - Number(start) + 1;
-            const got = String(f.suggestion).split('\n').length;
-            const current = Array.from({ length: want }, (_, i) => anchorable.get(f.path).get(Number(start) + i)).join('\n');
-            // Longer than any backtick run inside, so the suggestion can't close the fence.
-            const fence = '`'.repeat(Math.max(2, ...(f.suggestion.match(/`+/g) || []).map(r => r.length)) + 1);
-            if (want !== got) core.warning(`Dropped suggestion on ${f.path}:${start}-${f.line} (${got} lines for a ${want}-line range).`);
-            else if (f.suggestion === current) core.warning(`Dropped suggestion on ${f.path}:${start}-${f.line} (no change).`);
-            else body += `\n\n${fence}suggestion\n${f.suggestion}\n${fence}`;
-        }
-        body += agentPrompt(f, true);
-        const c = { path: f.path, line: Number(f.line), side: 'RIGHT', body };
-        if (Number(start) !== Number(f.line)) {
-            c.start_line = Number(start);
-            c.start_side = 'RIGHT';
-        }
-        inline.push(c);
+        inline.push(lineComment(f, heading(f) + suggestionBlock(f) + agentPrompt(f, true)));
         inlineFindings.push(f);
     }
 
@@ -321,13 +359,13 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         const short = headSha.slice(0, 7);
         const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
         const blocking = blockingCount();
+        const suggested = suggestions.length + suggestionFindings.length;
         let status;
-        if (!blocking && !suggestions.length && !notes.length)
-            status = heldBack ? `**No published findings** on \`${short}\`.` : `**No issues found** on \`${short}\`.`;
+        if (!blocking && !suggested && !notes.length) status = heldBack ? `**No published findings** on \`${short}\`.` : `**No issues found** on \`${short}\`.`;
         else {
             const counts = [
                 blocking ? `**${plural(blocking, 'finding')}**` : '**No blocking findings**',
-                suggestions.length && plural(suggestions.length, 'suggestion'),
+                suggested && plural(suggested, 'suggestion'),
                 notes.length && plural(notes.length, 'note')
             ];
             status = `${counts.filter(Boolean).join(' · ')} on \`${short}\``;
@@ -370,7 +408,14 @@ async function validateAndPost({ github, context, core, require, process, sleep 
                 .join('\n\n')}`;
         }
         // After a rejected post the threads have moved into `orphaned`, so count them once.
-        summary += combinedAgentPrompt([...(inline.length ? inlineFindings : []), ...fileLevel.map(x => x.finding), ...orphaned, ...suggestions, ...notes]);
+        summary += combinedAgentPrompt([
+            ...(inline.length ? inlineFindings : []),
+            ...fileLevel.map(x => x.finding),
+            ...orphaned,
+            ...suggestions,
+            ...suggestionFindings,
+            ...notes
+        ]);
 
         summary += renderTicketCompliance(review.ticket_compliance, owner, repo);
 
@@ -379,7 +424,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         // The first part is the next step, which also says this isn't an approval. Suggestions count
         // as feedback: we want it taken seriously, and the author can judge what applies.
         const minutes = process.env.PUSH_REVIEW_MINUTES;
-        const feedback = blocking || suggestions.length || notes.length;
+        const feedback = blocking || suggested || notes.length;
         const next = feedback
             ? 'Please address the feedback above before a maintainer reviews this PR'
             : earlierHold
@@ -416,7 +461,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         const reviewed = headSha.slice(0, 7),
             live = String(livePr.head.sha).slice(0, 7);
         core.info(`Head moved ${headSha.slice(0, 8)}->${String(livePr.head.sha).slice(0, 8)} during the review; posting it on ${reviewed} as a comment.`);
-        supersededLine = `*This review is of \`${reviewed}\`. \`${live}\` was pushed while it ran, so it neither approves nor blocks, and \`${live}\` gets its own review.*`;
+        supersededLine = `*This review is of \`${reviewed}\`. \`${live}\` was pushed while it ran, so this review neither approves nor blocks. \`${live}\` needs its own review: its \`code-review\` check says whether one will start or has to be requested.*`;
     }
 
     const selfAuthored = (livePr.user && livePr.user.login) === 'openlibrary-bot';
@@ -452,10 +497,11 @@ async function validateAndPost({ github, context, core, require, process, sleep 
                 if (!rt.pageInfo.hasNextPage) break;
                 tCursor = rt.pageInfo.endCursor;
             }
+            // Suggestion threads never block, so they don't decide whether a review was addressed.
             ownThreads = allThreads
                 .filter(t => {
                     const c = t && t.comments && t.comments.nodes && t.comments.nodes[0];
-                    return c && c.author && c.author.login === 'openlibrary-bot';
+                    return c && c.author && c.author.login === 'openlibrary-bot' && !isSuggestionThread(t);
                 })
                 .map(t => {
                     const r = t.comments.nodes[0].pullRequestReview;
@@ -507,7 +553,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             // Counted the way the status job counts, limited to the bot's threads, as if the resolve
             // job succeeds. If it fails, the status job still sees the thread open and stays red.
             unresolvedOwnThreads = allThreads.filter(t => {
-                if (!t || t.isResolved || t.isOutdated || toResolveIds.includes(t.id)) return false;
+                if (!t || t.isResolved || t.isOutdated || toResolveIds.includes(t.id) || isSuggestionThread(t)) return false;
                 const c = t.comments && t.comments.nodes && t.comments.nodes[0];
                 return !!(c && c.author && c.author.login === 'openlibrary-bot');
             }).length;
@@ -522,13 +568,55 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     // Never approve while a blocking part is held back, from this review or an earlier one a
     // maintainer hasn't dismissed: count it as one more finding.
     let blocked = heldBackBlocks;
+    // The PR's reviews so far. Fetched whenever the verdict can be APPROVE, so the quiet path below always has them.
+    let earlier = null;
     if (!blocked && !superseded) {
-        const earlier = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 });
+        earlier = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 });
         earlierHold = heldBackReview(earlier.filter(r => r.user && r.user.login === 'openlibrary-bot' && r.body && !supersededCommit(r.body)));
         blocked = earlierHold !== null;
     }
     let event = superseded ? 'COMMENT' : selectReviewEvent({ selfAuthored, findingCount: findingCount + (blocked ? 1 : 0), unresolvedOwnThreads });
     let summary = renderSummary();
+
+    // See quietTarget. Only for a review request, which is how pushes get reviewed: an
+    // `@openlibrary-bot review` comment or a manual run always gets a review it can see.
+    const quiet =
+        process.env.REVIEW_REQUEST === 'true' &&
+        event === 'APPROVE' &&
+        !heldBack &&
+        !suggestions.length &&
+        !suggestionComments.length &&
+        !notes.length &&
+        !toResolveIds.length &&
+        !noteEdits.length &&
+        !(review.summary && review.summary.trim());
+    if (quiet && earlier) {
+        const target = quietTarget({ reviews: earlier, botLogin: 'openlibrary-bot' });
+        const body = target && rereviewedBody(target.body, headSha);
+        if (body) {
+            let added = false;
+            try {
+                await github.rest.pulls.updateReview({ owner, repo, pull_number: prNumber, review_id: target.id, body });
+                added = true;
+            } catch (e) {
+                core.warning(`Could not add ${headSha.slice(0, 8)} to review ${target.id} (${e.message}); posting a review instead.`);
+            }
+            if (added) {
+                // An APPROVE would have cleared the request; nothing posted here does. GitHub's
+                // re-request button requests the bot user, other requests the team.
+                for (const who of [{ team_reviewers: ['openlibrary-agentic-code-reviewer'] }, { reviewers: ['openlibrary-bot'] }]) {
+                    try {
+                        await github.rest.pulls.removeRequestedReviewers({ owner, repo, pull_number: prNumber, reviewers: [], ...who });
+                    } catch (e) {
+                        core.warning(`Could not dismiss the review request: ${e.message}`);
+                    }
+                }
+                core.setOutput('resolve_thread_ids', '[]');
+                core.info(`No issues found; added ${headSha.slice(0, 8)} to approval ${target.id} instead of posting another review.`);
+                return;
+            }
+        }
+    }
 
     // One batched review. POST /pulls/{n}/comments returns 422 `pull_request_review_thread.base`
     // in practice (cli/cli#13358), while the same anchors in a batched review work. On a 422,
@@ -542,7 +630,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             commit_id: headSha,
             event,
             body: summary,
-            comments: inline
+            comments: [...inline, ...suggestionComments]
         });
     // createReview takes no file-level comments (422, "subjectType ... not defined"). With any, the
     // review is created pending, each file-level thread is added with GraphQL, and the review is
@@ -576,7 +664,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             pull_number: prNumber,
             commit_id: headSha,
             body: summary,
-            comments: inline
+            comments: [...inline, ...suggestionComments]
         });
         try {
             const failed = [];
@@ -659,7 +747,14 @@ async function validateAndPost({ github, context, core, require, process, sleep 
                 continue;
             }
             if (!e || e.status !== 422) throw e;
-            if (inline.length || fileLevel.length) {
+            if (suggestionComments.length) {
+                // They never block, so move them to the summary before the blocking findings.
+                core.warning(`The review was rejected (422: ${e.message}); posting it again with the suggestion comments in the summary.`);
+                suggestions.push(...suggestionFindings);
+                suggestionComments.length = 0;
+                suggestionFindings.length = 0;
+                summary = renderSummary();
+            } else if (inline.length || fileLevel.length) {
                 core.warning(`The review was rejected (422: ${e.message}); posting it again with the inline comments in the summary.`);
                 orphaned.push(...(inline.length ? inlineFindings : []), ...fileLevel.map(x => x.finding));
                 inline.length = 0;
@@ -686,7 +781,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         return;
     }
     core.info(
-        `Posted ${event} review ${posted.id}: ${inline.length} inline, ${fileLevel.length} file-level, ${orphaned.length} in summary, ${notes.length} notes.`
+        `Posted ${event} review ${posted.id}: ${inline.length} inline, ${suggestionComments.length} inline suggestions, ${fileLevel.length} file-level, ${orphaned.length} in summary, ${notes.length} notes.`
     );
     // Only once the review is up, so a failed post leaves the threads and their comments as they were.
     // A failed edit still hands the thread on.
@@ -746,6 +841,8 @@ module.exports = {
     validateAndPost,
     selectReviewEvent,
     shouldDismissTeamRequest,
+    quietTarget,
+    rereviewedBody,
     threadsToResolve,
     fixedInSha,
     renderTicketCompliance,

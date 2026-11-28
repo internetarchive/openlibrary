@@ -53,6 +53,11 @@ Build:
 make components   # via docker compose run --rm home make components — no dev/watch mode documented for this pipeline
 ```
 
+Unlike Lit components, each Vue component is its own `ol-<Name>.js`, so a page that uses one must load that script too. `vue_component_html(name, attrs)` in `openlibrary/plugins/upstream/utils.py` writes both the script tag and the element. Dict and list attributes are JSON- then URL-encoded, so the component reads them with `JSON.parse(decodeURIComponent(...))`.
+
+- **Jinja:** it isn't a Jinja global, so pass it in: `render_jinja_template("x.html.jinja", vue_component_html=vue_component_html)`, then `{{ vue_component_html("BulkSearch") }}`.
+- **Templetor (web.py only):** `$:render_component("MergeUI", attrs=...)` does the same, and writes each script tag only once per request. It keeps that in `web.ctx`, so never use it on FastAPI.
+
 ---
 
 ## Design Tokens (Two-Tier System)
@@ -176,7 +181,7 @@ Key rules from the Lit component standards:
 - **iOS Safari auto-zoom**: set `font-size: 16px` on every focusable text-entry control on mobile. Do NOT suppress auto-zoom with `maximum-scale=1` — that disables pinch-zoom (a11y failure).
 - **Hover styles**: gate all `:hover` rules with `@media (hover: hover) and (pointer: fine)` — touch devices fire `:hover` on tap and the style sticks.
 
-See [i18n-rendering](../i18n/i18n-rendering.md) for translation patterns in Lit components.
+See [i18n](../i18n/i18n.md) for translation patterns in Lit components.
 
 ---
 
@@ -198,7 +203,7 @@ See [i18n-rendering](../i18n/i18n-rendering.md) for translation patterns in Lit 
 - **`customElements.define()` must run exactly once**: `ol-components.js` runs all defines site-wide. Never import a component module as a bare side-effect from a page-level webpack entry — it will re-define and throw.
 - **BEM not required in Lit or Vue**: Lit has Shadow DOM encapsulation; Vue has `<style scoped>`. BEM is for global styles and templates.
 - **Hover transitions belong on `:active`, not `:hover`**: hover background/color changes should be instant (no `transition`). A slow fade on `:hover` feels laggy. Transitions are for press feedback (`transform` on `:active`), enter/exit animations, and loading states.
-- **`data-i18n` pattern for Lit components**: Lit can't use `$_()` — use the `data-i18n` bridge (server renders JSON into an attribute; JS reads it). See [i18n-rendering](../i18n/i18n-rendering.md).
+- **Translating Lit components**: call `_()` / `ngettext()` from `i18n.js`. See [i18n](../i18n/i18n.md).
 
 ---
 
@@ -206,7 +211,7 @@ See [i18n-rendering](../i18n/i18n-rendering.md) for translation patterns in Lit 
 
 **Depends on:**
 - [[core-operations]] — Templetor/Jinja templates are served by the Infogami/web.py layer; webpack build produces assets that core-operations serves
-- [i18n-rendering](../i18n/i18n-rendering.md) — translation bridge pattern for Lit components
+- [i18n-rendering](../i18n/i18n-rendering.md) — how translated strings reach the page, server and browser
 
 **Depended on by:**
 - Every user-facing page
