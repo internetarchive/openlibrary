@@ -73,11 +73,13 @@ describe('ol-task-book', () => {
         expect(el.querySelector('.contrib-row__tasks')).toBeNull();
     });
 
-    test('a link elsewhere adds buttons to the book, labelled from the translations given', async () => {
+    test('a link elsewhere adds buttons to the book, labelled in the page language', async () => {
+        window.OL_I18N = { 'Go to book page': 'Voir le livre' };
         const el = document.createElement('ol-task-book');
-        Object.assign(el, { book: BOOK, href: '/tasks/task/OL1M/covers', labels: { viewBook: 'Voir le livre' } });
+        Object.assign(el, { book: BOOK, href: '/tasks/task/OL1M/covers' });
         document.body.appendChild(el);
         await el.updateComplete;
+        delete window.OL_I18N;
         const buttons = el.querySelectorAll('.contrib-book__actions ol-button');
         expect([...buttons].map(b => b.getAttribute('href'))).toEqual(['/books/OL1M', '/books/OL1M/edit']);
         expect(buttons[0].getAttribute('aria-label')).toBe('Voir le livre');

@@ -21,7 +21,6 @@ const MAX_TRIES = 36;
  * @prop {String} src - Where to fetch the rows from when `rows` isn't given.
  * @prop {String} titleTrack - The title links' analytics "Category|Action"; the first task's field is the label.
  * @prop {String} taskTrack - The task links' analytics "Category|Action"; the field is the label.
- * @prop {Object} labels - Translated strings, passed down to each `ol-task-book`.
  *
  * @fires ol-task-rows-render - After the rows render. detail: { count: Number }
  * @fires ol-task-rows-error - When `src` errors or runs out of tries.
@@ -31,8 +30,7 @@ export class OlTaskRows extends LitElement {
         rows: { type: Array },
         src: { type: String },
         titleTrack: { type: String, attribute: 'title-track' },
-        taskTrack: { type: String, attribute: 'task-track' },
-        labels: { type: Object }
+        taskTrack: { type: String, attribute: 'task-track' }
     };
 
     constructor() {
@@ -41,7 +39,6 @@ export class OlTaskRows extends LitElement {
         this.src = '';
         this.titleTrack = '';
         this.taskTrack = '';
-        this.labels = {};
         this._placeholders = null;
     }
 
@@ -108,7 +105,6 @@ export class OlTaskRows extends LitElement {
                             compact
                             .book=${row.book}
                             .tasks=${row.tasks}
-                            .labels=${this.labels}
                             href=${row.tasks[0].url}
                             track=${`${this.titleTrack}|${row.tasks[0].field}`}
                             task-track=${this.taskTrack}

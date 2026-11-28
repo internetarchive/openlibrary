@@ -532,9 +532,9 @@
     {#- A dashboard card's shape until ol-task-rows renders the real one. -#}
     <li class="contrib-row contrib-skeleton" aria-hidden="true">{{ book_skeleton(tasks) }}</li>
 {% endmacro %}
-{% macro task_book(book, labels, tasks=[], compact=False, track="") %}
+{% macro task_book(book, tasks=[], compact=False, track="") %}
     {#- An ol-task-book with placeholders shaped like it. ``track`` is the task links' "Category|Action". -#}
-    <ol-task-book book="{{ book | tojson | force_escape }}" labels="{{ labels | tojson | force_escape }}" {%- if tasks %} tasks="{{ tasks | tojson | force_escape }}"{% endif %} {%- if compact %} compact{% endif %} {%- if track %} task-track="{{ track }}"{% endif %}>
+    <ol-task-book book="{{ book | tojson | force_escape }}" {%- if tasks %} tasks="{{ tasks | tojson | force_escape }}"{% endif %} {%- if compact %} compact{% endif %} {%- if track %} task-track="{{ track }}"{% endif %}>
         {{ book_skeleton(tasks=tasks | length, compact=compact) }}
     </ol-task-book>
 {% endmacro %}

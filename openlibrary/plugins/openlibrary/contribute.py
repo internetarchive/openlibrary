@@ -416,15 +416,6 @@ def build_book_header(edition, readers: int | None = None) -> dict:
     }
 
 
-def get_task_book_labels() -> dict[str, str]:
-    """The translated strings <ol-task-book> shows, keyed as in its DEFAULT_LABELS; it fills in the placeholders."""
-    return {
-        "editionCount": _("one of %(count)s editions of this work"),
-        "viewBook": _("Go to book page"),
-        "editBook": _("Go to edit page"),
-    }
-
-
 def build_task_url(task: tasks.Task, back: str = "", initiative: str = "", surprise: bool = False) -> str:
     url = f"/tasks/task/{task.olid}/{task.field}"
     params = {"back": back, "initiative": initiative, "surprise": "1" if surprise else ""}
@@ -717,7 +708,6 @@ class contribute_index(delegate.page):
             rail=build_filter_rail(task, initiative, gaps),
             # Through the /tasks/rows.json models, so first paint and the late fetch hand ol-task-rows the same JSON.
             rows=dump_rows(rows) if rows is not None else None,
-            book_labels=get_task_book_labels(),
             # While the pool builds, the script fetches the rows from here.
             rows_url=build_dashboard_url(task, base="/tasks/rows.json", initiative=slug) if rows is None else "",
             skeleton_rows=LIST_SKELETON_ROWS if rows is None else 0,
@@ -899,7 +889,6 @@ def render_nothing_page(edition, fld: str, back: str, initiative: str = ""):
         "contribute/nothing.html.jinja",
         _("Nothing to fill in here"),
         book=dump_book(build_book_header(edition)),
-        book_labels=get_task_book_labels(),
         field_label=label,
         on_work=fld in tasks.WORK_FIELDS,
         list_url=build_dashboard_url(back, initiative=initiative),
@@ -1009,7 +998,6 @@ class contribute_done(delegate.page):
             "contribute/done.html.jinja",
             _("Saved") if saved else not_found_label if not_found else _("Skipped"),
             book=dump_book(build_book_header(edition)),
-            book_labels=get_task_book_labels(),
             field_label=field_label,
             saved=saved,
             not_found_label=not_found_label if not_found else "",

@@ -8085,7 +8085,7 @@ msgstr ""
 msgid "%(field)s added"
 msgstr ""
 
-#: contribute/parts.html.jinja openlibrary/plugins/openlibrary/contribute.py
+#: contribute/parts.html.jinja lit/OlTaskBook.js
 msgid "Go to book page"
 msgstr ""
 
@@ -8200,7 +8200,7 @@ msgstr ""
 msgid "View scan"
 msgstr ""
 
-#: contribute/parts.html.jinja openlibrary/plugins/openlibrary/contribute.py
+#: contribute/parts.html.jinja lit/OlTaskBook.js
 msgid "Go to edit page"
 msgstr ""
 
@@ -9387,6 +9387,11 @@ msgstr ""
 #: lit/OlShelfButton.js
 #, python-format
 msgid "Add %(title)s to a list"
+msgstr ""
+
+#: lit/OlTaskBook.js
+#, python-format
+msgid "one of %(count)s editions of this work"
 msgstr ""
 
 #: lit/alert-dialog.js
@@ -11653,11 +11658,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
 msgid "Answer for this edition only. Other editions of the book can differ."
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
-#, python-format
-msgid "one of %(count)s editions of this work"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
