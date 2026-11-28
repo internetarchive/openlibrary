@@ -179,6 +179,10 @@ $(function () {
     if (document.getElementsByClassName('import-table').length) {
         import('./goodreads_import.js').then(module => module.initGoodreadsImport());
     }
+    const interestButtons = document.querySelectorAll('.express-interest-btn');
+    if (interestButtons.length) {
+        import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
+    }
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');
@@ -326,6 +330,11 @@ $(function () {
     const designSystem = document.querySelector('[data-ds-root]');
     if (designSystem) {
         import('./design-system').then(module => module.initDesignSystem(designSystem));
+    }
+
+    const cookbookBuilder = document.querySelector('[data-cookbook-builder]');
+    if (cookbookBuilder) {
+        import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
     // Author-suggestion avatars request photos with ?default=false, so a missing
@@ -647,8 +656,8 @@ $(function () {
         import('./stats').then(module => module.initUniqueLoginCounts(monthlyLoginStats));
     }
 
-    // History page comparison (the footer box in lib/history.html reuses the id without data-i18n)
-    const pageHistory = document.querySelector('table#pageHistory[data-i18n]');
+    // History page comparison (the footer box in lib/history.html reuses the id on a div)
+    const pageHistory = document.querySelector('table#pageHistory');
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }
