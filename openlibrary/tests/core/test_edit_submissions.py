@@ -2,11 +2,14 @@ import pytest
 
 from openlibrary.core.edit_submissions import (
     EditOutcome,
+    OcaidLinkOutcome,
     _parse_version,
     apply_edit_submission,
     apply_patch,
     extract_patch,
     is_edit_submission,
+    is_ocaid_sibling,
+    resolve_ocaid_link,
     validate_edit_submission,
 )
 
@@ -154,6 +157,59 @@ class TestApplyPatch:
         doc = {"key": "/works/OL1W", "authors": [{"type": "/type/author_role", "author": {"key": "/authors/OL1A"}, "key": "/authors/OL1A"}]}
         merged = apply_patch(doc, {"authors": [{"key": "/authors/OL1A"}]})
         assert len(merged["authors"]) == 1
+
+
+class TestIsOcaidSibling:
+    def test_shared_10char_prefix_is_sibling(self):
+        # Copy-number variants: same first 10 chars, differ after.
+        assert is_ocaid_sibling("goodytwoshoes0000yang", "goodytwoshoes0002yang") is True
+
+    def test_equal_stem_is_sibling(self):
+        # Rescan suffixes stripped by the stem rule.
+        assert is_ocaid_sibling("mybook_x3x8", "mybook_h0u6") is True
+
+    def test_identical_is_sibling(self):
+        assert is_ocaid_sibling("samebook0000auth", "samebook0000auth") is True
+
+    def test_unrelated_is_not_sibling(self):
+        # Different first 10 chars and different stems.
+        assert is_ocaid_sibling("warandpeace0000tols", "mobydick0000melv") is False
+
+
+class TestResolveOcaidLink:
+    def test_empty_existing_sets_the_field(self):
+        result = resolve_ocaid_link("", "newscan0000auth")
+        assert result.outcome == OcaidLinkOutcome.SET
+        assert result.changes == {"ocaid": "newscan0000auth"}
+
+    def test_none_existing_sets_the_field(self):
+        result = resolve_ocaid_link(None, "newscan0000auth")
+        assert result.outcome == OcaidLinkOutcome.SET
+
+    def test_identical_is_already_linked_no_op(self):
+        result = resolve_ocaid_link("samescan0000auth", "samescan0000auth")
+        assert result.outcome == OcaidLinkOutcome.ALREADY_LINKED
+        assert result.changes == {}
+
+    def test_sibling_appends_source_record_and_keeps_ocaid(self):
+        # Existing sibling scan is kept; the submitted scan is recorded, not clobbered.
+        result = resolve_ocaid_link("goodytwoshoes0000yang", "goodytwoshoes0002yang")
+        assert result.outcome == OcaidLinkOutcome.SIBLING
+        assert result.changes == {"source_records": ["ia:goodytwoshoes0002yang"]}
+        assert "ocaid" not in result.changes  # live ocaid is left untouched
+
+    def test_divergent_routes_to_review_with_no_changes(self):
+        result = resolve_ocaid_link("warandpeace0000tols", "mobydick0000melv")
+        assert result.outcome == OcaidLinkOutcome.DIVERGENT
+        assert result.changes == {}
+
+    def test_sibling_changes_are_union_added_not_destructive(self):
+        # The SIBLING patch, fed through apply_patch, never drops an existing link.
+        doc = {"key": "/books/OL1M", "ocaid": "goodytwoshoes0000yang", "source_records": ["marc:x"]}
+        result = resolve_ocaid_link(doc["ocaid"], "goodytwoshoes0002yang")
+        merged = apply_patch(doc, result.changes)
+        assert merged["ocaid"] == "goodytwoshoes0000yang"  # unchanged
+        assert merged["source_records"] == ["marc:x", "ia:goodytwoshoes0002yang"]
 
 
 @pytest.mark.usefixtures("mock_site")
