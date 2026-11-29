@@ -217,7 +217,7 @@
 
 .mr-details__type-badge {
   display: inline-block;
-  margin-right: var(--spacing-inline-xs);
+  margin-inline-end: var(--spacing-inline-xs);
   padding: 0 var(--spacing-inline-sm);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--border-radius-badge);
