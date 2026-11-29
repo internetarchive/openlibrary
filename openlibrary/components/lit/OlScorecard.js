@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import './OlIcon.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 let _idCounter = 0;
 
@@ -57,12 +58,12 @@ class OlScoreGauge extends LitElement {
             align-items: center;
             justify-content: center;
             font-size: var(--font-size-headline-small, 24px);
-            font-weight: normal;
+            font-weight: var(--font-weight-regular);
         }
 
         :host([size='small']) .value {
             font-size: var(--font-size-label-medium, 12px);
-            font-weight: bold;
+            font-weight: var(--font-weight-bold);
         }
     `;
 
@@ -147,7 +148,7 @@ if (!customElements.get('ol-score-gauge')) {
  * @prop {String} labelExpand - Accessible label for the collapsed badge button, use `{name}`, `{percentage}` (default: "{name}: {percentage}%. Click to expand.")
  * @prop {String} labelCollapse - Accessible label for the header collapse button (default: "Collapse")
  * @prop {Boolean} outdated - Whether the solr record is stale relative to the database. Default `false`. Presence of the attribute shows a warning banner at the top of the expanded card; no banner is shown otherwise.
- * @prop {String} labelOutdated - Warning banner text shown when outdated (default: "This record has been edited and is not yet reflected in Solr. It should update in a minute or so.")
+ * @prop {String} labelOutdated - Warning banner text shown when outdated (default: "This record was recently edited and this scorecard is outdated. It should update in a minute or so.")
  *
  * @example
  * <ol-scorecard expanded results='{"name":"Edition Scorecard","score":40,"maxScore":100,"sections":[{"name":"Access","score":40,"maxScore":100,"checks":[{"description":"Has title","details":"...","score":40,"passing":true}]}]}'></ol-scorecard>
@@ -288,7 +289,7 @@ export class OlScorecard extends LitElement {
         }
 
         button.tab[aria-selected='true'] .tab-label {
-            font-weight: bold;
+            font-weight: var(--font-weight-bold);
         }
 
         button.tab:focus-visible {
@@ -361,7 +362,7 @@ export class OlScorecard extends LitElement {
             gap: var(--spacing-inline-md, 8px);
             padding: var(--spacing-inset-sm, 8px) 0;
             cursor: pointer;
-            font-weight: normal;
+            font-weight: var(--font-weight-regular);
             list-style: none;
         }
 
@@ -414,14 +415,14 @@ export class OlScorecard extends LitElement {
         super();
         this.results = null;
         this.expanded = false;
-        this.labelTotal = 'Total';
-        this.labelFailingChecks = 'Failing Checks ({count})';
-        this.labelPassingChecks = 'Passing Checks ({count})';
-        this.labelPoints = '{score} points';
-        this.labelExpand = '{name}: {percentage}%. Click to expand.';
-        this.labelCollapse = 'Collapse';
+        this.labelTotal = _('Total');
+        this.labelFailingChecks = _('Failing Checks ({count})');
+        this.labelPassingChecks = _('Passing Checks ({count})');
+        this.labelPoints = _('{score} points');
+        this.labelExpand = _('{name}: {percentage}%. Click to expand.');
+        this.labelCollapse = _('Collapse');
         this.outdated = false;
-        this.labelOutdated = 'This record has been edited and is not yet reflected in Solr. It should update in a minute or so.';
+        this.labelOutdated = _('This record was recently edited and this scorecard is outdated. It should update in a minute or so.');
         this._activeSection = 0;
         this._panelIdPrefix = `ol-scorecard-${++_idCounter}`;
     }
@@ -432,7 +433,7 @@ export class OlScorecard extends LitElement {
      * @returns {String}
      */
     _interpolateLabel(template, values) {
-        return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
+        return template.replace(/\{(\w+)\}/g, (_match, key) => values[key] ?? '');
     }
 
     /**

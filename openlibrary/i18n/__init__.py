@@ -1,5 +1,7 @@
 import functools
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +15,7 @@ from babel.messages import Catalog, Message
 from babel.messages.extract import (
     extract_from_dir,
     extract_from_file,
+    extract_javascript,
     extract_python,
 )
 from babel.messages.mofile import write_mo
@@ -21,7 +24,7 @@ from babel.support import Translations
 
 from openlibrary.utils.request_context import req_context
 
-from .validators import _parse_cfmt, validate
+from .validators import check_source_string, render_errors, validate
 
 root = os.path.dirname(__file__)
 
@@ -148,6 +151,24 @@ def extract_templetor(fileobj, keywords, comment_tags, options):
     return extract_python(f, keywords, comment_tags, options)
 
 
+def extract_vue(fileobj, keywords, comment_tags, options):
+    """Extract i18n messages from a Vue single-file component's ``<script>`` blocks.
+
+    Babel's JavaScript extractor can't read the ``<template>``, so a ``.vue`` file calls
+    ``_()`` in its script and the template shows the result. A call anywhere outside the
+    scripts is an error, since it would never be translated.
+    """
+    source = fileobj.read().decode("utf-8")
+    scripts = list(re.finditer(r"<script[^>]*>(.*?)</script[^>]*>", source, re.DOTALL | re.IGNORECASE))
+    outside_scripts = re.sub(r"<script[^>]*>.*?</script[^>]*>", "", source, flags=re.DOTALL | re.IGNORECASE)
+    if re.search(r"\b(?:_|n?gettext)\(", outside_scripts):
+        raise ValueError(f"{getattr(fileobj, 'name', 'a .vue file')}: call _() in <script>, not <template>, or it won't be extracted")
+    for script in scripts:
+        offset = source[: script.start(1)].count("\n")
+        for lineno, funcname, message, comments in extract_javascript(BytesIO(script[1].encode("utf-8")), keywords, comment_tags, options):
+            yield lineno + offset, funcname, message, comments
+
+
 # Babel wraps every line of messages.pot at 76 chars, including the ``#:`` location
 # comments that list which templates use each string. When a string gains or loses one
 # file, that wrapping re-flows the whole block and rewrites filenames that didn't change,
@@ -158,6 +179,13 @@ def extract_templetor(fileobj, keywords, comment_tags, options):
 # ``xgettext`` and always wraps comments at 76 regardless, while only unwrapping the
 # message text — the opposite of what we want.)
 POT_WIDTH = 1_000_000
+
+
+# Where JavaScript's ``_()`` / ``ngettext()`` calls live, relative to the repository root.
+JAVASCRIPT_SOURCES = ("openlibrary/components", "openlibrary/plugins/openlibrary/js")
+JAVASCRIPT_METHODS = [("**.js", "javascript"), ("**.vue", "openlibrary.i18n:extract_vue")]
+# Lit templates are tagged template literals; without this, calls inside them are missed.
+JAVASCRIPT_OPTIONS = {"**.js": {"parse_template_string": True}, "**.vue": {"parse_template_string": True}}
 
 
 def extract_messages(sources: list[str], verbose: bool, skip_untracked: bool):
@@ -173,21 +201,25 @@ def extract_messages(sources: list[str], verbose: bool, skip_untracked: bool):
         ("**.py", "python"),
         ("**.html", "openlibrary.i18n:extract_templetor"),
         ("**.jinja", "jinja2.ext:babel_extract"),
+        *JAVASCRIPT_METHODS,
     ]
+    OPTIONS = JAVASCRIPT_OPTIONS
     COMMENT_TAGS = ["NOTE:"]
 
     skipped_files = set()
     if skip_untracked:
-        skipped_files = get_untracked_files(sources, (".py", ".html", ".jinja"))
+        skipped_files = get_untracked_files(sources, (".py", ".html", ".jinja", ".js", ".vue"))
 
     for source in map(Path, sources):
         counts: dict[Path, int] = {}
 
         if source.is_file():
+            glob, method = next((glb, method) for (glb, method) in METHODS if source.match(glb))
             extracted = extract_from_file(
-                next(method for (glb, method) in METHODS if source.match(glb)),
+                method,
                 source,
                 comment_tags=COMMENT_TAGS,
+                options=OPTIONS.get(glob),
                 strip_comment_tags=True,
             )
 
@@ -197,6 +229,7 @@ def extract_messages(sources: list[str], verbose: bool, skip_untracked: bool):
             extracted = extract_from_dir(
                 source,
                 METHODS,
+                OPTIONS,
                 comment_tags=COMMENT_TAGS,
                 strip_comment_tags=True,
             )
@@ -219,10 +252,26 @@ def extract_messages(sources: list[str], verbose: bool, skip_untracked: bool):
         write_po(f, catalog, include_lineno=False, width=POT_WIDTH)
 
     print("Updated strings written to", path)
+    return check_source_strings(catalog)
+
+
+def check_source_strings(catalog: Catalog) -> list[str]:
+    """`path:line: problem` for every English msgid that translators can't translate well."""
+    problems = []
+    for message in catalog:
+        if not message.id:
+            continue
+        msgids = message.id if message.pluralizable else (message.id,)
+        found = [p for msgid in msgids for p in check_source_string(str(msgid))]
+        for problem in dict.fromkeys(found):
+            for path, lineno in message.locations:
+                problems.append(f"{path}:{lineno}: {problem}\n    {msgids[0]!r}")
+    return problems
 
 
 def compile_translations(locales: list[str]):
     locales_to_update = locales or get_locales()
+    javascript_msgids = _javascript_msgids()
 
     for locale in locales_to_update:
         po_path = os.path.join(root, locale, "messages.po")
@@ -230,50 +279,28 @@ def compile_translations(locales: list[str]):
 
         if os.path.exists(po_path):
             _compile_translation(po_path, mo_path)
+            _write_javascript_catalog(locale, javascript_msgids)
 
 
-def _format_args(message: Message) -> dict | tuple:
-    """Build stand-in arguments shaped like the ones the msgid expects at runtime.
+def _write_javascript_catalog(locale: str, msgids: list[str | tuple[str, str]]) -> None:
+    """Write ``static/build/i18n/<locale>.js``, which the page head loads for ``i18n.js``.
 
-    GetText/ungettext apply ``value % args`` (or ``% kwargs``) to whichever string
-    they resolve, so a translation must accept the same arguments as its msgid.
-    A msgid with no placeholders gets ``{}``: Jinja's newstyle gettext applies
-    ``% variables`` even when there are none. Ints are used because they satisfy
-    %s, %d and %f alike, so a %d applied to a runtime str is not caught.
+    It defines ``window.OL_I18N`` (the strings), ``window.OL_I18N_PLURALS`` (each plural's
+    forms in the .po's order) and ``window.OL_I18N_PLURAL_RULE`` (the .po's own Plural-Forms
+    rule, which picks a form's index), so the browser picks a plural's form exactly as the
+    server does. Plurals stay out of ``OL_I18N``: an ``i18n.js`` and a catalog from different
+    builds then show a plural in English rather than misreading it.
     """
-    if not message.python_format:
-        return {}
-    ids = message.id if isinstance(message.id, (list, tuple)) else [message.id]
-    names: set[str] = set()
-    positional = 0
-    for msgid in ids:
-        pieces = [p for p in _parse_cfmt(str(msgid)) if p != "%%"]
-        names.update(p[2 : p.index(")")] for p in pieces if p.startswith("%("))
-        positional = max(positional, sum(1 for p in pieces if not p.startswith("%(")))
-    if names:
-        return dict.fromkeys(names, 1)
-    if positional:
-        return (1,) * positional
-    return {}
-
-
-def _render_errors(message: Message) -> list[str]:
-    """Errors that formatting this translation would raise at render time."""
-    args = _format_args(message)
-    strings = message.string if isinstance(message.string, (list, tuple)) else [message.string]
-    errors = []
-    for msgstr in strings:
-        if not msgstr:
-            continue
-        try:
-            msgstr % args
-        except (TypeError, ValueError, KeyError) as e:
-            errors.append(f"line {message.lineno}: {msgstr!r}: {type(e).__name__}: {e}")
-            continue
-        # `"%s" % {...}` does not raise; it renders the dict's repr.
-        if isinstance(args, dict) and any(p != "%%" and not p.startswith("%(") for p in _parse_cfmt(msgstr)):
-            errors.append(f"line {message.lineno}: {msgstr!r}: positional placeholder where the msgid has none")
-    return errors
+    path = Path(root).parents[1] / "static" / "build" / "i18n" / f"{locale}.js"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    strings, plurals = javascript_catalog(locale, msgids)
+    rule = plural_rule(load_translations(locale))
+    # ASCII-only JSON, so the file reads the same whatever charset it's served with.
+    path.write_text(
+        f"window.OL_I18N = {json.dumps(strings, sort_keys=True)};\n"
+        f"window.OL_I18N_PLURALS = {json.dumps(plurals, sort_keys=True)};\n"
+        f"window.OL_I18N_PLURAL_RULE = function (n) {{ return Number({rule}); }};\n"
+    )
 
 
 def check_po_file(po_path: str) -> list[str]:
@@ -297,10 +324,10 @@ def check_po_file(po_path: str) -> list[str]:
     except Exception as e:
         return [f"does not parse/compile/load: {type(e).__name__}: {e}"]
 
-    errors = []
+    errors: list[str] = []
     for message in catalog:
         if message.id and not message.fuzzy:
-            errors.extend(_render_errors(message))
+            errors.extend(f"line {message.lineno}: {err}" for err in render_errors(message))
     return errors
 
 
@@ -429,6 +456,65 @@ def load_translations(lang: str):
 
     if os.path.exists(mo_path):
         return Translations(open(mo_path, "rb"))
+
+
+# A C plural expression is also valid JavaScript; nothing outside these characters belongs in one.
+_PLURAL_RULE = re.compile(r"[n0-9\s()?:<>=!&|%]+")
+
+
+def plural_rule(translations: Translations | None) -> str:
+    """The ``plural=`` expression from these translations' Plural-Forms header, as the server
+    evaluates it: gettext's ``n != 1`` when there is no header."""
+    header = translations.info().get("plural-forms", "") if translations else ""
+    match = re.search(r"plural=([^;]*)", header)
+    rule = match.group(1).strip() if match else "n != 1"
+    if not _PLURAL_RULE.fullmatch(rule):
+        raise ValueError(f"Unexpected characters in plural rule: {rule!r}")
+    return rule
+
+
+def _javascript_msgids() -> list[str | tuple[str, str]]:
+    """The strings JavaScript translates: the ``_()`` / ``ngettext()`` calls in ``JAVASCRIPT_SOURCES``.
+
+    Read from the sources rather than messages.pot, whose copy can lag them (testing's
+    integration branch keeps one PR's .pot when two PRs change it).
+    """
+    repo = Path(root).parents[1]
+    msgids: dict[str | tuple[str, str], None] = {}
+    for source in JAVASCRIPT_SOURCES:
+        for _filename, _lineno, message, _comments, _context in extract_from_dir(repo / source, JAVASCRIPT_METHODS, JAVASCRIPT_OPTIONS):
+            msgids[message] = None
+    return list(msgids)
+
+
+def javascript_catalog(lang: str, msgids: list[str | tuple[str, str]]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """This language's translations of ``msgids`` (from ``_javascript_msgids()``), for ``i18n.js``.
+
+    Two maps: each string to its translation, and each plural's singular to its forms in the
+    .po's order, which ``window.OL_I18N_PLURAL_RULE`` indexes. Untranslated strings are left
+    out, so the browser shows the English it already has.
+    """
+    strings: dict[str, str] = {}
+    plurals: dict[str, list[str]] = {}
+    if not (translations := load_translations(lang)):
+        return strings, plurals
+    for msgid in msgids:
+        if isinstance(msgid, tuple):
+            singular, plural = msgid
+            forms = _plural_forms(translations, singular)
+            if any(form not in (singular, plural) for form in forms):
+                plurals[singular] = forms
+        elif (text := translations.ugettext(msgid)) != msgid:
+            strings[msgid] = text
+    return strings, plurals
+
+
+def _plural_forms(translations: Translations, singular: str) -> list[str]:
+    """Every form of a plural's translation, in the .po's order; empty when it has none."""
+    forms: list[str] = []
+    while (form := translations._catalog.get((singular, len(forms)))) is not None:
+        forms.append(form)
+    return forms
 
 
 class GetText:
