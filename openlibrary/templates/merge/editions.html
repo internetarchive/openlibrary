@@ -82,14 +82,18 @@ $else:
             if (!btn || !form) return;
             var i18n = {};
             try { i18n = JSON.parse(btn.getAttribute('data-i18n')) || {}; } catch (e) { /* keep defaults */ }
+            // Edition OLIDs only (e.g. OL123M). Values come from server-rendered
+            // radios/checkboxes, but validate anyway so a DOM-sourced value can never
+            // reach navigation or the request body as anything but an edition id.
+            function isOlid(v) { return /^OL[1-9][0-9]*M$$/.test(v); }
             function execute() {
                 var masterEl = form.querySelector('input[name=master]:checked');
-                if (!masterEl) { window.alert(i18n.noMaster); return; }
-                var master = masterEl.value;
+                var master = masterEl ? masterEl.value : '';
+                if (!isOlid(master)) { window.alert(i18n.noMaster); return; }
                 var dupes = Array.prototype.slice
                     .call(form.querySelectorAll('input[name=merge_key]:checked'))
                     .map(function (el) { return el.value; })
-                    .filter(function (v) { return v !== master; });
+                    .filter(function (v) { return v !== master && isOlid(v); });
                 if (!dupes.length) { window.alert(i18n.noDupes); return; }
                 var mridEl = form.querySelector('input[name=mrid]');
                 var commentEl = form.querySelector('input[name=comment]');
