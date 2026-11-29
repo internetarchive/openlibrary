@@ -164,6 +164,62 @@ class TestGetForPromptResolvesOnRead:
         assert subs[0].resolved_work_key == "/works/OL2W"
 
 
+class TestDedupeAcrossAMerge:
+    """A patron's own nominations that resolve to the same work collapse to one.
+
+    The UNIQUE constraint is on the stored key, so it cannot stop a patron
+    nominating a work and then, after a merge, nominating the survivor under its
+    new key. Two stored rows then resolve to one book, and the read must show it
+    once -- while two *different* patrons on the same work stay two.
+    """
+
+    @pytest.mark.asyncio
+    async def test_a_patrons_two_rows_resolving_to_one_work_collapse(self, helpers, install_redirect):
+        helpers.fetch_all.return_value = [
+            make_submission("/works/OL1W", id=1, submitter_username="alice"),
+            make_submission("/works/OL2W", id=2, submitter_username="alice"),
+        ]
+        install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id=1)
+
+        assert len(subs) == 1
+        # The earliest row is kept (list is oldest-first).
+        assert subs[0].id == 1
+        assert subs[0].resolved_work_key == "/works/OL2W"
+
+    @pytest.mark.asyncio
+    async def test_two_patrons_on_the_same_resolved_work_are_both_kept(self, helpers, install_redirect):
+        helpers.fetch_all.return_value = [
+            make_submission("/works/OL1W", id=1, submitter_username="alice"),
+            make_submission("/works/OL2W", id=2, submitter_username="bob"),
+        ]
+        install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id=1)
+
+        assert len(subs) == 2
+        assert {s.submitter_username for s in subs} == {"alice", "bob"}
+        assert all(s.resolved_work_key == "/works/OL2W" for s in subs)
+
+
+class TestCreateNormalizesCreated:
+    @pytest.mark.asyncio
+    async def test_a_timezone_aware_created_is_stored_as_naive_utc(self, helpers):
+        """The column is ``timestamp without time zone`` holding UTC; a tz-aware
+        value must be converted to naive UTC, not inserted raw (which the DB
+        would rotate into its session timezone)."""
+        helpers.fetch_one.return_value = {"id": 7}
+        # 2020-01-01 12:00 at UTC+5 is 07:00 UTC.
+        aware = dt.datetime(2020, 1, 1, 12, 0, tzinfo=dt.timezone(dt.timedelta(hours=5)))
+
+        await WeeklyPrompt.create("Scheduled", "staff", created=aware)
+
+        _, params = helpers.fetch_one.call_args.args
+        assert params["created"] == dt.datetime(2020, 1, 1, 7, 0)
+        assert params["created"].tzinfo is None
+
+
 class TestTheShippedSchemaHasTheTables:
     """A fresh install must get both tables, with the model's load-bearing shape,
     from ``schema.sql`` -- the ``provider_tokens`` precedent. These run with no

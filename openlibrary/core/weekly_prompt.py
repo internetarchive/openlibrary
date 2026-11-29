@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 
 from openlibrary.core.async_db import class_row, fetch_all, fetch_one, fetch_val
 from openlibrary.utils.async_utils import async_bridge
@@ -53,10 +53,12 @@ def resolve_work_key(work_key: str) -> str:
     """Resolve a work key through its redirect chain to the surviving key.
 
     Reuses :meth:`openlibrary.core.models.Work.get_redirect_chain`, which walks
-    ``/type/redirect`` links via the ``site`` request context. Returns the input
-    unchanged if the chain cannot be resolved (no request context, a deleted or
-    unknown key): a broken chain for one nomination must not fail the whole read,
-    and the un-resolved key is still the best answer available.
+    ``/type/redirect`` links via the ``site`` request context and is bounded (it
+    raises on a redirect cycle rather than looping), so this always terminates.
+    Returns the input unchanged if the chain cannot be resolved (no request
+    context, a deleted or unknown key, a cycle): a broken chain for one
+    nomination must not fail the whole read, and the un-resolved key is still the
+    best answer available.
     """
     # Imported lazily: openlibrary.core.models pulls in a large slice of the app,
     # and importing it at module load would make this lightweight data model
@@ -96,7 +98,16 @@ class WeeklyPrompt:
         ``created`` defaults to the column default (UTC now). Pass a future
         ``created`` to schedule a prompt: it does not become the active prompt
         until that time has passed (see :meth:`get_active`).
+
+        The ``created`` column is ``timestamp without time zone`` holding UTC, and
+        :meth:`get_active` compares it against UTC, so a timezone-aware ``created``
+        is normalised to naive UTC here. A naive value is taken to be UTC already
+        (as the tests and callers pass it). Without this, a tz-aware value would
+        be rotated into the DB session's timezone and a scheduled prompt could go
+        live at the wrong moment.
         """
+        if created is not None and created.tzinfo is not None:
+            created = created.astimezone(UTC).replace(tzinfo=None)
         if created is None:
             row = await fetch_one(
                 f"INSERT INTO {cls.TABLENAME} (title, description, creator_username) VALUES (%(title)s, %(description)s, %(creator_username)s) RETURNING id",
@@ -227,16 +238,43 @@ class PromptSubmission:
     ) -> int | None:
         return async_bridge.run(cls.add(prompt_id, work_key, submitter_username, edition_key, title, cover_id, ebook_access))
 
+    @staticmethod
+    def _dedupe_by_resolved(subs: list[PromptSubmission]) -> list[PromptSubmission]:
+        """Collapse a patron's nominations that resolve to the same surviving work.
+
+        The ``UNIQUE (prompt_id, work_key, submitter_username)`` constraint is on
+        the *stored* key, so it cannot stop a patron nominating a work and then,
+        after that work is merged, nominating the survivor under its new key --
+        two stored rows that resolve to one book. Dedupe on
+        ``(submitter_username, resolved_work_key)``, keeping the earliest (the
+        list is ordered oldest-first), so the merge is invisible on read. Two
+        *different* patrons nominating the same work are kept: the key is the
+        pair, not the work alone.
+        """
+        seen: set[tuple[str, str | None]] = set()
+        out: list[PromptSubmission] = []
+        for s in subs:
+            marker = (s.submitter_username, s.resolved_work_key)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            out.append(s)
+        return out
+
     @classmethod
     async def get_for_prompt(cls, prompt_id: int, resolve: bool = True) -> list[PromptSubmission]:
         """Every submission to a prompt, oldest first, each with its surviving key.
 
         With ``resolve`` (the default), ``resolved_work_key`` on each returned
         submission is ``work_key`` walked through its redirect chain -- so a
-        nomination whose work was merged resolves to the survivor. With
-        ``resolve=False`` the stored key is copied into ``resolved_work_key``
-        unchanged, skipping the Infobase lookups (useful where there is no
-        request context, e.g. a pure-DB test).
+        nomination whose work was merged resolves to the survivor -- and a
+        patron's nominations that now resolve to the same work are collapsed to
+        one (see :meth:`_dedupe_by_resolved`). ``resolved_work_key`` is what a UI
+        should render and link; ``work_key`` is the stored key to pass back to
+        :meth:`remove`. With ``resolve=False`` the stored key is copied into
+        ``resolved_work_key`` unchanged and no dedupe happens, skipping the
+        Infobase lookups (useful where there is no request context, e.g. a
+        pure-DB test).
         """
         rows = await fetch_all(
             f"SELECT id, prompt_id, work_key, edition_key, submitter_username, title, cover_id, ebook_access, created"
@@ -245,7 +283,7 @@ class PromptSubmission:
             row_factory=class_row(cls),
         )
         if resolve:
-            return [replace(s, resolved_work_key=resolve_work_key(s.work_key)) for s in rows]
+            return cls._dedupe_by_resolved([replace(s, resolved_work_key=resolve_work_key(s.work_key)) for s in rows])
         return [replace(s, resolved_work_key=s.work_key) for s in rows]
 
     @classmethod
@@ -254,7 +292,15 @@ class PromptSubmission:
 
     @classmethod
     async def get_count(cls, prompt_id: int) -> int:
-        """How many books have been nominated to a prompt."""
+        """Count of *stored* submission rows for a prompt.
+
+        This is the raw row count, which is cheap but does not resolve redirects:
+        across a work merge a patron's nomination and their re-nomination of the
+        survivor count as two (see :meth:`_dedupe_by_resolved`). For a count that
+        matches what a patron sees, take ``len(get_for_prompt(prompt_id))``, which
+        is deduped. Kept as the cheap approximation for callers that only need an
+        order-of-magnitude figure.
+        """
         return (
             await fetch_val(
                 f"SELECT count(*) FROM {cls.TABLENAME} WHERE prompt_id = %(prompt_id)s",
@@ -269,7 +315,14 @@ class PromptSubmission:
 
     @classmethod
     async def remove(cls, prompt_id: int, work_key: str, submitter_username: str) -> int:
-        """Withdraw a patron's own nomination. Returns the number removed (0 or 1)."""
+        """Withdraw a patron's own nomination. Returns the number removed (0 or 1).
+
+        ``work_key`` is matched against the **stored** key, so pass
+        ``PromptSubmission.work_key`` (which :meth:`get_for_prompt` returns beside
+        ``resolved_work_key``), not the resolved/displayed key. After a merge the
+        two differ, and passing the resolved key would match nothing and silently
+        remove zero rows.
+        """
         rows = await fetch_all(
             f"DELETE FROM {cls.TABLENAME}"
             f" WHERE prompt_id = %(prompt_id)s AND work_key = %(work_key)s AND submitter_username = %(submitter_username)s"

@@ -321,6 +321,27 @@ class TestWork:
         finally:
             site_var.reset(token)
 
+    def test_get_redirect_chain_raises_on_a_cycle_instead_of_hanging(self, monkeypatch):
+        """A malformed redirect cycle (A->B->A) must terminate, not loop forever.
+
+        Without the cycle guard this walk never returns, so a single bad row on
+        the prompt read path (or the offline sweep) would hang the worker. The
+        guard turns that into a prompt ValueError.
+        """
+        type_redir = {"key": "/type/redirect"}
+        a, b = "/works/OL1W", "/works/OL2W"
+        mock_site = mock_infobase.MockSite()
+        mock_site.save(web.storage({"key": a, "location": b, "type": type_redir}))
+        mock_site.save(web.storage({"key": b, "location": a, "type": type_redir}))
+        monkeypatch.setattr(web.ctx, "site", mock_site, raising=False)
+        token = site_var.set(mock_site)
+
+        try:
+            with pytest.raises(ValueError, match="redirect cycle"):
+                models.Work.get_redirect_chain(a)
+        finally:
+            site_var.reset(token)
+
 
 class TestLoggedBooksDataLoadRatings:
     def test_load_ratings_batches_and_keeps_doc_order(self):

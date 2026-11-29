@@ -694,8 +694,17 @@ class Work(Thing):
     def get_redirect_chain(work_key: str) -> list:
         resolved_key = None
         redirect_chain = []
+        # Guard against a redirect cycle (a self-redirect, or A->B->A). Such
+        # data should not exist, but a malformed manual edit or merge can
+        # create it, and without this the walk loops forever -- which matters
+        # now that this runs on a user-facing read path (prompt submissions),
+        # not only the offline redirect sweep. A cycle raises rather than hangs.
+        seen: set[str] = set()
         key = work_key
         while not resolved_key:
+            if key in seen:
+                raise ValueError(f"redirect cycle detected while resolving {work_key!r} at {key!r}")
+            seen.add(key)
             thing = site.get().get(key)
             redirect_chain.append(thing)
             if thing.type.key == "/type/redirect":

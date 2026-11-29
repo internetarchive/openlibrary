@@ -220,9 +220,10 @@ CREATE TABLE provider_tokens (
 -- This file is applied at database INIT only, and Open Library has no
 -- DDL-migration mechanism (everything under scripts/migrations/ migrates data).
 -- An existing database gets these tables when an operator runs the statements
--- by hand. The copy that has actually been executed is POSTGRES_DDL in
--- openlibrary/tests/core/test_weekly_prompt.py, and a test in that file asserts
--- the two have not drifted apart.
+-- by hand. This file is the single source of truth for the DDL: the integration
+-- tests load it directly (openlibrary/tests/core/conftest.py), and the no-DB
+-- tests in openlibrary/tests/core/test_weekly_prompt.py assert that it declares
+-- both tables and the load-bearing UNIQUE/foreign-key constraints.
 CREATE TABLE weekly_prompt (
     id serial primary key,
     title text not null,
@@ -255,4 +256,3 @@ CREATE TABLE prompt_submission (
 );
 
 CREATE INDEX prompt_submission_prompt_id ON prompt_submission (prompt_id);
-CREATE INDEX prompt_submission_work_key ON prompt_submission (work_key);
