@@ -63,13 +63,57 @@ $else:
             <label for="edition-merge-comment">$_('Comment:') <input type="text" id="edition-merge-comment" name="comment" placeholder="$_('Comment...')"></label>
             <div class="merge-feedback__buttons">
                 $if can_merge:
-                    $ cta = _('Merge Editions')
+                    <button id="edition-merge-execute" class="larger merge-feedback__submit" type="button">$_('Merge Editions')</button>
                 $else:
-                    $ cta = _('Request Merge')
-                <button id="save" class="larger merge-feedback__submit" type="submit">$cta</button>
+                    <button id="save" class="larger merge-feedback__submit" type="submit">$_('Request Merge')</button>
                 <a href="/merges" class="small red sansserif">$_('Cancel')</a>
             </div>
         </div>
     </form>
+
+    $# Super-librarians execute the merge through the FastAPI endpoint POST
+    $# /books/merge.json (the mutating merge does not run in web.py). Librarians
+    $# submit the form normally to record a pending request.
+    $if can_merge:
+        <script>
+        (function () {
+            var btn = document.getElementById('edition-merge-execute');
+            var form = document.getElementById('mergeForm');
+            if (!btn || !form) return;
+            btn.addEventListener('click', function () {
+                var masterEl = form.querySelector('input[name=master]:checked');
+                if (!masterEl) { window.alert('$_("Select a primary edition.")'); return; }
+                var master = masterEl.value;
+                var dupes = Array.prototype.slice
+                    .call(form.querySelectorAll('input[name=merge_key]:checked'))
+                    .map(function (el) { return el.value; })
+                    .filter(function (v) { return v !== master; });
+                if (!dupes.length) { window.alert('$_("Select at least one duplicate edition to merge.")'); return; }
+                var mridEl = form.querySelector('input[name=mrid]');
+                var commentEl = form.querySelector('input[name=comment]');
+                btn.disabled = true;
+                fetch('/books/merge.json', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        master: '/books/' + master,
+                        duplicates: dupes.map(function (d) { return '/books/' + d; }),
+                        olids: [master].concat(dupes).join(','),
+                        mrid: (mridEl && mridEl.value) ? parseInt(mridEl.value, 10) : null,
+                        comment: commentEl ? commentEl.value : null
+                    })
+                }).then(function (r) {
+                    if (r.ok) { window.location.assign('/books/' + master); return; }
+                    return r.text().then(function (t) {
+                        btn.disabled = false;
+                        window.alert('$_("Merge failed")' + ' (' + r.status + '): ' + t);
+                    });
+                }).catch(function (e) {
+                    btn.disabled = false;
+                    window.alert('$_("Merge failed")' + ': ' + e);
+                });
+            });
+        })();
+        </script>
 
 </div>

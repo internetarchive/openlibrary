@@ -145,6 +145,7 @@ def _include_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.link import router as link_router
     from openlibrary.fastapi.lists import router as lists_router
     from openlibrary.fastapi.merge_authors import router as merge_authors_router
+    from openlibrary.fastapi.merge_editions import router as merge_editions_router
     from openlibrary.fastapi.partials import router as partials_router
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
     from openlibrary.fastapi.publishers import router as publishers_router
@@ -169,6 +170,7 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(link_router)
     app.include_router(lists_router)
     app.include_router(merge_authors_router)
+    app.include_router(merge_editions_router)
     app.include_router(partials_router)
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)

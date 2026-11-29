@@ -5084,6 +5084,18 @@ msgstr ""
 msgid "Open edition in a new window"
 msgstr ""
 
+#: merge/editions.html
+msgid "Select a primary edition."
+msgstr ""
+
+#: merge/editions.html
+msgid "Select at least one duplicate edition to merge."
+msgstr ""
+
+#: merge/editions.html
+msgid "Merge failed"
+msgstr ""
+
 #: merge/works.html
 msgid "Merge Works"
 msgstr ""

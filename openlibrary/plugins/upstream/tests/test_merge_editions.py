@@ -157,25 +157,20 @@ class TestMergeEditionsPost:
         monkeypatch.setattr(web, "input", lambda **kw: web.storage({**kw, **form}))
         return merge_editions.merge_editions()
 
-    def test_super_librarian_executes_redirect(self, monkeypatch):
-        recorded = {}
-        monkeypatch.setattr(
-            merge_editions,
-            "record_edition_merge",
-            lambda username, mrid, olids, comment: recorded.update(username=username, mrid=mrid, olids=olids),
-        )
+    def test_super_librarian_post_does_not_mutate(self, monkeypatch):
+        # The mutating merge moved to FastAPI POST /books/merge.json (driven by the
+        # form's inline fetch). The web.py POST must NOT execute it — it re-renders.
+        called = {}
+        monkeypatch.setattr(merge_editions, "record_edition_merge", lambda *a, **k: called.setdefault("merged", True))
+        monkeypatch.setattr(merge_editions, "render_template", lambda *a, **k: "FORM")
         page = self._post(
             monkeypatch,
             FakeUser(super_librarian=True),
             {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": ["OL2M"], "mrid": None, "comment": None, "primary": None},
         )
-        with pytest.raises(web.HTTPError):  # web.seeother
-            page.POST()
-
-        # Duplicate redirected onto the master, master survives, and the merge was recorded.
-        assert web.ctx.site.get("/books/OL2M").dict()["type"] == {"key": "/type/redirect"}
-        assert web.ctx.site.get("/books/OL1M").type.key == "/type/edition"
-        assert recorded == {"username": "tester", "mrid": None, "olids": ["OL1M", "OL2M"]}
+        assert page.POST() == "FORM"
+        assert "merged" not in called
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
 
     def test_librarian_creates_pending_request(self, monkeypatch):
         calls = {}
@@ -222,22 +217,6 @@ class TestMergeEditionsPost:
         assert page.POST() == "FORM"
         assert "merged" not in called
         assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
-
-    def test_selection_filtered_to_reviewed_editions(self, monkeypatch):
-        # A merge_key not present in records (stale/crafted) is ignored; only the
-        # unrelated edition OL3M must never be redirected.
-        web.ctx.site.add([{"key": "/books/OL3M", "type": {"key": "/type/edition"}, "title": "Unrelated", "works": [{"key": "/works/OL9W"}]}])
-        monkeypatch.setattr(merge_editions, "record_edition_merge", lambda *a, **k: None)
-        page = self._post(
-            monkeypatch,
-            FakeUser(super_librarian=True),
-            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": ["OL2M", "OL3M"], "mrid": None, "comment": None, "primary": None},
-        )
-        with pytest.raises(web.HTTPError):
-            page.POST()
-        # OL2M (in records) is redirected; OL3M (not reviewed) is untouched.
-        assert web.ctx.site.get("/books/OL2M").type.key == "/type/redirect"
-        assert web.ctx.site.get("/books/OL3M").type.key == "/type/edition"
 
     def test_master_must_be_a_reviewed_edition(self, monkeypatch):
         # A master that is not one of the live reviewed editions re-renders, never merges.
@@ -313,3 +292,41 @@ class TestRecordEditionMerge:
         assert calls["mr_type"] == CommunityEditsQueue.TYPE["EDITION_MERGE"]
         assert calls["unique_url"] is True
         assert "updated" not in calls
+
+
+class TestResolveEditionMerge:
+    """resolve_edition_merge validates master + duplicates against live editions."""
+
+    def setup_method(self, method):
+        web.ctx.clear()
+        web.ctx.site = MockSite()
+        site.set(web.ctx.site)
+        web.ctx.site.add(
+            [
+                TYPE_EDITION,
+                {"key": "/type/redirect", "type": {"key": "/type/type"}},
+                {"key": "/type/work", "type": {"key": "/type/type"}},
+                {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "Master"},
+                {"key": "/books/OL2M", "type": {"key": "/type/edition"}, "title": "Dupe"},
+                {"key": "/books/OL3R", "type": {"key": "/type/redirect"}, "location": "/books/OL1M"},
+                {"key": "/works/OL9W", "type": {"key": "/type/work"}, "title": "A work"},
+            ]
+        )
+
+    def test_valid(self):
+        assert merge_editions.resolve_edition_merge("/books/OL1M", ["/books/OL2M"]) == ("/books/OL1M", ["/books/OL2M"])
+
+    def test_master_excluded_from_duplicates(self):
+        assert merge_editions.resolve_edition_merge("/books/OL1M", ["/books/OL1M", "/books/OL2M"]) == ("/books/OL1M", ["/books/OL2M"])
+
+    def test_non_edition_duplicate_filtered_out(self):
+        # A redirect or a work passed as a duplicate is dropped, not redirected.
+        assert merge_editions.resolve_edition_merge("/books/OL1M", ["/books/OL2M", "/books/OL3R", "/works/OL9W"]) == ("/books/OL1M", ["/books/OL2M"])
+
+    def test_master_not_an_edition_raises(self):
+        with pytest.raises(ValueError, match="not an edition"):
+            merge_editions.resolve_edition_merge("/works/OL9W", ["/books/OL2M"])
+
+    def test_no_valid_duplicates_raises(self):
+        with pytest.raises(ValueError, match="No valid duplicate editions"):
+            merge_editions.resolve_edition_merge("/books/OL1M", ["/books/OL3R"])

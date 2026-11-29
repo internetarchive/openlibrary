@@ -63,6 +63,23 @@ def get_edition_merge_engine() -> EditionMergeEngine:
     return EditionMergeEngine(EditionRedirectEngine())
 
 
+def resolve_edition_merge(master_key: str, duplicate_keys: list[str]) -> tuple[str, list[str]]:
+    """Validate a merge request and return (master_key, duplicate_keys).
+
+    The returned duplicates are limited to live ``/type/edition`` records,
+    deduped, and never include the master. Raises ``ValueError`` if the master
+    is not a live edition or no valid duplicate editions remain, so a crafted
+    or stale request can't redirect a non-edition or the master onto itself.
+    """
+    types = {doc.key: doc.type.key for doc in site.get().get_many([master_key, *duplicate_keys])}
+    if types.get(master_key) != "/type/edition":
+        raise ValueError(f"{master_key} is not an edition")
+    dupes = uniq(k for k in duplicate_keys if k != master_key and types.get(k) == "/type/edition")
+    if not dupes:
+        raise ValueError("No valid duplicate editions to merge")
+    return master_key, dupes
+
+
 def record_edition_merge(username: str, mrid: int | None, olids: list[str], comment: str | None) -> None:
     """Close an existing edition-merge request, or record an already-merged one."""
     if mrid:
@@ -148,10 +165,9 @@ class merge_editions(delegate.page):
                 can_merge=can_merge,
             )
 
-        username = user.get("key").split("/")[-1]
-
         if can_request_merge:
-            # Record a pending edition-merge request in the queue.
+            # Librarian: record a pending edition-merge request in the queue.
+            username = user.get("key").split("/")[-1]
             data = {
                 "mr_type": CommunityEditsQueue.TYPE["EDITION_MERGE"],
                 "action": "create-pending",
@@ -167,17 +183,17 @@ class merge_editions(delegate.page):
                 redir_url = f"{redir_url}#mrid-{mrid}"
             raise web.seeother(redir_url)
 
-        # Super-librarian: perform the merge now, then close/record the request.
-        master_key = f"/books/{master}"
-        duplicate_keys = [f"/books/{k}" for k in selected]
-        get_edition_merge_engine().merge(master_key, duplicate_keys)
-        record_edition_merge(
-            username,
-            int(i.mrid) if i.mrid else None,
-            [master, *selected],
-            i.comment,
+        # Super-librarians execute the merge through the FastAPI endpoint
+        # POST /books/merge.json (openlibrary/fastapi/merge_editions.py), driven
+        # by this form's inline fetch — the mutating merge does not run in web.py.
+        # A no-JS POST simply re-renders the form.
+        return render_template(
+            "merge/editions",
+            keys,
+            mrid=i.mrid,
+            primary=master,
+            can_merge=can_merge,
         )
-        raise web.seeother(master_key)
 
 
 def setup():
