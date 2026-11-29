@@ -63,7 +63,7 @@ $else:
             <label for="edition-merge-comment">$_('Comment:') <input type="text" id="edition-merge-comment" name="comment" placeholder="$_('Comment...')"></label>
             <div class="merge-feedback__buttons">
                 $if can_merge:
-                    <button id="edition-merge-execute" class="larger merge-feedback__submit" type="button">$_('Merge Editions')</button>
+                    <button id="edition-merge-execute" class="larger merge-feedback__submit" type="button" data-i18n="$json_encode({'noMaster': _('Select a primary edition.'), 'noDupes': _('Select at least one duplicate edition to merge.'), 'failed': _('Merge failed')})">$_('Merge Editions')</button>
                 $else:
                     <button id="save" class="larger merge-feedback__submit" type="submit">$_('Request Merge')</button>
                 <a href="/merges" class="small red sansserif">$_('Cancel')</a>
@@ -80,15 +80,17 @@ $else:
             var btn = document.getElementById('edition-merge-execute');
             var form = document.getElementById('mergeForm');
             if (!btn || !form) return;
-            btn.addEventListener('click', function () {
+            var i18n = {};
+            try { i18n = JSON.parse(btn.getAttribute('data-i18n')) || {}; } catch (e) { /* keep defaults */ }
+            function execute() {
                 var masterEl = form.querySelector('input[name=master]:checked');
-                if (!masterEl) { window.alert('$_("Select a primary edition.")'); return; }
+                if (!masterEl) { window.alert(i18n.noMaster); return; }
                 var master = masterEl.value;
                 var dupes = Array.prototype.slice
                     .call(form.querySelectorAll('input[name=merge_key]:checked'))
                     .map(function (el) { return el.value; })
                     .filter(function (v) { return v !== master; });
-                if (!dupes.length) { window.alert('$_("Select at least one duplicate edition to merge.")'); return; }
+                if (!dupes.length) { window.alert(i18n.noDupes); return; }
                 var mridEl = form.querySelector('input[name=mrid]');
                 var commentEl = form.querySelector('input[name=comment]');
                 btn.disabled = true;
@@ -106,13 +108,17 @@ $else:
                     if (r.ok) { window.location.assign('/books/' + master); return; }
                     return r.text().then(function (t) {
                         btn.disabled = false;
-                        window.alert('$_("Merge failed")' + ' (' + r.status + '): ' + t);
+                        window.alert(i18n.failed + ' (' + r.status + '): ' + t);
                     });
                 }).catch(function (e) {
                     btn.disabled = false;
-                    window.alert('$_("Merge failed")' + ': ' + e);
+                    window.alert(i18n.failed + ': ' + e);
                 });
-            });
+            }
+            btn.addEventListener('click', execute);
+            // Enter inside the comment field would otherwise submit the form to web.py,
+            // which no longer merges — run the same execution instead of a silent no-op.
+            form.addEventListener('submit', function (e) { e.preventDefault(); execute(); });
         })();
         </script>
 

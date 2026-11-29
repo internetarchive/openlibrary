@@ -232,6 +232,38 @@ class TestMergeEditionsPost:
         assert "merged" not in called
         assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
 
+    def test_fastapi_merge_orchestration_produces_redirect(self):
+        # Exercise the FastAPI endpoint's orchestration helper end-to-end against a
+        # real site (resolve -> engine -> save_many), asserting the actual redirect
+        # outcome — the assurance the deleted web.py execute test used to give.
+        from openlibrary.fastapi.merge_editions import _merge
+
+        _result, master_key, dupes = _merge("/books/OL1M", ["/books/OL2M"], "1.2.3.4")
+
+        assert master_key == "/books/OL1M"
+        assert dupes == ["/books/OL2M"]
+        assert web.ctx.site.get("/books/OL2M").dict()["type"] == {"key": "/type/redirect"}
+        assert web.ctx.site.get("/books/OL2M").dict()["location"] == "/books/OL1M"
+        assert web.ctx.site.get("/books/OL1M").type.key == "/type/edition"
+
+    def test_fastapi_merge_orchestration_filters_non_edition(self):
+        # A non-edition duplicate in the body is filtered by resolve_edition_merge
+        # before the engine runs, so it is never redirected.
+        from openlibrary.fastapi.merge_editions import _merge
+
+        web.ctx.site.add(
+            [
+                {"key": "/type/work", "type": {"key": "/type/type"}},
+                {"key": "/works/OL9W", "type": {"key": "/type/work"}, "title": "A work"},
+            ]
+        )
+
+        _result, _master_key, dupes = _merge("/books/OL1M", ["/books/OL2M", "/works/OL9W"], "1.2.3.4")
+
+        assert dupes == ["/books/OL2M"]
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/redirect"
+        assert web.ctx.site.get("/works/OL9W").type.key == "/type/work"
+
 
 class TestRecordEditionMerge:
     """record_edition_merge closes an existing request (mrid) or records a new MERGED one."""

@@ -36,11 +36,12 @@ class MergeEditionsBody(BaseModel):
     olids: str = ""
 
 
-def _merge(master: str, duplicates: list[str], client_ip: str) -> Any:
+def _merge(master: str, duplicates: list[str], client_ip: str) -> tuple[Any, str, list[str]]:
     with web_ctx_ip(client_ip):
         # Validate inside the request context (needs site), then merge.
         master_key, duplicate_keys = resolve_edition_merge(master, duplicates)
-        return get_edition_merge_engine().merge(master_key, duplicate_keys)
+        result = get_edition_merge_engine().merge(master_key, duplicate_keys)
+        return result, master_key, duplicate_keys
 
 
 @router.post("/books/merge.json")
@@ -53,14 +54,15 @@ async def merge_editions_json(user: LibrarianDep, client_ip: ClientIpDep, data: 
 
     try:
         # The Infobase merge is sync I/O, so keep it off the event loop.
-        merge_result = await run_in_threadpool(_merge, data.master, data.duplicates, client_ip)
+        merge_result, master_key, duplicate_keys = await run_in_threadpool(_merge, data.master, data.duplicates, client_ip)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except ClientException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.get_data() or str(e))
 
-    # Bare OLIDs for the queue record; fall back to the keys if the body omits them.
-    olids = [olid for olid in data.olids.split(",") if olid] or [key.split("/")[-1] for key in [data.master, *data.duplicates]]
+    # Record the queue row from the *resolved* keys so it reflects exactly what was
+    # merged, not whatever the request body claimed.
+    olids = [key.split("/")[-1] for key in [master_key, *duplicate_keys]]
     await run_in_threadpool(record_edition_merge, user.username, data.mrid, olids, data.comment)
 
     return merge_result
