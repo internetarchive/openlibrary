@@ -601,6 +601,7 @@ def urlencode(dict_or_list_of_tuples: dict | list[tuple[str, Any]], plus=True) -
     return og_urlencode(params, quote_via=quote_plus if plus else quote)
 
 
+@public
 def entity_decode(text: str) -> str:
     return unescape(text)
 
