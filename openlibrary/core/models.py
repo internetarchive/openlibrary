@@ -515,6 +515,15 @@ this will be a `Thing` not a raw dict.
 """
 
 
+class RedirectCycleError(ValueError):
+    """A work's redirect chain loops instead of ending at a real work.
+
+    A subclass of ``ValueError`` so existing ``except ValueError`` callers still
+    catch it, but a distinct type so a handler can tell a redirect cycle from an
+    unrelated ``ValueError``.
+    """
+
+
 class Work(Thing):
     """Class to represent /type/work objects in OL."""
 
@@ -701,7 +710,7 @@ class Work(Thing):
         key = work_key
         while not resolved_key:
             if key in seen:
-                raise ValueError(f"redirect cycle detected while resolving {work_key!r} at {key!r}")
+                raise RedirectCycleError(f"redirect cycle detected while resolving {work_key!r} at {key!r}")
             seen.add(key)
             thing = site.get().get(key)
             redirect_chain.append(thing)
@@ -809,7 +818,7 @@ class Work(Thing):
                     # multi-day sweep going rather than aborting the whole batch.
                     try:
                         chain = Work.resolve_redirect_chain(work.key, test=test)
-                    except ValueError:
+                    except RedirectCycleError:
                         logger.warning("[update-redirects] skipping <%s>: redirect cycle", work.key)
                         continue
                     if chain["modified"]:

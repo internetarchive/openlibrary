@@ -30,7 +30,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import web
 
-from openlibrary.core import async_db
+from openlibrary.core import async_db, models
 from openlibrary.core.weekly_prompt import (
     PromptSubmission,
     WeeklyPrompt,
@@ -142,11 +142,22 @@ class TestResolveWorkKey:
 
         monkeypatch.setattr(mock_site, "get_many", counting_get_many)
 
+        walked = []
+        original_walk = models.Work.get_redirect_chain
+
+        def spy_walk(key):
+            walked.append(key)
+            return original_walk(key)
+
+        monkeypatch.setattr(models.Work, "get_redirect_chain", staticmethod(spy_walk))
+
         # The repeated OL1W also proves de-duplication of the input.
         result = resolve_work_keys(["/works/OL1W", "/works/OL3W", "/works/OL1W"])
 
         assert result == {"/works/OL1W": "/works/OL2W", "/works/OL3W": "/works/OL3W"}
         assert get_many_calls["n"] == 1
+        # Only the redirect pays for a chain walk; the live work (OL3W) does not.
+        assert walked == ["/works/OL1W"]
 
     def test_resolve_work_keys_of_nothing_is_empty(self):
         assert resolve_work_keys([]) == {}

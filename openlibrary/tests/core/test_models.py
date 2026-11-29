@@ -337,7 +337,7 @@ class TestWork:
         token = site_var.set(mock_site)
 
         try:
-            with pytest.raises(ValueError, match="redirect cycle"):
+            with pytest.raises(models.RedirectCycleError, match="redirect cycle"):
                 models.Work.get_redirect_chain(a)
         finally:
             site_var.reset(token)
@@ -359,7 +359,7 @@ class TestWork:
         def fake_resolve(work_key, test=False):
             calls.append(work_key)
             if work_key == "/works/OL1W":
-                raise ValueError("redirect cycle detected")
+                raise models.RedirectCycleError("redirect cycle detected")
             return {"modified": False}
 
         monkeypatch.setattr(models.Work, "get_redirects", Mock(return_value=(["/works/OL1W", "/works/OL2W"], False)))
