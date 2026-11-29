@@ -383,6 +383,9 @@ def test_check_source_strings_reports_each_location():
         ("Merged %", "a.py", False),  # Python applies %, so a bare % can't be translated
         ("Merge rate", "a.py", True),
         ("{name}: {percentage}%", "a.js", True),  # browser strings never go through %
+        # A plural is checked form by form: one bare % is enough
+        (("%(count)d merged", "%(count)d merged %"), "a.py", False),
+        (("%(count)d merged", "%(count)d merged"), "a.py", True),
     ],
 )
 def test_check_source_strings_rejects_english_the_deploy_check_refuses(msgid, location, ok):

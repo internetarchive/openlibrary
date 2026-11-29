@@ -263,9 +263,8 @@ def check_source_strings(catalog: Catalog) -> list[str]:
             continue
         msgids = message.id if message.pluralizable else (message.id,)
         found = [p for msgid in msgids for p in check_source_string(str(msgid))]
-        # A translation that copies the English must pass the deploy check, or no
-        # translation can: "Merged %" (a bare %) made every language write "%%",
-        # which users then saw, because _() without arguments never applies %.
+        # The English used as its own translation must pass the deploy check
+        # (render_errors), or no translation of it can.
         english = Message(message.id, message.id, locations=message.locations, flags=message.flags)
         found += [
             f"Python's % fails on the English itself ({error.strip()}), so every translation fails at deploy."
