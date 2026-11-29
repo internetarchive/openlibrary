@@ -155,6 +155,29 @@ def test_validate_placeholders(msgid, msgstr, valid):
     assert (validate(catalog[msgid if isinstance(msgid, str) else msgid[0]], catalog) == []) == valid
 
 
+@pytest.mark.parametrize(
+    ("msgid", "msgstr", "flags", "expected"),
+    [
+        # Each line says what to change, not only that something raised
+        ("Hello %(name)s", "Bonjour", ["python-format"], ["'Bonjour' leaves out %(name)s"]),
+        (
+            "Merged",
+            "% spojeno",
+            [],
+            ["'% spojeno' has '% s', which is not a placeholder in the English: write a percent sign as %%; the English has no placeholders"],
+        ),
+        ("Merged", "Spojeno %", [], ["'Spojeno %' has a % that isn't a placeholder ('Spojeno %'): write a percent sign as %%; the English has no placeholders"]),
+        ("%(n)s%% done", "%(n)s gotovo", ["python-format"], ["'%(n)s gotovo' leaves out %% (a literal percent sign)"]),
+        # Babel's own line names the unknown placeholder; ours adds what is missing, once each
+        ("Hello %(name)s", "Bok %(ime)s", ["python-format"], ["unknown named placeholder 'ime'", "'Bok %(ime)s' leaves out %(name)s"]),
+    ],
+)
+def test_validate_says_what_to_change(msgid, msgstr, flags, expected):
+    catalog = Catalog(locale="hr")
+    catalog.add(msgid, msgstr, flags=flags, locations=[("a.py", None)])
+    assert [e.strip() for e in validate(catalog[msgid], catalog)] == expected
+
+
 SCORECARD = "{name}: {percentage}%. Click to expand."
 
 

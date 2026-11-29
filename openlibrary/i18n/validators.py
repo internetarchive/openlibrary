@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 def validate(message: Message, catalog: Catalog) -> list[str]:
-    errors = [f"    {err}" for err in message.check(catalog)]
+    errors = [str(err) for err in message.check(catalog)]
     if errors and message.pluralizable and _form0_selected_beyond_one(catalog) and _form0_may_carry_plural_placeholders(message):
         # msgstr[0] is also shown for some n other than 1 (every n with nplurals=1,
         # n=21, 31, ... in ru/uk/hr), so it may answer to msgid_plural, the English it
@@ -19,17 +19,23 @@ def validate(message: Message, catalog: Catalog) -> list[str]:
         as_plural = Message((message.id[1], message.id[1]), message.string, flags=message.flags, context=message.context)
         if not as_plural.check(catalog):
             errors = []
-    if message.python_format and not message.pluralizable and message.string:
-        errors.extend(_validate_cfmt(str(message.id or ""), str(message.string or "")))
+    babel_found = bool(errors)
+    cfmt_errors = (
+        _validate_cfmt(str(message.id or ""), str(message.string or "")) if message.python_format and not message.pluralizable and message.string else []
+    )
+    errors.extend(cfmt_errors)
+    # Problems Babel or _validate_cfmt already reported, in their own words
+    already_said = ({"unknown", "type"} if babel_found else set()) | ({"count"} if cfmt_errors else set())
     if message.fuzzy:
         pass  # left out of the compiled .mo, so never rendered
     elif _browser_only(message):
-        errors.extend(f"    {err}" for err in _unknown_browser_placeholders(message))
+        errors.extend(_unknown_browser_placeholders(message))
         errors.extend(_validate_braces(message))
     else:
-        errors.extend(f"    {err}" for err in _substitution_errors(message))
+        errors.extend(text for kind, text in _substitution_problems(message) if kind not in already_said)
 
-    return errors
+    # One line per problem, indented under the msgid that `validate` prints above them
+    return [f"    {err}" for err in dict.fromkeys(errors)]
 
 
 def render_errors(message: Message) -> list[str]:
@@ -99,7 +105,7 @@ def _validate_braces(message: Message) -> list[str]:
         return []
     missing, extra = expected - actual, actual - expected
     if missing and not extra:
-        return [f"    {message.string!r} leaves out {{{'}, {'.join(sorted(missing))}}}"]
+        return [f"{message.string!r} leaves out {{{'}, {'.join(sorted(missing))}}}"]
     # `extra` is reported by _unknown_browser_placeholders
     return []
 
@@ -171,12 +177,64 @@ def _form0_may_carry_plural_placeholders(message: Message) -> bool:
 
 
 def _validate_cfmt(msgid: str, msgstr: str) -> list[str]:
+    """
+    How the translation's placeholders differ from the English, in the terms a
+    translator can act on. Names the translation adds and type changes are left to
+    Babel's own check, which already reports them.
+    >>> _validate_cfmt("Hello %(name)s", "Bonjour")
+    ["'Bonjour' leaves out %(name)s"]
+    >>> _validate_cfmt("%s of %d", "%d sur %s")
+    ["'%d sur %s' has positional placeholders %d, %s; the English has %s, %d, and they must stay in that order"]
+    >>> _validate_cfmt("100%% done", "Terminé")
+    ["'Terminé' leaves out %% (a literal percent sign)"]
+    >>> _validate_cfmt("Line %d:", "Ligne %d : 100%%")
+    ["'Ligne %d : 100%%' adds %% (a percent sign) that the English does not have; leave it out"]
+    >>> _validate_cfmt("Hello %(name)s", "Salut %(name)s")
+    []
+    """
+    (en_positional, en_rest), (tr_positional, tr_rest) = _cfmt_fingerprint(msgid), _cfmt_fingerprint(msgstr)
     errors = []
-
-    if _cfmt_fingerprint(msgid) != _cfmt_fingerprint(msgstr):
-        errors.append("    Failed custom string format validation")
-
+    if not en_positional and tr_positional:
+        errors.append(_unexpected_positional(msgstr, list(tr_positional), [msgid])[1])
+    elif en_positional != tr_positional:
+        errors.append(
+            f"{msgstr!r} has positional placeholders {', '.join(tr_positional) or 'none'}; "
+            f"the English has {', '.join(en_positional)}, and they must stay in that order"
+        )
+    tr_names = {_placeholder_name(p) for p in tr_rest if p != "%%"}
+    if missing := sorted(p for p in en_rest if p != "%%" and _placeholder_name(p) not in tr_names):
+        errors.append(f"{msgstr!r} leaves out {', '.join(missing)}")
+    if "%%" in en_rest and "%%" not in tr_rest:
+        errors.append(f"{msgstr!r} leaves out %% (a literal percent sign)")
+    if "%%" in tr_rest and "%%" not in en_rest:
+        errors.append(f"{msgstr!r} adds %% (a percent sign) that the English does not have; leave it out")
     return errors
+
+
+def _keep_hint(msgids: list[str]) -> str:
+    """
+    The English's placeholders, from its longest form, so "%s of %s" reads "%s, %s".
+    >>> _keep_hint(["%s of %s"]), _keep_hint(["Merged"])
+    ("keep the English's placeholders: %s, %s", 'the English has no placeholders')
+    """
+    shown = max(([p for p in _parse_cfmt(msgid) if p != "%%"] for msgid in msgids), key=len)
+    return f"keep the English's placeholders: {', '.join(shown)}" if shown else "the English has no placeholders"
+
+
+def _unexpected_positional(msgstr: str, positional: list[str], msgids: list[str]) -> tuple[str, str]:
+    """(kind, what to change) for positional placeholders in a translation whose English has none."""
+    keep = _keep_hint(msgids)
+    if not any(p != "%%" for msgid in msgids for p in _parse_cfmt(msgid)) or any(_looks_like_percent_sign(p) for p in positional):
+        return "stray", f"{msgstr!r} has {positional[0]!r}, which is not a placeholder in the English: write a percent sign as %%; {keep}"
+    return "positional", f"{msgstr!r} uses {', '.join(positional)}, which is never filled in; {keep}"
+
+
+def _placeholder_name(placeholder: str) -> str:
+    """
+    >>> _placeholder_name("%(count)d")
+    'count'
+    """
+    return placeholder[2 : placeholder.index(")")]
 
 
 def _cfmt_fingerprint(string: str) -> tuple[tuple[str, ...], frozenset[str]]:
@@ -236,6 +294,10 @@ def _format_args(msgids: list[str], *, numbers_only: bool = False) -> dict | tup
 
 
 def _substitution_errors(message: Message, *, numbers_only: bool = False) -> list[str]:
+    return [text for _kind, text in _substitution_problems(message, numbers_only=numbers_only)]
+
+
+def _substitution_problems(message: Message, *, numbers_only: bool = False) -> list[tuple[str, str]]:
     """
     Apply every translated form to the arguments its msgid accepts, the way GetText,
     ungettext and Jinja do at render time with no try/except. Unlike _validate_cfmt
@@ -246,6 +308,8 @@ def _substitution_errors(message: Message, *, numbers_only: bool = False) -> lis
     msgids = [str(m) for m in message.id] if message.pluralizable else [str(message.id or "")]
     args = _format_args(msgids, numbers_only=numbers_only)
     msgstrs = message.string if message.pluralizable else [message.string]
+    english = sorted({p for msgid in msgids for p in _parse_cfmt(msgid) if p != "%%"})
+    keep = _keep_hint(msgids)
     errors = []
     for msgstr in msgstrs:
         if not msgstr:
@@ -253,12 +317,56 @@ def _substitution_errors(message: Message, *, numbers_only: bool = False) -> lis
         try:
             msgstr % args
         except (TypeError, ValueError, KeyError) as e:
-            errors.append(f"{msgstr!r} % {args!r} raises {type(e).__name__}: {e}")
+            errors.append(_explain_substitution_error(msgstr, english, args, e, keep))
             continue
-        if isinstance(args, dict) and any(p != "%%" and not p.startswith("%(") for p in _parse_cfmt(msgstr)):
+        if isinstance(args, dict) and (positional := [p for p in _parse_cfmt(msgstr) if p != "%%" and not p.startswith("%(")]):
             # A mapping fills a positional placeholder with its own repr instead of raising
-            errors.append(f"{msgstr!r} uses positional placeholders but its msgid {'is named' if args else 'has none'}")
+            errors.append(_unexpected_positional(msgstr, positional, msgids))
     return errors
+
+
+def _explain_substitution_error(msgstr: str, english: list[str], args: dict | tuple, error: Exception, keep: str) -> tuple[str, str]:
+    """
+    (kind, what to change) for a translation that raises when `%` fills it in. Python
+    reads more as a placeholder than translators expect: in "% fusionné", "% f" is one.
+    >>> _explain_substitution_error("% fusionné", [], {}, TypeError(), "the English has no placeholders")[1]
+    "'% fusionné' has '% f', which is not a placeholder in the English: write a percent sign as %%; the English has no placeholders"
+    >>> _explain_substitution_error("%(count)개", ["%(count)d"], {"count": 1}, ValueError(), "keep %(count)d")[1]
+    "'%(count)개' has a % that isn't a placeholder ('%(count)개'): write a percent sign as %%; keep %(count)d"
+    >>> _explain_substitution_error("Bonjour %(nom)s", ["%(name)s"], {"name": "xx"}, KeyError("nom"), "keep %(name)s")[1]
+    "'Bonjour %(nom)s' uses %(nom)s, which the English does not have; keep %(name)s"
+    >>> _explain_substitution_error("%(name)d livres", ["%(name)s"], {"name": "xx"}, TypeError(), "keep %(name)s")[1]
+    "'%(name)d livres' uses %(name)d where the English has %(name)s; keep the English's type letter"
+    """
+    malformed = re.sub(r"%%|" + _CFMT_RE, lambda m: "_" * len(m.group(0)), msgstr, flags=re.VERBOSE)
+    if (stray := malformed.find("%")) != -1:
+        snippet = msgstr[max(0, stray - 10) : stray + 10]
+        return "stray", f"{msgstr!r} has a % that isn't a placeholder ({snippet!r}): write a percent sign as %%; {keep}"
+    english_names = {_placeholder_name(p): p for p in english if p.startswith("%(")}
+    for token in (p for p in _parse_cfmt(msgstr) if p != "%%" and p not in english):
+        if not token.startswith("%("):
+            if _looks_like_percent_sign(token) or not english:
+                return "stray", f"{msgstr!r} has {token!r}, which is not a placeholder in the English: write a percent sign as %%; {keep}"
+            if isinstance(args, dict):
+                return "positional", f"{msgstr!r} uses {token}, which is never filled in; {keep}"
+            continue  # a positional the English has in another type: Python counts these below
+        if (name := _placeholder_name(token)) in english_names:
+            return "type", f"{msgstr!r} uses {token} where the English has {english_names[name]}; keep the English's type letter"
+        return "unknown", f"{msgstr!r} uses {token}, which the English does not have; {keep}"
+    if isinstance(args, tuple) and "arguments" in str(error):
+        count = sum(1 for p in _parse_cfmt(msgstr) if p != "%%")
+        return "count", f"{msgstr!r} has {count} placeholder(s) where the English has {len(args)}; {keep}"
+    return "other", f"{msgstr!r} can't be filled in ({type(error).__name__}: {error}); {keep}"
+
+
+def _looks_like_percent_sign(placeholder: str) -> bool:
+    """
+    A conversion Python accepts but a translator almost never means: "% s" in
+    "50% sur" is a space flag and `s`, not a placeholder.
+    >>> _looks_like_percent_sign("% s"), _looks_like_percent_sign("%s")
+    (True, False)
+    """
+    return placeholder[1:2] in " #+-0"
 
 
 def _parse_cfmt(string: str):
@@ -279,19 +387,22 @@ def _parse_cfmt(string: str):
     >>> _parse_cfmt('Hello World')
     []
     """
-    cfmt_re = r"""
-        (
-            %(?:
-                (?:\([a-zA-Z_][a-zA-Z0-9_]*?\))?   # e.g. %(blah)s
-                (?:[-+0 #]{0,5})                   # optional flags
-                (?:\d+|\*)?                        # width
-                (?:\.(?:\d+|\*))?                  # precision
-                (?:h|l|ll|w|I|I32|I64)?            # size
-                [cCdiouxXeEfgGaAnpsSZ]             # type
-            )
-        )
+    cfmt_re = rf"""
+        ({_CFMT_RE})
         |                                # OR
         %%                               # literal "%%"
     """
 
     return [m.group(0) for m in re.finditer(cfmt_re, string, flags=re.VERBOSE)]
+
+
+_CFMT_RE = r"""
+    %(?:
+        (?:\([a-zA-Z_][a-zA-Z0-9_]*?\))?   # e.g. %(blah)s
+        (?:[-+0 \#]{0,5})                  # optional flags
+        (?:\d+|\*)?                        # width
+        (?:\.(?:\d+|\*))?                  # precision
+        (?:h|l|ll|w|I|I32|I64)?            # size
+        [cCdiouxXeEfgGaAnpsSZ]             # type
+    )
+"""
