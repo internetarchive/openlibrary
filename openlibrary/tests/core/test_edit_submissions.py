@@ -9,9 +9,41 @@ from openlibrary.core.edit_submissions import (
     extract_patch,
     is_edit_submission,
     is_ocaid_sibling,
+    link_repair_changes,
+    parse_link_repair_record,
     resolve_ocaid_link,
     validate_edit_submission,
+    validate_link_repair_record,
 )
+
+
+def _bucket_a_record(key="/books/OL43458706M", ocaid="goodytwoshoes0000yang", revision=3):
+    """A clean add-only (#14775 bucket A) link-repair record."""
+    return {
+        "key": key,
+        "base_version": {"revision": revision, "as_of": "2026-10-31"},
+        "patch_type": "link-repair",
+        "target_bucket": "A",
+        "fields": {
+            "source_records": {"op": "append", "value": f"ia:{ocaid}"},
+            "ocaid": {"op": "set_if_absent", "value": ocaid},
+        },
+        "existing_ocaid": None,
+        "labels": {"source": "reconcile", "batch": "inlibrary-link-repair-2026-11-29"},
+    }
+
+
+def _sibling_record(key="/books/OL43458706M", ocaid="goodytwoshoes0002yang", existing="goodytwoshoes0000yang"):
+    """A sibling-scan (#14775 C-conflict) record: appends only, omits `ocaid`."""
+    return {
+        "key": key,
+        "base_version": {"revision": 3, "as_of": "2026-10-31"},
+        "patch_type": "link-repair",
+        "target_bucket": "C-conflict",
+        "fields": {"source_records": {"op": "append", "value": f"ia:{ocaid}"}},
+        "existing_ocaid": existing,
+        "labels": {"source": "reconcile"},
+    }
 
 
 class TestIsEditSubmission:
@@ -210,6 +242,72 @@ class TestResolveOcaidLink:
         merged = apply_patch(doc, result.changes)
         assert merged["ocaid"] == "goodytwoshoes0000yang"  # unchanged
         assert merged["source_records"] == ["marc:x", "ia:goodytwoshoes0002yang"]
+
+
+class TestLinkRepairRecordSchema:
+    def test_bucket_a_record_is_valid(self):
+        assert validate_link_repair_record(_bucket_a_record()) == []
+
+    def test_sibling_record_is_valid(self):
+        assert validate_link_repair_record(_sibling_record()) == []
+
+    def test_wrong_patch_type_is_rejected(self):
+        rec = _bucket_a_record()
+        rec["patch_type"] = "import"
+        assert any("patch_type" in e for e in validate_link_repair_record(rec))
+
+    def test_non_catalog_key_is_rejected(self):
+        rec = _bucket_a_record(key="/people/evil")
+        assert any("book/work/author" in e for e in validate_link_repair_record(rec))
+
+    def test_missing_source_record_is_rejected(self):
+        rec = _bucket_a_record()
+        del rec["fields"]["source_records"]
+        assert any("source_record" in e for e in validate_link_repair_record(rec))
+
+    def test_source_record_must_be_ia_prefixed(self):
+        rec = _bucket_a_record()
+        rec["fields"]["source_records"]["value"] = "marc:whatever"
+        assert any("ia:" in e for e in validate_link_repair_record(rec))
+
+    def test_ocaid_op_must_be_set_if_absent(self):
+        rec = _bucket_a_record()
+        rec["fields"]["ocaid"]["op"] = "set"  # not an allowed op
+        assert any("set_if_absent" in e for e in validate_link_repair_record(rec))
+
+    def test_ocaid_value_must_match_appended_source_record(self):
+        rec = _bucket_a_record()
+        rec["fields"]["ocaid"]["value"] = "someotherscan0000x"
+        assert any("must match" in e for e in validate_link_repair_record(rec))
+
+    def test_declared_bucket_must_agree_with_guard(self):
+        # Declared bucket A (empty→SET), but a non-null existing_ocaid that is a
+        # sibling → guard says SIBLING. Set-gen and apply have drifted.
+        rec = _bucket_a_record()
+        rec["existing_ocaid"] = "goodytwoshoes0002yang"
+        assert any("drifted" in e for e in validate_link_repair_record(rec))
+
+    def test_parse_extracts_canonical_ocaid_from_source_record(self):
+        parsed = parse_link_repair_record(_sibling_record())
+        assert parsed.key == "/books/OL43458706M"
+        assert parsed.submitted_ocaid == "goodytwoshoes0002yang"  # `ia:` stripped
+        assert parsed.base_revision == 3
+        assert parsed.as_of == "2026-10-31"
+        assert parsed.target_bucket == "C-conflict"
+
+    def test_link_repair_changes_uses_live_ocaid_not_record(self):
+        # Record's stale existing_ocaid says empty; live doc already has a sibling.
+        # The guard runs on the LIVE value → SIBLING (append only), not SET.
+        parsed = parse_link_repair_record(_bucket_a_record(ocaid="goodytwoshoes0002yang"))
+        result = link_repair_changes(parsed, live_existing_ocaid="goodytwoshoes0000yang")
+        assert result.outcome == OcaidLinkOutcome.SIBLING
+        assert result.changes == {"source_records": ["ia:goodytwoshoes0002yang"]}
+
+    def test_link_repair_changes_sets_when_live_is_empty(self):
+        parsed = parse_link_repair_record(_bucket_a_record(ocaid="freshscan0000auth"))
+        result = link_repair_changes(parsed, live_existing_ocaid=None)
+        assert result.outcome == OcaidLinkOutcome.SET
+        assert result.changes == {"ocaid": "freshscan0000auth"}
 
 
 @pytest.mark.usefixtures("mock_site")
