@@ -1,6 +1,7 @@
 export const REQUEST_TYPES = {
     WORK_MERGE: 1,
-    AUTHOR_MERGE: 2
+    AUTHOR_MERGE: 2,
+    EDITION_MERGE: 3
 };
 
 export async function createRequest(olids, action, type, comment = null, primary = null) {

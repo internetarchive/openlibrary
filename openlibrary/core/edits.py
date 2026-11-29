@@ -48,6 +48,7 @@ class CommunityEditsQueue:
         {
             "WORK_MERGE": 1,
             "AUTHOR_MERGE": 2,
+            "EDITION_MERGE": 3,
         }
     )
 

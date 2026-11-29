@@ -215,6 +215,31 @@
   margin-bottom: 5px;
 }
 
+.mr-details__type-badge {
+  display: inline-block;
+  margin-right: var(--spacing-inline-xs);
+  padding: 0 var(--spacing-inline-xs);
+  border-radius: var(--border-radius-input);
+  font-size: var(--font-size-label-medium);
+  font-weight: bold;
+  text-transform: uppercase;
+  color: var(--white);
+  background-color: var(--light-mid-grey);
+  vertical-align: middle;
+}
+
+.mr-details__type-badge--1 {
+  background-color: var(--primary-blue);
+}
+
+.mr-details__type-badge--2 {
+  background-color: var(--merged-purple);
+}
+
+.mr-details__type-badge--3 {
+  background-color: var(--open-green);
+}
+
 .mr-details__comment-preview {
   margin-bottom: var(--spacing-stack-sm);
 }

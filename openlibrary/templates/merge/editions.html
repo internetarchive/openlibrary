@@ -1,0 +1,75 @@
+$def with (keys, mrid=None, primary=None, can_merge=False)
+
+$var title: $_("Merge Editions")
+
+<div id="contentHead">
+    <h1>$_("Merge Editions")</h1>
+</div>
+
+<div id="contentBody">
+
+$if not keys:
+    <div class="note">$_("No editions selected.")</div>
+$else:
+    <ol class="sansserif">
+        <li>$_('Select the edition to keep as primary.')</li>
+        <li>$_('Select the duplicate editions to merge into the primary.')</li>
+        $if can_merge:
+            <li>$_('Press MERGE EDITIONS.')</li>
+        $else:
+            <li>$_('Press REQUEST MERGE to submit the request to the queue.')</li>
+    </ol>
+
+    $ master = primary if primary in keys else keys[0]
+
+    <form method="POST" id="mergeForm" name="mergeForm" action="/books/merge">
+        <input type="hidden" name="records" value="$(','.join(keys))"/>
+        $if mrid:
+            <input type="hidden" name="mrid" value="$mrid"/>
+
+        <div class="merge" id="include">
+            <div class="entry header">
+                <div class="data input smaller center" style="background-color:#fffdcd;min-height:25px;">$_('Primary')</div>
+                <div class="data input smaller center"><strong>$_('Merge')</strong></div>
+                <div class="data record smaller"><strong>$_('Editions')</strong></div>
+            </div>
+
+            $for k in keys:
+                $ ed = get_document('/books/' + k)
+                <div class="entry edition">
+                    <div class="data input radio">
+                        $:radio_input(checked=(k==master), name='master', value=k)
+                    </div>
+                    <div class="data input checkbox">
+                        <input type="checkbox" value="$k" name="merge_key" id="$k" $cond(k != master, 'checked="checked"', '')/>
+                    </div>
+                    <div class="data record">
+                        <span class="ol-num">$k</span>
+                        <label for="$k">
+                            <span class="name">$(ed and ed.title or _('Unknown edition'))</span>
+                            $if ed and ed.publish_date:
+                                <span class="metaDate">$ed.publish_date</span>
+                            $if ed and ed.isbn_13:
+                                <small>$_('ISBN'): $(', '.join(ed.isbn_13))</small>
+                            $elif ed and ed.isbn_10:
+                                <small>$_('ISBN'): $(', '.join(ed.isbn_10))</small>
+                        </label>
+                        <div><a href="/books/$k" target="_blank" rel="noopener noreferrer">$_('Open edition in a new window')</a></div>
+                    </div>
+                </div>
+        </div>
+
+        <div class="merge-feedback">
+            <label for="edition-merge-comment">$_('Comment:') <input type="text" id="edition-merge-comment" name="comment" placeholder="$_('Comment...')"></label>
+            <div class="merge-feedback__buttons">
+                $if can_merge:
+                    $ cta = _('Merge Editions')
+                $else:
+                    $ cta = _('Request Merge')
+                <button id="save" class="larger merge-feedback__submit" type="submit">$cta</button>
+                <a href="/merges" class="small red sansserif">$_('Cancel')</a>
+            </div>
+        </div>
+    </form>
+
+</div>

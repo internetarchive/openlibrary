@@ -37,6 +37,7 @@ from openlibrary.plugins.upstream import (
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
+    merge_editions,
     models,
     recentchanges,  # noqa: F401 side effects may be needed
     spamcheck,
@@ -548,6 +549,7 @@ def setup():
     addtag.setup()
     covers.setup()
     merge_authors.setup()
+    merge_editions.setup()
     # merge_works.setup() # ILE code
     edits.setup()
     checkins.setup()
