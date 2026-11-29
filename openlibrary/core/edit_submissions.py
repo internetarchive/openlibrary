@@ -35,6 +35,7 @@ Deliberately deferred (see the issue's "Challenges" / "Out of scope"):
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -193,6 +194,92 @@ def apply_patch(doc: dict, patch: dict) -> dict:
         else:
             merged[field] = value
     return merged
+
+
+# ---------------------------------------------------------------------------
+# Link-repair: the 3-way ``ocaid`` guard (issue #14775 Task 1)
+#
+# The first large real use of edit submissions is *link repair*: attaching an
+# IA scan (``ocaid``) to an edition OL already holds. A scalar replace is wrong
+# here -- an edition may already carry a *different but related* scan (another
+# copy/rescan of the same book), and blindly overwriting ``ocaid`` would drop a
+# good link. This decides, for a submitted ``ocaid`` against the edition's
+# existing one, whether to set it, treat it as a sibling scan (keep the field,
+# record the extra scan in ``source_records``), or route to review.
+#
+# The sibling heuristic MUST match the one that generated the ``patch_set``
+# buckets in the #14775 Task-1 analysis, so that apply-time detection agrees
+# with set-generation by construction (the loose OR below flagged 24,663
+# siblings / 7,409 genuinely-different across 32,072 conflicts). It is a
+# deliberately loose OR: the 10-char prefix catches copy-number variants
+# (``...0000yang`` vs ``...0002yang``); stem-equality catches rescan suffixes
+# (``_x3x8`` / ``_h0u6``). Keep it byte-for-byte in sync with the analysis.
+#
+# NOTE: this guard is independent of the base-version (``v``) question -- it is
+# about what a link patch does when the ``ocaid`` field is already populated,
+# which holds under either the append-only or the versioned apply model. The
+# apply-layer wiring (needs_review vs fail, the ISBN/title match-gate) is
+# deferred until Mek confirms the apply-semantics model on #14756.
+
+
+def _ocaid_stem(ocaid: str) -> str:
+    """Strip trailing ``_token`` derivative/rescan suffixes from an ocaid.
+
+    Verbatim from the #14775 Task-1 analysis so buckets agree by construction.
+    """
+    return re.sub(r"(_[a-z0-9]{3,})+$", "", ocaid)
+
+
+def is_ocaid_sibling(submitted: str, existing: str) -> bool:
+    """Whether two ocaids denote the same book (a copy/rescan of each other).
+
+    Verbatim from the #14775 Task-1 analysis (loose OR): a shared 10-char
+    prefix (copy-number variants) OR an equal stem (rescan suffixes).
+    """
+    return submitted[:10] == existing[:10] or _ocaid_stem(submitted) == _ocaid_stem(existing)
+
+
+class OcaidLinkOutcome(StrEnum):
+    """What a link patch does to an edition's ``ocaid`` / ``source_records``."""
+
+    SET = "set"  # field was empty -> set it (Task-1 bucket A, add-only)
+    ALREADY_LINKED = "already_linked"  # exact same ocaid already present -> no-op
+    SIBLING = "sibling"  # a sibling scan already present -> record extra in source_records
+    DIVERGENT = "divergent"  # genuinely different ocaid -> route to review, do not auto-apply
+
+
+@dataclass
+class OcaidLinkResult:
+    """The resolved action for a submitted ocaid against an edition's existing one.
+
+    ``changes`` is the (possibly empty) field patch to feed through
+    :func:`apply_patch`; it is never a destructive overwrite of ``ocaid``. For a
+    sibling it only *adds* ``ia:<ocaid>`` to ``source_records`` (union-added, so
+    a duplicate is a no-op). ``DIVERGENT`` carries no changes -- the caller routes
+    it to ``needs_review`` rather than auto-applying.
+    """
+
+    outcome: OcaidLinkOutcome
+    changes: dict
+
+
+def resolve_ocaid_link(existing: str | None, submitted: str) -> OcaidLinkResult:
+    """Decide how a submitted scan links to an edition that may already have one.
+
+    - empty ``existing`` -> :attr:`OcaidLinkOutcome.SET` (set the ``ocaid`` field).
+    - identical -> :attr:`OcaidLinkOutcome.ALREADY_LINKED` (no-op; the submit-time
+      re-check should already have dropped these, but apply is defensive).
+    - sibling scan (see :func:`is_ocaid_sibling`) -> :attr:`OcaidLinkOutcome.SIBLING`:
+      keep the live ``ocaid``, add ``ia:<submitted>`` to ``source_records`` only.
+    - otherwise -> :attr:`OcaidLinkOutcome.DIVERGENT`: no changes; route to review.
+    """
+    if not existing:
+        return OcaidLinkResult(OcaidLinkOutcome.SET, {"ocaid": submitted})
+    if existing == submitted:
+        return OcaidLinkResult(OcaidLinkOutcome.ALREADY_LINKED, {})
+    if is_ocaid_sibling(submitted, existing):
+        return OcaidLinkResult(OcaidLinkOutcome.SIBLING, {"source_records": [f"ia:{submitted}"]})
+    return OcaidLinkResult(OcaidLinkOutcome.DIVERGENT, {})
 
 
 def apply_edit_submission(record: dict, comment: str | None = None) -> EditResult:
