@@ -252,3 +252,64 @@ class TestMergeEditionsPost:
         assert page.POST() == "FORM"
         assert "merged" not in called
         assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
+
+
+class TestRecordEditionMerge:
+    """record_edition_merge closes an existing request (mrid) or records a new MERGED one."""
+
+    def setup_method(self, method):
+        web.ctx.clear()
+        web.ctx.site = MockSite()
+        site.set(web.ctx.site)
+        web.ctx.site.add(
+            [
+                TYPE_EDITION,
+                {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "Book"},
+            ]
+        )
+
+    def test_closes_existing_request_by_mrid(self, monkeypatch):
+        from openlibrary.core.edits import CommunityEditsQueue
+
+        calls = {}
+        monkeypatch.setattr(
+            CommunityEditsQueue,
+            "update_request_status_sync",
+            classmethod(lambda cls, rid, status, reviewer, comment=None: calls.update(rid=rid, status=status, reviewer=reviewer, comment=comment) or 1),
+        )
+        monkeypatch.setattr(
+            CommunityEditsQueue,
+            "submit_request_sync",
+            classmethod(lambda cls, *a, **k: calls.setdefault("submitted", True)),
+        )
+
+        merge_editions.record_edition_merge("tester", 42, ["OL1M", "OL2M"], "done")
+
+        # The existing request is marked MERGED by this reviewer; no new row is submitted.
+        assert calls == {"rid": 42, "status": CommunityEditsQueue.STATUS["MERGED"], "reviewer": "tester", "comment": "done"}
+
+    def test_records_new_merged_request_when_no_mrid(self, monkeypatch):
+        from openlibrary.core.edits import CommunityEditsQueue
+
+        calls = {}
+        monkeypatch.setattr(
+            CommunityEditsQueue,
+            "submit_request_sync",
+            classmethod(lambda cls, url, submitter, **k: calls.update(url=url, submitter=submitter, **k)),
+        )
+        monkeypatch.setattr(
+            CommunityEditsQueue,
+            "update_request_status_sync",
+            classmethod(lambda cls, *a, **k: calls.setdefault("updated", True)),
+        )
+
+        merge_editions.record_edition_merge("tester", None, ["OL1M", "OL2M"], "done")
+
+        # A new MERGED EDITION_MERGE row is submitted with the race-safe unique_url guard.
+        assert calls["url"] == "/books/merge?records=OL1M,OL2M&primary=OL1M"
+        assert calls["submitter"] == "tester"
+        assert calls["reviewer"] == "tester"
+        assert calls["status"] == CommunityEditsQueue.STATUS["MERGED"]
+        assert calls["mr_type"] == CommunityEditsQueue.TYPE["EDITION_MERGE"]
+        assert calls["unique_url"] is True
+        assert "updated" not in calls
