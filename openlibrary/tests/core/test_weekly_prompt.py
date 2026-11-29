@@ -1,0 +1,298 @@
+"""Tests for :mod:`openlibrary.core.weekly_prompt`. See ``docs/core/database.md``.
+
+Two layers, matching the other ``async_db`` models:
+
+* **No-DB unit tests** run in every suite. They cover the one piece of logic
+  that is this feature's reason to exist -- a nomination surviving a work merge
+  by resolving its stored key on read -- by driving :meth:`get_for_prompt`
+  against patched DB helpers and a real :class:`MockSite` redirect chain, so the
+  resolution runs for real with no Postgres. :class:`TestTheShippedSchemaHasTheTables`
+  guards ``schema.sql`` against drift with no DB either.
+* **Integration tests** (``@pytest.mark.integration``, skipped by default; run
+  with ``pytest -m integration``) exercise the real CRUD against an ephemeral
+  Postgres loaded from ``schema.sql``.
+
+The merge-robustness unit test is the red-first one: before
+:func:`resolve_work_key` is wired into :meth:`get_for_prompt`, the read returns
+the dead key and the assertion that it resolves to the survivor fails.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import os
+import re
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+import web
+
+from openlibrary.core import async_db
+from openlibrary.core.weekly_prompt import (
+    PromptSubmission,
+    WeeklyPrompt,
+    resolve_work_key,
+)
+from openlibrary.mocks import mock_infobase
+from openlibrary.utils.request_context import site as site_var
+
+SCHEMA_SQL = os.path.join(os.path.dirname(async_db.__file__), "schema.sql")
+
+
+def make_submission(work_key: str, **overrides) -> PromptSubmission:
+    """A ``PromptSubmission`` as it comes off the DB (``resolved_work_key`` unset)."""
+    base = PromptSubmission(
+        id=1,
+        prompt_id=1,
+        work_key=work_key,
+        edition_key=None,
+        submitter_username="alice",
+        title="A Book",
+        cover_id=None,
+        ebook_access=None,
+        created=None,
+    )
+    return replace(base, **overrides) if overrides else base
+
+
+def _safe_reset(token) -> None:
+    with contextlib.suppress(ValueError, LookupError):
+        site_var.reset(token)
+
+
+@pytest.fixture
+def install_redirect():
+    """Factory that installs a ``MockSite`` redirect chain on the ``site`` ContextVar.
+
+    ``install_redirect(redirects, resolved)`` points each key in ``redirects`` at
+    its value and declares ``resolved`` the surviving ``/type/work``. The resolver
+    reads the ``site`` ContextVar, so setting it is what makes ``get_redirect_chain``
+    walk this chain. Mirrors ``test_models.TestWork.test_resolve_redirect_chain``;
+    the ContextVar is reset after the test so chains do not leak between tests.
+    """
+    tokens: list = []
+
+    def _install(redirects: dict[str, str], resolved: str):
+        type_redir = {"key": "/type/redirect"}
+        type_work = {"key": "/type/work"}
+        mock_site = mock_infobase.MockSite()
+        for key, location in redirects.items():
+            mock_site.save(web.storage({"key": key, "location": location, "type": type_redir}))
+        mock_site.save(web.storage({"key": resolved, "type": type_work}))
+        # MockSite stands in for a real infobase Site in these tests.
+        tokens.append(site_var.set(mock_site))  # type: ignore[arg-type]
+        return mock_site
+
+    yield _install
+    for token in reversed(tokens):
+        _safe_reset(token)
+
+
+@pytest.fixture
+def helpers():
+    """Patch the DB helpers the model imports, so no connection is opened."""
+    with (
+        patch("openlibrary.core.weekly_prompt.fetch_all", new_callable=AsyncMock) as fetch_all,
+        patch("openlibrary.core.weekly_prompt.fetch_one", new_callable=AsyncMock) as fetch_one,
+        patch("openlibrary.core.weekly_prompt.fetch_val", new_callable=AsyncMock) as fetch_val,
+    ):
+        yield SimpleNamespace(fetch_all=fetch_all, fetch_one=fetch_one, fetch_val=fetch_val)
+
+
+class TestResolveWorkKey:
+    def test_a_merged_key_resolves_to_the_survivor(self, install_redirect):
+        install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+        assert resolve_work_key("/works/OL1W") == "/works/OL2W"
+
+    def test_a_multi_hop_chain_resolves_to_the_end(self, install_redirect):
+        install_redirect(
+            {"/works/OL1W": "/works/OL2W", "/works/OL2W": "/works/OL3W"},
+            resolved="/works/OL3W",
+        )
+        assert resolve_work_key("/works/OL1W") == "/works/OL3W"
+
+    def test_a_live_key_resolves_to_itself(self, install_redirect):
+        install_redirect({}, resolved="/works/OL9W")
+        assert resolve_work_key("/works/OL9W") == "/works/OL9W"
+
+    def test_no_request_context_falls_back_to_the_stored_key(self):
+        """``site`` unset (a cron, a shell): the stored key is the best answer,
+        not a crash. A broken chain for one nomination must never fail a read."""
+        assert resolve_work_key("/works/OL1W") == "/works/OL1W"
+
+
+class TestGetForPromptResolvesOnRead:
+    """The feature's reason to exist, and the red-first test.
+
+    A nomination is stored against the work as nominated; when that work is
+    later merged, the stored key becomes a ``/type/redirect``. Reading the
+    prompt must still surface the surviving work, not the dead key.
+    """
+
+    @pytest.mark.asyncio
+    async def test_a_nomination_whose_work_was_merged_resolves_to_the_survivor(self, helpers, install_redirect):
+        helpers.fetch_all.return_value = [make_submission("/works/OL1W")]
+        install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id=1)
+
+        assert len(subs) == 1
+        # work_key is preserved as-nominated; resolved_work_key is the survivor.
+        assert subs[0].work_key == "/works/OL1W"
+        assert subs[0].resolved_work_key == "/works/OL2W"
+
+    @pytest.mark.asyncio
+    async def test_resolve_false_copies_the_stored_key_unchanged(self, helpers, install_redirect):
+        """``resolve=False`` skips Infobase entirely, even when a redirect exists."""
+        helpers.fetch_all.return_value = [make_submission("/works/OL1W")]
+        install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id=1, resolve=False)
+
+        assert subs[0].resolved_work_key == "/works/OL1W"
+
+    @pytest.mark.asyncio
+    async def test_a_live_nomination_resolves_to_itself(self, helpers, install_redirect):
+        helpers.fetch_all.return_value = [make_submission("/works/OL2W")]
+        install_redirect({}, resolved="/works/OL2W")
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id=1)
+
+        assert subs[0].resolved_work_key == "/works/OL2W"
+
+
+class TestTheShippedSchemaHasTheTables:
+    """A fresh install must get both tables, with the model's load-bearing shape,
+    from ``schema.sql`` -- the ``provider_tokens`` precedent. These run with no
+    database and no network."""
+
+    @staticmethod
+    def _table(name: str) -> str:
+        with open(SCHEMA_SQL) as handle:
+            text = handle.read()
+        match = re.search(rf"^CREATE TABLE {name} \(.*?^\);", text, re.DOTALL | re.MULTILINE)
+        assert match, f"no `CREATE TABLE {name}` in {SCHEMA_SQL}"
+        return match.group(0)
+
+    def test_schema_declares_weekly_prompt(self):
+        ddl = self._table("weekly_prompt")
+        for column in ("id", "title", "description", "creator_username", "created"):
+            assert column in ddl, f"weekly_prompt is missing {column}"
+
+    def test_schema_declares_prompt_submission(self):
+        ddl = self._table("prompt_submission")
+        for column in ("prompt_id", "work_key", "edition_key", "submitter_username", "title", "cover_id", "ebook_access"):
+            assert column in ddl, f"prompt_submission is missing {column}"
+
+    def test_the_submission_fk_to_its_prompt_is_declared(self):
+        assert "references weekly_prompt (id)" in self._table("prompt_submission")
+
+    def test_the_unique_constraint_the_upsert_needs_is_declared(self):
+        """``add`` is ``ON CONFLICT (prompt_id, work_key, submitter_username)``.
+
+        Without this constraint Postgres rejects that statement outright, so the
+        first nomination would be a 500. Named on its own so the failure says
+        *which* property went, not merely that the DDL changed."""
+        assert "UNIQUE (prompt_id, work_key, submitter_username)" in self._table("prompt_submission")
+
+
+@pytest.mark.integration
+class TestWeeklyPromptIntegration:
+    """Real CRUD against an ephemeral Postgres loaded from ``schema.sql``."""
+
+    @pytest.mark.asyncio
+    async def test_the_active_prompt_is_the_most_recent_one_that_has_gone_live(self, pg_db):
+        past = dt.datetime(2020, 1, 1)
+        recent = dt.datetime(2020, 6, 1)
+        future = dt.datetime.now(dt.UTC).replace(tzinfo=None) + dt.timedelta(days=30)
+
+        await WeeklyPrompt.create("Old", "staff", created=past)
+        recent_id = await WeeklyPrompt.create("Current", "staff", description="this week", created=recent)
+        await WeeklyPrompt.create("Scheduled", "staff", created=future)
+
+        active = await WeeklyPrompt.get_active()
+        assert active is not None
+        assert active.id == recent_id
+        assert active.title == "Current"
+        assert active.description == "this week"
+
+    @pytest.mark.asyncio
+    async def test_no_prompt_yet_is_none(self, pg_db):
+        assert await WeeklyPrompt.get_active() is None
+
+    @pytest.mark.asyncio
+    async def test_a_prompt_round_trips(self, pg_db):
+        prompt_id = await WeeklyPrompt.create("Best SF novel?", "staff", description="Pick one")
+        prompt = await WeeklyPrompt.get(prompt_id)
+        assert prompt is not None
+        assert prompt.title == "Best SF novel?"
+        assert prompt.creator_username == "staff"
+        assert prompt.created is not None
+
+    @pytest.mark.asyncio
+    async def test_nominate_list_count_and_withdraw(self, pg_db):
+        prompt_id = await WeeklyPrompt.create("Best SF novel?", "staff")
+
+        sub_id = await PromptSubmission.add(
+            prompt_id,
+            "/works/OL1W",
+            "alice",
+            edition_key="/books/OL1M",
+            title="Dune",
+            cover_id=42,
+            ebook_access="borrowable",
+        )
+        assert sub_id is not None
+        await PromptSubmission.add(prompt_id, "/works/OL2W", "bob", title="Neuromancer")
+
+        assert await PromptSubmission.get_count(prompt_id) == 2
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id)
+        assert [s.work_key for s in subs] == ["/works/OL1W", "/works/OL2W"]
+        # No request context here, so resolution falls back to the stored key.
+        assert subs[0].resolved_work_key == "/works/OL1W"
+        assert subs[0].title == "Dune"
+        assert subs[0].cover_id == 42
+        assert subs[0].ebook_access == "borrowable"
+        assert subs[0].edition_key == "/books/OL1M"
+
+        assert await PromptSubmission.remove(prompt_id, "/works/OL1W", "alice") == 1
+        assert await PromptSubmission.get_count(prompt_id) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_repeat_nomination_is_a_no_op(self, pg_db):
+        prompt_id = await WeeklyPrompt.create("Best SF novel?", "staff")
+
+        first = await PromptSubmission.add(prompt_id, "/works/OL1W", "alice")
+        again = await PromptSubmission.add(prompt_id, "/works/OL1W", "alice", title="changed my mind")
+
+        assert first is not None
+        assert again is None  # ON CONFLICT DO NOTHING
+        assert await PromptSubmission.get_count(prompt_id) == 1
+
+    @pytest.mark.asyncio
+    async def test_two_patrons_may_nominate_the_same_work(self, pg_db):
+        prompt_id = await WeeklyPrompt.create("Best SF novel?", "staff")
+
+        assert await PromptSubmission.add(prompt_id, "/works/OL1W", "alice") is not None
+        assert await PromptSubmission.add(prompt_id, "/works/OL1W", "bob") is not None
+        assert await PromptSubmission.get_count(prompt_id) == 2
+
+    @pytest.mark.asyncio
+    async def test_merge_robustness_end_to_end(self, pg_db, install_redirect):
+        """A real stored nomination whose work is merged resolves to the survivor.
+
+        The whole point of the feature, proved against the real table and the
+        real redirect resolver together.
+        """
+        prompt_id = await WeeklyPrompt.create("Best SF novel?", "staff")
+        await PromptSubmission.add(prompt_id, "/works/OL1W", "alice", title="Dune")
+
+        install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+
+        subs = await PromptSubmission.get_for_prompt(prompt_id)
+        assert subs[0].work_key == "/works/OL1W"
+        assert subs[0].resolved_work_key == "/works/OL2W"
