@@ -38,6 +38,12 @@ class MergeEditionsBody(BaseModel):
 
 def _merge(master: str, duplicates: list[str], client_ip: str) -> tuple[Any, str, list[str]]:
     with web_ctx_ip(client_ip):
+        # Executing a merge (vs. requesting one) is a super-librarian action; librarians
+        # may only submit a pending request via the web.py /books/merge form. The lookup
+        # is a blocking site read, so it runs here in the threadpool, not on the event loop.
+        current = get_current_user()
+        if not (current and current.is_super_librarian_or_higher()):
+            raise PermissionError("Edition merges require super-librarian access")
         # Validate inside the request context (needs site), then merge.
         master_key, duplicate_keys = resolve_edition_merge(master, duplicates)
         result = get_edition_merge_engine().merge(master_key, duplicate_keys)
@@ -46,15 +52,12 @@ def _merge(master: str, duplicates: list[str], client_ip: str) -> tuple[Any, str
 
 @router.post("/books/merge.json")
 async def merge_editions_json(user: LibrarianDep, client_ip: ClientIpDep, data: MergeEditionsBody) -> Any:
-    # Executing a merge (as opposed to requesting one) is a super-librarian action;
-    # librarians may only submit a pending request via the web.py /books/merge form.
-    current = get_current_user()
-    if not (current and current.is_super_librarian_or_higher()):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Edition merges require super-librarian access")
-
     try:
-        # The Infobase merge is sync I/O, so keep it off the event loop.
+        # The Infobase merge (and the blocking super-librarian check) is sync I/O,
+        # so keep it off the event loop.
         merge_result, master_key, duplicate_keys = await run_in_threadpool(_merge, data.master, data.duplicates, client_ip)
+    except PermissionError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except ClientException as e:

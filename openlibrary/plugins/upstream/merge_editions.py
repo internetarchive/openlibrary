@@ -42,7 +42,6 @@ class EditionRedirectEngine(BasicRedirectEngine):
 
 class EditionMergeEngine(BasicMergeEngine):
     def merge_docs(self, master, dup):
-        # Only merge editions into editions.
         if dup["type"]["key"] != "/type/edition":
             return master
         preserved = {k: master[k] for k in PRESERVED_MASTER_FIELDS if k in master}

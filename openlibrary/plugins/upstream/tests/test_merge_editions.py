@@ -232,12 +232,14 @@ class TestMergeEditionsPost:
         assert "merged" not in called
         assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
 
-    def test_fastapi_merge_orchestration_produces_redirect(self):
+    def test_fastapi_merge_orchestration_produces_redirect(self, monkeypatch):
         # Exercise the FastAPI endpoint's orchestration helper end-to-end against a
         # real site (resolve -> engine -> save_many), asserting the actual redirect
         # outcome — the assurance the deleted web.py execute test used to give.
+        import openlibrary.fastapi.merge_editions as fastapi_merge
         from openlibrary.fastapi.merge_editions import _merge
 
+        monkeypatch.setattr(fastapi_merge, "get_current_user", lambda: FakeUser(super_librarian=True))
         _result, master_key, dupes = _merge("/books/OL1M", ["/books/OL2M"], "1.2.3.4")
 
         assert master_key == "/books/OL1M"
@@ -246,11 +248,13 @@ class TestMergeEditionsPost:
         assert web.ctx.site.get("/books/OL2M").dict()["location"] == "/books/OL1M"
         assert web.ctx.site.get("/books/OL1M").type.key == "/type/edition"
 
-    def test_fastapi_merge_orchestration_filters_non_edition(self):
+    def test_fastapi_merge_orchestration_filters_non_edition(self, monkeypatch):
         # A non-edition duplicate in the body is filtered by resolve_edition_merge
         # before the engine runs, so it is never redirected.
+        import openlibrary.fastapi.merge_editions as fastapi_merge
         from openlibrary.fastapi.merge_editions import _merge
 
+        monkeypatch.setattr(fastapi_merge, "get_current_user", lambda: FakeUser(super_librarian=True))
         web.ctx.site.add(
             [
                 {"key": "/type/work", "type": {"key": "/type/type"}},
