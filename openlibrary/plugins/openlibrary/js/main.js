@@ -144,17 +144,8 @@ $(function () {
     }
 
     // conditionally load for author merge page
-    const mergePageElement = document.querySelector('#author-merge-page');
-    const preMergePageElement = document.getElementById('preMerge');
-    if (mergePageElement || preMergePageElement) {
-        import('./merge').then(module => {
-            if (mergePageElement) {
-                module.initAuthorMergePage();
-            }
-            if (preMergePageElement) {
-                module.initAuthorView();
-            }
-        });
+    if (document.querySelector('#author-merge-page')) {
+        import('./merge').then(module => module.initAuthorMergePage());
     }
 
     // conditionally load for type changing input
@@ -187,6 +178,10 @@ $(function () {
     // conditionally loads Goodreads import based on class in the page
     if (document.getElementsByClassName('import-table').length) {
         import('./goodreads_import.js').then(module => module.initGoodreadsImport());
+    }
+    const interestButtons = document.querySelectorAll('.express-interest-btn');
+    if (interestButtons.length) {
+        import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
     }
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
@@ -335,6 +330,11 @@ $(function () {
     const designSystem = document.querySelector('[data-ds-root]');
     if (designSystem) {
         import('./design-system').then(module => module.initDesignSystem(designSystem));
+    }
+
+    const cookbookBuilder = document.querySelector('[data-cookbook-builder]');
+    if (cookbookBuilder) {
+        import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
     // Author-suggestion avatars request photos with ?default=false, so a missing
@@ -656,8 +656,8 @@ $(function () {
         import('./stats').then(module => module.initUniqueLoginCounts(monthlyLoginStats));
     }
 
-    // History page comparison
-    const pageHistory = document.querySelector('#pageHistory');
+    // History page comparison (the footer box in lib/history.html reuses the id on a div)
+    const pageHistory = document.querySelector('table#pageHistory');
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }
