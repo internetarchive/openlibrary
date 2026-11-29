@@ -42,10 +42,12 @@ class CoverItem(BaseModel):
     """One image in the dialog; `id` is "img:<cover id>", or "suggestion:<name>" for an image not stored yet."""
 
     id: str
-    kind: Literal["upload", "archive_cover", "archive_title", "amazon", "wikidata"]
+    kind: Literal["upload", "archive_cover", "archive_title", "amazon", "wikidata", "edition"]
     image_id: int | None = None
     suggestion: str | None = None
     isbn: str | None = None
+    # An edition cover's publisher and date.
+    details: list[str] | None = None
     thumb: str
     # A larger copy for the dialog's cover column; suggestions use `thumb`.
     preview: str | None = None

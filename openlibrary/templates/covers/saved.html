@@ -2,5 +2,5 @@ $def with (image)
 
 $putctx("show_ol_shell", False)
 
-$# Only scripted clients see this now (openlibrary-client, BWBCoverBot); BWBCoverBot checks the reply for "Saved!".
+$# Read by scripted clients (openlibrary-client, BWBCoverBot); BWBCoverBot checks the reply for "Saved!".
 <p class="imageSaved" data-image-id="$(image and image.id)">$_("Saved!")</p>

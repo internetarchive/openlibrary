@@ -7,7 +7,11 @@ import web
 
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
-STATE: dict = {"key": "/books/OL1M", "current": None, "items": []}
+STATE: dict = {
+    "key": "/books/OL1M",
+    "current": None,
+    "items": [{"id": "suggestion:edition-70", "kind": "edition", "suggestion": "edition-70", "thumb": "70-M.jpg", "details": ["Penguin", "1994"]}],
+}
 
 
 @pytest.fixture
@@ -33,7 +37,9 @@ def test_requires_login(fastapi_client, doc):
 def test_lists_images(fastapi_client, mock_authenticated_user, doc):
     response = fastapi_client.get("/books/OL1M/covers.json")
     assert response.status_code == 200
-    assert response.json() == STATE
+    body = response.json()
+    body["items"] = [{k: v for k, v in item.items() if v is not None} for item in body["items"]]
+    assert body == STATE
 
 
 def test_only_books_works_and_authors(fastapi_client, mock_authenticated_user, doc):

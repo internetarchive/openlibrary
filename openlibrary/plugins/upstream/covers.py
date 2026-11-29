@@ -87,6 +87,9 @@ class Suggestion:
     source_url: str
     thumb: str
     isbn: str | None = None
+    # An image already in the coverstore, attached as is instead of copied from `source_url`.
+    image_id: int | None = None
+    details: tuple[str, ...] = ()
 
 
 class RecordImages:
@@ -141,6 +144,19 @@ class WorkImages(BookImages):
     def images(self, doc):
         return doc.get_covers(use_solr=False)
 
+    def suggestions(self, doc):
+        return [
+            Suggestion(
+                f"edition-{cover.id}",
+                "edition",
+                "",
+                cover.url("M"),
+                image_id=cover.id,
+                details=tuple(d for d in ((edition.get("publishers") or [""])[0], edition.get("publish_date") or "") if d),
+            )
+            for edition, cover in doc.get_edition_covers()
+        ]
+
 
 class AuthorImages(RecordImages):
     category = "a"
@@ -164,12 +180,25 @@ class AuthorImages(RecordImages):
 IMAGE_KINDS: dict[str, RecordImages] = {"/type/edition": EditionImages(), "/type/work": WorkImages(), "/type/author": AuthorImages()}
 
 
-def _fetch_infos(images: list[Image]) -> dict[int, web.storage]:
-    """Coverstore metadata for each image, fetched in parallel; images it can't describe are left out."""
+def _strict_info(img: Image) -> web.storage | None:
+    """Metadata a save decides on: None only when the coverstore has no such image."""
+    try:
+        return img.info(fetch_author=False, timeout=10, strict=True)
+    except (requests.RequestException, OSError) as e:
+        logger.exception("Coverstore lookup failed for image %s", img.id)
+        raise RuntimeError("The coverstore didn't answer") from e
+
+
+def _fetch_infos(images: list[Image], *, strict: bool = False) -> dict[int, web.storage]:
+    """Coverstore metadata for each image, fetched in parallel; images it can't describe are left out.
+
+    `strict` raises RuntimeError when the coverstore can't answer, instead of leaving the image out.
+    """
     if not images:
         return {}
+    lookup = _strict_info if strict else lambda img: img.info(fetch_author=False)
     with ThreadPoolExecutor(max_workers=min(len(images), 8)) as pool:
-        infos = pool.map(lambda img: img.info(fetch_author=False), images)
+        infos = list(pool.map(lookup, images))
     return {img.id: info for img, info in zip(images, infos) if info}
 
 
@@ -207,8 +236,8 @@ def cover_manager_state(doc) -> dict:
     imported = _imported(images, infos)
     items, merged = [], set()
     for s in kind.suggestions(doc):
-        extra = {"isbn": s.isbn} if s.isbn else {}
-        if img := imported.get(s.source_url):
+        extra = ({"isbn": s.isbn} if s.isbn else {}) | ({"details": list(s.details)} if s.details else {})
+        if s.source_url and (img := imported.get(s.source_url)):
             merged.add(img.id)
             items.append(item(img, kind=s.kind) | extra)
         else:
@@ -251,15 +280,20 @@ def apply_cover_changes(
 
     added = [i for i in dict.fromkeys(added) if i not in current_ids]
     for i in added:
-        info = Image(doc._site, kind.category, i).info(fetch_author=False)
+        info = _strict_info(Image(doc._site, kind.category, i))
         if not info or info.get("olid") != olid:
             raise ValueError(f"Image {i} was not uploaded for {doc.key}")
 
     imported_from = None
+    # A suggestion attached as is: an image the record didn't have, so its edit is an add.
+    picked = False
     if suggestion is not None:
         if not (s := next((s for s in kind.suggestions(doc) if s.name == suggestion), None)):
             raise ValueError(f"Unknown suggestion {suggestion}")
-        if img := _imported(images, _fetch_infos(images)).get(s.source_url):
+        if s.image_id:
+            selected_id = s.image_id
+            picked = True
+        elif img := _imported(images, _fetch_infos(images, strict=True)).get(s.source_url):
             selected_id = img.id
         else:
             result = upload_to_coverstore(kind.category, olid, source_url=s.source_url, author_key=user and user.key, ip=ip)
@@ -267,7 +301,7 @@ def apply_cover_changes(
                 raise RuntimeError(result.get("message") or result.get("error") or "Upload failed")
             selected_id = int(result.id)
             imported_from = s.source_url
-    elif image_id in current_ids or image_id in added:
+    elif image_id is not None and (image_id in current_ids or image_id in added):
         selected_id = image_id
     else:
         raise ValueError(f"Image {image_id} is not one of {doc.key}'s images")
@@ -275,7 +309,7 @@ def apply_cover_changes(
     removed_ids = set(removed) - {selected_id}
     new_ids = [i for i in dict.fromkeys([selected_id, *current_ids, *added]) if i not in removed_ids]
     if new_ids != current_ids:
-        new_id = selected_id if imported_from or selected_id in added else next((i for i in added if i not in removed_ids), None)
+        new_id = selected_id if imported_from or picked or selected_id in added else next((i for i in added if i not in removed_ids), None)
         replaced = current_ids[:1] != new_ids[:1]
         kind.save(doc, new_ids, new_id=new_id, url=imported_from, reason=reason_data if replaced else None)
     return selected_id
@@ -288,7 +322,7 @@ def _reason_data(reason: str, note: str) -> dict:
 
 
 class add_cover(delegate.page):
-    """POST-only: the form that used it is gone, but openlibrary-client and BWBCoverBot still post here and look for "Saved!"."""
+    """POST-only: openlibrary-client and BWBCoverBot post here and look for "Saved!"."""
 
     path = r"(/books/OL\d+M)/add-cover"
     kind: RecordImages = IMAGE_KINDS["/type/edition"]

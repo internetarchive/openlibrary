@@ -119,10 +119,10 @@ describe('ol-cover-manager listing', () => {
         ]);
     });
 
-    test('Amazon’s cover is named by its source', async () => {
+    test('Amazon’s cover is named by its source and the ISBN it was found by', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: NO_COVER } });
         const el = await mount();
-        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon, Cover for this ISBN']);
+        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon, Found by ISBN 0140449132']);
     });
 
     test('a suggestion whose image doesn’t exist is never listed, not even briefly', async () => {
@@ -223,6 +223,13 @@ describe('ol-cover-manager choosing and removing', () => {
         const el = await mount();
         const removable = rows(el).filter(row => row.querySelector('.text-action.danger'));
         expect(removable.map(row => row.querySelector('input').getAttribute('aria-label'))).toEqual(['Uploaded cover, Image 11']);
+    });
+
+    test('a copy imported from a suggestion can be removed', async () => {
+        const imported = { id: 'img:20', kind: 'archive_cover', image_id: 20, thumb: '20-M.jpg' };
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, items: [imported, ...STATE.items.slice(1)] } } });
+        const el = await mount();
+        expect(rows(el)[0].querySelector('.text-action.danger')).not.toBeNull();
     });
 
     test('the current cover can be removed once something else is picked', async () => {
@@ -382,6 +389,49 @@ describe('ol-cover-manager adding', () => {
         el._addFiles([file('cover.jpg', 'image/jpeg')]);
         await vi.waitFor(() => expect(el._error).toBe('That image couldn’t be uploaded.'));
         expect(el._added).toHaveLength(0);
+    });
+});
+
+describe('ol-cover-manager uploads in flight', () => {
+    /** Holds the upload's reply until `finish()` is called. */
+    function stubSlowUpload() {
+        stubFetch();
+        const quick = global.fetch;
+        let finish;
+        global.fetch = vi.fn((url, init = {}) => {
+            if (!url.endsWith('/upload.json')) return quick(url, init);
+            return new Promise(resolve => {
+                finish = () => resolve({ ok: true, status: 200, statusText: '', json: async () => UPLOADED });
+            });
+        });
+        return () => finish();
+    }
+    const settle = () => new Promise(resolve => setTimeout(resolve));
+
+    test('a finished upload leaves an image picked while it was uploading', async () => {
+        const finish = stubSlowUpload();
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        await el.updateComplete;
+        picks(el)[0].click();
+        finish();
+        await vi.waitFor(() => expect(el._added[0].id).toBe('img:99'));
+        expect(el._selected).toBe('suggestion:archive-cover');
+    });
+
+    test('an upload that finishes after the dialog was reset is dropped', async () => {
+        const finish = stubSlowUpload();
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        await el.updateComplete;
+        el._reset();
+        el._selected = 'img:10';
+        finish();
+        await settle();
+        await el.updateComplete;
+        expect(el._added).toHaveLength(0);
+        expect(el._selected).toBe('img:10');
+        expect(saveButton(el).disabled).toBe(true);
     });
 });
 

@@ -8075,7 +8075,7 @@ msgstr ""
 msgid "Cover from Amazon"
 msgstr ""
 
-#: contribute/parts.html.jinja
+#: contribute/parts.html.jinja lit/OlCoverManager.js
 #, python-format
 msgid "Found by ISBN %(isbn)s"
 msgstr ""
@@ -9145,10 +9145,6 @@ msgid "Photo"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "Cover for this ISBN"
-msgstr ""
-
-#: lit/OlCoverManager.js
 #, python-format
 msgid "Uploaded by %(name)s"
 msgstr ""
@@ -9238,6 +9234,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "Uploaded cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover of an edition"
 msgstr ""
 
 #: lit/OlCoverManager.js

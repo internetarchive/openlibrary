@@ -32,7 +32,7 @@ const SHARED_STRINGS = {
     kindCover: _('Cover'),
     kindTitlePage: _('Title page'),
     kindPhoto: _('Photo'),
-    kindIsbn: _('Cover for this ISBN'),
+    foundByIsbn: _('Found by ISBN %(isbn)s'),
     uploadedBy: _('Uploaded by %(name)s'),
     titleYou: _('Your upload'),
     detailJustNow: _('Just now'),
@@ -66,6 +66,7 @@ export const COVER_STRINGS = {
     newHeading: _('New cover'),
     pickLabelCurrent: _('%(name)s (current cover)'),
     titleUpload: _('Uploaded cover'),
+    sourceEdition: _('Cover of an edition'),
     guidelines: _('Cover guidelines'),
     saved: _('Cover updated')
 };
@@ -104,14 +105,14 @@ const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && typeof navigator.
 /**
  * Picks and manages the images for a book, work, or author: every image
  * attached to it, plus suggestions that are always listed (Internet Archive
- * scans, Amazon's cover for the ISBN, a Wikidata photo).
+ * scans, Amazon's cover for the ISBN, a Wikidata photo, a work's edition covers).
  *
  * Two slots sit side by side at the same size: the current image, and the one
  * Save will put in its place. Until something is picked the New slot is the
  * drop target. When a book's own cover is being replaced, the footer asks why,
  * beside Save; answering is not required. Adding a spare image or removing an
  * old one never asks. New images are added by drop, paste, or
- * file picker; uploaded images can be removed from the record. Nothing is
+ * file picker; any attached image can be removed from the record. Nothing is
  * saved until Save.
  *
  * Lives inside an `<ol-dialog>`: it loads when the dialog opens, titles the
@@ -994,6 +995,9 @@ export class OlCoverManager extends LitElement {
         const objectUrl = URL.createObjectURL(file);
         const placeholder = { id: `pending:${this._pendingCount}`, kind: 'upload', pending: true, thumb: objectUrl, objectUrl };
         this._added = [placeholder, ...this._added];
+        const selectedBefore = this._selected;
+        // False once the dialog was closed (and reset) while this upload was in flight.
+        const stillListed = () => this._added.some(added => added.id === placeholder.id);
 
         const body = new FormData();
         // Send a neutral name: the firewall rejects some real ones (apostrophes, #13286), and the server only checks the extension.
@@ -1002,11 +1006,14 @@ export class OlCoverManager extends LitElement {
             const response = await fetch(`${this._endpoint}/upload.json`, { method: 'POST', body, credentials: 'same-origin' });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.detail || response.statusText);
+            if (!stillListed()) return;
             // Keep showing the local preview: the coverstore may still be making its thumbnails.
             const item = { ...result, thumb: objectUrl, preview: objectUrl, objectUrl, session: true };
             this._added = this._added.map(added => (added.id === placeholder.id ? item : added));
-            this._selected = item.id;
+            // Don't override an image the member picked while this was uploading.
+            if (this._selected === selectedBefore) this._selected = item.id;
         } catch {
+            if (!stillListed()) return;
             URL.revokeObjectURL(objectUrl);
             this._added = this._added.filter(added => added.id !== placeholder.id);
             this._error = this._t('errorUpload');
@@ -1039,11 +1046,11 @@ export class OlCoverManager extends LitElement {
     // Saving
 
     async _save() {
-        if (!this._canSave || this._saving) return;
+        const selected = this._items.find(item => item.id === this._selected);
+        if (!this._canSave || this._saving || !selected) return;
         this._saving = true;
         this._error = '';
         // An image the record has is picked by id; a suggestion not copied in yet, by name.
-        const selected = this._items.find(item => item.id === this._selected);
         const selection = selected.image_id ? { image_id: selected.image_id } : { suggestion: selected.suggestion };
         // The reason is optional; a note only goes with "Something else".
         const asked = this._needsReason;
@@ -1093,9 +1100,11 @@ export class OlCoverManager extends LitElement {
             case 'archive_title':
                 return { title: this._t('sourceArchive'), details: [this._t('kindTitlePage')] };
             case 'amazon':
-                return { title: this._t('sourceAmazon'), details: [this._t('kindIsbn')] };
+                return { title: this._t('sourceAmazon'), details: [this._t('foundByIsbn', { isbn: item.isbn })] };
             case 'wikidata':
                 return { title: this._t('sourceWikidata'), details: [this._t('kindPhoto')] };
+            case 'edition':
+                return { title: this._t('sourceEdition'), details: item.details ?? [] };
             default: {
                 if (item.session || item.pending) return { title: this._t('titleYou'), details: [this._t('detailJustNow')] };
                 const uploader = item.added_by?.name;
@@ -1198,8 +1207,8 @@ export class OlCoverManager extends LitElement {
         const selected = item.id === this._selected;
         const isCurrent = item.id === this._data.current;
         const removed = this._removed.has(item.image_id);
-        // Suggestions stay listed; an upload, even the current cover, can go once another image is picked.
-        const canRemove = item.kind === 'upload' && !item.pending && !selected;
+        // Any attached image, even the current cover, can go once another is picked; suggestions not yet copied in stay listed.
+        const canRemove = Boolean(item.image_id) && !item.pending && !selected;
         const label = isCurrent ? this._t('pickLabelCurrent', { name }) : name;
 
         return html`<li class="row ${removed ? 'removed' : ''} ${canRemove || removed ? 'removable' : ''}">

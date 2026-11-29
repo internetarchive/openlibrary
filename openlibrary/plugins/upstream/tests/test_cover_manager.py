@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 import web
 
 from openlibrary.core.models import Image
@@ -33,13 +34,17 @@ class FakeEdition:
 
 
 class FakeWork(FakeEdition):
-    def __init__(self, cover_ids):
+    def __init__(self, cover_ids, edition_covers=()):
         super().__init__(cover_ids, ocaid=None)
         self.key = "/works/OL1W"
         self.type = web.storage(key="/type/work")
+        self.edition_covers = edition_covers
 
     def get_covers(self, use_solr=True):
         return [Image(self._site, "w", i) for i in self.covers]
+
+    def get_edition_covers(self):
+        return [(web.storage(publishers=["Penguin"], publish_date="1990"), Image(self._site, "b", i)) for i in self.edition_covers]
 
 
 def info(source_url="", olid="OL1M", author="/people/ada"):
@@ -50,7 +55,7 @@ def info(source_url="", olid="OL1M", author="/people/ada"):
 def infos(monkeypatch):
     """Coverstore metadata by cover id; ids left out look missing."""
     table = {}
-    monkeypatch.setattr(Image, "info", lambda self, fetch_author=True: table.get(self.id))
+    monkeypatch.setattr(Image, "info", lambda self, fetch_author=True, **kwargs: table.get(self.id))
     return table
 
 
@@ -88,6 +93,13 @@ class TestCoverManagerState:
 
     def test_no_scan_no_cover(self, infos):
         assert covers.cover_manager_state(FakeEdition([], ocaid=None)) == {"key": "/books/OL1M", "current": None, "items": []}
+
+    def test_a_work_offers_its_editions_covers(self, infos):
+        items = covers.cover_manager_state(FakeWork([], edition_covers=[70]))["items"]
+        assert items == [
+            {"id": "suggestion:edition-70", "kind": "edition", "suggestion": "edition-70", "thumb": items[0]["thumb"], "details": ["Penguin", "1990"]}
+        ]
+        assert "/b/id/70-M.jpg" in items[0]["thumb"]
 
     def test_an_isbn_10_offers_amazons_cover_first(self, infos):
         items = covers.cover_manager_state(FakeEdition([], isbn10="0140449132"))["items"]
@@ -151,6 +163,19 @@ class TestApplyCoverChanges:
         assert doc.covers == [30, 10]
         assert doc.saves[0][0].endswith("/w/id/30-S.jpg")
 
+    def test_an_edition_cover_is_attached_to_the_work_without_a_copy(self, infos, uploads):
+        doc = FakeWork([10], edition_covers=[70])
+        assert apply(doc, suggestion="edition-70") == 70
+        assert uploads == []
+        assert doc.covers == [70, 10]
+        assert doc.saves[0][1] == "add-cover"
+
+    def test_an_imported_copy_can_be_removed(self, infos, uploads):
+        infos[20] = info(source_url=f"{SCAN}/cover")
+        doc = FakeEdition([10, 20])
+        apply(doc, image_id=10, removed=[20])
+        assert doc.covers == [10]
+
     def test_the_selection_is_never_removed(self, infos, uploads):
         doc = FakeEdition([10, 11])
         apply(doc, image_id=11, removed=[11])
@@ -195,6 +220,17 @@ class TestApplyCoverChanges:
         infos[40] = info(olid="OL2M")
         with pytest.raises(ValueError, match=error):
             apply(FakeEdition([10]), added=added, **selection)
+
+    @pytest.mark.parametrize("selection", [{"image_id": 40}, {"suggestion": "archive-cover"}])
+    def test_an_unreachable_coverstore_is_not_a_foreign_image(self, uploads, monkeypatch, selection):
+        def timeout(self, fetch_author=True, **kwargs):
+            if kwargs.get("strict"):
+                raise requests.Timeout
+
+        monkeypatch.setattr(Image, "info", timeout)
+        with pytest.raises(RuntimeError, match="didn't answer"):
+            apply(FakeEdition([10]), added=[40], **selection)
+        assert uploads == []
 
     def test_a_failed_copy_raises(self, infos, monkeypatch):
         monkeypatch.setattr(covers, "upload_to_coverstore", lambda *a, **k: web.storage(code=3, message="Invalid URL"))
