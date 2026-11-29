@@ -282,6 +282,127 @@ def resolve_ocaid_link(existing: str | None, submitted: str) -> OcaidLinkResult:
     return OcaidLinkResult(OcaidLinkOutcome.DIVERGENT, {})
 
 
+# ---------------------------------------------------------------------------
+# Link-repair record schema (issue #14775) -- the on-the-wire contract
+#
+# The #14775 batch emits one JSONL record per edition to link. This parses that
+# record into the primitives the apply layer consumes, so set-generation and
+# apply agree on field names by construction. It is model-agnostic: it exposes
+# ``base_revision`` (used by the versioned-fail path, which refreshes it live at
+# submit; ignored by an append-only path) without choosing which model applies.
+# Only two field ops exist: ``append`` (source_records) and ``set_if_absent``
+# (ocaid). The canonical ocaid is always carried in the ``ia:<ocaid>``
+# source_record; a bucket-A record also restates it under ``fields.ocaid``.
+
+LINK_REPAIR_PATCH_TYPE = "link-repair"
+_IA_SOURCE_PREFIX = "ia:"
+
+
+@dataclass
+class LinkRepairRecord:
+    """A parsed #14775 link-repair submission.
+
+    ``existing_ocaid`` is what the *dump* saw; apply must re-read the live doc's
+    ocaid rather than trust it (same staleness caveat as ``base_revision``). It
+    is kept only so a record can be validated against its declared bucket.
+    """
+
+    key: str
+    submitted_ocaid: str
+    existing_ocaid: str | None = None
+    base_revision: int | None = None
+    as_of: str | None = None
+    target_bucket: str | None = None
+    match_gate: dict | None = None
+    labels: dict | None = None
+
+
+def _link_repair_source_ocaid(fields: dict) -> str | None:
+    """The ocaid from the mandatory ``source_records`` append op, minus ``ia:``."""
+    source_records = fields.get("source_records")
+    if not isinstance(source_records, dict) or source_records.get("op") != "append":
+        return None
+    value = source_records.get("value")
+    if not isinstance(value, str) or not value.startswith(_IA_SOURCE_PREFIX):
+        return None
+    return value[len(_IA_SOURCE_PREFIX) :] or None
+
+
+def validate_link_repair_record(record: dict) -> list[str]:
+    """Return validation errors for a link-repair record (empty list = valid).
+
+    Checks the field contract only. It also enforces the *agreement* invariant:
+    the record's declared ``target_bucket`` must match what :func:`resolve_ocaid_link`
+    would decide from the same ocaids, so set-generation and apply cannot drift.
+    """
+    errors: list[str] = []
+
+    if record.get("patch_type") != LINK_REPAIR_PATCH_TYPE:
+        errors.append(f"link-repair record must have patch_type={LINK_REPAIR_PATCH_TYPE!r}")
+
+    key = record.get("key")
+    if not isinstance(key, str) or not key.startswith(EDITABLE_KEY_PREFIXES):
+        errors.append(f"link-repair record must target a book/work/author key (one of {', '.join(EDITABLE_KEY_PREFIXES)})")
+
+    fields = record.get("fields")
+    if not isinstance(fields, dict):
+        errors.append("link-repair record must carry a `fields` object")
+        return errors
+
+    submitted_ocaid = _link_repair_source_ocaid(fields)
+    if submitted_ocaid is None:
+        errors.append("link-repair must append an `ia:<ocaid>` source_record")
+
+    # The ocaid op is present only for bucket A, and must `set_if_absent` the same
+    # ocaid; a sibling record omits it so the live ocaid is left alone.
+    if (ocaid_op := fields.get("ocaid")) is not None:
+        if not isinstance(ocaid_op, dict) or ocaid_op.get("op") != "set_if_absent":
+            errors.append("link-repair `ocaid` op must be `set_if_absent`")
+        elif submitted_ocaid is not None and ocaid_op.get("value") != submitted_ocaid:
+            errors.append("link-repair `ocaid` value must match the appended source_record ocaid")
+
+    # Agreement invariant: declared bucket vs the guard's own verdict.
+    declared = record.get("target_bucket")
+    if submitted_ocaid is not None and declared in ("A", "C-conflict"):
+        outcome = resolve_ocaid_link(record.get("existing_ocaid"), submitted_ocaid).outcome
+        expected = {"A": OcaidLinkOutcome.SET, "C-conflict": OcaidLinkOutcome.SIBLING}[declared]
+        if outcome != expected:
+            errors.append(f"target_bucket {declared!r} disagrees with the ocaid guard ({outcome}); set-gen and apply have drifted")
+
+    return errors
+
+
+def parse_link_repair_record(record: dict) -> LinkRepairRecord:
+    """Parse a validated link-repair record into :class:`LinkRepairRecord`.
+
+    Call :func:`validate_link_repair_record` first; this assumes the shape is
+    sound and reads the canonical ocaid from the ``ia:`` source_record.
+    """
+    fields = record.get("fields") or {}
+    base_version = record.get("base_version") or {}
+    return LinkRepairRecord(
+        key=record["key"],
+        submitted_ocaid=_link_repair_source_ocaid(fields) or "",
+        existing_ocaid=record.get("existing_ocaid"),
+        base_revision=base_version.get("revision"),
+        as_of=base_version.get("as_of"),
+        target_bucket=record.get("target_bucket"),
+        match_gate=record.get("match_gate"),
+        labels=record.get("labels"),
+    )
+
+
+def link_repair_changes(parsed: LinkRepairRecord, live_existing_ocaid: str | None) -> OcaidLinkResult:
+    """The ocaid-guard verdict for a parsed record against the **live** doc.
+
+    This is the model-agnostic bridge from record to patch: it runs the guard on
+    the *live* ocaid (never the record's stale ``existing_ocaid``). It stops at
+    the verdict -- the apply-semantics routing (``needs_review`` vs fail, the
+    ISBN/title match-gate, save) is deferred until the model is confirmed.
+    """
+    return resolve_ocaid_link(live_existing_ocaid, parsed.submitted_ocaid)
+
+
 def apply_edit_submission(record: dict, comment: str | None = None) -> EditResult:
     """Apply an edit submission to the live catalog, if it is safe to do so.
 
