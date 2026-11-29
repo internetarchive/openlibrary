@@ -167,7 +167,7 @@ class TestMergeEditionsPost:
         page = self._post(
             monkeypatch,
             FakeUser(super_librarian=True),
-            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": ["OL2M"], "mrid": None, "comment": None, "primary": None},
         )
         with pytest.raises(web.HTTPError):  # web.seeother
             page.POST()
@@ -187,7 +187,7 @@ class TestMergeEditionsPost:
         page = self._post(
             monkeypatch,
             FakeUser(super_librarian=False, librarian=True),
-            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": ["OL2M"], "mrid": None, "comment": None, "primary": None},
         )
         with pytest.raises(web.HTTPError):  # web.seeother to /merges
             page.POST()
@@ -202,8 +202,53 @@ class TestMergeEditionsPost:
         page = self._post(
             monkeypatch,
             FakeUser(super_librarian=False, librarian=False),
-            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": ["OL2M"], "mrid": None, "comment": None, "primary": None},
         )
         with pytest.raises(web.HTTPError):  # web.forbidden
             page.POST()
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
+
+    def test_empty_selection_merges_nothing(self, monkeypatch):
+        # An empty merge_key must NOT fall back to "merge every other edition".
+        called = {}
+        monkeypatch.setattr(merge_editions, "record_edition_merge", lambda *a, **k: called.setdefault("merged", True))
+        monkeypatch.setattr(merge_editions, "render_template", lambda *a, **k: "FORM")
+        page = self._post(
+            monkeypatch,
+            FakeUser(super_librarian=True),
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+        )
+        # Re-renders the form rather than redirecting/merging.
+        assert page.POST() == "FORM"
+        assert "merged" not in called
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
+
+    def test_selection_filtered_to_reviewed_editions(self, monkeypatch):
+        # A merge_key not present in records (stale/crafted) is ignored; only the
+        # unrelated edition OL3M must never be redirected.
+        web.ctx.site.add([{"key": "/books/OL3M", "type": {"key": "/type/edition"}, "title": "Unrelated", "works": [{"key": "/works/OL9W"}]}])
+        monkeypatch.setattr(merge_editions, "record_edition_merge", lambda *a, **k: None)
+        page = self._post(
+            monkeypatch,
+            FakeUser(super_librarian=True),
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": ["OL2M", "OL3M"], "mrid": None, "comment": None, "primary": None},
+        )
+        with pytest.raises(web.HTTPError):
+            page.POST()
+        # OL2M (in records) is redirected; OL3M (not reviewed) is untouched.
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/redirect"
+        assert web.ctx.site.get("/books/OL3M").type.key == "/type/edition"
+
+    def test_master_must_be_a_reviewed_edition(self, monkeypatch):
+        # A master that is not one of the live reviewed editions re-renders, never merges.
+        called = {}
+        monkeypatch.setattr(merge_editions, "record_edition_merge", lambda *a, **k: called.setdefault("merged", True))
+        monkeypatch.setattr(merge_editions, "render_template", lambda *a, **k: "FORM")
+        page = self._post(
+            monkeypatch,
+            FakeUser(super_librarian=True),
+            {"records": "OL1M,OL2M", "master": "OL9W", "merge_key": ["OL2M"], "mrid": None, "comment": None, "primary": None},
+        )
+        assert page.POST() == "FORM"
+        assert "merged" not in called
         assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"

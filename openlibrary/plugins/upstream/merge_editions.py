@@ -70,16 +70,18 @@ def record_edition_merge(username: str, mrid: int | None, olids: list[str], comm
         return
     title = community_edits_queue.create_title(CommunityEditsQueue.TYPE["EDITION_MERGE"], olids)
     url = community_edits_queue.create_url(CommunityEditsQueue.TYPE["EDITION_MERGE"], olids, primary=olids[0])
-    if not CommunityEditsQueue.exists_sync(url):
-        CommunityEditsQueue.submit_request_sync(
-            url,
-            username,
-            reviewer=username,
-            status=CommunityEditsQueue.STATUS["MERGED"],
-            title=title,
-            comment=comment,
-            mr_type=CommunityEditsQueue.TYPE["EDITION_MERGE"],
-        )
+    # unique_url serializes the exists/insert check under an advisory lock, so
+    # concurrent merges of the same editions can't mint duplicate MERGED rows.
+    CommunityEditsQueue.submit_request_sync(
+        url,
+        username,
+        reviewer=username,
+        status=CommunityEditsQueue.STATUS["MERGED"],
+        title=title,
+        comment=comment,
+        mr_type=CommunityEditsQueue.TYPE["EDITION_MERGE"],
+        unique_url=True,
+    )
 
 
 class merge_editions(delegate.page):
@@ -131,11 +133,13 @@ class merge_editions(delegate.page):
         master = i.master or i.primary
         keys = uniq(k for k in i.records.strip(",").split(",") if k)
         keys = self.filter_editions(keys)
-        selected = uniq(i.merge_key) or [k for k in keys if k != master]
-        # It doesn't make sense to merge the master with itself.
-        selected = [k for k in selected if k != master]
+        # Only ever merge editions that are (a) live /type/edition records,
+        # (b) part of the reviewed set the UI actually showed, and (c) not the
+        # master itself. An explicit, non-empty selection is required: an empty
+        # merge_key means "merge nothing", never "merge everything".
+        selected = [k for k in uniq(i.merge_key) if k in keys and k != master]
 
-        if not master or not selected:
+        if master not in keys or not selected:
             return render_template(
                 "merge/editions",
                 keys,
