@@ -5532,6 +5532,10 @@ msgstr ""
 msgid "Declined"
 msgstr ""
 
+#: merge_request_table/merge_request_stats.html.jinja
+msgid "Merge rate"
+msgstr ""
+
 #: merge_request_table/merge_request_stats.html.jinja openlibrary/fastapi/merge_stats.py
 msgid "Community Edit Request Statistics"
 msgstr ""
@@ -11275,10 +11279,6 @@ msgstr ""
 
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
-msgstr ""
-
-#: openlibrary/fastapi/merge_stats.py
-msgid "Merged %"
 msgstr ""
 
 #: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py

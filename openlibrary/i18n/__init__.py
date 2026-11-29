@@ -263,6 +263,15 @@ def check_source_strings(catalog: Catalog) -> list[str]:
             continue
         msgids = message.id if message.pluralizable else (message.id,)
         found = [p for msgid in msgids for p in check_source_string(str(msgid))]
+        # The English used as its own translation must pass the deploy check
+        # (render_errors), or no translation of it can.
+        english = Message(message.id, message.id, locations=message.locations, flags=message.flags)
+        found += [
+            f"Python's % fails on the English itself ({error.strip()}), so every translation fails at deploy."
+            " For a literal %, leave it out of the string or pass a value and write %%,"
+            ' e.g. _("%(percent)s%% done", percent=n); with no arguments users would see the %%'
+            for error in render_errors(english)
+        ]
         for problem in dict.fromkeys(found):
             for path, lineno in message.locations:
                 problems.append(f"{path}:{lineno}: {problem}\n    {msgids[0]!r}")
