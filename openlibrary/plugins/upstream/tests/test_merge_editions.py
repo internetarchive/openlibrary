@@ -5,10 +5,11 @@ infrastructure (the same engine author merges use) to redirect duplicate
 editions onto a single master edition.
 """
 
+import pytest
 import web
 
 from infogami.infobase import client, common
-from openlibrary.plugins.upstream import models
+from openlibrary.plugins.upstream import merge_editions, models
 from openlibrary.plugins.upstream.merge_editions import (
     EditionMergeEngine,
     EditionRedirectEngine,
@@ -112,3 +113,97 @@ class TestEditionMergeEngine:
         self.engine.merge("/books/OL1M", ["/books/OL2M"])
 
         assert set(web.ctx.site.get("/books/OL1M").dict()["isbn_10"]) == {"1111111111", "2222222222"}
+
+
+class FakeUser(dict):
+    def __init__(self, *, super_librarian=False, librarian=True, key="/people/tester"):
+        super().__init__(key=key)
+        self._super = super_librarian
+        self._librarian = librarian
+
+    def is_super_librarian_or_higher(self):
+        return self._super
+
+    def is_librarian(self):
+        return self._librarian
+
+    def is_librarian_or_higher(self):
+        return self._librarian or self._super
+
+
+class TestMergeEditionsPost:
+    def setup_method(self, method):
+        web.ctx.clear()
+        web.ctx.site = MockSite()
+        web.ctx.home = "http://0.0.0.0:8080"
+        web.ctx.homepath = ""
+        web.ctx.path = "/books/merge"
+        web.ctx.realhome = web.ctx.home
+        web.ctx.headers = []
+        web.ctx.status = "200 OK"
+        web.ctx.output = ""
+        web.ctx.environ = {"HTTP_HOST": "0.0.0.0:8080", "SCRIPT_NAME": ""}
+        site.set(web.ctx.site)
+        web.ctx.site.add(
+            [
+                TYPE_EDITION,
+                {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "Book", "works": [{"key": "/works/OL1W"}]},
+                {"key": "/books/OL2M", "type": {"key": "/type/edition"}, "title": "Book", "works": [{"key": "/works/OL1W"}]},
+            ]
+        )
+
+    def _post(self, monkeypatch, user, form):
+        monkeypatch.setattr(merge_editions, "get_current_user", lambda: user)
+        monkeypatch.setattr(web, "input", lambda **kw: web.storage({**kw, **form}))
+        return merge_editions.merge_editions()
+
+    def test_super_librarian_executes_redirect(self, monkeypatch):
+        recorded = {}
+        monkeypatch.setattr(
+            merge_editions,
+            "record_edition_merge",
+            lambda username, mrid, olids, comment: recorded.update(username=username, mrid=mrid, olids=olids),
+        )
+        page = self._post(
+            monkeypatch,
+            FakeUser(super_librarian=True),
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+        )
+        with pytest.raises(web.HTTPError):  # web.seeother
+            page.POST()
+
+        # Duplicate redirected onto the master, master survives, and the merge was recorded.
+        assert web.ctx.site.get("/books/OL2M").dict()["type"] == {"key": "/type/redirect"}
+        assert web.ctx.site.get("/books/OL1M").type.key == "/type/edition"
+        assert recorded == {"username": "tester", "mrid": None, "olids": ["OL1M", "OL2M"]}
+
+    def test_librarian_creates_pending_request(self, monkeypatch):
+        calls = {}
+        monkeypatch.setattr(
+            merge_editions,
+            "process_merge_request",
+            lambda rtype, data: calls.setdefault("data", data) or {"id": 7},
+        )
+        page = self._post(
+            monkeypatch,
+            FakeUser(super_librarian=False, librarian=True),
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+        )
+        with pytest.raises(web.HTTPError):  # web.seeother to /merges
+            page.POST()
+
+        # A pending EDITION_MERGE request is created; nothing is redirected.
+        assert calls["data"]["mr_type"] == 3
+        assert calls["data"]["action"] == "create-pending"
+        assert calls["data"]["olids"] == "OL1M,OL2M"
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
+
+    def test_non_librarian_forbidden(self, monkeypatch):
+        page = self._post(
+            monkeypatch,
+            FakeUser(super_librarian=False, librarian=False),
+            {"records": "OL1M,OL2M", "master": "OL1M", "merge_key": [], "mrid": None, "comment": None, "primary": None},
+        )
+        with pytest.raises(web.HTTPError):  # web.forbidden
+            page.POST()
+        assert web.ctx.site.get("/books/OL2M").type.key == "/type/edition"
