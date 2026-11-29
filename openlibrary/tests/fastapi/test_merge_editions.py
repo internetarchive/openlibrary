@@ -84,6 +84,17 @@ class TestMergeEditionsJson:
         # mrid is applied; olids fall back to the keys when the body omits them.
         mock_record.assert_called_once_with("testuser", 42, ["OL1M", "OL2M"], "approve")
 
+    def test_forged_olids_in_body_are_ignored(self, fastapi_client, mock_authenticated_user, mock_user_factory, mock_resolve, mock_merge_engine, mock_record):
+        # The queue record must come from the resolved keys, never the request body,
+        # so a mismatched olids can't make the recorded MR list editions not merged.
+        mock_user_factory(is_super_librarian=True)
+        response = fastapi_client.post(
+            "/books/merge.json",
+            json={"master": "/books/OL1M", "duplicates": ["/books/OL2M"], "olids": "OL999M,OL888M"},
+        )
+        assert response.status_code == 200
+        mock_record.assert_called_once_with("testuser", None, ["OL1M", "OL2M"], None)
+
     def test_librarian_cannot_execute(self, fastapi_client, mock_authenticated_user, mock_user_factory, mock_merge_engine, mock_record):
         # A plain librarian may request but not execute a merge.
         mock_user_factory(is_librarian=True, is_super_librarian=False)
