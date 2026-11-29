@@ -82,6 +82,21 @@ class TestWhatIsABookQuery:
         assert ia.EXEMPT_COLLECTIONS == ["collection:thoth-archiving-network"]
 
 
+class TestRepubStateReadiness:
+    """repub_state 23 is now "ready" not just for the cron, but for the
+    single-item import gate (`get_item_status`) too -- one definition, two
+    consumers. These lock that intended cross-consumer behavior."""
+
+    def test_repub_state_23_is_ready(self):
+        metadata = {"mediatype": "texts", "repub_state": "23", "imagecount": "50"}
+        assert ia.ItemEdition.get_item_status("foo23bar", metadata) == "ok"
+
+    def test_repub_state_6_is_not_ready(self):
+        # `6` is deliberately excluded (notebook code omits it; see PR).
+        metadata = {"mediatype": "texts", "repub_state": "6", "imagecount": "50"}
+        assert ia.ItemEdition.get_item_status("foo06bar", metadata) == "bad-repub-state"
+
+
 def test_get_metadata(monkeypatch, mock_memcache):
     metadata = {
         "metadata": {
