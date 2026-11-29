@@ -17,8 +17,192 @@ from openlibrary.utils.async_utils import cache_per_event_loop
 logger = logging.getLogger("openlibrary.ia")
 
 IA_BASE_URL = "https://archive.org"
-VALID_READY_REPUB_STATES = ["4", "19", "20", "22"]
-EXEMPT_COLLECTIONS = ["collection:thoth-archiving-network"]
+
+# ---------------------------------------------------------------------------
+# "What is a book?" — the canonical IA import / reconcile query definition.
+#
+# Source of truth: Mek's internal `what-is-a-book` research notebook (lineage:
+# issue #732). Codifying it here resolves #8290 ("Update ia.py IA import cron
+# queries"), which was blocked since 2023 because the manual IA sync query
+# could not be reproduced in-repo.
+#
+# The constants below are a *verbatim* transcription of the notebook's named
+# lists. The notebook holds the definition's values; the fully *assembled*
+# query strings additionally live in the research colab. `build_what_is_a_book_query()`
+# reassembles them from these constants, with every field mapping and quoting
+# decision documented, so the codified query can be checked against the colab.
+#
+# One definition, two consumers: the daily import cron (`get_candidates_url`)
+# and the OL<->IA reconcile/overlap query both read these constants, so the two
+# cannot drift (the original motivation of #8290).
+# ---------------------------------------------------------------------------
+
+# An IA item is "ready" to import once republishing is finalized. The notebook's
+# executable REQUIRED_FIELDS uses repub_state (4 OR 19 OR 20 OR 22 OR 23); its
+# prose (markdown) additionally lists `6`. We follow the *executable* constant:
+# this adds `23` vs. today's code and omits `6`.
+#   DISCREPANCY (deferred to review): the prose/code mismatch on `6` is material
+#   -- ~153K IA items are repub_state:6 vs. ~4.9K at repub_state:23 (as of
+#   2026-11-29). See the PR body; do not silently resolve.
+REPUB_STATES = ["4", "19", "20", "22", "23"]
+# Back-compat alias (was ["4", "19", "20", "22"]; now adds "23").
+VALID_READY_REPUB_STATES = REPUB_STATES
+
+# A book must be shelved in one of these vouched-for IA collections (notebook
+# APPROVED_COLLECTIONS)...
+APPROVED_COLLECTIONS = [
+    "internetarchivebooks",
+    "toronto",
+    "greekgovernmentgazette",
+    "europeanlibraries",
+    "booksbylanguage",
+    "americana",
+    "printdisabled",
+]
+# ...or in an explicitly exempt collection: an escape hatch carried over from
+# OL's prior code (NOT in the notebook) for allowlisted archiving partners.
+EXEMPT_COLLECTION_NAMES = ["thoth-archiving-network"]
+# Back-compat alias: prior code stored these pre-prefixed as query clauses.
+EXEMPT_COLLECTIONS = [f"collection:{name}" for name in EXEMPT_COLLECTION_NAMES]
+
+# Minimal metadata every book must carry (notebook REQUIRED_FIELDS, minus the
+# repub_state clause, which is assembled from REPUB_STATES above). Each entry is
+# already a `field:clause`.
+REQUIRED_FIELDS = [
+    "mediatype:texts",
+    "format:pdf",
+    "date:*",
+    "creator:*",
+    "title:*",
+    "scanningcenter:*",
+]
+
+# Minimum length heuristic (notebook MIN_LENGTH): if an item reports an
+# imagecount it must be >= 10 pages, unless it has an ISBN (then we trust it).
+MIN_LENGTH = "(imagecount:[10 TO 9999] OR isbn:*)"
+
+# Hard field exclusions (notebook EXCLUDED_FIELDS), already negated:
+#   -issn:*  -> serials carry an ISSN; this is the primary serial HARD-EXCLUDE.
+#   -source:folio -> FOLIO-digitized items are not books.
+#   -simplelists__flagged_as_bad_metadata:* -> human-flagged bad metadata.
+EXCLUDED_FIELDS = [
+    "-issn:*",
+    "-source:folio",
+    "-simplelists__flagged_as_bad_metadata:*",
+]
+
+# Item "kinds" that are not books (notebook EXCLUDED_KINDS). Negated against the
+# `subject` field: per the notebook's own Text Sub-types analysis, magazines and
+# newspapers are identified by subject (e.g. subject:(newspaper OR magazine)).
+EXCLUDED_KINDS = ["newspaper", "magazine"]
+
+# Topical subjects that indicate a non-book (notebook EXCLUDED_SUBJECTS).
+# Negated against `subject`.
+EXCLUDED_SUBJECTS = ["journal", "logbook", "report", "thesis", "theses", "yearbook"]
+
+# Collections that are not book collections (notebook EXCLUDED_COLLECTIONS).
+# Negated against `collection`. Values are verbatim; quoted entries contain
+# wildcards (e.g. "*report*") and are passed through to IA as-is.
+EXCLUDED_COLLECTIONS = [
+    "sim_microfilm",
+    "microfilm",
+    "periodicals",
+    "microfiche",
+    "journals",
+    "opensource",
+    "additional_collections",
+    "dlarc",
+    '"dlarc-*"',
+    "larc",
+    "theses-and-dissertations",
+    "spiritualfrontiersarchive",
+    "fedlink",
+    "newmannumismatic",
+    "medicalofficerofhealthreports",
+    "uoftgovpubs",
+    '"*theses"',
+    '"*report*"',
+    '"*documents"',
+    "officeofthepresident",
+    "statisticscanada",
+    "newyorkstatedepartmentoftransportation",
+    '"*yearbook*"',
+]
+
+# Creators that indicate a non-book (notebook EXCLUDED_CREATORS). Negated
+# against `creator`. Multi-word values are quoted at assembly time.
+EXCLUDED_CREATORS = [
+    "court",
+    "United States.: National Recovery Administration",
+    '"*census"',
+]
+
+# Titles that indicate a non-book (notebook EXCLUDED_TITLES). Negated against
+# `title`. "[serial]" is part of the serial HARD-EXCLUDE.
+EXCLUDED_TITLES = ["census", '"annual report"', '"[serial]"']
+
+# Noindex rule (notebook NOINDEX_EXCLUSIONS): drop items marked both
+# noindex:true and neverindex:*.
+NOINDEX_EXCLUSION = "-(noindex:true AND neverindex:*)"
+
+
+def _quote_query_value(value: str) -> str:
+    """Quote an IA query value for safe use inside a `field:(a OR b)` group.
+
+    - already-quoted values (including wildcard patterns like `"*report*"`) are
+      passed through unchanged;
+    - values containing whitespace or a colon are wrapped in double quotes so
+      Lucene treats them as a single phrase (e.g. the EXCLUDED_CREATORS entry
+      `United States.: National Recovery Administration`);
+    - plain single tokens are left bare.
+    """
+    v = value.strip()
+    if len(v) >= 2 and v.startswith('"') and v.endswith('"'):
+        return v
+    if any(c in v for c in " \t:"):
+        return f'"{v}"'
+    return v
+
+
+def grouped_or(field: str, values: list[str]) -> str:
+    """Join values into `field:(v1 OR v2 OR ...)` (mirrors the notebook helper)."""
+    joined = " OR ".join(_quote_query_value(v) for v in values)
+    return f"{field}:({joined})"
+
+
+def build_what_is_a_book_query(*, require_min_length: bool = True, extra_clauses: list[str] | None = None) -> str:
+    """Assemble the canonical "what is a book" IA advancedsearch query.
+
+    Reassembles the notebook definition from the module constants above. Both
+    the daily import cron and the OL<->IA reconcile/overlap query consume this
+    (pass `extra_clauses` to add e.g. `-openlibrary_edition:*` for the unlinked
+    pool). Field mappings and quoting are documented at each constant; the
+    assembled string can be cross-checked against the research colab.
+
+    :param require_min_length: include the MIN_LENGTH (imagecount/isbn) clause.
+    :param extra_clauses: additional AND-clauses appended to the query.
+    """
+    repub_clause = "repub_state:(" + " OR ".join(REPUB_STATES) + ")"
+    collection_membership = f"({grouped_or('collection', APPROVED_COLLECTIONS)} OR {grouped_or('collection', EXEMPT_COLLECTION_NAMES)})"
+
+    clauses = [
+        *REQUIRED_FIELDS,
+        repub_clause,
+        *([MIN_LENGTH] if require_min_length else []),
+        collection_membership,
+        *EXCLUDED_FIELDS,
+        f"-{grouped_or('subject', EXCLUDED_KINDS)}",
+        f"-{grouped_or('collection', EXCLUDED_COLLECTIONS)}",
+        f"-{grouped_or('subject', EXCLUDED_SUBJECTS)}",
+        f"-{grouped_or('creator', EXCLUDED_CREATORS)}",
+        NOINDEX_EXCLUSION,
+        f"-{grouped_or('title', EXCLUDED_TITLES)}",
+    ]
+    if extra_clauses:
+        clauses.extend(extra_clauses)
+    return " AND ".join(clauses)
+
+
 session = httpx.Client(transport=server_timing.TimedSyncTransport("ia"))
 get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("ia")))
 
@@ -334,6 +518,14 @@ def get_candidates_url(
     day: dt.date,
     marcs: bool = True,
 ) -> str:
+    """Daily import-cron query: items finalized on `day` that may need importing.
+
+    This is the narrower, indexdate-sliced consumer of the shared "what is a
+    book" definition. It reads the canonical REPUB_STATES / EXEMPT_COLLECTIONS
+    constants (so it stays in lock-step with `build_what_is_a_book_query()`),
+    and adds its own daily-slice and MARC requirements on top. The full-corpus
+    membership query (all notebook exclusions) is `build_what_is_a_book_query()`.
+    """
     DAY = dt.timedelta(days=1)
     hard_requirements = " AND ".join(
         [
