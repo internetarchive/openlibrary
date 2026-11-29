@@ -35,6 +35,7 @@ from openlibrary.core.weekly_prompt import (
     PromptSubmission,
     WeeklyPrompt,
     resolve_work_key,
+    resolve_work_keys,
 )
 from openlibrary.mocks import mock_infobase
 from openlibrary.utils.request_context import site as site_var
@@ -122,6 +123,33 @@ class TestResolveWorkKey:
         """``site`` unset (a cron, a shell): the stored key is the best answer,
         not a crash. A broken chain for one nomination must never fail a read."""
         assert resolve_work_key("/works/OL1W") == "/works/OL1W"
+
+    def test_resolve_work_keys_batches_one_get_many_and_walks_only_redirects(self, install_redirect, monkeypatch):
+        """Many keys resolve in a single ``get_many``; only a redirect pays for a walk.
+
+        This is the perf fix: the common (no-merge) case must not be one Infobase
+        round trip per nomination.
+        """
+        mock_site = install_redirect({"/works/OL1W": "/works/OL2W"}, resolved="/works/OL2W")
+        mock_site.save(web.storage({"key": "/works/OL3W", "type": {"key": "/type/work"}}))
+
+        get_many_calls = {"n": 0}
+        original_get_many = mock_site.get_many
+
+        def counting_get_many(keys):
+            get_many_calls["n"] += 1
+            return original_get_many(keys)
+
+        monkeypatch.setattr(mock_site, "get_many", counting_get_many)
+
+        # The repeated OL1W also proves de-duplication of the input.
+        result = resolve_work_keys(["/works/OL1W", "/works/OL3W", "/works/OL1W"])
+
+        assert result == {"/works/OL1W": "/works/OL2W", "/works/OL3W": "/works/OL3W"}
+        assert get_many_calls["n"] == 1
+
+    def test_resolve_work_keys_of_nothing_is_empty(self):
+        assert resolve_work_keys([]) == {}
 
 
 class TestGetForPromptResolvesOnRead:

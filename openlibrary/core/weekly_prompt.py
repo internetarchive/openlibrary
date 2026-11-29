@@ -30,11 +30,12 @@ dependency on a background sweep ever running. (The sweep,
 keys for *other* features; wiring prompts into it as well is a possible
 follow-up, but it is an optimisation, not what makes a read correct.)
 
-``get_redirect_chain`` does synchronous Infobase I/O (it reads the ``site``
-request-context) -- one lookup per nominated key. A prompt holds a handful of
-nominations, so the read method resolves them inline; a future high-traffic
-consumer that needs it off the event loop can batch or offload the resolution
-step without changing the stored data.
+Resolution is batched: :func:`resolve_work_keys` fetches every stored key in
+one ``get_many`` and only a key that is actually a redirect pays for a
+``get_redirect_chain`` walk, so the common (no-merge) case is a single Infobase
+round trip rather than one per nomination. That round trip is still synchronous
+on the calling thread; a high-traffic consumer should run the read off the event
+loop (e.g. in an executor), which it can do without changing the stored data.
 """
 
 from __future__ import annotations
@@ -49,28 +50,52 @@ from openlibrary.utils.async_utils import async_bridge
 logger = logging.getLogger("openlibrary.weekly_prompt")
 
 
-def resolve_work_key(work_key: str) -> str:
-    """Resolve a work key through its redirect chain to the surviving key.
+def resolve_work_keys(work_keys: list[str]) -> dict[str, str]:
+    """Map each work key to its surviving key, in as few Infobase round trips as possible.
 
-    Reuses :meth:`openlibrary.core.models.Work.get_redirect_chain`, which walks
-    ``/type/redirect`` links via the ``site`` request context and is bounded (it
-    raises on a redirect cycle rather than looping), so this always terminates.
-    Returns the input unchanged if the chain cannot be resolved (no request
-    context, a deleted or unknown key, a cycle): a broken chain for one
-    nomination must not fail the whole read, and the un-resolved key is still the
-    best answer available.
+    One ``get_many`` fetches every key at once; a key that is not a redirect is
+    already its own survivor (the overwhelming case absent a merge), so only a key
+    that was actually merged pays for a :meth:`~openlibrary.core.models.Work.get_redirect_chain`
+    walk. This reuses both ``get_many`` (the batch) and ``get_redirect_chain`` (the
+    multi-hop walker) rather than reimplementing chain-following.
+
+    Every key maps to something: its survivor, or -- when the chain cannot be
+    resolved (no request context, an unknown/deleted key, a redirect cycle) -- the
+    stored key itself, because a broken chain for one nomination must not fail the
+    whole read. ``get_redirect_chain`` raises on a cycle rather than looping, so
+    this always terminates.
     """
     # Imported lazily: openlibrary.core.models pulls in a large slice of the app,
     # and importing it at module load would make this lightweight data model
     # expensive to import (and risks an import cycle).
     from openlibrary.core.models import Work
+    from openlibrary.utils.request_context import site
 
+    unique = list(dict.fromkeys(work_keys))
+    resolved = {key: key for key in unique}
+    if not unique:
+        return resolved
     try:
-        chain = Work.get_redirect_chain(work_key)
-    except Exception:  # noqa: BLE001 - any resolver failure falls back to the stored key
-        logger.warning("could not resolve redirect chain for %s; using stored key", work_key)
-        return work_key
-    return chain[-1].key if chain else work_key
+        things = site.get().get_many(unique)
+    except Exception:  # noqa: BLE001 - no request context / Infobase error falls back to stored keys
+        logger.warning("could not batch-resolve %d work keys; using stored keys", len(unique))
+        return resolved
+    by_key = {thing.key: thing for thing in things}
+    for key in unique:
+        thing = by_key.get(key)
+        if thing is None:  # unknown or deleted key: the stored key is the best answer
+            continue
+        try:
+            if thing.type.key == "/type/redirect" and (chain := Work.get_redirect_chain(key)):
+                resolved[key] = chain[-1].key
+        except Exception:  # noqa: BLE001 - a broken chain for one key keeps that stored key
+            logger.warning("could not resolve redirect chain for %s; using stored key", key)
+    return resolved
+
+
+def resolve_work_key(work_key: str) -> str:
+    """Resolve a single work key to its surviving key. See :func:`resolve_work_keys`."""
+    return resolve_work_keys([work_key])[work_key]
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,7 +308,8 @@ class PromptSubmission:
             row_factory=class_row(cls),
         )
         if resolve:
-            return cls._dedupe_by_resolved([replace(s, resolved_work_key=resolve_work_key(s.work_key)) for s in rows])
+            resolved = resolve_work_keys([s.work_key for s in rows])
+            return cls._dedupe_by_resolved([replace(s, resolved_work_key=resolved[s.work_key]) for s in rows])
         return [replace(s, resolved_work_key=s.work_key) for s in rows]
 
     @classmethod

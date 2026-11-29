@@ -694,11 +694,9 @@ class Work(Thing):
     def get_redirect_chain(work_key: str) -> list:
         resolved_key = None
         redirect_chain = []
-        # Guard against a redirect cycle (a self-redirect, or A->B->A). Such
-        # data should not exist, but a malformed manual edit or merge can
-        # create it, and without this the walk loops forever -- which matters
-        # now that this runs on a user-facing read path (prompt submissions),
-        # not only the offline redirect sweep. A cycle raises rather than hangs.
+        # A redirect cycle (a self-redirect, or A->B->A) would loop forever;
+        # raise instead. Such data should not exist, but a malformed manual edit
+        # or merge can create it.
         seen: set[str] = set()
         key = work_key
         while not resolved_key:
@@ -807,7 +805,13 @@ class Work(Thing):
                 work_redirect_batch = site.get().get_many(work_redirect_ids)
                 for work in work_redirect_batch:
                     total += 1
-                    chain = Work.resolve_redirect_chain(work.key, test=test)
+                    # A cyclic redirect raises; skip that one key and keep the
+                    # multi-day sweep going rather than aborting the whole batch.
+                    try:
+                        chain = Work.resolve_redirect_chain(work.key, test=test)
+                    except ValueError:
+                        logger.warning("[update-redirects] skipping <%s>: redirect cycle", work.key)
+                        continue
                     if chain["modified"]:
                         fixed += 1
                         logger.info(f"[update-redirects] {current_date}, Update: #{total} fix#{fixed} batch#{batch} <{work.key}> {chain}")
