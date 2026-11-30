@@ -1,0 +1,74 @@
+{#
+  Prompt (ol-weekly-prompt) — beta. A curated weekly book question with ranked,
+  votable nominations. The data below is stub content for the demo; the real
+  prompt data comes from Open Library (issue #12858).
+#}
+{% import "design/_example.html.jinja" as ex %}
+{% set sapiens = {
+    "title": "Sapiens",
+    "authors": "Yuval Noah Harari",
+    "coverUrl": "https://covers.openlibrary.org/b/id/8634250-M.jpg",
+    "workKey": "/works/OL17075811W",
+    "editionKey": "OL26234146M",
+    "lang": "eng",
+    "ebookAccess": "public"
+} %}
+{% set brief_history = {
+    "title": "A Brief History of Time",
+    "authors": "Stephen Hawking",
+    "coverUrl": "https://covers.openlibrary.org/b/id/10432365-M.jpg",
+    "workKey": "/works/OL1892617W",
+    "editionKey": "OL19989976M",
+    "lang": "fre",
+    "ebookAccess": "borrowable"
+} %}
+{% set selfish_gene = {
+    "title": "The Selfish Gene",
+    "authors": "Richard Dawkins",
+    "coverUrl": "https://covers.openlibrary.org/b/id/133936-M.jpg",
+    "workKey": "/works/OL1966488W",
+    "editionKey": "OL7405450M",
+    "lang": "eng",
+    "ebookAccess": "no_ebook"
+} %}
+{% set prompts = [
+    {
+        "title": "Non-fiction books that expanded your understanding of the world",
+        "overline": "Prompt of the week · June 2, 2026",
+        "description": "Books that changed how readers see history, science, and themselves.",
+        "tags": ["Non-fiction", "Science", "History"],
+        "nominations": [sapiens, brief_history, selfish_gene],
+        "totalVotes": 101, "totalVoters": 18, "followers": 24,
+        "following": false, "nominated": false,
+        "submitter": {"name": "openlibrary"},
+        "url": "",
+    },
+    {
+        "title": "Books that rewired how you think",
+        "overline": "Prompt of the week · May 26, 2026",
+        "description": "A week of books readers said changed their minds about something big.",
+        "tags": ["Non-fiction", "Psychology", "Ideas"],
+        "nominations": [selfish_gene, sapiens, brief_history],
+        "totalVotes": 76, "totalVoters": 12, "followers": 15,
+        "following": true, "nominated": false,
+        "submitter": {"name": "openlibrary"},
+        "url": "",
+    },
+    {
+        "title": "Science writing that reads like a thriller",
+        "overline": "Prompt of the week · May 19, 2026",
+        "description": "Popular science that keeps you turning pages like the best novels.",
+        "tags": ["Science", "Nature", "Nonfiction"],
+        "nominations": [brief_history, selfish_gene, sapiens],
+        "totalVotes": 54, "totalVoters": 9, "followers": 9,
+        "following": false, "nominated": true,
+        "submitter": {"name": "openlibrary"},
+        "url": "",
+    },
+] %}
+{% macro demos() %}
+    {% call ex.example("Default", "A curated prompt with ranked nominations. The pager (top right) swaps between weeks in place. The \"Readable only\" toggle and language filter narrow the shown titles, and the rank medals re-compute over whatever is shown, so the ranking is for the whole prompt or for readable titles only.") %}
+        <ol-weekly-prompt prompts-json='{{ prompts | tojson }}'>
+        </ol-weekly-prompt>
+    {% endcall %}
+{% endmacro %}

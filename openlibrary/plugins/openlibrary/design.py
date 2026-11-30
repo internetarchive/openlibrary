@@ -215,6 +215,7 @@ class Component:
     tag: str = ""
     avoid: str = ""
     api_table: bool = True
+    status: str = ""  # e.g. "beta" — rendered as a badge beside the title
 
 
 COMPONENTS = (
@@ -410,6 +411,15 @@ COMPONENTS = (
         tag="ol-icon",
         avoid="Only for icons from the set; don't use it to embed arbitrary SVG.",
         api_table=False,
+    ),
+    Component(
+        "prompt",
+        "Prompt",
+        "design/components/prompt.html.jinja",
+        group="Content",
+        tag="ol-weekly-prompt",
+        status="beta",
+        avoid="A curated book question with ranked, votable nominations. For a plain list of books use Carousel.",
     ),
     # --- Books -----------------------------------------------------------
     # The domain layer: everything here knows what a book is. Generic pieces

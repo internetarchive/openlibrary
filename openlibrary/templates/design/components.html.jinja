@@ -11,7 +11,7 @@
             <ul class="ds__nav-list">
                 {% for component in members %}
                     <li>
-                        <a href="#{{ component.id }}">{{ component.title }}</a>
+                        <a href="#{{ component.id }}">{{ component.title }}{% if component.status %} <span class="ds-component__status">{{ component.status }}</span>{% endif %}</a>
                     </li>
                 {% endfor %}
             </ul>
