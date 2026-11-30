@@ -74,7 +74,18 @@ SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
 # Set by check_nginx_config when the gate is skipped, so the end-of-deploy
 # summary can say so too; see the comment on SKIP_NGINX_CHECK there.
 NGINX_CHECK_SKIPPED=0
-LATEST_TAG=$(curl -s https://api.github.com/repos/internetarchive/openlibrary/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p')
+# GET <path> from GitHub's API. Through gh when it's logged in: without it, GitHub allows
+# 60 requests an hour per IP, which a shared office IP can run out of.
+github_api() {
+    local response
+    if response=$(gh api "$1" 2>/dev/null); then
+        echo "$response"
+    else
+        curl -s "https://api.github.com/$1"
+    fi
+}
+
+LATEST_TAG=$(github_api repos/internetarchive/openlibrary/releases/latest | jq -r '.tag_name // empty')
 # Convert "deploy-2026-05-19-at-19-10" to "2026-05-19T19:10" (replace "-at-" with "T" and the final "-" in the time with ":")
 LATEST_TAG_TIMESTAMP=$(echo "$LATEST_TAG" | sed 's/^deploy-//; s/-at-/T/; s/-\([0-9][0-9]\)$/:\1/')
 RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...master"
@@ -504,15 +515,18 @@ check_olbase_image_up_to_date() {
     local git_branch="${GIT_BRANCH:-master}"
     echo "$(bold "[Now] Checking if Docker image is up-to-date")"
 
-    # Get latest commit timestamp from GitHub API
-    GITHUB_COMMIT_API="https://api.github.com/repos/internetarchive/openlibrary/commits/$git_branch"
-    GIT_LAST_UPDATED=$(curl -s "$GITHUB_COMMIT_API" | jq -r '.commit.committer.date')
+    GIT_LAST_UPDATED=$(github_api "repos/internetarchive/openlibrary/commits/$git_branch" | jq -r '.commit.committer.date // empty')
     echo "Latest Git commit: $GIT_LAST_UPDATED"
 
-    # Get latest Docker image timestamp from Docker Hub
     IMAGE_META=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest)
-    IMAGE_LAST_UPDATED=$(echo "$IMAGE_META" | jq -r '.last_updated')
+    IMAGE_LAST_UPDATED=$(echo "$IMAGE_META" | jq -r '.last_updated // empty')
     echo "Latest Docker image: $IMAGE_LAST_UPDATED"
+
+    # A failed lookup must not pass as up to date.
+    if [ -z "$GIT_LAST_UPDATED" ] || [ -z "$IMAGE_LAST_UPDATED" ]; then
+        echo "$(red "✗ Couldn't get the latest commit from GitHub or the latest image from Docker Hub (rate limited?), so can't tell if the image is up to date.")"
+        return 1
+    fi
 
     # Convert to timestamps
     GIT_LAST_UPDATED_TS=$(date_to_timestamp "$GIT_LAST_UPDATED")
@@ -1217,6 +1231,9 @@ deploy_wizard() {
     echo ""
 
     # Announce the deploy
+    if [ -z "$LATEST_TAG" ]; then
+        echo "$(yellow "[Warning] Couldn't get the latest release from GitHub, so the links below are missing it. Fix them before posting.")"
+    fi
     slack_message "[Now] Announce deploy to #openlibrary-g, #openlibrary, and #open-librarians-g:" "Open Library is in the process of deploying its weekly release.
 
 See what's changed: $RELEASE_DIFF_URL

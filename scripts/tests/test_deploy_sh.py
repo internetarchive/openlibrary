@@ -1,7 +1,7 @@
 """Tests for deploy.sh's nexus warm and server access check.
 
-Each test sources deploy.sh's functions (everything above its CLI dispatch) with curl, jq
-and ssh replaced by shell functions, so nothing touches the network or a server.
+Each test sources deploy.sh's functions (everything above its CLI dispatch) with gh, curl,
+jq and ssh replaced by shell functions, so nothing touches the network or a server.
 """
 
 import os
@@ -20,8 +20,9 @@ NEW = "sha256:" + "b" * 64
 WARM = "-o BatchMode=yes alpha.test docker pull openlibrary/olbase@"
 
 PRELUDE = r"""
+gh() { return 1; }  # as if not logged in, so github_api uses curl
 curl() { echo "$CURL_ANSWER"; }
-jq() { echo "$JQ_ANSWER"; }
+jq() { cat > /dev/null; echo "$JQ_ANSWER"; }
 ssh() { echo "$*" >> "$SSH_LOG"; }
 source "$DEPLOY_FUNCS"
 DEPLOY_DIR=$(mktemp -d)  # so an error exit cleans up this, not /tmp/openlibrary_deploy
@@ -214,3 +215,19 @@ def test_check_server_storage_reports_low_space_and_unreachable_servers(run):
     assert "Storage check failed on gone.test:\n      ssh: Could not resolve hostname gone.test" in out
     assert "Storage check failed on roomy.test" not in out
     assert "rc=1" in out
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
+def test_a_failed_github_lookup_does_not_pass_the_image_check(run):
+    rate_limited = '{"message": "API rate limit exceeded for 192.0.2.1."}'
+    rc, out, _ = run("unset -f jq; check_olbase_image_up_to_date || echo not-up-to-date", curl_answer=rate_limited)
+    assert rc == 0, out
+    assert "Couldn't get the latest commit from GitHub" in out
+    assert "not-up-to-date" in out
+    assert "✓ Docker image is up-to-date" not in out
+
+
+def test_github_api_uses_gh_when_it_works(run):
+    rc, out, _ = run("""gh() { echo '{"from": "gh"}'; }; github_api repos/x/y""", curl_answer='{"from": "curl"}')
+    assert rc == 0, out
+    assert out.strip() == '{"from": "gh"}'
