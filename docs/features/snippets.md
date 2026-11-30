@@ -11,8 +11,9 @@ affiliate-server, and reverse-proxies it behind openlibrary.org:
 | `openlibrary.org/snippets`       | OL app (template + `js/snippets.js`)  | Discovery feed page; falls through nginx to the app. |
 | `openlibrary.org/api/snippets`   | iannotate `GET`/`POST /annotations`   | Data plane. |
 
-**Auth/security for now (intentionally minimal):** nginx only honors `/api/snippets`
-requests whose `Origin` is `archive.org` (i.e. BookReader); everything else gets `403`.
+**Auth/security for now (intentionally minimal):** `GET /api/snippets` is public; nginx only
+honors writes (`POST`/`PUT`) whose `Origin` is `archive.org` or a `www-<name>.archive.org`
+developer environment (i.e. BookReader); other writes get `403`.
 Only the `/snippets` and `/api/snippets` paths are exposed — iannotate's `/docs`, `/annotations`,
 etc. are not reachable through openlibrary.org. No OL patron identity yet.
 
@@ -48,8 +49,8 @@ service-name DNS.
 ## What's in this PR
 
 1. `docker/web_nginx.conf` — a `map $http_origin $snippets_bad_origin` plus `location ^~ /api/snippets`
-   (archive.org-gated, CORS + preflight, proxies to iannotate `/annotations`) and a `location ^~ /snippets`
-   UI placeholder. Additive only; nothing existing is touched.
+   (archive.org-gated writes, CORS + preflight, proxies to iannotate `/annotations`). The `/snippets`
+   page itself falls through to the app.
 2. `docker/iannotate/compose.yaml` — standalone single-container compose (SQLite) to run iannotate
    manually on ol-home0. Deliberately **not** in `compose.production.yaml`.
 3. This doc.
