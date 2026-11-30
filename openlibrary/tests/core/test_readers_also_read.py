@@ -1,17 +1,21 @@
 """Tests for the "Readers also read" model and its nightly rebuild.
 
 Unit tests patch the ``async_db`` helpers. Integration tests seed reading logs
-in real postgres and check the stored scores against hand-computed values.
+and lists in real postgres and check the stored scores against hand-computed values.
 """
 
 import math
+from itertools import chain, repeat
+from time import monotonic
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import pytest_asyncio
+from psycopg import errors
 
 from openlibrary.core import async_db
 from openlibrary.core.bookshelves import Bookshelves
-from openlibrary.core.readers_also_read import ReadersAlsoRead, RebuildConfig, RebuildSummary
+from openlibrary.core.readers_also_read import ReadersAlsoRead, RebuildConfig, RebuildSummary, RebuildTimeoutError, _execute_by
 
 WANT_TO_READ = Bookshelves.PRESET_BOOKSHELVES["Want to Read"]
 CURRENTLY_READING = Bookshelves.PRESET_BOOKSHELVES["Currently Reading"]
@@ -19,6 +23,8 @@ ALREADY_READ = Bookshelves.PRESET_BOOKSHELVES["Already Read"]
 STOPPED_READING = Bookshelves.PRESET_BOOKSHELVES["Stopped Reading"]
 
 A, B, C, D, E = 1, 2, 3, 4, 5
+
+WORK_TYPE, EDITION_TYPE, LIST_TYPE, REDIRECT_TYPE, DELETE_TYPE = "/type/work", "/type/edition", "/type/list", "/type/redirect", "/type/delete"
 
 EVERY_READER = RebuildConfig(include_private_reading_logs=True, min_weighted_entries=1)
 
@@ -29,6 +35,8 @@ class TestRebuildConfig:
 
         assert config.shelf_weights == {ALREADY_READ: 1.0, CURRENTLY_READING: 0.8, WANT_TO_READ: 0.4}
         assert (config.max_books_per_reader, config.min_co_readers, config.min_weighted_entries, config.related_per_work) == (500, 3, 20.0, 12)
+        assert (config.list_weight, config.max_books_per_list, config.min_list_owners) == (1.0, 500, 2)
+        assert config.max_runtime_minutes == 120
 
     def test_private_reading_logs_are_left_out_by_default(self):
         assert RebuildConfig().include_private_reading_logs is False
@@ -38,10 +46,18 @@ class TestRebuildConfig:
         with pytest.raises(ValueError, match="min_co_readers"):
             RebuildConfig(min_co_readers=min_co_readers)
 
-    @pytest.mark.parametrize("field", ["related_per_work", "batch_size"])
+    @pytest.mark.parametrize("field", ["related_per_work", "batch_size", "max_books_per_reader", "max_books_per_list", "min_list_owners", "max_runtime_minutes"])
     def test_rejects_non_positive_sizes(self, field):
-        with pytest.raises(ValueError, match="must be positive"):
+        with pytest.raises(ValueError, match=f"{field} must be positive"):
             RebuildConfig(**{field: 0})
+
+    @pytest.mark.parametrize("field", ["already_read_weight", "currently_reading_weight", "want_to_read_weight", "low_rating_weight", "list_weight"])
+    def test_rejects_negative_weights(self, field):
+        with pytest.raises(ValueError, match=f"{field} can't be negative"):
+            RebuildConfig(**{field: -0.1})
+
+    def test_accepts_a_list_weight_of_zero(self):
+        assert RebuildConfig(list_weight=0).list_weight == 0
 
 
 @pytest.mark.asyncio
@@ -97,7 +113,90 @@ async def _stored() -> dict[int, list[tuple[int, float]]]:
     return stored
 
 
+_INFOBASE_TABLES = (
+    "CREATE TABLE thing (id serial primary key, key text unique, type int)",
+    "CREATE TABLE property (id serial primary key, type int, name text, UNIQUE (type, name))",
+    "CREATE TABLE datum_ref (thing_id int, key_id int, value int, ordering int)",
+    "CREATE TABLE datum_str (thing_id int, key_id int, value varchar(2048), ordering int)",
+    "CREATE TABLE edition_ref (thing_id int, key_id int, value int, ordering int)",
+)
+
+
+@pytest_asyncio.fixture
+async def infobase(pg_db):
+    """The infobase tables lists are read from, laid out as infobase creates them."""
+    async with async_db.connection() as conn:
+        for statement in _INFOBASE_TABLES:
+            await conn.execute(statement)
+        for type_key in (WORK_TYPE, EDITION_TYPE, LIST_TYPE, REDIRECT_TYPE, DELETE_TYPE):
+            await conn.execute("INSERT INTO thing (key) VALUES (%(key)s)", {"key": type_key})
+
+
+def _work(work_id: int) -> str:
+    return f"/works/OL{work_id}W"
+
+
+def _list(owner: str, list_id: int) -> str:
+    return f"/people/{owner}/lists/OL{list_id}L"
+
+
+async def _thing(conn, key: str, type_key: str) -> int:
+    """The id of the thing at ``key``, created with ``type_key`` if it doesn't exist yet."""
+    await conn.execute(
+        "INSERT INTO thing (key, type) VALUES (%(key)s, (SELECT id FROM thing WHERE key = %(type)s)) ON CONFLICT (key) DO NOTHING",
+        {"key": key, "type": type_key},
+    )
+    cursor = await conn.execute("SELECT id FROM thing WHERE key = %(key)s", {"key": key})
+    row = await cursor.fetchone()
+    assert row is not None
+    return row["id"]
+
+
+async def _index(conn, table: str, thing_id: int, type_key: str, name: str, value: int | str) -> None:
+    """Index one value of a thing's ``name`` property the way infobase does when it saves a document."""
+    cursor = await conn.execute(
+        "INSERT INTO property (type, name) VALUES ((SELECT id FROM thing WHERE key = %(type)s), %(name)s)"
+        " ON CONFLICT (type, name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+        {"type": type_key, "name": name},
+    )
+    row = await cursor.fetchone()
+    assert row is not None
+    await conn.execute(
+        f"INSERT INTO {table} (thing_id, key_id, value) VALUES (%(thing_id)s, %(key_id)s, %(value)s)",
+        {"thing_id": thing_id, "key_id": row["id"], "value": value},
+    )
+
+
+async def _save_list(key: str, *seeds: str) -> None:
+    """Save a list of ``seeds``. Seeds that don't exist yet are saved as works."""
+    async with async_db.connection() as conn:
+        list_id = await _thing(conn, key, LIST_TYPE)
+        for seed in seeds:
+            await _index(conn, "datum_ref", list_id, LIST_TYPE, "seeds", await _thing(conn, seed, WORK_TYPE))
+
+
+async def _save_edition(key: str, work_id: int) -> None:
+    async with async_db.connection() as conn:
+        edition_id = await _thing(conn, key, EDITION_TYPE)
+        await _index(conn, "edition_ref", edition_id, EDITION_TYPE, "works", await _thing(conn, _work(work_id), WORK_TYPE))
+
+
+async def _merge_work(key: str, into: int) -> None:
+    """Turn the work at ``key`` into a redirect to work ``into``, as a work merge does."""
+    async with async_db.connection() as conn:
+        await _thing(conn, _work(into), WORK_TYPE)
+        redirect_id = await _thing(conn, key, REDIRECT_TYPE)
+        await conn.execute("UPDATE thing SET type = (SELECT id FROM thing WHERE key = %(type)s) WHERE id = %(id)s", {"type": REDIRECT_TYPE, "id": redirect_id})
+        await _index(conn, "datum_str", redirect_id, REDIRECT_TYPE, "location", _work(into))
+
+
+async def _delete(key: str) -> None:
+    """Delete a thing, leaving its index rows behind."""
+    await async_db.execute("UPDATE thing SET type = (SELECT id FROM thing WHERE key = %(type)s) WHERE key = %(key)s", {"type": DELETE_TYPE, "key": key})
+
+
 @pytest.mark.integration
+@pytest.mark.usefixtures("infobase")
 class TestRebuildIntegration:
     @pytest.mark.asyncio
     async def test_scores_are_jaccard_over_readers_with_a_floor_of_three(self, pg_db):
@@ -112,6 +211,14 @@ class TestRebuildIntegration:
             E: [(C, 3 / 6)],
         }
         assert summary == RebuildSummary(eligible_works=4, works_with_related=4, works_with_carousel=0, rows=6)
+
+    @pytest.mark.asyncio
+    async def test_a_pair_needs_three_shared_readers_even_between_popular_works(self, pg_db):
+        await _shelve(_readers("ab", 2, A, B) + _readers("a", 1, A) + _readers("b", 1, B))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await _stored() == {}
 
     @pytest.mark.asyncio
     async def test_shelves_weigh_a_reader_in(self, pg_db):
@@ -238,3 +345,138 @@ class TestRebuildIntegration:
         assert await ReadersAlsoRead.get_related_work_ids(A) == [B, C]
         assert await ReadersAlsoRead.get_related_work_ids(A, limit=1) == [B]
         assert await ReadersAlsoRead.get_related_work_ids(E) == []
+
+
+def _damping(books: int) -> float:
+    return 1 / math.log(1 + books)
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("infobase")
+class TestListsIntegration:
+    @pytest.mark.asyncio
+    async def test_a_list_counts_like_a_reader_damped_by_its_size(self, pg_db):
+        for owner, list_id in (("x", 1), ("y", 2)):
+            await _save_list(_list(owner, list_id), _work(A), _work(B))
+        for owner, list_id in (("z", 3), ("w", 4)):
+            await _save_list(_list(owner, list_id), _work(A), _work(C), _work(D), _work(E))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        short, long = _damping(2), _damping(4)
+        stored = await _stored()
+        assert stored[A] == [(B, short / (short + long)), (C, long / (short + long)), (D, long / (short + long)), (E, long / (short + long))]
+        assert stored[C] == [(D, 1.0), (E, 1.0), (A, long / (short + long))]
+
+    @pytest.mark.asyncio
+    async def test_a_pair_needs_lists_by_two_people_and_each_person_counts_once(self, pg_db):
+        await _save_list(_list("x", 1), _work(A), _work(B))
+        await _save_list(_list("x", 2), _work(A), _work(B), _work(C))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+        assert await _stored() == {}
+
+        await _save_list(_list("y", 3), _work(A), _work(B))
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+        assert await _stored() == {A: [(B, 1.0)], B: [(A, 1.0)]}
+
+    @pytest.mark.asyncio
+    async def test_editions_and_merged_works_count_for_their_work(self, pg_db):
+        await _save_edition("/books/OL1M", A)
+        await _merge_work(_work(9), into=B)
+        async with async_db.connection() as conn:
+            await _thing(conn, "/authors/OL1A", "/type/author")
+        await _save_list(_list("x", 1), "/books/OL1M", _work(9), "/authors/OL1A")
+        await _save_list(_list("y", 2), _work(A), "/books/OL1M", _work(B))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await _stored() == {A: [(B, 1.0)], B: [(A, 1.0)]}
+
+    @pytest.mark.asyncio
+    async def test_a_pair_needs_two_people_listing_both_works(self, pg_db):
+        await _save_list(_list("x", 1), _work(A), _work(B))
+        await _save_list(_list("y", 2), _work(A))
+        await _save_list(_list("z", 3), _work(B))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await _stored() == {}
+
+    @pytest.mark.asyncio
+    async def test_reading_logs_still_need_three_readers_when_lists_share_the_pair(self, pg_db):
+        await _shelve(_readers("ab", 2, A, B) + _readers("a", 1, A) + _readers("b", 1, B))
+        await _save_list(_list("x", 1), _work(A), _work(B))
+        await _save_list(_list("y", 2), _work(A), _work(B))
+        two, one = _damping(2), _damping(1)
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+        assert await _stored() == {A: [(B, 2 * two / (6 * two + 2 * one))], B: [(A, 2 * two / (6 * two + 2 * one))]}
+
+        await _shelve(_readers("ab2-", 1, A, B))
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+        assert await _stored() == {A: [(B, 5 * two / (5 * two + 2 * one))], B: [(A, 5 * two / (5 * two + 2 * one))]}
+
+    @pytest.mark.asyncio
+    async def test_lists_above_the_size_cap_are_left_out(self, pg_db):
+        for owner, list_id in (("x", 1), ("y", 2)):
+            await _save_list(_list(owner, list_id), _work(A), _work(B), _work(C), _work(D))
+
+        await ReadersAlsoRead.rebuild(RebuildConfig(include_private_reading_logs=True, min_weighted_entries=1, max_books_per_list=3))
+        assert await _stored() == {}
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+        assert (await _stored())[A] == [(B, 1.0), (C, 1.0), (D, 1.0)]
+
+    @pytest.mark.asyncio
+    async def test_deleted_lists_are_left_out(self, pg_db):
+        await _save_list(_list("x", 1), _work(A), _work(B))
+        await _save_list(_list("y", 2), _work(A), _work(B))
+        await _delete(_list("y", 2))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await _stored() == {}
+
+    @pytest.mark.asyncio
+    async def test_a_list_weight_of_zero_reads_reading_logs_only(self, pg_db):
+        await _shelve(_readers("r", 3, A, B))
+        await _save_list(_list("x", 1), _work(A), _work(C))
+        await _save_list(_list("y", 2), _work(A), _work(C))
+        await async_db.execute("DROP TABLE datum_ref")
+
+        await ReadersAlsoRead.rebuild(RebuildConfig(include_private_reading_logs=True, min_weighted_entries=1, list_weight=0))
+
+        assert await _stored() == {A: [(B, 1.0)], B: [(A, 1.0)]}
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("infobase")
+class TestRebuildTimeLimit:
+    @pytest.mark.asyncio
+    async def test_stops_and_keeps_the_previous_rows_once_out_of_time(self, pg_db):
+        await async_db.execute("INSERT INTO readers_also_read (work_id, related_work_id, score, rank) VALUES (99, 98, 0.5, 1)")
+        await _shelve(_readers("r", 3, A, B))
+
+        with (
+            patch("openlibrary.core.readers_also_read.monotonic", side_effect=chain([0.0], repeat(10_000.0))),
+            pytest.raises(RebuildTimeoutError),
+        ):
+            await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await _stored() == {99: [(98, 0.5)]}
+        assert await ReadersAlsoRead.rebuild(EVERY_READER) is not None
+
+    @pytest.mark.asyncio
+    async def test_cancels_a_statement_still_running_at_the_deadline(self, pg_db):
+        with pytest.raises(errors.QueryCanceled):
+            async with async_db.connection() as conn:
+                await _execute_by(conn, monotonic() + 0.2, "SELECT pg_sleep(5)")
+
+    @pytest.mark.asyncio
+    async def test_leaves_no_statement_timeout_on_the_pooled_connection(self, pg_db):
+        await _shelve(_readers("r", 3, A, B))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await async_db.fetch_val("SHOW statement_timeout") == "0"

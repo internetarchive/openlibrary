@@ -49,7 +49,7 @@ async def main(
 
     if trending_offset_file:
         # If an offset file is specified, add an event listener to the scheduler
-        # to update the offset file whenever a trending job is run.
+        # to update the offset file whenever a job is run.
         def update_offset(event):
             if not event.job_id.startswith("trending_updater_"):
                 return
