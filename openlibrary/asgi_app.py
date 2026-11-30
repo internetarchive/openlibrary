@@ -20,7 +20,8 @@ from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
-from openlibrary.utils import prometheus, prometheus_multiprocess, server_timing
+from openlibrary.utils import prometheus, prometheus_multiprocess, saturation_metrics, server_timing
+from openlibrary.utils.legacy_db import install_connection_recovery
 from openlibrary.utils.request_context import set_context_from_fastapi
 from openlibrary.utils.sentry import Sentry, init_sentry
 
@@ -132,7 +133,10 @@ sentry: Sentry | None = None
 
 def _include_routers(app: FastAPI) -> None:
     """Include all FastAPI routers."""
+    from openlibrary.fastapi.about import pages as about_pages
+    from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.account import router as account_router
+    from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
     from openlibrary.fastapi.books import router as books_router
     from openlibrary.fastapi.borrow import router as borrow_router
     from openlibrary.fastapi.cdn import router as cdn_router
@@ -140,17 +144,25 @@ def _include_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.importapi import router as importapi_router
     from openlibrary.fastapi.internal.api import router as internal_router
     from openlibrary.fastapi.languages import router as languages_router
+    from openlibrary.fastapi.library_explorer import pages as library_explorer_pages
     from openlibrary.fastapi.link import router as link_router
     from openlibrary.fastapi.lists import router as lists_router
     from openlibrary.fastapi.merge_authors import router as merge_authors_router
+    from openlibrary.fastapi.merge_stats import pages as merge_stats_pages
     from openlibrary.fastapi.partials import router as partials_router
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
+    from openlibrary.fastapi.publishers import pages as publishers_pages
     from openlibrary.fastapi.publishers import router as publishers_router
     from openlibrary.fastapi.search import pages as search_pages
     from openlibrary.fastapi.search import router as search_router
     from openlibrary.fastapi.stats import router as stats_router
+    from openlibrary.fastapi.status import pages as status_pages
+    from openlibrary.fastapi.status import public_router as status_public_router
     from openlibrary.fastapi.status import router as status_router
     from openlibrary.fastapi.subjects import router as subjects_router
+    from openlibrary.fastapi.tags import pages as tags_pages
+    from openlibrary.fastapi.tasks import pages as tasks_pages
+    from openlibrary.fastapi.tasks import public_pages as tasks_public_pages
     from openlibrary.fastapi.tasks import router as tasks_router
     from openlibrary.fastapi.yearly_reading_goals import (
         router as yearly_reading_goals_router,
@@ -172,13 +184,24 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(publishers_router)
     app.include_router(search_router)
     app.include_router(stats_router)
+    app.include_router(status_public_router)
     app.include_router(status_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
     app.include_router(yearly_reading_goals_router)
 
     # HTML pages, wrapped in the site shell (SitePageRoute).
+    app.include_router(about_pages)
+    app.include_router(account_pages)
+    app.include_router(barcodescanner_pages)
+    app.include_router(library_explorer_pages)
+    app.include_router(merge_stats_pages)
+    app.include_router(publishers_pages)
     app.include_router(search_pages)
+    app.include_router(status_pages)
+    app.include_router(tags_pages)
+    app.include_router(tasks_pages)
+    app.include_router(tasks_public_pages)
 
 
 @asynccontextmanager
@@ -190,12 +213,14 @@ async def lifespan(app: FastAPI):
 
     await init_pool()
     try:
-        yield
+        async with saturation_metrics.sampling():
+            yield
     finally:
         await close_pool()
 
 
 def create_app() -> FastAPI | None:
+    install_connection_recovery()
     if "pytest" not in sys.modules:
         _setup_env()
 
@@ -265,6 +290,7 @@ def create_app() -> FastAPI | None:
         excluded_handlers=list(prometheus.EXCLUDED_HANDLERS),
     ).add(prometheus.request_metrics("fastapi")).instrument(app)
     prometheus_multiprocess.expose(app)
+    app.add_middleware(saturation_metrics.InFlightMiddleware)
 
     @app.middleware("http")
     async def set_context(request: Request, call_next):
@@ -286,8 +312,10 @@ def create_app() -> FastAPI | None:
     app.mount("/static", StaticFiles(directory=STATIC_ROOT), name="static")
 
     # --- Fast routes (mounted within this app) ---
+    # async: a sync handler runs in the threadpool, so the readiness probe
+    # would queue behind slow sync handlers when the pool is busy.
     @app.get("/health")
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
         return {"status": "ok"}
 
     _include_routers(app)

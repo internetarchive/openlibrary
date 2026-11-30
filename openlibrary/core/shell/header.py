@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from openlibrary.core.helpers import datestr
 from openlibrary.core.shell._util import _safe
 from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, NavLink, browse_links, mybooks_links
-from openlibrary.core.shell.search_modal import SearchModalContext, build_search_modal_i18n
 from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
@@ -68,7 +67,6 @@ class HeaderContext:
     mybooks_links: list[list[NavLink]]
     browse_links: list[NavLink]
     browse_featured_count: int
-    search_modal: SearchModalContext
 
     @classmethod
     def build(cls, *, req: ShellRequest, user: ShellUser | None) -> HeaderContext:
@@ -86,5 +84,4 @@ class HeaderContext:
             mybooks_links=_safe(mybooks_links, [[]]),
             browse_links=links,
             browse_featured_count=BROWSE_FEATURED_COUNT,
-            search_modal=build_search_modal_i18n(),
         )

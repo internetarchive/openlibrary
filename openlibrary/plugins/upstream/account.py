@@ -53,6 +53,7 @@ from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils.dateutil import elapsed_time
+from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
     from openlibrary.core.models import SubjectType
@@ -470,7 +471,11 @@ def _set_login_cookies(
     def _setcookie(name, value, **kwargs):
         web.setcookie(name, value, expires=expires if value else 1, **kwargs)
 
-    _setcookie(config.login_cookie_name, web.ctx.conn.get_auth_token())
+    # SameSite=Lax keeps the auth cookie off forged cross-site POSTs, which is
+    # the CSRF control several state-changing endpoints rely on (e.g.
+    # /import/batch/approve). The FastAPI login path already sets this; web.py
+    # had omitted it. See GHSA-wq89-ph2h-pp44.
+    _setcookie(config.login_cookie_name, web.ctx.conn.get_auth_token(), samesite="Lax")
     _setcookie("pd", "1" if audit.get("special_access") else "")
 
     if s3_keys := audit.get("s3_keys"):
@@ -538,7 +543,7 @@ class account_login_otp_redeem(delegate.page):
         redirect = i.redirect
         # Reject non-path redirects (open redirect prevention) and login loops
         _blacklist = ["/account/login", "/account/create"]
-        if not redirect or not redirect.startswith("/") or redirect.startswith("//") or any(path in redirect for path in _blacklist):
+        if not is_safe_redirect(redirect) or any(path in redirect for path in _blacklist):
             redirect = "/account/books"
         return delegate.RawText(json.dumps({"success": True, "redirect": redirect}))
 
@@ -939,12 +944,12 @@ class PatronExport(ABC):
         from openlibrary.plugins.upstream.models import Work
 
         work_key = f"/works/{work_id}"
-        work: Work = web.ctx.site.get(work_key)
+        work: Work = site.get().get(work_key)
         if not work:
             raise ValueError(f"No Work found for {work_key}.")
         if work.type.key == "/type/redirect":
             # Resolve the redirect before exporting
-            work = web.ctx.site.get(Work.resolve_redirect_chain(work_key).get("resolved_key"))
+            work = site.get().get(Work.resolve_redirect_chain(work_key).get("resolved_key"))
         return work
 
     @property
@@ -1429,6 +1434,7 @@ class account_verify_human(delegate.page):
     """Endpoint for human verification challenge.
 
     GET renders the challenge page; POST sets a signed cookie and returns JSON.
+    TODO: Retire once production routes /verify_human to FastAPI (``openlibrary/fastapi/account.py``).
     """
 
     path = "/verify_human"
@@ -1437,12 +1443,21 @@ class account_verify_human(delegate.page):
     VERIFICATION_COOKIE_EXPIRES_SECONDS = 30 * 24 * 60 * 60
 
     def GET(self):
+        # Local imports: this handler is temporary.
+        from markupsafe import escape
+
+        from infogami.utils.context import context
+        from openlibrary.core.jinja import render_jinja_template
+
         next_url = web.input(next="/").next
         # Only allow same-origin redirects
-        if not next_url.startswith("/") or next_url.startswith("//"):
+        if not is_safe_redirect(next_url):
             next_url = "/"
         stats.increment("ol.verify_human.challenged")
-        return render_template("verify_human", next_url=next_url)
+        context.disable_analytics = True
+        body = render_jinja_template("verify_human.html.jinja", next_url=next_url)
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Human Verification")))
 
     def POST(self):
         from openlibrary.accounts.model import create_verification_cookie_value

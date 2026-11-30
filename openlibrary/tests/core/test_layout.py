@@ -14,7 +14,6 @@ from openlibrary.core.shell import (
     HeaderContext,
     LayoutContext,
     PageMeta,
-    SearchModalContext,
     SentryContext,
     ShellRequest,
     ShellUser,
@@ -41,6 +40,7 @@ LAYOUT_TEMPLATES = [
     TEMPLATES_DIR / "shell" / "base.html.jinja",
     TEMPLATES_DIR / "shell" / "alert.html.jinja",
     TEMPLATES_DIR / "shell" / "banner.html.jinja",
+    TEMPLATES_DIR / "shell" / "edit_saved.html.jinja",
     TEMPLATES_DIR / "shell" / "head.html.jinja",
     TEMPLATES_DIR / "shell" / "footer.html.jinja",
     TEMPLATES_DIR / "shell" / "header.html.jinja",
@@ -118,7 +118,6 @@ def test_layout_context_is_frozen():
             mybooks_links=[[]],
             browse_links=[],
             browse_featured_count=4,
-            search_modal=SearchModalContext(availability={}, strings={}),
         ),
         head=HeadContext(
             title="",
@@ -134,8 +133,8 @@ def test_layout_context_is_frozen():
             icon_sprite_url="",
             days_registered_json='"visitor"',
             sentry=None,
+            javascript_catalog_url=None,
         ),
-        shelf_button_labels_json="{}",
         announcement_banner=None,
     )
     with pytest.raises((AttributeError, TypeError)):
@@ -186,6 +185,18 @@ def test_layout_build_flash_messages(request_context_fixture):
     request_context_fixture(lang="en")
     layout = _build(_req(flash_messages=({"type": "error", "message": "Invalid password"},)))
     assert layout.flash_messages == [{"type": "error", "message": "Invalid password"}]
+
+
+def test_layout_build_gives_the_edit_saved_flash_its_own_banner(request_context_fixture):
+    """The edit pages' thank-you leaves the flash messages for ``edit_saved``, with the Tasks project it names."""
+    request_context_fixture(lang="en")
+    error = {"type": "error", "message": "Invalid password"}
+    layout = _build(_req(flash_messages=({"type": "edit-saved", "message": "most-read-2026-11:485"}, error)))
+    assert layout.flash_messages == [error]
+    assert (layout.edit_saved.project.url, layout.edit_saved.project.left) == ("/tasks", "485\xa0tasks\xa0left")
+    # A save that pitched nothing still thanks the editor.
+    assert _build(_req(flash_messages=({"type": "edit-saved", "message": ""},))).edit_saved.project is None
+    assert _build().edit_saved is None
 
 
 def test_announcement_banner_structure():
@@ -286,20 +297,6 @@ def test_layout_build_header_navigation(request_context_fixture):
     assert len(layout.header.browse_links) > 0
     assert layout.header.browse_featured_count == 4
     assert layout.ol_env in ("production", "development", "testing")
-
-
-def test_layout_build_search_modal_preserves_client_fill_placeholders(request_context_fixture):
-    """Client-fill strings must keep their ``%s`` for browser-side ``sprintf``.
-
-    Building them in Python (rather than a Jinja template) is what keeps Jinja's
-    formatting ``_`` away from placeholders it cannot fill.
-    """
-    request_context_fixture(lang="en")
-    modal = _build().header.search_modal
-    assert modal.availability["all"]["label"] == "All books"
-    assert modal.strings["seeOne"] == "See %s book"
-    assert modal.strings["resultsAnnounce"] == "Showing %s of %s results"
-    assert modal.strings["removeRecent"] == 'Remove "%s" from recent searches'
 
 
 def test_layout_build_head_defaults(request_context_fixture):

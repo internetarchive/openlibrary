@@ -1,5 +1,7 @@
+import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 import web
@@ -43,6 +45,24 @@ def test_urlencode():
 def test_entity_decode():
     assert utils.entity_decode("&gt;foo") == ">foo"
     assert utils.entity_decode("<h1>") == "<h1>"
+
+
+@pytest.mark.parametrize(
+    ("isni", "expected"),
+    [
+        ("0000000121309873", "0000 0001 2130 9873"),
+        ("0000 0001 2130 9873", "0000 0001 2130 9873"),
+        ("000000000000000x", "0000 0000 0000 000X"),
+        ("not-an-isni", "not-an-isni"),
+    ],
+)
+def test_format_isni_display_value(isni, expected):
+    assert utils.format_isni_display_value(isni) == expected
+
+
+def test_format_author_identifier_value_only_formats_isni():
+    assert utils.format_author_identifier_value("isni", "0000000121309873") == "0000 0001 2130 9873"
+    assert utils.format_author_identifier_value("viaf", "123456") == "123456"
 
 
 def test_set_share_links():
@@ -147,6 +167,27 @@ def test_canonical_url():
     url = "https://www.openlibrary.org/authors/Ayn_Rand"
     assert request.canonical_url == url
 
+    # Revision selectors for history and diff links.
+    web.ctx.query = "?b=8&a=3"
+    url = "https://www.openlibrary.org/authors/Ayn_Rand"
+    assert request.canonical_url == url
+
+    # Presentation and the librarian toggle go; pagination stays.
+    web.ctx.query = "?page=2&layout=grid&show_page_status=1"
+    url = "https://www.openlibrary.org/authors/Ayn_Rand?page=2"
+    assert request.canonical_url == url
+
+    # A query changes what the page shows, so it stays.
+    web.ctx.query = "?q=anthem&page=2&ref=ol"
+    url = "https://www.openlibrary.org/authors/Ayn_Rand?q=anthem&page=2"
+    assert request.canonical_url == url
+
+    # A work canonicalizes without the edition it happens to be showing.
+    web.ctx.path = "/works/OL1W/Title"
+    web.ctx.query = "?edition=key:/books/OL1M&_autoReadAloud=show&ref=ol"
+    url = "https://www.openlibrary.org/works/OL1W/Title"
+    assert request.canonical_url == url
+
 
 def test_get_coverstore_url(monkeypatch):
     monkeypatch.delattr(config, "coverstore_url", raising=False)
@@ -197,6 +238,27 @@ def test_strip_accents():
     assert f("Bokmål : Standard Østnorsk") == "Bokmal : Standard Østnorsk"
 
 
+class TestConvertIsoToMarcCache:
+    @pytest.fixture(autouse=True)
+    def language_catalog(self, monkeypatch):
+        loader = Mock(
+            return_value={
+                "eng": web.storage(code="eng", identifiers={"iso_639_1": ["en"]}),
+                "fre": web.storage(code="fre", identifiers={"iso_639_1": ["fr"]}),
+            }
+        )
+        monkeypatch.setattr(utils, "get_languages", loader)
+        utils.convert_iso_to_marc.cache_clear()
+        yield loader
+        utils.convert_iso_to_marc.cache_clear()
+
+    def test_unknown_languages_do_not_grow_cache_without_limit(self):
+        for index in range(1024):
+            assert utils.convert_iso_to_marc(f"unsupported-{index}") is None
+
+        assert utils.convert_iso_to_marc.cache_info().currsize <= 256
+
+
 def test_get_abbrev_from_full_lang_name(
     mock_site: MockSite,
     monkeypatch,
@@ -207,7 +269,7 @@ def test_get_abbrev_from_full_lang_name(
     monkeypatch.setattr(web, "ctx", web.storage())
     web.ctx.site = mock_site
 
-    web.ctx.site.save(
+    mock_site.save(
         {
             "code": "eng",
             "key": "/languages/eng",
@@ -223,7 +285,7 @@ def test_get_abbrev_from_full_lang_name(
         }
     )
 
-    web.ctx.site.save(
+    mock_site.save(
         {
             "code": "fre",
             "key": "/languages/fre",
@@ -237,7 +299,7 @@ def test_get_abbrev_from_full_lang_name(
         }
     )
 
-    web.ctx.site.save(
+    mock_site.save(
         {
             "code": "spa",
             "key": "/languages/spa",
@@ -246,7 +308,7 @@ def test_get_abbrev_from_full_lang_name(
         }
     )
 
-    web.ctx.site.save(
+    mock_site.save(
         {
             "code": "por",
             "key": "/languages/por",
@@ -391,3 +453,51 @@ def test_json_encode():
     assert utils.json_encode({"description": "</script><script>alert('xss')</script>"}) == (
         '{"description": "\\u003c/script\\u003e\\u003cscript\\u003ealert(\'xss\')\\u003c/script\\u003e"}'
     )
+
+
+@pytest.mark.parametrize("legacy", ["missing", "different"])
+def test_user_object_uses_current_site(mock_site, monkeypatch, legacy):
+    mock_site.quicksave("/people/alice", "/type/user", displayname="Alice")
+    if legacy == "missing":
+        monkeypatch.delitem(web.ctx, "site")
+    else:
+        monkeypatch.setitem(web.ctx, "site", Mock())
+    assert utils.get_user_object("alice").displayname == "Alice"
+
+
+@pytest.fixture
+def fake_static_url(monkeypatch):
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", lambda p: f"/static/{p}?v=1")
+
+
+def test_vue_component_html_loads_the_component_and_renders_its_element(fake_static_url):
+    assert utils.vue_component_html("MergeUI") == (
+        '<script type="module" src="/static/build/components/production/ol-MergeUI.js?v=1"></script><ol-merge-ui></ol-merge-ui>'
+    )
+    assert '<script type="module" async defer src=' in utils.vue_component_html("MergeUI", async_defer=True)
+
+
+def test_vue_component_html_attributes_reach_the_component_intact(fake_static_url):
+    """Dicts and lists decode with ``JSON.parse(decodeURIComponent(...))``; strings as written."""
+    from urllib.parse import unquote
+
+    from lxml import html as lxml_html
+
+    attrs = {"i18n": {"retry": 'Try "again" & <go>'}, "ids": [1, "2"], "jenkins-url": 'https://x/?a=1&b="2"'}
+
+    element = lxml_html.fragment_fromstring(str(utils.vue_component_html("TestingEnvironment", attrs=attrs)), create_parent=True)[1]
+
+    assert element.tag == "ol-testing-environment"
+    assert json.loads(unquote(element.get("i18n"))) == attrs["i18n"]
+    assert json.loads(unquote(element.get("ids"))) == attrs["ids"]
+    assert element.get("jenkins-url") == attrs["jenkins-url"]
+
+
+def test_render_component_loads_each_component_script_once_per_request(fake_static_url, monkeypatch):
+    monkeypatch.setattr(web, "ctx", web.storage())
+
+    first = utils.render_component("HelloWorld", attrs={"a": "1"})
+    second = utils.render_component("HelloWorld")
+
+    assert first == utils.vue_component_html("HelloWorld", attrs={"a": "1"})
+    assert second == "<ol-hello-world></ol-hello-world>"

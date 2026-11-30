@@ -6,8 +6,20 @@
  */
 
 import { setBannerCookie } from './banner';
+import { confirmFromTemplate } from './confirm-template';
 import { initFeed } from './contribute-feed';
-import { parseLccn, isValidLccn, parseOclc, isValidOclc } from './idValidation';
+import { _, fmt, ngettext } from './i18n.js';
+import {
+    parseIsbn,
+    isFormatValidIsbn10,
+    isChecksumValidIsbn10,
+    isFormatValidIsbn13,
+    isChecksumValidIsbn13,
+    parseLccn,
+    isValidLccn,
+    parseOclc,
+    isValidOclc
+} from './idValidation';
 import { trackEvent } from './ol.analytics.js';
 
 const SKIPPED_KEY = 'ol-contribute-skipped';
@@ -21,7 +33,11 @@ const ROWS_MAX_TRIES = 36;
 // Same normalization the server applies, so the verdict on screen matches what is stored.
 const ID_RULES = {
     lccn: { parse: parseLccn, isValid: isValidLccn },
-    oclc_numbers: { parse: parseOclc, isValid: isValidOclc }
+    oclc_numbers: { parse: parseOclc, isValid: isValidOclc },
+    isbn: {
+        parse: raw => parseIsbn(raw).toUpperCase(),
+        isValid: isbn => (isFormatValidIsbn10(isbn) && isChecksumValidIsbn10(isbn)) || (isFormatValidIsbn13(isbn) && isChecksumValidIsbn13(isbn))
+    }
 };
 
 /**
@@ -190,6 +206,35 @@ function initSaveTracking(form) {
 }
 
 /**
+ * Show a spinner on the pressed submit button while the next page loads, and disable the others so a second
+ * press can't save twice. Deferred because a loading ol-button disables its proxy: on Enter, that could land
+ * before the browser reads the form and drop ``then=next`` from the submission.
+ * @param {HTMLFormElement} form - a ``[data-task-form]``
+ * @returns {void}
+ */
+function initSubmitLoading(form) {
+    const buttons = form.querySelectorAll('ol-button[type="submit"]');
+    form.addEventListener('submit', event => {
+        const pressed = event.submitter?.closest('ol-button');
+        setTimeout(() => {
+            if (event.defaultPrevented) return;
+            buttons.forEach(button => {
+                button.loading = button === pressed;
+                button.disabled = button !== pressed;
+            });
+        }, 0);
+    });
+    // Back/forward restores this DOM from bfcache with the spinner still showing.
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        buttons.forEach(button => {
+            button.loading = false;
+            button.disabled = false;
+        });
+    });
+}
+
+/**
  * Wire the "Other editions say" chips to the answer control. The chip matching
  * the current answer shows selected; clicking it again clears it.
  * @param {HTMLFormElement} form - the task form holding the chips and answer control
@@ -243,6 +288,8 @@ function initQuickNext(form) {
     form.addEventListener('click', event => {
         const input = event.target;
         if (!(input instanceof HTMLInputElement) || input.name !== 'value' || input.type !== 'radio') return;
+        // The row that opens the companion field asks for a second look at the page, not a second click.
+        if (input.dataset.reveals) return;
         const viaPointer = pointer;
         pointer = false;
         // ``change`` for a fresh pick fires after this click, so ``picked`` still names the previous row here.
@@ -253,6 +300,68 @@ function initQuickNext(form) {
         trackEvent('TaskForm', 'QuickNext', form.dataset.taskField);
         form.requestSubmit(next);
     });
+}
+
+/**
+ * A many-tags answer: chips that toggle, with a hidden input per picked key so
+ * the form posts the picks under the group's name. A chip the subjects suggested
+ * carries them in ``data-subjects``: hovering or focusing it lights those subjects
+ * in the record, and picking it reports as ``PickSuggestion``, like a sibling chip
+ * on a text field.
+ * @param {HTMLElement} group - a ``[data-many-choice]`` holding ``ol-chip[data-value]`` elements
+ * @returns {void}
+ */
+function initManyChoice(group) {
+    const name = group.dataset.manyChoice;
+    const form = group.closest('form');
+    const field = form?.dataset.taskField;
+    const light = (chip, on) => {
+        const subjects = JSON.parse(chip.dataset.subjects);
+        form?.querySelectorAll('[data-subject]').forEach(el => el.toggleAttribute('data-lit', on && subjects.includes(el.dataset.subject)));
+    };
+    for (const chip of group.querySelectorAll('ol-chip[data-subjects]')) {
+        chip.addEventListener('mouseenter', () => light(chip, true));
+        chip.addEventListener('mouseleave', () => light(chip, false));
+        chip.addEventListener('focusin', () => light(chip, true));
+        chip.addEventListener('focusout', () => light(chip, false));
+    }
+    const sync = () => {
+        group.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
+        // By property: the chip reflects ``selected`` to its attribute only on its next render.
+        for (const chip of [...group.querySelectorAll('ol-chip')].filter(candidate => candidate.selected)) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = chip.dataset.value;
+            group.append(input);
+        }
+    };
+    group.addEventListener('ol-chip-select', event => {
+        const chip = event.target.closest('ol-chip');
+        chip.selected = event.detail.selected;
+        sync();
+        if (event.detail.selected && chip.dataset.subjects && field) trackEvent('TaskForm', 'PickSuggestion', `${field}:${name}`);
+    });
+    sync();
+}
+
+/**
+ * The companion field (the genres under "fiction"): shown while the choice row
+ * that opens it, marked ``data-reveals`` with the field's name, is the one picked.
+ * @param {HTMLFormElement} form - a task form that may hold a ``[data-companion]`` row
+ * @returns {void}
+ */
+function initCompanion(form) {
+    const panel = form.querySelector('[data-companion]');
+    if (!panel) return;
+    const sync = () => {
+        const checked = form.querySelector('input[name="value"]:checked');
+        panel.hidden = checked?.dataset.reveals !== panel.dataset.companion;
+    };
+    form.addEventListener('change', event => {
+        if (event.target.name === 'value') sync();
+    });
+    sync();
 }
 
 /**
@@ -278,13 +387,12 @@ function initIdentifierForm(form) {
             return;
         }
         const parsed = rule.parse(raw);
-        const msg = input.dataset;
         if (rule.isValid(parsed)) {
             verdict.dataset.state = 'ok';
-            verdict.textContent = parsed === raw ? msg.msgOk : msg.msgTidied.replace('__VALUE__', parsed);
+            verdict.textContent = parsed === raw ? _('That looks like a valid number.') : fmt(_('Will be stored as %(value)s.'), { value: parsed });
         } else {
             verdict.dataset.state = 'bad';
-            verdict.textContent = /https?:|\//.test(raw) ? msg.msgUrl : msg.msgBad;
+            verdict.textContent = /https?:|\//.test(raw) ? _('Paste only the number, not the web address.') : _('That is not a valid number for this catalog.');
             if (!rejected) trackEvent('TaskForm', 'IdentifierRejected', input.dataset.idField);
             rejected = true;
         }
@@ -408,7 +516,7 @@ function initIntroDismiss(link) {
 }
 
 /**
- * Drop the "Save and next" receipt from the URL, so a reload doesn't show its toast again.
+ * Drop the "Save and next" receipt from the URL, so a reload doesn't show its callout again.
  * @returns {void}
  */
 function clearSavedReceipt() {
@@ -423,14 +531,14 @@ function clearSavedReceipt() {
  * @returns {void}
  */
 /**
- * Show a spinner on the pressed rail filter while the next page loads.
- * @param {HTMLElement} rail - the ``[data-rail]`` nav
+ * Show a spinner on the pressed project link while the next page loads.
+ * @param {HTMLElement} rail - a ``[data-nav-loading]`` nav
  * @returns {void}
  */
-function initRailLoading(rail) {
+function initNavLoading(rail) {
     rail.addEventListener('click', e => {
         const link = e.target.closest('a[href]');
-        if (!link || link.classList.contains('is-on')) return;
+        if (!link || link.hasAttribute('aria-current')) return;
         // New-tab / modified / non-left clicks don't navigate this window.
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         link.classList.add('is-target');
@@ -442,19 +550,160 @@ function initRailLoading(rail) {
     });
 }
 
+/**
+ * Title and confirm label for each ``<template>`` a ``form[data-confirm]`` can name.
+ * @returns {Object<string, {title: string, confirmLabel: string}>}
+ */
+function confirmStrings() {
+    return {
+        'contrib-admin-stop': { title: _('Stop this project now?'), confirmLabel: _('Stop project') },
+        'contrib-admin-delete': { title: _('Delete this project?'), confirmLabel: _('Delete project') },
+        'contrib-admin-headline': { title: _('Feature this project?'), confirmLabel: _('Feature project') }
+    };
+}
+
+/**
+ * Ask before a form on the project admin page posts, with the message from the ``<template>`` it names.
+ * Without the script the form posts straight away, which the server allows.
+ * @param {HTMLFormElement} form - a ``form[data-confirm]``
+ * @returns {void}
+ */
+function initConfirmForm(form) {
+    const template = document.getElementById(form.dataset.confirm);
+    if (!template) return;
+    let confirmed = false;
+    form.addEventListener('submit', async e => {
+        if (confirmed) return;
+        e.preventDefault();
+        const { title, confirmLabel } = confirmStrings()[template.id];
+        if (await confirmFromTemplate(template, { title, confirmLabel, destructive: template.dataset.destructive !== 'false' })) {
+            confirmed = true;
+            form.submit();
+        }
+    });
+}
+
+/**
+ * A date input's Clear button: empties the date, and shows only while there is one to clear.
+ * @param {HTMLElement} button - an element marked ``data-clear-date`` with the input's id
+ * @returns {void}
+ */
+function initDateClear(button) {
+    const input = document.getElementById(button.dataset.clearDate);
+    if (!input) return;
+    const sync = () => {
+        button.hidden = !input.value;
+    };
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    button.addEventListener('click', () => {
+        input.value = '';
+        sync();
+        input.focus();
+    });
+    sync();
+}
+
+/**
+ * The create form's goal: follows the details ticked (lower for ones many books lack) until the
+ * person types their own, then offers the suggestion as a one-click button.
+ * @param {HTMLInputElement} input - the goal input, carrying ``data-goal-rule``
+ * @returns {void}
+ */
+function initGoalSuggestion(input) {
+    const form = input.form;
+    const line = form.querySelector('[data-goal-suggestion]');
+    const use = form.querySelector('[data-goal-use]');
+    const rule = JSON.parse(input.dataset.goalRule);
+    const suggest = () => {
+        const chosen = [...form.querySelectorAll('input[name="fields"]:checked')].map(box => box.value);
+        const hard = chosen.filter(field => rule.hard.includes(field));
+        if (!hard.length) return rule.default;
+        return hard.length === chosen.length ? rule.all : rule.some;
+    };
+    // A value that isn't the suggestion was typed, here or before an error sent the form back.
+    let typed = input.value !== String(suggest());
+    const sync = () => {
+        const goal = String(suggest());
+        if (!typed) input.value = goal;
+        use.textContent = `${goal}%`;
+        line.hidden = !typed || input.value === goal;
+    };
+    input.addEventListener('input', () => {
+        typed = true;
+        sync();
+    });
+    form.addEventListener('change', event => {
+        if (event.target.name === 'fields') sync();
+    });
+    use.addEventListener('click', () => {
+        typed = false;
+        sync();
+    });
+    sync();
+}
+
+/**
+ * The create form's summary: restates the books and details as they're chosen, and keeps Create
+ * off until there is at least one of each. The server checks the form again either way.
+ * @param {HTMLElement} root - the ``[data-create-summary]`` block at the foot of the form
+ * @returns {void}
+ */
+function initCreateSummary(root) {
+    const form = root.closest('form');
+    const books = root.querySelector('[data-summary-books]');
+    const fields = root.querySelector('[data-summary-fields]');
+    const submit = root.querySelector('[data-create-submit]');
+    const describeBooks = () => {
+        const source = form.querySelector('input[name="source"]:checked')?.value;
+        if (source === 'pasted') {
+            // Split as the server splits it (booklist.split_entries).
+            const count = form.elements.books.value.split(/[\s,;]+/).filter(Boolean).length;
+            return count ? fmt(ngettext('%(count)s book', '%(count)s books', count), { count: count.toLocaleString() }) : '';
+        }
+        if (source === 'list') return form.elements.list_url.value.trim() ? _('Every book on the list') : '';
+        const size = Number(form.elements.size.value.trim());
+        return Number.isInteger(size) && size > 0
+            ? fmt(ngettext('The %(count)s most-shelved book missing a detail', 'The %(count)s most-shelved books missing a detail', size), {
+                  count: size.toLocaleString()
+              })
+            : '';
+    };
+    const sync = () => {
+        const bookText = describeBooks();
+        const chosen = [...form.querySelectorAll('input[name="fields"]:checked')].map(box => box.closest('label').textContent.trim());
+        books.textContent = bookText || _('None yet');
+        books.classList.toggle('is-missing', !bookText);
+        fields.textContent = chosen.join(', ') || _('None yet');
+        fields.classList.toggle('is-missing', !chosen.length);
+        submit.disabled = !bookText || !chosen.length;
+    };
+    form.addEventListener('input', sync);
+    form.addEventListener('change', sync);
+    root.querySelector('.contrib-admin__summary').hidden = false;
+    sync();
+}
+
 export function init() {
+    document.querySelectorAll('[data-contribute-admin] form[data-confirm]').forEach(initConfirmForm);
+    document.querySelectorAll('[data-contribute-admin] [data-clear-date]').forEach(initDateClear);
+    document.querySelectorAll('[data-contribute-admin] input[data-goal-rule]').forEach(initGoalSuggestion);
+    document.querySelectorAll('[data-contribute-admin] [data-create-summary]').forEach(initCreateSummary);
     document.querySelectorAll('[data-contribute-list]').forEach(root => {
         initTaskList(root);
     });
-    document.querySelectorAll('[data-rail]').forEach(initRailLoading);
+    document.querySelectorAll('[data-nav-loading]').forEach(initNavLoading);
     document.querySelectorAll('[data-feed]').forEach(initFeed);
     document.querySelectorAll('[data-intro-cookie]').forEach(initIntroDismiss);
     document.querySelectorAll('form[data-task-form]').forEach(form => {
         initSkipButton(form);
         initSiblingSuggestions(form);
         initSaveTracking(form);
+        initSubmitLoading(form);
         initQuickNext(form);
+        initCompanion(form);
     });
+    document.querySelectorAll('[data-many-choice]').forEach(initManyChoice);
     if (document.querySelector('[data-receipt]')) clearSavedReceipt();
     document.querySelectorAll('form[data-id-form]').forEach(initIdentifierForm);
     document.querySelectorAll('form[data-cover-form]').forEach(initCoverForm);
