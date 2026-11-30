@@ -719,15 +719,15 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: snippets.html
+#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
 msgid "Snippets"
 msgstr ""
 
-#: snippets.html
+#: snippets.html.jinja
 msgid "Recently shared highlights from Internet Archive books."
 msgstr ""
 
-#: snippets.html
+#: snippets.html.jinja
 msgid "Loading snippets…"
 msgstr ""
 

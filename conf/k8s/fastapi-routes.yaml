@@ -15,6 +15,7 @@ fastapiRoutes:
     - GET /search/lists
     - GET /search/publishers
     - GET /search/subjects
+    - GET /snippets
     - GET /stats/merges
     - GET /status
     - GET /tag/add

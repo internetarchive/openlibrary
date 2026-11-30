@@ -278,8 +278,20 @@ class snippets(delegate.page):
     path = "/snippets"
 
     def GET(self):
-        # Lightweight shell; the grid is populated client-side from /api/snippets.
-        return render_template("snippets.html")
+        # Local imports: this handler is temporary; FastAPI serves the same page.
+        from markupsafe import escape
+
+        from infogami.utils.context import context
+
+        context.setdefault("cssfile", "snippets")
+        user = get_current_user()
+        body = render_jinja_template(
+            "snippets.html.jinja",
+            can_delete=bool(user and user.is_super_librarian_or_higher()),
+            covers_host=get_coverstore_public_url(),
+        )
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Snippets")))
 
 
 class addbook(delegate.page):
