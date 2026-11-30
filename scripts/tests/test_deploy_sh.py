@@ -31,6 +31,16 @@ SERVERS="alpha beta"
 BASHES = sorted({os.path.realpath(p) for p in ("/bin/bash", shutil.which("bash")) if p and Path(p).exists()})
 
 
+def assert_exits_soon(pid: int) -> None:
+    for _ in range(30):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    pytest.fail(f"the warm (pid {pid}) outlived the script")
+
+
 @pytest.fixture(scope="module")
 def deploy_funcs(tmp_path_factory) -> Path:
     path = tmp_path_factory.mktemp("deploy") / "funcs.sh"
@@ -135,26 +145,43 @@ def test_any_exit_stops_the_warm(ending, run):
     )
     assert rc == 1, out
     pid, output_file = re.search(r"pid=(\d+) file=(\S+)", out).groups()
-    for _ in range(30):
-        try:
-            os.kill(int(pid), 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.1)
-    else:
-        pytest.fail(f"the warm (pid {pid}) outlived the script")
+    assert_exits_soon(int(pid))
     assert not Path(output_file).exists()
 
 
 def test_check_server_access_reports_every_unreachable_server(run):
     rc, out, _ = run(
         """
-        ssh() { case "$*" in *h1* | *h3*) return 255;; esac; }
+        ssh() { case "$*" in *h1* | *h3*) echo "ssh: connect to host $5 port 22: Connection refused" >&2; return 255;; esac; }
         SERVERS="h1 h2 h3" check_server_access || echo "rc=$?"
         """
     )
     assert rc == 0, out
-    assert "Could not access h1.test." in out
-    assert "Could not access h3.test." in out
-    assert "Could not access h2.test." not in out
+    assert "Could not access h1.test:\n      ssh: connect to host h1.test port 22: Connection refused" in out
+    assert "Could not access h3.test:" in out
+    assert "Could not access h2.test" not in out
     assert "rc=1" in out
+
+
+def test_check_server_access_checks_the_servers_at_once(run):
+    started = time.monotonic()
+    rc, out, _ = run('ssh() { sleep 1; }; SERVERS="h1 h2 h3 h4" check_server_access')
+    assert rc == 0, out
+    assert time.monotonic() - started < 3, "the four 1s checks ran one after another"
+
+
+def test_check_server_access_leaves_the_warm_for_the_exit_trap(run):
+    # The wizard checks access while the warm may still be pulling.
+    rc, out, _ = run(
+        f"""
+        ssh() {{ case "$*" in *usermod*) return 0;; esac; exec sleep 30; }}
+        start_nexus_warm {NEW} > /dev/null
+        echo "pid=$NEXUS_WARM_PID"
+        sleep 0.3  # see test_any_exit_stops_the_warm
+        check_server_access > /dev/null
+        exit 1
+        """
+    )
+    assert rc == 1, out
+    pid = int(re.search(r"pid=(\d+)", out)[1])
+    assert_exits_soon(pid)

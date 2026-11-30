@@ -41,6 +41,18 @@ stop_background_jobs() {
 
 trap stop_background_jobs EXIT
 
+# Drop finished jobs from BACKGROUND_PIDS, so the exit trap can't signal a reused pid.
+forget_background_jobs() {
+    local kept=() pid forget
+    for pid in "${BACKGROUND_PIDS[@]}"; do
+        for forget in "$@"; do
+            [ "$pid" = "$forget" ] && continue 2
+        done
+        kept+=("$pid")
+    done
+    BACKGROUND_PIDS=("${kept[@]}")
+}
+
 clean_exit() {
     if [ -d "$DEPLOY_DIR" ]; then
         cleanup "$DEPLOY_DIR"
@@ -264,21 +276,15 @@ check_for_local_changes() {
 check_server_access() {
     echo ""
     echo "Checking server access..."
-    HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
-    local FAILED=0
-    for SERVER in $FQDNS; do
-        echo -n "   $SERVER ... "
-        if ssh -o ConnectTimeout=10 $SERVER "sudo usermod -a -G docker \"\$USER\""; then
-            echo "$(green ✓)"
-        else
-            echo "$(yellow ⚠)"
-            echo "Could not access $SERVER."
-            FAILED=1
-        fi
+    local name rc=0
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        # BatchMode: fail on a password or host key prompt, rather than show one for
+        # every server at once.
+        start_server_job "$name" "sudo usermod -a -G docker \"\$USER\"" -o ConnectTimeout=10 -o BatchMode=yes
     done
-    return $FAILED
+    wait_for_server_jobs || rc=1
+    end_server_jobs "Could not access"
+    return $rc
 }
 
 copy_to_servers() {
@@ -733,6 +739,96 @@ wait_with_spinner() {
     return $rc
 }
 
+SERVER_JOB_NAMES=()
+SERVER_JOB_PIDS=()
+SERVER_JOB_OUTPUTS=()
+SERVER_JOB_RESULTS=()
+
+# Start running <remote command> over ssh on <server> (a hostname without $SERVER_SUFFIX),
+# in the background; any further arguments are ssh options. Wait for the jobs started this
+# way with wait_for_server_jobs, then call end_server_jobs.
+start_server_job() {
+    local name=$1 command=$2 output
+    shift 2
+    output=$(mktemp)
+    ssh "$@" "${name}${SERVER_SUFFIX}" "$command" &> "$output" &
+    SERVER_JOB_NAMES+=("$name")
+    SERVER_JOB_PIDS+=($!)
+    SERVER_JOB_OUTPUTS+=("$output")
+    BACKGROUND_PIDS+=($!)
+    BACKGROUND_FILES+=("$output")
+}
+
+# Wait for every server job, setting SERVER_JOB_RESULTS to their exit statuses; returns 1
+# if any failed. On a terminal, shows a line per server, redrawn in place: a spinner and
+# the elapsed time while it runs, then ✓ or ✗ and how long it took.
+wait_for_server_jobs() {
+    local i n=0 start=$SECONDS running=${#SERVER_JOB_PIDS[@]} frame line ok_mark fail_mark failed=0 times=()
+    if [ -t 1 ]; then
+        ok_mark=$(green ✓)
+        fail_mark=$(red ✗)
+        for i in "${!SERVER_JOB_PIDS[@]}"; do echo; done
+        while [ "$running" -gt 0 ]; do
+            # Each frame is printed at once, so Ctrl-C can't land with the cursor mid-board.
+            printf -v frame '\033[%dA' "${#SERVER_JOB_PIDS[@]}"  # back up to the first server's line
+            running=0
+            for i in "${!SERVER_JOB_PIDS[@]}"; do
+                if [ -z "${SERVER_JOB_RESULTS[$i]}" ] && ! kill -0 "${SERVER_JOB_PIDS[$i]}" 2>/dev/null; then
+                    SERVER_JOB_RESULTS[$i]=0
+                    wait "${SERVER_JOB_PIDS[$i]}" || SERVER_JOB_RESULTS[$i]=$?
+                    format_elapsed $((SECONDS - start))
+                    times[$i]=$ELAPSED
+                fi
+                if [ -z "${SERVER_JOB_RESULTS[$i]}" ]; then
+                    running=$((running + 1))
+                    format_elapsed $((SECONDS - start))
+                    printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]}" "$ELAPSED"
+                elif [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
+                    printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "$ok_mark" "${times[$i]}"
+                else
+                    printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "$fail_mark" "${times[$i]}"
+                fi
+                frame+=$line
+            done
+            printf '%s' "$frame"
+            n=$((n + 1))
+            if [ "$running" -gt 0 ]; then
+                sleep 0.1
+            fi
+        done
+    else
+        for i in "${!SERVER_JOB_PIDS[@]}"; do
+            echo -n "   ${SERVER_JOB_NAMES[$i]} ... "
+            SERVER_JOB_RESULTS[$i]=0
+            wait "${SERVER_JOB_PIDS[$i]}" || SERVER_JOB_RESULTS[$i]=$?
+            if [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
+                echo "$(green ✓)"
+            else
+                echo "$(red ✗)"
+            fi
+        done
+    fi
+    for i in "${!SERVER_JOB_RESULTS[@]}"; do
+        [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ] || failed=1
+    done
+    return $failed
+}
+
+# Print "<message> <server>:" and the output of each server job that failed, then delete
+# the jobs' output and forget them.
+end_server_jobs() {
+    local i
+    for i in "${!SERVER_JOB_PIDS[@]}"; do
+        if [ "${SERVER_JOB_RESULTS[$i]}" -ne 0 ]; then
+            echo "$(red "$1 ${SERVER_JOB_NAMES[$i]}${SERVER_SUFFIX}:")"
+            sed 's/^/      /' "${SERVER_JOB_OUTPUTS[$i]}"
+        fi
+    done
+    rm -f "${SERVER_JOB_OUTPUTS[@]}"
+    forget_background_jobs "${SERVER_JOB_PIDS[@]}"
+    SERVER_JOB_NAMES=() SERVER_JOB_PIDS=() SERVER_JOB_OUTPUTS=() SERVER_JOB_RESULTS=()
+}
+
 # Sets OLBASE_LATEST_DIGEST to the digest of openlibrary/olbase:latest's amd64 image.
 # Servers pull by digest because their registry mirror caches `latest` and could serve a
 # stale one. The amd64 image's digest, not the multi-arch list's: `latest` only becomes
@@ -761,6 +857,7 @@ start_nexus_warm() {
         fi
         kill "$NEXUS_WARM_PID" 2>/dev/null || true
         wait "$NEXUS_WARM_PID" 2>/dev/null || true
+        forget_background_jobs "$NEXUS_WARM_PID"
         rm -f "$NEXUS_WARM_OUTPUT"
         echo "   openlibrary/olbase:latest has changed since the nexus warm started."
     fi
@@ -792,6 +889,7 @@ wait_nexus_warm() {
         cat "$NEXUS_WARM_OUTPUT"
     fi
     rm -f "$NEXUS_WARM_OUTPUT"
+    forget_background_jobs "$NEXUS_WARM_PID"
     NEXUS_WARM_PID=""
     return $rc
 }
@@ -810,88 +908,21 @@ deploy_images() {
     start_nexus_warm "$OLBASE_DIGEST"
     wait_nexus_warm || return 1
 
-    local pids=() output_files=() servers=() results=() times=()
+    local rc=0
     for SERVER_NAME in $HOSTNAMES; do
-        # Make a temporary file to house the output
-        OUTPUT_FILE=$(mktemp)
-        output_files+=("$OUTPUT_FILE")
-        BACKGROUND_FILES+=("$OUTPUT_FILE")
-        servers+=("$SERVER_NAME")
-        ssh "${SERVER_NAME}${SERVER_SUFFIX}" "
+        start_server_job "$SERVER_NAME" "
             set -e;
             docker pull openlibrary/olbase@${OLBASE_DIGEST}
             echo 'FROM openlibrary/olbase@${OLBASE_DIGEST}' | docker build --tag openlibrary/olbase:latest -f - .
             COMPOSE_FILE='${COMPOSE_FILE}' HOSTNAME=\$HOSTNAME docker compose --profile ${SERVER_NAME} pull
             source /opt/olsystem/bin/build_env.sh;
             COMPOSE_FILE='${COMPOSE_FILE}' HOSTNAME=\$HOSTNAME docker compose --profile ${SERVER_NAME} build
-        " &> "$OUTPUT_FILE" &
-        pids+=($!)
-        BACKGROUND_PIDS+=($!)
-        [ -t 1 ] || echo "   $SERVER_NAME ... (started in background)"
+        "
     done
-
     echo "Waiting for all servers to finish pulling images..."
-    local i n=0 start=$SECONDS running=${#pids[@]} frame line ok_mark fail_mark
-    if [ -t 1 ]; then
-        # One line per server, redrawn in place: a spinner and the elapsed time while it
-        # runs, then ✓ or ✗ and how long it took, as soon as that server finishes. Each
-        # frame is printed at once, so Ctrl-C can't land with the cursor mid-board.
-        ok_mark=$(green ✓)
-        fail_mark=$(red ✗)
-        for i in "${!pids[@]}"; do echo; done
-        while [ "$running" -gt 0 ]; do
-            printf -v frame '\033[%dA' "${#pids[@]}"  # back up to the first server's line
-            running=0
-            for i in "${!pids[@]}"; do
-                if [ -z "${results[$i]}" ] && ! kill -0 "${pids[$i]}" 2>/dev/null; then
-                    results[$i]=0
-                    wait "${pids[$i]}" || results[$i]=$?
-                    format_elapsed $((SECONDS - start))
-                    times[$i]=$ELAPSED
-                fi
-                if [ -z "${results[$i]}" ]; then
-                    running=$((running + 1))
-                    format_elapsed $((SECONDS - start))
-                    printf -v line '\033[K   %-12s %s %s\n' "${servers[$i]}" "${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]}" "$ELAPSED"
-                elif [ "${results[$i]}" -eq 0 ]; then
-                    printf -v line '\033[K   %-12s %s %s\n' "${servers[$i]}" "$ok_mark" "${times[$i]}"
-                else
-                    printf -v line '\033[K   %-12s %s %s\n' "${servers[$i]}" "$fail_mark" "${times[$i]}"
-                fi
-                frame+=$line
-            done
-            printf '%s' "$frame"
-            n=$((n + 1))
-            if [ "$running" -gt 0 ]; then
-                sleep 0.1
-            fi
-        done
-    else
-        for i in "${!pids[@]}"; do
-            echo -n "   ${servers[$i]} ... "
-            results[$i]=0
-            wait "${pids[$i]}" || results[$i]=$?
-            if [ "${results[$i]}" -eq 0 ]; then
-                echo "$(green ✓)"
-            else
-                echo "$(red ✗)"
-            fi
-        done
-    fi
-
-    local FAILED=0
-    for i in "${!pids[@]}"; do
-        if [ "${results[$i]}" -ne 0 ]; then
-            echo "$(red "Failed to pull images on ${servers[$i]}")"
-            echo "Output:"
-            cat "${output_files[$i]}"
-            FAILED=1
-        fi
-        rm -f "${output_files[$i]}"
-    done
-    BACKGROUND_PIDS=() BACKGROUND_FILES=()
-
-    return $FAILED
+    wait_for_server_jobs || rc=1
+    end_server_jobs "Failed to pull images on"
+    return $rc
 }
 
 check_servers_in_sync() {
@@ -1218,9 +1249,6 @@ deploy_wizard() {
     fi
     echo ""
 
-    # Now rather than in the openlibrary step, half an hour of olbase build later.
-    check_server_access
-
     # Start the olbase image build before the announcement so it builds during the
     # announcement and olsystem deploy. Without gh, it has to be started by hand.
     # If nothing has merged since the last build, the image is already up to date: warm
@@ -1230,6 +1258,8 @@ deploy_wizard() {
     elif ! start_olbase_build; then
         read -p "Once you've clicked 'Run workflow', press Enter to continue..."
     fi
+    # Now, while the image builds, rather than in the openlibrary step after it.
+    check_server_access
     echo ""
 
     # Announce the deploy
@@ -1346,6 +1376,8 @@ elif [ "$1" == "openlibrary" ]; then
     fi
 elif [ "$1" == "images" ]; then
     deploy_images $2
+elif [ "$1" == "access" ]; then
+    check_server_access
 elif [ "$1" == "warm" ]; then
     check_server_access
     check_olbase_image_up_to_date
@@ -1373,7 +1405,7 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ]; then  # If this works to detect empty
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|warm|check_server_storage|k8s <sha>]"
+    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|access|warm|check_server_storage|k8s <sha>]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
