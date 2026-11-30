@@ -474,7 +474,8 @@ HYDRATION_FIELDS = frozenset({AVAILABILITY_FIELD, ACQUISITIONS_FIELD, PRICE_FIEL
 # `fields` list when hydration is requested (or an availability filter is active)
 # but the caller didn't already ask for them; stripped back out of the response
 # docs afterwards so the response still honours the caller's `fields`.
-# `key` is always present, so it is never injected/stripped.
+# `key` is also injected (and stripped) for the acquisitions path -- it is only
+# guaranteed via default_fetched_fields, NOT when the caller passes explicit fields.
 _HYDRATION_SOURCE_FIELDS = ("ia", "ebook_access")
 
 AvailabilityFilter = Literal["all", "readable", "borrowable", "open"]
@@ -608,6 +609,12 @@ async def search_editions_json(
             if source not in solr_fields:
                 solr_fields.append(source)
                 injected.add(source)
+    # Acquisitions are fetched by `key` (Solr sets `fl` to exactly solr_fields and
+    # does NOT auto-add the uniqueKey), so a `fields=title,price` request that omits
+    # `key` would otherwise get an empty keys list and silently null pricing.
+    if hydrate_acquisitions and "key" not in solr_fields:
+        solr_fields.append("key")
+        injected.add("key")
     if not solr_fields:
         solr_fields = sorted(EditionSearchScheme.default_fetched_fields)
 

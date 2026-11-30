@@ -823,6 +823,29 @@ class TestEditionSearchHydration:
         assert "ia" in solr_fields
         assert "ebook_access" in solr_fields
 
+    def test_acquisitions_request_without_key_still_injects_key(self, fastapi_client, mock_edition_solr_query):
+        """Regression: `fields=title,price` omits key, but acquisitions are fetched BY key.
+
+        Solr sets `fl` to exactly the field list (no auto uniqueKey), so key must be
+        injected or _attach_acquisitions gets an empty key list and silently nulls price.
+        """
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "title": "T", "ebook_access": "no_ebook"}])
+        acquisitions = [Acquisition(access="buy", format="web", price="9.99 USD", url="https://example.com/buy", provider_name="bwb")]
+        fake_site = MagicMock()
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M", type=MagicMock(key="/type/edition"))]
+        with (
+            patch("openlibrary.fastapi.search.site", fake_site),
+            patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
+        ):
+            response = fastapi_client.get("/search/editions.json?fields=title,price")
+        assert response.status_code == 200
+        assert "key" in mock_edition_solr_query.call_args[1].get("fields")
+        # get_many was actually called with the key (the bug was it getting []).
+        fake_site.get.return_value.get_many.assert_called_once_with(["/books/OL1M"])
+        doc = response.json()["docs"][0]
+        assert doc["price"] == "9.99 USD"
+        assert "key" not in doc  # injected only to drive hydration, not requested
+
     def test_redirect_thing_is_skipped_in_acquisitions(self, fastapi_client, mock_edition_solr_query):
         """Regression: get_many returning a non-edition (redirect) Thing must not flow into get_acquisitions."""
         mock_edition_solr_query.return_value = _edition_solr_response(
