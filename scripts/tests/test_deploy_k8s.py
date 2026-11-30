@@ -25,7 +25,7 @@ def poll(answers: list, monkeypatch) -> int:
     return len(asked)
 
 
-def test_continues_once_a_third_of_the_window_is_on_the_new_build(monkeypatch):
+def test_continues_once_enough_of_the_window_is_on_the_new_build(monkeypatch):
     # Old pods answer with an HTML page, which fetch_status reports as None.
     answers = [None] * 20 + [answer(SHA, f"ol-web-{i}") for i in range(10)]
 
@@ -41,7 +41,7 @@ def test_gives_up_when_only_old_builds_answer(monkeypatch, capsys):
     monkeypatch.setattr(deploy_k8s, "GIVE_UP_SECONDS", 0)
 
     assert poll([], monkeypatch) == 0
-    assert "Fewer than 33%" in capsys.readouterr().out
+    assert "Fewer than 15%" in capsys.readouterr().out
 
 
 def test_names_the_distinct_new_pods_it_saw(monkeypatch, capsys):

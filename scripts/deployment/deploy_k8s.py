@@ -21,10 +21,11 @@ from typing import NoReturn, TextIO
 
 REPO = os.environ.get("K8S_MANIFESTS_REPO", "git@git.archive.org:platform-engineering/application-manifests.git")
 BRANCH = os.environ.get("K8S_MANIFESTS_BRANCH", "drini-ol-web")
-# Kubernetes only: the production hostname (openlibrary.org) also reaches the VMs, which don't run this build yet.
-STATUS_URL = os.environ.get("K8S_STATUS_URL", "https://ol-web.p01.us-west-1.archive.org/status.json")
+STATUS_URL = os.environ.get("K8S_STATUS_URL", "https://openlibrary.org/status.json")
 WINDOW = 30  # the share of new-build answers is judged over this many of the latest requests
-CONTINUE_AT = 1 / 3  # continue once this share of the window comes from pods running the new build
+# Continue once this share of the window comes from pods running the new build. The VMs also answer on openlibrary.org
+# and run the old build until they restart, so with Kubernetes taking about half the traffic this is about a third of its pods.
+CONTINUE_AT = 0.15
 POLL_SECONDS = 2
 # Network and HTTP errors are OSErrors; ValueError covers a body that isn't JSON. A tuple, because `ruff format` rewrites
 # `except (A, B):` without parentheses, which only Python 3.14 parses and deploy.sh may run an older python3.
