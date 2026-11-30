@@ -728,30 +728,6 @@ msgid "Recently shared highlights from Internet Archive books."
 msgstr ""
 
 #: snippets.html
-msgid "No snippets have been shared recently."
-msgstr ""
-
-#: snippets.html
-msgid "Sorry, snippets could not be loaded right now."
-msgstr ""
-
-#: snippets.html
-msgid "A highlighted snippet from a book"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.html
-msgid "Untitled"
-msgstr ""
-
-#: snippets.html
-msgid "Delete snippet"
-msgstr ""
-
-#: snippets.html
-msgid "Delete this snippet? This cannot be undone."
-msgstr ""
-
-#: snippets.html
 msgid "Loading snippets…"
 msgstr ""
 
@@ -9741,6 +9717,30 @@ msgstr ""
 
 #: signup.js
 msgid "A qualifying program must be selected"
+msgstr ""
+
+#: snippets.js
+msgid "Sorry, snippets could not be loaded right now."
+msgstr ""
+
+#: snippets.js
+msgid "A highlighted snippet from a book"
+msgstr ""
+
+#: snippets.js
+msgid "No snippets have been shared recently."
+msgstr ""
+
+#: snippets.js
+msgid "Delete snippet"
+msgstr ""
+
+#: snippets.js
+msgid "Delete this snippet? This cannot be undone."
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
+msgid "Untitled"
 msgstr ""
 
 #: subject-rows.js

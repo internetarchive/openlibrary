@@ -64,9 +64,7 @@ const COVERS = 'https://covers.test';
 function container({ canDelete = false, coversHost = COVERS } = {}) {
     const canDeleteAttr = canDelete ? ' data-can-delete="true"' : '';
     const coversHostAttr = coversHost ? ` data-covers-host="${coversHost}"` : '';
-    document.body.innerHTML =
-        `<ul class="js-snippets" data-i18n-empty="None" data-i18n-error="Oops" data-i18n-alt="Page" data-i18n-untitled="Untitled"${canDeleteAttr}${coversHostAttr}` +
-        ' data-i18n-delete="Delete snippet" data-i18n-delete-confirm="Sure?"></ul>';
+    document.body.innerHTML = `<ul class="js-snippets"${canDeleteAttr}${coversHostAttr}></ul>`;
     return document.querySelector('.js-snippets');
 }
 

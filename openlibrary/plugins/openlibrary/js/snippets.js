@@ -20,6 +20,8 @@
  * annotation.
  */
 
+import { _ } from './i18n.js';
+
 const LIMIT = 25;
 
 /** The ocaid is the /details/<id>/ path segment; archive.org ids are limited
@@ -31,15 +33,6 @@ const OCAID_RE = /\/details\/([A-Za-z0-9._-]+)/;
  * @param {HTMLElement} container - the <ul class="js-snippets"> element
  */
 export async function initSnippets(container) {
-    const strings = {
-        empty: container.dataset.i18nEmpty || '',
-        error: container.dataset.i18nError || '',
-        alt: container.dataset.i18nAlt || '',
-        untitled: container.dataset.i18nUntitled || 'Untitled',
-        delete: container.dataset.i18nDelete || 'Delete snippet',
-        deleteConfirm: container.dataset.i18nDeleteConfirm || 'Delete this snippet? This cannot be undone.'
-    };
-
     let items;
     try {
         const response = await fetch('/api/snippets?sort_by=created_date&order=desc');
@@ -49,13 +42,14 @@ export async function initSnippets(container) {
     } catch (error) {
         // eslint-disable-next-line no-console
         console.error('Failed to load snippets:', error);
-        container.innerHTML = statusHtml(strings.error);
+        container.innerHTML = statusHtml(_('Sorry, snippets could not be loaded right now.'));
         container.setAttribute('aria-busy', 'false');
         return;
     }
 
-    const cards = items.map((item, index) => cardHtml(item, index, strings.alt)).filter(Boolean);
-    container.innerHTML = cards.length ? cards.join('') : statusHtml(strings.empty);
+    const alt = _('A highlighted snippet from a book');
+    const cards = items.map((item, index) => cardHtml(item, index, alt)).filter(Boolean);
+    container.innerHTML = cards.length ? cards.join('') : statusHtml(_('No snippets have been shared recently.'));
     container.setAttribute('aria-busy', 'false');
     if (!cards.length) return;
 
@@ -67,11 +61,11 @@ export async function initSnippets(container) {
     // sets data-can-delete only for them; the DELETE endpoint re-checks the
     // role, so this is UI convenience, not the security boundary).
     if (container.dataset.canDelete === 'true') {
-        addDeleteControls(container, strings);
+        addDeleteControls(container);
     }
 
     // Enrich the whole page with a single bulk solr lookup.
-    await enrichCards(container, items, strings);
+    await enrichCards(container, items);
 }
 
 /**
@@ -79,7 +73,8 @@ export async function initSnippets(container) {
  * to super-librarians (gated by the caller). Deletes via the FastAPI endpoint,
  * which re-checks the role server-side.
  */
-function addDeleteControls(container, strings) {
+function addDeleteControls(container) {
+    const label = _('Delete snippet');
     const cards = container.querySelectorAll('.snippets-grid__item[data-snippet-id]');
     cards.forEach(li => {
         const id = li.dataset.snippetId;
@@ -87,10 +82,10 @@ function addDeleteControls(container, strings) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'snippet-card__delete';
-        button.setAttribute('aria-label', strings.delete);
-        button.title = strings.delete;
+        button.setAttribute('aria-label', label);
+        button.title = label;
         button.textContent = '×'; // ×
-        button.addEventListener('click', () => deleteSnippet(li, id, strings));
+        button.addEventListener('click', () => deleteSnippet(li, id));
         li.appendChild(button);
     });
 }
@@ -99,9 +94,9 @@ function addDeleteControls(container, strings) {
  * Delete one snippet by id, then drop its card. On failure the card stays so the
  * librarian can retry; the endpoint is the real authority on who may delete.
  */
-async function deleteSnippet(li, id, strings) {
+async function deleteSnippet(li, id) {
     // eslint-disable-next-line no-alert
-    if (!window.confirm(strings.deleteConfirm)) return;
+    if (!window.confirm(_('Delete this snippet? This cannot be undone.'))) return;
     try {
         const response = await fetch(`/snippets/${encodeURIComponent(id)}`, {
             method: 'DELETE',
@@ -161,7 +156,7 @@ function publicDetailsUrl(detailsUrl) {
  * ocaid has no solr match, keep their plain image + link (no caption, no shelf
  * button).
  */
-async function enrichCards(container, items, strings) {
+async function enrichCards(container, items) {
     const ocaidByIndex = items.map(ocaidFromItem);
     const ocaids = [...new Set(ocaidByIndex.filter(Boolean))];
     if (!ocaids.length) return;
@@ -172,7 +167,7 @@ async function enrichCards(container, items, strings) {
     const coversHost = container.dataset.coversHost || '';
     ocaidByIndex.forEach((ocaid, index) => {
         const edition = ocaid && byOcaid.get(ocaid);
-        if (edition) decorateCard(container, index, edition, coversHost, strings);
+        if (edition) decorateCard(container, index, edition, coversHost);
     });
 }
 
@@ -241,12 +236,12 @@ async function lookupEditionsByOcaid(ocaids) {
  * @param {SnippetEdition} edition
  * @param {string} coversHost - the coverstore's origin; covers are skipped without it
  */
-function decorateCard(container, index, edition, coversHost, strings) {
+function decorateCard(container, index, edition, coversHost) {
     const li = container.querySelector(`.snippets-grid__item[data-index="${index}"]`);
     if (!li) return;
 
     const editionUrl = `${edition.key}/${urlsafe(edition.title || 'untitled')}`;
-    const displayTitle = edition.title || strings.untitled;
+    const displayTitle = edition.title || _('Untitled');
     if (edition.title) {
         const img = li.querySelector('.snippet-card__img');
         if (img) img.alt = edition.title;
