@@ -748,8 +748,8 @@ class TestEditionSearchHydration:
             ]
         )
         avail = {
-            "/books/OL1M": {"status": "borrow_available", "available_to_borrow": True},
-            "/books/OL2M": {"status": "borrow_unavailable", "available_to_borrow": False, "available_to_waitlist": True},
+            "/books/OL1M": {"status": "borrow_available", "available_to_borrow": True, "is_lendable": True},
+            "/books/OL2M": {"status": "borrow_unavailable", "available_to_borrow": False, "available_to_waitlist": True, "is_lendable": True},
         }
         with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator(avail))):
             response = fastapi_client.get("/search/editions.json?availability=borrowable")
@@ -799,7 +799,7 @@ class TestEditionSearchHydration:
             Acquisition(access="buy", format="web", price="5.00 USD", url="https://example.com/buy", provider_name="betterworldbooks"),
         ]
         fake_site = MagicMock()
-        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M")]
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M", type=MagicMock(key="/type/edition"))]
         with (
             patch("openlibrary.fastapi.search.site", fake_site),
             patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
@@ -809,11 +809,47 @@ class TestEditionSearchHydration:
         assert doc["price"] == "5.00 USD"
         assert "acquisitions" not in doc  # only price was requested
 
+    def test_price_only_request_injects_source_fields(self, fastapi_client, mock_edition_solr_query):
+        """Regression: a price-only request must still inject ia/ebook_access so IA acquisitions resolve."""
+        fake_site = MagicMock()
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M", type=MagicMock(key="/type/edition"))]
+        with (
+            patch("openlibrary.fastapi.search.site", fake_site),
+            patch("openlibrary.fastapi.search.get_acquisitions", return_value=[]),
+        ):
+            response = fastapi_client.get("/search/editions.json?fields=key,price")
+        assert response.status_code == 200
+        solr_fields = mock_edition_solr_query.call_args[1].get("fields")
+        assert "ia" in solr_fields
+        assert "ebook_access" in solr_fields
+
+    def test_redirect_thing_is_skipped_in_acquisitions(self, fastapi_client, mock_edition_solr_query):
+        """Regression: get_many returning a non-edition (redirect) Thing must not flow into get_acquisitions."""
+        mock_edition_solr_query.return_value = _edition_solr_response(
+            [{"key": "/books/OL1M", "ebook_access": "public"}, {"key": "/books/OL2M", "ebook_access": "public"}]
+        )
+        fake_site = MagicMock()
+        fake_site.get.return_value.get_many.return_value = [
+            MagicMock(key="/books/OL1M", type=MagicMock(key="/type/edition")),
+            MagicMock(key="/books/OL2M", type=MagicMock(key="/type/redirect")),
+        ]
+        acquisitions = [Acquisition(access="open-access", format="web", price=None, url="https://archive.org/details/x", provider_name="ia")]
+        with (
+            patch("openlibrary.fastapi.search.site", fake_site),
+            patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions) as mock_get_acq,
+        ):
+            response = fastapi_client.get("/search/editions.json?fields=key,acquisitions")
+        docs = {doc["key"]: doc for doc in response.json()["docs"]}
+        assert docs["/books/OL1M"]["acquisitions"]  # real edition -> acquisitions attached
+        assert docs["/books/OL2M"]["acquisitions"] == []  # redirect -> no edition -> empty
+        # get_acquisitions is only ever called for the real edition, never the redirect.
+        assert mock_get_acq.call_count == 1
+
     def test_acquisitions_field_returns_list(self, fastapi_client, mock_edition_solr_query):
         mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public"}])
         acquisitions = [Acquisition(access="open-access", format="web", price=None, url="https://archive.org/details/x", provider_name="ia")]
         fake_site = MagicMock()
-        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M")]
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M", type=MagicMock(key="/type/edition"))]
         with (
             patch("openlibrary.fastapi.search.site", fake_site),
             patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
@@ -829,7 +865,7 @@ class TestEditionSearchHydration:
         mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public"}])
         acquisitions = [Acquisition(access="open-access", format="web", price=None, url="https://archive.org/details/x", provider_name="ia")]
         fake_site = MagicMock()
-        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M")]
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M", type=MagicMock(key="/type/edition"))]
         with (
             patch("openlibrary.fastapi.search.site", fake_site),
             patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
@@ -853,18 +889,25 @@ class TestEditionSearchHydration:
 @pytest.mark.parametrize(
     ("availability", "wanted", "expected"),
     [
+        # all / empty
         ({"status": "open"}, "all", True),
         (None, "all", True),
         (None, "open", False),
         ({}, "borrowable", False),
+        # open mirrors determine_access: is_readable OR status=="open"
         ({"status": "open"}, "open", True),
-        ({"status": "borrow_available", "available_to_borrow": True}, "open", False),
-        ({"available_to_borrow": True, "status": "borrow_available"}, "borrowable", True),
-        ({"available_to_borrow": False, "available_to_waitlist": True, "status": "borrow_unavailable"}, "borrowable", False),
+        ({"is_readable": True, "status": "borrow_available"}, "open", True),
+        ({"status": "borrow_available", "available_to_borrow": True, "is_lendable": True}, "open", False),
+        # borrowable mirrors determine_access: is_lendable AND (available_to_borrow OR available_to_browse)
+        ({"is_lendable": True, "available_to_borrow": True, "status": "borrow_available"}, "borrowable", True),
+        ({"is_lendable": True, "available_to_browse": True, "available_to_borrow": False}, "borrowable", True),
+        ({"available_to_borrow": True}, "borrowable", False),  # not is_lendable -> excluded (canonical guard)
+        ({"is_lendable": True, "available_to_borrow": False, "available_to_waitlist": True, "status": "borrow_unavailable"}, "borrowable", False),
+        # readable is the union of open and borrowable
         ({"status": "open"}, "readable", True),
-        ({"available_to_browse": True, "status": "borrow_available"}, "readable", True),
+        ({"is_lendable": True, "available_to_browse": True, "available_to_borrow": False}, "readable", True),
         ({"is_readable": True}, "readable", True),
-        ({"status": "borrow_unavailable", "available_to_borrow": False}, "readable", False),
+        ({"status": "borrow_unavailable", "is_lendable": True, "available_to_borrow": False}, "readable", False),
     ],
 )
 def test_availability_matches(availability, wanted, expected):

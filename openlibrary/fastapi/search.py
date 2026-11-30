@@ -484,26 +484,30 @@ def _availability_matches(availability: Mapping[str, Any] | None, wanted: str) -
     """Does a hydrated availability block satisfy the ``availability`` filter?
 
     Live semantics, read off the AvailabilityStatusV2 block the availability
-    service returns (contrast the static, indexed ``ebook_access`` enum):
+    service returns (contrast the static, indexed ``ebook_access`` enum). The
+    ``open`` and ``borrowable`` predicates mirror ``determine_access`` in
+    ``openlibrary/core/lending.py`` so these filters bucket an edition the same way
+    the rest of the app does; ``readable`` is their union (readable in-browser now):
 
     - ``all``        : no filter.
-    - ``open``       : free to read now (public domain / open access).
-    - ``borrowable`` : a lendable copy is available to borrow *right now* (not all
-                       copies checked out) -- the live signal Solr cannot provide.
-    - ``readable``   : readable in-browser right now (open, or a borrowable copy a
-                       reader can start browsing now).
+    - ``open``       : free to read now -- ``is_readable`` or ``status == "open"``.
+    - ``borrowable`` : a lendable copy is available right now -- ``is_lendable`` and
+                       (``available_to_borrow`` or ``available_to_browse``). This is
+                       the live signal Solr cannot provide.
+    - ``readable``   : readable in-browser now -- ``open`` or ``borrowable``.
     """
     if wanted == "all":
         return True
     if not availability:
         return False
-    status = availability.get("status")
+    is_open = bool(availability.get("is_readable")) or availability.get("status") == "open"
+    is_borrowable = bool(availability.get("is_lendable")) and (bool(availability.get("available_to_borrow")) or bool(availability.get("available_to_browse")))
     if wanted == "open":
-        return status == "open"
+        return is_open
     if wanted == "borrowable":
-        return bool(availability.get("available_to_borrow"))
+        return is_borrowable
     if wanted == "readable":
-        return status == "open" or bool(availability.get("is_readable")) or bool(availability.get("available_to_browse"))
+        return is_open or is_borrowable
     return True
 
 
@@ -515,7 +519,11 @@ def _attach_acquisitions(docs: list[dict], *, want_acquisitions: bool, want_pric
     for the whole page, then zipped back onto their Solr docs by key.
     """
     keys = [key for doc in docs if (key := doc.get("key"))]
-    editions = {edition.key: edition for edition in site.get().get_many(keys)} if keys else {}
+    # Only real editions -- get_many can hand back a redirect/placeholder Thing for a
+    # stale key, which must not flow into get_book_providers.
+    editions = {
+        thing.key: thing for thing in (site.get().get_many(keys) if keys else []) if getattr(getattr(thing, "type", None), "key", None) == "/type/edition"
+    }
     for doc in docs:
         edition = editions.get(doc.get("key"))
         acquisitions = get_acquisitions(doc, edition) if edition else []
@@ -585,6 +593,8 @@ async def search_editions_json(
     want_availability = AVAILABILITY_FIELD in requested
     want_acquisitions = ACQUISITIONS_FIELD in requested
     want_price = PRICE_FIELD in requested
+    # price is computed from acquisitions, so both travel the acquisitions path.
+    hydrate_acquisitions = want_acquisitions or want_price
     filter_availability = params.availability != "all"
     # The availability filter reads the hydrated availability block, so hydrate
     # even when the caller didn't ask for the field (we strip it back out below).
@@ -593,7 +603,7 @@ async def search_editions_json(
     # Solr gets the real fields only; inject the source fields hydration needs.
     solr_fields = [field for field in params.fields if field not in HYDRATION_FIELDS]
     injected: set[str] = set()
-    if hydrate_availability or want_acquisitions:
+    if hydrate_availability or hydrate_acquisitions:
         for source in _HYDRATION_SOURCE_FIELDS:
             if source not in solr_fields:
                 solr_fields.append(source)
@@ -623,7 +633,7 @@ async def search_editions_json(
         await add_availability_async(docs)
     if filter_availability:
         docs = [doc for doc in docs if _availability_matches(doc.get(AVAILABILITY_FIELD), params.availability)]
-    if (want_acquisitions or want_price) and docs:
+    if hydrate_acquisitions and docs:
         _attach_acquisitions(docs, want_acquisitions=want_acquisitions, want_price=want_price)
 
     # Strip source fields the caller didn't request, and the availability block if
