@@ -25,7 +25,6 @@ from openlibrary.core.env import get_ol_env
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_maintainer
-from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import status as status_module
@@ -79,7 +78,6 @@ class ServerStatus(BaseModel):
 
 
 @public_router.get("/status.json", response_model=ServerStatus)
-@nonblocking
 async def server_status() -> ServerStatus:
     """Which build this process runs, so a deploy can poll until the new SHA is live."""
     info = status_module.status_info
