@@ -24,34 +24,17 @@ stderr_red() {
     fi
 }
 
-# Background jobs and their temp files, stopped and removed on any exit: background jobs
-# in a script ignore Ctrl-C and would keep running. An EXIT trap, since some failures
-# `exit 1` without going through clean_exit.
-BACKGROUND_PIDS=()
-BACKGROUND_FILES=()
+# Background jobs are stopped, and their output removed, on any exit: background jobs in
+# a script ignore Ctrl-C and would keep running. An EXIT trap, since some failures
+# `exit 1` without going through clean_exit. `jobs -p` lists only jobs still running.
+JOB_OUTPUT_DIR=$(mktemp -d)
 
 stop_background_jobs() {
-    if [ ${#BACKGROUND_PIDS[@]} -gt 0 ]; then
-        kill "${BACKGROUND_PIDS[@]}" 2>/dev/null || true
-    fi
-    if [ ${#BACKGROUND_FILES[@]} -gt 0 ]; then
-        rm -f "${BACKGROUND_FILES[@]}"
-    fi
+    kill $(jobs -p) 2>/dev/null || true
+    rm -rf "$JOB_OUTPUT_DIR"
 }
 
 trap stop_background_jobs EXIT
-
-# Drop finished jobs from BACKGROUND_PIDS, so the exit trap can't signal a reused pid.
-forget_background_jobs() {
-    local kept=() pid forget
-    for pid in "${BACKGROUND_PIDS[@]}"; do
-        for forget in "$@"; do
-            [ "$pid" = "$forget" ] && continue 2
-        done
-        kept+=("$pid")
-    done
-    BACKGROUND_PIDS=("${kept[@]}")
-}
 
 clean_exit() {
     if [ -d "$DEPLOY_DIR" ]; then
@@ -276,15 +259,14 @@ check_for_local_changes() {
 check_server_access() {
     echo ""
     echo "Checking server access..."
-    local name rc=0
+    local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
-        # BatchMode: fail on a password or host key prompt, rather than show one for
-        # every server at once.
-        start_server_job "$name" "sudo usermod -a -G docker \"\$USER\"" -o ConnectTimeout=10 -o BatchMode=yes
+        start_server_job "$name" "sudo usermod -a -G docker \"\$USER\"" -o ConnectTimeout=10
     done
-    wait_for_server_jobs || rc=1
-    end_server_jobs "Could not access"
-    return $rc
+    if ! wait_for_server_jobs "Could not access"; then
+        echo "These checks can't answer prompts: if ssh wanted a password or to confirm a host key, ssh to that server once by hand, then retry."
+        return 1
+    fi
 }
 
 copy_to_servers() {
@@ -742,28 +724,28 @@ wait_with_spinner() {
 SERVER_JOB_NAMES=()
 SERVER_JOB_PIDS=()
 SERVER_JOB_OUTPUTS=()
-SERVER_JOB_RESULTS=()
 
 # Start running <remote command> over ssh on <server> (a hostname without $SERVER_SUFFIX),
 # in the background; any further arguments are ssh options. Wait for the jobs started this
-# way with wait_for_server_jobs, then call end_server_jobs.
+# way with wait_for_server_jobs.
 start_server_job() {
     local name=$1 command=$2 output
     shift 2
-    output=$(mktemp)
-    ssh "$@" "${name}${SERVER_SUFFIX}" "$command" &> "$output" &
+    output=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
+    # BatchMode: a background ssh fails on a password or host key prompt instead of
+    # drawing it over the wizard.
+    ssh -o BatchMode=yes "$@" "${name}${SERVER_SUFFIX}" "$command" &> "$output" &
     SERVER_JOB_NAMES+=("$name")
     SERVER_JOB_PIDS+=($!)
     SERVER_JOB_OUTPUTS+=("$output")
-    BACKGROUND_PIDS+=($!)
-    BACKGROUND_FILES+=("$output")
 }
 
-# Wait for every server job, setting SERVER_JOB_RESULTS to their exit statuses; returns 1
-# if any failed. On a terminal, shows a line per server, redrawn in place: a spinner and
-# the elapsed time while it runs, then ✓ or ✗ and how long it took.
+# Wait for every server job, then print "<failure message> <server>:" and the output of
+# each one that failed; returns 1 if any failed. On a terminal, shows a line per server,
+# redrawn in place: a spinner and the elapsed time while it runs, then ✓ or ✗ and how
+# long it took.
 wait_for_server_jobs() {
-    local i n=0 start=$SECONDS running=${#SERVER_JOB_PIDS[@]} frame line ok_mark fail_mark failed=0 times=()
+    local i n=0 start=$SECONDS running=${#SERVER_JOB_PIDS[@]} frame line ok_mark fail_mark failed=0 results=() times=()
     if [ -t 1 ]; then
         ok_mark=$(green ✓)
         fail_mark=$(red ✗)
@@ -773,17 +755,17 @@ wait_for_server_jobs() {
             printf -v frame '\033[%dA' "${#SERVER_JOB_PIDS[@]}"  # back up to the first server's line
             running=0
             for i in "${!SERVER_JOB_PIDS[@]}"; do
-                if [ -z "${SERVER_JOB_RESULTS[$i]}" ] && ! kill -0 "${SERVER_JOB_PIDS[$i]}" 2>/dev/null; then
-                    SERVER_JOB_RESULTS[$i]=0
-                    wait "${SERVER_JOB_PIDS[$i]}" || SERVER_JOB_RESULTS[$i]=$?
+                if [ -z "${results[$i]}" ] && ! kill -0 "${SERVER_JOB_PIDS[$i]}" 2>/dev/null; then
+                    results[$i]=0
+                    wait "${SERVER_JOB_PIDS[$i]}" || results[$i]=$?
                     format_elapsed $((SECONDS - start))
                     times[$i]=$ELAPSED
                 fi
-                if [ -z "${SERVER_JOB_RESULTS[$i]}" ]; then
+                if [ -z "${results[$i]}" ]; then
                     running=$((running + 1))
                     format_elapsed $((SECONDS - start))
                     printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]}" "$ELAPSED"
-                elif [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
+                elif [ "${results[$i]}" -eq 0 ]; then
                     printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "$ok_mark" "${times[$i]}"
                 else
                     printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "$fail_mark" "${times[$i]}"
@@ -799,34 +781,25 @@ wait_for_server_jobs() {
     else
         for i in "${!SERVER_JOB_PIDS[@]}"; do
             echo -n "   ${SERVER_JOB_NAMES[$i]} ... "
-            SERVER_JOB_RESULTS[$i]=0
-            wait "${SERVER_JOB_PIDS[$i]}" || SERVER_JOB_RESULTS[$i]=$?
-            if [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
+            results[$i]=0
+            wait "${SERVER_JOB_PIDS[$i]}" || results[$i]=$?
+            if [ "${results[$i]}" -eq 0 ]; then
                 echo "$(green ✓)"
             else
                 echo "$(red ✗)"
             fi
         done
     fi
-    for i in "${!SERVER_JOB_RESULTS[@]}"; do
-        [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ] || failed=1
-    done
-    return $failed
-}
-
-# Print "<message> <server>:" and the output of each server job that failed, then delete
-# the jobs' output and forget them.
-end_server_jobs() {
-    local i
     for i in "${!SERVER_JOB_PIDS[@]}"; do
-        if [ "${SERVER_JOB_RESULTS[$i]}" -ne 0 ]; then
+        if [ "${results[$i]}" -ne 0 ]; then
             echo "$(red "$1 ${SERVER_JOB_NAMES[$i]}${SERVER_SUFFIX}:")"
             sed 's/^/      /' "${SERVER_JOB_OUTPUTS[$i]}"
+            failed=1
         fi
     done
     rm -f "${SERVER_JOB_OUTPUTS[@]}"
-    forget_background_jobs "${SERVER_JOB_PIDS[@]}"
-    SERVER_JOB_NAMES=() SERVER_JOB_PIDS=() SERVER_JOB_OUTPUTS=() SERVER_JOB_RESULTS=()
+    SERVER_JOB_NAMES=() SERVER_JOB_PIDS=() SERVER_JOB_OUTPUTS=()
+    return $failed
 }
 
 # Sets OLBASE_LATEST_DIGEST to the digest of openlibrary/olbase:latest's amd64 image.
@@ -857,17 +830,15 @@ start_nexus_warm() {
         fi
         kill "$NEXUS_WARM_PID" 2>/dev/null || true
         wait "$NEXUS_WARM_PID" 2>/dev/null || true
-        forget_background_jobs "$NEXUS_WARM_PID"
         rm -f "$NEXUS_WARM_OUTPUT"
-        echo "   openlibrary/olbase:latest has changed since the nexus warm started."
+        echo "   Replacing the nexus warm of olbase@${NEXUS_WARM_DIGEST}."
     fi
     NEXUS_WARM_DIGEST=$digest
     NEXUS_WARM_SERVER=$(echo "${SERVERS:-$ALL_HOSTNAMES}" | awk '{print $1}')
-    NEXUS_WARM_OUTPUT=$(mktemp)
-    ssh "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
+    NEXUS_WARM_OUTPUT=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
+    # BatchMode: see start_server_job.
+    ssh -o BatchMode=yes "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
     NEXUS_WARM_PID=$!
-    BACKGROUND_PIDS+=("$NEXUS_WARM_PID")
-    BACKGROUND_FILES+=("$NEXUS_WARM_OUTPUT")
     echo "   Warming the nexus cache on ${NEXUS_WARM_SERVER} in the background (olbase@${digest})"
 }
 
@@ -889,7 +860,6 @@ wait_nexus_warm() {
         cat "$NEXUS_WARM_OUTPUT"
     fi
     rm -f "$NEXUS_WARM_OUTPUT"
-    forget_background_jobs "$NEXUS_WARM_PID"
     NEXUS_WARM_PID=""
     return $rc
 }
@@ -908,7 +878,6 @@ deploy_images() {
     start_nexus_warm "$OLBASE_DIGEST"
     wait_nexus_warm || return 1
 
-    local rc=0
     for SERVER_NAME in $HOSTNAMES; do
         start_server_job "$SERVER_NAME" "
             set -e;
@@ -920,9 +889,7 @@ deploy_images() {
         "
     done
     echo "Waiting for all servers to finish pulling images..."
-    wait_for_server_jobs || rc=1
-    end_server_jobs "Failed to pull images on"
-    return $rc
+    wait_for_server_jobs "Failed to pull images on"
 }
 
 check_servers_in_sync() {
@@ -934,7 +901,7 @@ check_servers_in_sync() {
 
 check_server_storage() {
     echo "Checking server storage space..."
-    local name rc=0
+    local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
         # Fails if any of the mounts at /, /1 or /2 has less than 2GB free.
         start_server_job "$name" "
@@ -944,10 +911,7 @@ check_server_storage() {
             exit 1
         "
     done
-    wait_for_server_jobs || rc=1
-    end_server_jobs "Storage check failed on"
-
-    if [ $rc -ne 0 ]; then
+    if ! wait_for_server_jobs "Storage check failed on"; then
         echo "Some servers have less than 2GB of free space. Please free up space before proceeding."
         echo "Run the docker builder cache prune command on the failing servers to free up space."
         echo "eg. ssh FOO docker builder prune -f"
@@ -1248,7 +1212,7 @@ deploy_wizard() {
     elif ! start_olbase_build; then
         read -p "Once you've clicked 'Run workflow', press Enter to continue..."
     fi
-    # Now, while the image builds, rather than in the openlibrary step after it.
+    # Before announcing the deploy, so an unreachable server stops it first.
     check_server_access
     echo ""
 

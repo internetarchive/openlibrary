@@ -16,11 +16,13 @@ import pytest
 DEPLOY_SH = Path("./scripts/deployment/deploy.sh")
 OLD = "sha256:" + "a" * 64
 NEW = "sha256:" + "b" * 64
+# How the warm calls ssh: no background ssh may stop to prompt.
+WARM = "-o BatchMode=yes alpha.test docker pull openlibrary/olbase@"
 
 PRELUDE = r"""
 curl() { echo "$CURL_ANSWER"; }
 jq() { echo "$JQ_ANSWER"; }
-ssh() { echo "$1 $2" >> "$SSH_LOG"; }
+ssh() { echo "$*" >> "$SSH_LOG"; }
 source "$DEPLOY_FUNCS"
 DEPLOY_DIR=$(mktemp -d)  # so an error exit cleans up this, not /tmp/openlibrary_deploy
 SERVER_SUFFIX=.test
@@ -99,10 +101,10 @@ def test_deploy_images_rewarms_when_latest_moved_after_the_early_warm(run):
     )
     assert rc == 0, out
     assert out.count("Warming the nexus cache") == 2, out
-    assert "olbase:latest has changed since the nexus warm started" in out
+    assert f"Replacing the nexus warm of olbase@{OLD}" in out
     # The replaced warm may be killed before it gets as far as ssh, so only the last is certain.
-    warms = [call for call in ssh_calls if call.startswith("alpha.test docker pull")]
-    assert warms[-1] == f"alpha.test docker pull openlibrary/olbase@{NEW}"
+    warms = [call for call in ssh_calls if call.startswith(WARM)]
+    assert warms[-1] == WARM + NEW
     pulls = [call for call in ssh_calls if "docker build" in call]
     assert len(pulls) == 2
     assert all(NEW in call and OLD not in call for call in pulls)
@@ -111,13 +113,15 @@ def test_deploy_images_rewarms_when_latest_moved_after_the_early_warm(run):
 def test_deploy_images_reuses_an_early_warm_of_the_same_digest(run):
     rc, out, ssh_calls = run(f"start_nexus_warm {NEW}; deploy_images")
     assert rc == 0, out
-    assert [call for call in ssh_calls if call.startswith("alpha.test docker pull")] == [f"alpha.test docker pull openlibrary/olbase@{NEW}"]
+    assert [call for call in ssh_calls if call.startswith(WARM)] == [WARM + NEW]
+    # The warm and both servers' pulls.
+    assert sum(call.startswith("-o BatchMode=yes ") for call in ssh_calls) == 3, ssh_calls
 
 
 def test_a_failed_warm_shows_its_output_and_can_be_retried(run):
     rc, out, ssh_calls = run(
         f"""
-        ssh() {{ echo "$1 $2" >> "$SSH_LOG"; echo "the mirror broke"; return 1; }}
+        ssh() {{ echo "$*" >> "$SSH_LOG"; echo "the mirror broke"; return 1; }}
         start_nexus_warm {NEW}
         wait_nexus_warm || echo "warm failed"
         start_nexus_warm {NEW}
@@ -197,7 +201,11 @@ def test_check_server_storage_reports_low_space_and_unreachable_servers(run):
             echo "/dev/sda1 100 50 5000000000 50% /"
             case "$HOST" in full.test) echo "/dev/sdb1 100 50 1000 99% /1";; esac
         }
-        ssh() { case "$1" in gone.test) echo "ssh: Could not resolve hostname gone.test" >&2; return 255;; esac; HOST=$1 eval "$2"; }
+        ssh() {
+            [ "$1 $2" = "-o BatchMode=yes" ] && shift 2
+            case "$1" in gone.test) echo "ssh: Could not resolve hostname gone.test" >&2; return 255;; esac
+            HOST=$1 eval "$2"
+        }
         SERVERS="roomy full gone" check_server_storage || echo "rc=$?"
         """
     )
