@@ -117,9 +117,6 @@ def test_get_async_session_reuses_one_client_per_loop():
     assert first is second
 
 
-# Captured before any fixture patches httpx.AsyncClient (which is module-global).
-RealAsyncClient = httpx.AsyncClient
-
 SNIPPETS = [
     {"id": 1, "annotation": "https://archive.org/details/macklife0000mack/page/3/mode/2up?text=a+b%2Cc", "uri": None},
     {"id": 2, "annotation": None, "uri": "https://www-drini.archive.org/details/annakarnina00tols/page/n7"},
@@ -141,6 +138,7 @@ class ImageUpstream:
         self.content_type = "image/jpeg"
         self.status_code = 200
         self.error: Exception | None = None
+        self.list_snippets = AsyncMock(return_value=SNIPPETS)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -152,12 +150,11 @@ class ImageUpstream:
 
 
 @pytest.fixture
-def snippet_image_upstream(mock_upstream):
-    _, mock_response = mock_upstream
-    mock_response.json = MagicMock(return_value=SNIPPETS)
+def snippet_image_upstream():
     upstream = ImageUpstream()
-    client = RealAsyncClient(transport=httpx.MockTransport(upstream))
+    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     with (
+        patch("openlibrary.fastapi.cdn.snippets.list_snippets", new=upstream.list_snippets),
         patch("openlibrary.fastapi.cdn.cache.singleflight_cache", new=lambda key, compute, ttl: compute()),
         patch("openlibrary.fastapi.cdn.get_snippet_image_session", return_value=client),
     ):
@@ -219,16 +216,14 @@ class TestSnippetImage:
         snippet_image_upstream.error = httpx.ConnectError("connection refused")
         assert fastapi_client.get("/cdn/snippets/1").status_code == 502
 
-    def test_non_integer_id_is_rejected(self, fastapi_client, mock_upstream, snippet_image_upstream):
-        mock_client, _ = mock_upstream
+    def test_non_integer_id_is_rejected(self, fastapi_client, snippet_image_upstream):
         response = fastapi_client.get("/cdn/snippets/abc")
 
         assert response.status_code == 422
-        mock_client.get.assert_not_called()
+        snippet_image_upstream.list_snippets.assert_not_called()
 
-    def test_list_upstream_error_returns_502(self, fastapi_client, mock_upstream, snippet_image_upstream):
-        mock_client, _ = mock_upstream
-        mock_client.get.side_effect = httpx.RequestError("connection refused")
+    def test_list_upstream_error_returns_502(self, fastapi_client, snippet_image_upstream):
+        snippet_image_upstream.list_snippets.return_value = None
 
         response = fastapi_client.get("/cdn/snippets/1")
 
