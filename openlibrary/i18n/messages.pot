@@ -9113,6 +9113,19 @@ msgid "Paste image"
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "Choose a file"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "or press %(shortcut)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Pick or upload an image to save."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "No image found on your clipboard."
 msgstr ""
 
@@ -9241,6 +9254,18 @@ msgid "Cover of an edition"
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "Drop a cover image here"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "A photo or scan of the front cover. JPG, GIF, PNG or WebP, up to 10 MB."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This image is small and may look blurry. Covers look best at least 500 px tall."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Cover guidelines"
 msgstr ""
 
@@ -9263,6 +9288,14 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "Uploaded photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop a photo here"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This image is small and may look blurry. Photos look best at least 500 px tall."
 msgstr ""
 
 #: lit/OlCoverManager.js

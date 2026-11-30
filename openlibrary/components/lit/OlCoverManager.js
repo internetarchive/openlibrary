@@ -3,7 +3,6 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import './OLButton.js';
 import './OlIcon.js';
-import { menuRow } from './control-styles.js';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
 import { _, lookup, ngettext } from '../../plugins/openlibrary/js/i18n.js';
 import { showToast } from './toast.js';
@@ -23,6 +22,9 @@ const SHARED_STRINGS = {
     slotHintTouch: _('Pick an image, or add your own'),
     fileTypes: _('JPG, GIF, PNG or WebP, up to 10 MB.'),
     paste: _('Paste image'),
+    chooseFile: _('Choose a file'),
+    pasteShortcut: _('or press %(shortcut)s'),
+    statusPick: _('Pick or upload an image to save.'),
     errorClipboard: _('No image found on your clipboard.'),
     dropHere: _('Drop to upload'),
     current: _('Current'),
@@ -67,6 +69,9 @@ export const COVER_STRINGS = {
     pickLabelCurrent: _('%(name)s (current cover)'),
     titleUpload: _('Uploaded cover'),
     sourceEdition: _('Cover of an edition'),
+    emptyHeading: _('Drop a cover image here'),
+    emptyHint: _('A photo or scan of the front cover. JPG, GIF, PNG or WebP, up to 10 MB.'),
+    smallImage: _('This image is small and may look blurry. Covers look best at least 500 px tall.'),
     guidelines: _('Cover guidelines'),
     saved: _('Cover updated')
 };
@@ -79,6 +84,9 @@ export const PHOTO_STRINGS = {
     newHeading: _('New photo'),
     pickLabelCurrent: _('%(name)s (current photo)'),
     titleUpload: _('Uploaded photo'),
+    emptyHeading: _('Drop a photo here'),
+    emptyHint: _('JPG, GIF, PNG or WebP, up to 10 MB.'),
+    smallImage: _('This image is small and may look blurry. Photos look best at least 500 px tall.'),
     guidelines: _('Image guidelines'),
     saved: _('Photo updated')
 };
@@ -101,6 +109,19 @@ const NOTE_MAX = 200;
 // How long the skeleton waits on suggestion thumbnails; one that answers later still joins the list.
 const CHECK_WAIT_MS = 1500;
 const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
+const PASTE_SHORTCUT = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+// The coverstore's L size fits in 500 × 500, so an image shorter than that is shown scaled up.
+const MIN_LONG_SIDE = 500;
+
+/** An image's pixel size, read from the browser, or null when it can't be decoded. */
+function imageSize(url) {
+    return new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => resolve(img.naturalWidth ? { width: img.naturalWidth, height: img.naturalHeight } : null);
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+}
 
 /**
  * Picks and manages the images for a book, work, or author: every image
@@ -108,8 +129,9 @@ const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && typeof navigator.
  * scans, Amazon's cover for the ISBN, a Wikidata photo, a work's edition covers).
  *
  * Two slots sit side by side at the same size: the current image, and the one
- * Save will put in its place. Until something is picked the New slot is the
- * drop target. When a book's own cover is being replaced, the footer asks why,
+ * Save will put in its place, beside a grid of every image to pick from. Until
+ * something is picked the New slot is the drop target. A record with no image
+ * and nothing to suggest shows one wide drop zone instead. When a book's own cover is being replaced, the footer asks why,
  * beside Save; answering is not required. Adding a spare image or removing an
  * old one never asks. New images are added by drop, paste, or
  * file picker; any attached image can be removed from the record. Nothing is
@@ -146,7 +168,6 @@ export class OlCoverManager extends LitElement {
     };
 
     static styles = [
-        menuRow,
         css`
             :host {
                 display: block;
@@ -296,65 +317,64 @@ export class OlCoverManager extends LitElement {
                 margin: 0;
             }
 
+            /* Covers are picked by eye, so the images are tiles at a size that can be compared. */
             .options {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+                gap: var(--spacing-lg) var(--spacing-md);
                 margin: 0;
                 padding: 0;
                 list-style: none;
             }
 
+            @media (max-width: 767px) {
+                .options {
+                    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+                }
+            }
+
             .row {
                 position: relative;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: var(--spacing-3xs);
+                min-width: 0;
             }
 
-            /* Repeated rows are split by the lightest rule, not boxed; the selected pill drops the rules around it. */
-            .row + .row::before {
-                content: '';
-                position: absolute;
-                inset-block-start: 0;
-                inset-inline: var(--spacing-sm);
-                border-top: var(--border-width-thin) solid var(--color-border-extra-subtle);
-            }
-
-            .row:has(:checked)::before,
-            .row:has(:checked) + .row::before {
-                display: none;
-            }
-
-            /* A menu row, flush with the column rather than inset in a panel. */
             .option {
-                gap: var(--spacing-md);
-                margin-inline: 0;
-                padding: var(--spacing-sm);
+                display: flex;
+                flex-direction: column;
+                gap: var(--spacing-xs);
+                width: 100%;
+                min-width: 0;
+                cursor: pointer;
                 user-select: none;
             }
 
-            /* The row wears the focus ring, not the radio inside it. */
-            .option input:focus-visible {
-                outline: none;
-            }
-
-            .option:has(:focus-visible) {
-                outline: var(--focus-width) solid var(--color-focus-ring);
-                outline-offset: -2px;
-            }
-
             .option:has(:disabled) {
-                background: none;
                 cursor: default;
             }
 
-            /* Room for Remove / Undo, which sits over the row's end. */
-            .row.removable .option {
-                padding-inline-end: calc(var(--spacing-md) + 64px);
+            /* The image's frame wears the focus ring and the selection, not the hidden radio. */
+            .option:has(:focus-visible) .thumb {
+                outline: var(--focus-width) solid var(--color-focus-ring);
+                outline-offset: 2px;
             }
 
             .thumb {
                 position: relative;
-                flex: none;
-                display: grid;
-                place-items: center;
-                width: 36px;
-                height: 54px;
+                display: flex;
+                align-items: flex-end;
+                justify-content: center;
+                aspect-ratio: 2 / 3;
+                border-radius: var(--border-radius-thumbnail);
+            }
+
+            .option:has(:checked) .thumb {
+                box-shadow:
+                    0 0 0 2px var(--color-surface),
+                    0 0 0 4px var(--color-link);
             }
 
             .thumb img {
@@ -368,6 +388,19 @@ export class OlCoverManager extends LitElement {
 
             .removed .thumb img {
                 opacity: 0.3;
+            }
+
+            .check {
+                position: absolute;
+                inset-block-start: calc(-1 * var(--spacing-xs));
+                inset-inline-end: calc(-1 * var(--spacing-xs));
+                display: grid;
+                place-items: center;
+                width: 22px;
+                height: 22px;
+                border-radius: 50%;
+                background: var(--color-link);
+                color: var(--color-on-primary);
             }
 
             .busy {
@@ -396,12 +429,28 @@ export class OlCoverManager extends LitElement {
                 min-width: 0;
             }
 
+            /* A tile is narrow, so its caption wraps: a source cut to "Internet Archiv…" can't be told apart. */
             .option .title {
-                overflow: hidden;
-                font-size: var(--font-size-body-medium);
+                font-size: var(--font-size-body-small);
+                font-weight: var(--font-weight-medium);
                 line-height: var(--line-height-meta);
-                white-space: nowrap;
-                text-overflow: ellipsis;
+                overflow-wrap: anywhere;
+            }
+
+            .option:has(:checked) .title {
+                color: var(--color-link);
+            }
+
+            /* A tile is narrow: its details stack as lines rather than run on with dots. */
+            .option .meta {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0;
+            }
+
+            .option .meta .detail {
+                white-space: normal;
+                overflow-wrap: anywhere;
             }
 
             .meta {
@@ -413,11 +462,6 @@ export class OlCoverManager extends LitElement {
                 font-size: var(--font-size-body-small);
                 font-weight: var(--font-weight-regular);
                 line-height: var(--line-height-meta);
-            }
-
-            .option .meta > :is(.tag, .detail) + .detail::before {
-                content: '·' / '';
-                margin-inline-end: var(--spacing-xs);
             }
 
             /* A date or a size wraps as a whole, never "434 × 685" on one line and "px" on the next. */
@@ -443,10 +487,6 @@ export class OlCoverManager extends LitElement {
             }
 
             .row .text-action {
-                position: absolute;
-                top: 50%;
-                inset-inline-end: var(--spacing-md);
-                transform: translateY(-50%);
                 color: var(--color-text-secondary);
                 font-size: var(--font-size-body-small);
             }
@@ -485,7 +525,7 @@ export class OlCoverManager extends LitElement {
                 }
 
                 .hint-pointer {
-                    display: inline;
+                    display: revert;
                 }
 
                 .slot-empty:hover {
@@ -494,8 +534,10 @@ export class OlCoverManager extends LitElement {
                     color: var(--color-primary);
                 }
 
-                .option:has(:disabled):hover {
-                    background: none;
+                .option:not(:has(:disabled, :checked)):hover .thumb {
+                    box-shadow:
+                        0 0 0 2px var(--color-surface),
+                        0 0 0 4px var(--color-border);
                 }
 
                 .text-action:hover {
@@ -655,10 +697,73 @@ export class OlCoverManager extends LitElement {
                 border-radius: var(--border-radius-thumbnail);
             }
 
-            .skeleton-row {
-                height: 70px;
-                margin-bottom: var(--spacing-xs);
-                border-radius: var(--border-radius-menu-row);
+            /* Drop, choose or paste: everything a record with no image can do, across the whole dialog. */
+            .empty {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: var(--spacing-sm);
+                min-height: 320px;
+                padding: var(--spacing-2xl) var(--spacing-lg);
+                border: var(--border-width-thick) dashed var(--color-border);
+                border-radius: var(--border-radius-card);
+                color: var(--color-text-secondary);
+                text-align: center;
+                box-sizing: border-box;
+            }
+
+            .empty.dragging {
+                border-color: var(--color-primary);
+                background: var(--color-primary-subtle);
+                color: var(--color-primary);
+            }
+
+            .empty p {
+                margin: 0;
+            }
+
+            .empty-heading {
+                color: var(--color-text);
+                font-size: var(--font-size-title-medium);
+                font-weight: var(--font-weight-medium);
+            }
+
+            .empty.dragging .empty-heading {
+                color: var(--color-primary);
+            }
+
+            .empty-hint {
+                max-width: 32em;
+                font-size: var(--font-size-body-medium);
+                line-height: var(--line-height-body);
+                text-wrap: balance;
+            }
+
+            .empty .buttons {
+                margin-top: var(--spacing-xs);
+            }
+
+            .empty-shortcut {
+                font-size: var(--font-size-body-small);
+            }
+
+            .small-image {
+                display: flex;
+                align-items: flex-start;
+                gap: var(--spacing-xs);
+                margin: var(--spacing-sm) 0 0;
+                padding: var(--spacing-xs) var(--spacing-sm);
+                border-radius: var(--border-radius-card);
+                background: var(--color-warning-bg);
+                color: var(--color-warning-fg);
+                font-size: var(--font-size-body-small);
+                line-height: var(--line-height-meta);
+            }
+
+            .small-image ol-icon {
+                flex: none;
+                margin-top: 1px;
             }
 
             .load-error {
@@ -996,6 +1101,8 @@ export class OlCoverManager extends LitElement {
         const placeholder = { id: `pending:${this._pendingCount}`, kind: 'upload', pending: true, thumb: objectUrl, objectUrl };
         this._added = [placeholder, ...this._added];
         const selectedBefore = this._selected;
+        // The upload's reply has no size: the coverstore hasn't measured the image yet.
+        const size = imageSize(objectUrl);
         // False once the dialog was closed (and reset) while this upload was in flight.
         const stillListed = () => this._added.some(added => added.id === placeholder.id);
 
@@ -1008,7 +1115,8 @@ export class OlCoverManager extends LitElement {
             if (!response.ok) throw new Error(result.detail || response.statusText);
             if (!stillListed()) return;
             // Keep showing the local preview: the coverstore may still be making its thumbnails.
-            const item = { ...result, thumb: objectUrl, preview: objectUrl, objectUrl, session: true };
+            const item = { ...result, ...(await size), thumb: objectUrl, preview: objectUrl, objectUrl, session: true };
+            if (!stillListed()) return;
             this._added = this._added.map(added => (added.id === placeholder.id ? item : added));
             // Don't override an image the member picked while this was uploading.
             if (this._selected === selectedBefore) this._selected = item.id;
@@ -1106,12 +1214,12 @@ export class OlCoverManager extends LitElement {
             case 'edition':
                 return { title: this._t('sourceEdition'), details: item.details ?? [] };
             default: {
-                if (item.session || item.pending) return { title: this._t('titleYou'), details: [this._t('detailJustNow')] };
-                const uploader = item.added_by?.name;
                 const lang = document.documentElement.lang || 'en';
-                const date = item.created ? new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(item.created)) : '';
                 const number = new Intl.NumberFormat(lang);
                 const size = item.width && item.height ? this._t('detailSize', { width: number.format(item.width), height: number.format(item.height) }) : '';
+                if (item.session || item.pending) return { title: this._t('titleYou'), details: [this._t('detailJustNow'), size].filter(Boolean) };
+                const uploader = item.added_by?.name;
+                const date = item.created ? new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(item.created)) : '';
                 const details = [date, size].filter(Boolean);
                 // With no uploader, date or size on file, the id still tells two images apart.
                 if (!details.length && !uploader) details.push(this._t('detailId', { id: item.image_id }));
@@ -1170,6 +1278,11 @@ export class OlCoverManager extends LitElement {
                         ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
                     </div>
                     ${picked ? this._renderCaption(picked) : nothing}
+                    ${
+                        picked && this._isSmall(picked)
+                            ? html`<p class="small-image"><ol-icon name="triangle-alert" size="sm"></ol-icon><span>${this._t('smallImage')}</span></p>`
+                            : nothing
+                    }
                 </div>
             </div>
         </section>`;
@@ -1201,6 +1314,12 @@ export class OlCoverManager extends LitElement {
         </div>`;
     }
 
+    /** A known size whose long side is under what the book page shows. */
+    _isSmall(item) {
+        return Boolean(item.width && item.height) && Math.max(item.width, item.height) < MIN_LONG_SIDE;
+    }
+
+    /** One tile: the image at cover proportions, a caption under it, and Remove or Undo below that. */
     _renderRow(item) {
         const description = this._describe(item);
         const name = this._name(description);
@@ -1211,9 +1330,10 @@ export class OlCoverManager extends LitElement {
         const canRemove = Boolean(item.image_id) && !item.pending && !selected;
         const label = isCurrent ? this._t('pickLabelCurrent', { name }) : name;
 
-        return html`<li class="row ${removed ? 'removed' : ''} ${canRemove || removed ? 'removable' : ''}">
-            <label class="option menu-row">
+        return html`<li class="row ${removed ? 'removed' : ''}">
+            <label class="option" title=${name}>
                 <input
+                    class="visually-hidden"
                     type="radio"
                     name="image"
                     aria-label=${label}
@@ -1224,9 +1344,10 @@ export class OlCoverManager extends LitElement {
                 <span class="thumb">
                     <img src=${item.thumb} alt="" loading="lazy" @error=${() => this._hide(item)} />
                     ${item.pending ? html`<span class="busy"><ol-icon name="loader"></ol-icon></span>` : nothing}
+                    ${selected ? html`<span class="check"><ol-icon name="check" size="sm"></ol-icon></span>` : nothing}
                 </span>
                 <span class="text" aria-hidden="true">
-                    <span class="title" title=${description.title}>${description.title}</span>
+                    <span class="title">${description.title}</span>
                     ${this._renderMeta(description, isCurrent ? this._t('current') : '')}
                 </span>
             </label>
@@ -1248,15 +1369,16 @@ export class OlCoverManager extends LitElement {
                 <ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
                     <ol-icon slot="icon-start" name="upload" size="sm"></ol-icon>${this._t('upload')}
                 </ol-button>
-                <input class="visually-hidden" type="file" accept=${ACCEPT} multiple tabindex="-1" aria-hidden="true" @change=${this._onFileInput} />
             </div>
-            <ul class="options" role="radiogroup" aria-labelledby="images-heading">
-                ${repeat(
-                    this._items,
-                    item => item.id,
-                    item => this._renderRow(item)
-                )}
-            </ul>
+            <div role="radiogroup" aria-labelledby="images-heading">
+                <ul class="options">
+                    ${repeat(
+                        this._items,
+                        item => item.id,
+                        item => this._renderRow(item)
+                    )}
+                </ul>
+            </div>
             <p class="list-note">
                 <span>${this._t('fileTypes')}</span>
                 ${
@@ -1270,7 +1392,8 @@ export class OlCoverManager extends LitElement {
 
     _renderStatus() {
         if (this._added.some(item => item.pending)) return this._t('uploading');
-        if (!this._isDirty) return nothing;
+        // Says why Save is off.
+        if (!this._isDirty) return this._t('statusPick');
         const parts = [];
         const newUploads = this._uploadedIds.filter(id => `img:${id}` !== this._selected).length;
         if (newUploads) parts.push(this._t('statusAdd', { count: newUploads }));
@@ -1278,20 +1401,43 @@ export class OlCoverManager extends LitElement {
         return parts.join(' ');
     }
 
-    /** Errors sit in the footer, beside the button that caused them, where the sticky footer can't cover them. */
-    _renderFooter() {
+    /**
+     * Errors sit in the footer, beside the button that caused them, where the sticky footer can't cover them.
+     * With nothing to pick yet (`empty`), the footer has no Save: the empty state's own button is the one action.
+     */
+    _renderFooter(empty = false) {
         let status;
         if (this._error) status = html`<p class="status error" role="alert"><ol-icon name="circle-alert" size="sm"></ol-icon>${this._error}</p>`;
-        else status = html`<p class="status" aria-live="polite">${this._renderStatus()}</p>`;
+        else status = html`<p class="status" aria-live="polite">${empty ? nothing : this._renderStatus()}</p>`;
         return html`<div class="footer">
             <div class="footer-start">${this._needsReason ? this._renderReason() : nothing} ${status}</div>
             <div class="actions">
                 <a href=${this.guidelinesUrl} target="_blank" rel="noopener">${this._t('guidelines')}</a>
                 <div class="buttons">
                     <ol-button variant="secondary" @click=${this._cancel}>${this._t('cancel')}</ol-button>
-                    <ol-button variant="primary" ?disabled=${!this._canSave} ?loading=${this._saving} @click=${this._save}>${this._t('save')}</ol-button>
+                    ${
+                        empty
+                            ? nothing
+                            : html`<ol-button variant="primary" ?disabled=${!this._canSave} ?loading=${this._saving} @click=${this._save}
+                                  >${this._t('save')}</ol-button
+                              >`
+                    }
                 </div>
             </div>
+        </div>`;
+    }
+
+    /** A record with no image and nothing to suggest: one wide drop zone in place of the slots and the list. */
+    _renderEmpty() {
+        return html`<div class="empty ${this._dragging ? 'dragging' : ''}">
+            <ol-icon name="image" size="lg"></ol-icon>
+            <p class="empty-heading hint-pointer">${this._t('emptyHeading')}</p>
+            <p class="empty-hint">${this._t('emptyHint')}</p>
+            <div class="buttons">
+                <ol-button variant="primary" @click=${this._openPicker}>${this._t('chooseFile')}</ol-button>
+                ${CAN_READ_CLIPBOARD ? html`<ol-button variant="secondary" @click=${this._pasteFromClipboard}>${this._t('paste')}</ol-button>` : nothing}
+            </div>
+            <p class="empty-shortcut hint-pointer">${this._t('pasteShortcut', { shortcut: PASTE_SHORTCUT })}</p>
         </div>`;
     }
 
@@ -1321,17 +1467,29 @@ export class OlCoverManager extends LitElement {
                 </div>
                 <div class="panel">
                     <div class="skeleton skeleton-line"></div>
-                    ${[0, 1, 2, 3].map(() => html`<div class="skeleton skeleton-row"></div>`)}
+                    <div class="options">${[0, 1, 2, 3].map(() => html`<div class="skeleton skeleton-slot"></div>`)}</div>
                 </div>
             </div>`;
         }
 
+        const input = html`<input
+            class="visually-hidden"
+            type="file"
+            accept=${ACCEPT}
+            multiple
+            tabindex="-1"
+            aria-hidden="true"
+            @change=${this._onFileInput}
+        />`;
+        const items = this._items;
+        if (!items.length) return html`${this._renderEmpty()} ${input} ${this._renderFooter(true)}`;
+
         const shown = this._shown;
-        const current = this._items.find(item => item.id === this._data.current);
+        const current = items.find(item => item.id === this._data.current);
         const picked = shown && shown !== current ? shown : null;
         return html`
             <div class="layout">${this._renderCompare(current, picked)} ${this._renderList()}</div>
-            ${this._renderFooter()}
+            ${input} ${this._renderFooter()}
         `;
     }
 }

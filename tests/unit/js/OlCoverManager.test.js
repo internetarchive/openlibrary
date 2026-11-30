@@ -60,6 +60,7 @@ beforeAll(() => {
             setTimeout(() => {
                 if (url.includes('missing')) return this.onerror?.();
                 this.naturalWidth = url.includes('blank') ? 1 : 300;
+                this.naturalHeight = url.includes('blank') ? 1 : 450;
                 this.onload?.();
             });
         }
@@ -166,8 +167,23 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
         expect(q(el, '.panel .overline').textContent).toBe('Images');
         expect(q(el, '.reason')).toBeNull();
-        expect(status(el)).toBe('');
+        expect(status(el)).toBe('Pick or upload an image to save.');
         expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('a record with no image and nothing to suggest opens on one wide drop zone, with no Save', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { key: '/books/OL1M', current: null, items: [] } } });
+        const el = await mount();
+        expect(q(el, '.empty')).not.toBeNull();
+        expect(q(el, '.slot')).toBeNull();
+        expect(q(el, '.empty ol-button[variant="primary"]').textContent.trim()).toBe('Choose a file');
+        expect(q(el, '.footer ol-button[variant="primary"]')).toBeNull();
+
+        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+        el._addFiles([file('cover.png', 'image/png')]);
+        await el.updateComplete;
+        expect(q(el, '.empty')).toBeNull();
+        expect(rows(el)).toHaveLength(1);
     });
 
     test('a book without a cover has only the New slot, empty until something is picked', async () => {
@@ -371,8 +387,23 @@ describe('ol-cover-manager adding', () => {
         await vi.waitFor(() => expect(el._selected).toBe('img:99'));
         await el.updateComplete;
         expect(paste.defaultPrevented).toBe(true);
-        expect(picks(el)[2].getAttribute('aria-label')).toBe('Your upload, Just now');
+        expect(picks(el)[2].getAttribute('aria-label')).toBe('Your upload, Just now, 300 × 450 px');
         expect(slotImage(el, 'new')).toBe('blob:preview');
+    });
+
+    test('a picked image under 500 px on its long side is flagged as small; a large one is not', async () => {
+        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+        const el = await mount();
+        el._addFiles([file('small.png', 'image/png')]);
+        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
+        await el.updateComplete;
+        expect(q(el, '.slot.new .small-image').textContent).toContain('This image is small');
+
+        el._selected = 'img:11';
+        el._data.items.find(item => item.id === 'img:11').width = 1000;
+        el._data.items.find(item => item.id === 'img:11').height = 1500;
+        await el.updateComplete;
+        expect(q(el, '.small-image')).toBeNull();
     });
 
     test('uploads under a neutral filename with the type’s extension', async () => {
