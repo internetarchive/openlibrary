@@ -563,7 +563,9 @@ deploy_openlibrary() {
         git -C openlibrary fetch --depth=1 origin $git_branch
         git -C openlibrary checkout FETCH_HEAD
     fi
-    GIT_SHA=$(git -C openlibrary rev-parse HEAD | cut -c -7)
+    # Kept for the Kubernetes step: $DEPLOY_DIR is a fixed path, so another deploy.sh run finishing can delete this clone.
+    DEPLOYED_SHA=$(git -C openlibrary rev-parse HEAD)
+    GIT_SHA=${DEPLOYED_SHA:0:7}
     echo "✔ (SHA: $GIT_SHA)"
     echo ""
 
@@ -1153,9 +1155,10 @@ deploy_k8s() {
         echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s <sha>\`.")"
         return 1
     fi
+    local sha="${1:-${DEPLOYED_SHA:-}}"
     # `|| return` so a failure returns from here and deploy.sh's ERR trap cleans up.
     # -u keeps its output in order with git's when piped (e.g. into tee).
-    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${1:+"$1"} || return
+    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} || return
 }
 
 deploy_wizard() {
