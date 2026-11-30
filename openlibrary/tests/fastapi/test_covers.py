@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 import web
 
+from infogami.infobase import client
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 STATE: dict = {
@@ -87,7 +88,14 @@ def test_save_needs_exactly_one_selection(fastapi_client, mock_authenticated_use
     assert fastapi_client.post("/books/OL1M/covers.json", json=body).status_code == 422
 
 
-@pytest.mark.parametrize(("error", "code"), [(ValueError("not this book's image"), 400), (RuntimeError("coverstore down"), 502)])
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ValueError("not this book's image"), 400),
+        (RuntimeError("coverstore down"), 502),
+        (client.ClientException("403 Forbidden", "Permission denied"), 403),
+    ],
+)
 def test_save_errors(fastapi_client, mock_authenticated_user, doc, monkeypatch, error, code):
     def fail(*args, **kwargs):
         raise error

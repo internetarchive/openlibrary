@@ -1,0 +1,134 @@
+[
+ {
+  "week": "2026-08-17",
+  "issues_community": 6,
+  "issues_responded": 6,
+  "issues_within_2d": 3,
+  "issues_median_hours": 62.0,
+  "prs_community": 15,
+  "prs_responded": 10,
+  "prs_within_2d": 7,
+  "prs_median_hours": 16.5
+ },
+ {
+  "week": "2026-08-24",
+  "issues_community": 5,
+  "issues_responded": 3,
+  "issues_within_2d": 1,
+  "issues_median_hours": 124.2,
+  "prs_community": 34,
+  "prs_responded": 30,
+  "prs_within_2d": 22,
+  "prs_median_hours": 9.3
+ },
+ {
+  "week": "2026-08-31",
+  "issues_community": 3,
+  "issues_responded": 1,
+  "issues_within_2d": 0,
+  "issues_median_hours": 445.9,
+  "prs_community": 33,
+  "prs_responded": 32,
+  "prs_within_2d": 24,
+  "prs_median_hours": 14.1
+ },
+ {
+  "week": "2026-09-07",
+  "issues_community": 7,
+  "issues_responded": 5,
+  "issues_within_2d": 4,
+  "issues_median_hours": 17.9,
+  "prs_community": 13,
+  "prs_responded": 12,
+  "prs_within_2d": 6,
+  "prs_median_hours": 54.6
+ },
+ {
+  "week": "2026-09-14",
+  "issues_community": 5,
+  "issues_responded": 3,
+  "issues_within_2d": 1,
+  "issues_median_hours": 145.8,
+  "prs_community": 12,
+  "prs_responded": 11,
+  "prs_within_2d": 7,
+  "prs_median_hours": 39.8
+ },
+ {
+  "week": "2026-09-21",
+  "issues_community": 5,
+  "issues_responded": 4,
+  "issues_within_2d": 1,
+  "issues_median_hours": 81.4,
+  "prs_community": 22,
+  "prs_responded": 12,
+  "prs_within_2d": 3,
+  "prs_median_hours": 221.5
+ },
+ {
+  "week": "2026-09-28",
+  "issues_community": 23,
+  "issues_responded": 4,
+  "issues_within_2d": 1,
+  "issues_median_hours": 509.4,
+  "prs_community": 21,
+  "prs_responded": 10,
+  "prs_within_2d": 3,
+  "prs_median_hours": 120.6
+ },
+ {
+  "week": "2026-10-05",
+  "issues_community": 19,
+  "issues_responded": 8,
+  "issues_within_2d": 3,
+  "issues_median_hours": 100.0,
+  "prs_community": 20,
+  "prs_responded": 9,
+  "prs_within_2d": 5,
+  "prs_median_hours": 21.1
+ },
+ {
+  "week": "2026-10-12",
+  "issues_community": 25,
+  "issues_responded": 2,
+  "issues_within_2d": 1,
+  "issues_median_hours": 108.8,
+  "prs_community": 45,
+  "prs_responded": 35,
+  "prs_within_2d": 18,
+  "prs_median_hours": 32.4
+ },
+ {
+  "week": "2026-10-19",
+  "issues_community": 8,
+  "issues_responded": 0,
+  "issues_within_2d": 0,
+  "issues_median_hours": null,
+  "prs_community": 35,
+  "prs_responded": 10,
+  "prs_within_2d": 2,
+  "prs_median_hours": 115.3
+ },
+ {
+  "week": "2026-10-26",
+  "issues_community": 28,
+  "issues_responded": 9,
+  "issues_within_2d": 8,
+  "issues_median_hours": 15.6,
+  "prs_community": 53,
+  "prs_responded": 30,
+  "prs_within_2d": 18,
+  "prs_median_hours": 26.2
+ },
+ {
+  "week": "2026-11-02",
+  "issues_community": 13,
+  "issues_responded": 2,
+  "issues_within_2d": 2,
+  "issues_median_hours": 11.6,
+  "prs_community": 16,
+  "prs_responded": 7,
+  "prs_within_2d": 7,
+  "prs_median_hours": 9.6
+ }
+]

@@ -1,0 +1,130 @@
+[
+ {
+  "date": "2026-11-09",
+  "key": "security",
+  "group": "Security",
+  "item": "Open security issues",
+  "count": 5,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Theme%3A+Security%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "advisories",
+  "group": "Security",
+  "item": "Advisories in triage",
+  "count": 0,
+  "url": "https://github.com/internetarchive/openlibrary/security/advisories"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "code_scanning",
+  "group": "Security",
+  "item": "Code scanning alerts",
+  "count": 21,
+  "url": "https://github.com/internetarchive/openlibrary/security/code-scanning"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "review_assignee",
+  "group": "Secretary duties",
+  "item": "Needs: Review Assignee",
+  "count": 12,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Needs%3A+Review+Assignee%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "assignee_check",
+  "group": "Secretary duties",
+  "item": "Needs: Assignee Check-in",
+  "count": 6,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+label%3A%22Needs%3A+Assignee+Check-in%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "p0",
+  "group": "High priority",
+  "item": "Priority 0",
+  "count": 0,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Priority%3A+0%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "p1",
+  "group": "High priority",
+  "item": "Priority 1",
+  "count": 3,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Priority%3A+1%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "needs_triage",
+  "group": "Untriaged issues",
+  "item": "Needs: Triage",
+  "count": 28,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Needs%3A+Triage%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "needs_lead",
+  "group": "Untriaged issues",
+  "item": "Needs: Lead",
+  "count": 0,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Needs%3A+Lead%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "needs_priority",
+  "group": "Untriaged issues",
+  "item": "Needs: Priority",
+  "count": 0,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Needs%3A+Priority%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "issue_needs_response",
+  "group": "Untriaged issues",
+  "item": "Needs: Response",
+  "count": 147,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+is%3Aissue+label%3A%22Needs%3A+Response%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "pr_unassigned",
+  "group": "Untriaged PRs",
+  "item": "No assignee (non-draft)",
+  "count": 1,
+  "url": "https://github.com/internetarchive/openlibrary/pulls?q=is%3Aopen+is%3Apr+draft%3Afalse+no%3Aassignee"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "pr_needs_response",
+  "group": "Untriaged PRs",
+  "item": "Needs: Response",
+  "count": 46,
+  "url": "https://github.com/internetarchive/openlibrary/pulls?q=is%3Aopen+is%3Apr+label%3A%22Needs%3A+Response%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "pr_needs_staff",
+  "group": "Untriaged PRs",
+  "item": "Needs: Staff / Internal",
+  "count": 1,
+  "url": "https://github.com/internetarchive/openlibrary/pulls?q=is%3Aopen+is%3Apr+label%3A%22Needs%3A+Staff+%2F+Internal%22"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "pr_no_issue",
+  "group": "Untriaged PRs",
+  "item": "No linked issue (non-draft)",
+  "count": 39,
+  "url": "https://github.com/internetarchive/openlibrary/pulls?q=is%3Aopen+is%3Apr+draft%3Afalse+-linked%3Aissue"
+ },
+ {
+  "date": "2026-11-09",
+  "key": "milestone",
+  "group": "Milestone",
+  "item": "Open in Sprint 2026-11",
+  "count": 8,
+  "url": "https://github.com/internetarchive/openlibrary/issues?q=is%3Aopen+milestone%3A%22Sprint+2026-11%22"
+ }
+]

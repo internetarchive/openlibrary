@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile, status
 from pydantic import BaseModel, Field, model_validator
 
+from infogami.infobase import client
 from openlibrary.accounts import get_current_user
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
@@ -143,6 +144,8 @@ def _save(key: str, body: SaveCoversBody, client_ip: str) -> SaveCoversResponse:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+    except client.ClientException as e:
+        raise HTTPException(status_code=int(e.status.split()[0]), detail=str(e))
     return SaveCoversResponse(cover_id=cover_id)
 
 

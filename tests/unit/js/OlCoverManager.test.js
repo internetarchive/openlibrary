@@ -113,17 +113,17 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.list-head ol-button.upload').textContent.trim()).toBe('Upload');
         const labels = picks(el).map(b => b.getAttribute('aria-label'));
         expect(labels).toEqual([
-            'Internet Archive scan, Cover',
-            'Internet Archive scan, Title page',
+            'Internet Archive, Cover',
+            'Internet Archive, Title page',
             'Uploaded by Ada, March 2024, 1,200 × 1,800 px (current cover)',
             'Uploaded cover, Image 11'
         ]);
     });
 
-    test('Amazon’s cover is named by its source and the ISBN it was found by', async () => {
+    test('Amazon’s cover is named by its source alone', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: NO_COVER } });
         const el = await mount();
-        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon, Found by ISBN 0140449132']);
+        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon']);
     });
 
     test('a suggestion whose image doesn’t exist is never listed, not even briefly', async () => {
@@ -167,7 +167,8 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
         expect(q(el, '.panel .overline').textContent).toBe('Images');
         expect(q(el, '.reason')).toBeNull();
-        expect(status(el)).toBe('Pick or upload an image to save.');
+        expect(q(el, '.slot.new .slot-note').textContent).toBe('JPG, GIF, PNG or WebP, up to 10 MB.');
+        expect(status(el)).toBe('');
         expect(saveButton(el).disabled).toBe(true);
     });
 
@@ -206,6 +207,15 @@ describe('ol-cover-manager listing', () => {
         qa(el, '.row img')[1].dispatchEvent(new Event('error'));
         await el.updateComplete;
         expect(picks(el)).toHaveLength(3);
+    });
+
+    test('an image already on the record stays listed when its thumbnail fails to load', async () => {
+        const imported = { id: 'img:20', kind: 'archive_cover', image_id: 20, thumb: '20-M.jpg' };
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, items: [imported, ...STATE.items.slice(1)] } } });
+        const el = await mount();
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(picks(el)).toHaveLength(4);
     });
 
     test('a failed load offers a retry', async () => {
@@ -418,8 +428,10 @@ describe('ol-cover-manager adding', () => {
         stubFetch({ 'POST /books/OL1M/covers/upload.json': { ok: false, body: { detail: 'Not a valid image file' } } });
         const el = await mount();
         el._addFiles([file('cover.jpg', 'image/jpeg')]);
-        await vi.waitFor(() => expect(el._error).toBe('That image couldn’t be uploaded.'));
+        await vi.waitFor(() => expect(el._fileError).toBe('That image couldn’t be uploaded.'));
         expect(el._added).toHaveLength(0);
+        await el.updateComplete;
+        expect(q(el, '.slot.new .slot-note.error').textContent).toContain('That image couldn’t be uploaded.');
     });
 });
 
@@ -529,6 +541,18 @@ describe('ol-cover-manager saving', () => {
         await el._save();
         const post = calls.find(c => c.init.method === 'POST');
         expect(JSON.parse(post.init.body)).toEqual({ image_id: 10, added: [], removed: [11] });
+    });
+
+    test('removing an image uploaded this session is not a change to save', async () => {
+        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
+        el._select(STATE.items[2]);
+        el._remove(UPLOADED);
+        await el.updateComplete;
+        expect(status(el)).toBe('');
+        expect(saveButton(el).disabled).toBe(true);
     });
 
     test('a failed save keeps the dialog state and shows an error', async () => {

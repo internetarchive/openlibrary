@@ -691,7 +691,7 @@ msgstr ""
 msgid "Source"
 msgstr ""
 
-#: books/add.html showia.html type/edition/view.html type/work/view.html
+#: books/add.html lit/OlCoverManager.js showia.html type/edition/view.html type/work/view.html
 msgid "Internet Archive"
 msgstr ""
 
@@ -8075,7 +8075,7 @@ msgstr ""
 msgid "Cover from Amazon"
 msgstr ""
 
-#: contribute/parts.html.jinja lit/OlCoverManager.js
+#: contribute/parts.html.jinja
 #, python-format
 msgid "Found by ISBN %(isbn)s"
 msgstr ""
@@ -9122,19 +9122,11 @@ msgid "or press %(shortcut)s"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "Pick or upload an image to save."
-msgstr ""
-
-#: lit/OlCoverManager.js
 msgid "No image found on your clipboard."
 msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "Drop to upload"
-msgstr ""
-
-#: lit/OlCoverManager.js
-msgid "Internet Archive scan"
 msgstr ""
 
 #: lit/OlCoverManager.js
