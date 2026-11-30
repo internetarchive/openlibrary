@@ -9,10 +9,9 @@ import logging
 import math
 import os
 import random
-import socket
 import sys
 from time import time
-from urllib.parse import parse_qs, quote, urlencode
+from urllib.parse import parse_qs, parse_qsl, quote, urlencode
 
 import web
 import yaml
@@ -23,9 +22,11 @@ from openlibrary.core.batch_imports import (
     batch_import,
 )
 from openlibrary.core.env import get_deployment_name, get_ol_env
+from openlibrary.core.imports import BATCH_SORT_COLUMNS, IMPORT_ITEM_STATUSES, Batch
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell import SiteLayoutTemplate
 from openlibrary.i18n import gettext as _
+from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream.utils import get_coverstore_public_url, setup_requests
 from openlibrary.utils.request_context import (
     req_context,
@@ -262,7 +263,15 @@ class team(delegate.page):
     path = "/about/team"
 
     def GET(self):
-        return render_template("about/index.html")
+        # Local imports: this handler is temporary and goes with the Templetor template.
+        from markupsafe import escape
+
+        from infogami.utils.context import context
+
+        context.setdefault("cssfile", "team")
+        body = render_jinja_template("about/index.html.jinja")
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("The Open Library Team")))
 
 
 class addbook(delegate.page):
@@ -404,6 +413,21 @@ class health(delegate.page):
         return web.ok("OK")
 
 
+class health_webpy(delegate.page):
+    """Health check that always reaches web.py. On Kubernetes the gateway sends /health to FastAPI,
+    so HAProxy checks web.py with this path instead (olsystem: etc/haproxy/haproxy.cfg, backend ol-web-k8s).
+    FastAPI must never register it.
+
+    Keep it until web.py is retired: removing or porting it would fail that check and move all
+    Kubernetes traffic to the VMs."""
+
+    path = "/health/webpy"
+
+    def GET(self):
+        web.header("Content-Type", "text/plain")
+        return web.ok("OK")
+
+
 def remove_high_priority(query: str) -> str:
     """
     Remove `high_priority=true` and `high_priority=false` from query parameters,
@@ -456,14 +480,45 @@ class batch_imports(delegate.page):
         return render_template("batch_import.html", batch_result=batch_result)
 
 
+def _require_admin():
+    """Raise 403 unless the current user is logged in and an admin."""
+    user_key = delegate.context.user and delegate.context.user.key
+    if not user_key or user_key not in _get_members_of_group("/usergroup/admin"):
+        raise Forbidden("Permission Denied.")
+
+
 class BatchImportView(delegate.page):
     path = r"/import/batch/(\d+)"
 
     def GET(self, batch_id):
-        i = web.input(page=1, limit=10, sort="added_time asc")
+        # A batch view exposes its import rows and the submitter's identity, so
+        # it is limited to the batch's submitter and to admins. The 403 is
+        # identical whether or not the batch exists, so a non-admin cannot use
+        # this endpoint to probe which batch ids exist.
+        user = delegate.context.user
+        user_key = user and user.key
+        if not user_key:
+            raise Forbidden("Permission Denied.")
+        is_admin = user_key in _get_members_of_group("/usergroup/admin")
+
+        batch_rows = db.select("import_batch", where="id=$batch_id", vars=locals())
+        batch = batch_rows[0] if batch_rows else None
+        if not is_admin and (batch is None or batch.submitter != user.get_username()):
+            raise Forbidden("Permission Denied.")
+        if batch is None:
+            raise web.notfound()
+
+        i = web.input(page=1, limit=10, sort="added_time asc", status="", error="")
         page = int(i.page)
         limit = int(i.limit)
         sort = i.sort
+        status = i.status if i.status in IMPORT_ITEM_STATUSES else None
+        error = i.error or None
+        items_where = "batch_id=$batch_id"
+        if status:
+            items_where += " AND status=$status"
+        if error:
+            items_where += " AND error=$error"
 
         valid_sort_fields = ["added_time", "import_time", "status"]
         sort_field, sort_order = sort.split()
@@ -472,25 +527,40 @@ class BatchImportView(delegate.page):
             sort_order = "asc"
 
         offset = (page - 1) * limit
-
-        batch = db.select("import_batch", where="id=$batch_id", vars=locals())[0]
         total_rows = db.query(
-            "SELECT COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id",
+            f"SELECT COUNT(*) AS count FROM import_item WHERE {items_where}",
             vars=locals(),
         )[0].count
 
         rows = db.select(
             "import_item",
-            where="batch_id=$batch_id",
+            where=items_where,
             order=f"{sort_field} {sort_order}",
             limit=limit,
             offset=offset,
             vars=locals(),
         )
 
-        status_counts = db.query(
-            "SELECT status, COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id GROUP BY status",
-            vars=locals(),
+        status_counts = list(
+            db.query(
+                "SELECT status, COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id GROUP BY status",
+                vars=locals(),
+            )
+        )
+        error_counts = list(
+            db.query(
+                "SELECT error, COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id AND status='failed' GROUP BY error ORDER BY count DESC, error",
+                vars=locals(),
+            )
+        )
+
+        summary = web.storage(
+            batch_id=batch.id,
+            name=batch.name,
+            submitter=batch.submitter,
+            added_time=batch.submit_time,
+            comments=None,
+            status_counts={sc.status: sc.count for sc in status_counts},
         )
 
         return render_template(
@@ -502,6 +572,11 @@ class BatchImportView(delegate.page):
             limit=limit,
             sort=sort,
             status_counts=status_counts,
+            error_counts=error_counts,
+            status=status,
+            error=error,
+            summary=summary,
+            statuses=IMPORT_ITEM_STATUSES,
         )
 
 
@@ -509,14 +584,27 @@ class BatchImportApprove(delegate.page):
     """
     Approve `batch_id`, with a `status` of `needs_review`, for import.
 
-    Making a GET as an admin to this endpoint will change a batch's status from
-    `needs_review` to `pending`.
+    Approval changes state, so it is a POST, not a GET: a state-changing GET can
+    be fired by a crawler, a prefetch, or a link an admin is tricked into
+    following (CSRF). The GET is inert and redirects to the batch view, where
+    Approve is rendered as a POST form.
+
+    CSRF protection rests on the auth cookie (``config.login_cookie_name`` ->
+    ``session``) being ``SameSite=Lax``, so a forged cross-site POST arrives
+    without the admin's session and fails the admin check below.
+    ``test_session_cookie_is_samesite_lax`` is the tripwire that fails loudly if
+    that cookie attribute is ever weakened. (``s3`` carries archive.org API keys,
+    not the Open Library session, so it is not what protects this endpoint.)
     """
 
     path = r"/import/batch/approve/(\d+)"
 
     def GET(self, batch_id):
+        # Inert: never changes state. Send the admin to the batch view, where
+        # the Approve action is a POST form.
+        return web.seeother(f"/import/batch/{batch_id}")
 
+    def POST(self, batch_id):
         user_key = delegate.context.user and delegate.context.user.key
         if user_key not in _get_members_of_group("/usergroup/admin"):
             raise Forbidden("Permission Denied.")
@@ -530,46 +618,97 @@ class BatchImportApprove(delegate.page):
             vars=locals(),
         )
 
-        return web.found(f"/import/batch/{batch_id}")
+        return web.seeother(f"/import/batch/{batch_id}")
+
+
+class BatchImportList(delegate.page):
+    """
+    Lists batch imports, optionally only those with items of a given `status`.
+    """
+
+    path = r"/import/batch"
+
+    DEFAULT_SORT = "added_time desc"
+    MAX_LIMIT = 100
+
+    def GET(self):
+        # Lists batches across all submitters, with their names -- admins only.
+        _require_admin()
+
+        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="")
+        page = max(1, safeint(i.page, 1))
+        limit = min(max(1, safeint(i.limit, 10)), self.MAX_LIMIT)
+        status = i.status if i.status in IMPORT_ITEM_STATUSES else None
+
+        sort_field, sort_order = i.sort.partition(" ")[::2]
+        if sort_field not in BATCH_SORT_COLUMNS or sort_order not in ("asc", "desc"):
+            sort_field, sort_order = self.DEFAULT_SORT.split()
+
+        total, rows = Batch.list_summaries(
+            status=status,
+            sort=sort_field,
+            order=sort_order,
+            limit=limit,
+            offset=(page - 1) * limit,
+        )
+
+        return render_template(
+            "batch_import_list",
+            rows=rows,
+            page=page,
+            total_pages=math.ceil(total / limit),
+            status=status,
+            statuses=IMPORT_ITEM_STATUSES,
+            sort_field=sort_field,
+            sort_order=sort_order,
+            default_sort=self.DEFAULT_SORT,
+        )
+
+
+class BatchImportRetryFailed(delegate.page):
+    """Re-queue the failed items of `batch_id` as `pending`. Admins only."""
+
+    path = r"/import/batch/retry_failed/(\d+)"
+
+    def POST(self, batch_id):
+        _require_admin()
+
+        batch = db.select("import_batch", where="id=$batch_id", vars={"batch_id": int(batch_id)})
+        if not batch:
+            raise web.notfound()
+
+        count = Batch(batch[0]).retry_failed()
+        add_flash_message("success", ungettext("Re-queued %(count)d failed item.", "Re-queued %(count)d failed items.", count, count=count))
+        return web.seeother(f"/import/batch/{batch_id}")
+
+
+class BatchImportPause(delegate.page):
+    """Move the pending items of `batch_id` to `needs_review`; approving resumes them. Admins only."""
+
+    path = r"/import/batch/pause/(\d+)"
+
+    def POST(self, batch_id):
+        _require_admin()
+
+        batch = db.select("import_batch", where="id=$batch_id", vars={"batch_id": int(batch_id)})
+        if not batch:
+            raise web.notfound()
+
+        count = Batch(batch[0]).pause()
+        add_flash_message("success", ungettext("Paused %(count)d pending item.", "Paused %(count)d pending items.", count, count=count))
+        return web.seeother(f"/import/batch/{batch_id}")
 
 
 class BatchImportPendingView(delegate.page):
     """
-    Endpoint for viewing `needs_review` batch imports.
+    Old URL for the list of batches awaiting review.
     """
 
     path = r"/import/batch/pending"
 
     def GET(self):
-        i = web.input(page=1, limit=10, sort="added_time asc")
-        page = int(i.page)
-        limit = int(i.limit)
-        sort = i.sort
-
-        valid_sort_fields = ["added_time", "import_time", "status"]
-        sort_field, sort_order = sort.split()
-        if sort_field not in valid_sort_fields or sort_order not in ["asc", "desc"]:
-            sort_field = "added_time"
-            sort_order = "asc"
-
-        offset = (page - 1) * limit
-
-        rows = db.query(
-            """
-            SELECT batch_id, MIN(status) AS status, MIN(comments) AS comments, MIN(added_time) AS added_time, MAX(submitter) AS submitter
-            FROM import_item
-            WHERE status = 'needs_review'
-            GROUP BY batch_id;
-            """,
-            vars=locals(),
-        )
-
-        return render_template(
-            "batch_import_pending_view",
-            rows=rows,
-            page=page,
-            limit=limit,
-        )
+        query = [(k, v) for k, v in parse_qsl(web.ctx.query.lstrip("?"), keep_blank_values=True) if k != "status"]
+        raise web.redirect("/import/batch?" + urlencode([("status", "needs_review"), *query]))
 
 
 class isbn_lookup(delegate.page):
@@ -956,29 +1095,6 @@ def get_recent_changes(*a, **kw):
         return []
     else:
         return _get_recentchanges(*a, **kw)
-
-
-local_ip = None
-
-
-class invalidate(delegate.page):
-    path = "/system/invalidate"
-
-    def POST(self):
-        global local_ip
-        if local_ip is None:
-            local_ip = socket.gethostbyname(socket.gethostname())
-
-        if web.ctx.ip != "127.0.0.1" and web.ctx.ip.rsplit(".", 1)[0] != local_ip.rsplit(".", 1)[0]:
-            raise Forbidden("Allowed only in the local network.")
-
-        data = json.loads(web.data())
-        if not isinstance(data, list):
-            data = [data]
-        for d in data:
-            thing = client.Thing(site.get(), d["key"], client.storify(d))
-            client._run_hooks("on_new_version", thing)
-        return delegate.RawText("ok")
 
 
 def save_error():
