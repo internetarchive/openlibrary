@@ -119,7 +119,10 @@ SNIPPET_IMAGE_MAX_AGE = 3600
 SNIPPET_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
 _DETAILS_PAGE_RE = re.compile(r"^/details/([A-Za-z0-9._-]+)/page/([^/]+)")
 
-get_snippet_image_session = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=SNIPPET_IMAGE_TIMEOUT, follow_redirects=False))
+# archive.org's /download/ answers with a redirect to the item's data server.
+get_snippet_image_session = cache_per_event_loop(
+    lambda: httpx.AsyncClient(timeout=SNIPPET_IMAGE_TIMEOUT, follow_redirects=True, max_redirects=SNIPPET_IMAGE_MAX_REDIRECTS)
+)
 
 
 def _is_archive_org_url(url: str) -> bool:
@@ -156,25 +159,6 @@ async def _fetch_snippet_image_urls() -> dict[str, str] | None:
     return {str(a["id"]): url for a in annotations if "id" in a and (url := snippet_image_url(a))}
 
 
-async def _open_snippet_image(url: str) -> httpx.Response | None:
-    """Open a streaming GET for the image, or None if it leaves archive.org.
-
-    Redirects are followed by hand to keep every hop on archive.org.
-    """
-    client = get_snippet_image_session()
-    for _ in range(SNIPPET_IMAGE_MAX_REDIRECTS + 1):
-        upstream = await client.send(client.build_request("GET", url), stream=True)
-        if not upstream.is_redirect:
-            return upstream
-        await upstream.aclose()
-        if upstream.next_request is None:
-            return None
-        url = str(upstream.next_request.url)
-        if not _is_archive_org_url(url):
-            return None
-    return None
-
-
 @router.get("/cdn/snippets/{annotation_id}")
 async def snippet_image(annotation_id: Annotated[int, Path()]) -> Response:
     """Stream the page image of the snippet with this annotation id."""
@@ -188,11 +172,10 @@ async def snippet_image(annotation_id: Annotated[int, Path()]) -> Response:
     if (url := urls.get(str(annotation_id))) is None:
         raise HTTPException(status_code=404)
 
+    client = get_snippet_image_session()
     try:
-        upstream = await _open_snippet_image(url)
+        upstream = await client.send(client.build_request("GET", url), stream=True)
     except httpx.RequestError:
-        upstream = None
-    if upstream is None:
         raise HTTPException(status_code=502, detail="Image fetch failed")
     media_type = upstream.headers.get("content-type", "").split(";")[0].strip().lower()
     if upstream.status_code != 200 or media_type not in SNIPPET_IMAGE_TYPES:

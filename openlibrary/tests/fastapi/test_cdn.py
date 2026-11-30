@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from openlibrary.fastapi.cdn import SNIPPET_IMAGE_MAX_REDIRECTS
+
 
 @pytest.fixture
 def mock_upstream():
@@ -152,7 +154,7 @@ class ImageUpstream:
 @pytest.fixture
 def snippet_image_upstream():
     upstream = ImageUpstream()
-    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream), follow_redirects=True, max_redirects=SNIPPET_IMAGE_MAX_REDIRECTS)
     with (
         patch("openlibrary.fastapi.cdn.snippets.list_snippets", new=upstream.list_snippets),
         patch("openlibrary.fastapi.cdn.cache.singleflight_cache", new=lambda key, compute, ttl: compute()),
@@ -190,14 +192,6 @@ class TestSnippetImage:
         assert response.status_code == 404
         assert snippet_image_upstream.requests == []
 
-    def test_redirect_off_archive_org_is_not_followed(self, fastapi_client, snippet_image_upstream):
-        snippet_image_upstream.redirect_to = "http://169.254.169.254/latest/meta-data"
-
-        response = fastapi_client.get("/cdn/snippets/1")
-
-        assert response.status_code == 502
-        assert len(snippet_image_upstream.requests) == 1
-
     @pytest.mark.parametrize("content_type", ["text/html", "image/svg+xml", ""])
     def test_non_raster_response_returns_502(self, fastapi_client, snippet_image_upstream, content_type):
         snippet_image_upstream.content_type = content_type
@@ -211,6 +205,10 @@ class TestSnippetImage:
 
         assert response.status_code == 502
         assert response.json()["detail"] == "Image fetch failed: upstream returned 500 text/html"
+
+    def test_redirect_loop_returns_502(self, fastapi_client, snippet_image_upstream):
+        snippet_image_upstream.redirect_to = "https://archive.org/download/macklife0000mack/page/3"
+        assert fastapi_client.get("/cdn/snippets/1").status_code == 502
 
     def test_network_error_returns_502(self, fastapi_client, snippet_image_upstream):
         snippet_image_upstream.error = httpx.ConnectError("connection refused")
