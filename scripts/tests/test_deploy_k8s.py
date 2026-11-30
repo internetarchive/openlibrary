@@ -10,45 +10,43 @@ def answer(sha: str, host: str = "ol-web-1") -> dict:
     return {"software_version": sha, "host": host}
 
 
-@pytest.fixture(autouse=True)
-def plain_output(monkeypatch):
-    monkeypatch.setattr(deploy_k8s.sys.stdout, "isatty", lambda: False)
-
-
-def poll(answers: list) -> tuple[bool, int]:
-    """Whether the poll finished, and how many requests it took. `answers` ending early fails the test."""
+def poll(answers: list, monkeypatch) -> int:
+    """Run the poll over `answers`, returning how many it asked for, or raising IndexError if it wanted more."""
     asked = []
 
     def fetch(url):
         asked.append(url)
         return answers[len(asked) - 1]
 
-    return deploy_k8s.wait_for_rollout(SHA, fetch=fetch, sleep=lambda seconds: None), len(asked)
+    monkeypatch.setattr(deploy_k8s, "fetch_status", fetch)
+    monkeypatch.setattr(deploy_k8s, "POLL_SECONDS", 0)
+    monkeypatch.setattr(deploy_k8s.sys.stdout, "isatty", lambda: False)
+    deploy_k8s.wait_for_rollout(SHA)
+    return len(asked)
 
 
-def test_continues_once_a_third_of_the_window_is_on_the_new_build():
+def test_continues_once_a_third_of_the_window_is_on_the_new_build(monkeypatch):
     # Old pods answer with an HTML page, which fetch_status reports as None.
     answers = [None] * 20 + [answer(SHA, f"ol-web-{i}") for i in range(10)]
 
-    assert poll(answers) == (True, 30)
+    assert poll(answers, monkeypatch) == 30
 
 
-def test_does_not_decide_on_a_partial_window():
-    answers = [answer(SHA)] * 29
-
+def test_does_not_decide_on_a_partial_window(monkeypatch):
     with pytest.raises(IndexError):  # all 29 answers are new, yet it keeps polling for the 30th
-        poll(answers)
+        poll([answer(SHA)] * 29, monkeypatch)
 
 
-def test_gives_up_when_only_old_builds_answer(monkeypatch):
+def test_gives_up_when_only_old_builds_answer(monkeypatch, capsys):
     monkeypatch.setattr(deploy_k8s, "GIVE_UP_SECONDS", 0)
 
-    assert poll([answer(OLD)] * 5) == (False, 0)
+    assert poll([], monkeypatch) == 0
+    assert "Fewer than 33%" in capsys.readouterr().out
 
 
-def test_counts_distinct_pods_and_ignores_old_builds():
-    rollout = deploy_k8s.Rollout(SHA)
-    for status in [answer(SHA, "a"), answer(SHA, "a"), answer(SHA, "b"), None, answer(OLD, "c")]:
-        rollout.record(status)
+def test_names_the_distinct_new_pods_it_saw(monkeypatch, capsys):
+    answers = [answer(OLD, "c")] * 20 + [answer(SHA, "a"), answer(SHA, "a"), answer(SHA, "b")] + [answer(SHA, "b")] * 7
 
-    assert (rollout.requests, rollout.on_new, rollout.new_pods) == (5, 3, {"a", "b"})
+    poll(answers, monkeypatch)
+
+    assert "new pods seen: 2" in capsys.readouterr().out

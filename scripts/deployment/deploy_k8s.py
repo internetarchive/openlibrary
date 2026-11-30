@@ -16,7 +16,6 @@ import sys
 import time
 import urllib.request
 from collections import deque
-from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn, TextIO
 
@@ -27,6 +26,9 @@ STATUS_URL = os.environ.get("K8S_STATUS_URL", "https://ol-web.p01.us-west-1.arch
 WINDOW = 30  # the share of new-build answers is judged over this many of the latest requests
 CONTINUE_AT = 1 / 3  # continue once this share of the window comes from pods running the new build
 POLL_SECONDS = 2
+# Network and HTTP errors are OSErrors; ValueError covers a body that isn't JSON. A tuple, because `ruff format` rewrites
+# `except (A, B):` without parentheses, which only Python 3.14 parses and deploy.sh may run an older python3.
+NO_ANSWER = (OSError, ValueError)
 GIVE_UP_SECONDS = 10 * 60
 RED, YELLOW, GREEN, BOLD = "31", "33", "32", "1"
 
@@ -70,68 +72,44 @@ def fetch_status(url: str) -> dict | None:
     try:
         with urllib.request.urlopen(request, timeout=5) as r:
             body = json.load(r)
-    except OSError, ValueError:  # network and HTTP errors are OSErrors; ValueError covers a non-JSON body
+    except NO_ANSWER:
         return None
     return body if isinstance(body, dict) else None
 
 
-class Rollout:
-    """What polling /status.json has seen of the pods taking over from the old ones."""
-
-    def __init__(self, sha: str) -> None:
-        self.sha = sha
-        self.requests = 0
-        self.on_new = 0  # requests answered by a pod running `sha`
-        self.recent: deque[bool] = deque(maxlen=WINDOW)
-        self.new_pods: set[str] = set()  # distinct pods seen running `sha`
-
-    def record(self, status: dict | None) -> None:
-        status = status or {}
-        is_new = status.get("software_version") == self.sha
-        self.requests += 1
-        self.on_new += is_new
-        self.recent.append(is_new)
-        if is_new:
-            self.new_pods.add(str(status.get("host")))
-
-    @property
-    def share(self) -> float:
-        return sum(self.recent) / len(self.recent) if self.recent else 0.0
-
-    @property
-    def done(self) -> bool:
-        return len(self.recent) == WINDOW and self.share >= CONTINUE_AT
-
-    def line(self) -> str:
-        tag = self.sha[:12]
-        return (
-            f"{time.strftime('%H:%M:%S')}  {self.requests} requests, {self.on_new} from {tag}, {len(self.new_pods)} pods seen on it"
-            f"  |  last {len(self.recent)}/{WINDOW}: {self.share:.0%} on {tag}, continuing at {CONTINUE_AT:.0%}"
-        )
-
-
-def wait_for_rollout(sha: str, fetch: Callable[[str], dict | None] = fetch_status, sleep: Callable[[float], None] = time.sleep) -> bool:
-    """Poll STATUS_URL until enough of the latest answers come from pods running `sha`. False on timeout or Ctrl-C."""
-    rollout = Rollout(sha)
+def wait_for_rollout(sha: str) -> bool:
+    """Poll STATUS_URL until enough of the latest answers come from pods running `sha`. False on timeout."""
     live = sys.stdout.isatty()
-    print(f"[Now] Polling {STATUS_URL} until {CONTINUE_AT:.0%} of the last {WINDOW} answers are from {sha[:12]} (Ctrl-C to check by hand)")
+    recent: deque[bool] = deque(maxlen=WINDOW)  # whether each of the latest answers came from `sha`
+    pods: set[str] = set()
+    requests = 0
+    print(color(BOLD, f"[Now] Waiting until {CONTINUE_AT:.0%} of the last {WINDOW} answers come from {sha[:12]} pods"))
+    print(f"      Polling {STATUS_URL}")
     print("      Argo CD takes a few minutes to pick up the push and start the rollout, so expect 0% until then.")
     deadline = time.monotonic() + GIVE_UP_SECONDS
     try:
         while time.monotonic() < deadline:
-            rollout.record(fetch(STATUS_URL))
+            status = fetch_status(STATUS_URL) or {}
+            requests += 1
+            recent.append(status.get("software_version") == sha)
+            if recent[-1] and (host := status.get("host")):
+                pods.add(host)
+            share = sum(recent) / len(recent)
+            done = len(recent) == WINDOW and share >= CONTINUE_AT
+            percent = color(GREEN if done else YELLOW, f"{share:4.0%}")
+            line = f"      {time.strftime('%H:%M:%S')}  {percent} of the last {len(recent):2}/{WINDOW}, new pods seen: {len(pods)}"
             if live:
-                print("\r\033[K" + rollout.line(), end="", flush=True)
-            elif rollout.requests % 10 == 0:
-                print(rollout.line(), flush=True)
-            if rollout.done:
-                break
-            sleep(POLL_SECONDS)
-    except KeyboardInterrupt:
-        pass
-    if live:
-        print()
-    return rollout.done
+                print("\r\033[K" + line, end="", flush=True)
+            elif done or requests % 10 == 0:
+                print(line, flush=True)
+            if done:
+                return True
+            time.sleep(POLL_SECONDS)
+    finally:
+        if live:
+            print()
+    print(color(YELLOW, f"[Warning] Fewer than {CONTINUE_AT:.0%} of the answers came from {sha[:12]} pods in {GIVE_UP_SECONDS // 60} minutes."))
+    return False
 
 
 def main(deploy_dir: Path, sha: str = "") -> None:
@@ -140,7 +118,7 @@ def main(deploy_dir: Path, sha: str = "") -> None:
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         fail("Pass the full 40-character commit SHA to deploy, or run the openlibrary step first.")
     tag = sha[:12]
-    print(f"[Now] Deploying openlibrary {tag} to Kubernetes")
+    print(color(BOLD, f"[Now] Deploying openlibrary {tag} to Kubernetes"))
 
     # The VMs run olbase:latest; Kubernetes should run the same build.
     if (digest := olbase_digest(tag)) != (latest := olbase_digest("latest")):
@@ -162,13 +140,14 @@ def main(deploy_dir: Path, sha: str = "") -> None:
         sys.exit("[Info] Not pushed; Kubernetes stays on its current version.")
     run("git", "commit", "-q", "-am", f"ol-web: deploy openlibrary {tag}", cwd=manifests)
     run("git", "push", "-q", "origin", f"HEAD:{BRANCH}", cwd=manifests)
-    print(color(GREEN, "✓ Pushed.") + f" Argo CD rolls {tag} out in a few minutes. To watch it (done when App Health is Healthy")
-    print("  and each Deployment is down to one Replica Set, with every pod ready):")
-    print("  https://argocd.p01.us-west-1.archive.org/applications/argocd/openlibrary?view=pods&podSortMode=parentResource")
+    print(color(GREEN, "✓ Pushed.") + f" Argo CD rolls {tag} out in a few minutes.")
+    print("  Pods: https://argocd.p01.us-west-1.archive.org/applications/argocd/openlibrary?view=pods&podSortMode=parentResource")
     print("  Errors and latency: https://grafana.p01.us-west-1.archive.org/d/ra28gwx/k8s")
     if wait_for_rollout(sha):
         print(color(GREEN, f"✓ Pods are answering as {tag}."))
         return
+    print("  Check the Pods link: it's done when App Health is Healthy and each Deployment is down to one")
+    print("  Replica Set, with every pod ready.")
     if not ask(f"[Now] Are all Kubernetes pods on {tag} and healthy? [y/N]...", "n"):
         rollback = f"./scripts/deployment/deploy.sh k8s $(git rev-parse {previous[1]})" if previous else "./scripts/deployment/deploy.sh k8s <previous sha>"
         fail(f"Kubernetes isn't healthy on {tag}. To roll it back: {rollback}")
