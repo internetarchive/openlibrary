@@ -115,6 +115,7 @@ def wait_for_rollout(sha: str, fetch: Callable[[str], dict | None] = fetch_statu
     rollout = Rollout(sha)
     live = sys.stdout.isatty()
     print(f"[Now] Polling {STATUS_URL} until {CONTINUE_AT:.0%} of the last {WINDOW} answers are from {sha[:12]} (Ctrl-C to check by hand)")
+    print("      Argo CD takes a few minutes to pick up the push and start the rollout, so expect 0% until then.")
     deadline = time.monotonic() + GIVE_UP_SECONDS
     try:
         while time.monotonic() < deadline:
@@ -161,12 +162,12 @@ def main(deploy_dir: Path, sha: str = "") -> None:
         sys.exit("[Info] Not pushed; Kubernetes stays on its current version.")
     run("git", "commit", "-q", "-am", f"ol-web: deploy openlibrary {tag}", cwd=manifests)
     run("git", "push", "-q", "origin", f"HEAD:{BRANCH}", cwd=manifests)
-    print(color(GREEN, "✓ Pushed.") + f" Argo CD rolls {tag} out in a few minutes. Watch it here (it's done when App Health is Healthy")
+    print(color(GREEN, "✓ Pushed.") + f" Argo CD rolls {tag} out in a few minutes. To watch it (done when App Health is Healthy")
     print("  and each Deployment is down to one Replica Set, with every pod ready):")
     print("  https://argocd.p01.us-west-1.archive.org/applications/argocd/openlibrary?view=pods&podSortMode=parentResource")
     print("  Errors and latency: https://grafana.p01.us-west-1.archive.org/d/ra28gwx/k8s")
     if wait_for_rollout(sha):
-        print(color(GREEN, f"✓ Pods are answering as {tag}.") + " Argo and Grafana above show whether every pod is ready and healthy.")
+        print(color(GREEN, f"✓ Pods are answering as {tag}."))
         return
     if not ask(f"[Now] Are all Kubernetes pods on {tag} and healthy? [y/N]...", "n"):
         rollback = f"./scripts/deployment/deploy.sh k8s $(git rev-parse {previous[1]})" if previous else "./scripts/deployment/deploy.sh k8s <previous sha>"
