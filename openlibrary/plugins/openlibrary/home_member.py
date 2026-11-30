@@ -32,7 +32,7 @@ LOANS_SHOWN = 2
 # Past loans read to fill those slots: more than there are slots, as some are books the reader has out now.
 PAST_LOANS_CHECKED = 6
 # How long the loan history and its availability may take together before the card goes on without them.
-HISTORY_BUDGET_SECS = 2
+HISTORY_BUDGET_SECS = 4
 # Editions of a work checked for a free copy, after the one the reader shelved.
 COPIES_CHECKED = 5
 # How many of a work's ebook editions search hands over to choose those from, the reader's language first.
