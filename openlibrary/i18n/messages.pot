@@ -7367,8 +7367,7 @@ msgid "Tag Deputy"
 msgstr ""
 
 #: type/tag/view.html
-#, python-format
-msgid "<strong>Type:</strong> %(tag_type)s"
+msgid "Type:"
 msgstr ""
 
 #: type/tag/view.html
