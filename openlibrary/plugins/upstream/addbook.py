@@ -17,7 +17,7 @@ from infogami.utils import delegate
 from infogami.utils.view import add_flash_message, safeint
 from openlibrary import accounts
 from openlibrary.contribute import pitch
-from openlibrary.core.helpers import uniq
+from openlibrary.core.helpers import is_placeholder_title, uniq
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import spamcheck, utils
@@ -281,6 +281,9 @@ class addbook(delegate.page):
 
         if spamcheck.is_spam(i, allow_privileged_edits=True):
             return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+
+        if is_placeholder_title(i.title):
+            return render_template("message.html", _("Invalid title"), _("Title cannot consist only of periods."))
 
         i.web_book_url = i.web_book_url.strip()
         if not is_valid_web_book_url(i.web_book_url):
@@ -736,6 +739,7 @@ class SaveBookHelper:
         edition.publish_places = edition.get("publish_places", "").split(";")
 
         edition = trim_doc(edition)
+        self._validate_title(edition.get("title"))
 
         # A field left empty submits only its unit radio, or nothing at all.
         for field in ("physical_dimensions", "weight"):
@@ -792,7 +796,14 @@ class SaveBookHelper:
         # ignore empty authors
         work.authors = [a for a in work.get("authors", []) if a.get("author", {}).get("key", "").strip()]
 
-        return trim_doc(work)
+        work = trim_doc(work)
+        self._validate_title(work.get("title"))
+        return work
+
+    @staticmethod
+    def _validate_title(title: str | None) -> None:
+        if title and is_placeholder_title(title):
+            raise ClientException("400 Bad Request", _("Title cannot consist only of periods."))
 
     def _prevent_ocaid_deletion(self, edition) -> None:
         if can_edit_ocaid():

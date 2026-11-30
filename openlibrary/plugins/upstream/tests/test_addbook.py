@@ -47,6 +47,51 @@ def mock_user():
 
 
 class TestSaveBookHelper:
+    @pytest.mark.parametrize(
+        "formdata",
+        [
+            {"edition--title": "."},
+            {"edition--title": ".."},
+        ],
+    )
+    def test_editing_edition_rejects_placeholder_title(self, monkeypatch, formdata):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+
+        site.get().save_many(
+            [
+                {
+                    "type": {"key": "/type/edition"},
+                    "key": "/books/OL1M",
+                    "title": "Original title",
+                }
+            ]
+        )
+        edition = site.get().get("/books/OL1M")
+
+        with pytest.raises(addbook.ClientException, match="Title cannot consist only of periods"):
+            addbook.SaveBookHelper(None, edition).save(web.storage(formdata))
+
+        assert site.get().get("/books/OL1M").title == "Original title"
+
+    def test_editing_work_rejects_placeholder_title(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+
+        site.get().save_many(
+            [
+                {
+                    "type": {"key": "/type/work"},
+                    "key": "/works/OL1W",
+                    "title": "Original title",
+                }
+            ]
+        )
+        work = site.get().get("/works/OL1W")
+
+        with pytest.raises(addbook.ClientException, match="Title cannot consist only of periods"):
+            addbook.SaveBookHelper(work, None).save(web.storage({"work--title": "."}))
+
+        assert site.get().get("/works/OL1W").title == "Original title"
+
     def test_authors(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
 
@@ -754,6 +799,22 @@ class TestAddBookOcaid:
             return u
 
         assert post(admin) is None
+
+
+class TestAddBookPlaceholderTitle:
+    @pytest.mark.parametrize("book_title", [".", "..", "  .  "])
+    def test_placeholder_title_is_rejected_before_spending_the_captcha_token(self, monkeypatch, book_title):
+        recap = Mock(public_key="key", validate_response=Mock(return_value=True))
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(web, "input", lambda **kw: web.storage(kw, book_title=book_title))
+        monkeypatch.setattr(addbook.spamcheck, "is_spam", lambda *a, **kw: False)
+        monkeypatch.setattr(addbook, "get_recaptcha", lambda: recap)
+        monkeypatch.setattr(addbook, "render_template", lambda *a, **kw: a)
+
+        template, heading, message = delegate.pages["/books/add"][None]().POST()
+
+        assert (template, heading, message) == ("message.html", "Invalid title", "Title cannot consist only of periods.")
+        recap.validate_response.assert_not_called()
 
 
 class TestAddBookRecaptcha:
