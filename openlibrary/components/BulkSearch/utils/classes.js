@@ -1,5 +1,5 @@
 //@ts-check
-import { _ } from '../../../plugins/openlibrary/js/i18n.js';
+import { _, fmt } from '../../../plugins/openlibrary/js/i18n.js';
 
 export class ExtractedBook {
     constructor(title = '', author = '', isbn = '') {
@@ -199,8 +199,8 @@ export class BulkSearchState {
         /** @type {AbstractExtractor[]} */
         this.extractors = [
             new RegexExtractor(
-                // NOTE: These name the formats the extractors read. Keep the English "by" in "Title by Author": the pattern matches it.
-                _('Pattern: Title by Author'),
+                // NOTE: These name the formats the extractors read. %(by)s is always the English word "by", which the pattern matches in the pasted text.
+                fmt(_('Pattern: Title %(by)s Author'), { by: 'by' }),
                 '(^|>)(?<title>[A-Za-z][\\p{L}0-9\\- ,]{1,250})\\s+(by|[-\u2013\u2014\\t])\\s+(?<author>[\\p{L}][\\p{L}\\.\\- ]{3,70})( \\(.*)?($|<\\/)'
             ),
             new RegexExtractor(
