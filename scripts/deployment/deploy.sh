@@ -24,18 +24,24 @@ stderr_red() {
     fi
 }
 
-# Background jobs and their temp files, so an early exit (error or Ctrl-C) can stop and
-# remove them: background jobs in a script ignore Ctrl-C and would keep running.
+# Background jobs and their temp files, stopped and removed on any exit: background jobs
+# in a script ignore Ctrl-C and would keep running. An EXIT trap, since some failures
+# `exit 1` without going through clean_exit.
 BACKGROUND_PIDS=()
 BACKGROUND_FILES=()
 
-clean_exit() {
+stop_background_jobs() {
     if [ ${#BACKGROUND_PIDS[@]} -gt 0 ]; then
         kill "${BACKGROUND_PIDS[@]}" 2>/dev/null || true
     fi
     if [ ${#BACKGROUND_FILES[@]} -gt 0 ]; then
         rm -f "${BACKGROUND_FILES[@]}"
     fi
+}
+
+trap stop_background_jobs EXIT
+
+clean_exit() {
     if [ -d "$DEPLOY_DIR" ]; then
         cleanup "$DEPLOY_DIR"
     fi
@@ -261,17 +267,18 @@ check_server_access() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
 
+    local FAILED=0
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
-        DOCKER_ACCESS=$(ssh -o ConnectTimeout=10 $SERVER "sudo usermod -a -G docker \"\$USER\"" && echo "✓" || echo "✗")
-        if [ "$DOCKER_ACCESS" == "✓" ]; then
+        if ssh -o ConnectTimeout=10 $SERVER "sudo usermod -a -G docker \"\$USER\""; then
             echo "$(green ✓)"
         else
             echo "$(yellow ⚠)"
             echo "Could not access $SERVER."
-            exit 1
+            FAILED=1
         fi
     done
+    return $FAILED
 }
 
 copy_to_servers() {
@@ -726,42 +733,82 @@ wait_with_spinner() {
     return $rc
 }
 
+# Sets OLBASE_LATEST_DIGEST to the digest of openlibrary/olbase:latest's amd64 image.
+# Servers pull by digest because their registry mirror caches `latest` and could serve a
+# stale one. The amd64 image's digest, not the multi-arch list's: `latest` only becomes
+# that list when combine-manifests runs, minutes after the amd64 image is pushed.
+fetch_olbase_digest() {
+    OLBASE_LATEST_DIGEST=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest |
+        jq -r '.images[] | select(.architecture == "amd64") | .digest')
+    if [[ ! "$OLBASE_LATEST_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        echo "$(red "[Error] Couldn't get the digest of openlibrary/olbase:latest from Docker Hub (got '$OLBASE_LATEST_DIGEST').")"
+        return 1
+    fi
+}
+
+NEXUS_WARM_PID=""
+
+# Start pulling olbase@<digest> on one server in the background, before all the servers
+# pull it at once. Their registry mirror (nexus) goes to Docker Hub on a cache miss once
+# per server asking, so parallel cold pulls each count against Docker Hub's rate limit;
+# after this pull they're cache hits. Does nothing if <digest> is already being pulled,
+# and replaces a pull of a different digest.
+start_nexus_warm() {
+    local digest=$1
+    if [ -n "$NEXUS_WARM_PID" ]; then
+        if [ "$NEXUS_WARM_DIGEST" = "$digest" ]; then
+            return 0
+        fi
+        kill "$NEXUS_WARM_PID" 2>/dev/null || true
+        wait "$NEXUS_WARM_PID" 2>/dev/null || true
+        rm -f "$NEXUS_WARM_OUTPUT"
+        echo "   openlibrary/olbase:latest has changed since the nexus warm started."
+    fi
+    NEXUS_WARM_DIGEST=$digest
+    NEXUS_WARM_SERVER=$(echo "${SERVERS:-$ALL_HOSTNAMES}" | awk '{print $1}')
+    NEXUS_WARM_OUTPUT=$(mktemp)
+    ssh "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
+    NEXUS_WARM_PID=$!
+    BACKGROUND_PIDS+=("$NEXUS_WARM_PID")
+    BACKGROUND_FILES+=("$NEXUS_WARM_OUTPUT")
+    echo "   Warming the nexus cache on ${NEXUS_WARM_SERVER} in the background (olbase@${digest})"
+}
+
+# For the wizard: start the warm as soon as the image exists, so it runs during the steps
+# before the image pull. deploy_images looks the digest up again and re-warms if it moved.
+start_nexus_warm_early() {
+    if ! fetch_olbase_digest || ! start_nexus_warm "$OLBASE_LATEST_DIGEST"; then
+        echo "$(yellow "[Warning] Couldn't start warming the nexus cache early; it'll run just before the image pull.")"
+    fi
+}
+
+wait_nexus_warm() {
+    local rc=0
+    echo -n "   Waiting for the nexus warm on ${NEXUS_WARM_SERVER} ... "
+    wait_with_spinner "$NEXUS_WARM_PID" || rc=$?
+    if [ $rc -ne 0 ]; then
+        echo "Failed to warm the nexus cache on ${NEXUS_WARM_SERVER}"
+        echo "Output:"
+        cat "$NEXUS_WARM_OUTPUT"
+    fi
+    rm -f "$NEXUS_WARM_OUTPUT"
+    NEXUS_WARM_PID=""
+    return $rc
+}
+
 deploy_images() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
 
     local COMPOSE_FILE="/opt/openlibrary/compose.yaml:/opt/openlibrary/compose.production.yaml"
 
-    # Lazy-fetch OLBASE_DIGEST if not set
+    # Looked up here, after deploy_openlibrary's image check, so it's the image that check
+    # passed even if `latest` changed after the wizard started the warm.
     if [ -z "$OLBASE_DIGEST" ]; then
-        # We need to fetch by the exact image sha, since the registry mirror on the prod servers
-        # has a cache which means fetching the `latest` image could be stale.
-        # Assert latest docker image is up-to-date
-        echo -n "   Fetching OLBASE_DIGEST ... "
-        IMAGE_META=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest)
-        OLBASE_DIGEST=$(echo "$IMAGE_META" | jq -r '.images[0].digest')
-        echo "$(green ✓) ($OLBASE_DIGEST)"
+        fetch_olbase_digest || return 1
+        OLBASE_DIGEST=$OLBASE_LATEST_DIGEST
     fi
-
-    # Pull on one node first to warm the nexus cache, avoiding Docker Hub rate limits
-    # when all servers pull in parallel.
-    local FIRST_SERVER
-    FIRST_SERVER=$(echo "$HOSTNAMES" | awk '{print $1}')
-    echo -n "   Warming nexus cache on ${FIRST_SERVER} ... "
-    local WARM_OUTPUT
-    WARM_OUTPUT=$(mktemp)
-    ssh "${FIRST_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${OLBASE_DIGEST}" &> "$WARM_OUTPUT" &
-    BACKGROUND_PIDS=($!)
-    BACKGROUND_FILES=("$WARM_OUTPUT")
-    if ! wait_with_spinner $!; then
-        echo "Failed to warm nexus cache on ${FIRST_SERVER}"
-        echo "Output:"
-        cat "$WARM_OUTPUT"
-        rm -f "$WARM_OUTPUT"
-        BACKGROUND_PIDS=() BACKGROUND_FILES=()
-        return 1
-    fi
-    rm -f "$WARM_OUTPUT"
-    BACKGROUND_PIDS=() BACKGROUND_FILES=()
+    start_nexus_warm "$OLBASE_DIGEST"
+    wait_nexus_warm || return 1
 
     local pids=() output_files=() servers=() results=() times=()
     for SERVER_NAME in $HOSTNAMES; do
@@ -1171,12 +1218,17 @@ deploy_wizard() {
     fi
     echo ""
 
+    # Now rather than in the openlibrary step, half an hour of olbase build later.
+    check_server_access
+
     # Start the olbase image build before the announcement so it builds during the
     # announcement and olsystem deploy. Without gh, it has to be started by hand.
-    if ! check_olbase_image_up_to_date; then
-        if ! start_olbase_build; then
-            read -p "Once you've clicked 'Run workflow', press Enter to continue..."
-        fi
+    # If nothing has merged since the last build, the image is already up to date: warm
+    # the nexus cache during those steps instead.
+    if check_olbase_image_up_to_date; then
+        start_nexus_warm_early
+    elif ! start_olbase_build; then
+        read -p "Once you've clicked 'Run workflow', press Enter to continue..."
     fi
     echo ""
 
@@ -1209,6 +1261,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     until check_olbase_image_up_to_date; do
         read -p "Image still out of date. Check the olbase build, then press Enter to recheck..."
     done
+    start_nexus_warm_early
     echo ""
 
     # Keys pressed during the olbase watch and image check above (e.g. Enter to check
@@ -1293,6 +1346,12 @@ elif [ "$1" == "openlibrary" ]; then
     fi
 elif [ "$1" == "images" ]; then
     deploy_images $2
+elif [ "$1" == "warm" ]; then
+    check_server_access
+    check_olbase_image_up_to_date
+    fetch_olbase_digest
+    start_nexus_warm "$OLBASE_LATEST_DIGEST"
+    wait_nexus_warm
 elif [ "$1" == "tag" ]; then
     tag_deploy
 elif [ "$1" == "k8s" ]; then
@@ -1314,7 +1373,7 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ]; then  # If this works to detect empty
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|check_server_storage|k8s <sha>]"
+    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|warm|check_server_storage|k8s <sha>]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
