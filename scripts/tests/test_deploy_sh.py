@@ -46,8 +46,11 @@ def assert_exits_soon(pid: int) -> None:
 
 @pytest.fixture(scope="module")
 def deploy_funcs(tmp_path_factory) -> Path:
+    # Without the CLI dispatch, which with no arguments runs the wizard (git checkout, pull...).
+    functions, dispatch, _ = DEPLOY_SH.read_text().partition("# See deployment documentation")
+    assert dispatch, "deploy.sh's CLI dispatch no longer starts with the comment this splits on"
     path = tmp_path_factory.mktemp("deploy") / "funcs.sh"
-    path.write_text(DEPLOY_SH.read_text().split("# See deployment documentation")[0])
+    path.write_text(functions)
     return path
 
 
