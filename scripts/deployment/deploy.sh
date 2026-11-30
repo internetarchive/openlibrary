@@ -933,31 +933,21 @@ check_servers_in_sync() {
 }
 
 check_server_storage() {
-    HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
     echo "Checking server storage space..."
-    local FAILED=0
-    local SERVER_FAILED=0
-    for SERVER in $FQDNS; do
-        echo -n "   $SERVER ... "
-        SERVER_FAILED=0
-        # Get available space (in bytes) for each relevant mount point
-        AVAILABLE_SIZES=$(ssh $SERVER "sudo df -B1 | grep -E ' /[12]?$' | awk '{print \$4}'")
-        for SIZE in $AVAILABLE_SIZES; do
-            if [ "$SIZE" -lt 2147483648 ]; then
-                echo "$(red "✗ (Less than 2GB free!)")"
-                ssh $SERVER "sudo df -h | grep -E ' /[12]?$'"
-                FAILED=1
-                SERVER_FAILED=1
-            fi
-        done
-        if [ $SERVER_FAILED -eq 0 ]; then
-            echo "$(green ✓)"
-        fi
+    local name rc=0
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        # Fails if any of the mounts at /, /1 or /2 has less than 2GB free.
+        start_server_job "$name" "
+            sudo df -B1 | grep -E ' /[12]?\$' | awk '\$4 < 2147483648 { low = 1 } END { exit low }' && exit 0
+            echo 'Less than 2GB free:'
+            sudo df -h | grep -E ' /[12]?\$'
+            exit 1
+        "
     done
+    wait_for_server_jobs || rc=1
+    end_server_jobs "Storage check failed on"
 
-    if [ $FAILED -eq 1 ]; then
+    if [ $rc -ne 0 ]; then
         echo "Some servers have less than 2GB of free space. Please free up space before proceeding."
         echo "Run the docker builder cache prune command on the failing servers to free up space."
         echo "eg. ssh FOO docker builder prune -f"

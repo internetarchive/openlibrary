@@ -185,3 +185,24 @@ def test_check_server_access_leaves_the_warm_for_the_exit_trap(run):
     assert rc == 1, out
     pid = int(re.search(r"pid=(\d+)", out)[1])
     assert_exits_soon(pid)
+
+
+def test_check_server_storage_reports_low_space_and_unreachable_servers(run):
+    # ssh runs the remote command here, against a fake df: full has 1KB free on /1.
+    rc, out, _ = run(
+        r"""
+        sudo() { "$@"; }
+        df() {
+            if [ "$1" = -h ]; then echo "/dev/sdb1  100G  100G  1K  100% /1"; return; fi
+            echo "/dev/sda1 100 50 5000000000 50% /"
+            case "$HOST" in full.test) echo "/dev/sdb1 100 50 1000 99% /1";; esac
+        }
+        ssh() { case "$1" in gone.test) echo "ssh: Could not resolve hostname gone.test" >&2; return 255;; esac; HOST=$1 eval "$2"; }
+        SERVERS="roomy full gone" check_server_storage || echo "rc=$?"
+        """
+    )
+    assert rc == 0, out
+    assert "Storage check failed on full.test:\n      Less than 2GB free:\n      /dev/sdb1  100G  100G  1K  100% /1" in out
+    assert "Storage check failed on gone.test:\n      ssh: Could not resolve hostname gone.test" in out
+    assert "Storage check failed on roomy.test" not in out
+    assert "rc=1" in out
