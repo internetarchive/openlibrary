@@ -8342,9 +8342,10 @@ msgstr ""
 msgid "Merge request closed"
 msgstr ""
 
-#. "Title", "Author" and "ISBN" are the column names the spreadsheet must use, so keep them in English.
+#. %(columns)s is always the English column names the spreadsheet must use: "Title", "Author", "ISBN".
 #: BulkSearch/components/BulkSearchControls.vue
-msgid "Please include a header row. Supported columns include: \"Title\", \"Author\", \"ISBN\"."
+#, python-format
+msgid "Please include a header row. Supported columns include: %(columns)s."
 msgstr ""
 
 #: BulkSearch/components/BulkSearchControls.vue
