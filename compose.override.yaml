@@ -232,6 +232,9 @@ services:
       # use python, which is always present in the python:3.14-slim base, instead.
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=2)"]
       interval: 10s
+      # Probe every 500ms while starting so `web` (depends_on: service_healthy)
+      # isn't held back by a full healthcheck interval; then fall back to `interval`.
+      start_interval: 500ms
       start_period: 5s
       timeout: 3s
       retries: 5
