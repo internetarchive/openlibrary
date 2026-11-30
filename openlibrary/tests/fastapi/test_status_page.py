@@ -1,5 +1,6 @@
 """`/status` HTML page."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -77,16 +78,18 @@ def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_conc
         assert ("ol-TestingEnvironment.js" in response.text) == (user == "maintainer")
 
 
-def test_status_json_reports_the_running_build(fastapi_client, monkeypatch):
-    monkeypatch.setattr(status_module, "status_info", {"Software version": "abc1234", "Host": "ol-web-7d9f.pod", "Python version": "3.14.0"})
+def test_status_json_matches_the_status_page_table(fastapi_client, monkeypatch):
+    sha = "abc1234def5678abc1234def5678abc1234def56"
+    started = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(status_module, "status_info", {"Software version": sha, "Python version": "3.14.0", "Host": "ol-web-7d9f", "Start time": started})
 
     resp = fastapi_client.get("/status.json")
 
     assert resp.status_code == 200
-    assert resp.json() == {"software_version": "abc1234", "host": "ol-web-7d9f.pod"}
+    assert resp.json() == {"software_version": sha, "python_version": "3.14.0", "host": "ol-web-7d9f", "start_time": "2026-11-30T12:00:00Z"}
 
 
 def test_status_json_before_setup_has_null_fields(fastapi_client, monkeypatch):
     monkeypatch.setattr(status_module, "status_info", {})
 
-    assert fastapi_client.get("/status.json").json() == {"software_version": None, "host": None}
+    assert fastapi_client.get("/status.json").json() == {"software_version": None, "python_version": None, "host": None, "start_time": None}

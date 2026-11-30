@@ -12,6 +12,7 @@ the result within ~1s.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -71,8 +72,10 @@ def _invalidate_cached_snapshot() -> None:
 
 
 class ServerStatus(BaseModel):
-    software_version: str | None = Field(description="Short git SHA this process is running")
+    software_version: str | None = Field(description="Full git SHA this process is running")
+    python_version: str | None
     host: str | None = Field(description="Hostname, which is the pod name on Kubernetes")
+    start_time: datetime | None = Field(description="When this process started")
 
 
 @public_router.get("/status.json", response_model=ServerStatus)
@@ -80,7 +83,12 @@ class ServerStatus(BaseModel):
 async def server_status() -> ServerStatus:
     """Which build this process runs, so a deploy can poll until the new SHA is live."""
     info = status_module.status_info
-    return ServerStatus(software_version=info.get("Software version"), host=info.get("Host"))
+    return ServerStatus(
+        software_version=info.get("Software version"),
+        python_version=info.get("Python version"),
+        host=info.get("Host"),
+        start_time=info.get("Start time"),
+    )
 
 
 class PRsRequest(BaseModel):
