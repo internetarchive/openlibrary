@@ -1,4 +1,4 @@
-$def with (covers_host='')
+$def with ()
 
 $ _x = ctx.setdefault('cssfile', 'snippets')
 $var title: $_("Snippets")
@@ -15,7 +15,7 @@ $ can_delete = 'true' if (ctx.user and ctx.user.is_super_librarian_or_higher()) 
   $# Populated client-side from /api/snippets (see js/snippets.js).
   <ul class="snippets-grid js-snippets" aria-live="polite" aria-busy="true"
       data-can-delete="$can_delete"
-      data-covers-host="$covers_host">
+      data-covers-host="$get_coverstore_public_url()">
     <li class="snippets-grid__status">$_("Loading snippets…")</li>
   </ul>
 </div>

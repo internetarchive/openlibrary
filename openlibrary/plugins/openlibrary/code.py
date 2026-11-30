@@ -279,7 +279,7 @@ class snippets(delegate.page):
 
     def GET(self):
         # Lightweight shell; the grid is populated client-side from /api/snippets.
-        return render_template("snippets.html", covers_host=get_coverstore_public_url())
+        return render_template("snippets.html")
 
 
 class addbook(delegate.page):

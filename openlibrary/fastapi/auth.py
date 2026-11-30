@@ -195,7 +195,7 @@ async def require_librarian(
 LibrarianDep = Annotated[AuthenticatedUser, Depends(require_librarian)]
 
 
-async def require_super_librarian(
+async def require_super_librarian_or_higher(
     _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
 ) -> AuthenticatedUser:
     """FastAPI dependency that requires super-librarian-level access.
@@ -208,7 +208,7 @@ async def require_super_librarian(
     Usage:
         @router.delete("/protected")
         async def protected_route(
-            _: Annotated[AuthenticatedUser, Depends(require_super_librarian)],
+            _: Annotated[AuthenticatedUser, Depends(require_super_librarian_or_higher)],
         ):
             return {"message": "You have super-librarian access!"}
     """
@@ -222,7 +222,7 @@ async def require_super_librarian(
     return _
 
 
-SuperLibrarianDep = Annotated[AuthenticatedUser, Depends(require_super_librarian)]
+SuperLibrarianOrHigherDep = Annotated[AuthenticatedUser, Depends(require_super_librarian_or_higher)]
 
 
 async def require_maintainer(

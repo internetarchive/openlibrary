@@ -18,16 +18,16 @@ from openlibrary.core.snippets import delete_snippet
 
 # Must stay a runtime import: FastAPI resolves the Depends from this annotation,
 # so moving it into a TYPE_CHECKING block would silently disable the auth gate.
-from openlibrary.fastapi.auth import SuperLibrarianDep  # noqa: TC001
+from openlibrary.fastapi.auth import SuperLibrarianOrHigherDep  # noqa: TC001
 
 router = APIRouter(tags=["snippets"], include_in_schema=False)
 
 
 @router.delete("/snippets/{snippet_id}")
-async def delete_snippet_route(snippet_id: int, _: SuperLibrarianDep) -> dict:
+async def delete_snippet_route(snippet_id: int, _: SuperLibrarianOrHigherDep) -> dict:
     """Delete one shared snippet by its id.
 
-    Restricted to admins/super-librarians (``SuperLibrarianDep``). The deletion
+    Restricted to admins/super-librarians (``SuperLibrarianOrHigherDep``). The deletion
     is made server-to-server against the iannotate service. Returns 404 when the
     snippet was already gone or the service could not be reached.
     """

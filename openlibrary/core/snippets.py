@@ -21,6 +21,7 @@ import logging
 import httpx
 
 from infogami import config
+from openlibrary.utils.async_utils import cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.snippets")
 
@@ -37,10 +38,7 @@ def _iannotate_url() -> str:
     return config.get("iannotate_url") or DEFAULT_IANNOTATE_URL
 
 
-def _async_client() -> httpx.AsyncClient:
-    """The httpx client used for one call. Factored out so tests can swap in a
-    ``MockTransport`` without reaching the network."""
-    return httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
+get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=REQUEST_TIMEOUT))
 
 
 async def delete_snippet(snippet_id: int) -> bool:
@@ -48,15 +46,15 @@ async def delete_snippet(snippet_id: int) -> bool:
 
     Makes the server-to-server ``DELETE /annotations?id=`` call (not a public
     route). Returns True when the service reports the row
-    deleted, and False when it was already gone (404) or the service could not
-    be reached — the caller decides what that means for the response.
+    deleted, and False when it was already gone (404), the service could not
+    be reached, or it answered with something unusable — the caller decides
+    what that means for the response.
     """
     url = f"{_iannotate_url()}/annotations"
     try:
-        async with _async_client() as client:
-            response = await client.delete(url, params={"id": snippet_id})
+        response = await get_async_session().delete(url, params={"id": snippet_id})
         response.raise_for_status()
-        return bool(response.json().get("deleted"))
+        body = response.json()
     except httpx.HTTPStatusError as error:
         # 404 is a benign "already gone / unknown id"; anything else is a fault
         # worth a traceback.
@@ -66,6 +64,10 @@ async def delete_snippet(snippet_id: int) -> bool:
     except httpx.HTTPError:
         logger.exception("iannotate unreachable deleting snippet id %s", snippet_id)
         return False
+    except ValueError:
+        logger.exception("iannotate sent a non-JSON delete response for snippet id %s", snippet_id)
+        return False
+    return isinstance(body, dict) and bool(body.get("deleted"))
 
 
 async def list_snippets() -> list[dict] | None:
@@ -73,8 +75,7 @@ async def list_snippets() -> list[dict] | None:
     if the service could not be reached or returned something unusable."""
     url = f"{_iannotate_url()}/annotations"
     try:
-        async with _async_client() as client:
-            response = await client.get(url)
+        response = await get_async_session().get(url)
         response.raise_for_status()
         snippets = response.json()
     except httpx.HTTPError, ValueError:
