@@ -127,9 +127,9 @@ test('dedupes a repeated ocaid: two snippets, one query term, both decorated', a
     expect(buttonsIn(list[1])[0].getAttribute('work-key')).toBe('/works/OL2W');
 });
 
-test('maps distinct ocaids that belong to the same work back to one doc', async () => {
+test('maps distinct ocaids that belong to the same work back to that work', async () => {
     const items = [snippet('annakarnina00tols'), snippet('annakarenina0000coun')];
-    // A single work doc whose `ia` covers both ocaids.
+    // One edition per scan, both of the same work.
     stubFetch(items, [workDoc('/works/OL2W', 'Anna Karenina', ['annakarnina00tols', 'annakarenina0000coun'])]);
 
     await initSnippets(container());
@@ -165,8 +165,8 @@ test('skips the search entirely when no snippet has a usable ocaid', async () =>
 });
 
 test('a card that renders but yields no ocaid fires no search (guards the empty ia:() query)', async () => {
-    // Contains /details/ (so cardHtml renders a card) but no id follows it, so
-    // ocaidFromItem returns ''. This is the path that exercises the
+    // Contains /details/ (so createSnippetCard renders a card) but no id follows it, so
+    // parseOcaid returns ''. This is the path that exercises the
     // `if (!ocaids.length) return` guard — without it an `ia:()` request fires.
     const item = { id: 1, annotation: 'https://archive.org/details/?ref=ol', uri: null };
     stubFetch([item], []);
@@ -184,6 +184,31 @@ test('rejects a non-http(s) scheme even when the URL contains /details/', async 
     // A javascript: URL that would otherwise satisfy the /details/ substring check.
     const item = { annotation: 'javascript:alert(1)//details/x', uri: null };
     stubFetch([item], []);
+
+    await initSnippets(container());
+
+    expect(cards()).toHaveLength(0);
+    expect(searchCalls).toHaveLength(0);
+});
+
+test('one edition doc whose ia lists several ocaids decorates every snippet of them', async () => {
+    const items = [snippet('annakarnina00tols'), snippet('annakarenina0000coun')];
+    stubFetch(items, [editionDoc('/books/OL5M', 'Anna Karenina', ['annakarnina00tols', 'annakarenina0000coun'], 'OL2W')]);
+
+    await initSnippets(container());
+
+    const [first, second] = cards();
+    expect(cardIn(first).bookHref).toBe('/books/OL5M/Anna_Karenina');
+    expect(cardIn(second).bookHref).toBe('/books/OL5M/Anna_Karenina');
+});
+
+test('rejects a details URL off archive.org', async () => {
+    const items = [
+        { id: 1, annotation: 'https://evil.example/details/macklife0000mack/page/3', uri: null },
+        { id: 2, annotation: 'https://archive.org.evil.example/details/macklife0000mack/page/3', uri: null },
+        { id: 3, annotation: 'https://notarchive.org/details/macklife0000mack/page/3', uri: null }
+    ];
+    stubFetch(items, []);
 
     await initSnippets(container());
 

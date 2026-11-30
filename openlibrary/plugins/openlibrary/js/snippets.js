@@ -50,7 +50,7 @@ export async function initSnippets(container) {
     // sets data-can-delete only for them; the DELETE endpoint re-checks the
     // role, so this is UI convenience, not the security boundary).
     const deletable = container.dataset.canDelete === 'true';
-    const cards = items.map(item => snippetCard(item, deletable)).filter(Boolean);
+    const cards = items.map(item => createSnippetCard(item, deletable)).filter(Boolean);
     if (!cards.length) {
         showStatus(container, _('No snippets have been shared recently.'));
         return;
@@ -75,6 +75,8 @@ export async function initSnippets(container) {
 /**
  * Delete one snippet by id, then drop its card. On failure the card stays so the
  * librarian can retry; the endpoint is the real authority on who may delete.
+ * @param {HTMLLIElement} li - the snippet's grid item
+ * @param {string} id - the snippet's annotation id
  */
 async function deleteSnippet(li, id) {
     // eslint-disable-next-line no-alert
@@ -104,41 +106,58 @@ async function deleteSnippet(li, id) {
  */
 
 /**
- * A grid item holding the snippet's card: its page image (served by
+ * Build a grid item holding the snippet's card: its page image (served by
  * /cdn/snippets/<id>) linking to the details page. Null for rows without an
  * id or a usable details URL.
+ * @param {{id?: number|string|null, annotation?: string|null, uri?: string|null}} item - one /api/snippets row
+ * @param {boolean} deletable - whether the card shows its delete control
  * @returns {SnippetCard|null}
  */
-function snippetCard(item, deletable) {
-    const detailsUrl = item.annotation || item.uri;
-    // Only render genuine http(s) links, so a non-http scheme (e.g. javascript:)
-    // can never reach the card's href even if it contains "/details/".
+function createSnippetCard(item, deletable) {
     if (item.id === null || item.id === undefined) return null;
-    if (!detailsUrl || !/^https?:\/\//i.test(detailsUrl) || !detailsUrl.includes('/details/')) return null;
+    const detailsUrl = parseDetailsUrl(item.annotation || item.uri);
+    if (!detailsUrl) return null;
 
     const li = document.createElement('li');
     li.className = 'snippets-grid__item';
     li.dataset.snippetId = item.id;
     const card = document.createElement('ol-snippet-card');
     card.src = `/cdn/snippets/${encodeURIComponent(item.id)}`;
-    card.href = publicDetailsUrl(detailsUrl);
+    card.href = toPublicDetailsUrl(detailsUrl);
     card.deletable = deletable;
     li.appendChild(card);
-    return { li, card, ocaid: ocaidFromUrl(detailsUrl) };
+    return { li, card, ocaid: parseOcaid(detailsUrl) };
 }
 
-/** Any subdomain of archive.org. */
-const ARCHIVE_SUBDOMAIN_RE = /\.archive\.org$/i;
-
-/** A snippet's details URL, on archive.org itself rather than a subdomain. */
-function publicDetailsUrl(detailsUrl) {
+/**
+ * Parse a snippet's details URL. Snippets are user-submitted, so only an
+ * http(s) archive.org page under /details/ is accepted, as /cdn/snippets/
+ * accepts server-side; anything else (another host, javascript:) never
+ * reaches a card's link.
+ * @param {string|null|undefined} detailsUrl
+ * @returns {URL|null}
+ */
+function parseDetailsUrl(detailsUrl) {
     let url;
     try {
         url = new URL(detailsUrl);
     } catch {
-        return detailsUrl;
+        return null;
     }
-    if (ARCHIVE_SUBDOMAIN_RE.test(url.hostname)) url.hostname = 'archive.org';
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (host !== 'archive.org' && !host.endsWith('.archive.org')) return null;
+    return url.pathname.startsWith('/details/') ? url : null;
+}
+
+/**
+ * Convert a details URL to one on archive.org itself rather than a subdomain.
+ * @param {URL} detailsUrl - from parseDetailsUrl
+ * @returns {string}
+ */
+function toPublicDetailsUrl(detailsUrl) {
+    const url = new URL(detailsUrl);
+    url.hostname = 'archive.org';
     return url.href;
 }
 
@@ -147,6 +166,7 @@ function publicDetailsUrl(detailsUrl) {
  * decorate each card whose ocaid matched. Snippets with no ocaid, or whose
  * ocaid has no solr match, keep their plain image + link (no bar, no shelf
  * button).
+ * @param {HTMLElement} container - the grid, carrying data-covers-host
  * @param {SnippetCard[]} cards
  */
 async function enrichCards(container, cards) {
@@ -163,9 +183,13 @@ async function enrichCards(container, cards) {
     }
 }
 
-/** The archive.org id in a details URL, or '' if none. */
-function ocaidFromUrl(detailsUrl) {
-    const match = OCAID_RE.exec(detailsUrl);
+/**
+ * Parse the archive.org id out of a details URL.
+ * @param {URL} detailsUrl - from parseDetailsUrl
+ * @returns {string} the ocaid, or '' if none
+ */
+function parseOcaid(detailsUrl) {
+    const match = OCAID_RE.exec(detailsUrl.pathname);
     return match ? match[1] : '';
 }
 
@@ -180,8 +204,8 @@ function ocaidFromUrl(detailsUrl) {
  */
 
 /**
- * One bulk `ia:(id OR id …)` edition search for the page. Returns a Map from
- * ocaid to the edition scanned as it. An edition's `ia` lists the ocaids of
+ * Look up the page's editions in one bulk `ia:(id OR id …)` search. Returns a
+ * Map from ocaid to the edition scanned as it. An edition's `ia` lists the ocaids of
  * its scans, so one edition can back several snippets.
  * @param {string[]} ocaids - unique, already validated by OCAID_RE
  * @returns {Promise<Map<string, SnippetEdition>|null>}
@@ -229,11 +253,11 @@ async function lookupEditionsByOcaid(ocaids) {
  */
 function decorateCard(card, edition, coversHost) {
     card.bookTitle = edition.title;
-    card.bookHref = `${edition.key}/${urlsafe(edition.title || 'untitled')}`;
+    card.bookHref = `${edition.key}/${slugify(edition.title || 'untitled')}`;
     card.coverSrc = edition.coverId && coversHost ? `${coversHost}/b/id/${edition.coverId}-M.jpg` : '';
     card.authors = edition.authorNames.map((name, i) => {
         const key = edition.authorKeys[i];
-        return { name, href: key ? `/authors/${key}/${urlsafe(name || 'unnamed')}` : '' };
+        return { name, href: key ? `/authors/${key}/${slugify(name || 'unnamed')}` : '' };
     });
 
     // Shelving acts on a work, so an edition without one gets no button.
@@ -250,20 +274,26 @@ function decorateCard(card, edition, coversHost) {
     }
 }
 
-/** Runs of the chars RFC 2396 calls unsafe in a path; see urlsafe(). */
+/** Runs of the chars RFC 2396 calls unsafe in a path; see slugify(). */
 const UNSAFE_PATH_CHARS_RE = /[;/?:@&=+$,<>#%"{}|\\^[\]` \n\r]+/g;
 
 /**
- * The title slug Open Library puts after a key ("/books/OL…M/<slug>"); the
- * same as core.helpers.urlsafe, so links skip the redirect to the canonical
- * URL.
+ * Turn a title into the slug Open Library puts after a key
+ * ("/books/OL…M/<slug>"); the same as core.helpers.urlsafe, so links skip the
+ * redirect to the canonical URL.
+ * @param {string} title
+ * @returns {string}
  */
-function urlsafe(title) {
+function slugify(title) {
     const slug = title.replace(UNSAFE_PATH_CHARS_RE, '_').replace(/^_+|_+$/g, '');
     return Array.from(slug).slice(0, 100).join('');
 }
 
-/** Replace the grid's contents with one status line. */
+/**
+ * Replace the grid's contents with one status line.
+ * @param {HTMLElement} container - the grid
+ * @param {string} message
+ */
 function showStatus(container, message) {
     const li = document.createElement('li');
     li.className = 'snippets-grid__status';
