@@ -107,14 +107,13 @@ async function deleteSnippet(li, id) {
 
 /**
  * Build a grid item holding the snippet's card: its page image (served by
- * /cdn/snippets/<id>) linking to the details page. Null for rows without an
- * id or a usable details URL.
- * @param {{id?: number|string|null, annotation?: string|null, uri?: string|null}} item - one /api/snippets row
+ * /cdn/snippets/<id>) linking to the details page. Null for rows without a
+ * usable details URL.
+ * @param {{id: number, annotation?: string|null, uri?: string|null}} item - one /api/snippets row
  * @param {boolean} deletable - whether the card shows its delete control
  * @returns {SnippetCard|null}
  */
 function createSnippetCard(item, deletable) {
-    if (item.id === null || item.id === undefined) return null;
     const detailsUrl = parseDetailsUrl(item.annotation || item.uri);
     if (!detailsUrl) return null;
 

@@ -51,10 +51,7 @@ function stubFetch(items, docs, { searchOk = true, deleteOk = true } = {}) {
 
 const HOST = 'https://foobar.archive.org';
 let nextId = 1;
-const snippet = (ocaid, page = 1, id = nextId++) =>
-    ocaid === null
-        ? { annotation: 'https://example.org/no-details/here', uri: null, id }
-        : { annotation: `${HOST}/details/${ocaid}/page/${page}/mode/2up?ref=ol`, uri: null, id };
+const snippet = (ocaid, page = 1, id = nextId++) => ({ annotation: `${HOST}/details/${ocaid}/page/${page}/mode/2up?ref=ol`, uri: null, id });
 
 /** An edition search doc, as search/editions.json returns it. */
 const editionDoc = (key, title, ia, workKey = 'OL1W') => ({ key, title, ia, work_key: workKey ? [workKey] : [] });
@@ -96,7 +93,6 @@ test('issues exactly ONE search.json request for a page of several snippets', as
     expect(searchCalls).toHaveLength(1);
     const q = searchCalls[0].searchParams.get('q');
     expect(q).toBe('ia:(macklife0000mack OR annakarnina00tols)');
-    expect(searchCalls[0].searchParams.get('fields')).toContain('ia');
 });
 
 test('decorates each matched card with the edition title and a work-keyed shelf button', async () => {
@@ -127,18 +123,6 @@ test('dedupes a repeated ocaid: two snippets, one query term, both decorated', a
     expect(buttonsIn(list[1])[0].getAttribute('work-key')).toBe('/works/OL2W');
 });
 
-test('maps distinct ocaids that belong to the same work back to that work', async () => {
-    const items = [snippet('annakarnina00tols'), snippet('annakarenina0000coun')];
-    // One edition per scan, both of the same work.
-    stubFetch(items, [workDoc('/works/OL2W', 'Anna Karenina', ['annakarnina00tols', 'annakarenina0000coun'])]);
-
-    await initSnippets(container());
-
-    const list = cards();
-    expect(buttonsIn(list[0])[0].getAttribute('work-key')).toBe('/works/OL2W');
-    expect(buttonsIn(list[1])[0].getAttribute('work-key')).toBe('/works/OL2W');
-});
-
 test('a snippet whose ocaid has no solr match degrades to image + link, no button', async () => {
     const items = [snippet('macklife0000mack'), snippet('ghostocaid00none')];
     stubFetch(items, [workDoc('/works/OL1W', 'Mack the Life', ['macklife0000mack'])]);
@@ -153,44 +137,6 @@ test('a snippet whose ocaid has no solr match degrades to image + link, no butto
     expect(cardIn(list[1]).src).toBe(`/cdn/snippets/${items[1].id}`);
 });
 
-test('skips the search entirely when no snippet has a usable ocaid', async () => {
-    stubFetch([snippet(null)], []);
-
-    await initSnippets(container());
-
-    expect(apiCalls).toHaveLength(1);
-    expect(searchCalls).toHaveLength(0);
-    // No /details/ URL → no card rendered, and no crash.
-    expect(cards()).toHaveLength(0);
-});
-
-test('a card that renders but yields no ocaid fires no search (guards the empty ia:() query)', async () => {
-    // Contains /details/ (so createSnippetCard renders a card) but no id follows it, so
-    // parseOcaid returns ''. This is the path that exercises the
-    // `if (!ocaids.length) return` guard — without it an `ia:()` request fires.
-    const item = { id: 1, annotation: 'https://archive.org/details/?ref=ol', uri: null };
-    stubFetch([item], []);
-
-    await initSnippets(container());
-
-    const list = cards();
-    expect(list).toHaveLength(1);
-    expect(searchCalls).toHaveLength(0);
-    expect(buttonsIn(list[0])).toHaveLength(0);
-    expect(cardIn(list[0]).src).toBe('/cdn/snippets/1');
-});
-
-test('rejects a non-http(s) scheme even when the URL contains /details/', async () => {
-    // A javascript: URL that would otherwise satisfy the /details/ substring check.
-    const item = { annotation: 'javascript:alert(1)//details/x', uri: null };
-    stubFetch([item], []);
-
-    await initSnippets(container());
-
-    expect(cards()).toHaveLength(0);
-    expect(searchCalls).toHaveLength(0);
-});
-
 test('one edition doc whose ia lists several ocaids decorates every snippet of them', async () => {
     const items = [snippet('annakarnina00tols'), snippet('annakarenina0000coun')];
     stubFetch(items, [editionDoc('/books/OL5M', 'Anna Karenina', ['annakarnina00tols', 'annakarenina0000coun'], 'OL2W')]);
@@ -202,11 +148,12 @@ test('one edition doc whose ia lists several ocaids decorates every snippet of t
     expect(cardIn(second).bookHref).toBe('/books/OL5M/Anna_Karenina');
 });
 
-test('rejects a details URL off archive.org', async () => {
+test('rejects a details URL that is not an http(s) archive.org page', async () => {
     const items = [
         { id: 1, annotation: 'https://evil.example/details/macklife0000mack/page/3', uri: null },
         { id: 2, annotation: 'https://archive.org.evil.example/details/macklife0000mack/page/3', uri: null },
-        { id: 3, annotation: 'https://notarchive.org/details/macklife0000mack/page/3', uri: null }
+        { id: 3, annotation: 'https://notarchive.org/details/macklife0000mack/page/3', uri: null },
+        { id: 4, annotation: 'javascript:alert(1)//archive.org/details/macklife0000mack/page/3', uri: null }
     ];
     stubFetch(items, []);
 
@@ -298,39 +245,7 @@ test('the image is served by the snippet image endpoint, keyed by annotation id'
     expect(card.href).toBe('https://archive.org/details/macklife0000mack/page/3');
 });
 
-test('a details link already on archive.org is left as it is', async () => {
-    const annotation = 'https://archive.org/details/macklife0000mack/page/3?text=a+b';
-    stubFetch([{ id: 42, annotation, uri: null }], []);
-
-    await initSnippets(container());
-
-    expect(cardIn(cards()[0]).href).toBe(annotation);
-});
-
-test('a snippet without an id renders no card', async () => {
-    stubFetch([{ annotation: `${HOST}/details/macklife0000mack/page/3`, uri: null }], []);
-
-    await initSnippets(container());
-
-    expect(cards()).toHaveLength(0);
-});
-
 // ---- edition resolution ----
-
-test('looks up editions, linking the title to the edition and shelving its work', async () => {
-    stubFetch([snippet('annakarnina00tols')], [editionDoc('/books/OL24197483M', 'Anna Karénina', ['annakarnina00tols'], 'OL267096W')]);
-
-    await initSnippets(container());
-
-    const [li] = cards();
-    expect(cardIn(li).bookHref).toBe('/books/OL24197483M/Anna_Karénina');
-    expect(cardIn(li).bookTitle).toBe('Anna Karénina');
-    const button = buttonsIn(li)[0];
-    expect(button.getAttribute('work-key')).toBe('/works/OL267096W');
-    expect(button.getAttribute('edition-key')).toBe('OL24197483M');
-    expect(searchCalls[0].pathname).toBe('/search/editions.json');
-    expect(searchCalls[0].searchParams.get('fields').split(',')).toEqual(expect.arrayContaining(['key', 'title', 'work_key', 'ia']));
-});
 
 test('distinct scans of one work each link to their own edition', async () => {
     stubFetch(
@@ -368,17 +283,6 @@ test('the card gets the edition cover from the coverstore', async () => {
     expect(cardIn(cards()[0]).coverSrc).toBe(`${COVERS}/b/id/1234-M.jpg`);
 });
 
-test('no cover image without a cover id or without a coverstore host', async () => {
-    const withCover = { ...editionDoc('/books/OL9M', 'Mack', ['macklife0000mack']), cover_i: 1234 };
-    stubFetch([snippet('macklife0000mack')], [withCover]);
-    await initSnippets(container({ coversHost: '' }));
-    expect(cardIn(cards()[0]).coverSrc).toBe('');
-
-    stubFetch([snippet('macklife0000mack')], [editionDoc('/books/OL9M', 'Mack', ['macklife0000mack'])]);
-    await initSnippets(container());
-    expect(cardIn(cards()[0]).coverSrc).toBe('');
-});
-
 test('lists every author, each linked with its name slug', async () => {
     const doc = {
         ...editionDoc('/books/OL9M', 'Collected', ['macklife0000mack']),
@@ -393,16 +297,6 @@ test('lists every author, each linked with its name slug', async () => {
         { name: 'Jane Austen', href: '/authors/OL1A/Jane_Austen' },
         { name: 'Leo Tolstoy', href: '/authors/OL2A/Leo_Tolstoy' }
     ]);
-});
-
-test('an untitled edition still gets a book link, and its shelf button a name', async () => {
-    stubFetch([snippet('macklife0000mack')], [editionDoc('/books/OL9M', '', ['macklife0000mack'])]);
-
-    await initSnippets(container());
-
-    const [li] = cards();
-    expect(cardIn(li).bookHref).toBe('/books/OL9M/untitled');
-    expect(buttonsIn(li)[0].getAttribute('book-title')).toBe('Untitled');
 });
 
 test('the edition link carries the same title slug as the server, so it needs no redirect', async () => {

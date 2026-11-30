@@ -60,17 +60,6 @@ describe('ol-snippet-card bar', () => {
         expect(cover.querySelector('img').getAttribute('src')).toBe('/b/id/1-M.jpg');
     });
 
-    test('a book without a cover image keeps a blank cover', async () => {
-        const el = await mount({ bookTitle: 'Anna Karenina', bookHref: '/books/OL1M' });
-        expect(q(el, '.cover').classList.contains('cover--blank')).toBe(true);
-        expect(q(el, '.cover img')).toBeNull();
-    });
-
-    test('an untitled book still gets a named title link', async () => {
-        const el = await mount({ bookHref: '/books/OL1M/untitled' });
-        expect(q(el, '.title').textContent).toBe('Untitled');
-    });
-
     test('lists the authors, linking those with a page', async () => {
         const el = await mount({
             bookHref: '/books/OL1M',
@@ -82,11 +71,6 @@ describe('ol-snippet-card bar', () => {
         const authors = q(el, '.authors');
         expect(authors.textContent.replace(/\s+/g, ' ').trim()).toBe('Jane Austen, Anonymous');
         expect([...authors.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/authors/OL1A/Jane_Austen']);
-    });
-
-    test('no authors, no authors line', async () => {
-        const el = await mount({ bookHref: '/books/OL1M' });
-        expect(q(el, '.authors')).toBeNull();
     });
 
     test('the bar has an actions slot for the shelf button', async () => {

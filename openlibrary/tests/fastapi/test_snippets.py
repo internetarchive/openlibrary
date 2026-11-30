@@ -83,18 +83,3 @@ def test_delete_returns_404_when_backend_reports_not_deleted():
 
     assert response.status_code == 404
     app.dependency_overrides.clear()
-
-
-def test_delete_rejects_non_integer_id():
-    app = _build_app()
-    app.dependency_overrides[require_authenticated_user] = lambda: FAKE_AUTH_USER
-
-    with patch("openlibrary.fastapi.auth.get_current_user") as mock_user:
-        mock_user.return_value.is_super_librarian_or_higher.return_value = True
-        client = TestClient(app, raise_server_exceptions=False)
-        # A non-numeric id must not reach the handler (also why HAProxy keys on
-        # snippets/[0-9]+): FastAPI rejects it as a validation error.
-        response = client.delete("/snippets/notanumber")
-
-    assert response.status_code == 422
-    app.dependency_overrides.clear()

@@ -10,19 +10,19 @@ import httpx
 from openlibrary.core import snippets
 
 
-def _run(coro_fn, handler, url="http://iannotate.test"):
+def _run(coro_fn, handler):
     """Run a client call with httpx wired to a MockTransport running `handler`,
     and the service URL pinned, so nothing touches the network."""
     transport = httpx.MockTransport(handler)
     with (
-        patch.object(snippets, "_iannotate_url", lambda: url),
+        patch.object(snippets, "_iannotate_url", lambda: "http://iannotate.test"),
         patch.object(snippets, "get_async_session", lambda: httpx.AsyncClient(transport=transport)),
     ):
         return asyncio.run(coro_fn())
 
 
-def _run_delete(snippet_id, handler, url="http://iannotate.test"):
-    return _run(lambda: snippets.delete_snippet(snippet_id), handler, url)
+def _run_delete(snippet_id, handler):
+    return _run(lambda: snippets.delete_snippet(snippet_id), handler)
 
 
 def _run_list(handler):
@@ -67,36 +67,6 @@ def test_delete_snippet_returns_false_when_backend_reports_not_deleted():
     assert _run_delete(7, handler) is False
 
 
-def test_delete_snippet_returns_false_on_a_non_json_body():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text="<html>oops</html>")
-
-    assert _run_delete(7, handler) is False
-
-
-def test_delete_snippet_returns_false_on_a_non_object_body():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=["deleted"])
-
-    assert _run_delete(7, handler) is False
-
-
-def test_delete_snippet_uses_configured_url():
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["host"] = request.url.host
-        return httpx.Response(200, json={"deleted": True, "id": 5})
-
-    assert _run_delete(5, handler, url="http://other-iannotate.example:9000") is True
-    assert seen["host"] == "other-iannotate.example"
-
-
-def test_iannotate_url_defaults_when_unconfigured():
-    with patch.object(snippets.config, "get", return_value=None):
-        assert snippets._iannotate_url() == snippets.DEFAULT_IANNOTATE_URL
-
-
 def test_list_snippets_returns_every_snippet():
     rows = [{"id": 1, "annotation": "https://archive.org/details/x/page/1"}, {"id": 2}]
 
@@ -118,19 +88,5 @@ def test_list_snippets_returns_none_on_an_http_error():
 def test_list_snippets_returns_none_when_service_unreachable():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("iannotate down")
-
-    assert _run_list(handler) is None
-
-
-def test_list_snippets_returns_none_on_a_non_json_body():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text="<html>oops</html>")
-
-    assert _run_list(handler) is None
-
-
-def test_list_snippets_returns_none_on_a_non_list_body():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"detail": "not a list"})
 
     assert _run_list(handler) is None

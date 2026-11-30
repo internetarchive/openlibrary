@@ -108,77 +108,56 @@ async def graphite_graph(name: Annotated[str, Path()]) -> Response:
     )
 
 
-# iannotate has no lookup by id, so the whole snippet list is fetched and
-# cached briefly.
-SNIPPETS_CACHE_SECONDS = 60
-IA_DOWNLOAD_PAGE_URL = "https://archive.org/download/{ocaid}/page/{page}"
-SNIPPET_IMAGE_TIMEOUT = 10.0
-SNIPPET_IMAGE_MAX_REDIRECTS = 5
-SNIPPET_IMAGE_MAX_AGE = 3600
-# Raster only: an SVG served from our origin could run script.
-SNIPPET_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
-_DETAILS_PAGE_RE = re.compile(r"^/details/([A-Za-z0-9._-]+)/page/([^/]+)")
-
-# archive.org's /download/ answers with a redirect to the item's data server.
-get_snippet_image_session = cache_per_event_loop(
-    lambda: httpx.AsyncClient(timeout=SNIPPET_IMAGE_TIMEOUT, follow_redirects=True, max_redirects=SNIPPET_IMAGE_MAX_REDIRECTS)
-)
-
-
-def _is_archive_org_url(url: str) -> bool:
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
-    return parts.scheme in ("http", "https") and (host == "archive.org" or host.endswith(".archive.org"))
-
-
-def snippet_image_url(annotation: dict) -> str | None:
+def parse_snippet_image_url(annotation: dict) -> str | None:
     """The archive.org page image for a snippet's /details/ URL, highlighted
-    with its text.
+    with its text, or None if it isn't an archive.org page.
 
     Annotations are user-submitted and drive server-side fetches, so only
     archive.org URLs are accepted, and the image is always fetched from
     archive.org itself whichever host the snippet was made on.
     """
-    details_url = annotation.get("annotation") or annotation.get("uri") or ""
-    if not _is_archive_org_url(details_url):
+    parts = urlsplit(annotation.get("annotation") or annotation.get("uri") or "")
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("http", "https") or not (host == "archive.org" or host.endswith(".archive.org")):
         return None
-    parts = urlsplit(details_url)
-    if not (match := _DETAILS_PAGE_RE.match(parts.path)):
+    if not (match := re.match(r"/details/([A-Za-z0-9._-]+)/page/([^/]+)", parts.path)):
         return None
-    url = IA_DOWNLOAD_PAGE_URL.format(ocaid=match[1], page=match[2])
+    url = f"https://archive.org/download/{match[1]}/page/{match[2]}"
     if text := parse_qs(parts.query).get("text"):
         url += "?" + urlencode({"text": text[0]})
     return url
 
 
-async def _fetch_snippet_image_urls() -> dict[str, str] | None:
-    """Map each snippet's id (as a str) to its image URL, or None on failure."""
+async def fetch_snippet_image_urls() -> dict[str, str] | None:
+    """Map each snippet's id to its image URL, or None on failure.
+
+    The ids are strings because the cache stores the map as JSON.
+    """
     annotations = await snippets.list_snippets()
     if annotations is None:
         return None
-    return {str(a["id"]): url for a in annotations if "id" in a and (url := snippet_image_url(a))}
+    return {str(a["id"]): url for a in annotations if (url := parse_snippet_image_url(a))}
 
 
 @router.get("/cdn/snippets/{annotation_id}")
-async def snippet_image(annotation_id: Annotated[int, Path()]) -> Response:
+async def stream_snippet_image(annotation_id: Annotated[int, Path()]) -> Response:
     """Stream the page image of the snippet with this annotation id."""
-    urls = await cache.singleflight_cache(
-        "cdn.snippets.image_urls",
-        _fetch_snippet_image_urls,
-        ttl=SNIPPETS_CACHE_SECONDS,
-    )
+    # iannotate has no lookup by id, so the whole list is fetched and cached briefly.
+    urls = await cache.singleflight_cache("cdn.snippets.image_urls", fetch_snippet_image_urls, ttl=60)
     if urls is None:
         raise HTTPException(status_code=502, detail="Snippet list fetch failed")
     if (url := urls.get(str(annotation_id))) is None:
         raise HTTPException(status_code=404)
 
-    client = get_snippet_image_session()
+    client = get_async_session()
     try:
-        upstream = await client.send(client.build_request("GET", url), stream=True)
+        # archive.org's /download/ redirects to the item's data server.
+        upstream = await client.send(client.build_request("GET", url, timeout=10.0), stream=True, follow_redirects=True)
     except httpx.RequestError:
         raise HTTPException(status_code=502, detail="Image fetch failed")
     media_type = upstream.headers.get("content-type", "").split(";")[0].strip().lower()
-    if upstream.status_code != 200 or media_type not in SNIPPET_IMAGE_TYPES:
+    # Raster only: an SVG served from our origin could run script.
+    if upstream.status_code != 200 or media_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
         await upstream.aclose()
         raise HTTPException(
             status_code=502,
@@ -195,10 +174,7 @@ async def snippet_image(annotation_id: Annotated[int, Path()]) -> Response:
     return StreamingResponse(
         stream_body(),
         media_type=media_type,
-        headers={
-            "Cache-Control": f"public, max-age={SNIPPET_IMAGE_MAX_AGE}",
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"},
     )
 
 
