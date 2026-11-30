@@ -1,3 +1,5 @@
+import { _, fmt } from './i18n.js';
+
 /**
  * History page revision comparison.
  *
@@ -9,7 +11,6 @@
  * @param {HTMLElement} pageHistoryElement - the #pageHistory table
  */
 export function initHistory(pageHistoryElement) {
-    const i18n = JSON.parse(pageHistoryElement.dataset.i18n);
     const bar = document.getElementById('pageHistoryCompare');
     if (!bar) return;
 
@@ -88,7 +89,7 @@ export function initHistory(pageHistoryElement) {
             return;
         }
         bar.hidden = false;
-        compareLink.textContent = i18n.compare_label.replace('%(a)s', first).replace('%(b)s', second || '?');
+        compareLink.textContent = fmt(_('Compare revisions %(a)s and %(b)s'), { a: first, b: second || '?' });
 
         if (second && first !== second) {
             const [lower, higher] = first < second ? [first, second] : [second, first];

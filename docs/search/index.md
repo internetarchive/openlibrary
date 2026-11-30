@@ -75,7 +75,7 @@ Subjects are **not stored as documents**. They are derived at query time from wo
 
 A second daemon, `trending_updater.py`, runs in parallel and writes trending scores from the OL DB into Solr periodically.
 
-The `docker/ol-solr-updater-start.sh` entrypoint starts both. The OSP (Open Syllabus Project) dump is downloaded on startup from IA to `/solr-updater-data/osp_totals.db`.
+The `docker/ol-solr-updater-start.sh` entrypoint starts both. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
 
 ### Indexing flow
 
@@ -236,6 +236,7 @@ All `*.json` endpoints are defined in `openlibrary/fastapi/search.py`, served by
 | `POST /search/carousels.json` | `search_carousels_json()` | Up to 20 queries in one call. Used by OPDS. Max 20. (PR #12987) |
 | `GET /search` (HTML) | `search` in `worksearch/code.py` | Search results page — facets, ISBN redirect, spellcheck. |
 | `GET /subjects/{key}` | `subjects` in `worksearch/subjects.py` | Subject page: works list + related subjects. |
+| `GET /search/inside` | `search_inside()` in `fastapi/search.py` | Full-text search inside books (HTML). |
 | `GET /search/subjects` (HTML) | `search_subjects()` in `fastapi/search.py` | Subject search page. web.py's `subject_search` renders the same template until production routes it. |
 | `GET /search/authors` | `author_search` in `worksearch/code.py` | Author search (HTML). |
 | `GET /advancedsearch` | `advancedsearch` in `worksearch/code.py` | Advanced search form (HTML). |
