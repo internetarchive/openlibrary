@@ -1,8 +1,7 @@
 """FastAPI router for server-status endpoints (testing environment, etc.).
 
 The testing-environment endpoints expose the same data that powers the
-/status deploy table on the legacy web.py page, so developers can query it
-via JSON without a browser.
+/status deploy table, so developers can query it via JSON without a browser.
 
 ``/status/testing/stream`` serves the same snapshot as Server-Sent Events,
 fed by ``cache.singleflight_cache``: one fleet-wide compute per
@@ -13,15 +12,22 @@ the result within ~1s.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
+from openlibrary.accounts import get_current_user
 from openlibrary.core import cache
 from openlibrary.core.env import get_ol_env
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_maintainer
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary import status as status_module
 from openlibrary.plugins.openlibrary.status import (
     TestingStatus,
     add_prs,
@@ -31,6 +37,7 @@ from openlibrary.plugins.openlibrary.status import (
     remove_testing_prs,
     restore_prs,
     set_prs_active,
+    status_page_values,
 )
 
 logger = logging.getLogger("openlibrary.fastapi.status")
@@ -40,6 +47,8 @@ router = APIRouter(
     dependencies=[Depends(require_maintainer)],
     include_in_schema=get_ol_env().LOCAL_DEV,
 )
+pages = APIRouter(route_class=SitePageRoute)
+public_router = APIRouter(tags=["status"])
 
 _STREAM_TICK_SECONDS = 1.0  # per-tab tick; normally a cache hit, no upstream I/O
 _SNAPSHOT_TTL_SECONDS = 5.0  # fleet-wide: at most one upstream compute per window
@@ -59,6 +68,25 @@ def _invalidate_cached_snapshot() -> None:
     """After a mutation: the next tick recomputes once, fleet-wide, and
     pushes the result to every stream within ~1s."""
     cache.invalidate(_SNAPSHOT_KEY)
+
+
+class ServerStatus(BaseModel):
+    software_version: str | None = Field(None, description="Full git SHA this process is running")
+    python_version: str | None = None
+    host: str | None = Field(None, description="Hostname, which is the pod name on Kubernetes")
+    start_time: datetime | None = Field(None, description="When this process started")
+
+
+@public_router.get("/status.json", response_model=ServerStatus)
+async def server_status() -> ServerStatus:
+    """Which build this process runs, so a deploy can poll until the new SHA is live."""
+    info = status_module.status_info
+    return ServerStatus(
+        software_version=info.get("Software version"),
+        python_version=info.get("Python version"),
+        host=info.get("Host"),
+        start_time=info.get("Start time"),
+    )
 
 
 class PRsRequest(BaseModel):
@@ -156,3 +184,13 @@ async def deploy_status() -> dict[str, bool | str]:
     result = await deploy_testing_status()
     _invalidate_cached_snapshot()
     return result
+
+
+@pages.get("/status")
+def status_page(user: CurrentUserDep) -> SitePage:
+    """Server status, plus the testing-environment panel for maintainers. Sync: it reads files and infobase."""
+    # The shell's user has no maintainer flag, so only logged-in visitors pay for this second lookup.
+    full_user = get_current_user() if user else None
+    values = status_page_values(is_maintainer=bool(full_user and full_user.is_maintainer()))
+    body = render_jinja_template("status.html.jinja", **values)
+    return SitePage(body, page=PageMeta(title=_("Open Library server status"), cssfile="admin"))
