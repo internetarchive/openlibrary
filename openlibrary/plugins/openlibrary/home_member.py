@@ -42,6 +42,8 @@ EDITIONS_TIMEOUT_SECS = 2
 AVAILABILITY_BUDGET_SECS = 3
 # How long a reader's rendered section is kept. Shelf changes, borrows and returns drop it sooner.
 MEMBER_CACHE_SECS = 5 * dateutil.MINUTE_SECS
+# A half built without the loan history it asked for is kept this long: retried soon, but not on every view while IA is down.
+HISTORY_MISSING_CACHE_SECS = dateutil.MINUTE_SECS
 # A loan this close to its due date is marked.
 URGENT_DAYS = 2
 
@@ -188,11 +190,7 @@ def get_past_loans(s3_cookie: str | None) -> list[dict]:
     A one-hour loan is over before the reader is back, so this is how they find the book again."""
     if not (s3_keys := parse_s3_cookie(s3_cookie)):
         return []
-    try:
-        items, availability = async_bridge.run(asyncio.wait_for(_loan_history_async(s3_keys), HISTORY_BUDGET_SECS))
-    except TimeoutError:
-        logger.warning("home: the loan history took longer than the %ss the card allows", HISTORY_BUDGET_SECS)
-        return []
+    items, availability = async_bridge.run(asyncio.wait_for(_loan_history_async(s3_keys), HISTORY_BUDGET_SECS))
     editions = lending.editions_for_availability(availability)
     past = []
     # Books only on archive.org have no page here to send the reader to.
@@ -410,22 +408,21 @@ def build_part(user, part: str, s3_cookie: str | None = None) -> dict:
     up with the books they borrowed lately (the loan history is read with their `s3_cookie`), `shelves` their
     Currently Reading and Want to Read books with a copy free. Each piece fails on its own, so a lending outage
     costs the loans and not the holds. Without availability the row is the shelves as they stand. A half missing
-    its loans, holds or availability is built again on the next view; one missing only the loan history is kept,
-    so a slow or failing history isn't asked for on every view."""
+    its loans, holds or availability is built again on the next view; one missing only the loan history is kept a
+    minute, so a slow or failing history is retried soon but not asked for on every view."""
     from openlibrary.plugins.upstream.mybooks import ReadingLog
 
     failed = []
 
-    def attempt(what, fn, fallback, required=True):
+    def attempt(what, fn, fallback):
         try:
             return fn()
         except Exception:
             logger.error("home: could not load %s", what, exc_info=True)
-            if required:
-                failed.append(what)
+            failed.append(what)
             return fallback
 
-    member: dict = {"name": greeting_name(user), "part": part}
+    member: dict = {"name": greeting_name(user), "part": part, "cache_secs": MEMBER_CACHE_SECS}
     known = True
     if part == "shelves":
         books, known = attempt("shelves", lambda: shelves_available(ReadingLog(user), AvailabilityBudget()), ([], True))
@@ -436,7 +433,14 @@ def build_part(user, part: str, s3_cookie: str | None = None) -> dict:
         holds = attempt("holds", lambda: get_holds(user), [])
         past = []
         if len(loans) + sum(hold["ready"] for hold in holds) < LOANS_SHOWN:
-            past = attempt("loan history", lambda: get_past_loans(s3_cookie), [], required=False)
+            try:
+                past = get_past_loans(s3_cookie)
+            except TimeoutError:
+                logger.warning("home: the loan history took longer than the %ss the card allows", HISTORY_BUDGET_SECS)
+                member["cache_secs"] = HISTORY_MISSING_CACHE_SECS
+            except Exception:
+                logger.error("home: could not load the loan history", exc_info=True)
+                member["cache_secs"] = HISTORY_MISSING_CACHE_SECS
         member |= {"loans": build_loans(loans, holds, past)[:LOANS_SHOWN]}
     # A half built without availability is shown, and built again on the next view.
     return member | {"complete": not failed and known}
@@ -460,11 +464,11 @@ def get_cached_html(username: str, part: str, variant: str) -> str | None:
     return (cache.get_memcache().get(_cache_key(username, part)) or {}).get(variant)
 
 
-def cache_html(username: str, part: str, html: str, variant: str) -> None:
+def cache_html(username: str, part: str, html: str, variant: str, expires: int = MEMBER_CACHE_SECS) -> None:
     mc = cache.get_memcache()
     version = variant.split(":", 1)[0]
     current = {k: v for k, v in (mc.get(_cache_key(username, part)) or {}).items() if k.startswith(version)}
-    mc.set(_cache_key(username, part), current | {variant: html}, expires=MEMBER_CACHE_SECS)
+    mc.set(_cache_key(username, part), current | {variant: html}, expires=expires)
 
 
 def invalidate_cache(username: str) -> None:

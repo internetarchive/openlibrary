@@ -535,23 +535,44 @@ def test_a_slow_loan_history_is_given_up_on(request_context_fixture):
         patch.object(home_member, "HISTORY_BUDGET_SECS", 0.05),
         patch.object(home_member, "parse_s3_cookie", return_value={"access": "a", "secret": "s"}),
         patch.object(home_member.lending, "s3_loan_api_async", slow),
+        pytest.raises(TimeoutError),
     ):
-        assert home_member.get_past_loans("cookie") == []
+        home_member.get_past_loans("cookie")
     assert time.monotonic() - started < 1
 
 
-def test_a_half_missing_only_its_loan_history_is_still_kept(request_context_fixture):
+@pytest.mark.parametrize("failure", [TimeoutError(), Exception("IA down")])
+def test_a_half_missing_only_its_loan_history_is_kept_briefly(request_context_fixture, failure):
     request_context_fixture(lang="en")
     home_member = _home_member()
     user = SimpleNamespace(key="/people/mek", displayname="Mek K")
     with (
         patch.object(home_member, "get_loans", return_value=[]),
         patch.object(home_member, "get_holds", return_value=[]),
-        patch.object(home_member, "get_past_loans", side_effect=Exception("IA down")),
+        patch.object(home_member, "get_past_loans", side_effect=failure),
     ):
         member = home_member.build_part(user, "loans", "cookie")
     assert member["loans"] == []
     assert member["complete"]
+    assert member["cache_secs"] == home_member.HISTORY_MISSING_CACHE_SECS
+
+
+def test_generate_keeps_a_half_for_as_long_as_it_says(request_context_fixture):
+    from openlibrary.plugins.openlibrary import partials  # noqa: PLC0415
+
+    request_context_fixture(lang="en", is_bot=False)
+    member = {"name": "", "part": "loans", "loans": [], "complete": True, "cache_secs": 60}
+    with (
+        patch.object(partials.delegate, "fakeload"),
+        patch.object(partials.home_member, "get_cached_html", return_value=None),
+        patch.object(partials.home_member, "cache_variant", return_value="v1::"),
+        patch.object(partials, "get_user_object", return_value=SimpleNamespace(key="/people/mek")),
+        patch.object(partials.home_member, "build_part", return_value=member),
+        patch.object(partials.home_member, "cache_html") as cache_html,
+    ):
+        partials.HomeMemberPartial.generate("mek")
+    cache_html.assert_called_once()
+    assert cache_html.call_args.args[-1] == 60
 
 
 def test_each_half_builds_only_its_own_books(request_context_fixture):
@@ -569,6 +590,7 @@ def test_each_half_builds_only_its_own_books(request_context_fixture):
         # As many as the card holds, soonest due first. A full card doesn't ask for the loan history.
         assert [card["title"] for card in member["loans"]] == ["0", "1"]
         assert member["complete"]
+        assert member["cache_secs"] == home_member.MEMBER_CACHE_SECS
         assert "shelves" not in member
         shelves.assert_not_called()
         past.assert_not_called()
