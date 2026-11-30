@@ -127,10 +127,10 @@ function snippetCard(item, deletable) {
     return { li, card, ocaid: ocaidFromUrl(detailsUrl) };
 }
 
-/** www-<name>.archive.org hosts are developers' environments; readers go to archive.org. */
-const DEV_ARCHIVE_HOST_RE = /^www-[^.]+\.archive\.org$/i;
+/** Any subdomain of archive.org. */
+const ARCHIVE_SUBDOMAIN_RE = /\.archive\.org$/i;
 
-/** A snippet's details URL, on archive.org itself rather than a www-* host. */
+/** A snippet's details URL, on archive.org itself rather than a subdomain. */
 function publicDetailsUrl(detailsUrl) {
     let url;
     try {
@@ -138,7 +138,7 @@ function publicDetailsUrl(detailsUrl) {
     } catch {
         return detailsUrl;
     }
-    if (DEV_ARCHIVE_HOST_RE.test(url.hostname)) url.hostname = 'archive.org';
+    if (ARCHIVE_SUBDOMAIN_RE.test(url.hostname)) url.hostname = 'archive.org';
     return url.href;
 }
 

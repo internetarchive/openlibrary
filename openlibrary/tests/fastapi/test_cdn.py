@@ -119,7 +119,7 @@ def test_get_async_session_reuses_one_client_per_loop():
 
 SNIPPETS = [
     {"id": 1, "annotation": "https://archive.org/details/macklife0000mack/page/3/mode/2up?text=a+b%2Cc", "uri": None},
-    {"id": 2, "annotation": None, "uri": "https://www-drini.archive.org/details/annakarnina00tols/page/n7"},
+    {"id": 2, "annotation": None, "uri": "https://foobar.archive.org/details/annakarnina00tols/page/n7"},
     {"id": 3, "annotation": "https://evil.example/details/x/page/1", "uri": None},
     {"id": 4, "annotation": "https://archive.org.evil.example/details/x/page/1", "uri": None},
     {"id": 5, "annotation": "https://archive.org/search?query=x", "uri": None},
@@ -177,7 +177,7 @@ class TestSnippetImage:
             IMAGE_SERVER_URL,
         ]
 
-    def test_snippet_from_a_www_host_is_fetched_from_archive_org(self, fastapi_client, snippet_image_upstream):
+    def test_snippet_from_a_subdomain_is_fetched_from_archive_org(self, fastapi_client, snippet_image_upstream):
         response = fastapi_client.get("/cdn/snippets/2")
 
         assert response.status_code == 200

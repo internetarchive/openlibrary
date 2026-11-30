@@ -49,7 +49,7 @@ function stubFetch(items, docs, { searchOk = true, deleteOk = true } = {}) {
     });
 }
 
-const HOST = 'https://www-drini.archive.org';
+const HOST = 'https://foobar.archive.org';
 let nextId = 1;
 const snippet = (ocaid, page = 1, id = nextId++) =>
     ocaid === null
@@ -269,11 +269,11 @@ test('the image is served by the snippet image endpoint, keyed by annotation id'
 
     const card = cardIn(cards()[0]);
     expect(card.src).toBe('/cdn/snippets/42');
-    // HOST is a www-* developer host; readers are sent to archive.org itself.
+    // HOST is an archive.org subdomain; readers are sent to archive.org itself.
     expect(card.href).toBe('https://archive.org/details/macklife0000mack/page/3');
 });
 
-test('the details link keeps hosts other than www-* developer hosts', async () => {
+test('a details link already on archive.org is left as it is', async () => {
     const annotation = 'https://archive.org/details/macklife0000mack/page/3?text=a+b';
     stubFetch([{ id: 42, annotation, uri: null }], []);
 
