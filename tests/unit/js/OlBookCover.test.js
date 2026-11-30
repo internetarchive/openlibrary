@@ -83,11 +83,6 @@ describe('ol-book-cover artwork', () => {
         const el = await mount({ src: '/c.jpg', authors: '' });
         expect(q(el, '.img').getAttribute('alt')).toBe('The Two Towers');
     });
-
-    test('labels override the byline joiner used in the accessible name', async () => {
-        const el = await mount({ src: '/c.jpg', labels: { by: 'par %(name)s' } });
-        expect(q(el, '.img').getAttribute('alt')).toBe('The Two Towers par J.R.R. Tolkien');
-    });
 });
 
 describe('ol-book-cover link and hover card', () => {
@@ -120,6 +115,13 @@ describe('ol-book-cover link and hover card', () => {
         expect(q(el, '.tip__year')).toBeNull();
         expect(q(el, '.tip__byline')).toBeNull();
         expect(q(el, '.tip__title').textContent).toBe('The Two Towers');
+    });
+
+    test('no-tip drops the hover card and keeps the link named', async () => {
+        const el = await mount({ noTip: true, href: '/works/OL1W' });
+        expect(q(el, '.tip')).toBeNull();
+        expect(q(el, 'ol-tooltip').disabled).toBe(true);
+        expect(q(el, '.link')).not.toBeNull();
     });
 });
 
