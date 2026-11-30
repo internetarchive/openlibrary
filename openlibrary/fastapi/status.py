@@ -72,10 +72,10 @@ def _invalidate_cached_snapshot() -> None:
 
 
 class ServerStatus(BaseModel):
-    software_version: str | None = Field(description="Full git SHA this process is running")
-    python_version: str | None
-    host: str | None = Field(description="Hostname, which is the pod name on Kubernetes")
-    start_time: datetime | None = Field(description="When this process started")
+    software_version: str | None = Field(None, description="Full git SHA this process is running")
+    python_version: str | None = None
+    host: str | None = Field(None, description="Hostname, which is the pod name on Kubernetes")
+    start_time: datetime | None = Field(None, description="When this process started")
 
 
 @public_router.get("/status.json", response_model=ServerStatus)
