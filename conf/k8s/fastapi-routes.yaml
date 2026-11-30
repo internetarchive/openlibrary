@@ -53,6 +53,7 @@ fastapiRoutes:
     - GET POST /borrow/ia/{ocaid}
     - GET /browse.json
     - GET /cdn/graphite/{name}
+    - GET /cdn/snippets/{annotation_id}
     - GET /docs
     - GET /docs/oauth2-redirect
     - GET /health
@@ -100,6 +101,7 @@ fastapiRoutes:
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
+    - DELETE /snippets/{snippet_id}
     - GET /stats/tasks.json
     - GET /status.json
     - GET /subjects/{key:path}.json
