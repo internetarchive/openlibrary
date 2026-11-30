@@ -21,9 +21,14 @@ export function initCoversChange() {
             if (coverId) updateCoverPreview(`${url}/a/id/${coverId}-L.jpg`);
             return;
         }
-        // No cover left: the page may now show a scan or a placeholder in its place, so let it render that.
+        // No cover left: show the blank placeholder. Not a reload, which would lose unsaved changes on the edit page.
         if (!coverId) {
-            window.location.reload();
+            covers.forEach(img => {
+                const wrapper = img.closest('.SRPCover');
+                if (!wrapper) return;
+                wrapper.style.display = 'none';
+                if (wrapper.nextElementSibling?.classList.contains('SRPCoverBlank')) wrapper.nextElementSibling.style.display = 'block';
+            });
             return;
         }
         const coverUrl = `${url}/b/id/${coverId}-M.jpg`;

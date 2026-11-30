@@ -248,3 +248,14 @@ class TestApplyCoverChanges:
         monkeypatch.setattr(covers, "upload_to_coverstore", lambda *a, **k: web.storage(code=3, message="Invalid URL"))
         with pytest.raises(RuntimeError, match="Invalid URL"):
             apply(FakeEdition([10]), suggestion="archive-cover")
+
+
+class TestCheckSelection:
+    @pytest.mark.parametrize("selection", [{}, {"image_id": 10}, {"suggestion": "archive-title"}])
+    def test_accepts_the_records_own(self, selection):
+        covers.check_selection(FakeEdition([10]), **selection)
+
+    @pytest.mark.parametrize(("selection", "error"), [({"image_id": 99}, "not one of"), ({"suggestion": "wikidata"}, "Unknown suggestion")])
+    def test_rejects_others(self, selection, error):
+        with pytest.raises(ValueError, match=error):
+            covers.check_selection(FakeEdition([10]), **selection)

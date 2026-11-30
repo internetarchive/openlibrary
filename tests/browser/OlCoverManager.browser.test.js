@@ -205,6 +205,28 @@ test('the Paste button adds an image read from the clipboard', async () => {
     expect(manager._selected).toBe('local:1');
 });
 
+test('removing the only cover shows the blank placeholder in place, without reloading', async () => {
+    seedEditionPage();
+    stubFetch({
+        'GET /books/OL1M/covers.json': EDITION_STATE,
+        'POST /books/OL1M/covers.json': { cover_id: null }
+    });
+    const manager = await openManager('addImage-0');
+    // A reload would end the test run; a marker on window would not survive one.
+    window.__notReloaded = true;
+
+    await userEvent.click(q(manager, '.text-action.danger'));
+    await manager.updateComplete;
+    await userEvent.click(saveButton(manager));
+
+    await vi.waitFor(() => expect(document.querySelector('.SRPCoverBlank').style.display).toBe('block'));
+    expect(document.querySelector('.SRPCover').style.display).toBe('none');
+    const save = calls.find(c => c.route === 'POST /books/OL1M/covers.json');
+    expect(JSON.parse(save.init.body.get('changes'))).toEqual({ removed: [10] });
+    expect(window.__notReloaded).toBe(true);
+    delete window.__notReloaded;
+});
+
 test('the Paste button explains when the clipboard has no image', async () => {
     seedEditionPage();
     stubFetch({ 'GET /books/OL1M/covers.json': EDITION_STATE });

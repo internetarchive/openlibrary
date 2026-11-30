@@ -257,6 +257,15 @@ def cover_manager_state(doc) -> dict:
     return {"key": doc.key, "current": current, "items": items}
 
 
+def check_selection(doc, *, image_id: int | None = None, suggestion: str | None = None) -> None:
+    """Raise ValueError when `image_id` or `suggestion` isn't one of `doc`'s, so a save can fail before storing new files."""
+    kind = IMAGE_KINDS[doc.type.key]
+    if suggestion is not None and not any(s.name == suggestion for s in kind.suggestions(doc)):
+        raise ValueError(f"Unknown suggestion {suggestion}")
+    if image_id is not None and image_id not in [img.id for img in kind.images(doc)]:
+        raise ValueError(f"Image {image_id} is not one of {doc.key}'s images")
+
+
 def apply_cover_changes(
     doc,
     *,

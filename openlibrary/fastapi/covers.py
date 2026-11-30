@@ -1,8 +1,8 @@
 """Endpoints behind the cover manager dialog (`<ol-cover-manager>`).
 
 Each doc type gets the same two routes: list its images, and save the dialog's
-changes. Save carries any new files itself, so nothing reaches the coverstore
-without the edit that attaches it.
+changes. Save carries any new files itself and stores them only once the rest of
+the save has been checked, so closing the dialog leaves nothing in the coverstore.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.plugins.upstream.covers import (
     IMAGE_KINDS,
     apply_cover_changes,
+    check_selection,
     cover_manager_state,
     image_validator,
     upload_to_coverstore,
@@ -37,6 +38,8 @@ ChangesForm = Annotated[str, Form()]
 FilesForm = Annotated[list[UploadFile] | None, File()]
 
 MAX_UPLOADS = 10
+# Under the proxy's 50 MB request limit (docker/nginx.conf), with room for the rest of the form.
+MAX_TOTAL_BYTES = 40 * 1024 * 1024
 
 
 class CoverAddedBy(BaseModel):
@@ -127,6 +130,8 @@ def _store_uploads(doc, files: list[UploadFile], user, client_ip: str) -> list[i
     """Check every file before storing any, so a bad one leaves nothing behind."""
     if len(files) > MAX_UPLOADS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Send at most {MAX_UPLOADS} images")
+    if sum(file.size or 0 for file in files) > MAX_TOTAL_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="The images are too large together")
     validator = image_validator()
     for file in files:
         try:
@@ -154,6 +159,8 @@ def _save(key: str, changes: str, files: list[UploadFile], client_ip: str) -> Sa
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="upload is not one of the files sent")
     try:
         with web_ctx_ip(client_ip):
+            if files:
+                check_selection(doc, image_id=body.image_id, suggestion=body.suggestion)
             uploaded = _store_uploads(doc, files, user, client_ip)
             cover_id = apply_cover_changes(
                 doc,

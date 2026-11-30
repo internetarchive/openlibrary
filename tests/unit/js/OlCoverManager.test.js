@@ -469,6 +469,15 @@ describe('ol-cover-manager adding', () => {
         expect(el._selected).toBe('img:10');
     });
 
+    test('new images can add up to 40 MB per save', async () => {
+        stubFetch();
+        const el = await mount();
+        const big = () => file('c.jpg', 'image/jpeg', 9 * 1024 * 1024);
+        el._addFiles([big(), big(), big(), big(), big()]);
+        expect(el._added).toHaveLength(4);
+        expect(el._fileError).toContain('40 MB per save');
+    });
+
     test('takes at most ten new images at a time', async () => {
         stubFetch();
         const el = await mount();
@@ -530,6 +539,15 @@ describe('ol-cover-manager saving', () => {
         await el._save();
         expect(sent()).toEqual({ removed: [10] });
         expect(saved).toHaveBeenCalledWith({ coverId: null });
+    });
+
+    test('files the proxy turns away as too large say so', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { ok: false, status: 413, body: {} } });
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        await el._save();
+        await el.updateComplete;
+        expect(q(el, '.footer .error').textContent).toContain('40 MB per save');
     });
 
     test('a file the server can’t read says so', async () => {

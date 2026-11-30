@@ -54,6 +54,7 @@ const SHARED_STRINGS = {
     retry: _('Try again'),
     errorType: _('Choose a JPG, GIF, PNG or WebP image.'),
     errorSize: _('Images must be 10 MB or smaller.'),
+    errorTotalSize: _('New images can add up to 40 MB per save. Save these first, then add more.'),
     errorUpload: _('One of the images you added isn’t a JPG, GIF, PNG or WebP file.'),
     errorSave: _('Your changes couldn’t be saved. Try again.')
 };
@@ -106,8 +107,10 @@ const ANALYTICS = 'CoverManager';
 const ACCEPT = '.jpg,.jpeg,.gif,.png,.webp,image/jpeg,image/gif,image/png,image/webp';
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/gif', 'image/png', 'image/webp']);
 const MAX_BYTES = 10 * 1024 * 1024;
-// Matches MAX_UPLOADS in openlibrary/fastapi/covers.py.
+// Match MAX_UPLOADS and MAX_TOTAL_BYTES in openlibrary/fastapi/covers.py; every new file goes in the one Save request,
+// which the proxy caps at 50 MB.
 const MAX_UPLOADS = 10;
+const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
 const NOTE_MAX = 200;
 // How long the skeleton waits on suggestion thumbnails; one that answers later still joins the list.
 const CHECK_WAIT_MS = 1500;
@@ -1095,6 +1098,10 @@ export class OlCoverManager extends LitElement {
                 this._fileError = this._t('errorTooMany', { max: MAX_UPLOADS });
                 break;
             }
+            if (this._added.reduce((total, item) => total + item.file.size, file.size) > MAX_TOTAL_BYTES) {
+                this._fileError = this._t('errorTotalSize');
+                break;
+            }
             this._addLocal(file);
         }
     }
@@ -1201,8 +1208,9 @@ export class OlCoverManager extends LitElement {
             showToast(this._t('saved'), { type: 'success' });
         } catch (e) {
             trackEvent(ANALYTICS, 'SaveError');
-            // 415: a file the server couldn't read as an image.
-            this._error = this._t(e.status === 415 ? 'errorUpload' : 'errorSave');
+            // 415: a file the server couldn't read as an image. 413: the files were too big together.
+            const errors = { 415: 'errorUpload', 413: 'errorTotalSize' };
+            this._error = this._t(errors[e.status] ?? 'errorSave');
         } finally {
             this._saving = false;
         }

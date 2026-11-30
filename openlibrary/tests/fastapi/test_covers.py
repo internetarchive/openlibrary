@@ -145,6 +145,22 @@ def test_save_takes_at_most_ten_files(fastapi_client, mock_authenticated_user, d
     assert stored == []
 
 
+def test_save_rejects_files_too_large_together(fastapi_client, mock_authenticated_user, doc, applied, stored, monkeypatch):
+    image = png()
+    monkeypatch.setattr("openlibrary.fastapi.covers.MAX_TOTAL_BYTES", len(image) + 1)
+    response = save(fastapi_client, {}, files=[("image.png", image, "image/png")] * 2)
+    assert response.status_code == 413
+    assert stored == []
+
+
+def test_save_checks_the_picked_image_before_storing_files(fastapi_client, mock_authenticated_user, doc, applied, stored):
+    doc.get_covers.return_value = []
+    response = save(fastapi_client, {"image_id": 5}, files=[("image.png", png(), "image/png")])
+    assert response.status_code == 400
+    assert stored == []
+    assert applied == []
+
+
 def test_save_rejects_an_upload_index_past_the_files(fastapi_client, mock_authenticated_user, doc, applied, stored):
     assert save(fastapi_client, {"upload": 1}, files=[("image.png", png(), "image/png")]).status_code == 400
     assert stored == []

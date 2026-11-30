@@ -9218,6 +9218,10 @@ msgid "Images must be 10 MB or smaller."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "New images can add up to 40 MB per save. Save these first, then add more."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "One of the images you added isn’t a JPG, GIF, PNG or WebP file."
 msgstr ""
 
