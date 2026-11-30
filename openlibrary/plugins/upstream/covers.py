@@ -8,7 +8,6 @@ from logging import getLogger
 import requests
 import web
 from PIL import Image as PILImage
-from PIL import UnidentifiedImageError
 
 from infogami.utils import delegate
 from openlibrary import accounts
@@ -48,8 +47,9 @@ class image_validator:
             image = PILImage.open(file_data)
             image.verify()
             file_data.seek(0)
-        except UnidentifiedImageError:
-            raise ValueError("Not a valid image file")
+        # A truncated or corrupt file fails verify() with OSError or SyntaxError, not only UnidentifiedImageError.
+        except (OSError, SyntaxError, PILImage.DecompressionBombError) as e:
+            raise ValueError("Not a valid image file") from e
 
 
 def upload_to_coverstore(category: str, olid: str, *, data=None, source_url: str = "", author_key: str | None = None, ip: str | None = None) -> web.storage:
@@ -76,6 +76,8 @@ AMAZON_COVER = "https://m.media-amazon.com/images/P/{isbn10}.01.L.jpg"
 
 # Why a member replaced a cover, stored on the edit so the same problem can be found on other books.
 REPLACE_REASONS = ("wrong", "better", "not_front", "other")
+
+MAX_EDITION_SUGGESTIONS = 6
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,7 @@ class WorkImages(BookImages):
         return doc.get_covers(use_solr=False)
 
     def suggestions(self, doc):
+        # A work can have hundreds of edition covers; a few are enough to pick from, and each is a thumbnail to load.
         return [
             Suggestion(
                 f"edition-{cover.id}",
@@ -154,7 +157,7 @@ class WorkImages(BookImages):
                 image_id=cover.id,
                 details=tuple(d for d in ((edition.get("publishers") or [""])[0], edition.get("publish_date") or "") if d),
             )
-            for edition, cover in doc.get_edition_covers()
+            for edition, cover in doc.get_edition_covers()[:MAX_EDITION_SUGGESTIONS]
         ]
 
 
@@ -265,9 +268,11 @@ def apply_cover_changes(
     ip: str,
     reason: str | None = None,
     reason_note: str = "",
-) -> int:
-    """Make `image_id` (or a copy of `suggestion`) the cover, attach `added` uploads and detach `removed`; returns the cover id.
+) -> int | None:
+    """Make `image_id` (or a copy of `suggestion`) the cover, attach `added` and detach `removed`; returns the cover id.
 
+    `added` must be images this request just stored for `doc`; they aren't checked again. With no `image_id` or
+    `suggestion`, the first image left becomes the cover, or the record has none.
     `reason` says why the old cover was replaced, and is kept on the edit only when the cover changes.
 
     Raises ValueError for an image that isn't this record's to pick, and RuntimeError when the coverstore fails.
@@ -277,13 +282,9 @@ def apply_cover_changes(
     olid = doc.key.split("/")[-1]
     images = kind.images(doc)
     current_ids = [img.id for img in images]
-
     added = [i for i in dict.fromkeys(added) if i not in current_ids]
-    for i in added:
-        info = _strict_info(Image(doc._site, kind.category, i))
-        if not info or info.get("olid") != olid:
-            raise ValueError(f"Image {i} was not uploaded for {doc.key}")
 
+    selected_id: int | None = None
     imported_from = None
     # A suggestion attached as is: an image the record didn't have, so its edit is an add.
     picked = False
@@ -301,18 +302,19 @@ def apply_cover_changes(
                 raise RuntimeError(result.get("message") or result.get("error") or "Upload failed")
             selected_id = int(result.id)
             imported_from = s.source_url
-    elif image_id is not None and (image_id in current_ids or image_id in added):
+    elif image_id is not None:
+        if image_id not in current_ids and image_id not in added:
+            raise ValueError(f"Image {image_id} is not one of {doc.key}'s images")
         selected_id = image_id
-    else:
-        raise ValueError(f"Image {image_id} is not one of {doc.key}'s images")
 
     removed_ids = set(removed) - {selected_id}
-    new_ids = [i for i in dict.fromkeys([selected_id, *current_ids, *added]) if i not in removed_ids]
+    first = [selected_id] if selected_id is not None else []
+    new_ids = [i for i in dict.fromkeys([*first, *current_ids, *added]) if i not in removed_ids]
     if new_ids != current_ids:
         new_id = selected_id if imported_from or picked or selected_id in added else next((i for i in added if i not in removed_ids), None)
         replaced = current_ids[:1] != new_ids[:1]
         kind.save(doc, new_ids, new_id=new_id, url=imported_from, reason=reason_data if replaced else None)
-    return selected_id
+    return new_ids[0] if new_ids else None
 
 
 def _reason_data(reason: str, note: str) -> dict:

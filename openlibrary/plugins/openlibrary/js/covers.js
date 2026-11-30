@@ -21,7 +21,11 @@ export function initCoversChange() {
             if (coverId) updateCoverPreview(`${url}/a/id/${coverId}-L.jpg`);
             return;
         }
-        if (!coverId) return;
+        // No cover left: the page may now show a scan or a placeholder in its place, so let it render that.
+        if (!coverId) {
+            window.location.reload();
+            return;
+        }
         const coverUrl = `${url}/b/id/${coverId}-M.jpg`;
         covers.forEach(img => {
             img.src = coverUrl;

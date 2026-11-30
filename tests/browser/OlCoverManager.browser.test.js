@@ -17,7 +17,14 @@ const EDITION_STATE = {
     items: [{ id: 'img:10', kind: 'upload', image_id: 10, thumb: '10-M.jpg' }]
 };
 
-const UPLOADED = { id: 'img:77', kind: 'upload', image_id: 77, thumb: '77-M.jpg' };
+/** A real image: the manager drops files the browser can't decode. */
+async function imageFile(name, type) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 30;
+    canvas.height = 45;
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, type));
+    return new File([blob], name, { type });
+}
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -99,21 +106,17 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-test('choosing a real file uploads it, and Save puts it on the page at full resolution', async () => {
+test('choosing a real file sends it with Save, which puts it on the page at full resolution', async () => {
     seedEditionPage();
     stubFetch({
         'GET /books/OL1M/covers.json': EDITION_STATE,
-        'POST /books/OL1M/covers/upload.json': UPLOADED,
         'POST /books/OL1M/covers.json': { cover_id: 77 }
     });
     const manager = await openManager('addImage-0');
 
-    await userEvent.upload(q(manager, 'input[type="file"]'), new File(['x'], "Ada's cover.png", { type: 'image/png' }));
-    await vi.waitFor(() => expect(manager._selected).toBe('img:77'));
-
-    // The firewall rejects some real filenames (#13286), so the upload goes out under a neutral one.
-    const upload = calls.find(c => c.route === 'POST /books/OL1M/covers/upload.json');
-    expect(upload.init.body.get('file').name).toBe('image.png');
+    await userEvent.upload(q(manager, 'input[type="file"]'), await imageFile("Ada's cover.png", 'image/png'));
+    await vi.waitFor(() => expect(manager._selected).toBe('local:1'));
+    expect(calls.some(c => c.route.startsWith('POST'))).toBe(false);
 
     await manager.updateComplete;
     // The upload replaces the edition's own cover, so the dialog asks why.
@@ -123,24 +126,23 @@ test('choosing a real file uploads it, and Save puts it on the page at full reso
 
     await vi.waitFor(() => expect(document.querySelector('.bookCover img').getAttribute('src')).toBe(`${COVERSTORE}/b/id/77-M.jpg`));
     const save = calls.find(c => c.route === 'POST /books/OL1M/covers.json');
-    expect(JSON.parse(save.init.body)).toEqual({ image_id: 77, added: [77], removed: [], reason: 'wrong' });
+    expect(JSON.parse(save.init.body.get('changes'))).toEqual({ upload: 0, removed: [], reason: 'wrong' });
+    // The firewall rejects some real filenames (#13286), so the file goes out under a neutral one.
+    expect(save.init.body.get('files').name).toBe('image.png');
     expect(document.querySelector('.bookCover img').getAttribute('srcset')).toBe(`${COVERSTORE}/b/id/77-L.jpg 2x`);
     expect(document.querySelector('#seeImage img').getAttribute('src')).toBe(`${COVERSTORE}/b/id/77-L.jpg`);
     expect(document.querySelector('.coverLook').getAttribute('href')).toBe(`${COVERSTORE}/b/id/77-L.jpg`);
     await vi.waitFor(() => expect(document.getElementById('addImage-0').open).toBe(false));
 });
 
-test('dragging a file over the dialog shows the drop target on the New slot, and dropping it uploads', async () => {
+test('dragging a file over the dialog shows the drop target on the New slot, and dropping it adds it', async () => {
     seedEditionPage();
-    stubFetch({
-        'GET /books/OL1M/covers.json': EDITION_STATE,
-        'POST /books/OL1M/covers/upload.json': UPLOADED
-    });
+    stubFetch({ 'GET /books/OL1M/covers.json': EDITION_STATE });
     const manager = await openManager('addImage-0');
 
     const zone = q(manager, '.options');
     const transfer = new DataTransfer();
-    transfer.items.add(new File(['x'], 'drop.jpg', { type: 'image/jpeg' }));
+    transfer.items.add(await imageFile('drop.jpg', 'image/jpeg'));
 
     zone.dispatchEvent(new DragEvent('dragenter', { bubbles: true, composed: true, cancelable: true, dataTransfer: transfer }));
     zone.dispatchEvent(new DragEvent('dragover', { bubbles: true, composed: true, cancelable: true, dataTransfer: transfer }));
@@ -151,9 +153,8 @@ test('dragging a file over the dialog shows the drop target on the New slot, and
     await manager.updateComplete;
     expect(q(manager, '.drop-target')).toBeNull();
 
-    await vi.waitFor(() => expect(manager._selected).toBe('img:77'));
-    const upload = calls.find(c => c.route === 'POST /books/OL1M/covers/upload.json');
-    expect(upload.init.body.get('file').name).toBe('image.jpg');
+    await vi.waitFor(() => expect(manager._added[0]?.width).toBe(30));
+    expect(manager._selected).toBe('local:1');
 });
 
 test('saving an author photo updates both infobox copies and both preview dialogs', async () => {
@@ -190,21 +191,18 @@ test('saving an author photo updates both infobox copies and both preview dialog
     }
 });
 
-test('the Paste button uploads an image read from the clipboard', async () => {
+test('the Paste button adds an image read from the clipboard', async () => {
     seedEditionPage();
-    stubFetch({
-        'GET /books/OL1M/covers.json': EDITION_STATE,
-        'POST /books/OL1M/covers/upload.json': UPLOADED
-    });
-    vi.spyOn(navigator.clipboard, 'read').mockResolvedValue([{ types: ['text/html', 'image/png'], getType: async type => new Blob(['x'], { type }) }]);
+    stubFetch({ 'GET /books/OL1M/covers.json': EDITION_STATE });
+    const png = await imageFile('pasted', 'image/png');
+    vi.spyOn(navigator.clipboard, 'read').mockResolvedValue([{ types: ['text/html', 'image/png'], getType: async () => png }]);
     const manager = await openManager('addImage-0');
 
     // Shown only to touch pointers; the click works the same either way.
     q(manager, 'ol-button.paste').click();
 
-    await vi.waitFor(() => expect(manager._selected).toBe('img:77'));
-    const upload = calls.find(c => c.route === 'POST /books/OL1M/covers/upload.json');
-    expect(upload.init.body.get('file').name).toBe('image.png');
+    await vi.waitFor(() => expect(manager._added[0]?.width).toBe(30));
+    expect(manager._selected).toBe('local:1');
 });
 
 test('the Paste button explains when the clipboard has no image', async () => {

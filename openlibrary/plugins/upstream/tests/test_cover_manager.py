@@ -101,6 +101,10 @@ class TestCoverManagerState:
         ]
         assert "/b/id/70-M.jpg" in items[0]["thumb"]
 
+    def test_a_work_offers_only_a_few_edition_covers(self, infos):
+        items = covers.cover_manager_state(FakeWork([], edition_covers=range(70, 90)))["items"]
+        assert len(items) == covers.MAX_EDITION_SUGGESTIONS
+
     def test_an_isbn_10_offers_amazons_cover_first(self, infos):
         items = covers.cover_manager_state(FakeEdition([], isbn10="0140449132"))["items"]
         assert [i["id"] for i in items] == ["suggestion:amazon", "suggestion:archive-cover", "suggestion:archive-title"]
@@ -181,6 +185,17 @@ class TestApplyCoverChanges:
         apply(doc, image_id=11, removed=[11])
         assert doc.covers == [11, 10]
 
+    def test_removing_every_image_leaves_no_cover(self, infos, uploads):
+        doc = FakeEdition([10])
+        assert apply(doc, removed=[10]) is None
+        assert doc.covers == []
+        assert doc.saves == [("Update covers", "update-book-covers", None)]
+
+    def test_with_no_selection_the_first_image_left_is_the_cover(self, infos, uploads):
+        doc = FakeEdition([10, 11])
+        assert apply(doc, removed=[10]) == 11
+        assert doc.covers == [11]
+
     def test_a_replacement_keeps_its_reason(self, infos, uploads):
         doc = FakeEdition([10, 11])
         apply(doc, image_id=11, reason="other", reason_note="  Movie tie-in  ")
@@ -213,23 +228,20 @@ class TestApplyCoverChanges:
             ({"image_id": 99}, [], "not one of /books/OL1M's images"),
             ({"suggestion": "nope"}, [], "Unknown suggestion"),
             ({"suggestion": "wikidata"}, [], "Unknown suggestion"),  # an author's, not an edition's
-            ({"image_id": 10}, [40], "was not uploaded for /books/OL1M"),  # uploaded for another record
         ],
     )
     def test_rejects_images_that_are_not_this_books(self, infos, uploads, selection, added, error):
-        infos[40] = info(olid="OL2M")
         with pytest.raises(ValueError, match=error):
             apply(FakeEdition([10]), added=added, **selection)
 
-    @pytest.mark.parametrize("selection", [{"image_id": 40}, {"suggestion": "archive-cover"}])
-    def test_an_unreachable_coverstore_is_not_a_foreign_image(self, uploads, monkeypatch, selection):
+    def test_an_unreachable_coverstore_is_not_a_missing_copy(self, uploads, monkeypatch):
         def timeout(self, fetch_author=True, **kwargs):
             if kwargs.get("strict"):
                 raise requests.Timeout
 
         monkeypatch.setattr(Image, "info", timeout)
         with pytest.raises(RuntimeError, match="didn't answer"):
-            apply(FakeEdition([10]), added=[40], **selection)
+            apply(FakeEdition([10]), suggestion="archive-cover")
         assert uploads == []
 
     def test_a_failed_copy_raises(self, infos, monkeypatch):

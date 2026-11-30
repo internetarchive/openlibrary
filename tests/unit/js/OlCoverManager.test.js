@@ -38,8 +38,6 @@ const NO_COVER = {
     items: [{ id: 'suggestion:amazon', kind: 'amazon', suggestion: 'amazon', image_id: null, thumb: 'amazon.jpg', isbn: '0140449132' }]
 };
 
-const UPLOADED = { id: 'img:99', kind: 'upload', image_id: 99, thumb: '99-M.jpg', added_by: { key: '/people/me', name: 'Me' } };
-
 let calls;
 
 function stubFetch(routes = {}) {
@@ -47,7 +45,7 @@ function stubFetch(routes = {}) {
     global.fetch = vi.fn(async (url, init = {}) => {
         calls.push({ url, init });
         const reply = routes[`${init.method ?? 'GET'} ${url}`] ?? { body: STATE };
-        return { ok: reply.ok ?? true, status: reply.ok === false ? 400 : 200, statusText: '', json: async () => reply.body };
+        return { ok: reply.ok ?? true, status: reply.status ?? (reply.ok === false ? 400 : 200), statusText: '', json: async () => reply.body };
     });
 }
 
@@ -77,6 +75,9 @@ const picked = el => picks(el).filter(input => input.checked);
 const slotImage = (el, slot) => q(el, `.slot.${slot} img`)?.getAttribute('src');
 const currentPick = el => picks(el).find(b => b.getAttribute('aria-label').endsWith('(current cover)'));
 const file = (name, type, size = 10) => new File([new Uint8Array(size)], name, { type });
+const savePost = () => calls.find(c => c.init.method === 'POST');
+/** The JSON half of a save; its files are under `files`. */
+const sent = () => JSON.parse(savePost().init.body.get('changes'));
 
 async function chooseReason(el, value, note) {
     const select = q(el, '.reason select');
@@ -180,7 +181,6 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.empty ol-button[variant="primary"]').textContent.trim()).toBe('Choose a file');
         expect(q(el, '.footer ol-button[variant="primary"]')).toBeNull();
 
-        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
         el._addFiles([file('cover.png', 'image/png')]);
         await el.updateComplete;
         expect(q(el, '.empty')).toBeNull();
@@ -244,11 +244,38 @@ describe('ol-cover-manager choosing and removing', () => {
         expect(q(el, '.reason')).toBeNull();
     });
 
-    test('suggestions have no Remove; the selected image has none either', async () => {
+    test('suggestions have no Remove; every attached image has one, the current cover too', async () => {
         stubFetch();
         const el = await mount();
         const removable = rows(el).filter(row => row.querySelector('.text-action.danger'));
-        expect(removable.map(row => row.querySelector('input').getAttribute('aria-label'))).toEqual(['Uploaded cover, Image 11']);
+        expect(removable.map(row => row.querySelector('input').getAttribute('aria-label'))).toEqual([
+            'Uploaded by Ada, March 2024, 1,200 × 1,800 px (current cover)',
+            'Uploaded cover, Image 11'
+        ]);
+    });
+
+    test('removing the only cover leaves the book with none, without asking why, and Undo brings it back', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, items: [STATE.items[2]] } } });
+        const el = await mount();
+        rows(el)[0].querySelector('.text-action.danger').click();
+        await el.updateComplete;
+        expect(el._selected).toBeNull();
+        expect(status(el)).toBe('1 image will be removed. The book will have no cover.');
+        expect(q(el, '.reason')).toBeNull();
+        expect(saveButton(el).disabled).toBe(false);
+        rows(el)[0].querySelector('.text-action:not(.danger)').click();
+        await el.updateComplete;
+        expect(el._selected).toBe('img:10');
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('removing the current cover picks the next image the book has', async () => {
+        stubFetch();
+        const el = await mount();
+        el._remove(STATE.items[2]);
+        await el.updateComplete;
+        expect(el._selected).toBe('img:11');
+        expect(q(el, '.reason')).not.toBeNull();
     });
 
     test('a copy imported from a suggestion can be removed', async () => {
@@ -318,10 +345,10 @@ describe('ol-cover-manager asking why', () => {
     });
 
     test('adding a spare image beside the current cover never asks', async () => {
-        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+        stubFetch();
         const el = await mount();
         el._addFiles([file('c.jpg', 'image/jpeg')]);
-        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
+        expect(el._selected).toBe('local:1');
         await el.updateComplete;
         // The upload is picked as the new cover, so the question appears; picking the current cover again withdraws it.
         expect(q(el, '.reason')).not.toBeNull();
@@ -388,24 +415,35 @@ describe('ol-cover-manager adding', () => {
         expect(calls).toHaveLength(1);
     });
 
-    test('a pasted image uploads and becomes the selection', async () => {
-        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+    test('a pasted image becomes the selection, and nothing is sent before Save', async () => {
+        stubFetch();
         const el = await mount();
         const paste = new Event('paste', { cancelable: true });
         paste.clipboardData = { files: [file('image.png', 'image/png')] };
         document.dispatchEvent(paste);
-        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
-        await el.updateComplete;
         expect(paste.defaultPrevented).toBe(true);
+        expect(el._selected).toBe('local:1');
+        await vi.waitFor(() => expect(el._added[0].width).toBe(300));
+        await el.updateComplete;
         expect(picks(el)[2].getAttribute('aria-label')).toBe('Your upload, Just now, 300 × 450 px');
         expect(slotImage(el, 'new')).toBe('blob:preview');
+        expect(calls).toHaveLength(1);
+    });
+
+    test('closing the dialog drops new files without sending them', async () => {
+        stubFetch();
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        el._reset();
+        expect(el._added).toHaveLength(0);
+        expect(calls).toHaveLength(1);
     });
 
     test('a picked image under 500 px on its long side is flagged as small; a large one is not', async () => {
-        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+        stubFetch();
         const el = await mount();
         el._addFiles([file('small.png', 'image/png')]);
-        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
+        await vi.waitFor(() => expect(el._added[0].width).toBe(300));
         await el.updateComplete;
         expect(q(el, '.slot.new .small-image').textContent).toContain('This image is small');
 
@@ -416,77 +454,35 @@ describe('ol-cover-manager adding', () => {
         expect(q(el, '.small-image')).toBeNull();
     });
 
-    test('uploads under a neutral filename with the type’s extension', async () => {
+    test('a file the browser can’t decode is dropped and says so', async () => {
         stubFetch();
         const el = await mount();
-        el._addFiles([file("Portrait d’Ada's.JPEG", 'image/jpeg')]);
-        await vi.waitFor(() => expect(calls).toHaveLength(2));
-        expect(calls[1].init.body.get('file').name).toBe('image.jpg');
-    });
-
-    test('a failed upload drops its placeholder and says so', async () => {
-        stubFetch({ 'POST /books/OL1M/covers/upload.json': { ok: false, body: { detail: 'Not a valid image file' } } });
-        const el = await mount();
-        el._addFiles([file('cover.jpg', 'image/jpeg')]);
-        await vi.waitFor(() => expect(el._fileError).toBe('That image couldn’t be uploaded.'));
-        expect(el._added).toHaveLength(0);
-        await el.updateComplete;
-        expect(q(el, '.slot.new .slot-note.error').textContent).toContain('That image couldn’t be uploaded.');
-    });
-});
-
-describe('ol-cover-manager uploads in flight', () => {
-    /** Holds the upload's reply until `finish()` is called. */
-    function stubSlowUpload() {
-        stubFetch();
-        const quick = global.fetch;
-        let finish;
-        global.fetch = vi.fn((url, init = {}) => {
-            if (!url.endsWith('/upload.json')) return quick(url, init);
-            return new Promise(resolve => {
-                finish = () => resolve({ ok: true, status: 200, statusText: '', json: async () => UPLOADED });
-            });
-        });
-        return () => finish();
-    }
-    const settle = () => new Promise(resolve => setTimeout(resolve));
-
-    test('a finished upload leaves an image picked while it was uploading', async () => {
-        const finish = stubSlowUpload();
-        const el = await mount();
-        el._addFiles([file('c.jpg', 'image/jpeg')]);
-        await el.updateComplete;
-        picks(el)[0].click();
-        finish();
-        await vi.waitFor(() => expect(el._added[0].id).toBe('img:99'));
-        expect(el._selected).toBe('suggestion:archive-cover');
-    });
-
-    test('an upload that finishes after the dialog was reset is dropped', async () => {
-        const finish = stubSlowUpload();
-        const el = await mount();
-        el._addFiles([file('c.jpg', 'image/jpeg')]);
-        await el.updateComplete;
-        el._reset();
-        el._selected = 'img:10';
-        finish();
-        await settle();
-        await el.updateComplete;
+        const createObjectURL = URL.createObjectURL;
+        URL.createObjectURL = () => 'blob:missing';
+        try {
+            el._addFiles([file('cover.jpg', 'image/jpeg')]);
+            await vi.waitFor(() => expect(el._fileError).toBe('Choose a JPG, GIF, PNG or WebP image.'));
+        } finally {
+            URL.createObjectURL = createObjectURL;
+        }
         expect(el._added).toHaveLength(0);
         expect(el._selected).toBe('img:10');
-        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('takes at most ten new images at a time', async () => {
+        stubFetch();
+        const el = await mount();
+        el._addFiles(Array.from({ length: 11 }, () => file('c.jpg', 'image/jpeg')));
+        expect(el._added).toHaveLength(10);
+        expect(el._fileError).toBe('You can add up to 10 images at a time.');
     });
 });
 
 describe('ol-cover-manager saving', () => {
     test('sends the selection, new uploads, removals and the reason, then reports the cover', async () => {
-        stubFetch({
-            'POST /books/OL1M/covers/upload.json': { body: { id: 'img:99', kind: 'upload', image_id: 99, thumb: '99-M.jpg' } },
-            'POST /books/OL1M/covers.json': { body: { cover_id: 77 } }
-        });
+        stubFetch({ 'POST /books/OL1M/covers.json': { body: { cover_id: 77 } } });
         const el = await mount();
-        el._addFiles([file('c.jpg', 'image/jpeg')]);
-        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
+        el._addFiles([file("Portrait d’Ada's.JPEG", 'image/jpeg')]);
         el._select(STATE.items[0]);
         el._remove(STATE.items[3]);
         await el.updateComplete;
@@ -496,9 +492,53 @@ describe('ol-cover-manager saving', () => {
         const saved = vi.fn();
         el.addEventListener('ol-cover-manager-save', e => saved(e.detail));
         await el._save();
-        const post = calls.find(c => c.url === '/books/OL1M/covers.json' && c.init.method === 'POST');
-        expect(JSON.parse(post.init.body)).toEqual({ suggestion: 'archive-cover', added: [99], removed: [11], reason: 'wrong' });
+        expect(savePost().url).toBe('/books/OL1M/covers.json');
+        expect(sent()).toEqual({ suggestion: 'archive-cover', removed: [11], reason: 'wrong' });
+        // Under a neutral name: the firewall rejects some real ones.
+        expect(
+            savePost()
+                .init.body.getAll('files')
+                .map(f => f.name)
+        ).toEqual(['image.jpg']);
         expect(saved).toHaveBeenCalledWith({ coverId: 77 });
+    });
+
+    test('a new image picked as the cover is sent as its place among the files', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { body: { cover_id: 99 } } });
+        const el = await mount();
+        el._addFiles([file('a.jpg', 'image/jpeg'), file('b.png', 'image/png')]);
+        // Newest first: b.png is files[0] and is picked; pick a.jpg instead.
+        el._select(el._added[1]);
+        await el._save();
+        expect(sent()).toEqual({ upload: 1, removed: [] });
+        expect(
+            savePost()
+                .init.body.getAll('files')
+                .map(f => f.name)
+        ).toEqual(['image.png', 'image.jpg']);
+    });
+
+    test('removing the last cover sends no selection', async () => {
+        stubFetch({
+            'GET /books/OL1M/covers.json': { body: { ...STATE, items: [STATE.items[2]] } },
+            'POST /books/OL1M/covers.json': { body: { cover_id: null } }
+        });
+        const el = await mount();
+        const saved = vi.fn();
+        el.addEventListener('ol-cover-manager-save', e => saved(e.detail));
+        el._remove(STATE.items[2]);
+        await el._save();
+        expect(sent()).toEqual({ removed: [10] });
+        expect(saved).toHaveBeenCalledWith({ coverId: null });
+    });
+
+    test('a file the server can’t read says so', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { ok: false, status: 415, body: {} } });
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        await el._save();
+        await el.updateComplete;
+        expect(q(el, '.footer .error').textContent).toContain('isn’t a JPG, GIF, PNG or WebP file');
     });
 
     test('“Something else” sends its note', async () => {
@@ -508,8 +548,7 @@ describe('ol-cover-manager saving', () => {
         await el.updateComplete;
         await chooseReason(el, 'other', '  Movie tie-in ');
         await el._save();
-        const post = calls.find(c => c.init.method === 'POST');
-        expect(JSON.parse(post.init.body)).toMatchObject({ suggestion: 'archive-title', reason: 'other', reason_note: 'Movie tie-in' });
+        expect(sent()).toMatchObject({ suggestion: 'archive-title', reason: 'other', reason_note: 'Movie tie-in' });
     });
 
     test('the reason is optional: Save without one sends none', async () => {
@@ -518,8 +557,7 @@ describe('ol-cover-manager saving', () => {
         el._select(STATE.items[1]);
         await el.updateComplete;
         await el._save();
-        const post = calls.find(c => c.init.method === 'POST');
-        expect(JSON.parse(post.init.body)).toEqual({ suggestion: 'archive-title', added: [], removed: [] });
+        expect(sent()).toEqual({ suggestion: 'archive-title', removed: [] });
     });
 
     test('“Something else” with an empty note sends the reason alone', async () => {
@@ -529,8 +567,7 @@ describe('ol-cover-manager saving', () => {
         await el.updateComplete;
         await chooseReason(el, 'other', '   ');
         await el._save();
-        const post = calls.find(c => c.init.method === 'POST');
-        expect(JSON.parse(post.init.body)).toEqual({ suggestion: 'archive-title', added: [], removed: [], reason: 'other' });
+        expect(sent()).toEqual({ suggestion: 'archive-title', removed: [], reason: 'other' });
     });
 
     test('a change that keeps the cover sends no reason', async () => {
@@ -539,18 +576,17 @@ describe('ol-cover-manager saving', () => {
         el._remove(STATE.items[3]);
         await el.updateComplete;
         await el._save();
-        const post = calls.find(c => c.init.method === 'POST');
-        expect(JSON.parse(post.init.body)).toEqual({ image_id: 10, added: [], removed: [11] });
+        expect(sent()).toEqual({ image_id: 10, removed: [11] });
     });
 
-    test('removing an image uploaded this session is not a change to save', async () => {
-        stubFetch({ 'POST /books/OL1M/covers/upload.json': { body: UPLOADED } });
+    test('removing a new image drops it, so there is nothing to save', async () => {
+        stubFetch();
         const el = await mount();
         el._addFiles([file('c.jpg', 'image/jpeg')]);
-        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
-        el._select(STATE.items[2]);
-        el._remove(UPLOADED);
+        el._remove(el._added[0]);
         await el.updateComplete;
+        expect(el._added).toHaveLength(0);
+        expect(el._selected).toBe('img:10');
         expect(status(el)).toBe('');
         expect(saveButton(el).disabled).toBe(true);
     });
@@ -603,12 +639,10 @@ describe('ol-cover-manager analytics', () => {
     test('a fresh upload saves as upload, with no reason when adding a first cover', async () => {
         stubFetch({
             'GET /books/OL1M/covers.json': { body: NO_COVER },
-            'POST /books/OL1M/covers/upload.json': { body: UPLOADED },
             'POST /books/OL1M/covers.json': { body: { cover_id: 99 } }
         });
         const el = await mount();
         el._addFiles([file('c.jpg', 'image/jpeg')]);
-        await vi.waitFor(() => expect(el._selected).toBe('img:99'));
         await el._save();
         expect(events()).toEqual(['Open|add', 'Save|upload']);
     });

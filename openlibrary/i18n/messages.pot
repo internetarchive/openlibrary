@@ -9183,7 +9183,8 @@ msgid "Keep %(name)s"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "Uploading…"
+#, python-format
+msgid "You can add up to %(max)s images at a time."
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9217,7 +9218,7 @@ msgid "Images must be 10 MB or smaller."
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "That image couldn’t be uploaded."
+msgid "One of the images you added isn’t a JPG, GIF, PNG or WebP file."
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9258,6 +9259,10 @@ msgid "This image is small and may look blurry. Covers look best at least 500 px
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "The book will have no cover."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Cover guidelines"
 msgstr ""
 
@@ -9288,6 +9293,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "This image is small and may look blurry. Photos look best at least 500 px tall."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The author will have no photo."
 msgstr ""
 
 #: lit/OlCoverManager.js

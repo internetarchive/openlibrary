@@ -6,7 +6,6 @@ $if not ctx.user:
 
 
 $ is_author = doc.type.key == '/type/author'
-$ is_work = doc.type.key == '/type/work'
 $# An image of the record's own, or an edition's scan shown in its place (get_cover's fallback): either reads as its cover.
 $ has_own_image = any(i and i > 0 for i in (doc.get('photos' if is_author else 'covers') or []))
 $ shows_cover = has_own_image or (doc.type.key == '/type/edition' and doc.get('ocaid'))

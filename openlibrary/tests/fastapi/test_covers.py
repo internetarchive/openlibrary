@@ -1,9 +1,12 @@
 """Tests for the cover manager endpoints in openlibrary/fastapi/covers.py."""
 
+import io
+import json
 from unittest.mock import MagicMock
 
 import pytest
 import web
+from PIL import Image as PILImage
 
 from infogami.infobase import client
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
@@ -48,44 +51,126 @@ def test_only_books_works_and_authors(fastapi_client, mock_authenticated_user, d
     assert fastapi_client.get("/books/OL1M/covers.json").status_code == 404
 
 
+def save(fastapi_client, changes: dict, files=()):
+    """POST the dialog's changes, with `files` as (name, bytes, type) tuples."""
+    return fastapi_client.post("/books/OL1M/covers.json", data={"changes": json.dumps(changes)}, files=[("files", f) for f in files])
+
+
+def png(width=300, height=450) -> bytes:
+    out = io.BytesIO()
+    PILImage.new("RGB", (width, height)).save(out, "PNG")
+    return out.getvalue()
+
+
+@pytest.fixture
+def applied(monkeypatch):
+    """apply_cover_changes's keyword arguments, per call; it answers with the first image picked or added."""
+    calls = []
+
+    def fake(doc, **kwargs):
+        calls.append(kwargs)
+        return kwargs["image_id"] or 7
+
+    monkeypatch.setattr("openlibrary.fastapi.covers.apply_cover_changes", fake)
+    return calls
+
+
+@pytest.fixture
+def stored(monkeypatch):
+    """Files sent to the coverstore; each gets the next id from 500."""
+    calls = []
+
+    def fake(category, olid, **kwargs):
+        calls.append((category, olid, kwargs["data"].read()))
+        return web.storage(id=499 + len(calls))
+
+    monkeypatch.setattr("openlibrary.fastapi.covers.upload_to_coverstore", fake)
+    return calls
+
+
 def test_read_only_patrons_cannot_save(fastapi_client, mock_authenticated_user, doc, monkeypatch):
     user = MagicMock()
     user.is_read_only.return_value = True
     monkeypatch.setattr("openlibrary.fastapi.covers.get_current_user", lambda: user)
-    assert fastapi_client.post("/books/OL1M/covers.json", json={"image_id": 1}).status_code == 403
+    assert save(fastapi_client, {"image_id": 1}).status_code == 403
 
 
-def test_save(fastapi_client, mock_authenticated_user, doc, monkeypatch):
-    calls = []
-    monkeypatch.setattr("openlibrary.fastapi.covers.apply_cover_changes", lambda doc, **kwargs: calls.append(kwargs) or 7)
-    response = fastapi_client.post("/books/OL1M/covers.json", json={"image_id": 7, "added": [7], "removed": [3]})
+def test_save(fastapi_client, mock_authenticated_user, doc, applied, stored):
+    response = save(fastapi_client, {"image_id": 7, "removed": [3]})
     assert response.status_code == 200
     assert response.json() == {"cover_id": 7}
-    assert {k: calls[0][k] for k in ("image_id", "suggestion", "added", "removed", "ip")} == {
+    assert stored == []
+    assert {k: applied[0][k] for k in ("image_id", "suggestion", "added", "removed", "ip")} == {
         "image_id": 7,
         "suggestion": None,
-        "added": [7],
+        "added": [],
         "removed": [3],
         "ip": "1.2.3.4",
     }
 
 
-def test_save_passes_the_reason_on(fastapi_client, mock_authenticated_user, doc, monkeypatch):
-    calls = []
-    monkeypatch.setattr("openlibrary.fastapi.covers.apply_cover_changes", lambda doc, **kwargs: calls.append(kwargs) or 7)
-    response = fastapi_client.post("/books/OL1M/covers.json", json={"image_id": 7, "reason": "other", "reason_note": "Movie tie-in"})
+def test_save_stores_the_files_it_carries_and_can_pick_one(fastapi_client, mock_authenticated_user, doc, applied, stored):
+    image = png()
+    response = save(fastapi_client, {"upload": 1}, files=[("image.png", image, "image/png"), ("image.png", image, "image/png")])
     assert response.status_code == 200
-    assert (calls[0]["reason"], calls[0]["reason_note"]) == ("other", "Movie tie-in")
+    assert [(category, olid, data == image) for category, olid, data in stored] == [("b", "OL1M", True), ("b", "OL1M", True)]
+    assert (applied[0]["image_id"], applied[0]["added"]) == (501, [500, 501])
 
 
-@pytest.mark.parametrize("body", [{"image_id": 7, "reason": "bored"}, {"image_id": 7, "reason": "other", "reason_note": "x" * 201}])
-def test_save_rejects_bad_reasons(fastapi_client, mock_authenticated_user, doc, body):
-    assert fastapi_client.post("/books/OL1M/covers.json", json=body).status_code == 422
+def test_save_with_no_selection_can_leave_no_cover(fastapi_client, mock_authenticated_user, doc, monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.covers.apply_cover_changes", lambda doc, **kwargs: None)
+    response = save(fastapi_client, {"removed": [3]})
+    assert response.status_code == 200
+    assert response.json() == {"cover_id": None}
 
 
-@pytest.mark.parametrize("body", [{}, {"image_id": 7, "suggestion": "archive-cover"}])
-def test_save_needs_exactly_one_selection(fastapi_client, mock_authenticated_user, doc, body):
-    assert fastapi_client.post("/books/OL1M/covers.json", json=body).status_code == 422
+@pytest.mark.parametrize(
+    ("files", "detail"),
+    [
+        ([("notes.txt", b"hello", "text/plain")], "Unsupported file extension"),
+        ([("image.png", png()[:100], "image/png")], "Not a valid image file"),  # cut off partway
+    ],
+)
+def test_save_stores_nothing_when_a_file_is_not_an_image(fastapi_client, mock_authenticated_user, doc, applied, stored, files, detail):
+    response = save(fastapi_client, {}, files=[("image.png", png(), "image/png"), *files])
+    assert response.status_code == 415
+    assert response.json()["detail"] == detail
+    assert stored == []
+    assert applied == []
+
+
+def test_save_takes_at_most_ten_files(fastapi_client, mock_authenticated_user, doc, applied, stored):
+    response = save(fastapi_client, {}, files=[("image.png", png(10, 10), "image/png")] * 11)
+    assert response.status_code == 400
+    assert stored == []
+
+
+def test_save_rejects_an_upload_index_past_the_files(fastapi_client, mock_authenticated_user, doc, applied, stored):
+    assert save(fastapi_client, {"upload": 1}, files=[("image.png", png(), "image/png")]).status_code == 400
+    assert stored == []
+
+
+def test_save_passes_the_reason_on(fastapi_client, mock_authenticated_user, doc, applied):
+    assert save(fastapi_client, {"image_id": 7, "reason": "other", "reason_note": "Movie tie-in"}).status_code == 200
+    assert (applied[0]["reason"], applied[0]["reason_note"]) == ("other", "Movie tie-in")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"image_id": 7, "reason": "bored"},
+        {"image_id": 7, "reason": "other", "reason_note": "x" * 201},
+        {"image_id": 7, "suggestion": "archive-cover"},
+        {"image_id": 7, "upload": 0},
+        {"removed": list(range(101))},
+    ],
+)
+def test_save_rejects_bad_changes(fastapi_client, mock_authenticated_user, doc, changes):
+    assert save(fastapi_client, changes).status_code == 422
+
+
+def test_save_rejects_changes_that_are_not_json(fastapi_client, mock_authenticated_user, doc):
+    assert fastapi_client.post("/books/OL1M/covers.json", data={"changes": "{"}).status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -101,12 +186,13 @@ def test_save_errors(fastapi_client, mock_authenticated_user, doc, monkeypatch, 
         raise error
 
     monkeypatch.setattr("openlibrary.fastapi.covers.apply_cover_changes", fail)
-    response = fastapi_client.post("/books/OL1M/covers.json", json={"image_id": 7})
+    response = save(fastapi_client, {"image_id": 7})
     assert response.status_code == code
     assert response.json()["detail"] == str(error)
 
 
-def test_upload_rejects_non_images(fastapi_client, mock_authenticated_user, doc):
-    response = fastapi_client.post("/books/OL1M/covers/upload.json", files={"file": ("notes.txt", b"hello", "text/plain")})
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Unsupported file extension"
+def test_a_failed_store_is_a_bad_gateway(fastapi_client, mock_authenticated_user, doc, applied, monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.covers.upload_to_coverstore", lambda *a, **k: web.storage(error="down"))
+    response = save(fastapi_client, {"upload": 0}, files=[("image.png", png(), "image/png")])
+    assert response.status_code == 502
+    assert applied == []
