@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from typing import get_args
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import urlencode
 
 import httpx
 import pytest
 
-from openlibrary.fastapi.search import FacetField, PublicQueryOptions
+from openlibrary.book_providers import Acquisition
+from openlibrary.fastapi.search import FacetField, PublicQueryOptions, _availability_matches
 from openlibrary.plugins.worksearch.code import SearchResponse, WorkSearchScheme
 from openlibrary.utils.request_context import create_context_for_script, req_context
 
@@ -660,6 +661,214 @@ class TestEditionSearchEndpoint:
         assert response.status_code == 200
         call_kwargs = mock_edition_solr_query.call_args[1]
         assert call_kwargs.get("fields") == ["key", "title", "isbn"]
+
+
+def _edition_solr_response(docs):
+    """Build a mock edition-search SearchResponse wrapping the given docs."""
+    return SearchResponse(
+        facet_counts=None,
+        sort="",
+        docs=docs,
+        num_found=len(docs),
+        raw_resp={"response": {"numFound": len(docs), "numFoundExact": True, "start": 0, "docs": docs}},
+        solr_select="mock",
+    )
+
+
+def _availability_hydrator(availability_by_key):
+    """An async stand-in for add_availability_async: attaches a canned availability
+    block to each doc by its key, mirroring the real `item['availability'] = ...`."""
+
+    async def _hydrate(docs, mode="identifier"):
+        for doc in docs:
+            doc["availability"] = availability_by_key.get(doc["key"])
+        return docs
+
+    return _hydrate
+
+
+class TestEditionSearchHydration:
+    """#14789 — live availability + pricing hydration and the `availability` filter.
+
+    These exercise the hydration path (availability service + acquisitions), which is
+    deliberately NOT in Solr. run_solr_query_async is mocked via mock_edition_solr_query;
+    availability/acquisitions are mocked at the module boundary.
+    """
+
+    def test_default_response_skips_availability_hydration(self, fastapi_client, mock_edition_solr_query):
+        """No availability field and availability=all -> the service is never called (default stays a pure Solr read)."""
+        with patch("openlibrary.fastapi.search.add_availability_async", new_callable=AsyncMock) as mock_avail:
+            response = fastapi_client.get("/search/editions.json?q=test")
+        assert response.status_code == 200
+        mock_avail.assert_not_called()
+
+    def test_availability_field_hydrates_and_returns_block(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "borrowable", "ia": ["id1"]}])
+        avail = {"/books/OL1M": {"status": "borrow_available", "available_to_borrow": True}}
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator(avail))) as mock_avail:
+            response = fastapi_client.get("/search/editions.json?fields=key,availability")
+        assert response.status_code == 200
+        mock_avail.assert_called_once()
+        doc = response.json()["docs"][0]
+        assert doc["availability"]["available_to_borrow"] is True
+
+    def test_availability_request_injects_source_fields_into_solr(self, fastapi_client, mock_edition_solr_query):
+        """Availability is computed from `ia`/`ebook_access`, so they must reach Solr even if unrequested."""
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator({}))):
+            response = fastapi_client.get("/search/editions.json?fields=key,availability")
+        assert response.status_code == 200
+        solr_fields = mock_edition_solr_query.call_args[1].get("fields")
+        assert "ia" in solr_fields
+        assert "ebook_access" in solr_fields
+        assert "availability" not in solr_fields  # a pseudo-field, never sent to Solr
+
+    def test_injected_source_fields_stripped_from_response(self, fastapi_client, mock_edition_solr_query):
+        """ia/ebook_access, injected only to compute availability, don't leak into the response when unrequested."""
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public", "ia": ["id1"]}])
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator({"/books/OL1M": {"status": "open"}}))):
+            response = fastapi_client.get("/search/editions.json?fields=key,availability")
+        doc = response.json()["docs"][0]
+        assert "availability" in doc
+        assert "ia" not in doc
+        assert "ebook_access" not in doc
+
+    def test_requested_source_field_is_kept(self, fastapi_client, mock_edition_solr_query):
+        """When the caller asks for ebook_access explicitly, it stays in the response."""
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public", "ia": ["id1"]}])
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator({"/books/OL1M": {"status": "open"}}))):
+            response = fastapi_client.get("/search/editions.json?fields=key,ebook_access,availability")
+        doc = response.json()["docs"][0]
+        assert doc["ebook_access"] == "public"
+
+    def test_availability_filter_borrowable_drops_non_borrowable(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response(
+            [
+                {"key": "/books/OL1M", "ebook_access": "borrowable", "ia": ["id1"]},
+                {"key": "/books/OL2M", "ebook_access": "borrowable", "ia": ["id2"]},
+            ]
+        )
+        avail = {
+            "/books/OL1M": {"status": "borrow_available", "available_to_borrow": True},
+            "/books/OL2M": {"status": "borrow_unavailable", "available_to_borrow": False, "available_to_waitlist": True},
+        }
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator(avail))):
+            response = fastapi_client.get("/search/editions.json?availability=borrowable")
+        docs = response.json()["docs"]
+        assert [doc["key"] for doc in docs] == ["/books/OL1M"]
+        assert "availability" not in docs[0]  # not requested as a field, only used to filter
+
+    def test_availability_filter_open(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response(
+            [
+                {"key": "/books/OL1M", "ebook_access": "public", "ia": ["id1"]},
+                {"key": "/books/OL2M", "ebook_access": "borrowable", "ia": ["id2"]},
+            ]
+        )
+        avail = {
+            "/books/OL1M": {"status": "open"},
+            "/books/OL2M": {"status": "borrow_available", "available_to_borrow": True},
+        }
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator(avail))):
+            response = fastapi_client.get("/search/editions.json?availability=open")
+        assert [doc["key"] for doc in response.json()["docs"]] == ["/books/OL1M"]
+
+    def test_availability_filter_forces_hydration_without_field(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public", "ia": ["id1"]}])
+        with patch(
+            "openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator({"/books/OL1M": {"status": "open"}}))
+        ) as mock_avail:
+            response = fastapi_client.get("/search/editions.json?availability=open&fields=key")
+        assert response.status_code == 200
+        mock_avail.assert_called_once()
+
+    def test_availability_all_is_no_filter(self, fastapi_client, mock_edition_solr_query):
+        """availability=all leaves results untouched and does not hydrate."""
+        with patch("openlibrary.fastapi.search.add_availability_async", new_callable=AsyncMock) as mock_avail:
+            response = fastapi_client.get("/search/editions.json?availability=all")
+        assert response.status_code == 200
+        mock_avail.assert_not_called()
+
+    def test_invalid_availability_value_is_422(self, fastapi_client, mock_edition_solr_query):
+        response = fastapi_client.get("/search/editions.json?availability=bogus")
+        assert response.status_code == 422
+
+    def test_price_field_fetches_editions_and_flattens_price(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "no_ebook"}])
+        acquisitions = [
+            Acquisition(access="borrow", format="web", price=None, url="https://archive.org/details/x", provider_name="ia"),
+            Acquisition(access="buy", format="web", price="5.00 USD", url="https://example.com/buy", provider_name="betterworldbooks"),
+        ]
+        fake_site = MagicMock()
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M")]
+        with (
+            patch("openlibrary.fastapi.search.site", fake_site),
+            patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
+        ):
+            response = fastapi_client.get("/search/editions.json?fields=key,price")
+        doc = response.json()["docs"][0]
+        assert doc["price"] == "5.00 USD"
+        assert "acquisitions" not in doc  # only price was requested
+
+    def test_acquisitions_field_returns_list(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public"}])
+        acquisitions = [Acquisition(access="open-access", format="web", price=None, url="https://archive.org/details/x", provider_name="ia")]
+        fake_site = MagicMock()
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M")]
+        with (
+            patch("openlibrary.fastapi.search.site", fake_site),
+            patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
+        ):
+            response = fastapi_client.get("/search/editions.json?fields=key,acquisitions")
+        doc = response.json()["docs"][0]
+        assert isinstance(doc["acquisitions"], list)
+        assert doc["acquisitions"][0]["url"] == "https://archive.org/details/x"
+        assert doc["acquisitions"][0]["access"] == "open-access"
+        assert "price" not in doc
+
+    def test_price_is_none_when_no_priced_acquisition(self, fastapi_client, mock_edition_solr_query):
+        mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "public"}])
+        acquisitions = [Acquisition(access="open-access", format="web", price=None, url="https://archive.org/details/x", provider_name="ia")]
+        fake_site = MagicMock()
+        fake_site.get.return_value.get_many.return_value = [MagicMock(key="/books/OL1M")]
+        with (
+            patch("openlibrary.fastapi.search.site", fake_site),
+            patch("openlibrary.fastapi.search.get_acquisitions", return_value=acquisitions),
+        ):
+            response = fastapi_client.get("/search/editions.json?fields=key,price")
+        assert response.json()["docs"][0]["price"] is None
+
+    def test_no_acquisitions_request_skips_edition_fetch(self, fastapi_client, mock_edition_solr_query):
+        fake_site = MagicMock()
+        with patch("openlibrary.fastapi.search.site", fake_site):
+            response = fastapi_client.get("/search/editions.json?q=test")
+        assert response.status_code == 200
+        fake_site.get.return_value.get_many.assert_not_called()
+
+    def test_availability_param_in_openapi_spec(self, fastapi_client):
+        response = fastapi_client.get("/openapi.json")
+        params = {p["name"] for p in response.json()["paths"]["/search/editions.json"]["get"]["parameters"]}
+        assert "availability" in params
+
+
+@pytest.mark.parametrize(
+    ("availability", "wanted", "expected"),
+    [
+        ({"status": "open"}, "all", True),
+        (None, "all", True),
+        (None, "open", False),
+        ({}, "borrowable", False),
+        ({"status": "open"}, "open", True),
+        ({"status": "borrow_available", "available_to_borrow": True}, "open", False),
+        ({"available_to_borrow": True, "status": "borrow_available"}, "borrowable", True),
+        ({"available_to_borrow": False, "available_to_waitlist": True, "status": "borrow_unavailable"}, "borrowable", False),
+        ({"status": "open"}, "readable", True),
+        ({"available_to_browse": True, "status": "borrow_available"}, "readable", True),
+        ({"is_readable": True}, "readable", True),
+        ({"status": "borrow_unavailable", "available_to_borrow": False}, "readable", False),
+    ],
+)
+def test_availability_matches(availability, wanted, expected):
+    assert _availability_matches(availability, wanted) is expected
 
 
 class TestSearchListsEndpoint:
