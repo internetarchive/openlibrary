@@ -2,18 +2,18 @@
  * Snippets feed (/snippets).
  *
  * Fetches the most recently shared snippets from /api/snippets and renders a
- * grid of images. Each image is the book page (fetched server-side by
- * /cdn/snippets/<id> from the "download" host) and links to the full
- * "details" page (opened in a new tab). Usernames are intentionally not shown.
+ * grid of <ol-snippet-card>s. Each card's image is the book page (fetched
+ * server-side by /cdn/snippets/<id> from the "download" host) and links to the
+ * full "details" page (opened in a new tab). Usernames are intentionally not
+ * shown.
  *
  * The cards are then enriched with ONE bulk search/editions.json request for
  * the whole page: every snippet's archive.org id (the "ocaid", the path segment
  * after /details/) is collected and resolved to the Open Library edition
- * scanned as it in a single `ia:(…)` query. Each matched card gains a bar
- * under its image with the edition's cover, title and authors, and the
- * standard <ol-shelf-button> for its work, so a reader can shelve / add the
- * book to a list. book-state.js hydrates those buttons (user key + reading
- * state).
+ * scanned as it in a single `ia:(…)` query. Each matched card is told its
+ * edition's cover, title and authors, and gets the standard <ol-shelf-button>
+ * for its work in its actions slot, so a reader can shelve / add the book to a
+ * list. book-state.js hydrates those buttons (user key + reading state).
  *
  * Note: /api/snippets returns openlibrary_work / openlibrary_edition as null,
  * so the book is resolved client-side from the ocaid rather than read off the
@@ -42,52 +42,34 @@ export async function initSnippets(container) {
     } catch (error) {
         // eslint-disable-next-line no-console
         console.error('Failed to load snippets:', error);
-        container.innerHTML = statusHtml(_('Sorry, snippets could not be loaded right now.'));
-        container.setAttribute('aria-busy', 'false');
+        showStatus(container, _('Sorry, snippets could not be loaded right now.'));
         return;
     }
-
-    const alt = _('A highlighted snippet from a book');
-    const cards = items.map((item, index) => cardHtml(item, index, alt)).filter(Boolean);
-    container.innerHTML = cards.length ? cards.join('') : statusHtml(_('No snippets have been shared recently.'));
-    container.setAttribute('aria-busy', 'false');
-    if (!cards.length) return;
-
-    // Start the shelf-button engine so the buttons we inject below get the
-    // reader's key + reading state (it watches the DOM for new buttons).
-    import('./book-state').then(module => module.initBookState()).catch(() => {});
 
     // Admins/super-librarians get a delete control on every card (the server
     // sets data-can-delete only for them; the DELETE endpoint re-checks the
     // role, so this is UI convenience, not the security boundary).
-    if (container.dataset.canDelete === 'true') {
-        addDeleteControls(container);
+    const deletable = container.dataset.canDelete === 'true';
+    const cards = items.map(item => snippetCard(item, deletable)).filter(Boolean);
+    if (!cards.length) {
+        showStatus(container, _('No snippets have been shared recently.'));
+        return;
+    }
+    container.replaceChildren(...cards.map(({ li }) => li));
+    container.setAttribute('aria-busy', 'false');
+    if (deletable) {
+        container.addEventListener('ol-snippet-card-delete', event => {
+            const li = event.target.closest('.snippets-grid__item');
+            if (li) deleteSnippet(li, li.dataset.snippetId);
+        });
     }
 
-    // Enrich the whole page with a single bulk solr lookup.
-    await enrichCards(container, items);
-}
+    // Start the shelf-button engine so the buttons we add below get the
+    // reader's key + reading state (it watches the DOM for new buttons).
+    import('./book-state').then(module => module.initBookState()).catch(() => {});
 
-/**
- * Add an [x] delete control to every card that carries a snippet id. Shown only
- * to super-librarians (gated by the caller). Deletes via the FastAPI endpoint,
- * which re-checks the role server-side.
- */
-function addDeleteControls(container) {
-    const label = _('Delete snippet');
-    const cards = container.querySelectorAll('.snippets-grid__item[data-snippet-id]');
-    cards.forEach(li => {
-        const id = li.dataset.snippetId;
-        if (!id) return;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'snippet-card__delete';
-        button.setAttribute('aria-label', label);
-        button.title = label;
-        button.textContent = '×'; // ×
-        button.addEventListener('click', () => deleteSnippet(li, id));
-        li.appendChild(button);
-    });
+    // Enrich the whole page with a single bulk solr lookup.
+    await enrichCards(container, cards);
 }
 
 /**
@@ -115,24 +97,34 @@ async function deleteSnippet(li, id) {
 }
 
 /**
- * Base card: the snippet image (served by /cdn/snippets/<id>) linking to the
- * details page. Returns '' for rows without an id or a usable details URL.
+ * @typedef {object} SnippetCard
+ * @property {HTMLLIElement} li - the grid item, carrying the snippet id
+ * @property {HTMLElement} card - its <ol-snippet-card>
+ * @property {string} ocaid - the scan the snippet is from, or '' if unknown
  */
-function cardHtml(item, index, alt) {
+
+/**
+ * A grid item holding the snippet's card: its page image (served by
+ * /cdn/snippets/<id>) linking to the details page. Null for rows without an
+ * id or a usable details URL.
+ * @returns {SnippetCard|null}
+ */
+function snippetCard(item, deletable) {
     const detailsUrl = item.annotation || item.uri;
     // Only render genuine http(s) links, so a non-http scheme (e.g. javascript:)
-    // can never reach the card's href/src even if it contains "/details/".
-    if (item.id === null || item.id === undefined) return '';
-    if (!detailsUrl || !/^https?:\/\//i.test(detailsUrl) || !detailsUrl.includes('/details/')) return '';
-    const imageUrl = `/cdn/snippets/${encodeURIComponent(item.id)}`;
-    // The snippet id also lets an admin delete the card (see addDeleteControls).
-    const idAttr = ` data-snippet-id="${escapeAttr(item.id)}"`;
-    return (
-        `<li class="snippets-grid__item snippet-card" data-index="${index}"${idAttr}>` +
-        `<a class="snippet-card__image-link" href="${escapeAttr(publicDetailsUrl(detailsUrl))}" target="_blank" rel="noopener noreferrer">` +
-        `<img class="snippet-card__img" src="${escapeAttr(imageUrl)}" alt="${escapeAttr(alt)}" loading="lazy">` +
-        `</a></li>`
-    );
+    // can never reach the card's href even if it contains "/details/".
+    if (item.id === null || item.id === undefined) return null;
+    if (!detailsUrl || !/^https?:\/\//i.test(detailsUrl) || !detailsUrl.includes('/details/')) return null;
+
+    const li = document.createElement('li');
+    li.className = 'snippets-grid__item';
+    li.dataset.snippetId = item.id;
+    const card = document.createElement('ol-snippet-card');
+    card.src = `/cdn/snippets/${encodeURIComponent(item.id)}`;
+    card.href = publicDetailsUrl(detailsUrl);
+    card.deletable = deletable;
+    li.appendChild(card);
+    return { li, card, ocaid: ocaidFromUrl(detailsUrl) };
 }
 
 /** www-<name>.archive.org hosts are developers' environments; readers go to archive.org. */
@@ -153,28 +145,26 @@ function publicDetailsUrl(detailsUrl) {
 /**
  * Resolve every snippet's edition in ONE search/editions.json request and
  * decorate each card whose ocaid matched. Snippets with no ocaid, or whose
- * ocaid has no solr match, keep their plain image + link (no caption, no shelf
+ * ocaid has no solr match, keep their plain image + link (no bar, no shelf
  * button).
+ * @param {SnippetCard[]} cards
  */
-async function enrichCards(container, items) {
-    const ocaidByIndex = items.map(ocaidFromItem);
-    const ocaids = [...new Set(ocaidByIndex.filter(Boolean))];
+async function enrichCards(container, cards) {
+    const ocaids = [...new Set(cards.map(({ ocaid }) => ocaid).filter(Boolean))];
     if (!ocaids.length) return;
 
     const byOcaid = await lookupEditionsByOcaid(ocaids);
     if (!byOcaid || !byOcaid.size) return;
 
     const coversHost = container.dataset.coversHost || '';
-    ocaidByIndex.forEach((ocaid, index) => {
+    for (const { card, ocaid } of cards) {
         const edition = ocaid && byOcaid.get(ocaid);
-        if (edition) decorateCard(container, index, edition, coversHost);
-    });
+        if (edition) decorateCard(card, edition, coversHost);
+    }
 }
 
-/** The archive.org id for a snippet, from its details URL, or '' if none. */
-function ocaidFromItem(item) {
-    const detailsUrl = item.annotation || item.uri;
-    if (!detailsUrl) return '';
+/** The archive.org id in a details URL, or '' if none. */
+function ocaidFromUrl(detailsUrl) {
     const match = OCAID_RE.exec(detailsUrl);
     return match ? match[1] : '';
 }
@@ -231,78 +221,33 @@ async function lookupEditionsByOcaid(ocaids) {
 }
 
 /**
- * Add the bar under a card's image: the edition's cover, its title and authors,
- * and an <ol-shelf-button> for its work on the right.
+ * Name the card's book: its cover, title and authors, and an
+ * <ol-shelf-button> for its work in the card's actions slot.
+ * @param {HTMLElement} card - an <ol-snippet-card>
  * @param {SnippetEdition} edition
  * @param {string} coversHost - the coverstore's origin; covers are skipped without it
  */
-function decorateCard(container, index, edition, coversHost) {
-    const li = container.querySelector(`.snippets-grid__item[data-index="${index}"]`);
-    if (!li) return;
-
-    const editionUrl = `${edition.key}/${urlsafe(edition.title || 'untitled')}`;
-    const displayTitle = edition.title || _('Untitled');
-    if (edition.title) {
-        const img = li.querySelector('.snippet-card__img');
-        if (img) img.alt = edition.title;
-    }
-
-    const bar = document.createElement('div');
-    bar.className = 'snippet-card__bar';
-
-    const coverLink = document.createElement('a');
-    coverLink.className = 'snippet-card__cover';
-    coverLink.href = editionUrl;
-    coverLink.tabIndex = -1; // the title link goes to the same place
-    coverLink.setAttribute('aria-hidden', 'true');
-    if (edition.coverId && coversHost) {
-        const cover = document.createElement('img');
-        cover.src = `${coversHost}/b/id/${edition.coverId}-M.jpg`;
-        cover.alt = '';
-        cover.loading = 'lazy';
-        coverLink.appendChild(cover);
-    }
-    bar.appendChild(coverLink);
-
-    const meta = document.createElement('div');
-    meta.className = 'snippet-card__meta';
-    const title = document.createElement('a');
-    title.className = 'snippet-card__title';
-    title.href = editionUrl;
-    title.textContent = displayTitle;
-    meta.appendChild(title);
-    if (edition.authorNames.length) {
-        const authors = document.createElement('div');
-        authors.className = 'snippet-card__authors';
-        edition.authorNames.forEach((name, i) => {
-            if (i) authors.appendChild(document.createTextNode(', '));
-            const key = edition.authorKeys[i];
-            const author = document.createElement(key ? 'a' : 'span');
-            if (key) author.href = `/authors/${key}/${urlsafe(name || 'unnamed')}`;
-            author.textContent = name;
-            authors.appendChild(author);
-        });
-        meta.appendChild(authors);
-    }
-    bar.appendChild(meta);
+function decorateCard(card, edition, coversHost) {
+    card.bookTitle = edition.title;
+    card.bookHref = `${edition.key}/${urlsafe(edition.title || 'untitled')}`;
+    card.coverSrc = edition.coverId && coversHost ? `${coversHost}/b/id/${edition.coverId}-M.jpg` : '';
+    card.authors = edition.authorNames.map((name, i) => {
+        const key = edition.authorKeys[i];
+        return { name, href: key ? `/authors/${key}/${urlsafe(name || 'unnamed')}` : '' };
+    });
 
     // Shelving acts on a work, so an edition without one gets no button.
     if (edition.workKey) {
-        const actions = document.createElement('div');
-        actions.className = 'snippet-card__actions';
-
         // Standard shelf / add-to-list control. No user-key: book-state.js fills
         // in the reader's key and reading state once it's in the DOM.
         const button = document.createElement('ol-shelf-button');
+        button.slot = 'actions';
         button.setAttribute('variant', 'outline');
         button.setAttribute('work-key', edition.workKey);
         button.setAttribute('edition-key', edition.key.split('/').pop());
-        button.setAttribute('book-title', displayTitle);
-        actions.appendChild(button);
-        bar.appendChild(actions);
+        button.setAttribute('book-title', edition.title || _('Untitled'));
+        card.appendChild(button);
     }
-
-    li.querySelector('.snippet-card__image-link').after(bar);
 }
 
 /** Runs of the chars RFC 2396 calls unsafe in a path; see urlsafe(). */
@@ -318,17 +263,11 @@ function urlsafe(title) {
     return Array.from(slug).slice(0, 100).join('');
 }
 
-function statusHtml(message) {
-    return `<li class="snippets-grid__status">${escapeHtml(message)}</li>`;
-}
-
-function escapeHtml(text) {
-    const el = document.createElement('div');
-    el.textContent = String(text ?? '');
-    return el.innerHTML;
-}
-
-// Safe for use inside a double-quoted HTML attribute.
-function escapeAttr(text) {
-    return escapeHtml(text).replace(/"/g, '&quot;');
+/** Replace the grid's contents with one status line. */
+function showStatus(container, message) {
+    const li = document.createElement('li');
+    li.className = 'snippets-grid__status';
+    li.textContent = message;
+    container.replaceChildren(li);
+    container.setAttribute('aria-busy', 'false');
 }

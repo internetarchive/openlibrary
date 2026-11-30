@@ -1,9 +1,11 @@
 /**
- * snippets.js: the /snippets feed renders a card per snippet, then enriches the
- * whole page with ONE bulk `ia:(…)` search.json request keyed on the ocaid in
- * each snippet's details URL. Matched cards get a title caption and a work-keyed
- * <ol-shelf-button>; unmatched or ocaid-less snippets degrade to image + link.
+ * snippets.js: the /snippets feed renders an <ol-snippet-card> per snippet, then
+ * enriches the whole page with ONE bulk `ia:(…)` search.json request keyed on the
+ * ocaid in each snippet's details URL. Matched cards are told their book and get
+ * a work-keyed <ol-shelf-button>; unmatched or ocaid-less snippets degrade to
+ * image + link. What a card draws from its properties is OlSnippetCard.test.js's.
  */
+import '../../../openlibrary/components/lit/OlSnippetCard.js';
 import { initSnippets } from '../../../openlibrary/plugins/openlibrary/js/snippets.js';
 
 // The shelf-button engine is exercised in book-state.test.js; stub it so this
@@ -70,8 +72,9 @@ function container({ canDelete = false, coversHost = COVERS } = {}) {
 
 const cards = () => [...document.querySelectorAll('.snippets-grid__item')];
 const buttonsIn = li => li.querySelectorAll('ol-shelf-button');
-const captionIn = li => li.querySelector('.snippet-card__title');
-const deleteBtnIn = li => li.querySelector('.snippet-card__delete');
+const cardIn = li => li.querySelector('ol-snippet-card');
+/** What the card's delete control fires. */
+const requestDelete = li => cardIn(li).dispatchEvent(new CustomEvent('ol-snippet-card-delete', { bubbles: true, composed: true }));
 /** Let the async click handler's fetch + DOM update settle. */
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -103,13 +106,10 @@ test('decorates each matched card with the edition title and a work-keyed shelf 
     await initSnippets(container());
 
     const li = cards()[0];
-    const caption = captionIn(li);
-    expect(caption.textContent).toBe('Mack the Life');
-    // Clickable, links to the edition, and sits in the bar under the snippet image.
-    expect(caption.getAttribute('href')).toBe('/books/OL28228056M/Mack_the_Life');
-    expect(caption.closest('.snippet-card__bar')).not.toBeNull();
-    expect(li.querySelector('.snippet-card__img').compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cardIn(li).bookTitle).toBe('Mack the Life');
+    expect(cardIn(li).bookHref).toBe('/books/OL28228056M/Mack_the_Life');
     const btn = buttonsIn(li)[0];
+    expect(btn.slot).toBe('actions');
     expect(btn.getAttribute('work-key')).toBe('/works/OL1W');
     expect(btn.getAttribute('edition-key')).toBe('OL28228056M');
     expect(btn.getAttribute('book-title')).toBe('Mack the Life');
@@ -148,9 +148,9 @@ test('a snippet whose ocaid has no solr match degrades to image + link, no butto
     const list = cards();
     expect(buttonsIn(list[0])).toHaveLength(1);
     expect(buttonsIn(list[1])).toHaveLength(0);
-    expect(captionIn(list[1])).toBeNull();
+    expect(cardIn(list[1]).bookHref).toBe('');
     // Still a usable card: the linked image survives.
-    expect(list[1].querySelector('.snippet-card__img')).not.toBeNull();
+    expect(cardIn(list[1]).src).toBe(`/cdn/snippets/${items[1].id}`);
 });
 
 test('skips the search entirely when no snippet has a usable ocaid', async () => {
@@ -177,7 +177,7 @@ test('a card that renders but yields no ocaid fires no search (guards the empty 
     expect(list).toHaveLength(1);
     expect(searchCalls).toHaveLength(0);
     expect(buttonsIn(list[0])).toHaveLength(0);
-    expect(list[0].querySelector('.snippet-card__img')).not.toBeNull();
+    expect(cardIn(list[0]).src).toBe('/cdn/snippets/1');
 });
 
 test('rejects a non-http(s) scheme even when the URL contains /details/', async () => {
@@ -199,8 +199,8 @@ test('a failed search.json leaves plain cards, no shelf buttons, no throw', asyn
 
     const li = cards()[0];
     expect(buttonsIn(li)).toHaveLength(0);
-    expect(captionIn(li)).toBeNull();
-    expect(li.querySelector('.snippet-card__img')).not.toBeNull();
+    expect(cardIn(li).bookHref).toBe('');
+    expect(cardIn(li).src).toBe(`/cdn/snippets/${items[0].id}`);
 });
 
 // ---- admin [x] delete control ----
@@ -210,7 +210,7 @@ test('no delete control when the viewer is not an admin (data-can-delete unset)'
 
     await initSnippets(container());
 
-    expect(deleteBtnIn(cards()[0])).toBeNull();
+    expect(cardIn(cards()[0]).deletable).toBe(false);
 });
 
 test('an admin gets an [x] delete control on every card, matched or not', async () => {
@@ -220,8 +220,8 @@ test('an admin gets an [x] delete control on every card, matched or not', async 
     await initSnippets(container({ canDelete: true }));
 
     const list = cards();
-    expect(deleteBtnIn(list[0])).not.toBeNull(); // enriched card
-    expect(deleteBtnIn(list[1])).not.toBeNull(); // unmatched card — delete is independent of solr
+    expect(cardIn(list[0]).deletable).toBe(true); // enriched card
+    expect(cardIn(list[1]).deletable).toBe(true); // unmatched card — delete is independent of solr
 });
 
 test('clicking [x] DELETEs /snippets/{id} and removes the card on success', async () => {
@@ -229,7 +229,7 @@ test('clicking [x] DELETEs /snippets/{id} and removes the card on success', asyn
     stubFetch([snippet('macklife0000mack', 1, 42)], [workDoc('/works/OL1W', 'Mack', ['macklife0000mack'])]);
 
     await initSnippets(container({ canDelete: true }));
-    deleteBtnIn(cards()[0]).click();
+    requestDelete(cards()[0]);
     await flush();
 
     expect(deleteCalls).toEqual(['/snippets/42']);
@@ -241,7 +241,7 @@ test('a cancelled confirm deletes nothing and keeps the card', async () => {
     stubFetch([snippet('macklife0000mack', 1, 42)], [workDoc('/works/OL1W', 'Mack', ['macklife0000mack'])]);
 
     await initSnippets(container({ canDelete: true }));
-    deleteBtnIn(cards()[0]).click();
+    requestDelete(cards()[0]);
     await flush();
 
     expect(deleteCalls).toEqual([]);
@@ -255,7 +255,7 @@ test('a failed delete keeps the card so the librarian can retry', async () => {
     });
 
     await initSnippets(container({ canDelete: true }));
-    deleteBtnIn(cards()[0]).click();
+    requestDelete(cards()[0]);
     await flush();
 
     expect(deleteCalls).toEqual(['/snippets/42']);
@@ -267,10 +267,10 @@ test('the image is served by the snippet image endpoint, keyed by annotation id'
 
     await initSnippets(container());
 
-    const [card] = cards();
-    expect(card.querySelector('.snippet-card__img').getAttribute('src')).toBe('/cdn/snippets/42');
+    const card = cardIn(cards()[0]);
+    expect(card.src).toBe('/cdn/snippets/42');
     // HOST is a www-* developer host; readers are sent to archive.org itself.
-    expect(card.querySelector('.snippet-card__image-link').getAttribute('href')).toBe('https://archive.org/details/macklife0000mack/page/3');
+    expect(card.href).toBe('https://archive.org/details/macklife0000mack/page/3');
 });
 
 test('the details link keeps hosts other than www-* developer hosts', async () => {
@@ -279,7 +279,7 @@ test('the details link keeps hosts other than www-* developer hosts', async () =
 
     await initSnippets(container());
 
-    expect(cards()[0].querySelector('.snippet-card__image-link').getAttribute('href')).toBe(annotation);
+    expect(cardIn(cards()[0]).href).toBe(annotation);
 });
 
 test('a snippet without an id renders no card', async () => {
@@ -298,8 +298,8 @@ test('looks up editions, linking the title to the edition and shelving its work'
     await initSnippets(container());
 
     const [li] = cards();
-    expect(captionIn(li).getAttribute('href')).toBe('/books/OL24197483M/Anna_Karénina');
-    expect(captionIn(li).textContent).toBe('Anna Karénina');
+    expect(cardIn(li).bookHref).toBe('/books/OL24197483M/Anna_Karénina');
+    expect(cardIn(li).bookTitle).toBe('Anna Karénina');
     const button = buttonsIn(li)[0];
     expect(button.getAttribute('work-key')).toBe('/works/OL267096W');
     expect(button.getAttribute('edition-key')).toBe('OL24197483M');
@@ -320,8 +320,8 @@ test('distinct scans of one work each link to their own edition', async () => {
 
     expect(searchCalls).toHaveLength(1);
     const [first, second] = cards();
-    expect(captionIn(first).getAttribute('href')).toBe('/books/OL1M/Anna_Karénina');
-    expect(captionIn(second).getAttribute('href')).toBe('/books/OL2M/Anna_Karenina');
+    expect(cardIn(first).bookHref).toBe('/books/OL1M/Anna_Karénina');
+    expect(cardIn(second).bookHref).toBe('/books/OL2M/Anna_Karenina');
 });
 
 test('an edition without a work gets its title link but no shelf button', async () => {
@@ -330,30 +330,28 @@ test('an edition without a work gets its title link but no shelf button', async 
     await initSnippets(container());
 
     const [li] = cards();
-    expect(captionIn(li).getAttribute('href')).toBe('/books/OL9M/Orphan');
+    expect(cardIn(li).bookHref).toBe('/books/OL9M/Orphan');
     expect(buttonsIn(li)).toHaveLength(0);
 });
 
-test('the bar shows the edition cover from the coverstore, linked to the edition', async () => {
+test('the card gets the edition cover from the coverstore', async () => {
     const doc = { ...editionDoc('/books/OL9M', 'Mack the life', ['macklife0000mack']), cover_i: 1234 };
     stubFetch([snippet('macklife0000mack')], [doc]);
 
     await initSnippets(container());
 
-    const cover = cards()[0].querySelector('.snippet-card__cover');
-    expect(cover.getAttribute('href')).toBe('/books/OL9M/Mack_the_life');
-    expect(cover.querySelector('img').getAttribute('src')).toBe(`${COVERS}/b/id/1234-M.jpg`);
+    expect(cardIn(cards()[0]).coverSrc).toBe(`${COVERS}/b/id/1234-M.jpg`);
 });
 
 test('no cover image without a cover id or without a coverstore host', async () => {
     const withCover = { ...editionDoc('/books/OL9M', 'Mack', ['macklife0000mack']), cover_i: 1234 };
     stubFetch([snippet('macklife0000mack')], [withCover]);
     await initSnippets(container({ coversHost: '' }));
-    expect(cards()[0].querySelector('.snippet-card__cover img')).toBeNull();
+    expect(cardIn(cards()[0]).coverSrc).toBe('');
 
     stubFetch([snippet('macklife0000mack')], [editionDoc('/books/OL9M', 'Mack', ['macklife0000mack'])]);
     await initSnippets(container());
-    expect(cards()[0].querySelector('.snippet-card__cover img')).toBeNull();
+    expect(cardIn(cards()[0]).coverSrc).toBe('');
 });
 
 test('lists every author, each linked with its name slug', async () => {
@@ -366,19 +364,20 @@ test('lists every author, each linked with its name slug', async () => {
 
     await initSnippets(container());
 
-    const authors = cards()[0].querySelector('.snippet-card__authors');
-    expect(authors.textContent).toBe('Jane Austen, Leo Tolstoy');
-    expect([...authors.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/authors/OL1A/Jane_Austen', '/authors/OL2A/Leo_Tolstoy']);
+    expect(cardIn(cards()[0]).authors).toEqual([
+        { name: 'Jane Austen', href: '/authors/OL1A/Jane_Austen' },
+        { name: 'Leo Tolstoy', href: '/authors/OL2A/Leo_Tolstoy' }
+    ]);
 });
 
-test('an untitled edition still gets a named title link', async () => {
+test('an untitled edition still gets a book link, and its shelf button a name', async () => {
     stubFetch([snippet('macklife0000mack')], [editionDoc('/books/OL9M', '', ['macklife0000mack'])]);
 
     await initSnippets(container());
 
-    const caption = captionIn(cards()[0]);
-    expect(caption.textContent).toBe('Untitled');
-    expect(caption.getAttribute('href')).toBe('/books/OL9M/untitled');
+    const [li] = cards();
+    expect(cardIn(li).bookHref).toBe('/books/OL9M/untitled');
+    expect(buttonsIn(li)[0].getAttribute('book-title')).toBe('Untitled');
 });
 
 test('the edition link carries the same title slug as the server, so it needs no redirect', async () => {
@@ -389,5 +388,5 @@ test('the edition link carries the same title slug as the server, so it needs no
 
     // core.helpers.urlsafe: runs of unsafe chars -> "_", trimmed, first 100 chars.
     const slug = `Who_What_Where_When_Why_${'x'.repeat(120)}`.slice(0, 100);
-    expect(captionIn(cards()[0]).getAttribute('href')).toBe(`/books/OL9M/${slug}`);
+    expect(cardIn(cards()[0]).bookHref).toBe(`/books/OL9M/${slug}`);
 });
