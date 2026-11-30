@@ -9,7 +9,6 @@ import logging
 import math
 import os
 import random
-import socket
 import sys
 from time import time
 from urllib.parse import parse_qs, parse_qsl, quote, urlencode
@@ -264,7 +263,15 @@ class team(delegate.page):
     path = "/about/team"
 
     def GET(self):
-        return render_template("about/index.html")
+        # Local imports: this handler is temporary and goes with the Templetor template.
+        from markupsafe import escape
+
+        from infogami.utils.context import context
+
+        context.setdefault("cssfile", "team")
+        body = render_jinja_template("about/index.html.jinja")
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("The Open Library Team")))
 
 
 class addbook(delegate.page):
@@ -400,6 +407,21 @@ class opensearchxml(delegate.page):
 
 class health(delegate.page):
     path = "/health"
+
+    def GET(self):
+        web.header("Content-Type", "text/plain")
+        return web.ok("OK")
+
+
+class health_webpy(delegate.page):
+    """Health check that always reaches web.py. On Kubernetes the gateway sends /health to FastAPI,
+    so HAProxy checks web.py with this path instead (olsystem: etc/haproxy/haproxy.cfg, backend ol-web-k8s).
+    FastAPI must never register it.
+
+    Keep it until web.py is retired: removing or porting it would fail that check and move all
+    Kubernetes traffic to the VMs."""
+
+    path = "/health/webpy"
 
     def GET(self):
         web.header("Content-Type", "text/plain")
@@ -657,6 +679,23 @@ class BatchImportRetryFailed(delegate.page):
 
         count = Batch(batch[0]).retry_failed()
         add_flash_message("success", ungettext("Re-queued %(count)d failed item.", "Re-queued %(count)d failed items.", count, count=count))
+        return web.seeother(f"/import/batch/{batch_id}")
+
+
+class BatchImportPause(delegate.page):
+    """Move the pending items of `batch_id` to `needs_review`; approving resumes them. Admins only."""
+
+    path = r"/import/batch/pause/(\d+)"
+
+    def POST(self, batch_id):
+        _require_admin()
+
+        batch = db.select("import_batch", where="id=$batch_id", vars={"batch_id": int(batch_id)})
+        if not batch:
+            raise web.notfound()
+
+        count = Batch(batch[0]).pause()
+        add_flash_message("success", ungettext("Paused %(count)d pending item.", "Paused %(count)d pending items.", count, count=count))
         return web.seeother(f"/import/batch/{batch_id}")
 
 
@@ -1056,29 +1095,6 @@ def get_recent_changes(*a, **kw):
         return []
     else:
         return _get_recentchanges(*a, **kw)
-
-
-local_ip = None
-
-
-class invalidate(delegate.page):
-    path = "/system/invalidate"
-
-    def POST(self):
-        global local_ip
-        if local_ip is None:
-            local_ip = socket.gethostbyname(socket.gethostname())
-
-        if web.ctx.ip != "127.0.0.1" and web.ctx.ip.rsplit(".", 1)[0] != local_ip.rsplit(".", 1)[0]:
-            raise Forbidden("Allowed only in the local network.")
-
-        data = json.loads(web.data())
-        if not isinstance(data, list):
-            data = [data]
-        for d in data:
-            thing = client.Thing(site.get(), d["key"], client.storify(d))
-            client._run_hooks("on_new_version", thing)
-        return delegate.RawText("ok")
 
 
 def save_error():

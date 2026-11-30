@@ -1,6 +1,5 @@
 import $ from 'jquery';
 import Template from './template';
-import { isbnOverride } from '../../openlibrary/js/isbnOverride';
 
 /**
  * jquery repeat: jquery plugin to handle repetitive inputs in a form.
@@ -10,11 +9,11 @@ import { isbnOverride } from '../../openlibrary/js/isbnOverride';
 export function init() {
     // used in books/edit/exercpt, books/edit/web and books/edit/edition
     $.fn.repeat = function (options) {
-        var addSelector, removeSelector, id, elems, t, code, nextRowId;
+        let code, nextRowId;
         options = options || {};
 
-        id = `#${this.attr('id')}`;
-        elems = {
+        const id = `#${this.attr('id')}`;
+        const elems = {
             _this: this,
             add: $(`${id}-add`),
             form: $(`${id}-form`),
@@ -32,7 +31,7 @@ export function init() {
             return Template(code);
         }
 
-        t = createTemplate(`${id}-template`);
+        const t = createTemplate(`${id}-template`);
 
         /**
          * Search elems.form for input fields and create an
@@ -40,9 +39,9 @@ export function init() {
          * @return {object} data mapping names to values
          */
         function formdata() {
-            var data = {};
+            const data = {};
             $(':input', elems.form).each(function () {
-                var $e = $(this),
+                const $e = $(this),
                     name = $e.attr('name'),
                     type = $e.attr('type'),
                     _id = $e.attr('id');
@@ -62,8 +61,6 @@ export function init() {
          * @param {jQuery.Event} event
          */
         function onAdd(event) {
-            var data, newid;
-            const isbnOverrideData = isbnOverride.get();
             event.preventDefault();
 
             // if no index, set it to the number of children
@@ -71,24 +68,16 @@ export function init() {
                 nextRowId = elems.display.children().length;
             }
 
-            // If a user confirms adding an ISBN with a failed checksum in
-            // js/edit.js, the {data} object is filled from the
-            // isbnOverrideData object rather than the input form.
-            if (isbnOverrideData) {
-                data = isbnOverrideData;
-                isbnOverride.clear();
-            } else {
-                data = formdata();
-                data.index = nextRowId;
+            const data = formdata();
+            data.index = nextRowId;
 
-                if (options.validate && options.validate(data) === false) {
-                    return;
-                }
+            if (options.validate && options.validate(data) === false) {
+                return;
             }
 
             $.extend(data, options.vars || {});
 
-            newid = `${elems._this.attr('id')}--${nextRowId}`;
+            const newid = `${elems._this.attr('id')}--${nextRowId}`;
             // increment the index to avoid situations where more than one element have same
             nextRowId++;
             // Create the HTML of a hidden input
@@ -101,8 +90,8 @@ export function init() {
             $(this).parents('.repeat-item').eq(0).remove();
             elems._this.trigger('repeat-remove');
         }
-        addSelector = `${id} .repeat-add`;
-        removeSelector = `${id} .repeat-remove`;
+        const addSelector = `${id} .repeat-add`;
+        const removeSelector = `${id} .repeat-remove`;
         // Click handlers should apply to newly created add/remove selectors
         $(document).on('click', addSelector, onAdd);
         $(document).on('click', removeSelector, onRemove);
