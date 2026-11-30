@@ -7,6 +7,7 @@ Argo CD deploys whatever the ol-web chart's branch of application-manifests pins
 pins olbase:<sha12> by digest and copies that commit's FastAPI routes; this commits and pushes that.
 """
 
+import http.client
 import json
 import os
 import re
@@ -27,9 +28,10 @@ WINDOW = 30  # the share of new-build answers is judged over this many of the la
 # and run the old build until they restart, so with Kubernetes taking about half the traffic this is about a third of its pods.
 CONTINUE_AT = 0.15
 POLL_SECONDS = 2
-# Network and HTTP errors are OSErrors; ValueError covers a body that isn't JSON. A tuple, because `ruff format` rewrites
-# `except (A, B):` without parentheses, which only Python 3.14 parses and deploy.sh may run an older python3.
-NO_ANSWER = (OSError, ValueError)
+# Network and HTTP errors are OSErrors; HTTPException covers a response cut off mid-body (a pod shutting down); ValueError
+# covers a body that isn't JSON. A tuple, because `ruff format` rewrites `except (A, B):` without parentheses, which only
+# Python 3.14 parses and deploy.sh may run an older python3.
+NO_ANSWER = (OSError, http.client.HTTPException, ValueError)
 GIVE_UP_SECONDS = 10 * 60
 RED, YELLOW, GREEN, BOLD = "31", "33", "32", "1"
 

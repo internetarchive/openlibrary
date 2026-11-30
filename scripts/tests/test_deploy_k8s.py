@@ -1,3 +1,8 @@
+import http.client
+import io
+import urllib.error
+from email.message import Message
+
 import pytest
 
 from scripts.deployment import deploy_k8s
@@ -50,3 +55,41 @@ def test_names_the_distinct_new_pods_it_saw(monkeypatch, capsys):
     poll(answers, monkeypatch)
 
     assert "new pods seen: 2" in capsys.readouterr().out
+
+
+class Response(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        urllib.error.HTTPError("u", 502, "bad gateway", Message(), None),
+        urllib.error.URLError("connection refused"),
+        TimeoutError(),
+        http.client.IncompleteRead(b"{"),  # a pod shut down mid-response
+        http.client.BadStatusLine("garbage"),
+        Response(b"<!DOCTYPE html>"),  # old pods: HTTP 200 with an HTML page
+        Response(b"[1, 2]"),  # JSON, but not an object
+    ],
+    ids=["502", "refused", "timeout", "cut-off", "bad-status", "html", "not-an-object"],
+)
+def test_fetch_status_is_none_for_anything_but_a_json_object(monkeypatch, outcome):
+    def urlopen(request, timeout):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(deploy_k8s.urllib.request, "urlopen", urlopen)
+
+    assert deploy_k8s.fetch_status("https://example.test/status.json") is None
+
+
+def test_fetch_status_returns_the_json_object(monkeypatch):
+    monkeypatch.setattr(deploy_k8s.urllib.request, "urlopen", lambda request, timeout: Response(b'{"software_version": "abc"}'))
+
+    assert deploy_k8s.fetch_status("https://example.test/status.json") == {"software_version": "abc"}
