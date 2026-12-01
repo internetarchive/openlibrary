@@ -719,6 +719,18 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
+#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+msgid "Snippets"
+msgstr ""
+
+#: snippets.html.jinja
+msgid "Recently shared highlights from Internet Archive books."
+msgstr ""
+
+#: snippets.html.jinja
+msgid "Loading snippets…"
+msgstr ""
+
 #: status.html.jinja
 msgid "Server status"
 msgstr ""
@@ -2412,7 +2424,7 @@ msgstr ""
 msgid "Blocked, edits reverted"
 msgstr ""
 
-#: admin/new_accounts.html.jinja
+#: admin/new_accounts.html.jinja type/user/view.html
 msgid "Blocked"
 msgstr ""
 
@@ -3618,6 +3630,14 @@ msgstr ""
 msgid "Not sure"
 msgstr ""
 
+#: books/edit/about.html openlibrary/contribute/field_guides.py
+msgid "Genres"
+msgstr ""
+
+#: books/edit/about.html
+msgid "Pick any that fit. Genres are only specified for fiction books at this time."
+msgstr ""
+
 #: books/edit/about.html
 msgid "Subject keywords?"
 msgstr ""
@@ -3688,6 +3708,22 @@ msgstr ""
 
 #: books/edit/edition.html
 msgid "For example: <i>envisioning the next 50 years</i>"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Genre:"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Not set"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Applies to all editions"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Edit in Work Details"
 msgstr ""
 
 #: books/edit/edition.html
@@ -4804,6 +4840,14 @@ msgstr ""
 msgid "Unfollow"
 msgstr ""
 
+#: forms/tag_chips.html.jinja
+msgid "Other genres"
+msgstr ""
+
+#: forms/tag_chips.html.jinja
+msgid "Suggested by the subjects"
+msgstr ""
+
 #: history/sources.html
 msgid "record"
 msgstr ""
@@ -5431,6 +5475,10 @@ msgstr ""
 
 #: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html openlibrary/core/edits.py
 msgid "Declined"
+msgstr ""
+
+#: merge_request_table/merge_request_stats.html.jinja
+msgid "Merge rate"
 msgstr ""
 
 #: merge_request_table/merge_request_stats.html.jinja openlibrary/fastapi/merge_stats.py
@@ -7268,8 +7316,7 @@ msgid "Tag Deputy"
 msgstr ""
 
 #: type/tag/view.html
-#, python-format
-msgid "<strong>Type:</strong> %(tag_type)s"
+msgid "Type:"
 msgstr ""
 
 #: type/tag/view.html
@@ -8056,14 +8103,6 @@ msgid "And %(count)s more."
 msgstr ""
 
 #: contribute/parts.html.jinja
-msgid "Suggested by the subjects"
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Other genres"
-msgstr ""
-
-#: contribute/parts.html.jinja
 msgid "Click again to save and continue"
 msgstr ""
 
@@ -8243,9 +8282,10 @@ msgstr ""
 msgid "Merge request closed"
 msgstr ""
 
-#. "Title", "Author" and "ISBN" are the column names the spreadsheet must use, so keep them in English.
+#. %(columns)s is always the English column names the spreadsheet must use: "Title", "Author", "ISBN".
 #: BulkSearch/components/BulkSearchControls.vue
-msgid "Please include a header row. Supported columns include: \"Title\", \"Author\", \"ISBN\"."
+#, python-format
+msgid "Please include a header row. Supported columns include: %(columns)s."
 msgstr ""
 
 #: BulkSearch/components/BulkSearchControls.vue
@@ -8324,9 +8364,10 @@ msgstr ""
 msgid "No Books Found"
 msgstr ""
 
-#. These name the formats the extractors read. Keep the English "by" in "Title by Author": the pattern matches it.
+#. These name the formats the extractors read. %(by)s is always the English word "by", which the pattern matches in the pasted text.
 #: BulkSearch/utils/classes.js
-msgid "Pattern: Title by Author"
+#, python-format
+msgid "Pattern: Title %(by)s Author"
 msgstr ""
 
 #: BulkSearch/utils/classes.js
@@ -9551,6 +9592,18 @@ msgstr ""
 msgid "Add %(title)s to a list"
 msgstr ""
 
+#: lit/OlSnippetCard.js openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
+msgid "Untitled"
+msgstr ""
+
+#: lit/OlSnippetCard.js
+msgid "A highlighted snippet from a book"
+msgstr ""
+
+#: lit/OlSnippetCard.js
+msgid "Delete snippet"
+msgstr ""
+
 #: lit/alert-dialog.js
 msgid "Confirm"
 msgstr ""
@@ -9840,6 +9893,18 @@ msgstr ""
 
 #: signup.js
 msgid "A qualifying program must be selected"
+msgstr ""
+
+#: snippets.js
+msgid "Sorry, snippets could not be loaded right now."
+msgstr ""
+
+#: snippets.js
+msgid "No snippets have been shared recently."
+msgstr ""
+
+#: snippets.js
+msgid "Delete this snippet? This cannot be undone."
 msgstr ""
 
 #: subject-rows.js
@@ -10258,10 +10323,6 @@ msgstr ""
 msgid "Showing %(shown)s of %(total)s results"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js
-msgid "Untitled"
-msgstr ""
-
 #: search-modal/constants.js
 msgid "Readable"
 msgstr ""
@@ -10561,10 +10622,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Anthologies and collections take the form of what's inside. A book of essays about novels is nonfiction."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Genres"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -11093,6 +11150,11 @@ msgstr ""
 msgid "Hard to call, like a book based on a true story or a collection that mixes fiction and nonfiction."
 msgstr ""
 
+#: openlibrary/core/tags.py
+#, python-format
+msgid "Subjects mention %(subjects)s"
+msgstr ""
+
 #: openlibrary/edition_scorecard.py
 msgid "Can be accessed in full online (read / borrowed)"
 msgstr ""
@@ -11403,10 +11465,6 @@ msgstr ""
 
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
-msgstr ""
-
-#: openlibrary/fastapi/merge_stats.py
-msgid "Merged %"
 msgstr ""
 
 #: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
@@ -11776,11 +11834,6 @@ msgid "Editions"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
-#, python-format
-msgid "Subjects mention %(subjects)s"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
 msgid "Your answer applies to every edition of this book, not just this one."
 msgstr ""
 
@@ -11801,6 +11854,11 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/contribute.py
 #, python-format
 msgid "%(percent)s%% done, goal %(goal)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "Goal reached · %(date)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
@@ -12352,6 +12410,10 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py
 msgid "You are not allowed to add a Book URL."
+msgstr ""
+
+#: openlibrary/plugins/upstream/addbook.py
+msgid "Choose genres from the list."
 msgstr ""
 
 #: openlibrary/plugins/upstream/borrow.py

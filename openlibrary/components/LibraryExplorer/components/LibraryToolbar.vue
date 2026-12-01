@@ -157,15 +157,13 @@
                 <main v-if="openTabs.includes('feedback')" class="feedback-panel">
                     <p>
                         <template v-for="(part, i) in welcomeParts" :key="i"
-                            ><b v-if="part.bold">{{ part.text }}</b
-                            ><template v-else>{{ part.text }}</template></template
+                            ><b v-if="part.bold">{{ part.text }}</b><template v-else>{{ part.text }}</template></template
                         >
                     </p>
 
                     <p>
                         <template v-for="(part, i) in feedbackParts" :key="i"
-                            ><a v-if="part.href" :href="part.href" target="_blank">{{ part.text }}</a
-                            ><template v-else>{{ part.text }}</template></template
+                            ><a v-if="part.href" :href="part.href" target="_blank">{{ part.text }}</a><template v-else>{{ part.text }}</template></template
                         >
                     </p>
                 </main>
