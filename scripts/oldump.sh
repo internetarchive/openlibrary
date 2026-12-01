@@ -37,6 +37,9 @@ set -e
 # To run a testing subset of the full ol-dump, uncomment the following line.
 # export OLDUMP_TESTING=true
 
+# To re-upload over an existing archive.org item (e.g. to replace a broken dump), set:
+# export OLDUMP_FORCE_ARCHIVE=true
+
 SCRIPTS=/openlibrary/scripts
 TMPDIR=${TMPDIR:-/openlibrary}
 OL_CONFIG=${OL_CONFIG:-/openlibrary/conf/openlibrary.yml}
@@ -75,7 +78,7 @@ function archive_dumps() {
     # TODO: Switch to ia client tool. This will only work in production 'til then
     log "ia version is v$(ia --version)"  # ia version is v2.2.0
     is_uploaded=$(ia list ${dump} | wc -l)
-    if [[ $is_uploaded == 0 ]]
+    if [[ $is_uploaded == 0 || $OLDUMP_FORCE_ARCHIVE == true ]]
     then
         log "archive_dumps(): $dump"
 	ia --config-file=/olsystem/etc/ia.ini upload $dump  $dump/  --metadata "collection:ol_exports" --metadata "year:${yyyymm:0:4}" --metadata "format:Data" --retries 300
