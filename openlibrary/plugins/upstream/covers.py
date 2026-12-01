@@ -45,6 +45,9 @@ class image_validator:
     def validate_image(self, file_data):
         try:
             image = PILImage.open(file_data)
+            # Pillow only warns up to twice its pixel limit, and a tiny file that size still takes hundreds of megabytes to decode.
+            if image.width * image.height > PILImage.MAX_IMAGE_PIXELS:
+                raise ValueError("Image has too many pixels")
             image.verify()
             file_data.seek(0)
         # A truncated or corrupt file fails verify() with OSError or SyntaxError, not only UnidentifiedImageError.
@@ -289,9 +292,6 @@ def apply_cover_changes(
     kind = IMAGE_KINDS[doc.type.key]
     reason_data = _reason_data(reason, reason_note) if reason is not None else None
     olid = doc.key.split("/")[-1]
-    images = kind.images(doc)
-    current_ids = [img.id for img in images]
-    added = [i for i in dict.fromkeys(added) if i not in current_ids]
 
     selected_id: int | None = None
     imported_from = None
@@ -300,6 +300,7 @@ def apply_cover_changes(
     if suggestion is not None:
         if not (s := next((s for s in kind.suggestions(doc) if s.name == suggestion), None)):
             raise ValueError(f"Unknown suggestion {suggestion}")
+        images = kind.images(doc)
         if s.image_id:
             selected_id = s.image_id
             picked = True
@@ -311,7 +312,12 @@ def apply_cover_changes(
                 raise RuntimeError(result.get("message") or result.get("error") or "Upload failed")
             selected_id = int(result.id)
             imported_from = s.source_url
-    elif image_id is not None:
+
+    # A save replaces the whole record, and storing the images above took seconds: an edit made meanwhile would be written back out.
+    doc = _latest(doc)
+    current_ids = [img.id for img in kind.images(doc)]
+    added = [i for i in dict.fromkeys(added) if i not in current_ids]
+    if suggestion is None and image_id is not None:
         if image_id not in current_ids and image_id not in added:
             raise ValueError(f"Image {image_id} is not one of {doc.key}'s images")
         selected_id = image_id
@@ -324,6 +330,15 @@ def apply_cover_changes(
         replaced = current_ids[:1] != new_ids[:1]
         kind.save(doc, new_ids, new_id=new_id, url=imported_from, reason=reason_data if replaced else None)
     return new_ids[0] if new_ids else None
+
+
+def _latest(doc):
+    """`doc` as stored now, past the site's cache of it."""
+    doc._site._invalidate_cache([doc.key])
+    latest = doc._site.get(doc.key)
+    if not latest or latest.type.key != doc.type.key:
+        raise ValueError(f"{doc.key} changed while saving")
+    return latest
 
 
 def _reason_data(reason: str, note: str) -> dict:

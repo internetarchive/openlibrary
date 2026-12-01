@@ -1,10 +1,12 @@
 """The cover manager's list of images and the edit a save makes."""
 
+import io
 from unittest.mock import MagicMock
 
 import pytest
 import requests
 import web
+from PIL import Image as PILImage
 
 from openlibrary.core.models import Image
 from openlibrary.plugins.upstream import covers
@@ -21,6 +23,7 @@ class FakeEdition:
         self.isbn10 = isbn10
         self._site = MagicMock()
         self._site.get_many.return_value = []
+        self._site.get.return_value = self
         self.saves = []
 
     def get_covers(self):
@@ -196,6 +199,29 @@ class TestApplyCoverChanges:
         assert apply(doc, removed=[10]) == 11
         assert doc.covers == [11]
 
+    def test_an_edit_made_while_the_images_were_stored_is_kept(self, infos, uploads):
+        infos[30] = info()
+        doc = FakeEdition([10])
+        doc._site.get.return_value = latest = FakeEdition([10, 11])
+        assert apply(doc, image_id=30, added=[30]) == 30
+        doc._site._invalidate_cache.assert_called_once_with(["/books/OL1M"])
+        assert latest.covers == [30, 10, 11]
+        assert len(latest.saves) == 1
+        assert doc.saves == []
+
+    def test_a_scan_is_copied_before_the_record_is_read_again(self, infos, uploads):
+        doc = FakeEdition([10])
+        doc._site.get.side_effect = lambda key: FakeEdition([10, 11]) if uploads else doc
+        assert apply(doc, suggestion="archive-title") == 500
+        assert doc.saves == []
+
+    def test_a_record_deleted_while_saving_is_refused(self, infos, uploads):
+        doc = FakeEdition([10, 11])
+        doc._site.get.return_value = web.storage(key=doc.key, type=web.storage(key="/type/delete"))
+        with pytest.raises(ValueError, match="changed while saving"):
+            apply(doc, image_id=11)
+        assert doc.saves == []
+
     def test_a_replacement_keeps_its_reason(self, infos, uploads):
         doc = FakeEdition([10, 11])
         apply(doc, image_id=11, reason="other", reason_note="  Movie tie-in  ")
@@ -259,3 +285,23 @@ class TestCheckSelection:
     def test_rejects_others(self, selection, error):
         with pytest.raises(ValueError, match=error):
             covers.check_selection(FakeEdition([10]), **selection)
+
+
+class TestImageValidator:
+    @staticmethod
+    def png(side):
+        data = io.BytesIO()
+        PILImage.new("1", (side, side)).save(data, "PNG")
+        data.seek(0)
+        return data
+
+    def test_accepts_an_image(self):
+        covers.image_validator().validate_image(self.png(100))
+
+    @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
+    def test_rejects_a_small_file_with_too_many_pixels(self):
+        # 144 megapixels: over Pillow's limit, where it warns, but under twice the limit, where it raises.
+        bomb = self.png(12000)
+        assert bomb.getbuffer().nbytes < 100_000
+        with pytest.raises(ValueError, match="too many pixels"):
+            covers.image_validator().validate_image(bomb)
