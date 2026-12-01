@@ -866,6 +866,45 @@ def test_auth_fails_closed_when_the_key_is_missing(bookworm_db, monkeypatch):
     assert list(bookworm_db.select("import_item")) == []
 
 
+def test_auth_falls_back_to_an_env_var_when_config_is_unset(bookworm_db, monkeypatch):
+    """Local runs without olsystem can supply the key as OL_<KEY_NAME>.
+
+    The env fallback exists so a developer (or Mek's keyed live test) can run the
+    harvester outside the cron container, where ``config`` has no
+    ``standard_ebooks_key``. Prod keeps using the config path; the env var is a
+    convenience, not a prod code path.
+    """
+    monkeypatch.setattr(harvest, "config", _config())  # no standard_ebooks_key
+    monkeypatch.setenv("OL_STANDARD_EBOOKS_KEY", "ENV-FAKE-KEY")
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    harvest.harvest_feed(feed, session=session, now=NOW)
+
+    assert session.auth == ("ENV-FAKE-KEY", "")
+
+
+def test_config_wins_over_the_env_var_when_both_are_set(bookworm_db, monkeypatch):
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="CONFIG-KEY"))
+    monkeypatch.setenv("OL_STANDARD_EBOOKS_KEY", "ENV-FAKE-KEY")
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    harvest.harvest_feed(feed, session=session, now=NOW)
+
+    assert session.auth == ("CONFIG-KEY", "")
+
+
+def test_auth_still_fails_closed_when_neither_config_nor_env_is_set(bookworm_db, monkeypatch):
+    monkeypatch.setattr(harvest, "config", _config())
+    monkeypatch.delenv("OL_STANDARD_EBOOKS_KEY", raising=False)
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    with pytest.raises(ValueError, match="standard_ebooks_key"):
+        harvest.harvest_feed(feed, session=session, now=NOW)
+
+
 def test_harvest_all_reports_a_missing_key_as_a_failed_feed(bookworm_db, monkeypatch):
     """The fail-closed error must surface as a reported failure, not a crash."""
     monkeypatch.setattr(harvest, "config", _config())

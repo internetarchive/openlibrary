@@ -44,7 +44,8 @@ addopts = "-m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_
 # So --doctest-modules can import docker/gunicorn_prometheus_conf.py, which imports openlibrary
 pythonpath = ["."]
 markers = [
-    "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')"
+    "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')",
+    "live: opt-in test that makes a real network request to an external feed (runs only when RUN_LIVE_FEED_TESTS=1; excluded from default CI)",
 ]
 
 [tool.ruff]

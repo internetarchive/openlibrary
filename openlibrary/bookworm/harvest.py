@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import os
 import time
 from typing import Any
 
@@ -136,6 +137,10 @@ def _resolve_auth(feed: FeedRegistry) -> tuple[str, str] | None:
     authenticated feed today) uses the key as the username with a blank
     password, matching ``scripts/import_standard_ebooks.py``.
 
+    For local runs without olsystem, the key may instead be supplied in the
+    environment as ``OL_<KEY_NAME>`` (e.g. ``OL_STANDARD_EBOOKS_KEY``); the
+    config value wins when both are set. Prod uses the config path exclusively.
+
     Fails CLOSED. A feed configured for auth whose key is unset raises, so the
     feed is reported failed and its cursor holds, rather than fetching
     unauthenticated and either 401-ing or advancing the cursor over a degraded
@@ -148,7 +153,9 @@ def _resolve_auth(feed: FeedRegistry) -> tuple[str, str] | None:
     if (scheme := auth.get("scheme")) != "http_basic":
         raise ValueError(f"{feed.provider_name}: unsupported auth scheme {scheme!r}")
     key_name = auth.get("username_from_config")
-    secret = config.get(key_name) if key_name else None
+    secret = None
+    if key_name:
+        secret = config.get(key_name) or os.environ.get(f"OL_{key_name.upper()}")
     if not secret:
         raise ValueError(f"{feed.provider_name}: auth configured but config key {key_name!r} is unset; refusing to harvest unauthenticated")
     return (secret, "")
