@@ -48,6 +48,11 @@ async def publisher_page(name: str) -> SitePage:
     key = f"/publishers/{name.replace('_', ' ')}"
     page = await get_subject_async(key, details=True, request_label="SUBJECT_ENGINE_PAGE")
 
+    if page and page.work_count is None:
+        # The Solr query failed, so we don't know whether the publisher has works.
+        body = render_jinja_template("publishers/unavailable.html.jinja", key=key)
+        return SitePage(body, status_code=503)
+
     if not page or page.work_count == 0:
         body = render_jinja_template("publishers/notfound.html.jinja", key=key)
         return SitePage(body, status_code=404)

@@ -105,6 +105,18 @@ def test_publisher_without_works_is_404(client, monkeypatch):
     assert "<title>publishers/Penguin_Books | Open Library</title>" in html
 
 
+def test_publisher_with_failed_works_search_is_503(client, monkeypatch):
+    """Solr errors leave `work_count` as None; that is not "no works", so it must not 404 or 500."""
+    mock_subject(monkeypatch, publisher_subject(work_count=None))
+    response = client.get("/publishers/Penguin_Books")
+
+    assert response.status_code == 503
+    html = response.text
+    assert "temporarily unavailable" in html
+    assert "<h1>Penguin Books</h1>" in html
+    assert "find any books published by" not in html
+
+
 def test_webpy_handlers_render_the_fastapi_bodies(monkeypatch, request_context_fixture):
     """Until web.py's handlers are retired, both servers render the same page bodies."""
     request_context_fixture(lang="en")
