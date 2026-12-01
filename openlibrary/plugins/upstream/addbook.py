@@ -18,6 +18,7 @@ from infogami.utils.view import add_flash_message, safeint
 from openlibrary import accounts
 from openlibrary.contribute import pitch
 from openlibrary.core.helpers import uniq
+from openlibrary.core.tags import GENRES, get_tags_of_type, work_tag_keys
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import spamcheck, utils
@@ -56,6 +57,12 @@ def is_valid_web_book_url(url: str) -> bool:
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
+def can_add_web_book_url() -> bool:
+    """Only librarians see the Book URL field; spam accounts post it directly to plant links."""
+    user = accounts.get_current_user()
+    return bool(user and user.is_librarian_or_higher())
+
+
 def can_edit_ocaid() -> bool:
     """Whether the current user may add, change or remove an edition's ocaid. See `User.can_edit_ocaid`."""
     user = accounts.get_current_user()
@@ -64,7 +71,7 @@ def can_edit_ocaid() -> bool:
 
 def get_recaptcha():
     def recaptcha_exempt() -> bool:
-        """Check to see if account is an admin, or more than two years old."""
+        """Trusted users, librarians, admins and accounts over 30 days old skip the captcha."""
         user = accounts.get_current_user()
         account = user and user.get_account()
 
@@ -91,6 +98,7 @@ def make_author(key: str, name: str) -> Author:
     """
     Use author_key and author_name and return an Author.
 
+    >>> _ = getfixture("mock_site")
     >>> make_author("OL123A", "Samuel Clemens")
     <Author: '/authors/OL123A'>
     """
@@ -144,13 +152,13 @@ def new_doc(type_: str, **data) -> Author | Edition | Work | List | Series:
     if type_ in ("/type/list", "/type/series"):
         # When lists were created they didn't have their sequence registered correctly,
         # so we need to do this a bit differently
-        next_value = web.ctx.site.seq.next_value("list")
+        next_value = site.get().seq.next_value("list")
         key = f"/{type_.rsplit('/', maxsplit=1)[-1]}/OL{next_value}L"
     else:
-        key = web.ctx.site.new_key(type_)
+        key = site.get().new_key(type_)
     data["key"] = key
     data["type"] = {"key": type_}
-    return web.ctx.site.new(key, data)
+    return site.get().new(key, data)
 
 
 class DocSaveHelper:
@@ -168,7 +176,7 @@ class DocSaveHelper:
     def commit(self, **kw) -> None:
         """Saves all the collected docs."""
         if self.docs:
-            web.ctx.site.save_many(self.docs, **kw)
+            site.get().save_many(self.docs, **kw)
 
     def create_authors_from_form_data(self, authors: list[dict], author_names: list[str], _test: bool = False) -> bool:
         """
@@ -240,8 +248,8 @@ class addbook(delegate.page):
             return safe_seeother(f"/account/login?redirect={self.path}")
 
         i = web.input(work=None, author=None)
-        work = i.work and web.ctx.site.get(i.work)
-        author = i.author and web.ctx.site.get(i.author)
+        work = i.work and site.get().get(i.work)
+        author = i.author and site.get().get(i.author)
 
         # pre-filling existing author(s) if adding new edition from existing work page
         authors = (work and work.authors) or []
@@ -257,7 +265,7 @@ class addbook(delegate.page):
         """
         Can a book be added?
         """
-        return web.ctx.site.can_write("/books/add")
+        return site.get().can_write("/books/add")
 
     def POST(self):
         i = web.input(
@@ -275,21 +283,25 @@ class addbook(delegate.page):
         if spamcheck.is_spam(i, allow_privileged_edits=True):
             return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
 
-        if not accounts.get_current_user():
-            recap = get_recaptcha()
-            if recap and not recap.validate_response(i.get("g-recaptcha-response"), web.ctx.ip):
-                return render_template(
-                    "message.html",
-                    "Recaptcha solution was incorrect",
-                    'Please <a href="javascript:history.back()">go back</a> and try again.',
-                )
-
         i.web_book_url = i.web_book_url.strip()
         if not is_valid_web_book_url(i.web_book_url):
             return render_template("message.html", _("Invalid Book URL"), _("Please enter a valid URL starting with http:// or https://"))
 
         if i.id_name == "ocaid" and i.id_value and not can_edit_ocaid():
             return render_template("message.html", _("Permission denied"), _("You are not allowed to add an Internet Archive ID."))
+
+        if i.web_book_url and not can_add_web_book_url():
+            return render_template("message.html", _("Permission denied"), _("You are not allowed to add a Book URL."))
+
+        # After the cheap checks, so a typo there doesn't spend the single-use captcha token.
+        recap = get_recaptcha()
+        # Fail closed: bots flood new books during reCAPTCHA outages, and a new account can wait.
+        if recap and not recap.validate_response(i.get("g-recaptcha-response"), web.ctx.ip, fail_open=False):
+            return render_template(
+                "message.html",
+                "Recaptcha solution was incorrect",
+                'Please <a href="javascript:history.back()">go back</a> and try again.',
+            )
 
         i = utils.unflatten(i)
         saveutil = DocSaveHelper()
@@ -304,7 +316,8 @@ class addbook(delegate.page):
 
         if isinstance(match, list):
             # multiple matches
-            return render_template("books/check", i, match)
+            # The choice re-posts here, and captcha tokens are single-use, so it needs its own.
+            return render_template("books/check", i, match, recaptcha=recap)
 
         elif match and match.key.startswith("/books"):
             # work match and edition match, match is an Edition
@@ -345,7 +358,7 @@ class addbook(delegate.page):
         if work_key == "none-of-these":
             return None  # Case 1, from check page
 
-        work = work_key and web.ctx.site.get(work_key)
+        work = work_key and site.get().get(work_key)
         if work:
             edition = self.try_edition_match(
                 work=work,
@@ -446,7 +459,7 @@ class addbook(delegate.page):
             work = result.docs[0]
             publisher = publisher and fuzzy_find(publisher, work.publisher, stopwords=("publisher", "publishers", "and"))
 
-            editions = web.ctx.site.get_many(["/books/" + key for key in work.edition_key])
+            editions = site.get().get_many(["/books/" + key for key in work.edition_key])
             for e in editions:
                 if publisher and (not e.publishers or e.publishers[0] != publisher):
                     continue
@@ -568,6 +581,19 @@ def trim_value(value):
 def trim_doc(doc):
     """Replace empty values in the document with Nones."""
     return web.storage((k, trim_value(v)) for k, v in doc.items() if k[:1] not in "_{")
+
+
+# Work fields the edit form posts as one input per value; web.input() would keep only the last.
+MULTI_VALUE_WORK_FIELDS = ("genres",)
+
+
+def edit_form_input() -> web.Storage:
+    """The edit form's data, with the multi-value fields it posted as lists. A field it didn't post stays absent, so the save leaves it alone."""
+    i = web.input()
+    for name in (f"work--{f}" for f in MULTI_VALUE_WORK_FIELDS):
+        if name in i:
+            i[name] = web.input(**{name: []})[name]
+    return i
 
 
 class SaveBookHelper:
@@ -702,7 +728,7 @@ class SaveBookHelper:
 
     @staticmethod
     def delete(key, comment=""):
-        doc = web.ctx.site.new(key, {"key": key, "type": {"key": "/type/delete"}})
+        doc = site.get().new(key, {"key": key, "type": {"key": "/type/delete"}})
         doc._save(comment=comment)
 
     def process_input(self, i):
@@ -725,11 +751,10 @@ class SaveBookHelper:
 
         edition = trim_doc(edition)
 
-        if list(edition.get("physical_dimensions", [])) == ["units"]:
-            edition.physical_dimensions = None
-
-        if list(edition.get("weight", [])) == ["units"]:
-            edition.weight = None
+        # A field left empty submits only its unit radio, or nothing at all.
+        for field in ("physical_dimensions", "weight"):
+            if list(edition.get(field) or []) == ["units"]:
+                edition[field] = None
 
         for k in ["roles", "identifiers", "classifications"]:
             edition[k] = edition.get(k) or []
@@ -770,6 +795,14 @@ class SaveBookHelper:
         # The form posts the chosen tag's key; "" clears it (trim_doc makes that None, which the save drops).
         if "literary_forms" in work:
             work.literary_forms = [{"key": work.literary_forms}] if work.literary_forms else None
+        # The chips post one key each, plus an empty value so picking none clears the field.
+        if "genres" in work:
+            keys = [k for k in uniq(work.genres) if k]
+            # Only the vocabulary's genres, or ones the work already had (a retired tag stays until someone removes it).
+            allowed = {t.key for t in get_tags_of_type(GENRES)} | set(work_tag_keys(self.work, GENRES) if self.work else [])
+            if any(k not in allowed for k in keys):
+                raise ValidationException(_("Choose genres from the list."))
+            work.genres = [{"key": k} for k in keys] or None
         if ": " in work.get("title", ""):
             work.title, work.subtitle = work.title.split(": ", 1)
         else:
@@ -837,7 +870,7 @@ class book_edit(delegate.page):
         i = web.input(v=None)
         v = i.v and safeint(i.v, None)
 
-        if not web.ctx.site.can_write(key):
+        if not site.get().can_write(key):
             web.ctx.status = "403 Forbidden"
             return render_template(
                 "permission_denied",
@@ -845,7 +878,7 @@ class book_edit(delegate.page):
                 "Permission denied to edit " + key + ".",
             )
 
-        edition = web.ctx.site.get(key, v)
+        edition = site.get().get(key, v)
         if edition is None:
             raise web.notfound()
 
@@ -868,7 +901,7 @@ class book_edit(delegate.page):
                 'Please <a href="javascript:history.back()">go back</a> and try again.',
             )
         v = i.v and safeint(i.v, None)
-        edition = web.ctx.site.get(key, v)
+        edition = site.get().get(key, v)
 
         if edition is None:
             raise web.notfound()
@@ -879,7 +912,7 @@ class book_edit(delegate.page):
 
         try:
             helper = SaveBookHelper(work, edition)
-            helper.save(web.input())
+            helper.save(edit_form_input())
 
             add_edit_saved_flash(edition.key)
 
@@ -904,7 +937,7 @@ class work_edit(delegate.page):
         i = web.input(v=None, _method="GET")
         v = i.v and safeint(i.v, None)
 
-        if not web.ctx.site.can_write(key):
+        if not site.get().can_write(key):
             web.ctx.status = "403 Forbidden"
             return render_template(
                 "permission_denied",
@@ -912,7 +945,7 @@ class work_edit(delegate.page):
                 "Permission denied to edit " + key + ".",
             )
 
-        work = web.ctx.site.get(key, v)
+        work = site.get().get(key, v)
         if work is None:
             raise web.notfound()
 
@@ -935,13 +968,13 @@ class work_edit(delegate.page):
             )
 
         v = i.v and safeint(i.v, None)
-        work = web.ctx.site.get(key, v)
+        work = site.get().get(key, v)
         if work is None:
             raise web.notfound()
 
         try:
             helper = SaveBookHelper(work, None)
-            helper.save(web.input())
+            helper.save(edit_form_input())
             add_edit_saved_flash()
             raise safe_seeother(work.url())
         except (ClientException, ValidationException) as e:
@@ -953,7 +986,7 @@ class author_edit(delegate.page):
     path = r"(/authors/OL\d+A)/edit"
 
     def GET(self, key):
-        if not web.ctx.site.can_write(key):
+        if not site.get().can_write(key):
             web.ctx.status = "403 Forbidden"
             return render_template(
                 "permission_denied",
@@ -961,7 +994,7 @@ class author_edit(delegate.page):
                 "Permission denied to edit " + key + ".",
             )
 
-        author = web.ctx.site.get(key)
+        author = site.get().get(key)
         if author is None:
             raise web.notfound()
         return render_template("type/author/edit", author)
@@ -969,7 +1002,7 @@ class author_edit(delegate.page):
     def POST(self, key):
         if not accounts.get_current_user():
             raise web.unauthorized()
-        author = web.ctx.site.get(key)
+        author = site.get().get(key)
         if author is None:
             raise web.notfound()
 
@@ -983,7 +1016,7 @@ class author_edit(delegate.page):
                 author._save(comment=i._comment)
                 raise safe_seeother(key)
             elif "_delete" in i:
-                author = web.ctx.site.new(key, {"key": key, "type": {"key": "/type/delete"}})
+                author = site.get().new(key, {"key": key, "type": {"key": "/type/delete"}})
                 author._save(comment=i._comment)
                 raise safe_seeother(key)
         except (ClientException, ValidationException) as e:
@@ -1008,7 +1041,7 @@ class daisy(delegate.page):
     path = "(/books/.*)/daisy"
 
     def GET(self, key):
-        page = web.ctx.site.get(key)
+        page = site.get().get(key)
 
         if not page:
             raise web.notfound()
