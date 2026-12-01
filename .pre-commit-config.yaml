@@ -46,13 +46,13 @@ repos:
         exclude: ^(openlibrary/plugins/upstream/utils\.py|openlibrary/catalog/marc/parse\.py|openlibrary/catalog/add_book/match\.py)$
 
   - repo: https://github.com/djlint/djLint
-    rev: v1.43.2
+    rev: v1.54.0
     hooks:
       - id: djlint-reformat-jinja
       - id: djlint-jinja
 
   - repo: https://github.com/abravalheri/validate-pyproject
-    rev: v0.25
+    rev: v0.27
     hooks:
       - id: validate-pyproject
 
@@ -64,7 +64,7 @@ repos:
       - id: ruff-format
 
   - repo: https://github.com/MarcoGorelli/cython-lint
-    rev: v0.21.0
+    rev: v0.22.1
     hooks:
     - id: cython-lint
 
@@ -128,7 +128,7 @@ repos:
 
   - repo: https://github.com/oxc-project/mirrors-oxfmt
     # Mirror tag lags npm; pin the same version as package.json.
-    rev: v0.71.0
+    rev: v0.80.0
     hooks:
       - id: oxfmt
         name: oxfmt
@@ -143,7 +143,7 @@ repos:
 
   - repo: https://github.com/oxc-project/mirrors-oxlint
     # Mirror tag lags npm; pin the same version as package.json.
-    rev: v1.86.0
+    rev: v1.95.0
     hooks:
       - id: oxlint
         name: oxlint
@@ -190,7 +190,7 @@ repos:
         args: [--allow-empty-input]
 
   - repo: https://github.com/pre-commit/mirrors-eslint
-    rev: v10.12.0
+    rev: v10.15.0
     hooks:
       # JS is linted by oxlint, and JS and Vue are formatted by oxfmt; ESLint is
       # only kept for the Vue-specific rules oxlint can't run on .vue templates.
@@ -252,7 +252,7 @@ repos:
       require_serial: true
 
   - repo: https://github.com/sqlfluff/sqlfluff
-    rev: 4.4.0
+    rev: 4.5.0
     hooks:
       - id: sqlfluff-lint
         args: [--dialect, postgres]
@@ -261,6 +261,6 @@ repos:
         # under [tool.sqlfluff.core].
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.29.0
+    rev: v1.33.1
     hooks:
       - id: zizmor
