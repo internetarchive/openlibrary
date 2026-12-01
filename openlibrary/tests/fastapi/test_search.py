@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from openlibrary.book_providers import Acquisition
-from openlibrary.fastapi.search import FacetField, PublicQueryOptions, _availability_matches
+from openlibrary.fastapi.search import HYDRATION_MAX_LIMIT, FacetField, PublicQueryOptions, _availability_matches
 from openlibrary.plugins.worksearch.code import SearchResponse, WorkSearchScheme
 from openlibrary.utils.request_context import create_context_for_script, req_context
 
@@ -797,6 +797,29 @@ class TestEditionSearchHydration:
     def test_invalid_availability_value_is_422(self, fastapi_client, mock_edition_solr_query):
         response = fastapi_client.get("/search/editions.json?availability=bogus")
         assert response.status_code == 422
+
+    def test_hydration_over_limit_is_422(self, fastapi_client, mock_edition_solr_query):
+        """A huge limit + hydration (blocking per-page pass) is rejected, not served."""
+        over = HYDRATION_MAX_LIMIT + 1
+        # price field -> acquisitions hydration
+        assert fastapi_client.get(f"/search/editions.json?fields=key,price&limit={over}").status_code == 422
+        # availability field -> availability hydration
+        assert fastapi_client.get(f"/search/editions.json?fields=key,availability&limit={over}").status_code == 422
+        # availability filter (no hydration field) -> still hydrates to filter
+        assert fastapi_client.get(f"/search/editions.json?availability=borrowable&limit={over}").status_code == 422
+
+    def test_hydration_at_limit_cap_is_allowed(self, fastapi_client, mock_edition_solr_query):
+        """Exactly at the cap is fine (boundary)."""
+        with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator({}))):
+            response = fastapi_client.get(f"/search/editions.json?fields=key,availability&limit={HYDRATION_MAX_LIMIT}")
+        assert response.status_code == 200
+
+    def test_large_limit_without_hydration_is_allowed(self, fastapi_client, mock_edition_solr_query):
+        """Pure-Solr reads stay unbounded -- the cap only guards the blocking hydration path."""
+        with patch("openlibrary.fastapi.search.add_availability_async", new_callable=AsyncMock) as mock_avail:
+            response = fastapi_client.get(f"/search/editions.json?fields=key,title&limit={HYDRATION_MAX_LIMIT + 500}")
+        assert response.status_code == 200
+        mock_avail.assert_not_called()
 
     def test_price_field_fetches_editions_and_flattens_price(self, fastapi_client, mock_edition_solr_query):
         mock_edition_solr_query.return_value = _edition_solr_response([{"key": "/books/OL1M", "ebook_access": "no_ebook"}])

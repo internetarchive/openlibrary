@@ -480,6 +480,12 @@ _HYDRATION_SOURCE_FIELDS = ("ia", "ebook_access")
 
 AvailabilityFilter = Literal["all", "readable", "borrowable", "open"]
 
+# Upper bound on `limit` when hydration is requested. Hydration does a synchronous
+# infobase `get_many` + per-edition acquisitions compute over the whole page on a
+# route that deliberately can block (see the endpoint's no-@nonblocking note), so an
+# unbounded `limit` could stall the worker. Pure-Solr requests stay unbounded.
+HYDRATION_MAX_LIMIT = 100
+
 
 def _availability_matches(availability: Mapping[str, Any] | None, wanted: str) -> bool:
     """Does a hydrated availability block satisfy the ``availability`` filter?
@@ -572,6 +578,19 @@ class EditionSearchRequestParams(Pagination):
         ),
     )
     sort: EditionSortOption = Field("", description="Sort order")  # type: ignore[valid-type]
+
+    @model_validator(mode="after")
+    def _bound_hydration_limit(self) -> Self:
+        """Cap `limit` when hydration is requested -- it drives a blocking, per-page
+        infobase + acquisitions pass, so an unbounded page could stall the worker."""
+        hydrates = bool(set(self.fields) & HYDRATION_FIELDS) or self.availability != "all"
+        if hydrates and self.limit > HYDRATION_MAX_LIMIT:
+            raise ValueError(
+                f"limit must be <= {HYDRATION_MAX_LIMIT} when requesting live "
+                f"availability/price hydration or an availability filter "
+                f"({', '.join(sorted(HYDRATION_FIELDS))} / availability!=all)."
+            )
+        return self
 
 
 # NOT @nonblocking: opting into availability/acquisitions/price (or the
