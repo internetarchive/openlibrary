@@ -625,8 +625,6 @@ async def search_editions_json(
     if hydrate_acquisitions and "key" not in solr_fields:
         solr_fields.append("key")
         injected.add("key")
-    if not solr_fields:
-        solr_fields = sorted(EditionSearchScheme.default_fetched_fields)
 
     response = await run_solr_query_async(
         EditionSearchScheme(),
