@@ -98,7 +98,7 @@
 </template>
 
 <script>
-import { _ } from '../../../plugins/openlibrary/js/i18n.js';
+import { _, fmt } from '../../../plugins/openlibrary/js/i18n.js';
 import { sampleData } from '../utils/samples.js';
 import { BulkSearchState } from '../utils/classes.js';
 import { buildSearchUrl } from '../utils/searchUtils.js';
@@ -109,8 +109,8 @@ export default {
     data() {
         return {
             strings: {
-                // NOTE: "Title", "Author" and "ISBN" are the column names the spreadsheet must use, so keep them in English.
-                columnHint: _('Please include a header row. Supported columns include: "Title", "Author", "ISBN".'),
+                // NOTE: %(columns)s is always the English column names the spreadsheet must use: "Title", "Author", "ISBN".
+                columnHint: fmt(_('Please include a header row. Supported columns include: %(columns)s.'), { columns: '"Title", "Author", "ISBN"' }),
                 enterBooks: _('Enter your books below.'),
                 enterBooksHint: _('One per line, or paste from a spreadsheet.'),
                 inputPlaceholder: _('Enter your books...'),

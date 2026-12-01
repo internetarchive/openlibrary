@@ -11,7 +11,6 @@ from io import BytesIO
 from pathlib import Path
 
 import web
-from babel import Locale
 from babel.messages import Catalog, Message
 from babel.messages.extract import (
     extract_from_dir,
@@ -25,7 +24,7 @@ from babel.support import Translations
 
 from openlibrary.utils.request_context import req_context
 
-from .validators import _parse_cfmt, check_source_string, validate
+from .validators import check_source_string, render_errors, validate
 
 root = os.path.dirname(__file__)
 
@@ -264,6 +263,15 @@ def check_source_strings(catalog: Catalog) -> list[str]:
             continue
         msgids = message.id if message.pluralizable else (message.id,)
         found = [p for msgid in msgids for p in check_source_string(str(msgid))]
+        # The English used as its own translation must pass the deploy check
+        # (render_errors), or no translation of it can.
+        english = Message(message.id, message.id, locations=message.locations, flags=message.flags)
+        found += [
+            f"Python's % fails on the English itself ({error.strip()}), so every translation fails at deploy."
+            " For a literal %, leave it out of the string or pass a value and write %%,"
+            ' e.g. _("%(percent)s%% done", percent=n); with no arguments users would see the %%'
+            for error in render_errors(english)
+        ]
         for problem in dict.fromkeys(found):
             for path, lineno in message.locations:
                 problems.append(f"{path}:{lineno}: {problem}\n    {msgids[0]!r}")
@@ -284,55 +292,24 @@ def compile_translations(locales: list[str]):
 
 
 def _write_javascript_catalog(locale: str, msgids: list[str | tuple[str, str]]) -> None:
-    """Write ``static/build/i18n/<locale>.js``, which the page head loads for ``i18n.js``."""
+    """Write ``static/build/i18n/<locale>.js``, which the page head loads for ``i18n.js``.
+
+    It defines ``window.OL_I18N`` (the strings), ``window.OL_I18N_PLURALS`` (each plural's
+    forms in the .po's order) and ``window.OL_I18N_PLURAL_RULE`` (the .po's own Plural-Forms
+    rule, which picks a form's index), so the browser picks a plural's form exactly as the
+    server does. Plurals stay out of ``OL_I18N``: an ``i18n.js`` and a catalog from different
+    builds then show a plural in English rather than misreading it.
+    """
     path = Path(root).parents[1] / "static" / "build" / "i18n" / f"{locale}.js"
     path.parent.mkdir(parents=True, exist_ok=True)
+    strings, plurals = javascript_catalog(locale, msgids)
+    rule = plural_rule(load_translations(locale))
     # ASCII-only JSON, so the file reads the same whatever charset it's served with.
-    path.write_text(f"window.OL_I18N = {json.dumps(javascript_catalog(locale, msgids), sort_keys=True)};\n")
-
-
-def _format_args(message: Message) -> dict | tuple:
-    """Build stand-in arguments shaped like the ones the msgid expects at runtime.
-
-    GetText/ungettext apply ``value % args`` (or ``% kwargs``) to whichever string
-    they resolve, so a translation must accept the same arguments as its msgid.
-    A msgid with no placeholders gets ``{}``: Jinja's newstyle gettext applies
-    ``% variables`` even when there are none. Ints are used because they satisfy
-    %s, %d and %f alike, so a %d applied to a runtime str is not caught.
-    """
-    if not message.python_format:
-        return {}
-    ids = message.id if isinstance(message.id, (list, tuple)) else [message.id]
-    names: set[str] = set()
-    positional = 0
-    for msgid in ids:
-        pieces = [p for p in _parse_cfmt(str(msgid)) if p != "%%"]
-        names.update(p[2 : p.index(")")] for p in pieces if p.startswith("%("))
-        positional = max(positional, sum(1 for p in pieces if not p.startswith("%(")))
-    if names:
-        return dict.fromkeys(names, 1)
-    if positional:
-        return (1,) * positional
-    return {}
-
-
-def _render_errors(message: Message) -> list[str]:
-    """Errors that formatting this translation would raise at render time."""
-    args = _format_args(message)
-    strings = message.string if isinstance(message.string, (list, tuple)) else [message.string]
-    errors = []
-    for msgstr in strings:
-        if not msgstr:
-            continue
-        try:
-            msgstr % args
-        except (TypeError, ValueError, KeyError) as e:
-            errors.append(f"line {message.lineno}: {msgstr!r}: {type(e).__name__}: {e}")
-            continue
-        # `"%s" % {...}` does not raise; it renders the dict's repr.
-        if isinstance(args, dict) and any(p != "%%" and not p.startswith("%(") for p in _parse_cfmt(msgstr)):
-            errors.append(f"line {message.lineno}: {msgstr!r}: positional placeholder where the msgid has none")
-    return errors
+    path.write_text(
+        f"window.OL_I18N = {json.dumps(strings, sort_keys=True)};\n"
+        f"window.OL_I18N_PLURALS = {json.dumps(plurals, sort_keys=True)};\n"
+        f"window.OL_I18N_PLURAL_RULE = function (n) {{ return Number({rule}); }};\n"
+    )
 
 
 def check_po_file(po_path: str) -> list[str]:
@@ -356,10 +333,10 @@ def check_po_file(po_path: str) -> list[str]:
     except Exception as e:
         return [f"does not parse/compile/load: {type(e).__name__}: {e}"]
 
-    errors = []
+    errors: list[str] = []
     for message in catalog:
         if message.id and not message.fuzzy:
-            errors.extend(_render_errors(message))
+            errors.extend(f"line {message.lineno}: {err}" for err in render_errors(message))
     return errors
 
 
@@ -490,14 +467,19 @@ def load_translations(lang: str):
         return Translations(open(mo_path, "rb"))
 
 
-def _plural_samples(lang: str) -> dict[str, int]:
-    """The smallest count in each of the language's CLDR plural categories, plus ``other``, which ``i18n.js`` falls back to."""
-    rule = Locale.parse(lang).plural_form
-    samples: dict[str, int] = {}
-    for n in range(200):
-        samples.setdefault(rule(n), n)
-    samples.setdefault("other", 100)
-    return samples
+# A C plural expression is also valid JavaScript; nothing outside these characters belongs in one.
+_PLURAL_RULE = re.compile(r"[n0-9\s()?:<>=!&|%]+")
+
+
+def plural_rule(translations: Translations | None) -> str:
+    """The ``plural=`` expression from these translations' Plural-Forms header, as the server
+    evaluates it: gettext's ``n != 1`` when there is no header."""
+    header = translations.info().get("plural-forms", "") if translations else ""
+    match = re.search(r"plural=([^;]*)", header)
+    rule = match.group(1).strip() if match else "n != 1"
+    if not _PLURAL_RULE.fullmatch(rule):
+        raise ValueError(f"Unexpected characters in plural rule: {rule!r}")
+    return rule
 
 
 def _javascript_msgids() -> list[str | tuple[str, str]]:
@@ -514,25 +496,34 @@ def _javascript_msgids() -> list[str | tuple[str, str]]:
     return list(msgids)
 
 
-def javascript_catalog(lang: str, msgids: list[str | tuple[str, str]]) -> dict:
+def javascript_catalog(lang: str, msgids: list[str | tuple[str, str]]) -> tuple[dict[str, str], dict[str, list[str]]]:
     """This language's translations of ``msgids`` (from ``_javascript_msgids()``), for ``i18n.js``.
 
-    A string maps to its translation; a plural maps its singular to a set of forms keyed
-    by CLDR plural category. Untranslated strings are left out, so the browser shows the
-    English it already has.
+    Two maps: each string to its translation, and each plural's singular to its forms in the
+    .po's order, which ``window.OL_I18N_PLURAL_RULE`` indexes. Untranslated strings are left
+    out, so the browser shows the English it already has.
     """
-    catalog: dict = {}
+    strings: dict[str, str] = {}
+    plurals: dict[str, list[str]] = {}
     if not (translations := load_translations(lang)):
-        return catalog
+        return strings, plurals
     for msgid in msgids:
         if isinstance(msgid, tuple):
             singular, plural = msgid
-            forms = {category: translations.ungettext(singular, plural, n) for category, n in _plural_samples(lang).items()}
-            if any(form not in (singular, plural) for form in forms.values()):
-                catalog[singular] = forms
+            forms = _plural_forms(translations, singular)
+            if any(form not in (singular, plural) for form in forms):
+                plurals[singular] = forms
         elif (text := translations.ugettext(msgid)) != msgid:
-            catalog[msgid] = text
-    return catalog
+            strings[msgid] = text
+    return strings, plurals
+
+
+def _plural_forms(translations: Translations, singular: str) -> list[str]:
+    """Every form of a plural's translation, in the .po's order; empty when it has none."""
+    forms: list[str] = []
+    while (form := translations._catalog.get((singular, len(forms)))) is not None:
+        forms.append(form)
+    return forms
 
 
 class GetText:

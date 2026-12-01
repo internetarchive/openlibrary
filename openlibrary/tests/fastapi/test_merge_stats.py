@@ -100,6 +100,7 @@ def test_links_sort_and_reset_page(client):
     links = {a.get_text(): parse_qs(urlsplit(a["href"]).query) for a in html.select("th a")}
     assert links["Merged ▾"] == {"sort": ["merged"], "order": ["asc"], "range": ["year"]}
     assert links["Declined"] == {"sort": ["declined"], "order": ["desc"], "range": ["year"]}
+    assert links["Merge rate"] == {"sort": ["rate"], "order": ["desc"], "range": ["year"]}
 
 
 def test_username_is_escaped_and_url_encoded(client, stats_queries):
