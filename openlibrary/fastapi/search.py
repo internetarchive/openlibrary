@@ -486,7 +486,7 @@ def _availability_matches(availability: Mapping[str, Any] | None, wanted: str) -
 
     Live semantics, read off the AvailabilityStatusV2 block the availability
     service returns (contrast the static, indexed ``ebook_access`` enum). The
-    ``open`` and ``borrowable`` predicates mirror ``determine_access`` in
+    ``open`` and ``borrowable`` predicates mirror ``get_lending_state`` in
     ``openlibrary/core/lending.py`` so these filters bucket an edition the same way
     the rest of the app does; ``readable`` is their union (readable in-browser now):
 

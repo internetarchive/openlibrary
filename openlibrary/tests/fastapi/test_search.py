@@ -753,9 +753,15 @@ class TestEditionSearchHydration:
         }
         with patch("openlibrary.fastapi.search.add_availability_async", new=AsyncMock(side_effect=_availability_hydrator(avail))):
             response = fastapi_client.get("/search/editions.json?availability=borrowable")
-        docs = response.json()["docs"]
+        data = response.json()
+        docs = data["docs"]
         assert [doc["key"] for doc in docs] == ["/books/OL1M"]
         assert "availability" not in docs[0]  # not requested as a field, only used to filter
+        # numFound stays the PRE-filter Solr count (v1 filters the page post-hydration;
+        # paging caveat documented on the `availability` param). Guards against a later
+        # change silently recomputing numFound from the filtered page.
+        assert data["num_found"] == 2
+        assert data["numFound"] == 2
 
     def test_availability_filter_open(self, fastapi_client, mock_edition_solr_query):
         mock_edition_solr_query.return_value = _edition_solr_response(
@@ -917,11 +923,11 @@ class TestEditionSearchHydration:
         (None, "all", True),
         (None, "open", False),
         ({}, "borrowable", False),
-        # open mirrors determine_access: is_readable OR status=="open"
+        # open mirrors get_lending_state: is_readable OR status=="open"
         ({"status": "open"}, "open", True),
         ({"is_readable": True, "status": "borrow_available"}, "open", True),
         ({"status": "borrow_available", "available_to_borrow": True, "is_lendable": True}, "open", False),
-        # borrowable mirrors determine_access: is_lendable AND (available_to_borrow OR available_to_browse)
+        # borrowable mirrors get_lending_state: is_lendable AND (available_to_borrow OR available_to_browse)
         ({"is_lendable": True, "available_to_borrow": True, "status": "borrow_available"}, "borrowable", True),
         ({"is_lendable": True, "available_to_browse": True, "available_to_borrow": False}, "borrowable", True),
         ({"available_to_borrow": True}, "borrowable", False),  # not is_lendable -> excluded (canonical guard)
