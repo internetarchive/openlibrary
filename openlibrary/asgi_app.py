@@ -56,6 +56,7 @@ def _load_legacy_wsgi():
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
+    from openlibrary.config import apply_env_overrides
 
     ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
     ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
@@ -64,6 +65,7 @@ def _load_legacy_wsgi():
     config.site = "openlibrary.org"
 
     infogami.load_config(ol_config_file)
+    apply_env_overrides()
 
     # Configure infobase from YAML reference in openlibrary.yml
     if config.get("infobase_config_file"):

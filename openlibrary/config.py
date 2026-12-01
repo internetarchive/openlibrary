@@ -13,6 +13,34 @@ from infogami.infobase import server
 
 runtime_config: dict[str, Any] = {}
 
+# Env var -> dotted path in openlibrary.yml. A set, non-empty env var replaces the
+# YAML value, so Kubernetes can inject secrets from OpenBao while deploys without
+# the env var keep reading the YAML.
+ENV_OVERRIDES: dict[str, str] = {
+    "SENTRY_DSN": "sentry.dsn",
+}
+
+
+def apply_env_overrides() -> None:
+    """Copy each set env var in ENV_OVERRIDES into infogami's config.
+
+    Must run after infogami.load_config(), which would otherwise overwrite these values.
+    """
+    for env_var, path in ENV_OVERRIDES.items():
+        if not (value := os.environ.get(env_var)):
+            continue
+        top, *rest = path.split(".")
+        if not rest:
+            setattr(config, top, value)
+            continue
+        if config.get(top) is None:
+            setattr(config, top, web.storage())
+        node = config.get(top)
+        *parents, leaf = rest
+        for key in parents:
+            node = node.setdefault(key, web.storage())
+        node[leaf] = value
+
 
 def load(config_file):
     """legacy function to load openlibary config.
@@ -40,6 +68,7 @@ def load_config(config_file):
         # During pytest ensure we're not using like olsystem or something
         assert config_file == "conf/openlibrary.yml"
     infogami.load_config(config_file)
+    apply_env_overrides()
     setup_infobase_config(config_file)
 
     # infogami.load_config() forwards smtp_server to web.config but not
