@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from math import ceil
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import parse_qsl, urlencode
@@ -19,10 +19,12 @@ from pydantic import (
     model_validator,
 )
 
+from openlibrary.book_providers import EbookAccess, get_acquisitions
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import fulltext_search_async, resolve_language
 from openlibrary.core.helpers import commify, urlsafe
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.lending import add_availability_async
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import (
     Pagination,
@@ -35,7 +37,7 @@ from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SiteP
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.inside.code import RESULTS_PER_PAGE, hit_editions, render_inside_body
 from openlibrary.plugins.upstream.mybooks import get_reading_states_async
-from openlibrary.plugins.upstream.utils import get_coverstore_public_url
+from openlibrary.plugins.upstream.utils import get_coverstore_public_url, vue_component_html
 from openlibrary.plugins.worksearch.code import (
     default_spellcheck_count,
     run_solr_query_async,
@@ -177,6 +179,30 @@ def create_sort_option_type(sorts_map: Mapping):
 
 
 EditionSortOption = create_sort_option_type(EditionSearchScheme.sorts)
+
+# Valid ebook_access filter values, kept in sync with EbookAccess (and
+# solr/conf/enumsConfig.xml) via the enum itself rather than a hand-written list.
+EBOOK_ACCESS_VALUES: tuple[str, ...] = tuple(e.to_solr_str() for e in EbookAccess)
+
+
+def _escape_solr_value(value: str) -> str:
+    """Escape a value for safe interpolation inside a quoted Solr term.
+
+    Mirrors the quote/escape approach used for ``work_key`` so caller-supplied
+    filter values cannot break out of the quoted phrase and inject raw Solr.
+    """
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _or_fq(field: str, values: list[str]) -> tuple[str, str]:
+    """Build an additive ``fq`` that ORs ``values`` within a single ``field``.
+
+    Each value is quoted and escaped, so multiple values OR within the field
+    while separate fields AND across (Solr applies multiple ``fq`` params as a
+    conjunction).
+    """
+    inner = " OR ".join(f'"{_escape_solr_value(v)}"' for v in values)
+    return ("fq", f"{field}:({inner})")
 
 
 class SearchRequestParams(PublicQueryOptions, Pagination):
@@ -452,6 +478,98 @@ async def search_authors_json(
     return raw_resp
 
 
+# Response fields hydrated at query time from live services, NOT read from Solr.
+# Opt-in via `fields` so default responses stay a pure Solr read:
+#   - availability  : live loan state (AvailabilityStatusV2) from the availability
+#                     service, via add_availability_async (lending.py).
+#   - acquisitions  : purchase/borrow/read provider links + pricing, from
+#                     get_acquisitions (book_providers.py), computed off the
+#                     Edition record.
+#   - price         : convenience flattening of acquisitions -> first non-null price.
+# This is the hydration path: live, volatile state that is deliberately NOT indexed
+# in Solr -- distinct from the static Solr `ebook_access` enum, which is a coarse,
+# indexed field filterable directly.
+AVAILABILITY_FIELD = "availability"
+ACQUISITIONS_FIELD = "acquisitions"
+PRICE_FIELD = "price"
+HYDRATION_FIELDS = frozenset({AVAILABILITY_FIELD, ACQUISITIONS_FIELD, PRICE_FIELD})
+
+# Solr source fields needed to COMPUTE the hydrated fields. Injected into the Solr
+# `fields` list when hydration is requested (or an availability filter is active)
+# but the caller didn't already ask for them; stripped back out of the response
+# docs afterwards so the response still honours the caller's `fields`.
+# `key` is also injected (and stripped) for the acquisitions path -- it is only
+# guaranteed via default_fetched_fields, NOT when the caller passes explicit fields.
+_HYDRATION_SOURCE_FIELDS = ("ia", "ebook_access")
+
+AvailabilityFilter = Literal["all", "readable", "borrowable", "open"]
+
+# Upper bound on `limit` when hydration is requested. Hydration does a synchronous
+# infobase `get_many` + per-edition acquisitions compute over the whole page on a
+# route that deliberately can block (see the endpoint's no-@nonblocking note), so an
+# unbounded `limit` could stall the worker. Pure-Solr requests stay unbounded.
+HYDRATION_MAX_LIMIT = 100
+
+
+def _availability_matches(availability: Mapping[str, Any] | None, wanted: str) -> bool:
+    """Does a hydrated availability block satisfy the ``availability`` filter?
+
+    Live semantics, read off the AvailabilityStatusV2 block the availability
+    service returns (contrast the static, indexed ``ebook_access`` enum). The
+    ``open`` and ``borrowable`` predicates mirror ``get_lending_state`` in
+    ``openlibrary/core/lending.py`` so these filters bucket an edition the same way
+    the rest of the app does; ``readable`` is their union (readable in-browser now):
+
+    - ``all``        : no filter.
+    - ``open``       : free to read now -- ``is_readable`` or ``status == "open"``.
+    - ``borrowable`` : a lendable copy is available right now -- ``is_lendable`` and
+                       (``available_to_borrow`` or ``available_to_browse``). This is
+                       the live signal Solr cannot provide.
+    - ``readable``   : ``open`` or ``borrowable`` (open is instant in-browser; a
+                       ``borrowable`` copy still needs the borrow action).
+
+    (Recognised crawler/bot traffic gets availability derived from the static
+    ``ebook_access`` enum, not live loan state -- see ``add_availability_async``'s
+    ``is_bot`` branch; this matches the rest of OL and shields the availability
+    service from crawl load.)
+    """
+    if wanted == "all":
+        return True
+    if not availability:
+        return False
+    is_open = bool(availability.get("is_readable")) or availability.get("status") == "open"
+    is_borrowable = bool(availability.get("is_lendable")) and (bool(availability.get("available_to_borrow")) or bool(availability.get("available_to_browse")))
+    if wanted == "open":
+        return is_open
+    if wanted == "borrowable":
+        return is_borrowable
+    if wanted == "readable":
+        return is_open or is_borrowable
+    return True
+
+
+def _attach_acquisitions(docs: list[dict], *, want_acquisitions: bool, want_price: bool) -> None:
+    """Attach ``acquisitions`` and/or ``price`` to each Solr edition doc in place.
+
+    Acquisitions (and the prices they carry) live on the Edition record, not in the
+    editions Solr core, so the Editions are fetched in ONE batched infobase lookup
+    for the whole page, then zipped back onto their Solr docs by key.
+    """
+    keys = [key for doc in docs if (key := doc.get("key"))]
+    # Only real editions -- get_many can hand back a redirect/placeholder Thing for a
+    # stale key, which must not flow into get_book_providers.
+    editions = {
+        thing.key: thing for thing in (site.get().get_many(keys) if keys else []) if getattr(getattr(thing, "type", None), "key", None) == "/type/edition"
+    }
+    for doc in docs:
+        edition = editions.get(doc.get("key"))
+        acquisitions = get_acquisitions(doc, edition) if edition else []
+        if want_acquisitions:
+            doc[ACQUISITIONS_FIELD] = [asdict(acquisition) for acquisition in acquisitions]
+        if want_price:
+            doc[PRICE_FIELD] = next((acquisition.price for acquisition in acquisitions if acquisition.price), None)
+
+
 class EditionSearchRequestParams(Pagination):
     q: str = Field("", description="The search query")
     work_key: str | None = Field(
@@ -459,14 +577,84 @@ class EditionSearchRequestParams(Pagination):
         description="Filter results to editions of a specific work.",
         examples=["/works/OL82536W"],
     )
+    availability: AvailabilityFilter = Field(
+        "all",
+        description=(
+            "Filter by LIVE availability, hydrated from the availability service at "
+            "query time (NOT a Solr field): 'all' (default, no filter), 'open' (free "
+            "to read now), 'borrowable' (a copy is available to borrow right now), or "
+            "'readable' (open or borrowable). Because live loan state is not "
+            "indexed in Solr, this filters the current page AFTER hydration -- "
+            "`numFound` reflects the pre-filter Solr count, so a page may return fewer "
+            "than `limit` docs. Contrast the static, indexed `ebook_access` enum. "
+            "Note: as elsewhere in OL, recognised crawler/bot traffic receives "
+            "availability derived from the static `ebook_access` enum (to shield the "
+            "availability service from crawl load), so for bots 'borrowable' reflects "
+            "the indexed enum, not live loan state."
+        ),
+    )
+    language: list[str] = Field(
+        [],
+        description=(
+            "Filter by language using lowercase three-letter MARC language codes (case-sensitive, e.g. 'eng'). "
+            "Multiple values OR within the field; blank values are ignored."
+        ),
+        examples=[["eng"], ["spa"], ["eng", "spa"]],
+    )
+    ebook_access: list[str] = Field(
+        [],
+        description=(f"Filter by ebook access level. Multiple values OR within the field. Valid values: {', '.join(EBOOK_ACCESS_VALUES)}."),
+        examples=[["public"], ["public", "borrowable"]],
+    )
+    has_fulltext: Literal["true", "false"] | None = Field(
+        None,
+        description="Filter to editions that do (true) or do not (false) have fulltext available.",
+    )
     fields: Annotated[list[str], BeforeValidator(parse_comma_separated_list)] = Field(
         sorted(EditionSearchScheme.default_fetched_fields),
-        description="The fields to return.",
+        description=(
+            "The fields to return. Besides Solr fields, three live/computed fields can "
+            f"be opted into: {', '.join(sorted(HYDRATION_FIELDS))} (hydrated per response, "
+            "not read from Solr)."
+        ),
     )
     sort: EditionSortOption = Field("", description="Sort order")  # type: ignore[valid-type]
 
+    @model_validator(mode="after")
+    def _bound_hydration_limit(self) -> Self:
+        """Cap `limit` when hydration is requested -- it drives a blocking, per-page
+        infobase + acquisitions pass, so an unbounded page could stall the worker."""
+        hydrates = bool(set(self.fields) & HYDRATION_FIELDS) or self.availability != "all"
+        if hydrates and self.limit > HYDRATION_MAX_LIMIT:
+            raise ValueError(
+                f"limit must be <= {HYDRATION_MAX_LIMIT} when requesting live "
+                f"availability/price hydration or an availability filter "
+                f"({', '.join(sorted(HYDRATION_FIELDS))} / availability!=all)."
+            )
+        return self
 
-@nonblocking
+    @field_validator("language")
+    @classmethod
+    def drop_blank_languages(cls, v: list[str]) -> list[str]:
+        # Strip each value and drop blanks: an empty value would compile to
+        # language:("") and a padded one (" eng ") to language:(" eng "), both of
+        # which match nothing against the exact-match string field.
+        return [s for x in v if (s := x.strip())]
+
+    @field_validator("ebook_access")
+    @classmethod
+    def validate_ebook_access(cls, v: list[str]) -> list[str]:
+        if invalid := [x for x in v if x not in EBOOK_ACCESS_VALUES]:
+            valid = ", ".join(EBOOK_ACCESS_VALUES)
+            raise ValueError(f"Invalid ebook_access value(s): {', '.join(invalid)}. Valid values are: {valid}")
+        return v
+
+
+# NOT @nonblocking: opting into availability/acquisitions/price (or the
+# `availability` filter) hydrates results from the availability service (sync
+# memcache) and infobase (sync get_many) -- both block the event loop. Work-search
+# hydrates the same way and is likewise not nonblocking. The pure-Solr default path
+# still never blocks; the tag is conservative because the route *can* block.
 @router.get("/search/editions.json", tags=["search"])
 async def search_editions_json(
     params: Annotated[EditionSearchRequestParams, Query()],
@@ -476,12 +664,48 @@ async def search_editions_json(
 
     Supports full-text search across edition fields (title, ISBN, publisher, etc.)
     and optional filtering by work key.
+
+    Live availability and pricing are NOT in Solr; they are hydrated per response
+    from the availability/acquisitions services (see HYDRATION_FIELDS). Opt into
+    them via `fields` (e.g. `fields=key,title,availability,price`) and filter by
+    live loan state via the `availability` param.
     """
     extra_params: list[tuple[str, Any]] = []
     if params.work_key:
         work_key = params.work_key.strip().rstrip("/").split("/")[-1]
-        safe_key = work_key.replace("\\", "\\\\").replace('"', '\\"')
-        extra_params.append(("fq", f'work_key:"{safe_key}"'))
+        extra_params.append(("fq", f'work_key:"{_escape_solr_value(work_key)}"'))
+    if params.language:
+        extra_params.append(_or_fq("language", params.language))
+    if params.ebook_access:
+        extra_params.append(_or_fq("ebook_access", params.ebook_access))
+    if params.has_fulltext is not None:
+        extra_params.append(("fq", f"has_fulltext:{params.has_fulltext}"))
+
+    requested = set(params.fields)
+    want_availability = AVAILABILITY_FIELD in requested
+    want_acquisitions = ACQUISITIONS_FIELD in requested
+    want_price = PRICE_FIELD in requested
+    # price is computed from acquisitions, so both travel the acquisitions path.
+    hydrate_acquisitions = want_acquisitions or want_price
+    filter_availability = params.availability != "all"
+    # The availability filter reads the hydrated availability block, so hydrate
+    # even when the caller didn't ask for the field (we strip it back out below).
+    hydrate_availability = want_availability or filter_availability
+
+    # Solr gets the real fields only; inject the source fields hydration needs.
+    solr_fields = [field for field in params.fields if field not in HYDRATION_FIELDS]
+    injected: set[str] = set()
+    if hydrate_availability or hydrate_acquisitions:
+        for source in _HYDRATION_SOURCE_FIELDS:
+            if source not in solr_fields:
+                solr_fields.append(source)
+                injected.add(source)
+    # Acquisitions are fetched by `key` (Solr sets `fl` to exactly solr_fields and
+    # does NOT auto-add the uniqueKey), so a `fields=title,price` request that omits
+    # `key` would otherwise get an empty keys list and silently null pricing.
+    if hydrate_acquisitions and "key" not in solr_fields:
+        solr_fields.append("key")
+        injected.add("key")
 
     response = await run_solr_query_async(
         EditionSearchScheme(),
@@ -489,7 +713,7 @@ async def search_editions_json(
         offset=params.offset,
         page=params.page,
         rows=params.limit,
-        fields=params.fields,
+        fields=solr_fields,
         sort=params.sort,
         facet=False,
         extra_params=extra_params or None,
@@ -497,14 +721,34 @@ async def search_editions_json(
     )
 
     raw_resp = response.raw_resp.get("response", {}) if response.raw_resp else {}
+    num_found = raw_resp.get("numFound", response.num_found or 0)
+    docs = raw_resp.get("docs", response.docs or [])
+
+    if hydrate_availability and docs:
+        # One availability-service call for the whole page (batched internally by ocaid).
+        await add_availability_async(docs)
+    if filter_availability:
+        docs = [doc for doc in docs if _availability_matches(doc.get(AVAILABILITY_FIELD), params.availability)]
+    if hydrate_acquisitions and docs:
+        _attach_acquisitions(docs, want_acquisitions=want_acquisitions, want_price=want_price)
+
+    # Strip source fields the caller didn't request, and the availability block if
+    # it was fetched only to drive the filter -- so the response honours `fields`.
+    strip = set(injected)
+    if hydrate_availability and not want_availability:
+        strip.add(AVAILABILITY_FIELD)
+    for doc in docs:
+        for field in strip:
+            doc.pop(field, None)
+
     return {
-        "numFound": raw_resp.get("numFound", response.num_found or 0),
+        "numFound": num_found,
         "start": raw_resp.get("start", params.offset or 0),
         "numFoundExact": raw_resp.get("numFoundExact", response.num_found_exact),
-        "num_found": raw_resp.get("numFound", response.num_found or 0),
+        "num_found": num_found,
         "q": params.q,
         "offset": params.offset,
-        "docs": raw_resp.get("docs", response.docs or []),
+        "docs": docs,
     }
 
 
@@ -669,6 +913,14 @@ async def search_lists(nav: SearchNavDep, user: CurrentUserDep, q: str = "", pag
         total_pages=ceil(response.num_found / limit),
     )
     return SitePage(body, page=PageMeta(title=lists_search_title(q)))
+
+
+@pages.get("/search/bulk")
+async def bulk_search() -> SitePage:
+    # TODO: Retire the web.py `bulk_search` handler (it still serves /search/bulk
+    # in production) once production routes /search/bulk here.
+    body = render_jinja_template("bulk_search/bulk_search.html.jinja", vue_component_html=vue_component_html)
+    return SitePage(body, page=PageMeta(title=_("Bulk Search (beta)")))
 
 
 class InsideSearchParams(BaseModel):

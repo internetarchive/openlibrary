@@ -618,6 +618,8 @@ class WorkSearchScheme(SearchScheme):
                 new_params.append(("hl.fl", ",".join(highlight_fields)))
                 new_params.append(("hl.q", str(highlight_query)))
                 new_params.append(("hl.snippets", "10"))
+                # Fragments are rendered as raw HTML; Solr only escapes them with this.
+                new_params.append(("hl.encoder", "html"))
                 # we can't trim e.g. chapter since it has a specific structure with the pipes
                 new_params.append(("hl.fragsize", "0"))
             except EmptyTreeError:

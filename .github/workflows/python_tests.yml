@@ -39,7 +39,7 @@ jobs:
           python-version-file: pyproject.toml
       # setup-uv prunes its cache to what's slow to rebuild: psycopg2 (built from source) and the git dependencies.
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           activate-environment: true
           enable-cache: true
@@ -90,7 +90,7 @@ jobs:
           path: ${{ env.pythonLocation }}
           key: ${{ runner.os }}-venv-${{ env.pythonLocation }}-${{ hashFiles('requirements*.txt') }}
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Install dependencies
         env:
           UV_SYSTEM_PYTHON: 1

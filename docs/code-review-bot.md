@@ -76,8 +76,11 @@ master's copy.
 - **Updating the branch from master** (the "Update branch" button, or merging master in) waits
   like any push. Then the bot re-reviews only files where you fixed a merge conflict by hand. If
   there were none, it doesn't run the model and the check gets the previous verdict.
-- **No re-review** for pushes made by bots, or PRs labelled `no-automation`. Ask for a review if
-  you want one.
+- **pre-commit.ci's autofix commit** waits like any push of yours, then gets reviewed. It often
+  lands while the review of your commit is running, which supersedes that review.
+- **The `Bot: Fast Review` label** skips the wait; see [Labels](#labels).
+- **No re-review** for pushes made by other bots, or PRs labelled `Bot: No Automation`. Ask for a review
+  if you want one.
 
 ```mermaid
 sequenceDiagram
@@ -233,16 +236,24 @@ The full instructions the bot follows are in
 - **Comment** otherwise, and always on PRs the bot wrote itself and on a superseded review (one
   of a commit the PR moved past during the review).
 
+**Clean re-reviews.** When a re-review finds nothing (no findings, suggestions, notes or summary) and the
+bot's latest review is already a clean approval, the bot doesn't post another review. It edits that
+approval to list the new commit under "No new issues in later pushes", and the `code-review` check
+passes as usual. Merging needs the check, not an approval, so a new approval would only send
+everyone another notification. This covers the re-reviews that pushes start and re-requesting the
+review to skip the wait. Comment `@openlibrary-bot review` to get a new review posted anyway.
+
 **The `code-review` check.** This check is required to merge. It shows:
 
 | Check | Message | Meaning |
 |---|---|---|
 | ⏳ pending | Review in progress. | The bot is reviewing this commit. |
-| ⏳ pending | Waiting for pushes to stop. Review starts ~`<time>` UTC, or comment @openlibrary-bot review to start now. | A re-review starts 10 minutes after the last push. Commenting starts it right away. |
-| ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `no-automation`). |
+| ⏳ pending | `<time>` UTC: review starts if there are no more pushes. To start it now, re-request review from openlibrary-bot. | A re-review starts 10 minutes after the last push. Re-requesting the review starts it right away. |
+| ⏳ pending | `<time>` UTC: review starts now (Bot: Fast Review label). | The PR, or an issue it links to, has the `Bot: Fast Review` label, so the re-review starts without waiting. |
+| ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `Bot: No Automation`). |
 | ⏳ pending | Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer. | No review has been requested yet. |
 | ⏳ pending | Stacked on another branch. Comment @openlibrary-bot review to review it. | The PR is into another PR's branch, so pushes don't start a review. |
-| ⏳ pending | Superseded by `<commit>`: the PR changed during the review. | New commits arrived mid-review. The review was posted on this commit; the newest commit gets its own review. |
+| ⏳ pending | Superseded by `<commit>`: the PR changed during the review. | New commits arrived mid-review. The review was posted on this commit; the newest commit's check says when it will be reviewed. |
 | ❌ failure | N findings to address. | The review found problems that block. |
 | ❌ failure | N unresolved review threads. | No blocking findings, but some review threads are still open. |
 | ❌ failure | Feedback withheld for maintainer review. | Part of the review was held back. See the security note above. |
@@ -313,12 +324,30 @@ names, though Open Library doesn't run PR-Agent itself.
 | Setting | What it does |
 |---|---|
 | `handle_push_trigger` | Re-review after new commits (on) |
-| `push_review_delay_minutes` | How long to wait with no new pushes before that re-review (10) |
+| `push_review_delay_minutes` | How long to wait with no new pushes before that re-review. The `Bot: Fast Review` label skips it (10) |
 | `push_trigger_ignore_bot_commits`, `push_trigger_ignore_merge_commits` | Skip pushes by bots, and pushes that only merge the base branch |
 | `require_*_review` | Turn each review area on or off; security can't be turned off |
 | `require_ticket_analysis_review` | Check the PR against its linked issues |
 | `inline_key_issues` | Post findings as inline comments, or put them all in the summary |
 | `num_max_findings` | Cap the findings per review |
+
+## Labels
+
+A maintainer can add these labels to a PR to change what the bot does with it.
+
+| Label | What it does |
+|---|---|
+| `Bot: Fast Review` | Skips the wait after a push, so each push is reviewed right away instead of after 10 quiet minutes. Put it on the PR, or on an issue the PR links to, to cover every PR for that issue. |
+| `Bot: No Automation` | The bot doesn't re-review pushes to the PR. A review can still be requested by hand. |
+
+How `Bot: Fast Review` is applied:
+
+- **Linked issues count.** The bot looks for the issue number in the PR description, then the branch
+  name, then the title, for up to 5 issues. "Part of #123" and "Closes #123" both count.
+- **Only re-reviews.** It skips the wait on a PR that already has a first review. The first review
+  is still a maintainer's call.
+- **Read at push time.** Adding the label while a wait is already running doesn't end that wait;
+  re-request review from openlibrary-bot to start the review now.
 
 ## How it's built
 
