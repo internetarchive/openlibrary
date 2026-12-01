@@ -35,7 +35,7 @@ $jsdef render_subject_autocomplete_item(item):
             <label id="label-literary-form">$_("Fiction or nonfiction?")</label>
         </div>
         <div class="input">
-            $:render_jinja_template("forms/choice_list.html.jinja", name="work--literary_forms", rows=tag_choices("literary_forms", _("Not sure")), value=(work_tag_keys(work, "literary_forms") or [""])[0], labelled_by="label-literary-form")
+            $:render_jinja_template("forms/choice_list.html.jinja", name="work--literary_forms", rows=tag_choices("literary_forms", _("Not sure")), value=(work_tag_keys(work, "literary_forms") or [""])[0], labelled_by="label-literary-form", plain=True)
         </div>
     </div>
 
@@ -43,7 +43,7 @@ $jsdef render_subject_autocomplete_item(item):
     $# Hidden while Nonfiction is picked (hide-when.js); the fieldset is disabled then, so saved genres stay as they were.
     $# Without a Nonfiction tag there's nothing to hide on: "" would match "Not sure".
     $ nonfiction_key = tag_key_named('literary_forms', 'nonfiction')
-    <fieldset class="formElement formElement--spaced" $:(('data-hide-when="work--literary_forms" data-hide-value="%s"' % websafe(nonfiction_key)) if nonfiction_key else '') $('hidden disabled' if is_nonfiction(work) else '')>
+    <fieldset class="formElement formElement--spaced" aria-labelledby="label-genres" $:(('data-hide-when="work--literary_forms" data-hide-value="%s"' % websafe(nonfiction_key)) if nonfiction_key else '') $('hidden disabled' if is_nonfiction(work) else '')>
         <div class="label">
             <label id="label-genres">$_("Genres")</label>
             <span class="tip">$_("Pick any that fit. Genres are only specified for fiction books at this time.")</span>
