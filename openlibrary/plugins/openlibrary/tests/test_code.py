@@ -147,3 +147,20 @@ def test_before_new_version_allows_super_librarian_changing_edition_works(curren
         works=[{"key": "/works/OL2W"}],
     )
     code.hooks().before_new_version(page)
+
+
+def test_before_new_version_allows_non_super_librarian_linking_first_work(current_site, monkeypatch):
+    current_site.quicksave("/books/OL1M", "/type/edition", title="Orphan Book", works=[])
+    monkeypatch.setattr(
+        code,
+        "get_current_user",
+        lambda: Mock(get_account=lambda: None, is_super_librarian_or_higher=lambda: False),
+    )
+
+    page = web.storage(
+        key="/books/OL1M",
+        type=web.storage(key="/type/edition"),
+        title="Orphan Book",
+        works=[{"key": "/works/OL1W"}],
+    )
+    code.hooks().before_new_version(page)

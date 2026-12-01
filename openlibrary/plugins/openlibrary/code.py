@@ -159,8 +159,10 @@ class hooks(client.hook):
         page_type = getattr(page.get("type"), "key", None)
         if page_type == "/type/edition" and not (user and user.is_super_librarian_or_higher()):
             existing = s.get(page.key)
-            if existing and _get_work_keys(existing.get("works")) != _get_work_keys(page.get("works")):
-                raise ValidationException(_("Only super librarians and admins can modify 'What work is this an edition of?'"))
+            if existing:
+                old_works = _get_work_keys(existing.get("works"))
+                if old_works and old_works != _get_work_keys(page.get("works")):
+                    raise ValidationException(_("Only super librarians and admins can modify 'What work is this an edition of?'"))
 
 
 def _get_work_keys(works_list) -> list[str]:
