@@ -415,6 +415,15 @@ describe('ol-cover-manager adding', () => {
         expect(calls).toHaveLength(1);
     });
 
+    test('rejects images over 10 MB and keeps the ones under it', async () => {
+        stubFetch();
+        const el = await mount();
+        el._addFiles([file('big.jpg', 'image/jpeg', 10 * 1024 * 1024 + 1), file('ok.jpg', 'image/jpeg', 10 * 1024 * 1024)]);
+        await el.updateComplete;
+        expect(q(el, '.error').textContent).toContain('10 MB or smaller');
+        expect(el._added.map(item => item.file.name)).toEqual(['ok.jpg']);
+    });
+
     test('a pasted image becomes the selection, and nothing is sent before Save', async () => {
         stubFetch();
         const el = await mount();

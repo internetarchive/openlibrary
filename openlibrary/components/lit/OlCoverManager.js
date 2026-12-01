@@ -1401,13 +1401,15 @@ export class OlCoverManager extends LitElement {
                     </ol-button>
                 </div>
             </div>
-            <ul class="options" role="radiogroup" aria-labelledby="images-heading">
-                ${repeat(
-                    this._items,
-                    item => item.id,
-                    item => this._renderRow(item)
-                )}
-            </ul>
+            <div role="radiogroup" aria-labelledby="images-heading">
+                <ul class="options">
+                    ${repeat(
+                        this._items,
+                        item => item.id,
+                        item => this._renderRow(item)
+                    )}
+                </ul>
+            </div>
         </div>`;
     }
 
