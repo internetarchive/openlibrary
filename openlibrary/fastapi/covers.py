@@ -33,8 +33,6 @@ AuthDep = Annotated[AuthenticatedUser, Depends(require_authenticated_user)]
 EditionId = Annotated[str, Path(pattern=r"^OL\d+M$")]
 WorkId = Annotated[str, Path(pattern=r"^OL\d+W$")]
 AuthorId = Annotated[str, Path(pattern=r"^OL\d+A$")]
-# A SaveCoversBody as JSON, beside the new image files.
-ChangesForm = Annotated[str, Form()]
 FilesForm = Annotated[list[UploadFile] | None, File()]
 
 MAX_UPLOADS = 10
@@ -73,6 +71,9 @@ class CoverManagerState(BaseModel):
     items: list[CoverItem]
 
 
+Reason = Literal["wrong", "better", "not_front", "other"]
+
+
 class SaveCoversBody(BaseModel):
     """The new cover: an image the record has, a suggestion to copy in, or one of the files sent with it (`upload`, an index).
 
@@ -84,7 +85,7 @@ class SaveCoversBody(BaseModel):
     upload: int | None = Field(None, ge=0)
     removed: list[int] = Field([], max_length=100)
     # Why the old cover is being replaced; kept on the edit.
-    reason: Literal["wrong", "better", "not_front", "other"] | None = None
+    reason: Reason | None = None
     reason_note: str = Field("", max_length=200)
 
     @model_validator(mode="after")
@@ -119,11 +120,22 @@ def _state(key: str) -> CoverManagerState:
     return CoverManagerState.model_validate(cover_manager_state(_get_doc(key)))
 
 
-def _parse_changes(changes: str) -> SaveCoversBody:
+def _save_form(
+    image_id: Annotated[int | None, Form()] = None,
+    suggestion: Annotated[str | None, Form()] = None,
+    upload: Annotated[int | None, Form()] = None,
+    removed: Annotated[list[int] | None, Form()] = None,
+    reason: Annotated[Reason | None, Form()] = None,
+    reason_note: Annotated[str, Form()] = "",
+) -> SaveCoversBody:
+    """The save's form fields, beside the new image files; `removed` repeats once per image id."""
     try:
-        return SaveCoversBody.model_validate_json(changes)
+        return SaveCoversBody(image_id=image_id, suggestion=suggestion, upload=upload, removed=removed or [], reason=reason, reason_note=reason_note)
     except ValidationError as e:
-        raise RequestValidationError(e.errors())
+        raise RequestValidationError([{**error, "loc": ("body", *error["loc"])} for error in e.errors()])
+
+
+SaveForm = Annotated[SaveCoversBody, Depends(_save_form)]
 
 
 def _store_uploads(doc, files: list[UploadFile], user, client_ip: str) -> list[int]:
@@ -152,8 +164,7 @@ def _store_uploads(doc, files: list[UploadFile], user, client_ip: str) -> list[i
     return ids
 
 
-def _save(key: str, changes: str, files: list[UploadFile], client_ip: str) -> SaveCoversResponse:
-    body = _parse_changes(changes)
+def _save(key: str, body: SaveCoversBody, files: list[UploadFile], client_ip: str) -> SaveCoversResponse:
     doc, user = _get_writable_doc(key)
     if body.upload is not None and body.upload >= len(files):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="upload is not one of the files sent")
@@ -198,15 +209,15 @@ def author_photos(olid: AuthorId, _: AuthDep) -> CoverManagerState:
 
 
 @router.post("/books/{olid}/covers.json", response_model=SaveCoversResponse)
-def edition_covers_save(olid: EditionId, changes: ChangesForm, client_ip: ClientIpDep, _: AuthDep, files: FilesForm = None) -> SaveCoversResponse:
-    return _save(f"/books/{olid}", changes, files or [], client_ip)
+def edition_covers_save(olid: EditionId, body: SaveForm, client_ip: ClientIpDep, _: AuthDep, files: FilesForm = None) -> SaveCoversResponse:
+    return _save(f"/books/{olid}", body, files or [], client_ip)
 
 
 @router.post("/works/{olid}/covers.json", response_model=SaveCoversResponse)
-def work_covers_save(olid: WorkId, changes: ChangesForm, client_ip: ClientIpDep, _: AuthDep, files: FilesForm = None) -> SaveCoversResponse:
-    return _save(f"/works/{olid}", changes, files or [], client_ip)
+def work_covers_save(olid: WorkId, body: SaveForm, client_ip: ClientIpDep, _: AuthDep, files: FilesForm = None) -> SaveCoversResponse:
+    return _save(f"/works/{olid}", body, files or [], client_ip)
 
 
 @router.post("/authors/{olid}/photos.json", response_model=SaveCoversResponse)
-def author_photos_save(olid: AuthorId, changes: ChangesForm, client_ip: ClientIpDep, _: AuthDep, files: FilesForm = None) -> SaveCoversResponse:
-    return _save(f"/authors/{olid}", changes, files or [], client_ip)
+def author_photos_save(olid: AuthorId, body: SaveForm, client_ip: ClientIpDep, _: AuthDep, files: FilesForm = None) -> SaveCoversResponse:
+    return _save(f"/authors/{olid}", body, files or [], client_ip)

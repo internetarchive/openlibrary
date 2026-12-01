@@ -126,7 +126,10 @@ test('choosing a real file sends it with Save, which puts it on the page at full
 
     await vi.waitFor(() => expect(document.querySelector('.bookCover img').getAttribute('src')).toBe(`${COVERSTORE}/b/id/77-M.jpg`));
     const save = calls.find(c => c.route === 'POST /books/OL1M/covers.json');
-    expect(JSON.parse(save.init.body.get('changes'))).toEqual({ upload: 0, removed: [], reason: 'wrong' });
+    expect([...save.init.body].filter(([name]) => name !== 'files')).toEqual([
+        ['upload', '0'],
+        ['reason', 'wrong']
+    ]);
     // The firewall rejects some real filenames (#13286), so the file goes out under a neutral one.
     expect(save.init.body.get('files').name).toBe('image.png');
     expect(document.querySelector('.bookCover img').getAttribute('srcset')).toBe(`${COVERSTORE}/b/id/77-L.jpg 2x`);
@@ -222,7 +225,7 @@ test('removing the only cover shows the blank placeholder in place, without relo
     await vi.waitFor(() => expect(document.querySelector('.SRPCoverBlank').style.display).toBe('block'));
     expect(document.querySelector('.SRPCover').style.display).toBe('none');
     const save = calls.find(c => c.route === 'POST /books/OL1M/covers.json');
-    expect(JSON.parse(save.init.body.get('changes'))).toEqual({ removed: [10] });
+    expect([...save.init.body]).toEqual([['removed', '10']]);
     expect(window.__notReloaded).toBe(true);
     delete window.__notReloaded;
 });

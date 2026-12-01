@@ -1,7 +1,6 @@
 """Tests for the cover manager endpoints in openlibrary/fastapi/covers.py."""
 
 import io
-import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -52,8 +51,9 @@ def test_only_books_works_and_authors(fastapi_client, mock_authenticated_user, d
 
 
 def save(fastapi_client, changes: dict, files=()):
-    """POST the dialog's changes, with `files` as (name, bytes, type) tuples."""
-    return fastapi_client.post("/books/OL1M/covers.json", data={"changes": json.dumps(changes)}, files=[("files", f) for f in files])
+    """POST the dialog's changes as form fields, with `files` as (name, bytes, type) tuples."""
+    data = {name: [str(v) for v in value] if isinstance(value, list) else str(value) for name, value in changes.items()}
+    return fastapi_client.post("/books/OL1M/covers.json", data=data, files=[("files", f) for f in files])
 
 
 def png(width=300, height=450) -> bytes:
@@ -96,7 +96,7 @@ def test_read_only_patrons_cannot_save(fastapi_client, mock_authenticated_user, 
 
 
 def test_save(fastapi_client, mock_authenticated_user, doc, applied, stored):
-    response = save(fastapi_client, {"image_id": 7, "removed": [3]})
+    response = save(fastapi_client, {"image_id": 7, "removed": [3, 4]})
     assert response.status_code == 200
     assert response.json() == {"cover_id": 7}
     assert stored == []
@@ -104,7 +104,7 @@ def test_save(fastapi_client, mock_authenticated_user, doc, applied, stored):
         "image_id": 7,
         "suggestion": None,
         "added": [],
-        "removed": [3],
+        "removed": [3, 4],
         "ip": "1.2.3.4",
     }
 
@@ -179,14 +179,16 @@ def test_save_passes_the_reason_on(fastapi_client, mock_authenticated_user, doc,
         {"image_id": 7, "suggestion": "archive-cover"},
         {"image_id": 7, "upload": 0},
         {"removed": list(range(101))},
+        {"removed": ["three"]},
     ],
 )
 def test_save_rejects_bad_changes(fastapi_client, mock_authenticated_user, doc, changes):
     assert save(fastapi_client, changes).status_code == 422
 
 
-def test_save_rejects_changes_that_are_not_json(fastapi_client, mock_authenticated_user, doc):
-    assert fastapi_client.post("/books/OL1M/covers.json", data={"changes": "{"}).status_code == 422
+def test_save_errors_name_the_field(fastapi_client, mock_authenticated_user, doc):
+    response = save(fastapi_client, {"image_id": 7, "reason": "other", "reason_note": "x" * 201})
+    assert [error["loc"] for error in response.json()["detail"]] == [["body", "reason_note"]]
 
 
 @pytest.mark.parametrize(

@@ -75,9 +75,13 @@ const picked = el => picks(el).filter(input => input.checked);
 const slotImage = (el, slot) => q(el, `.slot.${slot} img`)?.getAttribute('src');
 const currentPick = el => picks(el).find(b => b.getAttribute('aria-label').endsWith('(current cover)'));
 const file = (name, type, size = 10) => new File([new Uint8Array(size)], name, { type });
+const formFields = body => ({
+    ...Object.fromEntries([...body].filter(([name]) => name !== 'files' && name !== 'removed')),
+    removed: body.getAll('removed')
+});
 const savePost = () => calls.find(c => c.init.method === 'POST');
-/** The JSON half of a save; its files are under `files`. */
-const sent = () => JSON.parse(savePost().init.body.get('changes'));
+/** A save's form fields as sent, with `removed` gathered from its repeats; its files are under `files`. */
+const sent = () => formFields(savePost().init.body);
 
 async function chooseReason(el, value, note) {
     const select = q(el, '.reason select');
@@ -511,7 +515,7 @@ describe('ol-cover-manager saving', () => {
         el.addEventListener('ol-cover-manager-save', e => saved(e.detail));
         await el._save();
         expect(savePost().url).toBe('/books/OL1M/covers.json');
-        expect(sent()).toEqual({ suggestion: 'archive-cover', removed: [11], reason: 'wrong' });
+        expect(sent()).toEqual({ suggestion: 'archive-cover', removed: ['11'], reason: 'wrong' });
         // Under a neutral name: the firewall rejects some real ones.
         expect(
             savePost()
@@ -528,7 +532,7 @@ describe('ol-cover-manager saving', () => {
         // Newest first: b.png is files[0] and is picked; pick a.jpg instead.
         el._select(el._added[1]);
         await el._save();
-        expect(sent()).toEqual({ upload: 1, removed: [] });
+        expect(sent()).toEqual({ upload: '1', removed: [] });
         expect(
             savePost()
                 .init.body.getAll('files')
@@ -546,7 +550,7 @@ describe('ol-cover-manager saving', () => {
         el.addEventListener('ol-cover-manager-save', e => saved(e.detail));
         el._remove(STATE.items[2]);
         await el._save();
-        expect(sent()).toEqual({ removed: [10] });
+        expect(sent()).toEqual({ removed: ['10'] });
         expect(saved).toHaveBeenCalledWith({ coverId: null });
     });
 
@@ -603,7 +607,7 @@ describe('ol-cover-manager saving', () => {
         el._remove(STATE.items[3]);
         await el.updateComplete;
         await el._save();
-        expect(sent()).toEqual({ image_id: 10, removed: [11] });
+        expect(sent()).toEqual({ image_id: '10', removed: ['11'] });
     });
 
     test('removing a new image drops it, so there is nothing to save', async () => {

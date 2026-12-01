@@ -1183,7 +1183,8 @@ export class OlCoverManager extends LitElement {
         const reason = asked && this._reason ? { reason: this._reason, ...(note ? { reason_note: note } : {}) } : {};
         try {
             const body = new FormData();
-            body.append('changes', JSON.stringify({ ...selection, removed: this._removedIds, ...reason }));
+            for (const [name, value] of Object.entries({ ...selection, ...reason })) body.append(name, value);
+            for (const id of this._removedIds) body.append('removed', id);
             // Send a neutral name: the firewall rejects some real ones (apostrophes, #13286), and the server only checks the extension.
             for (const { file } of uploads) body.append('files', file, `image.${file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1]}`);
             const response = await fetch(`${this._endpoint}.json`, {
