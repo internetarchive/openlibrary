@@ -41,6 +41,7 @@ def test_affiliate_load_config_sets_script_context(monkeypatch, tmp_path):
     script_site = stub_script_setup(monkeypatch)
     monkeypatch.setattr(config, "amazon_creators_api", {"key": "test", "secret": "test", "id": "test"}, raising=False)
     monkeypatch.setattr(affiliate_server, "AmazonCreatorsAPI", Mock())
+    monkeypatch.setattr(web, "amazon_api", None, raising=False)  # load_config() sets it
     config_path = tmp_path / "openlibrary.yml"
     config_path.touch()
 
@@ -57,6 +58,7 @@ def test_stats_initializes_script_context(monkeypatch):
     monkeypatch.setattr(infogami, "load_config", lambda path: None)
     monkeypatch.setattr(config, "infobase_config_file", None, raising=False)
     monkeypatch.setattr(config, "plugin_path", [], raising=False)
+    monkeypatch.setattr(config, "site", None, raising=False)  # setup_ol_config() sets it
 
     def run():
         stats.setup_ol_config("openlibrary.yml")
@@ -87,10 +89,19 @@ def test_preview_sets_context_before_catalog_matching(monkeypatch, tmp_path, cap
     script_site = stub_script_setup(monkeypatch)
     config_path = tmp_path / "openlibrary.yml"
     config_path.touch()
-    feed = SimpleNamespace(provider_name="test", url="https://example.org/feed", to_feed=lambda: None)
+    feed = SimpleNamespace(
+        provider_name="test",
+        url="https://example.org/feed",
+        feed_type=None,
+        data=None,
+        to_feed=lambda: None,
+    )
     monkeypatch.setattr(cli, "setup_requests", lambda: None)
     monkeypatch.setattr(cli.FeedRegistry, "all", lambda: [feed])
-    monkeypatch.setattr(cli.harvest, "build_session", lambda: None)
+    # A session object (not None) so _session_for can scope auth onto it; the
+    # harvest path now sets session.auth per feed. iter_pages is mocked below, so
+    # the session is never used to make a request.
+    monkeypatch.setattr(cli.harvest, "build_session", SimpleNamespace)
     monkeypatch.setattr(cli.harvest, "iter_pages", lambda *args: [{"publications": [{}]}])
     monkeypatch.setattr(cli.harvest, "_parse_publication", lambda *args: ({"source_records": ["test:1"]}, None))
     called = []
