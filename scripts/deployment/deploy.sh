@@ -74,6 +74,9 @@ SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
 # Set by check_nginx_config when the gate is skipped, so the end-of-deploy
 # summary can say so too; see the comment on SKIP_NGINX_CHECK there.
 NGINX_CHECK_SKIPPED=0
+# Set when the wizard's pre-flight checks pass, so the olsystem step it runs a minute
+# later skips them. The openlibrary step, after the olbase build, checks again.
+PREFLIGHT_PASSED=""
 # GET <path> from GitHub's API. Through gh when it's logged in: without it, GitHub allows
 # 60 requests an hour per IP, which a shared office IP can run out of.
 github_api() {
@@ -209,28 +212,6 @@ wait_yn() {
     done
 }
 
-check_crons() {
-    # Check if any critical cron jobs are running:
-    CRITICAL_JOBS="oldump.sh|process_partner_data.sh|update_stale_work_references.py|promise_batch_imports.py"
-
-    echo ""
-    echo -n "Checking for running critical cron jobs... "
-    RUNNING_CRONS=$(ssh ol-home0.us.archive.org ps -ef | grep -v grep | grep -E "$CRITICAL_JOBS" || true)
-
-    # If KILL_CRON is an empty string and there are running jobs, exit early
-    if [ -z "$KILL_CRON" ] && [ -n "$RUNNING_CRONS" ]; then
-        echo "$(red ✗)"
-        echo "Critical cron jobs are currently running. Halting deployment:"
-        echo "$RUNNING_CRONS"
-        echo ""
-        echo "Set KILL_CRON=1 and run script again to override."
-        echo ""
-        exit 1
-    else
-        echo "$(green ✓)"
-    fi
-}
-
 check_for_local_changes() {
     SERVER=$1
     REPO_DIR=$2
@@ -267,17 +248,31 @@ check_for_local_changes() {
     fi
 }
 
-check_server_access() {
+# Access, critical crons and storage, on every server at once in one table. A failure
+# here is better fixed before the deploy is announced or anything is copied.
+preflight_checks() {
     echo ""
-    echo "Checking server access..."
+    echo "Pre-flight checks..."
     local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
-        start_server_job "$name" "sudo usermod -a -G docker \"\$USER\"" -o ConnectTimeout=10
+        queue_server_job "$name" access "sudo usermod -a -G docker \"\$USER\""
     done
-    if ! wait_for_server_jobs "Could not access"; then
-        echo "These checks can't answer prompts: if ssh wanted a password or to confirm a host key, ssh to that server once by hand, then retry."
-        return 1
+    start_storage_checks
+    if [ -z "$KILL_CRON" ]; then
+        # [o]ldump etc., so the pattern can't match this command's own command line.
+        queue_server_job ol-home0 crons "! ps -ef | grep -E '[o]ldump.sh|[p]rocess_partner_data.sh|[u]pdate_stale_work_references.py|[p]romise_batch_imports.py'"
     fi
+    run_server_jobs && return 0
+    case "$FAILED_CHECKS" in *" access "*)
+        echo "access: these checks can't answer prompts. If ssh wanted a password or to confirm a host key, ssh to that server once by hand." ;;
+    esac
+    case "$FAILED_CHECKS" in *" crons "*)
+        echo "crons: critical jobs are running on ol-home0 (listed above). Wait for them to finish, or set KILL_CRON=1 and run again to deploy anyway." ;;
+    esac
+    case "$FAILED_CHECKS" in *" storage "*)
+        print_storage_advice ;;
+    esac
+    return 1
 }
 
 copy_to_servers() {
@@ -363,12 +358,11 @@ deploy_olsystem() {
     echo "$(bold "[Now] Starting $REPO deployment at $(date)")"
     echo "Deploying to: $HOSTNAMES"
 
-    check_server_access
-    check_crons
-
-    while ! check_server_storage; do
-        read -p "Press Enter to retry..."
-    done
+    if [ -z "$PREFLIGHT_PASSED" ]; then
+        until preflight_checks; do
+            read -p "Press Enter to retry..."
+        done
+    fi
 
     cd $DEPLOY_DIR
 
@@ -583,10 +577,7 @@ deploy_openlibrary() {
         exit 1
     fi
 
-    check_server_access
-    check_crons
-
-    while ! check_server_storage; do
+    until preflight_checks; do
         read -p "Press Enter to retry..."
     done
 
@@ -736,83 +727,159 @@ wait_with_spinner() {
 }
 
 SERVER_JOB_NAMES=()
-SERVER_JOB_PIDS=()
-SERVER_JOB_OUTPUTS=()
+SERVER_JOB_CHECKS=()
+SERVER_JOB_COMMANDS=()
 
-# Start running <remote command> over ssh on <server> (a hostname without $SERVER_SUFFIX),
-# in the background; any further arguments are ssh options. Wait for the jobs started this
-# way with wait_for_server_jobs.
-start_server_job() {
-    local name=$1 command=$2 output
-    shift 2
-    output=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
-    # BatchMode: a background ssh fails on a password or host key prompt instead of
-    # drawing it over the wizard.
-    ssh -o BatchMode=yes "$@" "${name}${SERVER_SUFFIX}" "$command" &> "$output" &
-    SERVER_JOB_NAMES+=("$name")
-    SERVER_JOB_PIDS+=($!)
-    SERVER_JOB_OUTPUTS+=("$output")
+# Queue <remote command> to run over ssh on <server> (a hostname without $SERVER_SUFFIX),
+# as <check>, the column run_server_jobs shows it in.
+queue_server_job() {
+    SERVER_JOB_NAMES+=("$1")
+    SERVER_JOB_CHECKS+=("$2")
+    SERVER_JOB_COMMANDS+=("$3")
 }
 
-# Wait for every server job, then print "<failure message> <server>:" and the output of
-# each one that failed; returns 1 if any failed. On a terminal, shows a line per server,
-# redrawn in place: a spinner and the elapsed time while it runs, then ✓ or ✗ and how
-# long it took.
-wait_for_server_jobs() {
-    local i n=0 start=$SECONDS running=${#SERVER_JOB_PIDS[@]} frame line ok_mark fail_mark failed=0 results=() times=()
+# Prints the index of <value> among the remaining arguments, or nothing.
+index_of() {
+    local value=$1 i=0 item
+    shift
+    for item in "$@"; do
+        if [ "$item" = "$value" ]; then
+            echo "$i"
+            return
+        fi
+        i=$((i + 1))
+    done
+}
+
+# At most this many at once: the servers are reached through IA's ssh gateway, which
+# drops new connections when too many start at the same moment.
+MAX_SSH_CONNECTIONS=6
+
+# Run the queued server jobs in the background, then print "<check> failed on <server>:"
+# and the output of each one that failed, once per server that ssh couldn't reach. Sets
+# FAILED_CHECKS to the failed checks, space-separated with a space at each end; returns 1
+# if any failed. On a terminal, shows a table with a row per server and a column per
+# check, redrawn in place: a spinner and the elapsed time while a check runs, then ✓ or ✗
+# and how long it took.
+run_server_jobs() {
+    local i r c n=0 next=0 active running frame line ok_mark fail_mark text visible padding output failed=0 width=10
+    local rows=() cols=() job_row=() job_col=() pids=() outputs=() started=() results=() times=() cells=()
+    for i in "${!SERVER_JOB_NAMES[@]}"; do
+        r=$(index_of "${SERVER_JOB_NAMES[$i]}" "${rows[@]}")
+        if [ -z "$r" ]; then
+            r=${#rows[@]}
+            rows+=("${SERVER_JOB_NAMES[$i]}")
+        fi
+        c=$(index_of "${SERVER_JOB_CHECKS[$i]}" "${cols[@]}")
+        if [ -z "$c" ]; then
+            c=${#cols[@]}
+            cols+=("${SERVER_JOB_CHECKS[$i]}")
+        fi
+        job_row[$i]=$r
+        job_col[$i]=$c
+    done
     if [ -t 1 ]; then
         ok_mark=$(green ✓)
         fail_mark=$(red ✗)
-        for i in "${!SERVER_JOB_PIDS[@]}"; do echo; done
-        while [ "$running" -gt 0 ]; do
-            # Each frame is printed at once, so Ctrl-C can't land with the cursor mid-board.
-            printf -v frame '\033[%dA' "${#SERVER_JOB_PIDS[@]}"  # back up to the first server's line
-            running=0
-            for i in "${!SERVER_JOB_PIDS[@]}"; do
-                if [ -z "${results[$i]}" ] && ! kill -0 "${SERVER_JOB_PIDS[$i]}" 2>/dev/null; then
-                    results[$i]=0
-                    wait "${SERVER_JOB_PIDS[$i]}" || results[$i]=$?
-                    format_elapsed $((SECONDS - start))
-                    times[$i]=$ELAPSED
-                fi
-                if [ -z "${results[$i]}" ]; then
-                    running=$((running + 1))
-                    format_elapsed $((SECONDS - start))
-                    printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]}" "$ELAPSED"
-                elif [ "${results[$i]}" -eq 0 ]; then
-                    printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "$ok_mark" "${times[$i]}"
-                else
-                    printf -v line '\033[K   %-12s %s %s\n' "${SERVER_JOB_NAMES[$i]}" "$fail_mark" "${times[$i]}"
-                fi
-                frame+=$line
-            done
-            printf '%s' "$frame"
-            n=$((n + 1))
-            if [ "$running" -gt 0 ]; then
-                sleep 0.1
+        printf '   %-12s' ''
+        for c in "${!cols[@]}"; do printf '%-*s' "$width" "${cols[$c]}"; done
+        echo
+        for r in "${!rows[@]}"; do echo; done
+    fi
+    while true; do
+        active=0
+        for i in "${!pids[@]}"; do
+            if [ -z "${results[$i]}" ]; then
+                active=$((active + 1))
             fi
         done
-    else
-        for i in "${!SERVER_JOB_PIDS[@]}"; do
-            echo -n "   ${SERVER_JOB_NAMES[$i]} ... "
-            results[$i]=0
-            wait "${SERVER_JOB_PIDS[$i]}" || results[$i]=$?
-            if [ "${results[$i]}" -eq 0 ]; then
-                echo "$(green ✓)"
+        while [ "$next" -lt "${#SERVER_JOB_NAMES[@]}" ] && [ "$active" -lt "$MAX_SSH_CONNECTIONS" ]; do
+            output=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
+            # BatchMode: a background ssh fails on a password or host key prompt instead
+            # of drawing it over the wizard.
+            ssh -o BatchMode=yes -o ConnectTimeout=10 "${SERVER_JOB_NAMES[$next]}${SERVER_SUFFIX}" "${SERVER_JOB_COMMANDS[$next]}" &> "$output" &
+            pids[$next]=$!
+            outputs[$next]=$output
+            started[$next]=$SECONDS
+            next=$((next + 1))
+            active=$((active + 1))
+        done
+        running=0
+        cells=()
+        for i in "${!SERVER_JOB_NAMES[@]}"; do
+            if [ -z "${pids[$i]}" ]; then
+                running=$((running + 1))
+                continue
+            fi
+            if [ -z "${results[$i]}" ] && ! kill -0 "${pids[$i]}" 2>/dev/null; then
+                results[$i]=0
+                wait "${pids[$i]}" || results[$i]=$?
+                format_elapsed $((SECONDS - started[i]))
+                times[$i]=$ELAPSED
+            fi
+            if [ -z "${results[$i]}" ]; then
+                running=$((running + 1))
+                format_elapsed $((SECONDS - started[i]))
+                text="${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]} $ELAPSED"
+                visible=$((2 + ${#ELAPSED}))
+            elif [ "${results[$i]}" -eq 0 ]; then
+                text="$ok_mark ${times[$i]}"
+                visible=$((2 + ${#times[$i]}))
             else
-                echo "$(red ✗)"
+                text="$fail_mark ${times[$i]}"
+                visible=$((2 + ${#times[$i]}))
+            fi
+            printf -v padding '%*s' $((width - visible)) ''
+            cells[${job_row[$i]} * ${#cols[@]} + ${job_col[$i]}]="$text$padding"
+        done
+        if [ -t 1 ]; then
+            # Each frame is printed at once, so Ctrl-C can't land with the cursor mid-table.
+            printf -v frame '\033[%dA' "${#rows[@]}"  # back up to the first server's line
+            for r in "${!rows[@]}"; do
+                printf -v line '\033[K   %-12s' "${rows[$r]}"
+                for c in "${!cols[@]}"; do
+                    text=${cells[r * ${#cols[@]} + c]}
+                    if [ -z "$text" ]; then
+                        printf -v text '%*s' "$width" ''
+                    fi
+                    line+=$text
+                done
+                frame+="$line"$'\n'
+            done
+            printf '%s' "$frame"
+        fi
+        n=$((n + 1))
+        if [ "$running" -eq 0 ]; then
+            break
+        fi
+        sleep 0.1
+    done
+    if [ ! -t 1 ]; then
+        for i in "${!SERVER_JOB_NAMES[@]}"; do
+            if [ "${results[$i]}" -eq 0 ]; then
+                echo "   ${SERVER_JOB_NAMES[$i]} ${SERVER_JOB_CHECKS[$i]} ... $(green ✓)"
+            else
+                echo "   ${SERVER_JOB_NAMES[$i]} ${SERVER_JOB_CHECKS[$i]} ... $(red ✗)"
             fi
         done
     fi
-    for i in "${!SERVER_JOB_PIDS[@]}"; do
+    FAILED_CHECKS=" "
+    local unreachable=" "
+    for i in "${!SERVER_JOB_NAMES[@]}"; do
         if [ "${results[$i]}" -ne 0 ]; then
-            echo "$(red "$1 ${SERVER_JOB_NAMES[$i]}${SERVER_SUFFIX}:")"
-            sed 's/^/      /' "${SERVER_JOB_OUTPUTS[$i]}"
+            # 255 is ssh failing to connect: say so once per server, not for each check.
+            if [ "${results[$i]}" -eq 255 ]; then
+                case "$unreachable" in *" ${SERVER_JOB_NAMES[$i]} "*) continue ;; esac
+                unreachable+="${SERVER_JOB_NAMES[$i]} "
+            fi
+            echo "$(red "${SERVER_JOB_CHECKS[$i]} failed on ${SERVER_JOB_NAMES[$i]}${SERVER_SUFFIX}:")"
+            sed 's/^/      /' "${outputs[$i]}"
+            FAILED_CHECKS+="${SERVER_JOB_CHECKS[$i]} "
             failed=1
         fi
     done
-    rm -f "${SERVER_JOB_OUTPUTS[@]}"
-    SERVER_JOB_NAMES=() SERVER_JOB_PIDS=() SERVER_JOB_OUTPUTS=()
+    rm -f "${outputs[@]}"
+    SERVER_JOB_NAMES=() SERVER_JOB_CHECKS=() SERVER_JOB_COMMANDS=()
     return $failed
 }
 
@@ -850,7 +917,7 @@ start_nexus_warm() {
     NEXUS_WARM_DIGEST=$digest
     NEXUS_WARM_SERVER=$(echo "${SERVERS:-$ALL_HOSTNAMES}" | awk '{print $1}')
     NEXUS_WARM_OUTPUT=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
-    # BatchMode: see start_server_job.
+    # BatchMode: see run_server_jobs.
     ssh -o BatchMode=yes "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
     NEXUS_WARM_PID=$!
     echo "   Warming the nexus cache on ${NEXUS_WARM_SERVER} in the background (olbase@${digest})"
@@ -893,7 +960,7 @@ deploy_images() {
     wait_nexus_warm || return 1
 
     for SERVER_NAME in $HOSTNAMES; do
-        start_server_job "$SERVER_NAME" "
+        queue_server_job "$SERVER_NAME" pull "
             set -e;
             docker pull openlibrary/olbase@${OLBASE_DIGEST}
             echo 'FROM openlibrary/olbase@${OLBASE_DIGEST}' | docker build --tag openlibrary/olbase:latest -f - .
@@ -903,7 +970,7 @@ deploy_images() {
         "
     done
     echo "Waiting for all servers to finish pulling images..."
-    wait_for_server_jobs "Failed to pull images on"
+    run_server_jobs
 }
 
 check_servers_in_sync() {
@@ -913,30 +980,36 @@ check_servers_in_sync() {
     echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh rebuild"
 }
 
-check_server_storage() {
-    echo "Checking server storage space..."
+# Fails a server with less than 2GB free on any of the mounts at /, /1 or /2.
+start_storage_checks() {
     local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
-        # Fails if any of the mounts at /, /1 or /2 has less than 2GB free.
-        start_server_job "$name" "
+        queue_server_job "$name" storage "
             sudo df -B1 | grep -E ' /[12]?\$' | awk '\$4 < 2147483648 { low = 1 } END { exit low }' && exit 0
             echo 'Less than 2GB free:'
             sudo df -h | grep -E ' /[12]?\$'
             exit 1
         "
     done
-    if ! wait_for_server_jobs "Storage check failed on"; then
-        echo "Some servers have less than 2GB of free space. Please free up space before proceeding."
-        echo "Run the docker builder cache prune command on the failing servers to free up space."
-        echo "eg. ssh FOO docker builder prune -f"
-        echo ""
-        echo "This command takes a while to run; 10 - 50 minutes. Note you CANNOT run any other docker "
-        echo "commands while this is running. Also note that you CANNOT kill the prune command once it has "
-        echo "started. If you do it will continue to run in the background, and docker commands will still "
-        echo "not work until it finishes."
-        return 1
-    fi
-    return 0
+}
+
+print_storage_advice() {
+    echo "storage: some servers have less than 2GB of free space. Please free up space before proceeding."
+    echo "Run the docker builder cache prune command on the failing servers to free up space."
+    echo "eg. ssh FOO docker builder prune -f"
+    echo ""
+    echo "This command takes a while to run; 10 - 50 minutes. Note you CANNOT run any other docker "
+    echo "commands while this is running. Also note that you CANNOT kill the prune command once it has "
+    echo "started. If you do it will continue to run in the background, and docker commands will still "
+    echo "not work until it finishes."
+}
+
+check_server_storage() {
+    echo "Checking server storage space..."
+    start_storage_checks
+    run_server_jobs && return 0
+    print_storage_advice
+    return 1
 }
 
 prune_docker () {
@@ -1228,6 +1301,12 @@ deploy_wizard() {
     fi
     echo ""
 
+    until preflight_checks; do
+        read -p "Press Enter to retry..."
+    done
+    PREFLIGHT_PASSED=1
+    echo ""
+
     # Announce the deploy
     if [ -z "$LATEST_TAG" ]; then
         echo "$(yellow "[Warning] Couldn't get the latest release from GitHub, so the links below are missing it. Fix them before posting.")"
@@ -1345,10 +1424,9 @@ elif [ "$1" == "openlibrary" ]; then
     fi
 elif [ "$1" == "images" ]; then
     deploy_images $2
-elif [ "$1" == "access" ]; then
-    check_server_access
+elif [ "$1" == "preflight" ]; then
+    preflight_checks
 elif [ "$1" == "warm" ]; then
-    check_server_access
     check_olbase_image_up_to_date
     fetch_olbase_digest
     start_nexus_warm "$OLBASE_LATEST_DIGEST"
@@ -1374,7 +1452,7 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ]; then  # If this works to detect empty
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|access|warm|check_server_storage|k8s <sha>]"
+    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha>]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"

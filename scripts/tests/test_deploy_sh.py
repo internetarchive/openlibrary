@@ -157,36 +157,94 @@ def test_any_exit_stops_the_warm(ending, run):
     assert not Path(output_file).exists()
 
 
-def test_check_server_access_reports_every_unreachable_server(run):
-    rc, out, _ = run(
-        """
-        ssh() { case "$*" in *h1* | *h3*) echo "ssh: connect to host $5 port 22: Connection refused" >&2; return 255;; esac; }
-        SERVERS="h1 h2 h3" check_server_access || echo "rc=$?"
-        """
-    )
+# ssh for the pre-flight checks: h1 is unreachable, h2 is low on space, and a critical
+# cron is running on ol-home0.
+PREFLIGHT_SSH = r"""
+ssh() {
+    while [ "${1#-}" != "$1" ]; do shift 2; done
+    echo "$1 $2" >> "$SSH_LOG"
+    case "$1:$2" in
+        h1.test:*) echo "ssh: connect to host h1.test port 22: Connection refused" >&2; return 255;;
+        ol-home0.test:*"ps -ef"*) echo "root 42 1 0 01:00 ? python3 promise_batch_imports.py"; return 1;;
+        h2.test:*df*) echo "Less than 2GB free:"; return 1;;
+    esac
+}
+"""
+
+
+def test_preflight_checks_report_each_failure_with_its_fix(run):
+    rc, out, _ = run(PREFLIGHT_SSH + 'SERVERS="h1 h2 h3" preflight_checks || echo "rc=$?"')
     assert rc == 0, out
-    assert "Could not access h1.test:\n      ssh: connect to host h1.test port 22: Connection refused" in out
-    assert "Could not access h3.test:" in out
-    assert "Could not access h2.test" not in out
+    assert "access failed on h1.test:\n      ssh: connect to host h1.test port 22: Connection refused" in out
+    assert "storage failed on h2.test:\n      Less than 2GB free:" in out
+    assert "crons failed on ol-home0.test:\n      root 42 1 0 01:00 ? python3 promise_batch_imports.py" in out
+    assert "failed on h3.test" not in out
+    assert "storage failed on h1.test" not in out, "an unreachable server's error is shown once"
+    assert "ssh to that server once by hand" in out
+    assert "set KILL_CRON=1" in out
+    assert "some servers have less than 2GB of free space" in out
     assert "rc=1" in out
 
 
-def test_check_server_access_checks_the_servers_at_once(run):
-    started = time.monotonic()
-    rc, out, _ = run('ssh() { sleep 1; }; SERVERS="h1 h2 h3 h4" check_server_access')
+def test_kill_cron_skips_the_cron_check(run):
+    rc, out, ssh_calls = run(PREFLIGHT_SSH + 'KILL_CRON=1 SERVERS="h3" preflight_checks')
     assert rc == 0, out
-    assert time.monotonic() - started < 3, "the four 1s checks ran one after another"
+    assert not any("ps -ef" in call for call in ssh_calls), ssh_calls
 
 
-def test_check_server_access_leaves_the_warm_for_the_exit_trap(run):
-    # The wizard checks access while the warm may still be pulling.
+def test_the_cron_check_does_not_find_itself(run):
+    # On ol-home0, ps lists the check's own command line, which names every critical job.
+    rc, out, _ = run(
+        """
+        ssh() {
+            while [ "${1#-}" != "$1" ]; do shift 2; done
+            case "$2" in *"ps -ef"*)
+                ps() { echo "deploy 7 1 0 01:00 ? bash -c $CHECK"; }
+                CHECK=$2 eval "$2";;
+            esac
+        }
+        SERVERS="h3" preflight_checks
+        """
+    )
+    assert rc == 0, out
+    assert "crons failed" not in out
+
+
+def test_preflight_checks_run_in_parallel(run):
+    started = time.monotonic()
+    rc, out, _ = run('ssh() { sleep 1; }; SERVERS="h1 h2 h3 h4" preflight_checks')
+    assert rc == 0, out
+    assert time.monotonic() - started < 4, "the nine 1s checks ran one after another"
+
+
+def test_at_most_six_ssh_connections_at_once(run, tmp_path):
+    # Each fake ssh notes how many are open as it starts.
+    rc, out, ssh_calls = run(
+        f"""
+        ssh() {{
+            local me
+            me=$(mktemp "{tmp_path}/open.XXXXXX")
+            ls "{tmp_path}" | grep -c '^open' >> "$SSH_LOG"
+            sleep 0.3
+            rm "$me"
+        }}
+        SERVERS="h1 h2 h3 h4 h5 h6" preflight_checks
+        """
+    )
+    assert rc == 0, out
+    assert len(ssh_calls) == 13, ssh_calls
+    assert max(int(n) for n in ssh_calls) <= 6, ssh_calls
+
+
+def test_preflight_checks_leave_the_warm_for_the_exit_trap(run):
+    # The wizard runs these while the warm may still be pulling.
     rc, out, _ = run(
         f"""
-        ssh() {{ case "$*" in *usermod*) return 0;; esac; exec sleep 30; }}
+        ssh() {{ case "$*" in *"docker pull"*) exec sleep 30;; esac; }}
         start_nexus_warm {NEW} > /dev/null
         echo "pid=$NEXUS_WARM_PID"
         sleep 0.3  # see test_any_exit_stops_the_warm
-        check_server_access > /dev/null
+        preflight_checks > /dev/null
         exit 1
         """
     )
@@ -206,7 +264,7 @@ def test_check_server_storage_reports_low_space_and_unreachable_servers(run):
             case "$HOST" in full.test) echo "/dev/sdb1 100 50 1000 99% /1";; esac
         }
         ssh() {
-            [ "$1 $2" = "-o BatchMode=yes" ] && shift 2
+            while [ "${1#-}" != "$1" ]; do shift 2; done
             case "$1" in gone.test) echo "ssh: Could not resolve hostname gone.test" >&2; return 255;; esac
             HOST=$1 eval "$2"
         }
@@ -214,9 +272,9 @@ def test_check_server_storage_reports_low_space_and_unreachable_servers(run):
         """
     )
     assert rc == 0, out
-    assert "Storage check failed on full.test:\n      Less than 2GB free:\n      /dev/sdb1  100G  100G  1K  100% /1" in out
-    assert "Storage check failed on gone.test:\n      ssh: Could not resolve hostname gone.test" in out
-    assert "Storage check failed on roomy.test" not in out
+    assert "storage failed on full.test:\n      Less than 2GB free:\n      /dev/sdb1  100G  100G  1K  100% /1" in out
+    assert "storage failed on gone.test:\n      ssh: Could not resolve hostname gone.test" in out
+    assert "storage failed on roomy.test" not in out
     assert "rc=1" in out
 
 
