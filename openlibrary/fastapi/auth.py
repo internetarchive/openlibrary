@@ -195,10 +195,13 @@ async def require_librarian(
 LibrarianDep = Annotated[AuthenticatedUser, Depends(require_librarian)]
 
 
-async def require_super_librarian_or_higher(
+def require_super_librarian_or_higher(
     _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
 ) -> AuthenticatedUser:
     """FastAPI dependency that requires super-librarian-level access.
+
+    A plain ``def``, so FastAPI runs it in the threadpool: ``get_current_user``
+    blocks on infobase.
 
     Checks that the authenticated user is an admin or super-librarian
     (``is_super_librarian_or_higher``). Returns 403 if the user lacks
