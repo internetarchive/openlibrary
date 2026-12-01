@@ -44,7 +44,8 @@ addopts = "-m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_
 # So --doctest-modules can import docker/gunicorn_prometheus_conf.py, which imports openlibrary
 pythonpath = ["."]
 markers = [
-    "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')"
+    "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')",
+    "live: marks feed tests that hit a real upstream site; skipped unless RUN_LIVE_FEED_TESTS=1 (see openlibrary/bookworm/tests/conftest.py)",
 ]
 
 [tool.ruff]
@@ -161,6 +162,8 @@ max-statements = 70
 "web.database".msg = "Legacy sync database access. New SQL goes through openlibrary.core.async_db; see docs/core/database.md"
 "web.db".msg = "Legacy sync database access. New SQL goes through openlibrary.core.async_db; see docs/core/database.md"
 
+# Existing debt, being paid down. Don't add a file here, or a code to a file, to silence one
+# line: put `# noqa: <CODE>` on that line instead, so the rest of the file stays checked.
 [tool.ruff.lint.per-file-ignores]
 "openlibrary/admin/stats.py" = ["BLE001"]
 "openlibrary/catalog/add_book/tests/test_add_book.py" = ["PT007"]

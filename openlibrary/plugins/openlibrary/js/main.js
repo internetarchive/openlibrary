@@ -60,6 +60,21 @@ $(function () {
         import('./contribute').then(module => module.init());
     }
 
+    // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
+    if (document.querySelector('[data-many-choice]')) {
+        import('./tag-chips').then(module => module.init());
+    }
+
+    // Form rows that hide on another field's answer (the edit page's genres under nonfiction)
+    if (document.querySelector('[data-hide-when]')) {
+        import('./hide-when').then(module => module.init());
+    }
+
+    // Links that open another ol-tabs panel at a field (the edit page's work tags summary on the edition tab)
+    if (document.querySelector('a[data-tab-link]')) {
+        import('./tab-link').then(module => module.init());
+    }
+
     // hide all images in .no-img
     $('.no-img img').hide();
 
@@ -144,17 +159,8 @@ $(function () {
     }
 
     // conditionally load for author merge page
-    const mergePageElement = document.querySelector('#author-merge-page');
-    const preMergePageElement = document.getElementById('preMerge');
-    if (mergePageElement || preMergePageElement) {
-        import('./merge').then(module => {
-            if (mergePageElement) {
-                module.initAuthorMergePage();
-            }
-            if (preMergePageElement) {
-                module.initAuthorView();
-            }
-        });
+    if (document.querySelector('#author-merge-page')) {
+        import('./merge').then(module => module.initAuthorMergePage());
     }
 
     // conditionally load for type changing input
@@ -188,9 +194,19 @@ $(function () {
     if (document.getElementsByClassName('import-table').length) {
         import('./goodreads_import.js').then(module => module.initGoodreadsImport());
     }
+    const interestButtons = document.querySelectorAll('.express-interest-btn');
+    if (interestButtons.length) {
+        import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
+    }
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');
+    }
+
+    // Snippets feed page (/snippets)
+    const snippetsGrid = document.querySelector('.js-snippets');
+    if (snippetsGrid) {
+        import('./snippets').then(module => module.initSnippets(snippetsGrid));
     }
 
     // Carousels rendered with the page (home/welcome.html, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
@@ -283,7 +299,8 @@ $(function () {
     const anonymizationButton = document.querySelector('.account-anonymization-button');
     const adminLinks = document.getElementById('adminLinks');
     const confirmButtons = document.querySelectorAll('.do-confirm');
-    if (adminLinks || anonymizationButton || confirmButtons.length) {
+    const newAccountsForm = document.querySelector('.new-accounts__form');
+    if (adminLinks || anonymizationButton || confirmButtons.length || newAccountsForm) {
         import('./admin').then(module => {
             if (adminLinks) {
                 module.initAdmin();
@@ -293,6 +310,9 @@ $(function () {
             }
             if (confirmButtons.length) {
                 module.initConfirmationButtons(confirmButtons);
+            }
+            if (newAccountsForm) {
+                module.initNewAccountsReview(newAccountsForm);
             }
         });
     }
@@ -331,6 +351,11 @@ $(function () {
     const designSystem = document.querySelector('[data-ds-root]');
     if (designSystem) {
         import('./design-system').then(module => module.initDesignSystem(designSystem));
+    }
+
+    const cookbookBuilder = document.querySelector('[data-cookbook-builder]');
+    if (cookbookBuilder) {
+        import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
     // Author-suggestion avatars request photos with ?default=false, so a missing
@@ -607,6 +632,12 @@ $(function () {
         import('./browse-stacks').then(module => module.initBrowseStacks(browseStacks));
     }
 
+    // Home page: a signed-in reader's loans, holds and Want to Read row
+    const homeMemberSlot = document.querySelector('.home-member-slot');
+    if (homeMemberSlot) {
+        import('./home-member').then(module => module.initHomeMember(homeMemberSlot));
+    }
+
     // Home page librarian call-out: /tasks can be slow to start painting.
     const librarianCta = document.querySelector('.librarian-card__cta');
     if (librarianCta) {
@@ -646,8 +677,8 @@ $(function () {
         import('./stats').then(module => module.initUniqueLoginCounts(monthlyLoginStats));
     }
 
-    // History page comparison
-    const pageHistory = document.querySelector('#pageHistory');
+    // History page comparison (the footer box in lib/history.html reuses the id on a div)
+    const pageHistory = document.querySelector('table#pageHistory');
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }
