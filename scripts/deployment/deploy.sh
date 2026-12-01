@@ -1383,7 +1383,10 @@ elif [ "$1" == "images" ]; then
 elif [ "$1" == "preflight" ]; then
     preflight_checks
 elif [ "$1" == "warm" ]; then
-    check_olbase_image_up_to_date
+    if ! check_olbase_image_up_to_date; then
+        echo "Not warming: a deploy now wouldn't use this image."
+        exit 1
+    fi
     fetch_olbase_digest
     start_nexus_warm "$OLBASE_LATEST_DIGEST"
     wait_nexus_warm
