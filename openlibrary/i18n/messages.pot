@@ -2412,7 +2412,7 @@ msgstr ""
 msgid "Blocked, edits reverted"
 msgstr ""
 
-#: admin/new_accounts.html.jinja
+#: admin/new_accounts.html.jinja type/user/view.html
 msgid "Blocked"
 msgstr ""
 
@@ -7439,10 +7439,6 @@ msgstr ""
 
 #: type/user/view.html
 msgid "admin page"
-msgstr ""
-
-#: type/user/view.html
-msgid "Blocked"
 msgstr ""
 
 #: type/user/view.html
