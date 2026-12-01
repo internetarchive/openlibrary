@@ -440,7 +440,7 @@ class batch_imports(delegate.page):
         # Get the upload from web.py. See the template for the <form> used.
         batch_result = None
         form_data = web.input()
-        batch_suffix = form_data.get('batchName') or None
+        batch_suffix = form_data.get("batchName") or None
         if form_data.get("batchImportFile"):
             batch_result = batch_import(
                 form_data["batchImportFile"],
