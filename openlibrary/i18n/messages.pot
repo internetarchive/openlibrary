@@ -5362,6 +5362,10 @@ msgstr ""
 msgid "New list"
 msgstr ""
 
+#: lists/home.html.jinja lit/OlShelfActions.js
+msgid "Create your first list"
+msgstr ""
+
 #: lists/home.html.jinja
 msgid "Featured lists from readers"
 msgstr ""
@@ -9363,10 +9367,6 @@ msgstr ""
 
 #: lit/OlShelfActions.js
 msgid "Filter lists…"
-msgstr ""
-
-#: lit/OlShelfActions.js
-msgid "Create your first list"
 msgstr ""
 
 #: lit/OlShelfActions.js

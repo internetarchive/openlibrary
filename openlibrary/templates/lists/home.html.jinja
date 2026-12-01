@@ -84,9 +84,13 @@
                 {% else %}
                     <p class="lists-home-mine__note">{{ _("Keep your own lists here, and share them with anyone.") }}</p>
                 {% endif %}
-                <ol-button variant="primary" href="/account/lists/add" full-width data-ol-link-track="ListsHome|NewList">
+                <ol-button variant="secondary" href="/account/lists/add" full-width data-ol-link-track="ListsHome|NewList">
                     {{ icon("plus", slot="icon-start") }}
-                    {{ _("New list") }}
+                    {% if your_lists %}
+                        {{ _("New list") }}
+                    {% else %}
+                        {{ _("Create your first list") }}
+                    {% endif %}
                 </ol-button>
             </section>
         </div>
