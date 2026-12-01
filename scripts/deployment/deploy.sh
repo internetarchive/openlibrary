@@ -39,8 +39,15 @@ trap stop_background_jobs EXIT
 # Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
 # so each new connection costs two handshakes. ssh fails if the socket's path is 104
 # bytes or longer. Exported for restart_servers.sh and are_servers_in_sync.sh.
-ssh() { command ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/ol-deploy-%C" -o ControlPersist=5m "$@"; }
-export -f ssh
+# Skipped on MSYS2/Cygwin (e.g. Git Bash), whose ssh can't pass file descriptors over the
+# control socket, so every multiplexed session fails with "failed to receive fd 0 from client".
+case "$OSTYPE" in
+    msys* | cygwin*) ;;
+    *)
+        ssh() { command ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/ol-deploy-%C" -o ControlPersist=5m "$@"; }
+        export -f ssh
+        ;;
+esac
 
 clean_exit() {
     if [ -d "$DEPLOY_DIR" ]; then
