@@ -11678,6 +11678,11 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
 #, python-format
+msgid "Goal reached · %(date)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
 msgid "%(done)s of %(count)s task done"
 msgid_plural "%(done)s of %(count)s tasks done"
 msgstr[0] ""
