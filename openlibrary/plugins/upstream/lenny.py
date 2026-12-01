@@ -67,7 +67,7 @@ import logging
 import secrets
 import time
 from typing import Any, NamedTuple
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 import requests
