@@ -124,7 +124,7 @@ repos:
           - types-requests
           - types-simplejson
           - fastapi
-          - psycopg[binary,pool]==3.3.5
+          - psycopg[binary,pool]==3.3.9
 
   - repo: https://github.com/oxc-project/mirrors-oxfmt
     # Mirror tag lags npm; pin the same version as package.json.
