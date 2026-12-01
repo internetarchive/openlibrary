@@ -33,12 +33,14 @@ def apply_env_overrides() -> None:
         if not rest:
             setattr(config, top, value)
             continue
-        if config.get(top) is None:
+        if not isinstance(config.get(top), dict):
             setattr(config, top, web.storage())
         node = config.get(top)
         *parents, leaf = rest
         for key in parents:
-            node = node.setdefault(key, web.storage())
+            if not isinstance(node.get(key), dict):
+                node[key] = web.storage()
+            node = node[key]
         node[leaf] = value
 
 

@@ -47,6 +47,17 @@ def test_missing_parents_are_created(monkeypatch, overrides):
     assert config.ol_test_section.inner.value == "x"
 
 
+def test_null_intermediate_section_is_replaced(monkeypatch, overrides):
+    overrides({"OL_TEST_DEEP": "ol_test_section.inner.value"})
+    monkeypatch.setattr(config, "ol_test_section", web.storage(inner=None, other=1), raising=False)
+    monkeypatch.setenv("OL_TEST_DEEP", "x")
+
+    apply_env_overrides()
+
+    assert config.ol_test_section.inner.value == "x"
+    assert config.ol_test_section.other == 1
+
+
 def test_top_level_key(monkeypatch, overrides):
     overrides({"OL_TEST_TOP": "ol_test_top"})
     monkeypatch.setattr(config, "ol_test_top", "from-yaml", raising=False)
