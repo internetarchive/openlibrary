@@ -21,8 +21,7 @@ function addShareModalButtonListeners() {
         event.preventDefault();
         try {
             await navigator.clipboard.writeText(window.location.href);
-            const msg = this.dataset.copyToast || 'URL copied to clipboard';
-            showToast(msg, { type: 'success' });
+            showToast(_('URL copied to clipboard'), { type: 'success' });
         } catch {
             // Fallback for non-secure contexts or permission denied
         }
@@ -36,8 +35,7 @@ function addShareModalButtonListeners() {
         event.preventDefault();
         const embedCode = this.dataset.embedCode;
         if (embedCode) {
-            const promptMsg = this.dataset.embedPrompt || 'Copy embed code to clipboard:';
-            prompt(promptMsg, embedCode);
+            prompt(_('Copy embed code to clipboard:'), embedCode);
         }
         const popover = this.closest('ol-popover');
         if (popover) {

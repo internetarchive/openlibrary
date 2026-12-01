@@ -1,7 +1,7 @@
-{# Takes form (MergeStatsForm), nav (MergeStatsNav), data (MergeStatsData), rate_label (translated str). No request globals. #}
+{# Takes form (MergeStatsForm), nav (MergeStatsNav), data (MergeStatsData). No request globals. #}
 {% from 'OlPagination.html.jinja' import ol_pagination with context %}
 {% set ranges = [('all', _('All time')), ('year', _('Last year')), ('month', _('Last month'))] %}
-{% set columns = [('total', _('Requests')), ('merged', _('Merged')), ('declined', _('Declined')), ('rate', rate_label)] %}
+{% set columns = [('total', _('Requests')), ('merged', _('Merged')), ('declined', _('Declined')), ('rate', _('Merge rate'))] %}
 {% set filter_name = 'reviewer' if form.group == 'reviewers' else 'submitter' %}
 <div class="librarian-queue-page merge-stats">
     <h1>{{ _("Community Edit Request Statistics") }}</h1>

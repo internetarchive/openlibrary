@@ -27,6 +27,10 @@ TESTS = [
     ("SF-0427.00000000.G74", "SF427 . G74", "SF427.G74", "space in cutter1"),
     ("PL-2898.50000000.J86 S45 2007", "PL2898..5.J86 S45 2007", "PL2898.5.J86 S45 2007", "double dot"),
     ("PC-4813.50000000.A36", "PC4813. .5. A36", "PC4813.5.A36", "double dot with space"),
+    ("TN-0760.00000000.E98 2001", "TN'760'E98'2001", "TN760.E98 2001", "apostrophes instead of spaces"),
+    ("QC-0398.20000000.P47 1988", "QC'398.2'P47'1988", "QC398.2.P47 1988", "apostrophes, decimal class number"),
+    ("BF-0698.90000000.C8 S57", "BF'698.9'C8'S57", "BF698.9.C8 S57", "apostrophes, two cutters"),
+    ("QA-0076.00000000 1999", "QA'76'1999", "QA76 1999", "apostrophes, no cutter"),
 ]
 
 
