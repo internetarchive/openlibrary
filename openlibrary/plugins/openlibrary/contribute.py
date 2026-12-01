@@ -290,7 +290,7 @@ def build_work_field_rows(edition, fld: str, hits: Sequence[str] = ()) -> list[d
     ``hits`` are the subjects behind a suggested genre; the Subjects row carries them as ``parts`` so a hovered chip can light its own.
     """
     work = work_of(edition)
-    subjects = suggestion_subjects(work_of(edition))
+    subjects = suggestion_subjects(work)
     field_guides = get_field_guides()
     rows = [
         (_("First published"), work.get("first_publish_date") if work else ""),
