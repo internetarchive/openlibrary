@@ -45,7 +45,7 @@ addopts = "-m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_
 pythonpath = ["."]
 markers = [
     "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')",
-    "live: opt-in test that makes a real network request to an external feed (runs only when RUN_LIVE_FEED_TESTS=1; excluded from default CI)",
+    "live: marks feed tests that hit a real upstream site; skipped unless RUN_LIVE_FEED_TESTS=1 (see openlibrary/bookworm/tests/conftest.py)",
 ]
 
 [tool.ruff]

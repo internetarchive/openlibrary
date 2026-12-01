@@ -21,13 +21,19 @@ same ``RUN_LIVE_FEED_TESTS`` gate, single polite fetch.
 
 from __future__ import annotations
 
-import os
 from urllib.parse import urlparse
 
 import pytest
+import requests
 
 from openlibrary.bookworm import harvest
 from openlibrary.bookworm.registry import FeedRegistry
+
+# The real Session.request, captured at import time BEFORE the autouse
+# ``no_requests`` fixture (openlibrary/conftest.py) monkeypatches it to raise.
+# The ``allow_live_network`` fixture restores this for -- and only for -- the
+# live test, leaving the network block intact for every other test.
+_REAL_SESSION_REQUEST = requests.sessions.Session.request
 
 # The feed definition, mirrored from cli.FEEDS["standard_ebooks"]. Built in
 # memory so the live test needs no database -- it exercises the fetch + parse
@@ -39,16 +45,20 @@ SE_DATA = {
     "auth": {"scheme": "http_basic", "username_from_config": "standard_ebooks_key"},
 }
 
-# Opt-in only: skip entirely unless the operator asks for live tests. This is the
-# same gate BookDash uses; a shared conftest may also enforce it (double-skip is
-# harmless).
-pytestmark = [
-    pytest.mark.live,
-    pytest.mark.skipif(
-        os.environ.get("RUN_LIVE_FEED_TESTS") != "1",
-        reason="live feed test; set RUN_LIVE_FEED_TESTS=1 (and OL_STANDARD_EBOOKS_KEY) to run",
-    ),
-]
+# Opt-in only. The shared conftest (openlibrary/bookworm/tests/conftest.py) owns
+# the skip: it collects every ``live``-marked test but skips it unless
+# RUN_LIVE_FEED_TESTS=1. We only mark here; we do NOT re-implement the skip.
+pytestmark = pytest.mark.live
+
+
+@pytest.fixture
+def allow_live_network(monkeypatch):
+    """Restore real HTTP for this one test, defeating the autouse network block.
+
+    Non-autouse on purpose: only the test that requests it gets network, so the
+    ``no_requests`` guard still protects the rest of the suite.
+    """
+    monkeypatch.setattr("requests.sessions.Session.request", _REAL_SESSION_REQUEST)
 
 
 def _se_feed() -> FeedRegistry:
@@ -62,7 +72,7 @@ def _se_feed() -> FeedRegistry:
     )
 
 
-def test_live_standard_ebooks_authenticated_fetch_parses(capsys):
+def test_live_standard_ebooks_authenticated_fetch_parses(capsys, allow_live_network):
     """One real authenticated fetch of /feeds/opds/all parses into SE records.
 
     Proves end to end against real data: auth is accepted (HTTP 200), the OPDS2
