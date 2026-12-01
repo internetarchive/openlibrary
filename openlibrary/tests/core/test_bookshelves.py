@@ -294,6 +294,17 @@ async def test_get_users_logged_books_sorts_by_own_rating_in_db(mock_reading_log
     run_solr_query.assert_not_awaited()
 
 
+def test_get_works_shelves_excludes_owned_shelf():
+    # Feeds the merge/redirect "readinglog" occurrence count (models.py); the
+    # private, always-edition-pinned owned shelf must not inflate it (#7293).
+    oldb = MagicMock()
+    oldb.query.return_value = []
+    with patch("openlibrary.core.bookshelves.db.get_db", return_value=oldb):
+        Bookshelves.get_works_shelves("42")
+    query = oldb.query.call_args.args[0]
+    assert f"bookshelf_id != {Bookshelves.OWNED_BOOKSHELF_ID}" in query
+
+
 @pytest.mark.asyncio
 async def test_checkin_year_query_excludes_the_owned_shelf(mock_reading_log_dependencies):
     # A work both owned and read-with-a-checkin would otherwise match twice in the

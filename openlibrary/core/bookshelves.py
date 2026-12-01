@@ -916,9 +916,14 @@ class Bookshelves(db.CommonExtras):
 
     @classmethod
     def get_works_shelves(cls, work_id: str, lazy: bool = False):
-        """Bookshelves this work is on"""
+        """Reading-log bookshelves this work is on.
+
+        Excludes the Owned shelf (#7293): the sole caller counts these as
+        ``readinglog`` occurrences in the work-merge/redirect summary, and
+        private ownership is not a reading-log occurrence.
+        """
         oldb = db.get_db()
-        query = f"SELECT * from {cls.TABLENAME} where work_id=$work_id"
+        query = f"SELECT * from {cls.TABLENAME} where work_id=$work_id AND bookshelf_id != {cls.OWNED_BOOKSHELF_ID}"
         try:
             result = oldb.query(query, vars={"work_id": work_id})
             return result if lazy else list(result)
