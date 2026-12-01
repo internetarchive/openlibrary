@@ -112,7 +112,7 @@ def test_import_succeeds_on_first_attempt(import_item, import_client):
 
     manage_imports.do_import(import_item)
 
-    import_client.import_data.assert_called_once_with(import_item.data)
+    import_client.import_data.assert_called_once_with(import_item.data, timeout=manage_imports.IMPORT_REQUEST_TIMEOUT)
     import_item.set_status.assert_called_once_with("created", ol_key="/books/OL1M")
 
 
@@ -136,7 +136,7 @@ def test_ia_import_records_request_failure(import_item, import_client):
 
     manage_imports.do_import(import_item, require_marc=False)
 
-    import_client.import_ocaid.assert_called_with("example", require_marc=False)
+    import_client.import_ocaid.assert_called_with("example", require_marc=False, timeout=manage_imports.IMPORT_REQUEST_TIMEOUT)
     import_item.set_status.assert_called_once_with("failed", error="server-5xx:503")
 
 

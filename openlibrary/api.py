@@ -50,6 +50,7 @@ class OpenLibrary:
         headers=None,
         params=None,
         allow_redirects=True,
+        timeout=None,
     ):
         logger.info("%s %s", method, path)
         url = self.base_url + path
@@ -66,6 +67,7 @@ class OpenLibrary:
                 headers=headers,
                 params=params,
                 allow_redirects=allow_redirects,
+                timeout=timeout,
             )
             response.raise_for_status()
             return response
@@ -223,17 +225,17 @@ class OpenLibrary:
             },
         ).json()
 
-    def import_ocaid(self, ocaid, require_marc=True):
+    def import_ocaid(self, ocaid, require_marc=True, timeout=None):
         data = {
             "identifier": ocaid,
             "require_marc": "true" if require_marc else "false",
         }
-        return self._request("/api/import/ia", method="POST", data=data).text
+        return self._request("/api/import/ia", method="POST", data=data, timeout=timeout).text
 
-    def import_data(self, data):
+    def import_data(self, data, timeout=None):
         # Content-Type required on prod for some reason
         headers = {"Content-Type": "application/json"}
-        return self._request("/api/import", method="POST", data=data, headers=headers).text
+        return self._request("/api/import", method="POST", data=data, headers=headers, timeout=timeout).text
 
 
 def marshal(data):

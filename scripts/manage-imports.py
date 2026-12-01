@@ -20,6 +20,10 @@ from openlibrary.utils.retry import RetryStrategy
 
 logger = logging.getLogger("openlibrary.importer")
 
+# Seconds to wait on one import request. Without it, requests never raises
+# Timeout and a stalled connection would block a worker forever.
+IMPORT_REQUEST_TIMEOUT = 120
+
 
 # Set in import-all pool workers, which reuse the parent's session rather than
 # all logging in at once: most of a burst of logins to one account fail.
@@ -64,8 +68,8 @@ def ol_import_request(item, retries=5, servername=None, require_marc=True):
         try:
             ol = get_ol(servername)
             if item.data:
-                return ol.import_data(item.data), None
-            return ol.import_ocaid(item.ia_id, require_marc=require_marc), None
+                return ol.import_data(item.data, timeout=IMPORT_REQUEST_TIMEOUT), None
+            return ol.import_ocaid(item.ia_id, require_marc=require_marc, timeout=IMPORT_REQUEST_TIMEOUT), None
         except (requests.Timeout, TimeoutError) as e:
             logger.warning(f"Failed to contact OL server. error={e!r}")
             failure_reason = "timeout"
@@ -104,9 +108,9 @@ def do_import(item, servername=None, require_marc=True, only_pending=False):
             else:
                 error_code = failure_reason or "bad-response"
             if response is not None and not api_error:
-                logger.error("failed with error code: %s; response: %s", error_code, response)
+                logger.error(f"failed with error code: {error_code}; response: {response}")
             else:
-                logger.error("failed with error code: %s", error_code)
+                logger.error(f"failed with error code: {error_code}")
             item.set_status("failed", error=error_code)
     except Exception:
         # One bad item must not take down the whole import-all loop.

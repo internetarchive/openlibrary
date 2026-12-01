@@ -73,7 +73,9 @@ Previously tracked as [#7236](https://github.com/internetarchive/openlibrary/iss
 The batch status page shows the error recorded for each failed item. ImportBot
 preserves API error codes and records `timeout`, `transport-error`,
 `server-5xx:<status>`, `http-4xx:<status>`, or `bad-response` when it cannot
-obtain a usable API result. The final failed attempt determines the recorded
+obtain a usable API result. Each request is given 120 seconds
+(`IMPORT_REQUEST_TIMEOUT` in `scripts/manage-imports.py`) before it counts as a
+`timeout`. The final failed attempt determines the recorded
 reason after retries; older items may still show `internal-error`.
 
 The admin retry action currently requeues all failed items in the batch; these
