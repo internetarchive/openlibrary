@@ -43,6 +43,7 @@
         <header class="ds-component__header">
             <h3 class="ds-component__title">
                 {{ component.title }}
+                {% if component.status %}<span class="ds-component__status">{{ component.status }}</span>{% endif %}
                 {% if component.tag %}<code class="ds-component__tag">&lt;{{ component.tag }}&gt;</code>{% endif %}
             </h3>
             {% if component.avoid %}<p class="ds-component__avoid"><b>Avoid:</b> {{ component.avoid }}</p>{% endif %}

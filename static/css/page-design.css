@@ -685,6 +685,17 @@ html:has(.ds) {
   color: var(--color-text-muted);
 }
 
+.ds-component__status {
+  padding: 2px var(--spacing-inline-sm);
+  border-radius: var(--border-radius-tag);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+  font-size: var(--font-size-label-small);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .ds-component__avoid {
   max-width: 78ch;
   margin: 0 0 var(--spacing-stack-xs);
