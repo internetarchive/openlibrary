@@ -991,6 +991,19 @@
     "ol_key": ""
   },
   {
+    "name": "Shoaib Inamdar",
+    "title": "Engineering Fellow",
+    "roles": [
+      {"kind": "fellow", "start": 2026, "end": 2026}
+    ],
+    "departments": ["engineering"],
+    "projects": [
+      {"name": "Audience Tags"}
+    ],
+    "photo_path": "../../../static/images/team/Shoaib_Inamdar.jpg",
+    "github_id": "shoaib-inamdar"
+  },
+  {
     "name": "Bharat Kalluri",
     "title": "Volunteer Lead, BookWorm Imports",
     "roles": [
