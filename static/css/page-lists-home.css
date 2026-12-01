@@ -140,11 +140,25 @@ a.lists-home-mine__row:focus-visible {
   --ol-card-min: 440px;
 }
 
-/* The books on one side and the words on the other; the words drop below on a narrow card. */
+/* The books on one side and the words on the other; the words drop below on a narrow card.
+   The fill sets the hand-picked lists apart without a border. */
 .lists-home-card {
   flex-flow: row wrap;
   gap: var(--spacing-inline-xl);
   isolation: isolate;
+  border-color: transparent;
+  background: var(--color-surface-sunken);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lists-home-card:hover {
+    background: color-mix(in oklab, var(--color-surface-sunken), var(--color-text) 3%);
+  }
+
+  /* ol-card darkens its border on hover; a filled card has none to darken. */
+  .lists-home-card:has(.ol-card__link:hover) {
+    border-color: transparent;
+  }
 }
 
 .lists-home-card__text {
@@ -153,16 +167,6 @@ a.lists-home-mine__row:focus-visible {
   flex: 1 1 12rem;
   gap: var(--spacing-stack-xs);
   min-width: 0;
-}
-
-.lists-home-count {
-  align-self: start;
-  padding: var(--spacing-2xs) var(--spacing-sm);
-  border-radius: var(--border-radius-pill);
-  background: var(--color-surface-sunken);
-  font-size: var(--font-size-body-small);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-meta);
 }
 
 .lists-home-card__title {
@@ -189,6 +193,60 @@ a.lists-home-mine__row:focus-visible {
   z-index: var(--z-index-local-1);
 }
 
-.lists-home-mosaic > li:first-child {
+.lists-home-mosaic > :first-child {
   grid-row: 1 / -1;
+}
+
+.lists-home-card__count,
+.lists-home-card__by {
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+/* Pinned to the bottom of a featured card, so the pair ends on one line. */
+.lists-home-card .lists-home-card__by {
+  margin-block-start: auto;
+}
+
+/* Everyone else's lists, one ruled row each; the title's link covers the row. */
+.lists-home-rows {
+  padding: 0;
+  border-block-start: 1px solid var(--color-border-extra-subtle);
+  list-style: none;
+}
+
+.lists-home-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spacing-inline-xl);
+  padding-block: var(--spacing-lg);
+  border-block-end: 1px solid var(--color-border-extra-subtle);
+}
+
+.lists-home-row .lists-home-card__text {
+  max-width: 44rem;
+}
+
+.lists-home-row__covers {
+  display: flex;
+  gap: var(--spacing-xs);
+  padding: 0;
+  list-style: none;
+}
+
+/* Above the row's stretched link, so each cover takes its own hover and click. */
+.lists-home-row__covers > li {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  width: 48px;
+}
+
+/* --width-breakpoint-mobile */
+@media (max-width: 449px) {
+  .lists-home-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

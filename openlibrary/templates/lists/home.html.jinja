@@ -7,30 +7,48 @@
 {% macro book_count(card) %}
     {{ ngettext("%(count)d Book", "%(count)d Books", card.item_count, count=card.item_count) }}
 {% endmacro %}
-{# Cards for lists other people made: the first book large with two beside it, each a link
-   to the book with its title and author on hover, then what the list is and who made it. #}
-{% macro card_grid(cards) %}
+{# A cover linking to its book, with the title and author on hover. #}
+{% macro cover(c) %}
+    <li>
+        <ol-book-cover src="{{ c.url }}" book-title="{{ c.title }}" authors="{{ c.author }}" href="{{ c.href }}" size="small">
+        </ol-book-cover>
+    </li>
+{% endmacro %}
+{# How many books, the list's name as the link for the whole card or row, what it is and who made it. #}
+{% macro list_text(card) %}
+    <div class="lists-home-card__text">
+        <p class="lists-home-card__count">{{ book_count(card) }}</p>
+        <h3 class="ol-card__title lists-home-card__title">
+            <a class="ol-card__link" href="{{ card.key }}">{{ card.name }}</a>
+        </h3>
+        {% if card.blurb %}<p class="ol-card__body">{{ card.blurb }}</p>{% endif %}
+        {% if card.owner_name %}<p class="lists-home-card__by">{{ _("By %(name)s", name=card.owner_name) }}</p>{% endif %}
+    </div>
+{% endmacro %}
+{# The hand-picked lists: a filled card each, the first book large with two beside it. #}
+{% macro featured_grid(cards) %}
     <ul class="ol-card-grid lists-home-grid">
         {% for card in cards %}
             <li class="ol-card lists-home-card">
                 {% if card.covers %}
                     <ul class="lists-home-mosaic">
-                        {% for cover in card.covers %}
-                            <li>
-                                <ol-book-cover src="{{ cover.url }}" book-title="{{ cover.title }}" authors="{{ cover.author }}" href="{{ cover.href }}" size="small">
-                                </ol-book-cover>
-                            </li>
-                        {% endfor %}
+                        {% for c in card.covers %}{{ cover(c) }}{% endfor %}
                     </ul>
                 {% endif %}
-                <div class="lists-home-card__text">
-                    <p class="lists-home-count">{{ book_count(card) }}</p>
-                    <h3 class="ol-card__title lists-home-card__title">
-                        <a class="ol-card__link" href="{{ card.key }}">{{ card.name }}</a>
-                    </h3>
-                    {% if card.blurb %}<p class="ol-card__body">{{ card.blurb }}</p>{% endif %}
-                    {% if card.owner_name %}<p class="ol-card__meta">{{ _("By %(name)s", name=card.owner_name) }}</p>{% endif %}
-                </div>
+                {{ list_text(card) }}
+            </li>
+        {% endfor %}
+    </ul>
+{% endmacro %}
+{# Everyone else's lists as ruled rows: three covers side by side, then the words. #}
+{% macro community_list(cards) %}
+    <ul class="lists-home-rows">
+        {% for card in cards %}
+            <li class="lists-home-row">
+                <ul class="lists-home-row__covers">
+                    {% for c in card.covers %}{{ cover(c) }}{% endfor %}
+                </ul>
+                {{ list_text(card) }}
             </li>
         {% endfor %}
     </ul>
@@ -100,7 +118,7 @@
             <div class="ol-section__header">
                 <h2 class="ol-section__title" id="lists-featured">{{ _("Featured lists from readers") }}</h2>
             </div>
-            {{ card_grid(featured) }}
+            {{ featured_grid(featured) }}
         </section>
     {% endif %}
     {% if showcase %}
@@ -108,7 +126,7 @@
             <div class="ol-section__header">
                 <h2 class="ol-section__title" id="lists-showcase">{{ _("More from the community") }}</h2>
             </div>
-            {{ card_grid(showcase) }}
+            {{ community_list(showcase) }}
         </section>
     {% endif %}
 </div>

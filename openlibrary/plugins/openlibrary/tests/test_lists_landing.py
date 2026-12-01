@@ -174,10 +174,11 @@ def test_page_tells_a_member_with_no_lists_how_to_start(request_context):
     assert not page.select_one(".lists-home-mine .ol-section__link")
 
 
-def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context):
-    page = render(featured=[card("/lists/OL1L")])
-    cover = page.select_one(".lists-home-card ol-book-cover")
+@pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".lists-home-row")])
+def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context, section, item):
+    page = render(**{section: [card("/lists/OL1L")]})
+    cover = page.select_one(f"{item} ol-book-cover")
     assert cover["href"] == "/works/OL1W"
     assert (cover["book-title"], cover["authors"]) == ("A book", "Ann Author")
     assert not cover.has_attr("no-tip")
-    assert page.select_one(".lists-home-count").get_text(strip=True) == "12 Books"
+    assert page.select_one(f"{item} .lists-home-card__count").get_text(strip=True) == "12 Books"
