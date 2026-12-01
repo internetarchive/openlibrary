@@ -1,7 +1,9 @@
 """What the /lists landing page shows, and how a list earns its place on it."""
 
 import logging
+import random
 import re
+from datetime import date
 from typing import TYPE_CHECKING, TypedDict
 
 from openlibrary.core import cache
@@ -17,16 +19,32 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("openlibrary.lists")
 
-# Hand-picked lists, shown first and in this order. A key that no longer resolves is skipped.
+# Hand-picked lists. FEATURED_PER_DAY of them are shown each day; a key that no longer resolves is skipped.
 FEATURED_LIST_KEYS: tuple[str, ...] = (
-    "/people/susan_taylor794/lists/OL340705L",
-    "/people/davidscotson/lists/OL235275L",
-    "/people/mekBot/lists/OL104041L",
-    "/people/smcvgped/lists/OL210986L",
-    "/people/kalimari4239/lists/OL221181L",
-    "/people/sionnac/lists/OL25152L",
+    "/people/susan_taylor794/lists/OL340705L",  # Firsthand accounts from the American Civil War
+    "/people/davidscotson/lists/OL235275L",  # TIME's 100 best mystery and thriller books
+    "/people/mekBot/lists/OL104041L",  # Popular books
+    "/people/kalimari4239/lists/OL221181L",  # Forsyth County contested books
+    "/people/sionnac/lists/OL25152L",  # Most requested print-disabled ebooks for California
+    "/people/biggst/lists/OL247646L",  # Nebula Award for Best Novel
+    "/people/CrazyMaggie/lists/OL114946L",  # Every book Rory read on Gilmore Girls
+    "/people/diannas/lists/OL197439L",  # Picture books featuring fathers
+    "/people/cricketnoises/lists/OL154803L",  # The Norton Book of Women's Lives
+    "/people/katzenjammerina/lists/OL139074L",  # English childhood favourites, circa 1980
+    "/people/kyrose2842/lists/OL196939L",  # Mark Fisher's The Weird and the Eerie
+    "/people/cathrinerose/lists/OL118103L",  # Oxford History of England
+    "/people/creativelylearning/lists/OL281015L",  # Queer mystery books
+    "/people/artisansguild/lists/OL137480L",  # Victorian woodworking instruction
+    "/people/BibliotecaETSEM/lists/OL47583L",  # Gothic architecture
+    "/people/cardinalmoon/lists/OL62115L",  # Acting (auto)biographies
+    "/people/ArtsEd4All/lists/OL142415L",  # The Angel Island Project
+    "/people/bill2penn/lists/OL7139L",  # Diatom ebooks
+    "/people/laadams04/lists/OL118758L",  # European monarchy
+    "/people/MohamedAdel/lists/OL31077L",  # Global Voices books
 )
 
+FEATURED_PER_DAY = 2
+SHOWCASE_LIMIT = 8
 SHOWCASE_MIN_ITEMS = 8
 SHOWCASE_MAX_ITEMS = 100
 MIN_BLURB_WORDS = 5
@@ -164,16 +182,23 @@ def _gated_cards(sort: str, limit: int, exclude: frozenset[str] = frozenset()) -
     return [build_card(lst) for lst in chosen]
 
 
+def pick_featured[T](pool: list[T], day: date) -> list[T]:
+    """The day's share of the featured pool: the same picks all day, different ones the next."""
+    return random.Random(day.toordinal()).sample(pool, min(FEATURED_PER_DAY, len(pool)))
+
+
 @cache.memoize("memcache", key="lists.home.featured", expires=dateutil.HOUR_SECS)
 def get_featured_cards() -> list[ListCard]:
-    lists = [lst for lst in site.get().get_many(list(FEATURED_LIST_KEYS)) if lst.type.key == "/type/list"]
+    pool = [lst for lst in site.get().get_many(list(FEATURED_LIST_KEYS)) if lst.type.key == "/type/list"]
+    lists = pick_featured(pool, date.today())
     _preload(lists)
     return [build_card(lst) for lst in lists]
 
 
-# The sort is seeded by the date, so the same lists stay up all day.
+# The sort is seeded by the date, so the same lists stay up all day. The whole featured pool is
+# excluded, not just today's picks, because the two sections are cached separately.
 @cache.memoize("memcache", key="lists.home.showcase", expires=dateutil.HOUR_SECS)
-def get_showcase_cards(limit: int = 12) -> list[ListCard]:
+def get_showcase_cards(limit: int = SHOWCASE_LIMIT) -> list[ListCard]:
     return _gated_cards("random.daily", limit, exclude=frozenset(FEATURED_LIST_KEYS))
 
 

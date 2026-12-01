@@ -1,3 +1,4 @@
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -38,6 +39,17 @@ def test_blurb_drops_descriptions_too_short_to_describe():
     assert lists_landing._blurb(SimpleNamespace(description="September list")) == ""
     assert lists_landing._blurb(SimpleNamespace(description=None)) == ""
     assert lists_landing._blurb(SimpleNamespace(description=f"<h2>{BLURB}</h2>")) == BLURB
+
+
+def test_pick_featured_rotates_by_day():
+    pool = list(range(6))
+    today = lists_landing.pick_featured(pool, date(2026, 12, 1))
+    assert len(today) == lists_landing.FEATURED_PER_DAY
+    assert set(today) <= set(pool)
+    assert lists_landing.pick_featured(pool, date(2026, 12, 1)) == today
+    week = {tuple(lists_landing.pick_featured(pool, date(2026, 12, d))) for d in range(1, 8)}
+    assert len(week) > 1
+    assert lists_landing.pick_featured([1], date(2026, 12, 1)) == [1]
 
 
 def card(key, **overrides):
