@@ -60,6 +60,21 @@ $(function () {
         import('./contribute').then(module => module.init());
     }
 
+    // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
+    if (document.querySelector('[data-many-choice]')) {
+        import('./tag-chips').then(module => module.init());
+    }
+
+    // Form rows that hide on another field's answer (the edit page's genres under nonfiction)
+    if (document.querySelector('[data-hide-when]')) {
+        import('./hide-when').then(module => module.init());
+    }
+
+    // Links that open another ol-tabs panel at a field (the edit page's work tags summary on the edition tab)
+    if (document.querySelector('a[data-tab-link]')) {
+        import('./tab-link').then(module => module.init());
+    }
+
     // hide all images in .no-img
     $('.no-img img').hide();
 
@@ -186,6 +201,12 @@ $(function () {
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');
+    }
+
+    // Snippets feed page (/snippets)
+    const snippetsGrid = document.querySelector('.js-snippets');
+    if (snippetsGrid) {
+        import('./snippets').then(module => module.initSnippets(snippetsGrid));
     }
 
     // Carousels rendered with the page (home/welcome.html, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
