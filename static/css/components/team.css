@@ -20,7 +20,7 @@
 .teamCards_container {
   --team-card-width: 280px;
   --team-photo-size: 160px;
-  --team-photo-overlap: 80px;
+  --team-photo-overlap: 75px;
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
