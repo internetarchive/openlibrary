@@ -36,6 +36,12 @@ stop_background_jobs() {
 
 trap stop_background_jobs EXIT
 
+# Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
+# so each new connection costs two handshakes. ssh fails if the socket's path is 104
+# bytes or longer. Exported for restart_servers.sh and are_servers_in_sync.sh.
+ssh() { command ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/ol-deploy-%C" -o ControlPersist=5m "$@"; }
+export -f ssh
+
 clean_exit() {
     if [ -d "$DEPLOY_DIR" ]; then
         cleanup "$DEPLOY_DIR"
@@ -212,40 +218,26 @@ wait_yn() {
     done
 }
 
+# Look for uncommitted changes in <repo dir> on every server, which the deploy would
+# overwrite, and ask whether to go on if there are any.
 check_for_local_changes() {
-    SERVER=$1
-    REPO_DIR=$2
-
-    echo -n "   $SERVER ... "
-
-    # First check if it doesn't exist
-    if ! ssh $SERVER "test -d $REPO_DIR"; then
-        echo "$(green ✓) ($REPO_DIR doesn't exist, will be created on deploy)"
-        return
-    fi
-
-    # Not a git repo yet (e.g. partial failure before git init) -- skip check
-    if ! ssh $SERVER "test -d $REPO_DIR/.git"; then
-        echo "$(green ✓) ($REPO_DIR exists but is not a git repo yet)"
-        return
-    fi
-
-    OUTPUT=$(ssh $SERVER "cd $REPO_DIR; sudo git status --porcelain --untracked-files=all")
-
-    if [ -z "$OUTPUT" ]; then
-        echo "$(green ✓)"
-    else
-        echo "$(red ✗)"
-        echo "There are changes in the olsystem repo on $SERVER. Please commit or stash them, or they will be blown away."
-        ssh -t $SERVER "
-            cd $REPO_DIR
-            sudo git status --porcelain --untracked-files=all
-            echo ''
+    local repo_dir=$1 name
+    echo "Checking for changes in $repo_dir on the servers..."
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        # Not there yet, or not a git repo yet (e.g. a failure before git init): nothing to lose.
+        queue_server_job "$name" changes "
+            [ -d $repo_dir/.git ] || exit 0
+            cd $repo_dir
+            changes=\$(sudo git status --porcelain --untracked-files=all)
+            [ -z \"\$changes\" ] && exit 0
+            echo \"\$changes\"
+            echo
             sudo git diff
+            exit 1
         "
-
-        wait_yn "Ignore changes and continue?"
-    fi
+    done
+    run_server_jobs && return 0
+    wait_yn "The deploy will overwrite the changes above. Continue anyway?"
 }
 
 # Access, critical crons and storage, on every server at once in one table. A failure
@@ -275,52 +267,19 @@ preflight_checks() {
     return 1
 }
 
+# Extract <tarball> on every server as <destination>, replacing what's there. The
+# tarball's top directory must be named like <destination>'s last part.
 copy_to_servers() {
-    TAR_PATH="$1"
-    DESTINATION="$2"
-    DIR_IN_TAR="$3"
-    DESTINATION_PARENT=$(dirname $DESTINATION)
-
-    TAR_FILE=$(basename $TAR_PATH)
-
-    HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
+    local tarball=$1 destination=$2 name
     echo "Copying to the servers..."
-    for SERVER in $FQDNS; do
-        echo -n "   $SERVER: Copying ... "
-        ssh "$SERVER" "sudo rm -rf $DESTINATION /tmp/$TAR_FILE || true"
-
-        if OUTPUT=$(scp "$TAR_PATH" "$SERVER:/tmp/$TAR_FILE" 2>&1); then
-            echo -n "$(green ✓)."
-        else
-            echo "$(yellow ⚠)"
-            echo "$OUTPUT"
-            return 1
-        fi
-
-        echo -n " Extracting ... "
-        if OUTPUT=$(ssh "$SERVER" "sudo tar -xzf /tmp/$TAR_FILE -C $DESTINATION_PARENT" 2>&1); then
-            echo "$(green ✓)"
-        else
-            echo "$(yellow ⚠)"
-            echo "$OUTPUT"
-            ssh "$SERVER" "sudo rm -rf /tmp/$TAR_FILE"
-            return 1
-        fi
-
-        # If DIR_IN_TAR is different from the final part of the DESTINATION, move it
-        DESTINATION_FINAL=$(basename $DESTINATION)
-        if [ "$DIR_IN_TAR" != "$DESTINATION_FINAL" ]; then
-            ssh "$SERVER" "
-                set -e
-                sudo rm -rf $DESTINATION || true
-                sudo mv '$DESTINATION_PARENT/$DIR_IN_TAR' $DESTINATION
-            " 2>&1
-        fi
-
-        ssh "$SERVER" "sudo rm -rf /tmp/$TAR_FILE"
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        queue_server_job "$name" copy "
+            set -e
+            sudo rm -rf $destination
+            sudo tar -xzf - -C $(dirname "$destination")
+        " "$tarball"
     done
+    run_server_jobs
 }
 
 ssh_docker_compose() {
@@ -373,11 +332,8 @@ deploy_olsystem() {
     REPO_PREVIOUS="${REPO}_previous"
 
     echo ""
-    echo "Checking for changes in the $REPO repo on the servers..."
-    for SERVER in $FQDNS; do
-        check_for_local_changes $SERVER "/opt/$REPO"
-    done
-    echo -e "No changes found in the $REPO repo on the servers.\n"
+    check_for_local_changes "/opt/$REPO"
+    echo ""
 
     cd $DEPLOY_DIR
     if [ -d "$DEPLOY_DIR/$REPO_NEW" ]; then
@@ -393,7 +349,7 @@ deploy_olsystem() {
     COPYFILE_DISABLE=1 tar -czf $REPO_NEW.tar.gz $REPO_NEW
     echo " ($(du -h $REPO_NEW.tar.gz | cut -f1) compressed)"
 
-    if ! copy_to_servers "$DEPLOY_DIR/$REPO_NEW.tar.gz" "/opt/$REPO_NEW" "$REPO_NEW"; then
+    if ! copy_to_servers "$DEPLOY_DIR/$REPO_NEW.tar.gz" "/opt/$REPO_NEW"; then
         cleanup "${DEPLOY_DIR}/olsystem"
         exit 1
     fi
@@ -581,11 +537,8 @@ deploy_openlibrary() {
         read -p "Press Enter to retry..."
     done
 
-    echo "Checking for changes in the openlibrary repo on the servers..."
-    for SERVER in $FQDNS; do
-        check_for_local_changes $SERVER "/opt/openlibrary"
-    done
-    echo -e "No changes found in the openlibrary repo on the servers.\n"
+    check_for_local_changes /opt/openlibrary
+    echo ""
 
     mkdir -p openlibrary_new
     cp -r openlibrary/compose*.yaml openlibrary_new
@@ -601,7 +554,7 @@ deploy_openlibrary() {
     COPYFILE_DISABLE=1 tar -czf openlibrary_new.tar.gz openlibrary_new
 
     if [[ "$SKIP_OL_TRANSFER_CODE" != "1" ]]; then
-        if ! copy_to_servers "$DEPLOY_DIR/openlibrary_new.tar.gz" "/opt/openlibrary_new" "openlibrary_new"; then
+        if ! copy_to_servers "$DEPLOY_DIR/openlibrary_new.tar.gz" /opt/openlibrary_new; then
             cleanup "${DEPLOY_DIR}/openlibrary"
             exit 1
         fi
@@ -729,13 +682,17 @@ wait_with_spinner() {
 SERVER_JOB_NAMES=()
 SERVER_JOB_CHECKS=()
 SERVER_JOB_COMMANDS=()
+SERVER_JOB_INPUTS=()
+SERVER_JOB_RESULTS=()
 
 # Queue <remote command> to run over ssh on <server> (a hostname without $SERVER_SUFFIX),
-# as <check>, the column run_server_jobs shows it in.
+# as <check>, the column run_server_jobs shows it in. The command reads [input file] on
+# its stdin, if given.
 queue_server_job() {
     SERVER_JOB_NAMES+=("$1")
     SERVER_JOB_CHECKS+=("$2")
     SERVER_JOB_COMMANDS+=("$3")
+    SERVER_JOB_INPUTS+=("${4:-/dev/null}")
 }
 
 # Prints the index of <value> among the remaining arguments, or nothing.
@@ -757,13 +714,14 @@ MAX_SSH_CONNECTIONS=6
 
 # Run the queued server jobs in the background, then print "<check> failed on <server>:"
 # and the output of each one that failed, once per server that ssh couldn't reach. Sets
-# FAILED_CHECKS to the failed checks, space-separated with a space at each end; returns 1
-# if any failed. On a terminal, shows a table with a row per server and a column per
+# SERVER_JOB_RESULTS to the jobs' exit statuses, and FAILED_CHECKS to the failed checks,
+# space-separated with a space at each end; returns 1 if any failed. On a terminal, shows a table with a row per server and a column per
 # check, redrawn in place: a spinner and the elapsed time while a check runs, then ✓ or ✗
 # and how long it took.
 run_server_jobs() {
     local i r c n=0 next=0 active running frame line ok_mark fail_mark text visible padding output failed=0 width=10
-    local rows=() cols=() job_row=() job_col=() pids=() outputs=() started=() results=() times=() cells=()
+    local rows=() cols=() job_row=() job_col=() pids=() outputs=() started=() times=() cells=()
+    SERVER_JOB_RESULTS=()
     for i in "${!SERVER_JOB_NAMES[@]}"; do
         r=$(index_of "${SERVER_JOB_NAMES[$i]}" "${rows[@]}")
         if [ -z "$r" ]; then
@@ -789,15 +747,17 @@ run_server_jobs() {
     while true; do
         active=0
         for i in "${!pids[@]}"; do
-            if [ -z "${results[$i]}" ]; then
+            if [ -z "${SERVER_JOB_RESULTS[$i]}" ]; then
                 active=$((active + 1))
             fi
         done
         while [ "$next" -lt "${#SERVER_JOB_NAMES[@]}" ] && [ "$active" -lt "$MAX_SSH_CONNECTIONS" ]; do
             output=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
             # BatchMode: a background ssh fails on a password or host key prompt instead
-            # of drawing it over the wizard.
-            ssh -o BatchMode=yes -o ConnectTimeout=10 "${SERVER_JOB_NAMES[$next]}${SERVER_SUFFIX}" "${SERVER_JOB_COMMANDS[$next]}" &> "$output" &
+            # of drawing it over the wizard. -S none: its own connection, since one reused
+            # from before the access check would lack the docker group that check adds.
+            ssh -o BatchMode=yes -o ConnectTimeout=10 -S none "${SERVER_JOB_NAMES[$next]}${SERVER_SUFFIX}" "${SERVER_JOB_COMMANDS[$next]}" \
+                < "${SERVER_JOB_INPUTS[$next]}" &> "$output" &
             pids[$next]=$!
             outputs[$next]=$output
             started[$next]=$SECONDS
@@ -811,18 +771,18 @@ run_server_jobs() {
                 running=$((running + 1))
                 continue
             fi
-            if [ -z "${results[$i]}" ] && ! kill -0 "${pids[$i]}" 2>/dev/null; then
-                results[$i]=0
-                wait "${pids[$i]}" || results[$i]=$?
+            if [ -z "${SERVER_JOB_RESULTS[$i]}" ] && ! kill -0 "${pids[$i]}" 2>/dev/null; then
+                SERVER_JOB_RESULTS[$i]=0
+                wait "${pids[$i]}" || SERVER_JOB_RESULTS[$i]=$?
                 format_elapsed $((SECONDS - started[i]))
                 times[$i]=$ELAPSED
             fi
-            if [ -z "${results[$i]}" ]; then
+            if [ -z "${SERVER_JOB_RESULTS[$i]}" ]; then
                 running=$((running + 1))
                 format_elapsed $((SECONDS - started[i]))
                 text="${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]} $ELAPSED"
                 visible=$((2 + ${#ELAPSED}))
-            elif [ "${results[$i]}" -eq 0 ]; then
+            elif [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
                 text="$ok_mark ${times[$i]}"
                 visible=$((2 + ${#times[$i]}))
             else
@@ -856,7 +816,7 @@ run_server_jobs() {
     done
     if [ ! -t 1 ]; then
         for i in "${!SERVER_JOB_NAMES[@]}"; do
-            if [ "${results[$i]}" -eq 0 ]; then
+            if [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
                 echo "   ${SERVER_JOB_NAMES[$i]} ${SERVER_JOB_CHECKS[$i]} ... $(green ✓)"
             else
                 echo "   ${SERVER_JOB_NAMES[$i]} ${SERVER_JOB_CHECKS[$i]} ... $(red ✗)"
@@ -866,9 +826,9 @@ run_server_jobs() {
     FAILED_CHECKS=" "
     local unreachable=" "
     for i in "${!SERVER_JOB_NAMES[@]}"; do
-        if [ "${results[$i]}" -ne 0 ]; then
+        if [ "${SERVER_JOB_RESULTS[$i]}" -ne 0 ]; then
             # 255 is ssh failing to connect: say so once per server, not for each check.
-            if [ "${results[$i]}" -eq 255 ]; then
+            if [ "${SERVER_JOB_RESULTS[$i]}" -eq 255 ]; then
                 case "$unreachable" in *" ${SERVER_JOB_NAMES[$i]} "*) continue ;; esac
                 unreachable+="${SERVER_JOB_NAMES[$i]} "
             fi
@@ -879,7 +839,7 @@ run_server_jobs() {
         fi
     done
     rm -f "${outputs[@]}"
-    SERVER_JOB_NAMES=() SERVER_JOB_CHECKS=() SERVER_JOB_COMMANDS=()
+    SERVER_JOB_NAMES=() SERVER_JOB_CHECKS=() SERVER_JOB_COMMANDS=() SERVER_JOB_INPUTS=()
     return $failed
 }
 
@@ -917,8 +877,8 @@ start_nexus_warm() {
     NEXUS_WARM_DIGEST=$digest
     NEXUS_WARM_SERVER=$(echo "${SERVERS:-$ALL_HOSTNAMES}" | awk '{print $1}')
     NEXUS_WARM_OUTPUT=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
-    # BatchMode: see run_server_jobs.
-    ssh -o BatchMode=yes "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
+    # BatchMode and -S none: see run_server_jobs.
+    ssh -o BatchMode=yes -S none "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
     NEXUS_WARM_PID=$!
     echo "   Warming the nexus cache on ${NEXUS_WARM_SERVER} in the background (olbase@${digest})"
 }
@@ -1171,7 +1131,6 @@ check_nginx_config() {
     local FAILED=0
     local CHECKED=0
     local SERVICE
-    local SERVER
     local CERT_FAILURE=0
     local RULE_FAILURE=0
 
@@ -1186,36 +1145,33 @@ check_nginx_config() {
             continue
         fi
         CHECKED=1
-
-        SERVER="${SERVER_NAME}${SERVER_SUFFIX}"
-        echo -n "   $SERVER ($SERVICE) ... "
-
-        if OUTPUT=$(ssh "$SERVER" "
-            set -e
-            cd /opt/openlibrary
-            COMPOSE_FILE='$COMPOSE_FILE' HOSTNAME=\$HOSTNAME OLIMAGE='$OLIMAGE' docker compose --profile $SERVER_NAME run --rm --no-deps -T $SERVICE nginx -t
-        " 2>&1); then
-            echo "$(green ✓)"
-        else
-            echo "$(yellow ⚠)"
-            echo "$OUTPUT"
-            FAILED=1
-            # Classify rather than making a human under time pressure do it. A
-            # missing cert is a false-abort on a host certbot has never run on;
-            # a bad rule is the thing this gate exists to catch. They need
-            # opposite responses and look alike in a wall of nginx output.
-            if echo "$OUTPUT" | grep -qE 'cannot load certificate|BIO_new_file'; then
-                CERT_FAILURE=1
-            else
-                RULE_FAILURE=1
-            fi
-        fi
+        # Classify rather than making a human under time pressure do it. A missing cert
+        # (exit 3) is a false-abort on a host certbot has never run on; a bad rule is the
+        # thing this gate exists to catch. They need opposite responses and look alike in
+        # a wall of nginx output.
+        queue_server_job "$SERVER_NAME" nginx "
+            cd /opt/openlibrary || exit 1
+            output=\$(COMPOSE_FILE='$COMPOSE_FILE' HOSTNAME=\$HOSTNAME OLIMAGE='$OLIMAGE' docker compose --profile $SERVER_NAME run --rm --no-deps -T $SERVICE nginx -t 2>&1) && exit 0
+            echo \"\$output\"
+            echo \"\$output\" | grep -qE 'cannot load certificate|BIO_new_file' && exit 3
+            exit 1
+        "
     done
 
     if [ $CHECKED -eq 0 ]; then
         echo "   No nginx hosts in this deploy; nothing to test."
         return 0
     fi
+
+    run_server_jobs || FAILED=1
+    local rc
+    for rc in "${SERVER_JOB_RESULTS[@]}"; do
+        case $rc in
+            0) ;;
+            3) CERT_FAILURE=1 ;;
+            *) RULE_FAILURE=1 ;;
+        esac
+    done
 
     if [ $FAILED -eq 1 ]; then
         echo ""

@@ -17,14 +17,14 @@ DEPLOY_SH = Path("./scripts/deployment/deploy.sh")
 OLD = "sha256:" + "a" * 64
 NEW = "sha256:" + "b" * 64
 # How the warm calls ssh: no background ssh may stop to prompt.
-WARM = "-o BatchMode=yes alpha.test docker pull openlibrary/olbase@"
+WARM = "-o BatchMode=yes -S none alpha.test docker pull openlibrary/olbase@"
 
 PRELUDE = r"""
 gh() { return 1; }  # as if not logged in, so github_api uses curl
 curl() { echo "$CURL_ANSWER"; }
 jq() { cat > /dev/null; echo "$JQ_ANSWER"; }
-ssh() { echo "$*" >> "$SSH_LOG"; }
 source "$DEPLOY_FUNCS"
+ssh() { echo "$*" >> "$SSH_LOG"; }  # after the source, which defines its own ssh
 DEPLOY_DIR=$(mktemp -d)  # so an error exit cleans up this, not /tmp/openlibrary_deploy
 SERVER_SUFFIX=.test
 SERVERS="alpha beta"
@@ -292,3 +292,86 @@ def test_github_api_uses_gh_when_it_works(run):
     rc, out, _ = run("""gh() { echo '{"from": "gh"}'; }; github_api repos/x/y""", curl_answer='{"from": "curl"}')
     assert rc == 0, out
     assert out.strip() == '{"from": "gh"}'
+
+
+def test_ssh_reuses_connections_but_server_jobs_open_their_own(run, tmp_path):
+    rc, out, ssh_calls = run(
+        f"""
+        printf '#!/bin/sh\\necho "$*" >> "$SSH_LOG"\\n' > {tmp_path}/ssh
+        chmod +x {tmp_path}/ssh
+        source "$DEPLOY_FUNCS"  # its ssh, not the test's
+        PATH={tmp_path}:$PATH
+        ssh alpha.test uptime
+        queue_server_job alpha check true
+        run_server_jobs > /dev/null
+        bash -c 'echo "child scripts get: $(type -t ssh)"'
+        """
+    )
+    assert rc == 0, out
+    reused, job = ssh_calls
+    assert "-o ControlMaster=auto" in reused
+    assert f"ControlPath={Path.home()}/.ssh/ol-deploy-%C" in reused
+    assert job.index("-S none") > job.index("ControlPath="), "-S none must come after the reuse options to override them"
+    assert "child scripts get: function" in out
+    # %C expands to 40 hex characters; ssh refuses socket paths of 104 bytes or more.
+    assert len(f"{Path.home()}/.ssh/ol-deploy-") + 40 < 104
+
+
+def test_copy_to_servers_streams_the_tarball_in(run, tmp_path):
+    (tmp_path / "pkg_new").mkdir()
+    (tmp_path / "pkg_new" / "conf.txt").write_text("new")
+    subprocess.run(["tar", "-czf", str(tmp_path / "pkg.tar.gz"), "-C", str(tmp_path), "pkg_new"], check=True)
+    (tmp_path / "opt" / "pkg_new").mkdir(parents=True)
+    (tmp_path / "opt" / "pkg_new" / "stale.txt").write_text("old")
+    rc, out, _ = run(
+        f"""
+        sudo() {{ "$@"; }}
+        ssh() {{ while [ "${{1#-}}" != "$1" ]; do shift 2; done; eval "$2"; }}
+        SERVERS="alpha" copy_to_servers {tmp_path}/pkg.tar.gz {tmp_path}/opt/pkg_new
+        """
+    )
+    assert rc == 0, out
+    assert (tmp_path / "opt" / "pkg_new" / "conf.txt").read_text() == "new"
+    assert not (tmp_path / "opt" / "pkg_new" / "stale.txt").exists()
+
+
+@pytest.mark.parametrize(("answer", "expected_rc"), [("y", 0), ("n", 1)])
+def test_local_changes_are_shown_and_asked_about(answer, expected_rc, run):
+    rc, out, _ = run(
+        f"""
+        ssh() {{
+            while [ "${{1#-}}" != "$1" ]; do shift 2; done
+            case "$1" in beta.test) printf ' M nginx.conf\\n\\ndiff --git a/nginx.conf\\n'; return 1;; esac
+        }}
+        check_for_local_changes /opt/olsystem <<< {answer}
+        echo "went on"
+        """
+    )
+    assert rc == expected_rc, out
+    assert "changes failed on beta.test:\n       M nginx.conf" in out
+    assert "changes failed on alpha.test" not in out
+    assert ("went on" in out) == (answer == "y")
+
+
+def test_nginx_check_tells_a_missing_certificate_from_a_bad_rule(run):
+    # Runs each host's real check command, against a fake docker.
+    rc, out, _ = run(
+        r"""
+        cd() { :; }
+        docker() {
+            case "$HOST" in
+                ol-home0.test) echo 'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/x/fullchain.pem": BIO_new_file() failed'; return 1;;
+                ol-www1.test) echo 'nginx: [emerg] unknown directive "modsecurity_rulez"'; return 1;;
+            esac
+            echo "nginx: configuration file /etc/nginx/nginx.conf test is successful"
+        }
+        ssh() { while [ "${1#-}" != "$1" ]; do shift 2; done; HOST=$1 eval "$2"; }
+        SERVERS="ol-home0 ol-www1 ol-covers1 ol-web0" check_nginx_config olsystem
+        """
+    )
+    assert rc == 1, out
+    assert 'nginx failed on ol-www1.test:\n      nginx: [emerg] unknown directive "modsecurity_rulez"' in out
+    assert "nginx failed on ol-home0.test:" in out
+    assert "nginx failed on ol-covers1.test" not in out
+    assert "nginx config test FAILED on one or more hosts" in out
+    assert "nginx could not load a TLS certificate" in out
