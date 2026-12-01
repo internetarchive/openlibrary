@@ -12,6 +12,7 @@ the result within ~1s.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -26,6 +27,7 @@ from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_maintainer
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary import status as status_module
 from openlibrary.plugins.openlibrary.status import (
     TestingStatus,
     add_prs,
@@ -46,6 +48,7 @@ router = APIRouter(
     include_in_schema=get_ol_env().LOCAL_DEV,
 )
 pages = APIRouter(route_class=SitePageRoute)
+public_router = APIRouter(tags=["status"])
 
 _STREAM_TICK_SECONDS = 1.0  # per-tab tick; normally a cache hit, no upstream I/O
 _SNAPSHOT_TTL_SECONDS = 5.0  # fleet-wide: at most one upstream compute per window
@@ -65,6 +68,25 @@ def _invalidate_cached_snapshot() -> None:
     """After a mutation: the next tick recomputes once, fleet-wide, and
     pushes the result to every stream within ~1s."""
     cache.invalidate(_SNAPSHOT_KEY)
+
+
+class ServerStatus(BaseModel):
+    software_version: str | None = Field(None, description="Full git SHA this process is running")
+    python_version: str | None = None
+    host: str | None = Field(None, description="Hostname, which is the pod name on Kubernetes")
+    start_time: datetime | None = Field(None, description="When this process started")
+
+
+@public_router.get("/status.json", response_model=ServerStatus)
+async def server_status() -> ServerStatus:
+    """Which build this process runs, so a deploy can poll until the new SHA is live."""
+    info = status_module.status_info
+    return ServerStatus(
+        software_version=info.get("Software version"),
+        python_version=info.get("Python version"),
+        host=info.get("Host"),
+        start_time=info.get("Start time"),
+    )
 
 
 class PRsRequest(BaseModel):

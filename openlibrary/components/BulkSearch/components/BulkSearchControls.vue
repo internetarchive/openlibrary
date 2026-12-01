@@ -2,9 +2,7 @@
     <div class="bulk-search-controls">
         <div>
             <p v-if="showColumnHint">{{ strings.columnHint }}</p>
-            <p class="bulk-search-instructions">
-                <strong>{{ strings.enterBooks }}</strong> {{ strings.enterBooksHint }}
-            </p>
+            <p class="bulk-search-instructions"><strong>{{ strings.enterBooks }}</strong> {{ strings.enterBooksHint }}</p>
 
             <select v-model="selectedValue" class="sampleBar">
                 <option v-for="sample in sampleData" :key="sample.source" :value="sample.text">
