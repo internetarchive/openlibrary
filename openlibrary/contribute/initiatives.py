@@ -661,16 +661,20 @@ NOTE_MAX = 500
 """The longest "couldn't find it" note kept; the task form's textarea stops at it too."""
 
 
-def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str = "") -> None:
+def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str = "", door: str = "") -> None:
     """Note that ``user_key`` looked for ``fld`` on the edition and couldn't find it. Kept apart from the record, so it isn't an edit.
 
-    ``note`` is their comment (where they looked, say), kept by person; a later one replaces theirs.
+    ``note`` is their comment (where they looked, say), kept by person; a later one replaces theirs. ``door`` names where
+    they said so when that wasn't a Tasks page, as on a save.
     """
     key = f"{NOT_FOUND_TYPE}-{edition_key.rsplit('/', maxsplit=1)[-1]}-{fld}"
     doc = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
     changed = user_key not in doc["people"]
     if changed:
         doc["people"] = [*doc["people"], user_key]
+        # When and where each person first said so, for the daily counts on /stats/tasks. Marks from before this was kept have none.
+        mark = {"at": datetime.now().isoformat(timespec="seconds")} | ({"door": door} if door else {})
+        doc["marks"] = doc.get("marks", {}) | {user_key: mark}
     if (note := note.strip()[:NOTE_MAX]) and doc.get("notes", {}).get(user_key) != note:
         doc["notes"] = doc.get("notes", {}) | {user_key: note}
         changed = True

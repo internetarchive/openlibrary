@@ -99,6 +99,7 @@ def test_not_found_is_noted_without_an_edit(fastapi_client, fill, mock_authentic
     response = fastapi_client.post(URL, data={"then": "notfound", "note": "Checked WorldCat"})
     assert response.status_code == 200
     assert fill["notfound"].call_args.args[1:] == ("/books/OL1M", "publishers", mock_authenticated_user.user_key, "Checked WorldCat")
+    assert fill["notfound"].call_args.kwargs == {"door": book_page.DOOR}
     assert fill["done"].call_args.args[1:3] == ("publishers", "notfound")
     assert not fill["save"].called
 

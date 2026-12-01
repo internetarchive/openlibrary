@@ -147,7 +147,7 @@ def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAns
     if not tasks.is_missing(edition, field):
         return fill_done(edition, field, "filled", user)
     if form.then == "notfound":
-        initiatives.record_not_found(site.get(), edition.key, field, user.user_key, form.note)
+        initiatives.record_not_found(site.get(), edition.key, field, user.user_key, form.note, door=book_page.DOOR)
         return fill_done(edition, field, "notfound", user)
     initiative = initiatives.listing(edition.key, field)
     try:

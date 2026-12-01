@@ -2031,7 +2031,7 @@ msgstr ""
 msgid "Related stats pages"
 msgstr ""
 
-#: admin/index.html contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py tasks_stats.js
+#: admin/index.html contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py
 msgid "Tasks"
 msgstr ""
 
@@ -6634,6 +6634,10 @@ msgid "Through Tasks"
 msgstr ""
 
 #: stats/tasks.html.jinja
+msgid "Where the edit was made"
+msgstr ""
+
+#: stats/tasks.html.jinja
 msgid "Period"
 msgstr ""
 
@@ -6778,6 +6782,11 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Edit and editor totals start on the day they were first counted, so longer ranges may begin partway through."
+msgstr ""
+
+#: stats/tasks.html.jinja
+#, python-format
+msgid "Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s."
 msgstr ""
 
 #: subjects/notfound.html
@@ -9756,6 +9765,14 @@ msgstr ""
 msgid "The charts couldn't load. Reload the page to try again."
 msgstr ""
 
+#: openlibrary/views/loanstats.py tasks_stats.js
+msgid "Tasks page"
+msgstr ""
+
+#: openlibrary/views/loanstats.py tasks_stats.js
+msgid "Book page"
+msgstr ""
+
 #: tasks_stats.js
 msgid "Returning"
 msgstr ""
@@ -9836,6 +9853,11 @@ msgstr ""
 #: openlibrary/views/loanstats.py tasks_stats.js
 #, python-format
 msgid "vs ≈ %(count)s edits per editor overall"
+msgstr ""
+
+#: openlibrary/views/loanstats.py tasks_stats.js
+#, python-format
+msgid "%(share)s of answers"
 msgstr ""
 
 #: team.js
@@ -10411,6 +10433,10 @@ msgid "%(link_start)sThe scan%(link_end)s shows the text itself, and a translati
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
+msgid "If you have the book, go by the language of the text. A translation names its translator on the title page."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
 msgid "Editions of a work usually share a language, but a translation won't. Check this edition's own text."
 msgstr ""
 
@@ -10432,10 +10458,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "How many pages does this edition have?"
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, go by the language of the text. A translation names its translator on the title page."
-msgstr ""
-
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10445,6 +10467,10 @@ msgstr ""
 #: openlibrary/contribute/field_guides.py
 #, python-format
 msgid "%(link_start)sThe scan%(link_end)s has every page. Go to the end of the main text and use the last numbered page."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, go to the end of the main text and use the last numbered page."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10469,15 +10495,15 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Google Books lists Categories such as Fiction / Fantasy, and WorldCat lists Genre headings such as Fiction or Biography."
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, go to the end of the main text and use the last numbered page."
-msgstr ""
-
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 #, python-format
 msgid "%(link_start)sThe scan%(link_end)s shows the back cover and any jacket flaps, which usually say what kind of book it is."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, the back cover and any jacket flaps usually say what kind of book it is."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10502,10 +10528,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid ""
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, the back cover and any jacket flaps usually say what kind of book it is."
-msgstr ""
-
 "Start with the record: the subjects, and the description when there is one. If you know the book, pick from what you know.\n"
 "\n"
 "Otherwise look it up. Google Books lists Categories such as Fiction / Horror, WorldCat lists Genre/Form headings such as Fantasy fiction, and Goodreads shows what readers shelve it as."
@@ -10545,6 +10567,10 @@ msgid "%(link_start)sThe scan%(link_end)s shows the title page. Copy the imprint
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
+msgid "If you have the book, copy the imprint as it's printed on the title page or the spine."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
 msgid "Open Library records the imprint printed on the book, not the parent company. Anchor Books, not Penguin Random House."
 msgstr ""
 
@@ -10566,15 +10592,15 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Google Books lists the year as Published, WorldCat as Date, and the Library of Congress record as part of the Published line."
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, copy the imprint as it's printed on the title page or the spine."
-msgstr ""
-
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 #, python-format
 msgid "%(link_start)sThe scan%(link_end)s shows the copyright page, which gives the year this edition came out."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, the copyright page gives the year this edition came out, often next to the publisher."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10599,11 +10625,11 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 #, python-format
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, the copyright page gives the year this edition came out, often next to the publisher."
+msgid "%(link_start)sThe scan%(link_end)s shows the copyright page and the back cover, where the ISBN is printed."
 msgstr ""
 
-msgid "%(link_start)sThe scan%(link_end)s shows the copyright page and the back cover, where the ISBN is printed."
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, the ISBN is printed on the copyright page and on the back cover, above the barcode."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10628,10 +10654,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Fill in LCCN"
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, the ISBN is printed on the copyright page and on the back cover, above the barcode."
-msgstr ""
-
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10645,6 +10667,10 @@ msgstr ""
 #: openlibrary/contribute/field_guides.py
 #, python-format
 msgid "%(link_start)sThe scan%(link_end)s shows the copyright page. Books from the 1970s on often print the LCCN there, in the cataloging data."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, check the copyright page. Books from the 1970s on often print the LCCN there, in the cataloging data."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10669,10 +10695,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Fill in OCLC number"
-#: openlibrary/contribute/field_guides.py
-msgid "If you have the book, check the copyright page. Books from the 1970s on often print the LCCN there, in the cataloging data."
-msgstr ""
-
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10708,6 +10730,10 @@ msgid "I opened a print record and its publisher and edition match this one."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
+msgid "You'll need to borrow it first."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
 msgid "This edition has a Library of Congress record, which gives the language and the publisher as printed."
 msgstr ""
 
@@ -10729,10 +10755,6 @@ msgstr ""
 
 #: openlibrary/contribute/initiatives.py
 msgid "Mark the books people shelve most as fiction or nonfiction, and pick their genres."
-#: openlibrary/contribute/field_guides.py
-msgid "You'll need to borrow it first."
-msgstr ""
-
 msgstr ""
 
 #: openlibrary/contribute/initiatives.py
@@ -12526,7 +12548,11 @@ msgid "People whose first change ever to an edition or work falls in the period,
 msgstr ""
 
 #: openlibrary/views/loanstats.py
-msgid "The share of edits saved from the Tasks page."
+msgid "The share of edits saved through Tasks, on a Tasks page or in the drawer on a book's page."
+msgstr ""
+
+#: openlibrary/views/loanstats.py
+msgid "Both"
 msgstr ""
 
 #: openlibrary/views/loanstats.py
@@ -12534,7 +12560,7 @@ msgid "Tasks saves"
 msgstr ""
 
 #: openlibrary/views/loanstats.py
-msgid "Edits saved from the Tasks page."
+msgid "Edits saved through Tasks: on a Tasks page, or in the drawer on a book's page."
 msgstr ""
 
 #: openlibrary/views/loanstats.py
@@ -12542,7 +12568,7 @@ msgid "Tasks editors"
 msgstr ""
 
 #: openlibrary/views/loanstats.py
-msgid "People who saved an edit from the Tasks page. In week and month views, someone who saved on several days counts once."
+msgid "People who saved an edit through Tasks. In week and month views, someone who saved on several days counts once."
 msgstr ""
 
 #: openlibrary/views/loanstats.py
@@ -12551,6 +12577,14 @@ msgstr ""
 
 #: openlibrary/views/loanstats.py
 msgid "Tasks saves for each person who saved one."
+msgstr ""
+
+#: openlibrary/views/loanstats.py
+msgid "Couldn't find it"
+msgstr ""
+
+#: openlibrary/views/loanstats.py
+msgid "Answers that a detail couldn't be found, or Not sure, instead of a save. Once enough people give one, the detail stops being asked for."
 msgstr ""
 
 #: openlibrary/views/loanstats.py

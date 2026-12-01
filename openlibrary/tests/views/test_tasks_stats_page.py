@@ -19,11 +19,20 @@ def request_lang():
 
 
 def test_tasks_cards_show_dashes_until_the_counts_exist(request_lang):
-    cards = loanstats.build_tasks_stats_cards({"tasks_saves_28d": {"latest": 1200, "earlier": 1000}}, None)
-    assert [c["metric"] for c in cards] == ["saves", "tasks_editors", "saves_per_editor"]
+    cards = loanstats.build_tasks_stats_cards({"tasks_saves_28d": {"latest": 1200, "earlier": 1000}}, [], None, dt.date(2026, 11, 30))
+    assert [c["metric"] for c in cards] == ["saves", "tasks_editors", "saves_per_editor", "not_found"]
     assert cards[0]["value"] == "1,200"
-    assert cards[1]["value"] == "—"
-    assert cards[2]["value"] == "—"
+    assert [c["value"] for c in cards[1:]] == ["—", "—", "—"]
+
+
+def test_not_found_card_adds_both_doors_over_the_days_counted(request_lang):
+    today = dt.date(2026, 11, 30)
+    # The doors' counts began partway through the 28 days; the days before them don't blank the card.
+    docs = [{"_key": "counts-2026-11-01"}, *day_docs(today, {"tasks_page_not_found_1d": 2, "book_page_not_found_1d": 1}, days=5)]
+    cards = loanstats.build_tasks_stats_cards({"tasks_saves_28d": {"latest": 85}}, docs, None, today)
+    not_found = cards[-1]
+    assert not_found["value"] == "15"
+    assert not_found["detail"] == "15.0% of answers"
 
 
 def day_docs(today, values: dict[str, int], days: int = 28) -> list[dict]:
@@ -67,14 +76,29 @@ def test_guardrail_compares_tasks_with_the_same_fields_filled_elsewhere():
         "other_fills_28d": {"latest": 40},
     }
     guardrail = loanstats.build_guardrail(counts)
-    assert guardrail["tasks"] == {"undone": "6", "total": "50", "share": "12.0%"}
+    assert guardrail["tasks"]["all"] == {"undone": "6", "total": "50", "share": "12.0%"}
     assert guardrail["other"] == {"undone": "2", "total": "40", "share": "5.0%"}
+
+
+def test_guardrail_splits_tasks_saves_by_door():
+    counts = {
+        "tasks_saves_undone_28d": {"latest": 6},
+        "tasks_saves_28d": {"latest": 50},
+        "book_page_saves_undone_28d": {"latest": 1},
+        "book_page_saves_28d": {"latest": 20},
+    }
+    tasks = loanstats.build_guardrail(counts)["tasks"]
+    assert tasks["tasks_page"] == {"undone": "5", "total": "30", "share": "16.7%"}
+    assert tasks["book_page"] == {"undone": "1", "total": "20", "share": "5.0%"}
+    # Before the book page counted its saves, every Tasks save was a Tasks page's.
+    before = loanstats.build_guardrail({"tasks_saves_undone_28d": {"latest": 6}, "tasks_saves_28d": {"latest": 50}})["tasks"]
+    assert before["tasks_page"] == before["all"]
 
 
 def test_guardrail_hides_a_share_with_too_few_saves_behind_it():
     counts = {"tasks_saves_undone_28d": {"latest": 6}, "tasks_saves_28d": {"latest": 19}}
     guardrail = loanstats.build_guardrail(counts)
-    assert guardrail["tasks"] == {"undone": "6", "total": "19", "share": None}
+    assert guardrail["tasks"]["all"] == {"undone": "6", "total": "19", "share": None}
     assert guardrail["other"]["share"] is None
 
 
@@ -148,3 +172,15 @@ def test_saves_by_field_add_up_across_days_most_first():
         ("Publisher", "1", "10%", 14),
     ]
     assert loanstats.build_saves_by_field([]) == []
+
+
+def test_saves_by_field_by_door():
+    docs = [
+        {"tasks_saves_by_field_1d": {"publishers": 4, "number_of_pages": 2}, "book_page_saves_by_field_1d": {"publishers": 1, "number_of_pages": 2}},
+        {"tasks_saves_by_field_1d": {"covers": 3}},
+    ]
+    by_door = {door: [(r["label"], r["count"]) for r in loanstats.build_saves_by_field(docs, door)] for door in loanstats.DOORS}
+    assert by_door["book_page"] == [("Page count", "2"), ("Publisher", "1")]
+    # A Tasks page's are both doors' less the book page's; a field all saved on the book page drops out.
+    assert by_door["tasks_page"] == [("Publisher", "3"), ("Cover", "3")]
+    assert len(by_door["all"]) == 3

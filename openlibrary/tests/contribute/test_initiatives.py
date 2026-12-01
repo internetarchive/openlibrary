@@ -283,6 +283,19 @@ def test_not_found_keeps_each_persons_comment():
     assert doc["notes"] == {"/people/a": "Not in WorldCat either"}
 
 
+def test_not_found_marks_when_and_where_each_person_first_said_so():
+    site = FakeSite()
+    initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/a", door="book-page")
+    initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/b")
+    first = dict(site.store["contribute-notfound-OL1M-lccn"]["marks"])
+    initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/b", "Looked again", door="book-page")
+    marks = site.store["contribute-notfound-OL1M-lccn"]["marks"]
+    assert marks == first
+    assert marks["/people/a"]["door"] == "book-page"
+    assert "door" not in marks["/people/b"]
+    assert datetime.fromisoformat(marks["/people/a"]["at"])
+
+
 def test_not_found_note_is_capped():
     site = FakeSite()
     initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/a", "x" * 5000)
