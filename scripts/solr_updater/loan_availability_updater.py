@@ -238,7 +238,7 @@ run by hand. The window of exposure is one poll.
 
 import asyncio
 import contextlib
-import datetime
+import datetime as dt
 import itertools
 import json
 import logging
@@ -706,7 +706,7 @@ def event_epoch(state: dict) -> int | None:
     if not isinstance(raw, str):
         return None
     try:
-        parsed = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00").replace(" ", "T"))
+        parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00").replace(" ", "T"))
     except ValueError:
         return None
     if parsed.tzinfo is None:
@@ -721,7 +721,7 @@ def event_epoch(state: dict) -> int | None:
         # documented plan: at an hour-sized margin a mark stamped seven hours
         # in the past is clearable by the very next poll, so a borrow would be
         # marked and unmarked within seconds.
-        parsed = parsed.replace(tzinfo=datetime.UTC)
+        parsed = parsed.replace(tzinfo=dt.UTC)
     return int(parsed.timestamp())
 
 

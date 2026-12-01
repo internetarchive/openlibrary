@@ -1,7 +1,7 @@
 """Tests for loan_availability_updater.py"""
 
 import contextlib
-import datetime
+import datetime as dt
 import logging
 import os
 import subprocess
@@ -915,7 +915,7 @@ def _feed_response(rows: list[dict], latest_uid: int | None = None) -> dict:
 
 
 def _row(uid: int, epoch: int) -> dict:
-    stamp = datetime.datetime.fromtimestamp(epoch, datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
+    stamp = dt.datetime.fromtimestamp(epoch, dt.UTC).strftime("%Y-%m-%d %H:%M:%S")
     return {"identifier": f"book{uid}", "uid": uid, "event_type": "borrow", "extra": "{}", "time": stamp}
 
 

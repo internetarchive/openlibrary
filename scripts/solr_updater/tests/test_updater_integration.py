@@ -51,7 +51,7 @@ project's Solr entirely.
 """
 
 import asyncio
-import datetime
+import datetime as dt
 import json
 import os
 import subprocess
@@ -422,7 +422,7 @@ def test_a_fresh_feed_mark_survives_a_poll_that_would_otherwise_clear_it(monkeyp
                 # provably older than (poll time - margin) rather than within a
                 # fraction of a second of it. A test that depends on which side of a
                 # sub-second boundary two clocks land is a flake, not a check.
-                "time": (datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=5)).strftime("%Y-%m-%d %H:%M:%S"),
+                "time": (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=5)).strftime("%Y-%m-%d %H:%M:%S"),
             }
         ]
     )
