@@ -100,9 +100,17 @@ a.lists-home-mine__row:any-link {
   align-items: center;
   gap: var(--spacing-inline-lg);
   min-height: var(--control-height-medium);
-  padding-block: var(--spacing-2xs);
+  /* The hover fill reaches past the text, which stays in line with the heading. */
+  margin-inline: calc(-1 * var(--spacing-sm));
+  padding: var(--spacing-2xs) var(--spacing-sm);
+  border-radius: var(--border-radius-button);
   color: var(--color-text);
   text-decoration: none;
+}
+
+a.lists-home-mine__row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
 
 .lists-home-mine__name {
@@ -122,8 +130,9 @@ a.lists-home-mine__row:any-link {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  a.lists-home-mine__row:hover .lists-home-mine__name {
-    color: var(--color-link);
+  a.lists-home-mine__row:hover {
+    background: var(--color-hover-overlay);
+    text-decoration: none;
   }
 }
 
