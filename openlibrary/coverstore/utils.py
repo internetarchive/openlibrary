@@ -38,6 +38,9 @@ ALLOWED_COVER_URLS: Final = (
     # Book Dash (free African picture books; feed-harvested); covers live under
     # wp-content/uploads. See openlibrary/bookworm/adapters/bookdash.py.
     r"^https?://bookdash\.org/wp-content/uploads/[^?#]+\.(jpg|jpeg|png)$",
+    # Standard Ebooks feed covers, e.g.
+    # https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg
+    r"^https?://standardebooks\.org/ebooks/[^?#]+/downloads/cover(-thumbnail)?\.jpg$",
 )
 
 
