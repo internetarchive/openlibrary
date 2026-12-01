@@ -1226,8 +1226,6 @@ deploy_wizard() {
     elif ! start_olbase_build; then
         read -p "Once you've clicked 'Run workflow', press Enter to continue..."
     fi
-    # Before announcing the deploy, so an unreachable server stops it first.
-    check_server_access
     echo ""
 
     # Announce the deploy
