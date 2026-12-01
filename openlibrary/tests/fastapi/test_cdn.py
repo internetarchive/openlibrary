@@ -188,6 +188,22 @@ class TestSnippetImage:
         assert response.status_code == 404
         assert snippet_image_upstream.requests == []
 
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/details/../page/1",
+            "/details/./page/1",
+            "/details/macklife0000mack/page/..",
+            "/details/macklife0000mack/page/%2e%2e%2fmetadata",
+            "/details/macklife0000mack/page/n7%2F..%2F..%2Fmetadata",
+        ],
+    )
+    def test_dot_segment_or_percent_encoded_snippet_returns_404(self, fastapi_client, snippet_image_upstream, path):
+        snippet_image_upstream.list_snippets.return_value = [{"id": 1, "annotation": f"https://archive.org{path}", "uri": None}]
+
+        assert fastapi_client.get("/cdn/snippets/1").status_code == 404
+        assert snippet_image_upstream.requests == []
+
     @pytest.mark.parametrize("content_type", ["text/html", "image/svg+xml"])
     def test_non_raster_response_returns_502(self, fastapi_client, snippet_image_upstream, content_type):
         snippet_image_upstream.content_type = content_type

@@ -24,10 +24,11 @@ import { _ } from './i18n.js';
 
 const LIMIT = 25;
 
-/** The ocaid is the /details/<id>/ path segment; archive.org ids are limited
- * to this charset, so the pattern both extracts the id and rejects anything
- * that could inject solr query syntax into the `ia:(…)` lookup below. */
-const OCAID_RE = /\/details\/([A-Za-z0-9._-]+)/;
+/** A snippet's page: /details/<ocaid>/page/<page>, matching what /cdn/snippets/
+ * accepts server-side. Archive.org ids are limited to this charset, so the
+ * captured ocaid can't inject solr query syntax into the `ia:(…)` lookup below,
+ * and segments start alphanumeric so neither can be a dot segment. */
+const DETAILS_PAGE_RE = /^\/details\/([A-Za-z0-9][A-Za-z0-9._-]*)\/page\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/|$)/;
 
 /**
  * @param {HTMLElement} container - the <ul class="js-snippets"> element
@@ -102,7 +103,7 @@ async function deleteSnippet(li, id) {
  * @typedef {object} SnippetCard
  * @property {HTMLLIElement} li - the grid item, carrying the snippet id
  * @property {HTMLElement} card - its <ol-snippet-card>
- * @property {string} ocaid - the scan the snippet is from, or '' if unknown
+ * @property {string} ocaid - the scan the snippet is from
  */
 
 /**
@@ -130,7 +131,7 @@ function createSnippetCard(item, deletable) {
 
 /**
  * Parse a snippet's details URL. Snippets are user-submitted, so only an
- * http(s) archive.org page under /details/ is accepted, as /cdn/snippets/
+ * http(s) archive.org book page (DETAILS_PAGE_RE) is accepted, as /cdn/snippets/
  * accepts server-side; anything else (another host, javascript:) never
  * reaches a card's link.
  * @param {string|null|undefined} detailsUrl
@@ -146,7 +147,7 @@ function parseDetailsUrl(detailsUrl) {
     const host = url.hostname.toLowerCase();
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
     if (host !== 'archive.org' && !host.endsWith('.archive.org')) return null;
-    return url.pathname.startsWith('/details/') ? url : null;
+    return DETAILS_PAGE_RE.test(url.pathname) ? url : null;
 }
 
 /**
@@ -162,22 +163,19 @@ function toPublicDetailsUrl(detailsUrl) {
 
 /**
  * Resolve every snippet's edition in ONE search/editions.json request and
- * decorate each card whose ocaid matched. Snippets with no ocaid, or whose
- * ocaid has no solr match, keep their plain image + link (no bar, no shelf
- * button).
+ * decorate each card whose ocaid matched. Snippets whose ocaid has no solr
+ * match keep their plain image + link (no bar, no shelf button).
  * @param {HTMLElement} container - the grid, carrying data-covers-host
  * @param {SnippetCard[]} cards
  */
 async function enrichCards(container, cards) {
-    const ocaids = [...new Set(cards.map(({ ocaid }) => ocaid).filter(Boolean))];
-    if (!ocaids.length) return;
-
+    const ocaids = [...new Set(cards.map(({ ocaid }) => ocaid))];
     const byOcaid = await lookupEditionsByOcaid(ocaids);
     if (!byOcaid || !byOcaid.size) return;
 
     const coversHost = container.dataset.coversHost || '';
     for (const { card, ocaid } of cards) {
-        const edition = ocaid && byOcaid.get(ocaid);
+        const edition = byOcaid.get(ocaid);
         if (edition) decorateCard(card, edition, coversHost);
     }
 }
@@ -185,11 +183,10 @@ async function enrichCards(container, cards) {
 /**
  * Parse the archive.org id out of a details URL.
  * @param {URL} detailsUrl - from parseDetailsUrl
- * @returns {string} the ocaid, or '' if none
+ * @returns {string} the ocaid
  */
 function parseOcaid(detailsUrl) {
-    const match = OCAID_RE.exec(detailsUrl.pathname);
-    return match ? match[1] : '';
+    return DETAILS_PAGE_RE.exec(detailsUrl.pathname)[1];
 }
 
 /**

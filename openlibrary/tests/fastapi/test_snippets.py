@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import snippets as snippets_module
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
+from openlibrary.fastapi.cdn import SNIPPET_IMAGE_URLS_CACHE_KEY
 
 FAKE_AUTH_USER = AuthenticatedUser(
     username="tester",
@@ -60,7 +61,11 @@ def test_delete_succeeds_for_super_librarian():
     app.dependency_overrides[require_authenticated_user] = lambda: FAKE_AUTH_USER
     patcher, calls = _patch_delete(True)
 
-    with patch("openlibrary.fastapi.auth.get_current_user") as mock_user, patcher:
+    with (
+        patch("openlibrary.fastapi.auth.get_current_user") as mock_user,
+        patcher,
+        patch.object(snippets_module.cache, "invalidate") as invalidate,
+    ):
         mock_user.return_value.is_super_librarian_or_higher.return_value = True
         client = TestClient(app, raise_server_exceptions=False)
         response = client.delete("/snippets/42")
@@ -68,6 +73,7 @@ def test_delete_succeeds_for_super_librarian():
     assert response.status_code == 200
     assert response.json() == {"deleted": True, "id": 42}
     assert calls == [42]
+    invalidate.assert_called_once_with(SNIPPET_IMAGE_URLS_CACHE_KEY)
     app.dependency_overrides.clear()
 
 
@@ -76,10 +82,15 @@ def test_delete_returns_404_when_backend_reports_not_deleted():
     app.dependency_overrides[require_authenticated_user] = lambda: FAKE_AUTH_USER
     patcher, _calls = _patch_delete(False)
 
-    with patch("openlibrary.fastapi.auth.get_current_user") as mock_user, patcher:
+    with (
+        patch("openlibrary.fastapi.auth.get_current_user") as mock_user,
+        patcher,
+        patch.object(snippets_module.cache, "invalidate") as invalidate,
+    ):
         mock_user.return_value.is_super_librarian_or_higher.return_value = True
         client = TestClient(app, raise_server_exceptions=False)
         response = client.delete("/snippets/999")
 
     assert response.status_code == 404
+    invalidate.assert_not_called()
     app.dependency_overrides.clear()

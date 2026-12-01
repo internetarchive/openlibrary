@@ -2,7 +2,7 @@
  * snippets.js: the /snippets feed renders an <ol-snippet-card> per snippet, then
  * enriches the whole page with ONE bulk `ia:(…)` search.json request keyed on the
  * ocaid in each snippet's details URL. Matched cards are told their book and get
- * a work-keyed <ol-shelf-button>; unmatched or ocaid-less snippets degrade to
+ * a work-keyed <ol-shelf-button>; unmatched snippets degrade to
  * image + link. What a card draws from its properties is OlSnippetCard.test.js's.
  */
 import '../../../openlibrary/components/lit/OlSnippetCard.js';
@@ -154,6 +154,21 @@ test('rejects a details URL that is not an http(s) archive.org page', async () =
         { id: 2, annotation: 'https://archive.org.evil.example/details/macklife0000mack/page/3', uri: null },
         { id: 3, annotation: 'https://notarchive.org/details/macklife0000mack/page/3', uri: null },
         { id: 4, annotation: 'javascript:alert(1)//archive.org/details/macklife0000mack/page/3', uri: null }
+    ];
+    stubFetch(items, []);
+
+    await initSnippets(container());
+
+    expect(cards()).toHaveLength(0);
+    expect(searchCalls).toHaveLength(0);
+});
+
+test('rejects a details URL that is not a plain book page', async () => {
+    const items = [
+        { id: 1, annotation: 'https://archive.org/details/macklife0000mack', uri: null },
+        { id: 2, annotation: 'https://archive.org/details/.hidden/page/1', uri: null },
+        { id: 3, annotation: 'https://archive.org/details/macklife0000mack/page/..', uri: null },
+        { id: 4, annotation: 'https://archive.org/details/macklife0000mack/page/%2e%2e%2fmetadata', uri: null }
     ];
     stubFetch(items, []);
 

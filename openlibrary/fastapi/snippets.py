@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
+from openlibrary.core import cache
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.core.snippets import delete_snippet
@@ -17,6 +18,7 @@ from openlibrary.core.snippets import delete_snippet
 # Must stay a runtime import: FastAPI resolves the Depends from this annotation,
 # so moving it into a TYPE_CHECKING block would silently disable the auth gate.
 from openlibrary.fastapi.auth import SuperLibrarianOrHigherDep  # noqa: TC001
+from openlibrary.fastapi.cdn import SNIPPET_IMAGE_URLS_CACHE_KEY
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import get_coverstore_public_url
@@ -49,4 +51,6 @@ async def delete_snippet_route(snippet_id: int, _: SuperLibrarianOrHigherDep) ->
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Snippet not found or could not be deleted",
         )
+    # Otherwise /cdn/snippets/ keeps serving the deleted snippet's image until the TTL lapses.
+    cache.invalidate(SNIPPET_IMAGE_URLS_CACHE_KEY)
     return {"deleted": True, "id": snippet_id}

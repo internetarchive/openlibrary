@@ -114,18 +114,24 @@ def parse_snippet_image_url(annotation: dict) -> str | None:
 
     Annotations are user-submitted and drive server-side fetches, so only
     archive.org URLs are accepted, and the image is always fetched from
-    archive.org itself whichever host the snippet was made on.
+    archive.org itself whichever host the snippet was made on. Both path
+    segments must start alphanumeric and contain no ``%``, so no dot segment
+    (literal or encoded) can steer the fetch to another archive.org path.
     """
     parts = urlsplit(annotation.get("annotation") or annotation.get("uri") or "")
     host = (parts.hostname or "").lower()
     if parts.scheme not in ("http", "https") or not (host == "archive.org" or host.endswith(".archive.org")):
         return None
-    if not (match := re.match(r"/details/([A-Za-z0-9._-]+)/page/([^/]+)", parts.path)):
+    segment = r"([A-Za-z0-9][A-Za-z0-9._-]*)"
+    if not (match := re.match(rf"/details/{segment}/page/{segment}(?:/|$)", parts.path)):
         return None
     url = f"https://archive.org/download/{match[1]}/page/{match[2]}"
     if text := parse_qs(parts.query).get("text"):
         url += "?" + urlencode({"text": text[0]})
     return url
+
+
+SNIPPET_IMAGE_URLS_CACHE_KEY = "cdn.snippets.image_urls"
 
 
 async def fetch_snippet_image_urls() -> dict[str, str] | None:
@@ -143,7 +149,7 @@ async def fetch_snippet_image_urls() -> dict[str, str] | None:
 async def stream_snippet_image(annotation_id: Annotated[int, Path()]) -> Response:
     """Stream the page image of the snippet with this annotation id."""
     # iannotate has no lookup by id, so the whole list is fetched and cached briefly.
-    urls = await cache.singleflight_cache("cdn.snippets.image_urls", fetch_snippet_image_urls, ttl=60)
+    urls = await cache.singleflight_cache(SNIPPET_IMAGE_URLS_CACHE_KEY, fetch_snippet_image_urls, ttl=60)
     if urls is None:
         raise HTTPException(status_code=502, detail="Snippet list fetch failed")
     if (url := urls.get(str(annotation_id))) is None:
