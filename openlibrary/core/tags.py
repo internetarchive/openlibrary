@@ -178,6 +178,15 @@ def is_nonfiction(work) -> bool:
     return literary_form_of(work) == "nonfiction"
 
 
+@public
+def work_tag_summary(work) -> list[str]:
+    """The work's literary form, genres and subgenres by name, as the edit form would save them: a nonfiction work's genres are left out."""
+    if not work:
+        return []
+    fields = (LITERARY_FORMS,) if is_nonfiction(work) else WORK_TAG_FIELDS
+    return [name for fld in fields for name in work_tag_names(work, fld)]
+
+
 def work_tags(work) -> list[dict]:
     """The work's tags as the book page shows them, in field order, each linking to its tag page."""
     keys = [k for fld in WORK_TAG_FIELDS for k in work_tag_keys(work, fld)]

@@ -3699,6 +3699,22 @@ msgid "For example: <i>envisioning the next 50 years</i>"
 msgstr ""
 
 #: books/edit/edition.html
+msgid "Genre:"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Not set"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Applies to all editions"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Edit in Work Details"
+msgstr ""
+
+#: books/edit/edition.html
 msgid "Publishing Info"
 msgstr ""
 

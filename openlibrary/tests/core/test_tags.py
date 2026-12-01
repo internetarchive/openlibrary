@@ -80,6 +80,22 @@ def test_the_literary_form_is_read_by_name(monkeypatch):
     assert tags.work_tag_names({"literary_forms": ["/tags/OL1T"]}, "literary_forms") == ["Fiction"]
 
 
+def test_the_summary_names_form_then_genres_and_drops_a_nonfiction_work_s_genres(monkeypatch):
+    found = {
+        "/tags/OL1T": web.storage(key="/tags/OL1T", name="Fiction", tag_type="literary_form"),
+        "/tags/OL2T": web.storage(key="/tags/OL2T", name="Nonfiction", tag_type="literary_form"),
+        "/tags/OL3T": web.storage(key="/tags/OL3T", name="Historical", tag_type="genres"),
+        "/tags/OL4T": web.storage(key="/tags/OL4T", name="Regency", tag_type="subgenres"),
+    }
+    site = fake_site(found, {"literary_form": ["/tags/OL1T", "/tags/OL2T"], "genres": ["/tags/OL3T"], "subgenres": ["/tags/OL4T"]})
+    monkeypatch.setattr(tags, "site", SimpleNamespace(get=lambda: site))
+    genres = {"genres": ["/tags/OL3T"], "subgenres": ["/tags/OL4T"]}
+    assert tags.work_tag_summary({**genres, "literary_forms": ["/tags/OL1T"]}) == ["Fiction", "Historical", "Regency"]
+    assert tags.work_tag_summary({**genres, "literary_forms": ["/tags/OL2T"]}) == ["Nonfiction"]
+    assert tags.work_tag_summary(genres) == ["Historical", "Regency"]
+    assert tags.work_tag_summary(None) == []
+
+
 def test_the_subjects_name_genres_by_slug_as_whole_words(monkeypatch):
     found = {
         "/tags/OL1T": web.storage(key="/tags/OL1T", name="Horror", tag_type="genre", slugs=["horror", "ghost_stories"]),
