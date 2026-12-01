@@ -871,11 +871,10 @@ class Bookshelves(db.CommonExtras):
         cls.reading_log_changed(username)
         return deleted.rowcount or None
 
-    # --- Books I Own (#7293) --------------------------------------------------
-    # Ownership lives on the same bookshelves_books table but on its own shelf
-    # (OWNED_BOOKSHELF_ID, never a PRESET). Its add/remove path is separate from
-    # the reading-log's on purpose: adding/removing an owned record must not run
-    # the read-status mutual-exclusivity removal, and must not delete check-in
+    # Ownership (#7293) lives on the same bookshelves_books table but on its own
+    # shelf (OWNED_BOOKSHELF_ID, never a PRESET). Its add/remove path is separate
+    # from the reading-log's on purpose: adding/removing an owned record must not
+    # run the read-status mutual-exclusivity removal, and must not delete check-in
     # events. Owned rows are private by default and always name an edition.
 
     @classmethod
@@ -901,14 +900,11 @@ class Bookshelves(db.CommonExtras):
             result = await conn.execute(
                 f"INSERT INTO {cls.TABLENAME} (username, work_id, bookshelf_id, edition_id, private) "
                 "VALUES (%(username)s, %(work_id)s, %(bookshelf_id)s, %(edition_id)s, true) "
-                "ON CONFLICT (username, work_id, bookshelf_id) DO UPDATE SET edition_id = EXCLUDED.edition_id",
+                "ON CONFLICT (username, work_id, bookshelf_id) DO UPDATE SET edition_id = EXCLUDED.edition_id, updated = DEFAULT",
                 params,
             )
-            return result.rowcount
-
-    @classmethod
-    def add_owned_sync(cls, username: str, work_id: str | int, edition_id: str | int) -> int:
-        return async_bridge.run(cls.add_owned(username, work_id, edition_id))
+        cls.reading_log_changed(username)
+        return result.rowcount
 
     @classmethod
     async def remove_owned(cls, username: str, work_id: str | int) -> int | None:
@@ -922,11 +918,8 @@ class Bookshelves(db.CommonExtras):
                 f"DELETE FROM {cls.TABLENAME} WHERE username = %(username)s AND work_id = %(work_id)s AND bookshelf_id = %(bookshelf_id)s",
                 {"username": username, "work_id": int(work_id), "bookshelf_id": cls.OWNED_BOOKSHELF_ID},
             )
+        cls.reading_log_changed(username)
         return deleted.rowcount or None
-
-    @classmethod
-    def remove_owned_sync(cls, username: str, work_id: str | int) -> int | None:
-        return async_bridge.run(cls.remove_owned(username, work_id))
 
     @classmethod
     async def is_owned(cls, username: str, work_id: str | int) -> bool:
@@ -936,10 +929,6 @@ class Bookshelves(db.CommonExtras):
             {"username": username, "work_id": int(work_id), "bookshelf_id": cls.OWNED_BOOKSHELF_ID},
         )
         return bool(count)
-
-    @classmethod
-    def is_owned_sync(cls, username: str, work_id: str | int) -> bool:
-        return async_bridge.run(cls.is_owned(username, work_id))
 
     @classmethod
     async def count_owned_by_user(cls, username: str) -> int:

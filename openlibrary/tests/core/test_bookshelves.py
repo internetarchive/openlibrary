@@ -451,8 +451,14 @@ def _connection_recording_commits(events: list[str]):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "change",
-    [lambda: Bookshelves.add("alice", "1", "42"), lambda: Bookshelves.remove("alice", "42")],
-    ids=["add", "remove"],
+    [
+        lambda: Bookshelves.add("alice", "1", "42"),
+        lambda: Bookshelves.remove("alice", "42"),
+        # Owned writes (#7293) must invalidate the per-user order cache too.
+        lambda: Bookshelves.add_owned("alice", "42", 7),
+        lambda: Bookshelves.remove_owned("alice", "42"),
+    ],
+    ids=["add", "remove", "add_owned", "remove_owned"],
 )
 async def test_shelf_changes_invalidate_cached_orders_once_committed(change):
     events: list[str] = []
@@ -846,9 +852,13 @@ class TestBooksIOwnIntegration:
         row = await async_db.fetch_one("SELECT bookshelf_id, edition_id, private FROM bookshelves_books WHERE username = 'alice' AND work_id = 42")
         assert row == {"bookshelf_id": Bookshelves.OWNED_BOOKSHELF_ID, "edition_id": 7, "private": True}
 
-        # Idempotent: re-owning updates the pinned edition, no duplicate row.
+        # Idempotent: re-owning updates the pinned edition, no duplicate row, and
+        # refreshes `updated` (ON CONFLICT ... updated = DEFAULT).
+        updated_before = await async_db.fetch_val("SELECT updated FROM bookshelves_books WHERE username = 'alice' AND work_id = 42 AND bookshelf_id = 5")
         assert await Bookshelves.add_owned("alice", "42", edition_id=9) == 1
-        assert await async_db.fetch_val("SELECT edition_id FROM bookshelves_books WHERE username = 'alice' AND work_id = 42 AND bookshelf_id = 5") == 9
+        row = await async_db.fetch_one("SELECT edition_id, updated FROM bookshelves_books WHERE username = 'alice' AND work_id = 42 AND bookshelf_id = 5")
+        assert row["edition_id"] == 9
+        assert row["updated"] > updated_before
         assert await Bookshelves.count_owned_by_user("alice") == 1
 
         assert await Bookshelves.remove_owned("alice", "42") == 1
