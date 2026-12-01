@@ -152,7 +152,11 @@ a.lists-home-mine__row:focus-visible {
 
 @media (hover: hover) and (pointer: fine) {
   .lists-home-card:hover {
-    background: color-mix(in oklab, var(--color-surface-sunken), var(--color-text) 3%);
+    background: color-mix(
+      in oklab,
+      var(--color-surface-sunken),
+      var(--color-text) 3%
+    );
   }
 
   /* ol-card darkens its border on hover; a filled card has none to darken. */
