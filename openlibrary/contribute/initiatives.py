@@ -82,6 +82,9 @@ class Initiative:
     # What was open when the list was frozen, so progress counts up from 0%: ``{"open": n, "fields": {field: {"open": n,
     # "not_found": n}}}``. None until the first gaps build records it (``record_start``).
     start: dict | None = field(default=None, hash=False, compare=False)
+    # When the percent first met ``goal``, kept by ``record_reached``. From then on the project counts as reached even if
+    # the percent dips. None until then, or when the goal has changed since: it was reached against another goal.
+    reached_at: datetime | None = field(default=None, hash=False, compare=False)
 
     @property
     def store_key(self) -> str:
@@ -365,6 +368,8 @@ def from_definition(doc: dict, base: Initiative | None = None) -> Initiative | N
         changes["goal"] = doc["goal"]
     if isinstance(doc.get("start"), dict):
         changes["start"] = doc["start"]
+    if isinstance(reached := doc.get("reached"), dict) and reached.get("goal") == changes.get("goal", start.goal):
+        changes["reached_at"] = parse_time(reached.get("at"))
     initiative = replace(start, **changes)
     if not base and (picker := make_picker(str(doc.get("picker") or ""), initiative.fields)):
         initiative = replace(initiative, pick=picker)
@@ -548,6 +553,8 @@ def build_gaps_in_thread(initiative: Initiative) -> list[list]:
         gaps = build_gaps(initiative, site)
         if gaps and not initiative.start:
             record_start(initiative, site, gaps)
+        elif gaps:
+            record_reached(initiative, site, gaps)
         return gaps
     finally:
         request_site.reset(token)
@@ -582,6 +589,38 @@ def record_start(initiative: Initiative, site, gaps: list[list]) -> None:
     except ClientException:
         # Someone changed the definition as this wrote; the next build tries again.
         logger.info("Could not record where %s started", initiative.slug)
+        return
+    cache.get_memcache().delete("contribute.definitions")
+
+
+def first_counted_reach(initiative: Initiative, site) -> datetime | None:
+    """The first day the stats job counted the initiative at its goal, for one that passed it before the date was kept."""
+    if not initiative.start or "open" not in initiative.start or not (frozen := site.store.get(initiative.store_key)):
+        return None
+    day = datetime.fromisoformat(frozen["frozen_at"]).date()
+    while day <= date.today():
+        doc = site.store.get(day.strftime("counts-%Y-%m-%d"))
+        counts = admin.initiative_counts(doc).get(initiative.slug, {}) if doc else {}
+        if "open" in counts and closed_share(initiative.start["open"], counts["open"]) >= initiative.goal:
+            return datetime.combine(day, time(), UTC)
+        day += timedelta(days=1)
+    return None
+
+
+def record_reached(initiative: Initiative, site, gaps: list[list]) -> None:
+    """Store when the initiative first met its goal, once per goal. The gaps rebuild every few minutes, so the date is
+    close; one already past its goal when this was first kept takes the day the stats job first counted it there."""
+    if initiative.reached_at or not progress(gaps, initiative.fields, initiative.start, initiative.goal)["reached"]:
+        return
+    doc = definition_doc(site, initiative.slug)
+    if (doc.get("reached") or {}).get("goal") == initiative.goal or (not doc and not is_builtin(initiative)):
+        return
+    when = first_counted_reach(initiative, site) or datetime.now(UTC)
+    reached = {"at": when.isoformat(timespec="seconds"), "goal": initiative.goal}
+    try:
+        site.store[definition_key(initiative.slug)] = (doc or {"type": DEFINITION_TYPE, "slug": initiative.slug}) | {"reached": reached}
+    except ClientException:
+        logger.info("Could not record when %s reached its goal", initiative.slug)
         return
     cache.get_memcache().delete("contribute.definitions")
 

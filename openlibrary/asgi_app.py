@@ -56,6 +56,7 @@ def _load_legacy_wsgi():
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
+    from openlibrary.config import apply_env_overrides
 
     ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
     ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
@@ -64,6 +65,7 @@ def _load_legacy_wsgi():
     config.site = "openlibrary.org"
 
     infogami.load_config(ol_config_file)
+    apply_env_overrides()
 
     # Configure infobase from YAML reference in openlibrary.yml
     if config.get("infobase_config_file"):
@@ -136,6 +138,7 @@ def _include_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.about import pages as about_pages
     from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.account import router as account_router
+    from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
     from openlibrary.fastapi.books import router as books_router
     from openlibrary.fastapi.borrow import router as borrow_router
     from openlibrary.fastapi.cdn import router as cdn_router
@@ -154,10 +157,14 @@ def _include_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.publishers import router as publishers_router
     from openlibrary.fastapi.search import pages as search_pages
     from openlibrary.fastapi.search import router as search_router
+    from openlibrary.fastapi.snippets import pages as snippets_pages
+    from openlibrary.fastapi.snippets import router as snippets_router
     from openlibrary.fastapi.stats import router as stats_router
     from openlibrary.fastapi.status import pages as status_pages
+    from openlibrary.fastapi.status import public_router as status_public_router
     from openlibrary.fastapi.status import router as status_router
     from openlibrary.fastapi.subjects import router as subjects_router
+    from openlibrary.fastapi.tags import pages as tags_pages
     from openlibrary.fastapi.tasks import pages as tasks_pages
     from openlibrary.fastapi.tasks import public_pages as tasks_public_pages
     from openlibrary.fastapi.tasks import router as tasks_router
@@ -180,7 +187,9 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
     app.include_router(search_router)
+    app.include_router(snippets_router)
     app.include_router(stats_router)
+    app.include_router(status_public_router)
     app.include_router(status_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
@@ -189,11 +198,14 @@ def _include_routers(app: FastAPI) -> None:
     # HTML pages, wrapped in the site shell (SitePageRoute).
     app.include_router(about_pages)
     app.include_router(account_pages)
+    app.include_router(barcodescanner_pages)
     app.include_router(library_explorer_pages)
     app.include_router(merge_stats_pages)
     app.include_router(publishers_pages)
     app.include_router(search_pages)
+    app.include_router(snippets_pages)
     app.include_router(status_pages)
+    app.include_router(tags_pages)
     app.include_router(tasks_pages)
     app.include_router(tasks_public_pages)
 

@@ -10,6 +10,7 @@ GET /api/books.json
 GET /api/monthly_logins.json
 GET /availability/v2
 GET /awards/count.json
+GET /barcodescanner
 GET /browse.json
 GET /docs
 GET /docs/oauth2-redirect
@@ -52,9 +53,13 @@ GET /search/lists.json
 GET /search/publishers
 GET /search/subjects
 GET /search/subjects.json
+GET /snippets
 GET /stats/merges
 GET /stats/tasks.json
 GET /status
+GET /status.json
+GET /tag/add
+GET /tags
 GET /tasks/admin
 GET /tasks/admin/new
 GET /tasks/faq

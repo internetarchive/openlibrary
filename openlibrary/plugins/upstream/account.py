@@ -41,6 +41,7 @@ from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
+from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
 from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
@@ -311,6 +312,15 @@ class account_login_json(delegate.page):
             _set_login_cookies(audit, ol_account)
         # Fallback to infogami user/pass
         else:
+            # The native-password login is for local development only (e.g.
+            # scripts and e2e tests); elsewhere JSON logins require S3 keys.
+            if not get_ol_env().LOCAL_DEV:
+                resp = {
+                    "error": "undefined_error",
+                    "errorDisplayString": get_login_error("undefined_error"),
+                }
+                raise olib.code.BadRequest(json.dumps(resp))
+
             from infogami.plugins.api.code import login as infogami_login
 
             infogami_login().POST()
