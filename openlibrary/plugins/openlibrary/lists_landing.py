@@ -50,7 +50,7 @@ SHOWCASE_MAX_ITEMS = 100
 MIN_BLURB_WORDS = 5
 BLURB_LENGTH = 140
 COVERS_PER_CARD = 3
-YOUR_LISTS_LIMIT = 5
+YOUR_LISTS_LIMIT = 3
 
 # How many lists to pull from Solr to end up with a page's worth after the gate. Solr
 # has no description to filter on, so most of the narrowing happens on the documents.
@@ -213,9 +213,13 @@ def _section(loader, *args) -> list:
 
 def _your_lists(user: User) -> tuple[list[dict], int]:
     """The member's most recently changed lists, and how many they have (up to the 100 get_lists() returns)."""
-    lists = user.get_lists()
-    shown = [{"key": lst.key, "name": (lst.name or "").strip(), "item_count": len(lst.seeds)} for lst in lists[:YOUR_LISTS_LIMIT]]
-    return shown, len(lists)
+    # Only the shown lists are fetched: a list document carries all its seeds, and personal lists have no size limit.
+    keys = all_keys = user._get_lists_cached()
+    if len(all_keys) > YOUR_LISTS_LIMIT:
+        keys = site.get().things({"type": "/type/list", "key~": f"{user.key}/lists/*", "sort": "-last_modified", "limit": YOUR_LISTS_LIMIT})
+    lists = sorted(site.get().get_many(keys), key=lambda lst: lst.last_modified, reverse=True)
+    shown = [{"key": lst.key, "name": (lst.name or "").strip(), "item_count": len(lst.seeds)} for lst in lists]
+    return shown, len(all_keys)
 
 
 def landing_context(user: User | None) -> dict:

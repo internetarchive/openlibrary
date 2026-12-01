@@ -87,6 +87,51 @@ def test_landing_context_survives_a_failing_section(sections, monkeypatch):
     assert [c["key"] for c in context["featured"]] == ["/lists/OL1L"]
 
 
+class FakeSite:
+    def __init__(self, lists):
+        self.lists = {lst.key: lst for lst in lists}
+        self.queries = []
+        self.fetched = []
+
+    def things(self, query):
+        self.queries.append(query)
+        newest = sorted(self.lists.values(), key=lambda lst: lst.last_modified, reverse=True)
+        return [lst.key for lst in newest[: query["limit"]]]
+
+    def get_many(self, keys):
+        self.fetched += keys
+        return [self.lists[key] for key in keys]
+
+
+def fake_lists(n):
+    return [SimpleNamespace(key=f"/people/ada/lists/OL{i}L", name=f"List {i}", seeds=[1] * i, last_modified=i) for i in range(1, n + 1)]
+
+
+@pytest.fixture
+def fake_site():
+    def install(lists):
+        fake = FakeSite(lists)
+        tokens.append(lists_landing.site.set(fake))
+        return fake
+
+    tokens = []
+    yield install
+    for token in reversed(tokens):
+        lists_landing.site.reset(token)
+
+
+@pytest.mark.parametrize(("n", "queries"), [(2, 0), (7, 1)])
+def test_your_lists_fetches_only_the_lists_shown(fake_site, n, queries):
+    lists = fake_lists(n)
+    fake = fake_site(lists)
+    user = SimpleNamespace(key="/people/ada", _get_lists_cached=lambda: [lst.key for lst in lists])
+    shown, count = lists_landing._your_lists(user)
+    assert count == n
+    assert [c["key"] for c in shown] == [lst.key for lst in reversed(lists)][: lists_landing.YOUR_LISTS_LIMIT]
+    assert len(fake.queries) == queries
+    assert len(fake.fetched) == len(shown)
+
+
 @pytest.fixture
 def request_context(request_context_fixture, monkeypatch):
     request_context_fixture(lang="en")
