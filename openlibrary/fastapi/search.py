@@ -462,9 +462,9 @@ async def search_authors_json(
 #                     get_acquisitions (book_providers.py), computed off the
 #                     Edition record.
 #   - price         : convenience flattening of acquisitions -> first non-null price.
-# This is the hydration path (#14789): live, volatile state that is deliberately
-# NOT indexed in Solr -- distinct from the static Solr `ebook_access` enum, which
-# is a coarse, indexed field filterable directly (contrast #14753).
+# This is the hydration path: live, volatile state that is deliberately NOT indexed
+# in Solr -- distinct from the static Solr `ebook_access` enum, which is a coarse,
+# indexed field filterable directly.
 AVAILABILITY_FIELD = "availability"
 ACQUISITIONS_FIELD = "acquisitions"
 PRICE_FIELD = "price"
