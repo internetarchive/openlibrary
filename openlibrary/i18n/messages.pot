@@ -719,6 +719,18 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
+#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+msgid "Snippets"
+msgstr ""
+
+#: snippets.html.jinja
+msgid "Recently shared highlights from Internet Archive books."
+msgstr ""
+
+#: snippets.html.jinja
+msgid "Loading snippets…"
+msgstr ""
+
 #: status.html.jinja
 msgid "Server status"
 msgstr ""
@@ -9428,6 +9440,18 @@ msgstr ""
 msgid "Add %(title)s to a list"
 msgstr ""
 
+#: lit/OlSnippetCard.js openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
+msgid "Untitled"
+msgstr ""
+
+#: lit/OlSnippetCard.js
+msgid "A highlighted snippet from a book"
+msgstr ""
+
+#: lit/OlSnippetCard.js
+msgid "Delete snippet"
+msgstr ""
+
 #: lit/alert-dialog.js
 msgid "Confirm"
 msgstr ""
@@ -9729,6 +9753,18 @@ msgstr ""
 
 #: signup.js
 msgid "A qualifying program must be selected"
+msgstr ""
+
+#: snippets.js
+msgid "Sorry, snippets could not be loaded right now."
+msgstr ""
+
+#: snippets.js
+msgid "No snippets have been shared recently."
+msgstr ""
+
+#: snippets.js
+msgid "Delete this snippet? This cannot be undone."
 msgstr ""
 
 #: subject-rows.js
@@ -10145,10 +10181,6 @@ msgstr ""
 #: search-modal/constants.js
 #, python-format
 msgid "Showing %(shown)s of %(total)s results"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js
-msgid "Untitled"
 msgstr ""
 
 #: search-modal/constants.js
