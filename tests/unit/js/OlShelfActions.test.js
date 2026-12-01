@@ -4,8 +4,8 @@
  * toggle, create, and the recently-used lists it leans on). Network is stubbed
  * at `fetch`.
  */
-import { DEFAULT_LABELS, OlShelfActions, resetWorkEditionsCache } from '../../../openlibrary/components/lit/OlShelfActions.js';
-import { fmt, plural, translate } from '../../../openlibrary/components/lit/utils/labels.js';
+import { STRINGS, OlShelfActions, resetWorkEditionsCache } from '../../../openlibrary/components/lit/OlShelfActions.js';
+import { fmt, lookup } from '../../../openlibrary/plugins/openlibrary/js/i18n.js';
 import { SHELF } from '../../../openlibrary/components/lit/utils/books-api.js';
 import { quickYears } from '../../../openlibrary/components/lit/utils/dates.js';
 import { getLists, resetListsStore } from '../../../openlibrary/components/lit/utils/lists-store.js';
@@ -107,36 +107,10 @@ describe('fmt', () => {
     });
 });
 
-describe('plural labels', () => {
-    const FORMS = { one: '%(count)s item', other: '%(count)s items' };
-
-    afterEach(() => {
-        document.documentElement.removeAttribute('lang');
-    });
-
-    test('picks the form for the count', () => {
-        expect(plural(FORMS, 1)).toBe('%(count)s item');
-        expect(plural(FORMS, 0)).toBe('%(count)s items');
-        expect(plural(FORMS, 12)).toBe('%(count)s items');
-    });
-
-    test('translate resolves a plural set and interpolates it', () => {
-        expect(translate({}, { itemsInList: FORMS }, 'itemsInList', { count: 1 })).toBe('1 item');
-        expect(translate({}, { itemsInList: FORMS }, 'itemsInList', { count: 2 })).toBe('2 items');
-        expect(translate({}, DEFAULT_LABELS, 'onLists', { count: 1 })).toBe('On 1 list');
-        expect(translate({}, DEFAULT_LABELS, 'onLists', { count: 3 })).toBe('On 3 lists');
-    });
-
-    test("uses the page language's rules, and falls back to other", () => {
-        // Russian: 1 → one, 3 → few, 5 → many, 21 → one.
-        document.documentElement.lang = 'ru';
-        const ru = { one: 'один', few: 'несколько', many: 'много', other: 'other' };
-        expect(plural(ru, 1)).toBe('один');
-        expect(plural(ru, 3)).toBe('несколько');
-        expect(plural(ru, 5)).toBe('много');
-        expect(plural(ru, 21)).toBe('один');
-        // A translation that only supplies the forms it has still resolves.
-        expect(plural({ other: 'x' }, 3)).toBe('x');
+describe('lookup', () => {
+    test('calls a count function and interpolates it', () => {
+        expect(lookup(STRINGS, 'onLists', { count: 1 })).toBe('On 1 list');
+        expect(lookup(STRINGS, 'onLists', { count: 3 })).toBe('On 3 lists');
     });
 });
 
@@ -245,7 +219,7 @@ describe('ol-shelf-actions owned', () => {
         const row = ownedRow(el);
         expect(row).not.toBeNull();
         expect(row.getAttribute('aria-pressed')).toBe('false');
-        expect(row.textContent.trim()).toBe(DEFAULT_LABELS.owned);
+        expect(row.textContent.trim()).toBe(STRINGS.owned);
         // Ordering: shelves, then owned, then rating.
         const groups = qa(el, '.panel .group').map(g => g.className);
         const owned = groups.findIndex(c => c.includes('owned'));
@@ -781,7 +755,7 @@ describe('ol-shelf-actions recent lists', () => {
 
         shortcut.click();
         await tick(next);
-        const post = calls.filter(c => c.url === '/people/tester/lists/OL1L/seeds.json').pop();
+        const post = calls.findLast(c => c.url === '/people/tester/lists/OL1L/seeds.json');
         expect(JSON.parse(post.init.body)).toEqual({ add: [{ key: '/books/OL8M' }] });
         expect(q(next, '.row.shortcut').getAttribute('aria-pressed')).toBe('true');
     });
@@ -2071,5 +2045,25 @@ describe('ol-shelf-actions analytics labels', () => {
         qa(el, '.group.shelves .row[data-shelf]')[0].click();
         await tick(el);
         expect(events()).toEqual([['ShelfActions', 'Error', 'shelf:no-response']]);
+    });
+});
+
+describe('ol-shelf-actions lists-only', () => {
+    test('an edition with no work says why the shelves and stars are missing', async () => {
+        stubFetch();
+        const el = await mount({ listsOnly: true, book: { key: '/books/OL7M', title: 'An orphan' } });
+        await tick(el);
+        expect(q(el, '.note').textContent).toContain('has no work record yet');
+        expect(q(el, '.header .heading').textContent).toBe('An orphan');
+        expect(q(el, '.lists-title')).toBeNull();
+        expect(q(el, '.group.shelves')).toBeNull();
+    });
+
+    test('an author needs no explanation', async () => {
+        stubFetch();
+        const el = await mount({ listsOnly: true, book: { key: '/authors/OL9A', title: 'An author' } });
+        await tick(el);
+        expect(q(el, '.lists-title').textContent).toBe('An author');
+        expect(q(el, '.note')).toBeNull();
     });
 });
