@@ -103,13 +103,18 @@ def test_page_lists_your_lists_beside_the_header(request_context):
     page = render(user_key="/people/ada", your_lists=[card("/people/ada/lists/OL9L")], your_count=7, featured=[card("/lists/OL1L")])
     assert page.select_one('.lists-home-mine a[href="/people/ada/lists/OL9L"]')
     assert page.select_one('a.ol-section__link[href="/people/ada/lists"]')
-    assert page.select_one(".ol-section__count").get_text() == "7"
+    assert page.select_one(".lists-home-mine .ol-section__link").get_text(strip=True) == "See all 7"
+
+
+def test_page_offers_to_manage_lists_when_all_of_them_are_shown(request_context):
+    page = render(user_key="/people/ada", your_lists=[card("/people/ada/lists/OL9L")], your_count=1)
+    assert page.select_one(".lists-home-mine .ol-section__link").get_text(strip=True) == "Manage"
 
 
 def test_page_tells_a_member_with_no_lists_how_to_start(request_context):
     page = render(user_key="/people/ada")
     assert "You haven't made a list yet." in page.select_one(".lists-home-mine").get_text()
-    assert not page.select_one(".ol-section__count")
+    assert not page.select_one(".lists-home-mine .ol-section__link")
 
 
 def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context):

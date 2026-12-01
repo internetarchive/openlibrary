@@ -187,6 +187,7 @@ def _section(loader, *args) -> list:
 
 
 def _your_lists(user: User) -> tuple[list[dict], int]:
+    """The member's most recently changed lists, and how many they have (up to the 100 get_lists() returns)."""
     lists = user.get_lists()
     shown = [{"key": lst.key, "name": (lst.name or "").strip(), "item_count": len(lst.seeds)} for lst in lists[:YOUR_LISTS_LIMIT]]
     return shown, len(lists)

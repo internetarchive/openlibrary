@@ -4882,7 +4882,7 @@ msgstr ""
 msgid "Add Cover Image"
 msgstr ""
 
-#: covers/change.html
+#: covers/change.html lists/home.html.jinja
 msgid "Manage"
 msgstr ""
 
@@ -5343,6 +5343,11 @@ msgstr ""
 
 #: lists/home.html.jinja
 msgid "Your lists"
+msgstr ""
+
+#: lists/home.html.jinja
+#, python-format
+msgid "See all %(count)d"
 msgstr ""
 
 #: lists/home.html.jinja

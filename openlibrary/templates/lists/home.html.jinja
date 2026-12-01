@@ -55,8 +55,17 @@
                 <div class="ol-section__header">
                     <h2 class="ol-section__title" id="lists-yours">{{ _("Your lists") }}</h2>
                     {% if your_lists %}
-                        <span class="ol-section__count">{{ your_count }}</span>
-                        <a class="ol-section__link" href="{{ user_key }}/lists">{{ _("See all") }}</a>
+                        {# With every list already shown there is no "all" to see. The count stops at 100,
+                           the most get_lists() returns, so past that it would be wrong. #}
+                        <a class="ol-section__link" href="{{ user_key }}/lists">
+                            {% if your_count <= your_lists | length %}
+                                {{ _("Manage") }}
+                            {% elif your_count < 100 %}
+                                {{ _("See all %(count)d", count=your_count) }}
+                            {% else %}
+                                {{ _("See all") }}
+                            {% endif %}
+                        </a>
                     {% endif %}
                 </div>
                 {% if your_lists %}
