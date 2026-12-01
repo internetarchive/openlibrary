@@ -3,7 +3,15 @@ $# request : dict : Dict containing information about a single merge request.
 $# username : str | None : The patron's username, if currently authenticated. `None` if unauthenticated.
 $# can_merge : boolean : `True` if patron has merge privileges.
 
-$ request_title = request.get('title', _('An untitled work') if request['mr_type'] != 2 else _('An unnamed author'))
+$code:
+  # Maps request types to a localized label and a default title for untitled requests.
+  mr_type_labels = {
+    1: (_('Work'), _('An untitled work')),
+    2: (_('Author'), _('An unnamed author')),
+    3: (_('Edition'), _('An untitled edition')),
+  }
+  mr_type_label, mr_default_title = mr_type_labels.get(request['mr_type'], (_('Merge'), _('An untitled work')))
+$ request_title = request.get('title') or mr_default_title
 $ comments = request.get('comments', {}).get('comments', [])
 $ is_open = request['status'] == 1
 $ review_url = "%s&mrid=%s" % (request['url'], request['id'])
@@ -26,6 +34,7 @@ $code:
         $# End : Status dot indicator
 
         <div class="mr-details">
+        <span class="mr-details__type-badge" title="$_('Merge request type')">$mr_type_label</span>
         $if is_open:
             <span class="mr-details__request-title">$request_title</span>
         $else:

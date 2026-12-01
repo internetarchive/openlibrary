@@ -72,6 +72,7 @@ POST /api/link
 POST /api/unlink
 POST /authors/merge.json
 POST /availability/v2
+POST /books/merge.json
 POST /hide_banner
 POST /import/preview.json
 POST /reading-goal.json

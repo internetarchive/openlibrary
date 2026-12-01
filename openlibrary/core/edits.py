@@ -81,6 +81,7 @@ class CommunityEditsQueue:
         {
             "WORK_MERGE": 1,
             "AUTHOR_MERGE": 2,
+            "EDITION_MERGE": 3,
         }
     )
 
@@ -332,8 +333,9 @@ class CommunityEditsQueue:
         comment: str | None = None,
         title: str | None = None,
         mr_type: int | None = None,
+        unique_url: bool = False,
     ) -> int | None:
-        return async_bridge.run(cls.submit_request(url, submitter, reviewer, status, comment, title, mr_type))
+        return async_bridge.run(cls.submit_request(url, submitter, reviewer, status, comment, title, mr_type, unique_url=unique_url))
 
     @classmethod
     async def exists(cls, url: str) -> bool:

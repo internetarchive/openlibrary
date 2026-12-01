@@ -1,0 +1,129 @@
+$def with (keys, mrid=None, primary=None, can_merge=False)
+
+$var title: $_("Merge Editions")
+
+<div id="contentHead">
+    <h1>$_("Merge Editions")</h1>
+</div>
+
+<div id="contentBody">
+
+$if not keys:
+    <div class="note">$_("No editions selected.")</div>
+$else:
+    <ol class="sansserif">
+        <li>$_('Select the edition to keep as primary.')</li>
+        <li>$_('Select the duplicate editions to merge into the primary.')</li>
+        $if can_merge:
+            <li>$_('Press MERGE EDITIONS.')</li>
+        $else:
+            <li>$_('Press REQUEST MERGE to submit the request to the queue.')</li>
+    </ol>
+
+    $ master = primary if primary in keys else keys[0]
+
+    <form method="POST" id="mergeForm" name="mergeForm" action="/books/merge">
+        <input type="hidden" name="records" value="$(','.join(keys))"/>
+        $if mrid:
+            <input type="hidden" name="mrid" value="$mrid"/>
+
+        <div class="merge" id="include">
+            <div class="entry header">
+                <div class="data input smaller center" style="background-color:#fffdcd;min-height:25px;">$_('Primary')</div>
+                <div class="data input smaller center"><strong>$_('Merge')</strong></div>
+                <div class="data record smaller"><strong>$_('Editions')</strong></div>
+            </div>
+
+            $for k in keys:
+                $ ed = get_document('/books/' + k)
+                <div class="entry edition">
+                    <div class="data input radio">
+                        $:radio_input(checked=(k==master), name='master', value=k)
+                    </div>
+                    <div class="data input checkbox">
+                        <input type="checkbox" value="$k" name="merge_key" id="$k" $cond(k != master, 'checked="checked"', '')/>
+                    </div>
+                    <div class="data record">
+                        <span class="ol-num">$k</span>
+                        <label for="$k">
+                            <span class="name">$(ed and ed.title or _('Unknown edition'))</span>
+                            $if ed and ed.publish_date:
+                                <span class="metaDate">$ed.publish_date</span>
+                            $if ed and ed.isbn_13:
+                                <small>$_('ISBN'): $(', '.join(ed.isbn_13))</small>
+                            $elif ed and ed.isbn_10:
+                                <small>$_('ISBN'): $(', '.join(ed.isbn_10))</small>
+                        </label>
+                        <div><a href="/books/$k" target="_blank" rel="noopener noreferrer">$_('Open edition in a new window')</a></div>
+                    </div>
+                </div>
+        </div>
+
+        <div class="merge-feedback">
+            <label for="edition-merge-comment">$_('Comment:') <input type="text" id="edition-merge-comment" name="comment" placeholder="$_('Comment...')"></label>
+            <div class="merge-feedback__buttons">
+                $if can_merge:
+                    <button id="edition-merge-execute" class="larger merge-feedback__submit" type="button" data-i18n="$json_encode({'noMaster': _('Select a primary edition.'), 'noDupes': _('Select at least one duplicate edition to merge.'), 'failed': _('Merge failed')})">$_('Merge Editions')</button>
+                $else:
+                    <button id="save" class="larger merge-feedback__submit" type="submit">$_('Request Merge')</button>
+                <a href="/merges" class="small red sansserif">$_('Cancel')</a>
+            </div>
+        </div>
+    </form>
+
+    $# Super-librarians execute the merge through the FastAPI endpoint POST
+    $# /books/merge.json (the mutating merge does not run in web.py). Librarians
+    $# submit the form normally to record a pending request.
+    $if can_merge:
+        <script>
+        (function () {
+            var btn = document.getElementById('edition-merge-execute');
+            var form = document.getElementById('mergeForm');
+            if (!btn || !form) return;
+            var i18n = {};
+            try { i18n = JSON.parse(btn.getAttribute('data-i18n')) || {}; } catch (e) { /* keep defaults */ }
+            // Edition OLIDs only (e.g. OL123M). Values come from server-rendered
+            // radios/checkboxes, but validate anyway so a DOM-sourced value can never
+            // reach navigation or the request body as anything but an edition id.
+            function isOlid(v) { return /^OL[1-9][0-9]*M$$/.test(v); }
+            function execute() {
+                var masterEl = form.querySelector('input[name=master]:checked');
+                var master = masterEl ? masterEl.value : '';
+                if (!isOlid(master)) { window.alert(i18n.noMaster); return; }
+                var dupes = Array.prototype.slice
+                    .call(form.querySelectorAll('input[name=merge_key]:checked'))
+                    .map(function (el) { return el.value; })
+                    .filter(function (v) { return v !== master && isOlid(v); });
+                if (!dupes.length) { window.alert(i18n.noDupes); return; }
+                var mridEl = form.querySelector('input[name=mrid]');
+                var commentEl = form.querySelector('input[name=comment]');
+                btn.disabled = true;
+                fetch('/books/merge.json', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        master: '/books/' + master,
+                        duplicates: dupes.map(function (d) { return '/books/' + d; }),
+                        olids: [master].concat(dupes).join(','),
+                        mrid: (mridEl && mridEl.value) ? parseInt(mridEl.value, 10) : null,
+                        comment: commentEl ? commentEl.value : null
+                    })
+                }).then(function (r) {
+                    if (r.ok) { window.location.assign('/books/' + master); return; }
+                    return r.text().then(function (t) {
+                        btn.disabled = false;
+                        window.alert(i18n.failed + ' (' + r.status + '): ' + t);
+                    });
+                }).catch(function (e) {
+                    btn.disabled = false;
+                    window.alert(i18n.failed + ': ' + e);
+                });
+            }
+            btn.addEventListener('click', execute);
+            // Enter inside the comment field would otherwise submit the form to web.py,
+            // which no longer merges — run the same execution instead of a silent no-op.
+            form.addEventListener('submit', function (e) { e.preventDefault(); execute(); });
+        })();
+        </script>
+
+</div>

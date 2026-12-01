@@ -139,6 +139,7 @@ class community_edits_queue(delegate.page):
             return mr_type in (
                 CommunityEditsQueue.TYPE["WORK_MERGE"],
                 CommunityEditsQueue.TYPE["AUTHOR_MERGE"],
+                CommunityEditsQueue.TYPE["EDITION_MERGE"],
             )
 
         if is_valid_action(action):
@@ -221,6 +222,9 @@ class community_edits_queue(delegate.page):
             return f"/works/merge?records={','.join(olids)}{primary_param}"
         elif mr_type == CommunityEditsQueue.TYPE["AUTHOR_MERGE"]:
             return f"/authors/merge?records={','.join(olids)}"
+        elif mr_type == CommunityEditsQueue.TYPE["EDITION_MERGE"]:
+            primary_param = f"&primary={primary}" if primary else ""
+            return f"/books/merge?records={','.join(olids)}{primary_param}"
         return ""
 
     @staticmethod
@@ -235,6 +239,11 @@ class community_edits_queue(delegate.page):
                 author = site.get().get(f"/authors/{olid}")
                 if author and author.name:
                     return author.name
+        elif mr_type == CommunityEditsQueue.TYPE["EDITION_MERGE"]:
+            for olid in olids:
+                edition = site.get().get(f"/books/{olid}")
+                if edition and edition.title:
+                    return edition.title
         return "Unknown record"
 
 
