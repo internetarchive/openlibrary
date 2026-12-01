@@ -7,10 +7,10 @@ const LCC_PARTS_RE = new RegExp(
     String.raw`
         ^
         (?<letters>[A-HJ-NP-VWZ][A-Z-]{0,2})
-        \s?
+        [\s']?
         (?<number>\d{1,4}(\.\d+)?)?
-        (?<cutter1>\s*\.\s*[^\d\s\[]{1,3}\d*\S*)?
-        (?<rest>\s.*)?
+        (?<cutter1>(\s*\.\s*|')[^\d\s\[]{1,3}\d*[^\s']*)?
+        (?<rest>[\s'].*)?
         $`.replace(/\s/g, ''),
     'i'
 );
@@ -21,8 +21,8 @@ export function short_lcc_to_sortable_lcc(lcc) {
 
     const letters = m.groups.letters.toUpperCase().padEnd(3, '-');
     const number = parseFloat(m.groups.number || 0);
-    const cutter1 = m.groups.cutter1 ? `.${m.groups.cutter1.replace(/^[ .]+/, '')}` : '';
-    const rest = m.groups.rest ? ` ${m.groups.rest}` : '';
+    const cutter1 = m.groups.cutter1 ? `.${m.groups.cutter1.replace(/^[ .']+/, '')}` : '';
+    const rest = m.groups.rest ? ` ${m.groups.rest.replace(/^[\s']+/, '').trim()}` : '';
 
     // There will often be a CPB Box No (whatever that is) in the LCC field;
     // E.g. "CPB Box no. 1516 vol. 17"

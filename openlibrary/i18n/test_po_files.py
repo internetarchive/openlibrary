@@ -155,6 +155,29 @@ def test_validate_placeholders(msgid, msgstr, valid):
     assert (validate(catalog[msgid if isinstance(msgid, str) else msgid[0]], catalog) == []) == valid
 
 
+@pytest.mark.parametrize(
+    ("msgid", "msgstr", "flags", "expected"),
+    [
+        # Each line says what to change, not only that something raised
+        ("Hello %(name)s", "Bonjour", ["python-format"], ["'Bonjour' leaves out %(name)s"]),
+        (
+            "Merged",
+            "% spojeno",
+            [],
+            ["'% spojeno' has '% s', which is not a placeholder in the English: write a percent sign as %%; the English has no placeholders"],
+        ),
+        ("Merged", "Spojeno %", [], ["'Spojeno %' has a % that isn't a placeholder ('Spojeno %'): write a percent sign as %%; the English has no placeholders"]),
+        ("%(n)s%% done", "%(n)s gotovo", ["python-format"], ["'%(n)s gotovo' leaves out %% (a literal percent sign)"]),
+        # Babel's own line names the unknown placeholder; ours adds what is missing, once each
+        ("Hello %(name)s", "Bok %(ime)s", ["python-format"], ["unknown named placeholder 'ime'", "'Bok %(ime)s' leaves out %(name)s"]),
+    ],
+)
+def test_validate_says_what_to_change(msgid, msgstr, flags, expected):
+    catalog = Catalog(locale="hr")
+    catalog.add(msgid, msgstr, flags=flags, locations=[("a.py", None)])
+    assert [e.strip() for e in validate(catalog[msgid], catalog)] == expected
+
+
 SCORECARD = "{name}: {percentage}%. Click to expand."
 
 
@@ -375,6 +398,23 @@ def test_check_source_strings_reports_each_location():
     assert [p.split(":")[0] for p in problems] == ["a.py", "b.html", "c.py"]
     assert "unnamed placeholders" in problems[0]
     assert "ungettext" in problems[2]
+
+
+@pytest.mark.parametrize(
+    ("msgid", "location", "ok"),
+    [
+        ("Merged %", "a.py", False),  # Python applies %, so a bare % can't be translated
+        ("Merge rate", "a.py", True),
+        ("{name}: {percentage}%", "a.js", True),  # browser strings never go through %
+        # A plural is checked form by form: one bare % is enough
+        (("%(count)d merged", "%(count)d merged %"), "a.py", False),
+        (("%(count)d merged", "%(count)d merged"), "a.py", True),
+    ],
+)
+def test_check_source_strings_rejects_english_the_deploy_check_refuses(msgid, location, ok):
+    catalog = Catalog()
+    catalog.add(msgid, locations=[(location, 1)])
+    assert (i18n.check_source_strings(catalog) == []) == ok
 
 
 def test_messages_pot_has_no_untranslatable_source_strings():

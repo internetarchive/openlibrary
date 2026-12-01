@@ -101,6 +101,7 @@ fastapiRoutes:
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - GET /stats/tasks.json
+    - GET /status.json
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json
     - GET /tasks/feed.json
