@@ -144,10 +144,11 @@ def datetimestr_utc(then):
     return then.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def format_date(date: datetime | None, lang: str | None = None) -> str:
+def format_date(date: datetime | None, lang: str | None = None, format: str = "long") -> str:
+    """``format`` is a Babel width: "long" is "November 3, 2026", "medium" "Nov 3, 2026" in English."""
     lang = lang or get_request_lang()
     locale = _get_babel_locale(lang)
-    return babel.dates.format_date(date, format="long", locale=locale)
+    return babel.dates.format_date(date, format=format, locale=locale)
 
 
 def _get_babel_locale(lang: str) -> Locale:

@@ -157,6 +157,7 @@ def _include_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.search import router as search_router
     from openlibrary.fastapi.stats import router as stats_router
     from openlibrary.fastapi.status import pages as status_pages
+    from openlibrary.fastapi.status import public_router as status_public_router
     from openlibrary.fastapi.status import router as status_router
     from openlibrary.fastapi.subjects import router as subjects_router
     from openlibrary.fastapi.tags import pages as tags_pages
@@ -183,6 +184,7 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(publishers_router)
     app.include_router(search_router)
     app.include_router(stats_router)
+    app.include_router(status_public_router)
     app.include_router(status_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
