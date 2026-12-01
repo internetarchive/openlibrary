@@ -11593,6 +11593,10 @@ msgid "Textbooks"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Only super librarians and admins can modify 'What work is this an edition of?'"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 #, python-format
 msgid "Re-queued %(count)d failed item."
 msgid_plural "Re-queued %(count)d failed items."
