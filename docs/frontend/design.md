@@ -596,6 +596,21 @@ Reach for fullscreen when the content itself scrolls and the actions are in the 
 
 If a fullscreen dialog does contain a text field, its primary action has to be reachable without scrolling past the keyboard — put it in the header rather than a bottom footer.
 
+### A grid column with no template grows to its widest child
+
+A `display: grid` stack with no `grid-template-columns` gets one implicit `auto` column, and that column is as wide as its widest child's preferred width. `max-width: 100%` on the child doesn't help: during column sizing the percentage has nothing to resolve against, so it's ignored. A `width: 34rem; max-width: 100%` search field therefore makes the column 544px on a 375px phone, and every sibling (the lede, the title) overflows with it. `min-width: 0` on the grid itself doesn't fix it either; that only lets the grid shrink, not its column.
+
+Any grid that holds a fixed- or max-content-width child declares its column:
+
+```css
+.ol-page-header__text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+```
+
+The flex version of this trap is the `min-width: 0` rule under [Actions wrap; passive text truncates](#actions-wrap-passive-text-truncates). Check any new layout at 375px wide: if text is clipped at the right edge instead of wrapping, a column or flex item has been sized by its content.
+
 ### Gate hover styles to hover-capable pointers
 
 Touch devices fire `:hover` on tap and the style sticks until the next tap elsewhere. That makes plain `:hover` rules feel broken on phones — buttons stay highlighted, tooltips linger.

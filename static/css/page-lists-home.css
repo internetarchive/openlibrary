@@ -1,0 +1,185 @@
+/**
+ * Stylesheet entry point for the /lists landing page, built from the page
+ * primitives. page-cookbook.css is the reference for this import order.
+ */
+@import "base/common.css";
+@import "base/headings.css";
+@import "base/helpers-common.css";
+@import "layout/index.css";
+@import "components/header-bar.css";
+@import "components/skip-link.css";
+@import "components/iaBar.css";
+@import "components/buttonGhost.css";
+@import "components/buttonBtn.css";
+@import "components/page-banner.css";
+@import "components/header.css";
+@import "components/footer.css";
+@import "components/language.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
+
+/* ol-page first: the others refine its link colours at equal specificity. */
+@import "components/ol-page.css";
+@import "components/ol-card.css";
+@import "components/ol-field.css";
+
+.lists-home-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+}
+
+.lists-home-search {
+  position: relative;
+  width: 34rem;
+  max-width: 100%;
+  margin-block-start: var(--spacing-stack-sm);
+}
+
+.lists-home-search__icon {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--spacing-sm);
+  display: flex;
+  align-items: center;
+  height: var(--control-height-large);
+  color: var(--color-icon-muted);
+  pointer-events: none;
+}
+
+.lists-home-search .ol-input {
+  width: 100%;
+  min-height: var(--control-height-large);
+  font-size: var(--font-size-body-large);
+  padding-inline-start: calc(
+    var(--spacing-sm) + var(--icon-size-sm) + var(--spacing-icon-gap)
+  );
+}
+
+.lists-home-header {
+  align-items: flex-start;
+}
+
+/* Shrinks with the page rather than holding the width of its longest line. */
+.lists-home-header > .ol-page-header__text {
+  flex: 1 1 24rem;
+}
+
+/* --width-breakpoint-tablet */
+@media (max-width: 767px) {
+  .lists-home-header > .lists-home-mine {
+    width: 100%;
+  }
+}
+
+/* The reader's own lists as a short menu, tinted to set it apart from everyone else's lists. */
+.lists-home-mine {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: 100%;
+  padding: var(--spacing-inset-md);
+  border-radius: var(--border-radius-card);
+  background: var(--color-surface-sunken);
+}
+
+.lists-home-mine .ol-section__header {
+  margin-block-end: 0;
+}
+
+.lists-home-mine__list {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+a.lists-home-mine__row:any-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-inline-lg);
+  min-height: var(--control-height-medium);
+  padding-block: var(--spacing-2xs);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.lists-home-mine__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lists-home-mine__count {
+  font-size: var(--font-size-body-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.lists-home-mine__note {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.lists-home-mine__row:hover .lists-home-mine__name {
+    color: var(--color-link);
+  }
+}
+
+.lists-home-grid {
+  --ol-card-min: 440px;
+}
+
+/* The books on one side and the words on the other; the words drop below on a narrow card. */
+.lists-home-card {
+  flex-flow: row wrap;
+  gap: var(--spacing-inline-xl);
+  isolation: isolate;
+}
+
+.lists-home-card__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 12rem;
+  gap: var(--spacing-stack-xs);
+  min-width: 0;
+}
+
+.lists-home-count {
+  align-self: start;
+  padding: var(--spacing-2xs) var(--spacing-sm);
+  border-radius: var(--border-radius-pill);
+  background: var(--color-surface-sunken);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-meta);
+}
+
+.lists-home-card__title {
+  font-size: var(--font-size-title-medium);
+  text-wrap: balance;
+}
+
+/* One book large with two beside it: the small pair is as tall as the large one. */
+.lists-home-mosaic {
+  display: grid;
+  flex: none;
+  grid-template-columns: 112px 53px;
+  grid-template-rows: repeat(2, auto);
+  align-content: start;
+  align-items: end;
+  gap: var(--spacing-xs);
+  padding: 0;
+  list-style: none;
+}
+
+/* Above the card's stretched link, so each cover takes its own hover and click. */
+.lists-home-mosaic > li {
+  position: relative;
+  z-index: var(--z-index-local-1);
+}
+
+.lists-home-mosaic > li:first-child {
+  grid-row: 1 / -1;
+}

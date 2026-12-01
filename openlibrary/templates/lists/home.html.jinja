@@ -1,0 +1,101 @@
+{#
+  The /lists landing page. Takes the values of landing_context()
+  (openlibrary/plugins/openlibrary/lists_landing.py): `user_key`, `your_lists`,
+  `your_count`, `featured` and `showcase`. The last two are lists of ListCard;
+  `your_lists` has just each list's `key`, `name` and `item_count`.
+#}
+{% macro book_count(card) %}
+    {{ ngettext("%(count)d Book", "%(count)d Books", card.item_count, count=card.item_count) }}
+{% endmacro %}
+{# Cards for lists other people made: the first book large with two beside it, each a link
+   to the book with its title and author on hover, then what the list is and who made it. #}
+{% macro card_grid(cards) %}
+    <ul class="ol-card-grid lists-home-grid">
+        {% for card in cards %}
+            <li class="ol-card lists-home-card">
+                {% if card.covers %}
+                    <ul class="lists-home-mosaic">
+                        {% for cover in card.covers %}
+                            <li>
+                                <ol-book-cover src="{{ cover.url }}" book-title="{{ cover.title }}" authors="{{ cover.author }}" href="{{ cover.href }}" size="small">
+                                </ol-book-cover>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                <div class="lists-home-card__text">
+                    <p class="lists-home-count">{{ book_count(card) }}</p>
+                    <h3 class="ol-card__title lists-home-card__title">
+                        <a class="ol-card__link" href="{{ card.key }}">{{ card.name }}</a>
+                    </h3>
+                    {% if card.blurb %}<p class="ol-card__body">{{ card.blurb }}</p>{% endif %}
+                    {% if card.owner_name %}<p class="ol-card__meta">{{ _("By %(name)s", name=card.owner_name) }}</p>{% endif %}
+                </div>
+            </li>
+        {% endfor %}
+    </ul>
+{% endmacro %}
+<div class="ol-page">
+    <header class="ol-page-header">
+        <div class="ol-page-header__row lists-home-header">
+            <div class="ol-page-header__text">
+                <h1 class="ol-page-header__title lists-home-title">{{ icon("list", size="lg") }}{{ _("Lists") }}</h1>
+                <p class="ol-page-header__lede">{{ _("A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight.") }}</p>
+                <form class="lists-home-search" action="/search/lists" role="search">
+                    <span class="lists-home-search__icon">{{ icon("search", size="sm") }}</span>
+                    <input class="ol-input"
+                           type="search"
+                           name="q"
+                           aria-label="{{ _('Search lists from all readers') }}"
+                           placeholder="{{ _('Search lists from all readers') }}" />
+                </form>
+            </div>
+            {# The reader's own lists as a short menu to jump from, with the way to start another. #}
+            <section class="lists-home-mine" aria-labelledby="lists-yours">
+                <div class="ol-section__header">
+                    <h2 class="ol-section__title" id="lists-yours">{{ _("Your lists") }}</h2>
+                    {% if your_lists %}
+                        <span class="ol-section__count">{{ your_count }}</span>
+                        <a class="ol-section__link" href="{{ user_key }}/lists">{{ _("See all") }}</a>
+                    {% endif %}
+                </div>
+                {% if your_lists %}
+                    <ul class="lists-home-mine__list">
+                        {% for card in your_lists %}
+                            <li>
+                                <a class="lists-home-mine__row" href="{{ card.key }}">
+                                    <span class="lists-home-mine__name">{{ card.name }}</span>
+                                    <span class="lists-home-mine__count">{{ card.item_count }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% elif user_key %}
+                    <p class="lists-home-mine__note">{{ _("You haven't made a list yet.") }}</p>
+                {% else %}
+                    <p class="lists-home-mine__note">{{ _("Keep your own lists here, and share them with anyone.") }}</p>
+                {% endif %}
+                <ol-button variant="primary" href="/account/lists/add" full-width data-ol-link-track="ListsHome|NewList">
+                    {{ icon("plus", slot="icon-start") }}
+                    {{ _("New list") }}
+                </ol-button>
+            </section>
+        </div>
+    </header>
+    {% if featured %}
+        <section class="ol-section" aria-labelledby="lists-featured">
+            <div class="ol-section__header">
+                <h2 class="ol-section__title" id="lists-featured">{{ _("Featured lists from readers") }}</h2>
+            </div>
+            {{ card_grid(featured) }}
+        </section>
+    {% endif %}
+    {% if showcase %}
+        <section class="ol-section" aria-labelledby="lists-showcase">
+            <div class="ol-section__header">
+                <h2 class="ol-section__title" id="lists-showcase">{{ _("More from the community") }}</h2>
+            </div>
+            {{ card_grid(showcase) }}
+        </section>
+    {% endif %}
+</div>

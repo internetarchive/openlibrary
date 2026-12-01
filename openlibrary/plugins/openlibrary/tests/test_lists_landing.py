@@ -1,0 +1,121 @@
+from types import SimpleNamespace
+
+import pytest
+from bs4 import BeautifulSoup
+
+from openlibrary.core.jinja import get_jinja_env, render_jinja_template
+from openlibrary.plugins.openlibrary import lists_landing
+from openlibrary.plugins.openlibrary.lists_landing import is_showcase_candidate
+
+BLURB = "One book for each month of the year."
+
+
+@pytest.mark.parametrize(
+    ("name", "blurb", "item_count", "expected"),
+    [
+        ("A year in the garden", BLURB, 12, True),
+        ("A year in the garden", "", 12, False),
+        ("A year in the garden", BLURB, 4, False),
+        ("A year in the garden", BLURB, 644, False),
+        ("A", BLURB, 12, False),
+        ("VJ TBR", BLURB, 12, False),
+        ("Holiday TO READ", BLURB, 12, False),
+        ("Books I have", BLURB, 12, False),
+        ("My Library", BLURB, 12, False),
+        ("point_horror", BLURB, 12, False),
+        ("bb.political.w", BLURB, 12, False),
+        ("ala-most-challenged-w", BLURB, 12, False),
+        # A hyphen or a full stop inside a real title is not a slug.
+        ("Twentieth-century poets", BLURB, 12, True),
+        ("St. Louis in fiction", BLURB, 12, True),
+    ],
+)
+def test_is_showcase_candidate(name, blurb, item_count, expected):
+    assert is_showcase_candidate(name, blurb, item_count) is expected
+
+
+def test_blurb_drops_descriptions_too_short_to_describe():
+    assert lists_landing._blurb(SimpleNamespace(description="September list")) == ""
+    assert lists_landing._blurb(SimpleNamespace(description=None)) == ""
+    assert lists_landing._blurb(SimpleNamespace(description=f"<h2>{BLURB}</h2>")) == BLURB
+
+
+def card(key, **overrides):
+    return {
+        "key": key,
+        "name": f"List {key}",
+        "blurb": BLURB,
+        "owner_key": "/people/ada",
+        "owner_name": "Ada",
+        "item_count": 12,
+        "covers": [{"url": "/cover.jpg", "title": "A book", "author": "Ann Author", "href": "/works/OL1W"}],
+    } | overrides
+
+
+@pytest.fixture
+def sections(monkeypatch):
+    monkeypatch.setattr(lists_landing, "get_featured_cards", lambda: [card("/lists/OL1L")])
+    monkeypatch.setattr(lists_landing, "get_showcase_cards", lambda: [card("/lists/OL2L")])
+
+
+def test_landing_context_for_a_visitor(sections):
+    context = lists_landing.landing_context(None)
+    assert context["user_key"] is None
+    assert context["your_lists"] == []
+    assert [c["key"] for c in context["showcase"]] == ["/lists/OL2L"]
+
+
+def test_landing_context_survives_a_failing_section(sections, monkeypatch):
+    def broken():
+        raise RuntimeError("solr is down")
+
+    monkeypatch.setattr(lists_landing, "get_showcase_cards", broken)
+    context = lists_landing.landing_context(None)
+    assert context["showcase"] == []
+    assert [c["key"] for c in context["featured"]] == ["/lists/OL1L"]
+
+
+@pytest.fixture
+def request_context(request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: "")
+
+
+def render(**overrides):
+    context = {"user_key": None, "your_lists": [], "your_count": 0, "featured": [], "showcase": []} | overrides
+    return BeautifulSoup(render_jinja_template("lists/home.html.jinja", **context), "html.parser")
+
+
+def headings(page):
+    return [h2.get_text(strip=True) for h2 in page.select("h2")]
+
+
+def test_page_for_a_visitor_offers_a_list_of_their_own(request_context):
+    page = render(featured=[card("/lists/OL1L")], showcase=[card("/lists/OL2L", name="<b>Rivers</b>")])
+    assert headings(page) == ["Your lists", "Featured lists from readers", "More from the community"]
+    assert not page.select_one(".lists-home-mine__list")
+    assert page.select_one('.lists-home-mine ol-button[href="/account/lists/add"]')
+    assert page.select_one('a[href="/lists/OL2L"]').get_text() == "<b>Rivers</b>"
+    assert page.select_one('form[action="/search/lists"] input[name="q"]')
+
+
+def test_page_lists_your_lists_beside_the_header(request_context):
+    page = render(user_key="/people/ada", your_lists=[card("/people/ada/lists/OL9L")], your_count=7, featured=[card("/lists/OL1L")])
+    assert page.select_one('.lists-home-mine a[href="/people/ada/lists/OL9L"]')
+    assert page.select_one('a.ol-section__link[href="/people/ada/lists"]')
+    assert page.select_one(".ol-section__count").get_text() == "7"
+
+
+def test_page_tells_a_member_with_no_lists_how_to_start(request_context):
+    page = render(user_key="/people/ada")
+    assert "You haven't made a list yet." in page.select_one(".lists-home-mine").get_text()
+    assert not page.select_one(".ol-section__count")
+
+
+def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context):
+    page = render(featured=[card("/lists/OL1L")])
+    cover = page.select_one(".lists-home-card ol-book-cover")
+    assert cover["href"] == "/works/OL1W"
+    assert (cover["book-title"], cover["authors"]) == ("A book", "Ann Author")
+    assert not cover.has_attr("no-tip")
+    assert page.select_one(".lists-home-count").get_text(strip=True) == "12 Books"
