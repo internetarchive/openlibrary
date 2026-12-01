@@ -113,6 +113,18 @@ describe('hydrate', () => {
         expect(calls).toHaveLength(1);
     });
 
+    test('applies owned state from the fetched reading state', async () => {
+        stubFetch({
+            OL1W: { shelf: null, rating: null, read_date: null, event_id: null, owned: true },
+            OL2W: { shelf: 2, rating: null, read_date: null, event_id: null, owned: false }
+        });
+        page({ buttons: button('/works/OL1W') + button('/works/OL2W') });
+        await hydrate();
+        const [a, b] = all();
+        expect(a.owned).toBe(true);
+        expect(b.owned).toBe(false);
+    });
+
     test('holds a button pending until its state lands, so a click in that window cannot unshelve', async () => {
         let land;
         global.fetch = vi.fn(async () => {
@@ -191,6 +203,25 @@ describe('initBookState', () => {
         expect([a.shelf, a.rating, b.shelf, b.rating]).toEqual([3, 5, 3, 5]);
         expect(other.shelf).toBeNull();
         expect(b.readDate).toBe('2026-08');
+
+        // An owned change reaches every button for the work; a shelf-only event
+        // (no `owned` in the detail) leaves ownership alone (#7293).
+        a.dispatchEvent(
+            new CustomEvent('ol-book-state-change', {
+                bubbles: true,
+                composed: true,
+                detail: { key: '/works/OL1W', shelf: 3, rating: 5, owned: true }
+            })
+        );
+        expect([a.owned, b.owned]).toEqual([true, true]);
+        a.dispatchEvent(
+            new CustomEvent('ol-book-state-change', {
+                bubbles: true,
+                composed: true,
+                detail: { key: '/works/OL1W', shelf: 1, rating: 5 }
+            })
+        );
+        expect([a.owned, b.owned]).toEqual([true, true]);
 
         // Off the shelf takes the finish date with it.
         a.dispatchEvent(

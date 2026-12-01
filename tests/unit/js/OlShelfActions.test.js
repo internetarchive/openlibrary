@@ -161,7 +161,7 @@ describe('ol-shelf-actions shelves', () => {
         expect(post.init.method).toBe('POST');
         expect(post.init.body.get('bookshelf_id')).toBe('1');
         expect(post.init.body.get('edition_id')).toBe('OL9M');
-        expect(events).toEqual([{ key: '/works/OL1W', shelf: SHELF.WANT_TO_READ, rating: null }]);
+        expect(events).toEqual([{ key: '/works/OL1W', shelf: SHELF.WANT_TO_READ, rating: null, owned: false }]);
     });
 
     test('clicking the current shelf removes it', async () => {
@@ -223,7 +223,7 @@ describe('ol-shelf-actions rating', () => {
         expect(el.shelf).toBe(expected);
         await tick(el);
         expect(el.shelf).toBe(expected);
-        expect(events).toEqual([{ key: '/works/OL1W', shelf: expected, rating: 4 }]);
+        expect(events).toEqual([{ key: '/works/OL1W', shelf: expected, rating: 4, owned: false }]);
     });
 
     test('clicking the current star clears the rating', async () => {
@@ -233,6 +233,78 @@ describe('ol-shelf-actions rating', () => {
         expect(el.rating).toBeNull();
         await tick(el);
         expect(calls.find(c => c.url === '/works/OL1W/ratings.json').init.body.has('rating')).toBe(false);
+    });
+});
+
+describe('ol-shelf-actions owned', () => {
+    const ownedRow = el => q(el, '.group.owned .row');
+
+    test('renders an unpressed owned toggle below the shelves and above the rating', async () => {
+        stubFetch();
+        const el = await mount();
+        const row = ownedRow(el);
+        expect(row).not.toBeNull();
+        expect(row.getAttribute('aria-pressed')).toBe('false');
+        expect(row.textContent.trim()).toBe(DEFAULT_LABELS.owned);
+        // Ordering: shelves, then owned, then rating.
+        const groups = qa(el, '.panel .group').map(g => g.className);
+        const owned = groups.findIndex(c => c.includes('owned'));
+        expect(groups.findIndex(c => c.includes('shelves'))).toBeLessThan(owned);
+        expect(owned).toBeLessThan(groups.findIndex(c => c.includes('rating')));
+    });
+
+    test('shows pressed when the book is owned', async () => {
+        stubFetch();
+        const el = await mount({ owned: true });
+        expect(ownedRow(el).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    test('clicking marks owned (pinned to the edition), updates optimistically, and emits state', async () => {
+        stubFetch();
+        const el = await mount({ shelf: SHELF.ALREADY_READ });
+        const events = [];
+        el.addEventListener('ol-book-state-change', e => events.push(e.detail));
+        ownedRow(el).click();
+        expect(el.owned).toBe(true);
+        // Orthogonal: marking owned does not touch the shelf.
+        expect(el.shelf).toBe(SHELF.ALREADY_READ);
+        await tick(el);
+        const post = calls.find(c => c.url === '/works/OL1W/owned.json');
+        expect(post.init.method).toBe('POST');
+        expect(post.init.body.get('owned')).toBe('true');
+        expect(post.init.body.get('edition_id')).toBe('OL9M');
+        expect(events).toEqual([{ key: '/works/OL1W', shelf: SHELF.ALREADY_READ, rating: null, owned: true }]);
+    });
+
+    test('clicking again removes ownership and sends no edition', async () => {
+        stubFetch();
+        const el = await mount({ owned: true });
+        ownedRow(el).click();
+        expect(el.owned).toBe(false);
+        await tick(el);
+        const post = calls.find(c => c.url === '/works/OL1W/owned.json');
+        expect(post.init.body.get('owned')).toBe('false');
+        expect(post.init.body.has('edition_id')).toBe(false);
+    });
+
+    test('with no edition in context, prompts instead of owning', async () => {
+        stubFetch();
+        const el = await mount({ book: { key: '/works/OL1W', title: 'No edition', firstPublishYear: 2021 } });
+        ownedRow(el).click();
+        expect(el.owned).toBe(false);
+        await tick(el);
+        expect(calls.find(c => c.url === '/works/OL1W/owned.json')).toBeUndefined();
+        expect(document.querySelector('ol-toast')).not.toBeNull();
+    });
+
+    test('rolls back and toasts on failure', async () => {
+        stubFetch({ failWith: 500 });
+        const el = await mount();
+        ownedRow(el).click();
+        expect(el.owned).toBe(true);
+        await tick(el);
+        expect(el.owned).toBe(false);
+        expect(document.querySelector('ol-toast')).not.toBeNull();
     });
 });
 

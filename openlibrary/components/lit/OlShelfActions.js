@@ -12,6 +12,7 @@ import {
     SHELF_EVENT,
     setShelf,
     setRating,
+    setOwned,
     setCheckIn,
     deleteCheckIn,
     redirectToLogin,
@@ -37,6 +38,10 @@ export const DEFAULT_LABELS = {
     currentlyReading: 'Currently Reading',
     alreadyRead: 'Already Read',
     stoppedReading: 'Stopped Reading',
+    owned: 'I own this book',
+    ownedAdded: 'Marked as owned',
+    ownedRemoved: 'Removed from owned',
+    ownNeedsEdition: 'Choose an edition to mark this book as owned',
     // Live-region announcements: a change is confirmed to a screen reader
     // the way the checkmark confirms it on screen.
     addedToShelf: 'Added to %(shelf)s',
@@ -131,6 +136,9 @@ export function resetWorkEditionsCache() {
  *
  * @prop {Object} book     - `{ key, title, firstPublishYear?, editionKey? }`
  * @prop {Number} shelf    - Current shelf id (1–4) or null
+ * @prop {Boolean} owned   - Whether the reader owns this book. Orthogonal to
+ *     the reading-log shelves (#7293): a book can be owned and on any shelf.
+ *     Marking it owned pins to the edition in `book.editionKey`
  * @prop {Number} rating   - Current rating (1–5) or null
  * @prop {String} readDate - The check-in date, whole or partial ("2026",
  *     "2026-08", "2026-08-22"), or null when the reader has not given one
@@ -151,8 +159,8 @@ export function resetWorkEditionsCache() {
  *     a seed with no work to shelve, an author or an edition on its own.
  *     `book.key` is then that seed's key, and its title the heading
  *
- * @fires ol-book-state-change - After a shelf or rating change is accepted by
- *     the server. detail: { key, shelf, rating }
+ * @fires ol-book-state-change - After a shelf, rating, or owned change is
+ *     accepted by the server. detail: { key, shelf, rating, owned }
  * @fires ol-book-check-in - After a finish date is saved or removed. The
  *     component keeps its own copy (`readDate`/`eventId`); the event is for
  *     the surface to persist it across renders. detail: { key, date, eventId }
@@ -171,6 +179,7 @@ export class OlShelfActions extends LitElement {
     static properties = {
         book: { type: Object },
         shelf: { type: Number },
+        owned: { type: Boolean },
         rating: { type: Number },
         readDate: { type: String, attribute: 'read-date' },
         eventId: { type: Number, attribute: 'event-id' },
@@ -260,6 +269,7 @@ export class OlShelfActions extends LitElement {
             .header::after,
             .lists-header::after,
             .pane-header::after,
+            .group.owned::before,
             .group.rating::before,
             .group.lists-entry::before,
             .group.retract::before {
@@ -318,12 +328,14 @@ export class OlShelfActions extends LitElement {
                 padding: var(--spacing-inset-xs) 0;
             }
 
+            .group.owned,
             .group.rating,
             .group.lists-entry,
             .group.retract {
                 position: relative;
             }
 
+            .group.owned::before,
             .group.rating::before,
             .group.lists-entry::before,
             .group.retract::before {
@@ -867,6 +879,7 @@ export class OlShelfActions extends LitElement {
         super();
         this.book = null;
         this.shelf = null;
+        this.owned = false;
         this.rating = null;
         this.userKey = '';
         this.labels = {};
@@ -1094,6 +1107,15 @@ export class OlShelfActions extends LitElement {
                     // shelf re-renders neither half and focus stays put.
                     return row.id === SHELF.ALREADY_READ ? html`<div class="row-split">${toggle}${this._renderDateLink()}</div>` : toggle;
                 })}
+            </div>
+            <!-- Owned is orthogonal to the shelves above (#7293): its own toggle,
+                 below the reading log and above the rating, never part of the
+                 mutually-exclusive shelf group. -->
+            <div class="group owned" aria-busy=${this._held}>
+                <button type="button" class="row menu-row" aria-pressed=${this.owned ? 'true' : 'false'} @click=${this._onOwnedToggle}>
+                    <ol-icon class="obd-icon" name="library-big"></ol-icon>
+                    <span class="label">${this.t('owned')}</span>
+                </button>
             </div>
             ${this.hideRating || this._starsElsewhere ? nothing : html` <div class="group rating" aria-busy=${this._held}>${this._renderStars()}</div> `}
             <div class="group lists-entry">
@@ -1613,7 +1635,7 @@ export class OlShelfActions extends LitElement {
             new CustomEvent('ol-book-state-change', {
                 bubbles: true,
                 composed: true,
-                detail: { key: this.book.key, shelf: this.shelf, rating: this.rating }
+                detail: { key: this.book.key, shelf: this.shelf, rating: this.rating, owned: this.owned }
             })
         );
     }
@@ -1697,6 +1719,34 @@ export class OlShelfActions extends LitElement {
                 if (checkIn) this._openCheckIn();
             },
             announce
+        );
+    }
+
+    // ── Owned ────────────────────────────────────────────────
+
+    /**
+     * Toggle whether the reader owns this book. Orthogonal to the shelves: it
+     * never moves the book between read-status shelves (#7293). Owning always
+     * pins to the edition in context (`book.editionKey`); with no edition to
+     * name we ask the reader to pick one rather than guessing a copy. Removing
+     * ownership needs no edition.
+     */
+    async _onOwnedToggle() {
+        const next = !this.owned;
+        const editionKey = this.book.editionKey;
+        if (next && !editionKey) {
+            showToast(this.t('ownNeedsEdition'), { type: 'error' });
+            return;
+        }
+        return this._mutate(
+            'owned',
+            { owned: next },
+            async () => {
+                await setOwned(this.book.key, next, { editionKey });
+                trackEvent('BooksIOwn', next ? 'MarkedOwned' : 'RemovedOwned');
+                this._emitState();
+            },
+            next ? this.t('ownedAdded') : this.t('ownedRemoved')
         );
     }
 

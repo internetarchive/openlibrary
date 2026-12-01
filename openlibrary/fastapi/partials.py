@@ -219,6 +219,7 @@ class ReadingStateEntry(BaseModel):
     rating: int | None
     read_date: str | None
     event_id: int | None
+    owned: bool = False
 
 
 class ReadingStateResponse(BaseModel):

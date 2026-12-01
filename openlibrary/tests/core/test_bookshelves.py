@@ -472,6 +472,13 @@ class TestBooksIOwnIntegration:
         assert await Bookshelves.remove_owned("alice", "42") is None
 
     @pytest.mark.asyncio
+    async def test_get_owned_status_of_works_returns_only_owned(self, pg_db):
+        await Bookshelves.add_owned("alice", "42", edition_id=7)
+        await Bookshelves.add("alice", "3", "99", edition_id=1)  # read, not owned
+        assert await Bookshelves.get_owned_status_of_works("alice", [42, 99, 123]) == {42}
+        assert await Bookshelves.get_owned_status_of_works("alice", []) == set()
+
+    @pytest.mark.asyncio
     async def test_add_owned_requires_edition(self, pg_db):
         with pytest.raises(ValueError, match="edition_id is required"):
             await Bookshelves.add_owned("alice", "42", edition_id=None)  # type: ignore[arg-type]

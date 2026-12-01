@@ -114,6 +114,15 @@ export function setRating(workKey, rating, { editionKey } = {}) {
     return request(`/works/${olid(workKey)}/ratings.json`, form({ rating, edition_id: editionKey }));
 }
 
+/**
+ * POST /works/OL..W/owned.json. Marking a book owned (`owned` truthy) requires an
+ * edition — an owned record always names a specific copy (#7293). `owned` falsy
+ * removes the owned record, and needs no edition.
+ */
+export function setOwned(workKey, owned, { editionKey } = {}) {
+    return request(`/works/${olid(workKey)}/owned.json`, form({ owned, edition_id: owned ? editionKey : undefined }));
+}
+
 /** BookshelfEvent.FINISH — the only event type this client records. */
 const FINISH_EVENT = 3;
 

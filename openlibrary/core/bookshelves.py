@@ -847,6 +847,18 @@ class Bookshelves(db.CommonExtras):
         return async_bridge.run(cls.count_owned_by_user(username))
 
     @classmethod
+    async def get_owned_status_of_works(cls, username: str, work_ids: list[int]) -> set[int]:
+        """The subset of ``work_ids`` that ``username`` owns — for bulk decoration
+        (reading state, carousels) alongside read-status."""
+        if not work_ids:
+            return set()
+        rows = await fetch_all(
+            f"SELECT work_id FROM {cls.TABLENAME} WHERE username = %(username)s AND work_id = ANY(%(work_ids)s) AND bookshelf_id = %(bookshelf_id)s",
+            {"username": username, "work_ids": work_ids, "bookshelf_id": cls.OWNED_BOOKSHELF_ID},
+        )
+        return {row["work_id"] for row in rows}
+
+    @classmethod
     async def most_logged_editions(cls, limit: int) -> list[dict]:
         """The editions most often named when a book is shelved, as ``edition_id``, ``work_id`` and ``readers``. Scans the whole table."""
         query = (

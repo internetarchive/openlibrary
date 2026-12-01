@@ -60,6 +60,9 @@ export const DEFAULT_LABELS = {
  * @prop {String} editionKey - "OL…M", recorded with the shelf change when known
  * @prop {String} bookTitle - Used in the accessible labels. Named `book-title`
  *     because a `title` attribute would draw a native browser tooltip
+ * @prop {Boolean} owned - Whether the reader owns this book. Orthogonal to the
+ *     shelf; passed through to the popover's "I own this book" toggle. Set by
+ *     whoever fetches the state (book-state.js, the search modal), like shelf.
  * @prop {Number} shelf - Current shelf id (1–4), or null when on none.
  *     Reflected, so the page's CSS can tell a saved book from an unsaved one
  *     (`ol-shelf-button[shelf]`) — a carousel keeps the saved mark visible
@@ -82,8 +85,8 @@ export const DEFAULT_LABELS = {
  *     book is on the page
  * @prop {Object} labels - Translated strings, merged over DEFAULT_LABELS
  *
- * @fires ol-book-state-change - The shelf or rating changed, optimistically or
- *     rolled back. detail: { key, shelf, rating }
+ * @fires ol-book-state-change - The shelf, rating, or owned state changed,
+ *     optimistically or rolled back. detail: { key, shelf, rating, owned }
  * @fires ol-book-check-in - Re-fired from the popover when a finish date is
  *     saved or removed. detail: { key, date, eventId }, both null on removal
  *
@@ -111,6 +114,7 @@ export class OlShelfButton extends LitElement {
         editionKey: { type: String, attribute: 'edition-key' },
         bookTitle: { type: String, attribute: 'book-title' },
         shelf: { type: Number, reflect: true },
+        owned: { type: Boolean, reflect: true },
         rating: { type: Number },
         readDate: { type: String, attribute: 'read-date' },
         eventId: { type: Number, attribute: 'event-id' },
@@ -437,6 +441,7 @@ export class OlShelfButton extends LitElement {
         this.editionKey = '';
         this.bookTitle = '';
         this.shelf = null;
+        this.owned = false;
         this.rating = null;
         this.userKey = '';
         this.labels = {};
@@ -492,6 +497,7 @@ export class OlShelfButton extends LitElement {
             <ol-shelf-actions
                 .book=${{ key: this.workKey, title: this.bookTitle, editionKey: this.editionKey }}
                 .shelf=${this.shelf}
+                .owned=${this.owned}
                 .rating=${this.rating}
                 .readDate=${this.readDate}
                 .eventId=${this.eventId}

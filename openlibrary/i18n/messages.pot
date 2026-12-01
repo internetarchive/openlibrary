@@ -8788,6 +8788,22 @@ msgid "Reading log"
 msgstr ""
 
 #: openlibrary/core/shell/shelf_labels.py
+msgid "I own this book"
+msgstr ""
+
+#: openlibrary/core/shell/shelf_labels.py
+msgid "Marked as owned"
+msgstr ""
+
+#: openlibrary/core/shell/shelf_labels.py
+msgid "Removed from owned"
+msgstr ""
+
+#: openlibrary/core/shell/shelf_labels.py
+msgid "Choose an edition to mark this book as owned"
+msgstr ""
+
+#: openlibrary/core/shell/shelf_labels.py
 #, python-format
 msgid "Added to %(shelf)s"
 msgstr ""

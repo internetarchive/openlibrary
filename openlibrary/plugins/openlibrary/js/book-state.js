@@ -82,13 +82,15 @@ function buttonsFor(workKey) {
 /**
  * Write one ReadingState entry onto a button, and let it act again.
  * @param {HTMLElement} button An <ol-shelf-button>.
- * @param {{shelf?: number|null, rating?: number|null, read_date?: string|null, event_id?: number|null}|null} state
+ * @param {{shelf?: number|null, rating?: number|null, read_date?: string|null, event_id?: number|null, owned?: boolean}|null} state
  */
 export function applyState(button, state) {
     button.shelf = state?.shelf ?? null;
     button.rating = state?.rating ?? null;
     button.readDate = state?.read_date ?? null;
     button.eventId = state?.event_id ?? null;
+    // Orthogonal to the shelf (#7293): a book can be owned and on any shelf.
+    button.owned = state?.owned ?? false;
     button.pending = false;
     button.setAttribute('data-hydrated', '');
 }
@@ -112,7 +114,7 @@ function emit(workKey, shelf, rating) {
     document.dispatchEvent(new CustomEvent('ol-book-state-change', { detail: { key: workKey, shelf, rating } }));
 }
 
-/** @param {CustomEvent<{key: string, shelf: number|null, rating: number|null}>} e */
+/** @param {CustomEvent<{key: string, shelf: number|null, rating: number|null, owned?: boolean}>} e */
 function onStateChange(e) {
     const { key, shelf, rating } = e.detail;
     const next = shelf ?? null;
@@ -121,6 +123,9 @@ function onStateChange(e) {
     for (const button of buttons) {
         button.shelf = next;
         button.rating = rating ?? null;
+        // Owned is orthogonal (#7293): only carried when the event names it, so a
+        // shelf-only change (e.g. undoShelfChange) leaves ownership alone.
+        if ('owned' in e.detail) button.owned = e.detail.owned;
         // Off the shelf takes the check-ins with it (the server deletes them).
         if (next === null) {
             button.readDate = null;
