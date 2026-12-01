@@ -50,7 +50,7 @@
     "@tiptap/extension-placeholder": "^3.30.4",
     "@tiptap/pm": "^3.30.4",
     "@tiptap/starter-kit": "^3.30.4",
-    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitejs/plugin-vue": "^6.0.11",
     "@vitest/browser-playwright": "^5.1.0",
     "axe-core": "^4.14.0",
     "bundlesize2": "^0.0.35",
