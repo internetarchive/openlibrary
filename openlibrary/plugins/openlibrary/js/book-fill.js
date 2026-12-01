@@ -19,7 +19,22 @@ const PHONE = '(max-width: 767px)';
  */
 function focusAnswer(body) {
     if (window.matchMedia(PHONE).matches) return;
-    body.querySelector('[data-book-fill-answer]')?.focus({ preventScroll: true });
+    const answer = body.querySelector('[data-book-fill-answer]');
+    if (!answer) return;
+    // A Lit control (the language picker) renders its focusable after the markup lands; a frame later it's there.
+    if (answer.localName.includes('-')) requestAnimationFrame(() => answer.focus({ preventScroll: true }));
+    else answer.focus({ preventScroll: true });
+}
+
+/**
+ * Opening "Add a comment about your edit" is a request to type one, so put the cursor in it.
+ * Keyed to the summary's click, not `toggle`, which also fires for a box rendered open.
+ * @param {HTMLDetailsElement} details
+ * @returns {void}
+ */
+function focusNoteOnOpen(details) {
+    if (details.open) return;
+    details.addEventListener('toggle', () => details.open && details.querySelector('textarea')?.focus(), { once: true });
 }
 
 /**
@@ -131,6 +146,7 @@ function initDrawer(drawer) {
         const trigger = event.target.closest('[data-book-fill]');
         if (trigger) open(trigger.dataset.bookFill);
         else if (event.target.closest('[data-book-fill-close]')) drawer.open = false;
+        else if (event.target.closest('[data-note-disclosure] > summary')) focusNoteOnOpen(event.target.closest('details'));
     });
 
     body.addEventListener('submit', async event => {

@@ -16,8 +16,8 @@
                 {{ _("Already filled in") }}
             {% endif %}
         </h2>
-        <ol-button class="book-fill__close" variant="ghost" shape="icon" size="small" type="button" aria-label="{{ _('Close') }}" data-book-fill-close>
-            {{ icon("x", size="sm") }}
+        <ol-button class="book-fill__close" variant="ghost" shape="icon" type="button" aria-label="{{ _('Close') }}" data-book-fill-close>
+            {{ icon("x") }}
         </ol-button>
     </header>
     <p class="book-fill__result">
@@ -29,11 +29,6 @@
             {{ _("Someone filled this in while you had the page open. Reload the page to see it.") }}
         {% endif %}
     </p>
-    {% if data.outcome == "saved" %}
-        <p class="book-fill__hint">
-            <a href="{{ data.history_url }}" data-ol-link-track="BookFill|History">{{ _("See your edit in this edition's history") }}</a>
-        </p>
-    {% endif %}
     {% if data.others %}
         <section class="book-fill__help">
             <h3 class="book-fill__overline">{{ _("Also missing on this edition") }}</h3>

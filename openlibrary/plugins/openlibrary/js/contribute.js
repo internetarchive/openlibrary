@@ -684,6 +684,25 @@ function initCreateSummary(root) {
     sync();
 }
 
+/**
+ * Opening "Add a comment about your edit" is a request to type one, so put the cursor in it.
+ * Keyed to the summary's click, not `toggle`, which also fires for a box rendered open.
+ * @param {HTMLDetailsElement} details
+ * @returns {void}
+ */
+function focusNoteOnOpen(details) {
+    if (details.open) return;
+    details.addEventListener('toggle', () => details.open && details.querySelector('textarea')?.focus(), { once: true });
+}
+
+/**
+ * @param {HTMLDetailsElement} details
+ * @returns {void}
+ */
+function initNoteDisclosure(details) {
+    details.querySelector('summary').addEventListener('click', () => focusNoteOnOpen(details));
+}
+
 export function init() {
     document.querySelectorAll('[data-contribute-admin] form[data-confirm]').forEach(initConfirmForm);
     document.querySelectorAll('[data-contribute-admin] [data-clear-date]').forEach(initDateClear);
@@ -695,6 +714,7 @@ export function init() {
     document.querySelectorAll('[data-nav-loading]').forEach(initNavLoading);
     document.querySelectorAll('[data-feed]').forEach(initFeed);
     document.querySelectorAll('[data-intro-cookie]').forEach(initIntroDismiss);
+    document.querySelectorAll('details[data-note-disclosure]').forEach(initNoteDisclosure);
     document.querySelectorAll('form[data-task-form]').forEach(form => {
         initSkipButton(form);
         initSiblingSuggestions(form);

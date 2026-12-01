@@ -4346,7 +4346,11 @@ msgid "Where you found it"
 msgstr ""
 
 #: contribute/fill.html.jinja
-msgid "Look it up"
+msgid "Otherwise, look it up on"
+msgstr ""
+
+#: contribute/fill.html.jinja
+msgid "Look it up on"
 msgstr ""
 
 #: contribute/fill.html.jinja contribute/parts.html.jinja
@@ -4384,10 +4388,6 @@ msgstr ""
 
 #: contribute/fill_done.html.jinja
 msgid "Someone filled this in while you had the page open. Reload the page to see it."
-msgstr ""
-
-#: contribute/fill_done.html.jinja
-msgid "See your edit in this edition's history"
 msgstr ""
 
 #: contribute/fill_done.html.jinja
@@ -10432,6 +10432,10 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "How many pages does this edition have?"
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, go by the language of the text. A translation names its translator on the title page."
+msgstr ""
+
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10465,6 +10469,10 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Google Books lists Categories such as Fiction / Fantasy, and WorldCat lists Genre headings such as Fiction or Biography."
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, go to the end of the main text and use the last numbered page."
+msgstr ""
+
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10494,6 +10502,10 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid ""
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, the back cover and any jacket flaps usually say what kind of book it is."
+msgstr ""
+
 "Start with the record: the subjects, and the description when there is one. If you know the book, pick from what you know.\n"
 "\n"
 "Otherwise look it up. Google Books lists Categories such as Fiction / Horror, WorldCat lists Genre/Form headings such as Fantasy fiction, and Goodreads shows what readers shelve it as."
@@ -10524,7 +10536,7 @@ msgid "Who published this edition?"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
-msgid "The imprint is printed on the title page and the spine. The Library of Congress copies it from the title page, and WorldCat lists it under Publisher. Google Books often names the parent company instead."
+msgid "The Library of Congress copies the imprint from the title page, and WorldCat lists it under Publisher. Google Books often names the parent company instead."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10553,7 +10565,11 @@ msgid "When was this edition published?"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
-msgid "The copyright page gives the year, often next to the publisher. Google Books lists it as Published, WorldCat as Date, and the Library of Congress record as part of the Published line."
+msgid "Google Books lists the year as Published, WorldCat as Date, and the Library of Congress record as part of the Published line."
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, copy the imprint as it's printed on the title page or the spine."
+msgstr ""
+
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10578,11 +10594,15 @@ msgid "What is this edition's ISBN?"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
-msgid "The ISBN is printed on the copyright page and on the back cover, above the barcode. Without the book in hand, search WorldCat or Google Books by title and author, open the record whose publisher, year and format match this one, and copy the ISBN it lists."
+msgid "Search WorldCat or Google Books by title and author, open the record whose publisher, year and format match this one, and copy the ISBN it lists."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 #, python-format
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, the copyright page gives the year this edition came out, often next to the publisher."
+msgstr ""
+
 msgid "%(link_start)sThe scan%(link_end)s shows the copyright page and the back cover, where the ISBN is printed."
 msgstr ""
 
@@ -10608,6 +10628,10 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Fill in LCCN"
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, the ISBN is printed on the copyright page and on the back cover, above the barcode."
+msgstr ""
+
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10645,6 +10669,10 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Fill in OCLC number"
+#: openlibrary/contribute/field_guides.py
+msgid "If you have the book, check the copyright page. Books from the 1970s on often print the LCCN there, in the cataloging data."
+msgstr ""
+
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10701,6 +10729,10 @@ msgstr ""
 
 #: openlibrary/contribute/initiatives.py
 msgid "Mark the books people shelve most as fiction or nonfiction, and pick their genres."
+#: openlibrary/contribute/field_guides.py
+msgid "You'll need to borrow it first."
+msgstr ""
+
 msgstr ""
 
 #: openlibrary/contribute/initiatives.py

@@ -57,33 +57,16 @@
   margin-inline-end: calc(-1 * var(--spacing-inset-xs));
 }
 
-.book-fill__edition {
-  display: flex;
-  gap: var(--spacing-inline-md);
-  padding: var(--spacing-inset-sm);
-  border-radius: var(--border-radius-card);
-  background: var(--color-surface-sunken);
-}
-
-.book-fill__cover {
-  flex: none;
-  width: 40px;
-  height: auto;
-  align-self: flex-start;
-  border-radius: var(--border-radius-thumbnail);
-}
-
-.book-fill__edition-text {
+.book-fill__heading {
   display: grid;
   gap: var(--spacing-stack-xs);
   min-width: 0;
 }
 
-.book-fill__title {
-  font-weight: var(--font-weight-medium);
+.book-fill__scope {
+  color: var(--color-text-secondary);
 }
 
-.book-fill__scope,
 .book-fill__hint {
   font-size: var(--font-size-body-small);
   color: var(--color-text-secondary);
@@ -100,8 +83,16 @@
   gap: var(--spacing-stack-md);
 }
 
+/* The answer's own card, as on the task page, so the eye lands on the one thing being asked. */
+.book-fill__field {
+  padding: var(--spacing-inset-md);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--border-radius-card);
+  background: var(--color-surface-sunken);
+}
+
 .book-fill__label {
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
 }
 
 .book-fill__input {
@@ -132,10 +123,11 @@ textarea.book-fill__input {
   }
 }
 
+/* The ring hugs the border, as on the search box; an offset outline leaves a gap inside a text field. */
 .book-fill__input:focus-visible {
   border: var(--border-input-focused);
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--box-shadow-focus);
 }
 
 /* --width-breakpoint-tablet: iOS zooms in on focus when the field's font is under 16px. */
@@ -168,7 +160,7 @@ textarea.book-fill__input {
   display: flex;
   flex-flow: row-reverse wrap;
   justify-content: flex-start;
-  gap: var(--spacing-inline-sm);
+  gap: var(--spacing-inline-md);
 }
 
 .book-fill--done .book-fill__actions {
@@ -176,9 +168,11 @@ textarea.book-fill__input {
   justify-content: flex-end;
 }
 
+/* Help for the form above, so it sits a step down from it. */
 .book-fill__help {
   padding-block-start: var(--spacing-stack-lg);
   border-block-start: var(--border-width) solid var(--color-border-subtle);
+  font-size: var(--font-size-body-small);
 }
 
 .book-fill__overline {
@@ -190,31 +184,31 @@ textarea.book-fill__input {
   color: var(--color-text-secondary);
 }
 
-.book-fill__linkouts,
 .book-fill__others {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-inline-sm) var(--spacing-inline-lg);
+  gap: var(--spacing-inline-sm);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.book-fill__others {
-  gap: var(--spacing-inline-sm);
-}
-
-.book-fill__linkouts a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-inline-sm);
-  font-weight: var(--font-weight-medium);
 }
 
 .book-fill__disclosure summary {
   width: fit-content;
   cursor: pointer;
   color: var(--color-link);
+}
+
+/* Optional, so it reads as an aside rather than a link to follow. */
+.book-fill__disclosure--quiet summary {
+  font-size: var(--font-size-body-small);
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .book-fill__disclosure--quiet summary:hover {
+    color: var(--color-text);
+  }
 }
 
 .book-fill__disclosure[open] summary {
@@ -224,7 +218,6 @@ textarea.book-fill__input {
 .book-fill__how {
   display: grid;
   gap: var(--spacing-stack-sm);
-  font-size: var(--font-size-body-small);
 }
 
 .book-fill__visually-hidden {
