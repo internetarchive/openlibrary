@@ -495,7 +495,13 @@ def _availability_matches(availability: Mapping[str, Any] | None, wanted: str) -
     - ``borrowable`` : a lendable copy is available right now -- ``is_lendable`` and
                        (``available_to_borrow`` or ``available_to_browse``). This is
                        the live signal Solr cannot provide.
-    - ``readable``   : readable in-browser now -- ``open`` or ``borrowable``.
+    - ``readable``   : ``open`` or ``borrowable`` (open is instant in-browser; a
+                       ``borrowable`` copy still needs the borrow action).
+
+    (Recognised crawler/bot traffic gets availability derived from the static
+    ``ebook_access`` enum, not live loan state -- see ``add_availability_async``'s
+    ``is_bot`` branch; this matches the rest of OL and shields the availability
+    service from crawl load.)
     """
     if wanted == "all":
         return True
@@ -547,10 +553,14 @@ class EditionSearchRequestParams(Pagination):
             "Filter by LIVE availability, hydrated from the availability service at "
             "query time (NOT a Solr field): 'all' (default, no filter), 'open' (free "
             "to read now), 'borrowable' (a copy is available to borrow right now), or "
-            "'readable' (readable in-browser now). Because live loan state is not "
+            "'readable' (open or borrowable). Because live loan state is not "
             "indexed in Solr, this filters the current page AFTER hydration -- "
             "`numFound` reflects the pre-filter Solr count, so a page may return fewer "
-            "than `limit` docs. Contrast the static, indexed `ebook_access` enum."
+            "than `limit` docs. Contrast the static, indexed `ebook_access` enum. "
+            "Note: as elsewhere in OL, recognised crawler/bot traffic receives "
+            "availability derived from the static `ebook_access` enum (to shield the "
+            "availability service from crawl load), so for bots 'borrowable' reflects "
+            "the indexed enum, not live loan state."
         ),
     )
     fields: Annotated[list[str], BeforeValidator(parse_comma_separated_list)] = Field(
