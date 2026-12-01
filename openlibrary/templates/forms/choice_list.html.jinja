@@ -24,7 +24,8 @@
                     {#- Pointer-only guidance, kept out of the radio's name; Enter already submits for keyboard users.
                         Not on the row that opens a companion field: that one asks for a second look at the page, not a second click. -#}
                     {% if again_hint and not row.get("reveals") %}
-                        <span class="ol-choice__again" aria-hidden="true">{{ again_hint }}{{ icon("arrow-right", size="sm") }}</span>
+                        <span class="ol-choice__again"
+                              aria-hidden="true">{{ again_hint }}{{ icon("arrow-right", size="sm") }}</span>
                     {% endif %}
                 </label>
         {% endfor %}

@@ -45,7 +45,7 @@
                             {% set unused = merge_keys.append(doc['key'].split('/')[-1]) %}
                         {% endfor %}
                         <div class="mergeThis">{{ _("Is the same author listed twice?") }} <a class="large sansserif"
-    href="/authors/merge?records={{ merge_keys | join(',') }}">{{ _("Merge authors") }}</a></div>
+                                                                                              href="/authors/merge?records={{ merge_keys | join(',') }}">{{ _("Merge authors") }}</a></div>
                     {% endif %}
                 {% endif %}
             </div>
@@ -56,9 +56,9 @@
                     {% set num = doc['work_count'] %}
                     {% set wc = ngettext("%(count)d book", "%(count)d books", num, count=num) %}
                     {% set date = "" %}
-                    {% if 'birth_date' in doc or 'death_date' in doc %}
+                    {% if "birth_date" in doc or "death_date" in doc %}
                         {% set date = doc.get('birth_date', '') + ' - ' + doc.get('death_date', '') %}
-                    {% elif 'date' in doc %}
+                    {% elif "date" in doc %}
                         {% set date = doc['date'] %}
                     {% endif %}
                     <li class="searchResultItem">
@@ -67,10 +67,11 @@
                              class="cover author"
                              alt="{{ _('Photo of %(author)s', author=n) }}">
                         <div class="details">
-                            <a href="{{ url }}" class="larger">{{ n }}</a>&nbsp;<span class="brown small">{{ date }}</span>
+                            <a href="{{ url }}"
+                               class="larger">{{ n }}</a>&nbsp;<span class="brown small">{{ date }}</span>
                             <br />
                             <span class="small grey"><b>{{ wc }}</b>
-                                {% if 'top_subjects' in doc %}
+                                {% if "top_subjects" in doc %}
                                     {{ _('about %(subjects)s', subjects=', '.join(doc['top_subjects'])) }},
                                 {% endif %}
                                 {{ _('including <i>%(topwork)s</i>', topwork=doc.get('top_work', '')) | safe }}
@@ -85,7 +86,8 @@
                 <div class="red">{{ _("No <strong>authors</strong> directly matched your search") | safe }}</div>
                 <hr>
             </center>
-            <div id="fulltext-search-suggestion" data-query="{{ q }}">{{ loading_indicator(_("Checking Search Inside matches")) }}</div>
+            <div id="fulltext-search-suggestion"
+                 data-query="{{ q }}">{{ loading_indicator(_("Checking Search Inside matches")) }}</div>
         {% endif %}
     {% endif %}
 </div>

@@ -56,11 +56,11 @@
     </div>
     {% if error %}
         <div class="searchResultsError">{{ error }}</div>
-    {% elif empty_reason == 'no_matches' %}
+    {% elif empty_reason == "no_matches" %}
         <div class="search-no-results">{{ _("No results found. Try a different word or phrase.") }}</div>
-    {% elif empty_reason == 'filtered_out' %}
+    {% elif empty_reason == "filtered_out" %}
         <div class="search-no-results">{{ _("None of the matches on this page can be shown with these filters. Try another page or remove a filter.") }}</div>
-    {% elif empty_reason == 'past_end' %}
+    {% elif empty_reason == "past_end" %}
         <div class="search-no-results">{{ _("No more results. Try an earlier page.") }}</div>
     {% endif %}
     {% if rows %}

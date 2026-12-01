@@ -128,7 +128,7 @@
                 {% for item in shelves %}<li>{{ cover(item, "", "small", kind=item.shelf) }}</li>{% endfor %}
             </ul>
             {# Where the books come from, in words readers know from the shelf button, each a link to that shelf. #}
-            {% set source_link = "<a class=\"home-now__source-link\" href=\"/account/books/%s\" data-ol-link-track=\"HomeMember|%s\">" %}
+            {% set source_link = '<a class="home-now__source-link" href="/account/books/%s" data-ol-link-track="HomeMember|%s">' %}
             {# Newstyle gettext escapes its arguments, so the link markup is marked safe going in. #}
             {% set reading = source_link | format("currently-reading", "CurrentlyReading") | safe %}
             {% set want = source_link | format("want-to-read", "WantToRead") | safe %}

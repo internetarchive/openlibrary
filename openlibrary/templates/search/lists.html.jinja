@@ -40,7 +40,8 @@
                 <div class="red">{{ _("No <strong>lists</strong> directly matched your search") | safe }}</div>
                 <hr>
             </center>
-            <div id="fulltext-search-suggestion" data-query="{{ q }}">{{ loading_indicator(_("Checking Search Inside matches")) }}</div>
+            <div id="fulltext-search-suggestion"
+                 data-query="{{ q }}">{{ loading_indicator(_("Checking Search Inside matches")) }}</div>
         {% endif %}
     {% endif %}
 </div>
