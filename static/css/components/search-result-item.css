@@ -362,7 +362,7 @@
   .search-results-container .searchResultItem .bookcover {
     width: 105px;
     flex-shrink: 0;
-    text-align: left;
+    text-align: start;
   }
 
   .search-results-container .searchResultItem .bookcover :where(img) {
