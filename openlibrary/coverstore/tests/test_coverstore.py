@@ -164,6 +164,10 @@ def test_image_path(image_dir):
         "https://m.media-amazon.com/images/I/51abc123.jpg",
         "https://www.gutenberg.org/cache/epub/1661/pg1661.cover.small.jpg",
         "https://www.gutenberg.org/cache/epub/1661/pg1661.cover.medium.jpg",
+        # Book Dash (feed-harvested; covers under wp-content/uploads)
+        "https://bookdash.org/wp-content/uploads/2016/01/a-beautiful-day_cover_20160104.jpg",
+        "https://bookdash.org/wp-content/uploads/2021/02/a-beautiful-day_zu_20200602_cover-1.jpg",
+        "http://bookdash.org/wp-content/uploads/2019/07/example_cover.png",
         "https://www.gutenberg.org/cache/epub/1661/images/cover.jpg",
         "https://cdn.sanity.io/images/3lm68n5v/production/e7ffe418212f76c942fe906ae66cff17867bd602-190x300.jpg?w=1920&q=75&auto=format",
         "https://cdn.sanity.io/images/3lm68n5v/production/e7ffe418212f76c942fe906ae66cff17867bd602-190x300.jpg",
@@ -201,6 +205,10 @@ def test_is_allowed_cover_url_allowed(url):
         "https://www.gutenberg.org/ebooks/1661.epub3.images",
         "https://www.gutenberg.org/cache/",
         "https://www.gutenberg.org/cache/epub/1661/pg1661.cover.small.jpg?evil=1",
+        # bookdash.org outside wp-content/uploads, or with query injection
+        "https://bookdash.org/books/a-beautiful-day/",
+        "https://bookdash.org/wp-content/uploads/evil.jpg?x=1/a.jpg",
+        "https://bookdash.org.evil.com/wp-content/uploads/a.jpg",
         # cdn.sanity.io outside /images/
         "https://cdn.sanity.io/files/3lm68n5v/production/e7ffe418212f76c942fe906ae66cff17867bd602.pdf",
         "https://cdn.sanity.io/",

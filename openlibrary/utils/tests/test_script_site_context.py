@@ -89,7 +89,13 @@ def test_preview_sets_context_before_catalog_matching(monkeypatch, tmp_path, cap
     script_site = stub_script_setup(monkeypatch)
     config_path = tmp_path / "openlibrary.yml"
     config_path.touch()
-    feed = SimpleNamespace(provider_name="test", url="https://example.org/feed", feed_type=None, data=None, to_feed=lambda: None)
+    feed = SimpleNamespace(
+        provider_name="test",
+        url="https://example.org/feed",
+        feed_type=None,
+        data=None,
+        to_feed=lambda: None,
+    )
     monkeypatch.setattr(cli, "setup_requests", lambda: None)
     monkeypatch.setattr(cli.FeedRegistry, "all", lambda: [feed])
     # A session object (not None) so _session_for can scope auth onto it; the
