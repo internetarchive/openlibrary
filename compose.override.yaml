@@ -32,8 +32,6 @@ services:
         condition: service_healthy
       infobase:
         condition: service_started
-      mockservices:
-        condition: service_healthy
 
   fast_web:
     build:
@@ -124,7 +122,9 @@ services:
       - ./docker/ol-db-init.sh:/docker-entrypoint-initdb.d/ol-db-init.sh
       - ol-postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # TCP, not the unix socket: the entrypoint's temporary init server only listens on the socket,
+      # so a socket check goes healthy before the real server accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 30s
       start_interval: 1s
       start_period: 20s
@@ -232,6 +232,9 @@ services:
       # use python, which is always present in the python:3.14-slim base, instead.
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=2)"]
       interval: 10s
+      # Probe every 500ms while starting so `web` (depends_on: service_healthy)
+      # isn't held back by a full healthcheck interval; then fall back to `interval`.
+      start_interval: 500ms
       start_period: 5s
       timeout: 3s
       retries: 5

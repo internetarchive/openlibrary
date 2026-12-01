@@ -1286,8 +1286,18 @@ textarea.contrib-input {
   background: var(--color-control-selected-bg);
 }
 
+.contrib-projects__done {
+  margin-inline-end: var(--spacing-inline-md);
+  color: var(--color-icon-muted);
+  vertical-align: -0.15em;
+}
+
 .contrib-projects__item[aria-current]
-  :is(.contrib-projects__name, .contrib-projects__meta) {
+  :is(
+    .contrib-projects__name,
+    .contrib-projects__meta,
+    .contrib-projects__done
+  ) {
   color: var(--color-link);
 }
 
@@ -1336,6 +1346,12 @@ textarea.contrib-input {
   text-wrap: balance;
 }
 
+.contrib-project__done {
+  margin-inline-end: var(--spacing-inline-md);
+  color: var(--color-success-object);
+  vertical-align: -0.15em;
+}
+
 .contrib-project__description {
   color: var(--color-text-secondary);
   font-size: var(--font-size-body-large);
@@ -1369,17 +1385,6 @@ textarea.contrib-input {
   place-items: center;
   width: 84px;
   aspect-ratio: 1;
-}
-
-/* --width-breakpoint-tablet: a smaller ring on phones, so the title keeps its width. */
-@media (max-width: 767px) {
-  .contrib-ring {
-    width: 72px;
-  }
-
-  .contrib-ring__figure {
-    font-size: var(--font-size-title-medium);
-  }
 }
 
 .contrib-ring__svg {
@@ -1427,6 +1432,23 @@ textarea.contrib-input {
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+/* Three digits crowd the ring's inner edge. */
+.contrib-ring__figure.is-full {
+  font-size: calc(var(--font-size-title-large) - 2px);
+}
+
+/* --width-breakpoint-tablet: a smaller ring on phones, so the title keeps its width. */
+@media (max-width: 767px) {
+  .contrib-ring {
+    width: 72px;
+  }
+
+  .contrib-ring__figure,
+  .contrib-ring__figure.is-full {
+    font-size: var(--font-size-title-medium);
+  }
 }
 
 /* Filter chips: the whole project, then each kind of task, with open counts. One is always on, so the selected one
