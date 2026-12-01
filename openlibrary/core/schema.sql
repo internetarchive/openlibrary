@@ -68,6 +68,14 @@ INSERT INTO bookshelves (name, description) VALUES ('Want to Read', 'A list of b
 INSERT INTO bookshelves (name, description) VALUES ('Currently Reading', 'A list of books I am currently reading');
 INSERT INTO bookshelves (name, description) VALUES ('Already Read', 'A list of books I have finished reading');
 INSERT INTO bookshelves (name, description) VALUES ('Stopped Reading', 'A list of books I have stopped reading');
+-- "Books I Own" (#7293). Orthogonal to the four reading-log shelves above: a
+-- patron can own a book that is also on any read-status shelf, so this is NOT a
+-- member of Bookshelves.PRESET_BOOKSHELVES and is excluded from reading-log
+-- enumerations and counts. Inserted 5th, so it takes id 5 =
+-- Bookshelves.OWNED_BOOKSHELF_ID; that constant and this row order must agree.
+-- No DDL-migration mechanism exists (see provider_tokens note below): an
+-- existing database gets this row when an operator runs this INSERT by hand.
+INSERT INTO bookshelves (name, description) VALUES ('Owned', 'A list of books I own');
 
 CREATE TABLE bookshelves_events (
     id serial primary key,

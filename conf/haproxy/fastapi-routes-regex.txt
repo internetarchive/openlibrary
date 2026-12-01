@@ -40,6 +40,7 @@
 ^GET /works/OL[^/]+W/bookshelves\.json$
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
+^GET /works/OL[^/]+W/owned\.json$
 ^GET /works/OL[^/]+W/ratings\.json$
 ^POST /books/[^/]+/[^/]+/borrow$
 ^POST /borrow/ia/[^/]+$
@@ -63,4 +64,5 @@
 ^POST /works/OL[^/]+W/check-ins\.json$
 ^POST /works/OL[^/]+W/notes$
 ^POST /works/OL[^/]+W/notes\.json$
+^POST /works/OL[^/]+W/owned\.json$
 ^POST /works/OL[^/]+W/ratings\.json$

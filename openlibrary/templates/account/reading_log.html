@@ -23,6 +23,9 @@ $elif key == 'already-read':
 $elif key == 'feed':
   $ og_title = _("Books in %(username)s feed", username=userDisplayName)
   $ og_description = _("Books added by people %(username)s follows", username=userDisplayName)
+$elif key == 'books-i-own':
+  $ og_title = _("Books %(username)s owns", username=userDisplayName)
+  $ og_description = _("Books %(username)s owns on Open Library", username=userDisplayName)
 
 $putctx("description", og_description)
 $add_metatag(property="og:title", content=og_title)

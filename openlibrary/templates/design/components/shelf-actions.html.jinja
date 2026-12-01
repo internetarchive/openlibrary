@@ -33,7 +33,10 @@
             <b>Recently used lists.</b> Curation runs in bursts — many books into one list in a sitting — so the component remembers the last three lists the reader put a book in or took one out of, per user, for a fortnight (<code>lit/utils/recent-lists.js</code>, <code>localStorage</code>). The most recent one gets a one-tap row on the main pane, so the common add never opens the lists pane at all; from five lists up, the recent ones are pinned above the rest inside it, and the filter field appears on the same terms as <a href="#select-popover">Select Popover</a>'s (both read <code>FILTER_THRESHOLD</code>). Order is snapshotted when the popover opens and held until it closes, so a row never moves under the reader mid-session. With no lists at all the pane is the create form, headed <i>Create your first list</i> — nothing to filter, and one thing to do.
         </p>
         <p>
-            <b>Requests.</b> Shelves post to <code>/works/OL…W/bookshelves.json</code>, ratings to <code>/works/OL…W/ratings.json</code>, check-ins to <code>/works/OL…W/check-ins</code> and <code>DELETE /check-ins/…</code>, lists through <code>/partials/MyBooksDropperLists.json</code> (read) and the lists/seeds endpoints (write). A 401 on any of them redirects to login.
+            <b>Owned.</b> The "I own this book" toggle is orthogonal to the four shelves — a reader can own a book that is also on any read-status shelf — so it sits in its own row below the reading log and never joins the mutually-exclusive shelf group. Owning always pins to a specific edition (<code>book.editionKey</code>); with no edition in context the toggle prompts the reader to choose one instead of guessing a copy. Owned state is private.
+        </p>
+        <p>
+            <b>Requests.</b> Shelves post to <code>/works/OL…W/bookshelves.json</code>, ratings to <code>/works/OL…W/ratings.json</code>, ownership to <code>/works/OL…W/owned.json</code>, check-ins to <code>/works/OL…W/check-ins</code> and <code>DELETE /check-ins/…</code>, lists through <code>/partials/MyBooksDropperLists.json</code> (read) and the lists/seeds endpoints (write). A 401 on any of them redirects to login.
         </p>
     </div>
 {% endmacro %}

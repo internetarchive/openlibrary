@@ -25,7 +25,7 @@ from openlibrary.core.admin import get_unique_logins_since
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import Follow, PubSub
-from openlibrary.core.models import Booknotes
+from openlibrary.core.models import Booknotes, Bookshelves
 from openlibrary.core.observations import get_observation_metrics
 from openlibrary.core.ratings import Ratings, WorkRatingsSummary
 from openlibrary.fastapi.auth import (
@@ -326,6 +326,46 @@ async def post_work_bookshelves(
         edition_id=edition_id,
         dont_remove=dont_remove or False,
     )
+
+
+class OwnedResponse(BaseModel):
+    owned: bool = Field(..., description="Whether the authenticated user owns this work")
+    rows_affected: int = Field(default=0, description="Number of owned-shelf rows changed by the request")
+
+
+@router.get("/works/OL{work_id}W/owned.json", response_model=OwnedResponse)
+async def get_work_owned(
+    work_id: Annotated[int, Path(gt=0)],
+    user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+) -> OwnedResponse:
+    """Whether the authenticated user owns this work (#7293)."""
+    return OwnedResponse(owned=await Bookshelves.is_owned(user.username, work_id))
+
+
+@router.post("/works/OL{work_id}W/owned.json", response_model=OwnedResponse)
+async def post_work_owned(
+    work_id: Annotated[int, Path(gt=0)],
+    user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+    owned: Annotated[bool, Form()] = True,
+    edition_id: Annotated[str | None, Form(pattern=r"(?i)^(?:/books/)?OL\d+M$")] = None,
+) -> OwnedResponse:
+    """Mark a work as owned, or remove the owned record.
+
+    Ownership is orthogonal to the reading-log shelves and private by default.
+    Marking a book owned requires ``edition_id`` — an owned record always names a
+    specific edition (#7293). Posting ``owned=false`` removes the record.
+    """
+    if not owned:
+        rows = await Bookshelves.remove_owned(user.username, work_id)
+        return OwnedResponse(owned=False, rows_affected=rows or 0)
+    if not edition_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="edition_id is required to mark a book as owned",
+        )
+    resolved_edition_id = int(extract_numeric_id_from_olid(edition_id))
+    rows = await Bookshelves.add_owned(user.username, work_id, resolved_edition_id)
+    return OwnedResponse(owned=True, rows_affected=rows)
 
 
 class PaginatedGroupEntryResponse(BaseModel):

@@ -18,6 +18,7 @@ class ReadingState(TypedDict):
     rating: int | None
     read_date: str | None
     event_id: int | None
+    owned: bool
 
 
 async def get_reading_state(username: str, work_ids: list[int]) -> dict[int, ReadingState]:
@@ -27,12 +28,16 @@ async def get_reading_state(username: str, work_ids: list[int]) -> dict[int, Rea
     shelves = {row["work_id"]: row["bookshelf_id"] for row in await Bookshelves.get_users_read_status_of_works(username, work_ids)}
     ratings = await Ratings.get_users_ratings_of_works(username, work_ids)
     finishes = await BookshelvesEvents.get_latest_event_dates(username, work_ids, BookshelfEvent.FINISH)
+    # Ownership is orthogonal to the shelf above (#7293): a book can be owned and
+    # on any read-status shelf, so it is fetched separately.
+    owned = await Bookshelves.get_owned_status_of_works(username, work_ids)
     return {
         work_id: {
             "shelf": shelves.get(work_id),
             "rating": ratings.get(work_id),
             "read_date": finishes[work_id]["event_date"] if work_id in finishes else None,
             "event_id": finishes[work_id]["id"] if work_id in finishes else None,
+            "owned": work_id in owned,
         }
         for work_id in work_ids
     }

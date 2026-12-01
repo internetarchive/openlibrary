@@ -1609,6 +1609,16 @@ msgid "Books added by people %(username)s follows"
 msgstr ""
 
 #: account/reading_log.html
+#, python-format
+msgid "Books %(username)s owns"
+msgstr ""
+
+#: account/reading_log.html
+#, python-format
+msgid "Books %(username)s owns on Open Library"
+msgstr ""
+
+#: account/reading_log.html
 msgid "Search your reading log"
 msgstr ""
 
@@ -1739,6 +1749,10 @@ msgstr ""
 
 #: LibraryExplorer/components/LibraryToolbar.vue account/sidebar.html openlibrary/plugins/worksearch/sort_menu.py type/user/view.html
 msgid "Reading Log"
+msgstr ""
+
+#: account/sidebar.html
+msgid "Books I Own"
 msgstr ""
 
 #: account/sidebar.html
@@ -9284,6 +9298,22 @@ msgid "Reading log"
 msgstr ""
 
 #: lit/OlShelfActions.js
+msgid "I own this book"
+msgstr ""
+
+#: lit/OlShelfActions.js
+msgid "Marked as owned"
+msgstr ""
+
+#: lit/OlShelfActions.js
+msgid "Removed from owned"
+msgstr ""
+
+#: lit/OlShelfActions.js
+msgid "Choose an edition to mark this book as owned"
+msgstr ""
+
+#: lit/OlShelfActions.js
 #, python-format
 msgid "Added to %(shelf)s"
 msgstr ""
@@ -12384,6 +12414,13 @@ msgstr ""
 #: openlibrary/plugins/upstream/models.py
 #, python-format
 msgid "This merge cannot be undone automatically because %(record)s references %(reference)s, which has since been merged into another record."
+msgstr ""
+
+#. Page title for the "Books I Own" shelf page.
+#. Example: "Books I Own (12)". %(count)d is the number of books owned.
+#: openlibrary/plugins/upstream/mybooks.py
+#, python-format
+msgid "Books I Own (%(count)d)"
 msgstr ""
 
 #: openlibrary/plugins/upstream/mybooks.py

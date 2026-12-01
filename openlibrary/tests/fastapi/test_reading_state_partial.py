@@ -14,8 +14,8 @@ class TestReadingStatePartial:
 
     def test_returns_every_work_keyed_by_olid(self, fastapi_client, mock_authenticated_user):
         states = {
-            1: {"shelf": 2, "rating": None, "read_date": None, "event_id": None},
-            2: {"shelf": 3, "rating": 5, "read_date": "2026-08", "event_id": 7},
+            1: {"shelf": 2, "rating": None, "read_date": None, "event_id": None, "owned": False},
+            2: {"shelf": 3, "rating": 5, "read_date": "2026-08", "event_id": 7, "owned": True},
         }
         with patch("openlibrary.plugins.openlibrary.partials.get_reading_state", new_callable=AsyncMock, return_value=states) as get_state:
             response = fastapi_client.get(URL, params={"work_ids": "OL1W,OL2W"})
@@ -24,8 +24,8 @@ class TestReadingStatePartial:
         assert response.json() == {
             "user_key": "/people/testuser",
             "works": {
-                "OL1W": {"shelf": 2, "rating": None, "read_date": None, "event_id": None},
-                "OL2W": {"shelf": 3, "rating": 5, "read_date": "2026-08", "event_id": 7},
+                "OL1W": {"shelf": 2, "rating": None, "read_date": None, "event_id": None, "owned": False},
+                "OL2W": {"shelf": 3, "rating": 5, "read_date": "2026-08", "event_id": 7, "owned": True},
             },
         }
         get_state.assert_awaited_once_with("testuser", [1, 2])

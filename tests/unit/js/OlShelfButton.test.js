@@ -146,6 +146,11 @@ describe('ol-shelf-button popover', () => {
         expect(actions.querySelector('[slot="trigger"]')).not.toBeNull();
     });
 
+    test('forwards owned state to the actions popover', async () => {
+        const el = await mount({ owned: true, userKey: '/people/tester' });
+        expect(q(el, 'ol-shelf-actions').owned).toBe(true);
+    });
+
     test('carries `open` on the host while the popover is open', async () => {
         const el = await mount({ userKey: '/people/tester' });
         const actions = q(el, 'ol-shelf-actions');

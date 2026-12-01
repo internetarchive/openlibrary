@@ -114,6 +114,7 @@ fastapiRoutes:
     - POST /works/OL{work_id}W/bookshelves.json
     - GET /works/OL{work_id}W/editions.json
     - GET /works/OL{work_id}W/lists.json
+    - GET POST /works/OL{work_id}W/owned.json
     - POST /works/OL{work_id}W/ratings.json
   nonblocking:
     # JSON / API
