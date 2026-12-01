@@ -19,6 +19,7 @@ from openlibrary.core.models import Subject, Tag
 from openlibrary.solr.query_utils import query_dict_to_str
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import set_context_from_legacy_web_py, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from openlibrary.utils.solr import SolrRequestLabel
@@ -440,6 +441,9 @@ class SubjectEngine:
                 "publish_year",
             },
         )
+
+        if result.num_found is None:
+            raise SolrUnavailableError(result.error or "Solr query failed")
 
         subject = Subject(
             key=key,

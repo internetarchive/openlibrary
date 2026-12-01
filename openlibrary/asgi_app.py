@@ -20,10 +20,12 @@ from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
+from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
 from openlibrary.utils import prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
 from openlibrary.utils.request_context import set_context_from_fastapi
 from openlibrary.utils.sentry import Sentry, init_sentry
+from openlibrary.utils.solr import SolrUnavailableError
 
 logger = logging.getLogger("openlibrary.asgi_app")
 STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
@@ -266,6 +268,8 @@ def create_app() -> FastAPI | None:
         lifespan=lifespan,
         strict_content_type=False,  # A breaking change and not applicable to our app. See: https://fastapi.tiangolo.com/advanced/strict-content-type/
     )
+
+    app.add_exception_handler(SolrUnavailableError, solr_unavailable_handler)
 
     app.add_middleware(
         CORSMiddleware,

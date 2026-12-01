@@ -60,6 +60,13 @@ SolrRequestLabel = Literal[
 ]
 
 
+class SolrUnavailableError(Exception):
+    """A Solr query failed (timeout, connection error or an error response), so there is no answer to render.
+
+    FastAPI answers these with a 503 rather than a page built from missing data.
+    """
+
+
 class Solr:
     def __init__(self, base_url):
         """

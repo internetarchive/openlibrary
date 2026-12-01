@@ -53,6 +53,7 @@ from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.request_context import get_request_lang, req_context, set_context_from_legacy_web_py, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from requests import Response
@@ -1276,6 +1277,8 @@ async def _process_solr_search_response(response: SearchResponse, fields: str) -
     Handles the post-processing of the Solr response, which is common
     to both sync and async versions.
     """
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed")
     processed_response = response.raw_resp["response"]
 
     if response.highlighting is not None:

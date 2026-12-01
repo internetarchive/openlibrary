@@ -731,6 +731,14 @@ msgstr ""
 msgid "Loading snippets…"
 msgstr ""
 
+#: solr_unavailable.html.jinja
+msgid "Temporarily unavailable"
+msgstr ""
+
+#: solr_unavailable.html.jinja
+msgid "Search is temporarily unavailable. Please try again in a few minutes."
+msgstr ""
+
 #: status.html.jinja
 msgid "Server status"
 msgstr ""
@@ -5751,7 +5759,7 @@ msgstr ""
 msgid "+ Log in to add your community review"
 msgstr ""
 
-#: publishers/index.html.jinja publishers/notfound.html.jinja publishers/unavailable.html.jinja
+#: publishers/index.html.jinja publishers/notfound.html.jinja
 msgid "Publishers"
 msgstr ""
 
@@ -5774,10 +5782,6 @@ msgstr ""
 
 #: publishers/notfound.html.jinja
 msgid "Search publishers"
-msgstr ""
-
-#: publishers/unavailable.html.jinja
-msgid "This page is temporarily unavailable. Please try again in a few minutes."
 msgstr ""
 
 #: RelatedSubjects.html.jinja publishers/view.html.jinja
