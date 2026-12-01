@@ -44,7 +44,7 @@ FEATURED_LIST_KEYS: tuple[str, ...] = (
 )
 
 FEATURED_PER_DAY = 2
-SHOWCASE_LIMIT = 8
+SHOWCASE_LIMIT = 16
 SHOWCASE_MIN_ITEMS = 8
 SHOWCASE_MAX_ITEMS = 100
 MIN_BLURB_WORDS = 5
@@ -109,15 +109,18 @@ def _cover_seeds(lst: List) -> list[Seed]:
 
 
 def _covers(lst: List) -> list[CardCover]:
+    """Books with covers first; books without one fill the rest, drawn as a blank cover with the title."""
     covers: list[CardCover] = []
+    blanks: list[CardCover] = []
     for seed in _cover_seeds(lst):
-        if cover := seed.get_cover():
-            # An edition lists its work's authors and then its own, which are often the same people.
-            names = dict.fromkeys(author.name for author in seed.document.get_authors() if author.name)
-            covers.append({"url": cover.url("M"), "title": seed.title, "author": ", ".join(names), "href": seed.url})
-            if len(covers) == COVERS_PER_CARD:
-                break
-    return covers
+        cover = seed.get_cover()
+        # An edition lists its work's authors and then its own, which are often the same people.
+        names = dict.fromkeys(author.name for author in seed.document.get_authors() if author.name)
+        entry: CardCover = {"url": cover.url("M") if cover else "", "title": seed.title, "author": ", ".join(names), "href": seed.url}
+        (covers if cover else blanks).append(entry)
+        if len(covers) == COVERS_PER_CARD:
+            break
+    return (covers + blanks)[:COVERS_PER_CARD]
 
 
 def _preload(lists: list[List]) -> None:

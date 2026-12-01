@@ -57,7 +57,7 @@ The principles these rules serve — and the tensions between them — are on `/
 }
 ```
 
-Headings share the body ink (`--color-text-heading` is `--color-text`); size and weight carry the hierarchy, not color.
+Headings take `--color-text-heading`, one step darker than the body's `--color-text`; size and weight still carry most of the hierarchy.
 
 Control labels are a role of their own: `--font-family-button` with `--font-weight-button` (`--font-weight-book`, 450), on buttons, chips, segments, pagination, the toggle's button variant and the rows inside a menu panel. The sans is a light 400 at 14px and sat under the 20px icons beside it, while its 500 reads as emphasis, so controls sit half a step up from body copy. The sans is a variable font, so 450 is a real cut; a static fallback face snaps it to whichever weight it has nearest. Annotations inside a control (a toggle's count, a row's description or count) go back to `--font-weight-regular`.
 

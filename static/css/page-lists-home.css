@@ -115,6 +115,7 @@ a.lists-home-mine__row:focus-visible {
 
 .lists-home-mine__name {
   overflow: hidden;
+  color: var(--color-text-heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -175,6 +176,7 @@ a.lists-home-mine__row:focus-visible {
 
 .lists-home-card__title {
   font-size: var(--font-size-title-medium);
+  color: var(--color-text-heading);
   text-wrap: balance;
 }
 
@@ -248,9 +250,34 @@ a.lists-home-mine__row:focus-visible {
   width: 48px;
 }
 
+.lists-home-row__empty {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--border-radius-thumbnail);
+  background: var(--color-surface-sunken);
+}
+
 /* --width-breakpoint-mobile */
 @media (max-width: 449px) {
   .lists-home-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --width-breakpoint-desktop: two columns, lined up with the featured pair above. Each column
+   ends on its own rule, so the top rule moves from the list to the first row of each. */
+@media (min-width: 960px) {
+  .lists-home-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--spacing-inline-lg);
+    border-block-start: 0;
+  }
+
+  .lists-home-row {
+    padding-inline-end: var(--spacing-2xl);
+  }
+
+  .lists-home-row:nth-child(-n + 2) {
+    border-block-start: 1px solid var(--color-border-extra-subtle);
   }
 }

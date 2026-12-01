@@ -182,3 +182,23 @@ def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context,
     assert (cover["book-title"], cover["authors"]) == ("A book", "Ann Author")
     assert not cover.has_attr("no-tip")
     assert page.select_one(f"{item} .lists-home-card__count").get_text(strip=True) == "12 Books"
+
+
+def fake_seed(n, has_cover):
+    cover = SimpleNamespace(url=lambda size: f"/cover{n}-{size}.jpg") if has_cover else None
+    document = SimpleNamespace(get_authors=lambda: [SimpleNamespace(name="Ann Author")])
+    return SimpleNamespace(type="work", title=f"Book {n}", url=f"/works/OL{n}W", document=document, get_cover=lambda: cover)
+
+
+def test_books_without_covers_fill_the_card_after_those_with_them():
+    seeds = [fake_seed(1, False), fake_seed(2, True), fake_seed(3, False), fake_seed(4, False)]
+    lst = SimpleNamespace(get_seeds=lambda: seeds)
+    covers = lists_landing._covers(lst)
+    assert [(c["title"], c["url"]) for c in covers] == [("Book 2", "/cover2-M.jpg"), ("Book 1", ""), ("Book 3", "")]
+
+
+def test_a_row_with_few_books_keeps_three_cover_slots(request_context):
+    page = render(showcase=[card("/lists/OL1L")])
+    row = page.select_one(".lists-home-row__covers")
+    assert len(row.select("ol-book-cover")) == 1
+    assert len(row.select(".lists-home-row__empty")) == 2
