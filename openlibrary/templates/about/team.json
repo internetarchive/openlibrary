@@ -748,7 +748,7 @@
     "name": "Scott Barnes",
     "title": "Staff, Platform Team",
     "roles": [
-      {"kind": "staff", "status": "emeritus"},
+      {"kind": "staff", "status": "active"},
       {"kind": "fellow", "start": 2022, "end": 2022}
     ],
     "departments": ["engineering"],
