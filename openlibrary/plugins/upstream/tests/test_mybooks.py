@@ -136,6 +136,20 @@ class TestShelfButtonFor:
         assert "edition-key" not in html
 
 
+class TestReadingLogOwned:
+    def test_get_owned_works_queries_the_owned_shelf(self):
+        user = MagicMock()
+        user.get_username.return_value = "tester"
+        readlog = ReadingLog(user=user)
+        with patch("openlibrary.plugins.upstream.mybooks.Bookshelves.get_users_logged_books", new_callable=AsyncMock, return_value="DATA") as get_books:
+            result = readlog.get_owned_works(page=2, q="dune")
+        assert result == "DATA"
+        _, kwargs = get_books.await_args
+        assert kwargs["bookshelf_id"] == Bookshelves.OWNED_BOOKSHELF_ID
+        assert kwargs["page"] == 2
+        assert kwargs["q"] == "dune"
+
+
 class TestGetReadingStates:
     def test_signed_out_is_empty_without_querying(self):
         with patch("openlibrary.plugins.upstream.mybooks.get_reading_state_sync") as get_state:

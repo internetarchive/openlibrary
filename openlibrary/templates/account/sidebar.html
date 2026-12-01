@@ -53,6 +53,9 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
           <a class="li-title-desktop" href="/people/$username/books/stopped-reading" data-ol-link-track="MyBooksSidebar|StoppedReading" $('class=selected' if key == 'stopped-reading' else '')><span class="li-count" data-shelf-count-for="$shelf_ids()['stopped-reading']">$counts['stopped-reading']</span>$_('Stopped Reading')</a>
         </li>
       $if owners_page:
+        <li>
+          <a class="li-title-desktop" href="/people/$username/books/books-i-own" data-ol-link-track="MyBooksSidebar|BooksIOwn" $('class=selected' if key == 'books-i-own' else '')><span class="li-count">$counts.get('books-i-own', 0)</span>$_('Books I Own')</a>
+        </li>
         <hr>
 	<li><a data-ol-link-track="MyBooksSidebar|MyNotes" $('class=selected' if key=='notes' else '') href="/people/$username/books/notes"><span class="li-count">$counts['notes']</span>$_('My Notes')</a></li>
         <li><a data-ol-link-track="MyBooksSidebar|MyReviews" $('class=selected' if key=='observations' else '') href="/people/$username/books/observations"><span class="li-count">$counts['observations']</span>$_('My Reviews')</a></li>

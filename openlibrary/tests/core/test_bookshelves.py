@@ -292,6 +292,19 @@ async def test_get_users_logged_books_sorts_by_own_rating_in_db(mock_reading_log
     run_solr_query.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_get_users_logged_books_totals_a_non_preset_shelf_separately(mock_reading_log_dependencies):
+    # The Owned shelf (#7293) is never in count_total_books_logged_by_user_per_shelf,
+    # so its total is fetched on its own instead of reading as zero.
+    with (
+        patch.object(Bookshelves, "count_user_books_on_shelf", new_callable=AsyncMock, return_value=7) as count_mock,
+        patch("openlibrary.plugins.worksearch.code.run_solr_query_async", new_callable=AsyncMock),
+    ):
+        result = await Bookshelves.get_users_logged_books("alice", bookshelf_id=Bookshelves.OWNED_BOOKSHELF_ID, limit=25, page=1)
+    assert result.total_results == 7
+    count_mock.assert_awaited_once_with("alice", Bookshelves.OWNED_BOOKSHELF_ID)
+
+
 class TestPublicReadingLogIntegration:
     @pytest.mark.integration
     @pytest.mark.asyncio

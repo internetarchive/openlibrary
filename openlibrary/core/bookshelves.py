@@ -436,6 +436,12 @@ class Bookshelves(db.CommonExtras):
         from openlibrary.plugins.worksearch.code import run_solr_query_async
 
         shelf_totals = await cls.count_total_books_logged_by_user_per_shelf(username)
+        # count_total_books_logged_by_user_per_shelf omits a preset shelf with no
+        # books (so get(id, 0) is already right for empty presets). A NON-preset
+        # shelf (the Owned shelf, #7293) is never in that result, so fetch its own
+        # total — otherwise owned pagination would read as zero.
+        if bookshelf_id and bookshelf_id not in cls.PRESET_BOOKSHELVES.values() and bookshelf_id not in shelf_totals:
+            shelf_totals[bookshelf_id] = await cls.count_user_books_on_shelf(username, bookshelf_id)
         page = int(page or 1)
         query_params: dict[str, str | int | None] = {
             "username": username,

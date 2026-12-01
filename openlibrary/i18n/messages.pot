@@ -1634,6 +1634,16 @@ msgid "Books added by people %(username)s follows"
 msgstr ""
 
 #: account/reading_log.html
+#, python-format
+msgid "Books %(username)s owns"
+msgstr ""
+
+#: account/reading_log.html
+#, python-format
+msgid "Books %(username)s owns on Open Library"
+msgstr ""
+
+#: account/reading_log.html
 msgid "Search your reading log"
 msgstr ""
 
@@ -1764,6 +1774,10 @@ msgstr ""
 
 #: account/sidebar.html search/sort_options.html type/user/view.html
 msgid "Reading Log"
+msgstr ""
+
+#: account/sidebar.html
+msgid "Books I Own"
 msgstr ""
 
 #: account/sidebar.html
@@ -9980,6 +9994,13 @@ msgstr ""
 #: openlibrary/plugins/upstream/models.py
 #, python-format
 msgid "This merge cannot be undone automatically because %(record)s references %(reference)s, which has since been merged into another record."
+msgstr ""
+
+#. Page title for the "Books I Own" shelf page.
+#. Example: "Books I Own (12)". %(count)d is the number of books owned.
+#: openlibrary/plugins/upstream/mybooks.py
+#, python-format
+msgid "Books I Own (%(count)d)"
 msgstr ""
 
 #: openlibrary/plugins/upstream/mybooks.py

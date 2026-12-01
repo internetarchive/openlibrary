@@ -417,6 +417,54 @@ class mybooks_readinglog(delegate.page):
         )
 
 
+class mybooks_owned(delegate.page):
+    path = r"/people/([^/]+)/books/books-i-own"
+
+    def GET(self, username):
+        mb = MyBooksTemplate(username, "books-i-own")
+        # Ownership is private (#7293): only the owner may see their Books I Own.
+        if not mb.is_my_page:
+            raise web.seeother(mb.user.key)
+        template = self.render_template(mb)
+        # NOTE: Page title for the "Books I Own" shelf page.
+        # NOTE: Example: "Books I Own (12)". %(count)d is the number of books owned.
+        header_title = _("Books I Own (%(count)d)", count=mb.counts.get("books-i-own", 0))
+        return mb.render(header_title=header_title, template=template)
+
+    def render_template(self, mb: MyBooksTemplate):
+        i = web.input(page=1, sort="desc", q="", results_per_page=RESULTS_PER_PAGE, mode="everything")
+        if len(i.q) < 3:
+            i.q = ""
+        fq = [f"ebook_access:[{get_fulltext_min()} TO *]"] if i.mode == "ebooks" else None
+
+        logged_book_data: LoggedBooksData = mb.readlog.get_owned_works(
+            page=i.page,
+            sort_order=i.sort,
+            q=i.q,
+            fq=fq,
+        )
+        docs = add_availability(logged_book_data.docs, mode="openlibrary_work")
+        doc_count = logged_book_data.total_results
+        meta_photo_url = "https://archive.org/services/img/%s" % get_internet_archive_id(mb.user.key)
+        return render["account/reading_log"](
+            docs,
+            mb.key,
+            mb.counts.get("books-i-own", 0),
+            doc_count,
+            mb.is_my_page,
+            i.page,
+            sort_order=i.sort,
+            user=mb.user,
+            include_ratings=False,
+            q=i.q,
+            mode=i.mode,
+            results_per_page=i.results_per_page,
+            ratings=[],
+            checkin_year=None,
+            meta_photo_url=meta_photo_url,
+        )
+
+
 @public
 class MyBooksTemplate:
     # Reading log shelves
@@ -441,6 +489,8 @@ class MyBooksTemplate:
         "notes",
         "observations",
         "imports",
+        # "Books I Own" (#7293) is private: owner-only, not in PUBLIC_KEYS.
+        "books-i-own",
     }
 
     def __init__(self, username: str, key: str) -> None:
@@ -472,6 +522,8 @@ class MyBooksTemplate:
 
         if self.me and self.is_my_page:
             self.counts.update(PatronBooknotes.get_counts(self.username))
+            # Books I Own is private (#7293): only counted for the owner.
+            self.counts["books-i-own"] = Bookshelves.count_owned_by_user_sync(self.username)
 
         self.component_times: dict = {}
 
@@ -616,6 +668,27 @@ class ReadingLog:
         return logged_books
 
     get_works = async_bridge.wrap(get_works_async)
+
+    async def get_owned_works_async(
+        self,
+        page: int = 1,
+        limit: int = RESULTS_PER_PAGE,
+        sort_order: str = "desc",
+        q: str = "",
+        fq: list[str] | None = None,
+    ) -> LoggedBooksData:
+        """The books the user owns (#7293) — the Owned shelf, orthogonal to read status."""
+        return await Bookshelves.get_users_logged_books(
+            self.user.get_username(),
+            bookshelf_id=Bookshelves.OWNED_BOOKSHELF_ID,
+            page=page,
+            limit=limit,
+            sort=READING_LOG_SORTS.get(sort_order, "created desc"),
+            q=q,
+            fq=fq,
+        )
+
+    get_owned_works = async_bridge.wrap(get_owned_works_async)
 
 
 def work_key_of(doc) -> str | None:
