@@ -38,6 +38,15 @@ class Bookshelves(db.CommonExtras):
 
     PRESET_BOOKSHELVES_JSON: MappingProxyType[str, int] = MappingProxyType({"want_to_read": 1, "currently_reading": 2, "already_read": 3, "stopped_reading": 4})
 
+    # "Books I Own" (#7293). A row in the `bookshelves` lookup table (schema.sql),
+    # id 5, deliberately kept OUT of PRESET_BOOKSHELVES: ownership is orthogonal to
+    # read-status (a patron can own a book that is also want-to-read / already-read),
+    # so it must not inherit the reading-log's mutual-exclusivity removal, counts,
+    # sidebar, or Solr aggregates. The owned row is private by default and always
+    # pins to a specific edition. The add/remove path is `add_owned`/`remove_owned`
+    # below, never `add`/`remove`. This value must match the schema.sql INSERT order.
+    OWNED_BOOKSHELF_ID: int = 5
+
     SOLR_SORT_FIELDS: MappingProxyType[str, str | None] = MappingProxyType({"title": None, "old": "first_publish_year", "want_to_read": "want_to_read_count"})
 
     @classmethod
@@ -75,8 +84,11 @@ class Bookshelves(db.CommonExtras):
             query += " WHERE bookshelf_id IN ($shelf_ids)"
             if since:
                 query += " AND created >= $since"
-        elif since:
-            query += " WHERE created >= $since"
+        else:
+            # Exclude owned rows: ownership is not a reading-log shelf (#7293).
+            query += f" WHERE bookshelf_id != {cls.OWNED_BOOKSHELF_ID}"
+            if since:
+                query += " AND created >= $since"
         results = cast(
             tuple[int],
             oldb.query(query, vars={"since": since, "shelf_ids": shelf_ids}),
@@ -90,9 +102,10 @@ class Bookshelves(db.CommonExtras):
         a certain datetime.date.
         """
         oldb = db.get_db()
-        query = "select count(DISTINCT username) from bookshelves_books"
+        # Exclude owned rows: ownership is not a reading-log shelf (#7293).
+        query = f"select count(DISTINCT username) from bookshelves_books WHERE bookshelf_id != {cls.OWNED_BOOKSHELF_ID}"
         if since:
-            query += " WHERE created >= $since"
+            query += " AND created >= $since"
         results = cast(tuple[int], oldb.query(query, vars={"since": since}))
         return results[0]
 
@@ -131,7 +144,7 @@ class Bookshelves(db.CommonExtras):
             SELECT work_id, count(*) AS cnt
             FROM bookshelves_books
             WHERE
-                {"bookshelf_id IN $shelf_ids" if shelf_ids else "bookshelf_id IS NOT NULL"}
+                {"bookshelf_id IN $shelf_ids" if shelf_ids else f"bookshelf_id IS NOT NULL AND bookshelf_id != {cls.OWNED_BOOKSHELF_ID}"}
                 {"AND created >= $since" if since else ""}
             GROUP BY work_id {"HAVING COUNT(*) > $minimum" if minimum else ""}
             {"ORDER BY cnt DESC" if sort_by_count else ""}
@@ -572,7 +585,9 @@ class Bookshelves(db.CommonExtras):
                 )
 
             if not bookshelf_id:
-                query = "SELECT work_id, created, edition_id FROM bookshelves_books WHERE username = %(username)s"
+                # Exclude owned rows from the all-shelves reading log: ownership is
+                # a separate, private shelf (#7293).
+                query = f"SELECT work_id, created, edition_id FROM bookshelves_books WHERE username = %(username)s AND bookshelf_id != {cls.OWNED_BOOKSHELF_ID}"
                 # XXX Removing limit, offset, etc from data looks like a bug
                 # unrelated / not fixing in this PR.
                 query_params = {"username": username}
@@ -642,7 +657,12 @@ class Bookshelves(db.CommonExtras):
 
         def get_a_block_of_books() -> list:
             data = {"username": username, "limit": LIMIT, "offset": LIMIT * block}
-            query = "SELECT * from bookshelves_books WHERE username=$username ORDER BY created DESC LIMIT $limit OFFSET $offset"
+            # Exclude owned rows: this feeds the reading-log CSV export, whose
+            # shelf column only knows the four read-status shelves (#7293).
+            query = (
+                f"SELECT * from bookshelves_books WHERE username=$username AND bookshelf_id != {cls.OWNED_BOOKSHELF_ID} "
+                "ORDER BY created DESC LIMIT $limit OFFSET $offset"
+            )
             return list(oldb.query(query, vars=data))
 
         while books := get_a_block_of_books():
@@ -663,7 +683,9 @@ class Bookshelves(db.CommonExtras):
             "limit": limit,
             "offset": limit * (page - 1),
         }
-        where = "WHERE bookshelf_id IN $shelf_ids" if shelf_ids else ""
+        # Exclude owned rows when not filtering by shelf: ownership is private and
+        # not a reading-log shelf (#7293).
+        where = "WHERE bookshelf_id IN $shelf_ids" if shelf_ids else f"WHERE bookshelf_id != {cls.OWNED_BOOKSHELF_ID}"
         query = f"SELECT * FROM bookshelves_books {where} ORDER BY updated DESC LIMIT $limit OFFSET $offset"
         return list(oldb.query(query, vars=data))
 
@@ -689,8 +711,13 @@ class Bookshelves(db.CommonExtras):
     async def get_users_read_status_of_works(cls, username: str, work_ids: list[int]) -> list[dict]:
         if not work_ids:
             return []
-        query = "SELECT work_id, bookshelf_id FROM bookshelves_books WHERE username = %(username)s AND work_id = ANY(%(work_ids)s)"
-        return await fetch_all(query, {"username": username, "work_ids": work_ids})
+        # Only the read-status shelves: owned rows (#7293) are not a reading-log
+        # status and must not leak into bulk read-status decoration.
+        query = (
+            "SELECT work_id, bookshelf_id FROM bookshelves_books "
+            "WHERE username = %(username)s AND work_id = ANY(%(work_ids)s) AND bookshelf_id = ANY(%(bookshelf_ids)s)"
+        )
+        return await fetch_all(query, {"username": username, "work_ids": work_ids, "bookshelf_ids": list(cls.PRESET_BOOKSHELVES.values())})
 
     @classmethod
     async def add(cls, username: str, bookshelf_id: str, work_id: str, edition_id=None) -> int:
@@ -739,6 +766,85 @@ class Bookshelves(db.CommonExtras):
                 {"username": username, "work_id": int(work_id)},
             )
         return deleted.rowcount or None
+
+    # --- Books I Own (#7293) --------------------------------------------------
+    # Ownership lives on the same bookshelves_books table but on its own shelf
+    # (OWNED_BOOKSHELF_ID, never a PRESET). Its add/remove path is separate from
+    # the reading-log's on purpose: adding/removing an owned record must not run
+    # the read-status mutual-exclusivity removal, and must not delete check-in
+    # events. Owned rows are private by default and always name an edition.
+
+    @classmethod
+    async def add_owned(cls, username: str, work_id: str | int, edition_id: str | int) -> int:
+        """Mark ``work_id`` as owned by ``username``, pinned to ``edition_id``.
+
+        Unlike :meth:`add`, this does NOT remove the work from any read-status
+        shelf — ownership is orthogonal, so a book can be owned and also
+        want-to-read / currently-reading / already-read. ``edition_id`` is
+        required: an owned record always names a specific edition (#7293).
+        Idempotent — owning an already-owned work updates the pinned edition.
+        Returns the number of rows affected.
+        """
+        if edition_id is None:
+            raise ValueError("edition_id is required to mark a book as owned")
+        params = {
+            "username": username,
+            "work_id": int(work_id),
+            "edition_id": int(edition_id),
+            "bookshelf_id": cls.OWNED_BOOKSHELF_ID,
+        }
+        async with connection() as conn:
+            result = await conn.execute(
+                f"INSERT INTO {cls.TABLENAME} (username, work_id, bookshelf_id, edition_id, private) "
+                "VALUES (%(username)s, %(work_id)s, %(bookshelf_id)s, %(edition_id)s, true) "
+                "ON CONFLICT (username, work_id, bookshelf_id) DO UPDATE SET edition_id = EXCLUDED.edition_id",
+                params,
+            )
+            return result.rowcount
+
+    @classmethod
+    def add_owned_sync(cls, username: str, work_id: str | int, edition_id: str | int) -> int:
+        return async_bridge.run(cls.add_owned(username, work_id, edition_id))
+
+    @classmethod
+    async def remove_owned(cls, username: str, work_id: str | int) -> int | None:
+        """Remove ``username``'s owned record for ``work_id``.
+
+        Leaves the reading-log shelves and check-in events untouched (unlike
+        :meth:`remove`, which also clears bookshelves_events).
+        """
+        async with connection() as conn:
+            deleted = await conn.execute(
+                f"DELETE FROM {cls.TABLENAME} WHERE username = %(username)s AND work_id = %(work_id)s AND bookshelf_id = %(bookshelf_id)s",
+                {"username": username, "work_id": int(work_id), "bookshelf_id": cls.OWNED_BOOKSHELF_ID},
+            )
+        return deleted.rowcount or None
+
+    @classmethod
+    def remove_owned_sync(cls, username: str, work_id: str | int) -> int | None:
+        return async_bridge.run(cls.remove_owned(username, work_id))
+
+    @classmethod
+    async def is_owned(cls, username: str, work_id: str | int) -> bool:
+        """Whether ``username`` owns ``work_id``."""
+        count = await fetch_val(
+            f"SELECT count(*) FROM {cls.TABLENAME} WHERE username = %(username)s AND work_id = %(work_id)s AND bookshelf_id = %(bookshelf_id)s",
+            {"username": username, "work_id": int(work_id), "bookshelf_id": cls.OWNED_BOOKSHELF_ID},
+        )
+        return bool(count)
+
+    @classmethod
+    def is_owned_sync(cls, username: str, work_id: str | int) -> bool:
+        return async_bridge.run(cls.is_owned(username, work_id))
+
+    @classmethod
+    async def count_owned_by_user(cls, username: str) -> int:
+        """Number of works ``username`` owns."""
+        return await cls.count_user_books_on_shelf(username, cls.OWNED_BOOKSHELF_ID)
+
+    @classmethod
+    def count_owned_by_user_sync(cls, username: str) -> int:
+        return async_bridge.run(cls.count_owned_by_user(username))
 
     @classmethod
     async def most_logged_editions(cls, limit: int) -> list[dict]:
@@ -816,7 +922,7 @@ class Bookshelves(db.CommonExtras):
 
         results = {}
         oldb = db.get_db()
-        total_books_logged_query = """
+        total_books_logged_query = f"""
             select count(bb.bookshelf_id) as cnt,
                    b.name as bookshelf_name
             from bookshelves b
@@ -824,13 +930,14 @@ class Bookshelves(db.CommonExtras):
                 on bb.bookshelf_id = b.id
                 and bb.created >= date_trunc('hour', now() - interval '1 hour')
                 and bb.created <  date_trunc('hour', now())
+            where b.id != {cls.OWNED_BOOKSHELF_ID}
             group by b.id, b.name
             order by b.id;
         """
         totals = oldb.query(total_books_logged_query)
         results["reading_logs"] = {normalize_shelf_name(i.bookshelf_name): i.cnt for i in totals}
 
-        distinct_readers_logging_query = """
+        distinct_readers_logging_query = f"""
             select count(distinct bb.username) as cnt,
                 b.name as bookshelf_name
             from bookshelves b
@@ -838,6 +945,7 @@ class Bookshelves(db.CommonExtras):
                 on bb.bookshelf_id = b.id
                 and bb.created >= date_trunc('hour', now() - interval '1 hour')
                 and bb.created <  date_trunc('hour', now())
+            where b.id != {cls.OWNED_BOOKSHELF_ID}
             group by b.id, b.name
             order by b.id;
         """

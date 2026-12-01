@@ -34,7 +34,9 @@ async def test_get_users_read_status_of_works_uses_any(helpers):
     assert result == [{"work_id": 1, "bookshelf_id": 3}]
     (query, params), _kwargs = helpers.fetch_all.await_args
     assert "work_id = ANY(%(work_ids)s)" in query
-    assert params == {"username": "alice", "work_ids": [1, 2, 3]}
+    # Only read-status shelves — owned rows (#7293) must not leak into decoration.
+    assert "bookshelf_id = ANY(%(bookshelf_ids)s)" in query
+    assert params == {"username": "alice", "work_ids": [1, 2, 3], "bookshelf_ids": [1, 2, 3, 4]}
 
 
 @pytest.mark.asyncio
@@ -437,3 +439,78 @@ class TestBookshelvesIntegration:
             {"username": "alice", "work_id": 42},
         )
         assert {row["bookshelf_id"] for row in shelf_ids} == {custom_shelf_id, 2}
+
+
+@pytest.mark.integration
+class TestBooksIOwnIntegration:
+    """Books I Own (#7293): ownership is orthogonal to the reading-log shelves."""
+
+    @pytest.mark.asyncio
+    async def test_owned_bookshelf_id_matches_schema_row(self, pg_db):
+        row_id = await async_db.fetch_val("SELECT id FROM bookshelves WHERE name = 'Owned'")
+        assert row_id == Bookshelves.OWNED_BOOKSHELF_ID
+
+    @pytest.mark.asyncio
+    async def test_add_is_owned_count_remove_roundtrip(self, pg_db):
+        assert await Bookshelves.is_owned("alice", 42) is False
+        assert await Bookshelves.count_owned_by_user("alice") == 0
+
+        assert await Bookshelves.add_owned("alice", "42", edition_id=7) == 1
+        assert await Bookshelves.is_owned("alice", 42) is True
+        assert await Bookshelves.count_owned_by_user("alice") == 1
+        # Stored on the owned shelf, private, pinned to the edition.
+        row = await async_db.fetch_one("SELECT bookshelf_id, edition_id, private FROM bookshelves_books WHERE username = 'alice' AND work_id = 42")
+        assert row == {"bookshelf_id": Bookshelves.OWNED_BOOKSHELF_ID, "edition_id": 7, "private": True}
+
+        # Idempotent: re-owning updates the pinned edition, no duplicate row.
+        assert await Bookshelves.add_owned("alice", "42", edition_id=9) == 1
+        assert await async_db.fetch_val("SELECT edition_id FROM bookshelves_books WHERE username = 'alice' AND work_id = 42 AND bookshelf_id = 5") == 9
+        assert await Bookshelves.count_owned_by_user("alice") == 1
+
+        assert await Bookshelves.remove_owned("alice", "42") == 1
+        assert await Bookshelves.is_owned("alice", 42) is False
+        assert await Bookshelves.remove_owned("alice", "42") is None
+
+    @pytest.mark.asyncio
+    async def test_add_owned_requires_edition(self, pg_db):
+        with pytest.raises(ValueError, match="edition_id is required"):
+            await Bookshelves.add_owned("alice", "42", edition_id=None)  # type: ignore[arg-type]
+
+    @pytest.mark.asyncio
+    async def test_ownership_is_orthogonal_to_read_status(self, pg_db):
+        # A work can be owned AND on a read-status shelf simultaneously.
+        await Bookshelves.add("alice", "3", "42", edition_id=7)  # Already Read
+        await Bookshelves.add_owned("alice", "42", edition_id=7)
+
+        assert await Bookshelves.get_users_read_status_of_work("alice", 42) == 3  # not the owned shelf
+        assert await Bookshelves.is_owned("alice", 42) is True
+
+        # Removing the owned record leaves the read-status shelf untouched.
+        await Bookshelves.remove_owned("alice", "42")
+        assert await Bookshelves.get_users_read_status_of_work("alice", 42) == 3
+        assert await Bookshelves.is_owned("alice", 42) is False
+
+        # Moving between read-status shelves leaves ownership untouched.
+        await Bookshelves.add_owned("alice", "42", edition_id=7)
+        await Bookshelves.add("alice", "1", "42", edition_id=7)  # move to Want to Read
+        assert await Bookshelves.is_owned("alice", 42) is True
+
+    @pytest.mark.asyncio
+    async def test_owned_excluded_from_reading_log_counts_and_enumerations(self, pg_db):
+        # alice owns 42 (and nothing else on a read-status shelf); bob read 99.
+        await Bookshelves.add_owned("alice", "42", edition_id=7)
+        await Bookshelves.add("bob", "3", "99", edition_id=1)
+
+        # Count of books logged across reading-log shelves excludes owned-only rows.
+        # (total_books_logged/total_unique_users return a web.py Storage count row.)
+        assert Bookshelves.total_books_logged()["count"] == 1
+        # Unique reading-log users excludes an owner who logged nothing else.
+        assert Bookshelves.total_unique_users()["count"] == 1
+        # CSV export iteration (reading-log shelves only) skips owned rows.
+        assert [b["work_id"] for b in Bookshelves.iterate_users_logged_books("alice")] == []
+        # Recently-logged (no shelf filter) and most-logged omit owned rows.
+        assert [b["work_id"] for b in Bookshelves.get_recently_logged_books()] == [99]
+        assert [b["work_id"] for b in Bookshelves.most_logged_books()] == [99]
+        # The all-shelves reading-log view for the owner is empty.
+        logged = await Bookshelves.get_users_read_status_of_works("alice", [42])
+        assert logged == []
