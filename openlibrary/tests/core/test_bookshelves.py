@@ -44,7 +44,9 @@ async def test_most_logged_editions_counts_shelvings_that_name_an_edition(helper
     helpers.fetch_all.return_value = [{"edition_id": 1, "work_id": 2, "readers": 3}]
     assert await Bookshelves.most_logged_editions(10) == [{"edition_id": 1, "work_id": 2, "readers": 3}]
     (query, params), _kwargs = helpers.fetch_all.await_args
-    assert "WHERE edition_id IS NOT NULL GROUP BY edition_id, work_id ORDER BY readers DESC" in query
+    # Owned rows (#7293) are excluded so the private, always-edition-pinned owned shelf
+    # does not inflate this public most-shelved-editions aggregate.
+    assert f"WHERE edition_id IS NOT NULL AND bookshelf_id != {Bookshelves.OWNED_BOOKSHELF_ID} GROUP BY edition_id, work_id ORDER BY readers DESC" in query
     assert params == {"limit": 10}
 
 
@@ -293,6 +295,18 @@ async def test_get_users_logged_books_sorts_by_own_rating_in_db(mock_reading_log
 
 
 @pytest.mark.asyncio
+async def test_checkin_year_query_excludes_the_owned_shelf(mock_reading_log_dependencies):
+    # A work both owned and read-with-a-checkin would otherwise match twice in the
+    # year-filtered join; the owned shelf must be filtered out of this branch (#7293).
+    fetch_all, _ = mock_reading_log_dependencies
+    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", new_callable=AsyncMock):
+        await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2026)
+    query, _params = fetch_all.await_args.args
+    assert "INNER JOIN bookshelves_events" in query
+    assert f"b.bookshelf_id != {Bookshelves.OWNED_BOOKSHELF_ID}" in query
+
+
+@pytest.mark.asyncio
 async def test_get_users_logged_books_totals_a_non_preset_shelf_separately(mock_reading_log_dependencies):
     # The Owned shelf (#7293) is never in count_total_books_logged_by_user_per_shelf,
     # so its total is fetched on its own instead of reading as zero.
@@ -483,6 +497,28 @@ class TestBooksIOwnIntegration:
         assert await Bookshelves.remove_owned("alice", "42") == 1
         assert await Bookshelves.is_owned("alice", 42) is False
         assert await Bookshelves.remove_owned("alice", "42") is None
+
+    @pytest.mark.asyncio
+    async def test_most_logged_editions_excludes_owned(self, pg_db):
+        await Bookshelves.add("alice", "3", "42", edition_id=7)  # read, edition 7
+        await Bookshelves.add_owned("bob", "42", edition_id=7)  # owns the same edition (private)
+        # Only the read shelving is counted; the private owned row must not inflate it.
+        assert await Bookshelves.most_logged_editions(10) == [{"edition_id": 7, "work_id": 42, "readers": 1}]
+
+    @pytest.mark.asyncio
+    async def test_remove_without_a_shelf_leaves_owned_intact(self, pg_db):
+        # A work the user owns but has not put on any read-status shelf: the "-1"
+        # remove path (bookshelf_id=None) must not destroy the owned record (#7293).
+        await Bookshelves.add_owned("alice", "42", edition_id=7)
+        assert await Bookshelves.remove("alice", "42", bookshelf_id=None) is None
+        assert await Bookshelves.is_owned("alice", 42) is True
+
+        # Owned + on a read-status shelf: remove(None) clears the read shelf, keeps owned.
+        await Bookshelves.add("alice", "1", "99", edition_id=7)
+        await Bookshelves.add_owned("alice", "99", edition_id=7)
+        assert await Bookshelves.remove("alice", "99", bookshelf_id=None) == 1
+        assert await Bookshelves.get_users_read_status_of_work("alice", 99) is None
+        assert await Bookshelves.is_owned("alice", 99) is True
 
     @pytest.mark.asyncio
     async def test_get_owned_status_of_works_returns_only_owned(self, pg_db):

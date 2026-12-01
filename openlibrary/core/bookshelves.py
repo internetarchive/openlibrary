@@ -559,12 +559,16 @@ class Bookshelves(db.CommonExtras):
             the Solr response.
             """
             if checkin_year:
-                query = """
+                # Exclude the owned shelf (#7293): without it, a work that is both
+                # owned and read-with-a-checkin matches twice (owned row + read row),
+                # duplicating the work and risking binding the owned edition here.
+                query = f"""
                 SELECT b.work_id, b.created, b.edition_id
                 FROM bookshelves_books b
                 INNER JOIN bookshelves_events e
                 ON b.work_id = e.work_id AND b.username = e.username
                 WHERE b.username = %(username)s
+                AND b.bookshelf_id != {cls.OWNED_BOOKSHELF_ID}
                 AND e.event_date LIKE %(checkin_year)s
                 ORDER BY b.created DESC
                 """
@@ -758,10 +762,16 @@ class Bookshelves(db.CommonExtras):
     @classmethod
     async def remove(cls, username: str, work_id: str, bookshelf_id: str | None = None) -> int | None:
         params: dict[str, Any] = {"username": username, "work_id": int(work_id)}
-        shelf_filter = ""
         if bookshelf_id:
             shelf_filter = " AND bookshelf_id = %(bookshelf_id)s"
             params["bookshelf_id"] = int(bookshelf_id)
+        else:
+            # No shelf named: remove from the read-status shelves only, never the
+            # orthogonal Owned shelf (#7293) — that has its own remove_owned path.
+            # Without this, a "remove" (-1) on a work the user owns but has not
+            # shelved would silently destroy the owned record.
+            shelf_filter = " AND bookshelf_id = ANY(%(preset_ids)s)"
+            params["preset_ids"] = list(cls.PRESET_BOOKSHELVES.values())
         async with connection() as conn:
             deleted = await conn.execute(
                 f"DELETE FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s{shelf_filter}",
@@ -867,9 +877,12 @@ class Bookshelves(db.CommonExtras):
     @classmethod
     async def most_logged_editions(cls, limit: int) -> list[dict]:
         """The editions most often named when a book is shelved, as ``edition_id``, ``work_id`` and ``readers``. Scans the whole table."""
+        # Exclude owned rows: they are private and always carry an edition_id, so
+        # they would otherwise inflate this public most-shelved-editions aggregate (#7293).
         query = (
             f"SELECT edition_id, work_id, count(*) AS readers FROM {cls.TABLENAME} "
-            "WHERE edition_id IS NOT NULL GROUP BY edition_id, work_id ORDER BY readers DESC LIMIT %(limit)s"
+            f"WHERE edition_id IS NOT NULL AND bookshelf_id != {cls.OWNED_BOOKSHELF_ID} "
+            "GROUP BY edition_id, work_id ORDER BY readers DESC LIMIT %(limit)s"
         )
         return await fetch_all(query, {"limit": limit})
 
