@@ -48,7 +48,9 @@
                 {# Always three slots (COVERS_PER_CARD), so every row's words start on one line. #}
                 <ul class="lists-home-row__covers">
                     {% for c in card.covers %}{{ cover(c) }}{% endfor %}
-                    {% for slot in range(3 - card.covers | length) %}<li class="lists-home-row__empty" aria-hidden="true"></li>{% endfor %}
+                    {% for slot in range(3 - card.covers | length) %}
+                        <li class="lists-home-row__empty" aria-hidden="true"></li>
+                    {% endfor %}
                 </ul>
                 {{ list_text(card) }}
             </li>
