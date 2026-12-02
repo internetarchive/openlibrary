@@ -567,6 +567,20 @@ class TestNearbyBooksParams:
 
 
 class TestNearbyBooksPartial:
+    @pytest.fixture(autouse=True)
+    def _not_a_bot(self, monkeypatch):
+        monkeypatch.setattr("openlibrary.plugins.openlibrary.partials.is_bot", lambda: False)
+
+    @pytest.mark.asyncio
+    async def test_generate_async_answers_bots_without_querying_solr(self, monkeypatch):
+        monkeypatch.setattr("openlibrary.plugins.openlibrary.partials.is_bot", lambda: True)
+        with patch("openlibrary.plugins.openlibrary.partials.gather_nearby_books_async", AsyncMock()) as gather:
+            params = Mock(work_key="/works/OL1W", language=None, limit=20)
+            result = await NearbyBooksPartial.generate_async(params)
+
+        gather.assert_not_awaited()
+        assert result == {"partials": ""}
+
     @pytest.mark.asyncio
     async def test_generate_async_returns_empty_partial_when_no_neighbours(self):
         with patch(

@@ -64,6 +64,7 @@ from openlibrary.plugins.worksearch.subjects import (
     get_subject_async,
 )
 from openlibrary.utils import extract_numeric_id_from_olid
+from openlibrary.utils.dateutil import DAY_SECS
 from openlibrary.utils.request_context import get_request_lang
 from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
@@ -1376,8 +1377,9 @@ def build_nearby_books_placeholder_config(work_key: str, language: str | None = 
 @cache.memoize(
     engine="memcache",
     key=lambda work_key, language, limit: "NearbyBooks-" + md5(f"{work_key}-{language}-{limit}".encode()).hexdigest(),
-    expires=300,
-    # None means Solr failed; don't pin that for five minutes.
+    # Shelf neighbours change slowly, so a day-old shelf is fine.
+    expires=DAY_SECS,
+    # None means Solr failed; don't pin that for a day.
     cacheable=lambda key, value: value is not None,
 )
 async def gather_nearby_books_async(
@@ -1475,6 +1477,11 @@ class NearbyBooksPartial:
 
     @classmethod
     async def generate_async(cls, params: NearbyBooksParams, full_path: str = "/") -> dict:
+        # Book pages leave this carousel out for bots, and each uncached answer costs up to
+        # four Solr queries, two of them range scans over every work.
+        if is_bot():
+            return {"partials": ""}
+
         books = await gather_nearby_books_async(
             work_key=params.work_key,
             language=params.language,
@@ -1486,7 +1493,7 @@ class NearbyBooksPartial:
         # The docs come straight from Solr, so attach archive.org availability
         # here the way work_search_async does for the other carousels; the
         # card's Read/Borrow badge reads it. Kept outside the memoized fetch
-        # so lending state is never pinned for five minutes.
+        # so lending state is never pinned with the cached shelf.
         await add_availability_async(books)
 
         # No query backs this carousel, so no title link and no load-more.
