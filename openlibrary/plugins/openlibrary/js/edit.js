@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { _, fmt } from './i18n.js';
 import { init as initAutocomplete } from './autocomplete';

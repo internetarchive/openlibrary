@@ -1,4 +1,6 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'datatables.net-dt';
 import '../../../../../static/css/legacy-datatables.css';
 import { _, fmt } from '../i18n.js';
