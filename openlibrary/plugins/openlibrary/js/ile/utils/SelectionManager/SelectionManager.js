@@ -5,6 +5,9 @@ import { _, fmt, ngettext } from '../../../i18n.js';
 import { move_to_work, move_to_author } from '../ol.js';
 import './SelectionManager.css';
 
+const EDITION_TABLE_SELECTOR = 'table:is(#editions, #listResults)';
+const EDITION_CELL_SELECTOR = `${EDITION_TABLE_SELECTOR} td.book`;
+
 /**
  * The SelectionManager is responsible for making things (e.g. books in search results,
  * or authors on books pages) on Open Library selectable and drag/droppable from one
@@ -44,10 +47,20 @@ export default class SelectionManager {
 
         // Label each selectable element with a class, and bind the click event
         const providers = this.getPossibleProviders();
-        const providerSelectors = providers.map(p => p.selector);
+        const providerSelectors = providers.filter(p => p.selector !== EDITION_CELL_SELECTOR).map(p => p.selector);
         $(providerSelectors.join(', ')).addClass('ile-selectable').on('click', this.processClick);
 
         for (const provider of providers) {
+            if (provider.selector === EDITION_CELL_SELECTOR) {
+                for (const table of document.querySelectorAll(EDITION_TABLE_SELECTOR)) {
+                    table.addEventListener('click', event => {
+                        const cell = event.target instanceof Element && event.target.closest(EDITION_CELL_SELECTOR);
+                        if (cell instanceof HTMLElement) this.processClick(event, cell);
+                    });
+                }
+                this.refreshEditionRows();
+                continue;
+            }
             for (const el of $(provider.selector).toArray()) {
                 // Some providers need a "handle" to allow dragging.
                 if (provider.addHandle) {
@@ -80,19 +93,28 @@ export default class SelectionManager {
         document.getElementById('test-body-mobile').addEventListener('dragover', this.allowDrop);
     }
 
+    refreshEditionRows() {
+        const provider = this.getPossibleProviders().find(p => p.selector === EDITION_CELL_SELECTOR);
+        if (!provider) return;
+        for (const cell of document.querySelectorAll(provider.selector)) {
+            cell.classList.add('ile-selectable');
+            this.setElementSelectionAttributes(cell, this.selectedItems.edition.includes(provider.data(cell)));
+        }
+    }
+
     /**
-     * @param {MouseEvent & { currentTarget: HTMLElement }} clickEvent
+     * @param {MouseEvent & { originalEvent?: MouseEvent }} clickEvent
+     * @param {HTMLElement} [el]
      */
-    processClick(clickEvent) {
+    processClick(clickEvent, el = /** @type {HTMLElement} */ (clickEvent.currentTarget)) {
         // If there is text selection, don't do anything
         if (!clickEvent.shiftKey && window.getSelection()?.toString() !== '') return;
         // Walk the composed path: a click inside a web component (ol-shelf-button)
         // is retargeted to its host by the time it reaches the row.
         const path = (clickEvent.originalEvent ?? clickEvent).composedPath();
         const onControl = path.some(n => n instanceof Element && n.matches('a, button, details, [popover]'));
-        if (onControl && !clickEvent.target.classList.contains('ile-select-handle')) return;
+        if (onControl && !(clickEvent.target instanceof Element && clickEvent.target.classList.contains('ile-select-handle'))) return;
 
-        const el = clickEvent.currentTarget;
         if (clickEvent.shiftKey && this.lastClicked) {
             // clear selection ranges created by shift-clicking since they're not suppressed by preventDefault().
             clearTextSelection();
@@ -486,16 +508,17 @@ SelectionManager.SELECTION_PROVIDERS = [
      */
     {
         path: /(\/works\/OL\d+W.*|\/books\/OL\d+M.*)/,
-        selector: '.book',
+        selector: EDITION_CELL_SELECTOR,
         type: ['edition'],
         /**
          * @param {HTMLElement} el
          * @return {import('../ol.js').EditionOLID}
          **/
         data: el =>
-            $(el)
-                .find('.title a')[0]
-                .href.match(/OL\d+M/)[0]
+            el
+                .querySelector('.cover a')
+                .getAttribute('href')
+                .match(/OL\d+M/)[0]
     },
     /**
      * This selection provider makes author names on the books page selectable.
