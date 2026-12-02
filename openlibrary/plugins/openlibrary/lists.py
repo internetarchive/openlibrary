@@ -1,13 +1,13 @@
 """Lists implementation."""
 
 import json
-import random
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Literal, cast
 from urllib.parse import parse_qs
 
 import web
+from markupsafe import escape
 from pydantic import BaseModel
 from starlette.datastructures import URL
 
@@ -18,6 +18,7 @@ from infogami.utils.app import find_mode
 from infogami.utils.view import public, query_param, render_template, require_login, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache, formats
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import get_availabilities
 from openlibrary.core.lists.model import (
     AnnotatedSeedDict,
@@ -37,13 +38,14 @@ from openlibrary.core.models import (
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.list_page import build_list_page
+from openlibrary.plugins.openlibrary.lists_landing import landing_context
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
 from openlibrary.plugins.worksearch import subjects
 from openlibrary.plugins.worksearch.code import get_remembered_layout, get_solr_works
 from openlibrary.utils import olid_to_key
-from openlibrary.utils.request_context import set_context_from_legacy_web_py, site
+from openlibrary.utils.request_context import site
 
 # One pattern for every seed type: delegate keys its `pages` registry by the raw
 # regex text, so both handlers below must register the identical string.
@@ -192,8 +194,11 @@ class lists_home(delegate.page):
     path = "/lists"
 
     def GET(self):
-        delegate.context.setdefault("cssfile", "lists")
-        return render_template("lists/home")
+        delegate.context.setdefault("cssfile", "lists-home")
+        delegate.context.setdefault("bodyclass", []).append("full-width")
+        body = render_jinja_template("lists/home.html.jinja", **landing_context(get_current_user()))
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Lists")))
 
 
 SeedType = Literal["subject", "author", "work", "edition"]
@@ -453,7 +458,13 @@ class lists_add(delegate.page):
                 f"Permission denied to edit {user_key}.",
             )
         list_record = ListRecord.from_input()
-        return render_template("type/list/edit", list_record, list_type=list_type, new=True)
+        return render_template(
+            "type/list/edit",
+            list_record,
+            list_type=list_type,
+            new=True,
+            community=list_type == "list" and not user_key,
+        )
 
     def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"]):  # type: ignore[override]
         return lists_edit().POST(user_key, list_type_plural, None)
@@ -1039,98 +1050,6 @@ class feeds(delegate.page):
 
 def setup():
     pass
-
-
-def _get_recently_modified_lists(limit, offset=0):
-    """Returns the most recently modified lists as list of dictionaries.
-
-    This function is memoized for better performance.
-    """
-    # this function is memozied with background=True option.
-    # web.ctx must be initialized as it won't be available to the background thread.
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
-
-    keys = site.get().things(
-        {
-            "type": "/type/list",
-            "sort": "-last_modified",
-            "limit": limit,
-            "offset": offset,
-        }
-    )
-    lists = site.get().get_many(keys)
-
-    return [lst.dict() for lst in lists]
-
-
-def get_cached_recently_modified_lists(limit, offset=0):
-    f = cache.memcache_memoize(
-        _get_recently_modified_lists,
-        key_prefix="lists.get_recently_modified_lists",
-        timeout=0,
-    )  # dateutil.HALF_HOUR_SECS)
-    return f(limit, offset=offset)
-
-
-def _preload_lists(lists):
-    """Preloads all referenced documents for each list.
-    List can be either a dict of a model object.
-    """
-    keys = set()
-
-    for xlist in lists:
-        if not isinstance(xlist, dict):
-            xlist = xlist.dict()
-
-        owner = xlist["key"].rsplit("/lists/", 1)[0]
-        if owner:
-            keys.add(owner)
-
-        for seed in xlist.get("seeds", []):
-            if isinstance(seed, dict) and "key" in seed:
-                keys.add(seed["key"])
-
-    site.get().get_many(list(keys))
-
-
-def _get_active_lists_in_random(limit=20, preload=True):
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
-
-    lists = []
-    offset = 0
-
-    while len(lists) < limit:
-        result = get_cached_recently_modified_lists(limit * 5, offset=offset)
-        if not result:
-            break
-
-        offset += len(result)
-        # ignore lists with 4 or less seeds
-        lists += [xlist for xlist in result if len(xlist.get("seeds", [])) > 4]
-
-    if len(lists) > limit:
-        lists = random.sample(lists, limit)
-
-    if preload:
-        _preload_lists(lists)
-
-    return lists
-
-
-@public
-def get_active_lists_in_random(limit=20, preload=True):
-    f = cache.memcache_memoize(
-        _get_active_lists_in_random,
-        key_prefix="lists.get_active_lists_in_random",
-        timeout=0,
-    )
-    lists = f(limit=limit, preload=preload)
-    # convert rawdata into models.
-    return [site.get().new(xlist["key"], xlist) for xlist in lists]
 
 
 async def get_lists_async(keys: list[str]):

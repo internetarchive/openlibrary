@@ -48,6 +48,7 @@ SolrRequestLabel = Literal[
     "LIST_SEARCH",
     "LIST_SEARCH_API",
     "LIST_CAROUSEL",
+    "LIST_HOME",
     "SUBJECT_SEARCH",
     "SUBJECT_SEARCH_API",
     "AUTHOR_SEARCH",
