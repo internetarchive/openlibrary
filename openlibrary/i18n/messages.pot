@@ -12368,16 +12368,6 @@ msgstr ""
 msgid "Choose genres from the list."
 msgstr ""
 
-#: openlibrary/plugins/upstream/addbook.py
-#, python-format
-msgid "Please choose a series from the suggestions for \"%(name)s\", or choose \"Create a new record for\" to add it."
-msgstr ""
-
-#: openlibrary/plugins/upstream/addbook.py
-#, python-format
-msgid "Please choose a series for the series position %(position)s."
-msgstr ""
-
 #: openlibrary/plugins/upstream/borrow.py
 msgid "this book"
 msgstr ""

@@ -207,8 +207,7 @@ export function initAuthorMultiInputAutocomplete() {
 
 /**
  * Block saving while a series row has a name or position typed in but no series
- * picked from the suggestions. The server rejects such a row too (#12309); this
- * points at the row before the page reloads.
+ * picked from the suggestions, since the server can't save such a row.
  * @param {HTMLElement} container - the .multi-input-autocomplete--series element
  */
 export function initSeriesRowValidation(container) {
