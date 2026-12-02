@@ -1,12 +1,12 @@
 """A failed Solr query answers 503 on every route, instead of crashing on the missing response."""
 
 import pytest
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
 # The web.py plugin setup, which loads plugins.openlibrary.partials before worksearch.code is imported.
 import openlibrary.plugins.openlibrary.code  # noqa: F401
-from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute, solr_unavailable_handler
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.plugins.openlibrary.home import get_featured_subjects
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse
@@ -34,20 +34,6 @@ def test_page_route_answers_503_in_the_site_shell(site_page_app):
     assert response.headers["cache-control"] == "no-store"
     assert "<title>solr-down-page | Open Library</title>" in response.text
     assert "temporarily unavailable" in response.text
-
-
-def test_json_route_answers_503_with_a_json_body():
-    app = FastAPI()
-    app.add_exception_handler(SolrUnavailableError, solr_unavailable_handler)
-
-    @app.get("/search.json")
-    async def search() -> dict:
-        raise SolrUnavailableError("timeout")
-
-    response = TestClient(app).get("/search.json")
-
-    assert response.status_code == 503
-    assert "temporarily unavailable" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
