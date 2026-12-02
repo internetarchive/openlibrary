@@ -154,6 +154,7 @@ def test_page_for_a_visitor_offers_a_list_of_their_own(request_context):
     assert page.select_one('.lists-home-mine ol-button[href="/account/lists/add"]')
     assert page.select_one('a[href="/lists/OL2L"]').get_text() == "<b>Rivers</b>"
     assert page.select_one('form[action="/search/lists"] input[name="q"]')
+    assert page.select_one('form[action="/search/lists"] button[type="submit"]')["aria-label"] == "Search"
 
 
 def test_page_lists_your_lists_beside_the_header(request_context):

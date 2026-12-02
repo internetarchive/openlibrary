@@ -67,12 +67,14 @@
                 <h1 class="ol-page-header__title lists-home-title">{{ icon("list", size="lg") }}{{ _("Lists") }}</h1>
                 <p class="ol-page-header__lede">{{ _("A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight.") }}</p>
                 <form class="lists-home-search" action="/search/lists" role="search">
-                    <span class="lists-home-search__icon">{{ icon("search", size="sm") }}</span>
                     <input class="ol-input"
                            type="search"
                            name="q"
                            aria-label="{{ _('Search lists from all readers') }}"
                            placeholder="{{ _('Search lists from all readers') }}" />
+                    <button class="lists-home-search__submit" type="submit" aria-label="{{ _('Search') }}">
+                        {{ icon("search", size="sm") }}
+                    </button>
                 </form>
             </div>
             {# The reader's own lists as a short menu to jump from, with the way to start another. #}

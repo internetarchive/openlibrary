@@ -36,24 +36,47 @@
   margin-block-start: var(--spacing-stack-sm);
 }
 
-.lists-home-search__icon {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: var(--spacing-sm);
-  display: flex;
-  align-items: center;
-  height: var(--control-height-large);
-  color: var(--color-icon-muted);
-  pointer-events: none;
-}
-
 .lists-home-search .ol-input {
   width: 100%;
   min-height: var(--control-height-large);
   font-size: var(--font-size-body-large);
-  padding-inline-start: calc(
-    var(--spacing-sm) + var(--icon-size-sm) + var(--spacing-icon-gap)
-  );
+  padding-inline-end: var(--control-height-large);
+}
+
+/* A square inset in the field's end, so its hover fill sits inside the field's border. */
+.lists-home-search__submit {
+  position: absolute;
+  inset-block-start: var(--spacing-2xs);
+  inset-inline-end: var(--spacing-2xs);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(var(--control-height-large) - 2 * var(--spacing-2xs));
+  height: calc(var(--control-height-large) - 2 * var(--spacing-2xs));
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-button);
+  background: transparent;
+  color: var(--color-icon-muted);
+  cursor: pointer;
+  transition: transform var(--duration-press);
+}
+
+.lists-home-search__submit:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.lists-home-search__submit:active {
+  background: var(--color-hover-overlay);
+  transform: scale(var(--press-scale-compact));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lists-home-search__submit:hover {
+    background: var(--color-hover-overlay);
+    color: var(--color-text);
+  }
 }
 
 .lists-home-header {
