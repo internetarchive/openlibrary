@@ -378,8 +378,12 @@ export default {
 
     async created() {
         const params = CONFIGS.LANG ? `?lang=${CONFIGS.LANG}` : '';
-        this.topLanguages = await fetch(`${CONFIGS.OL_BASE_LANGS}/languages.json${params}`).then(r => r.json());
-        this.langOpts = this.topLanguages;
+        const response = await fetch(`${CONFIGS.OL_BASE_LANGS}/languages.json${params}`);
+        const languages = response.ok ? await response.json() : null;
+        if (Array.isArray(languages)) {
+            this.topLanguages = languages;
+            this.langOpts = languages;
+        }
     },
 
     methods: {
