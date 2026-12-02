@@ -11,16 +11,9 @@ import pytest
 from openlibrary.i18n import get_locales
 from openlibrary.plugins.openlibrary.code import get_supported_languages
 
-# Translated, but deliberately left out of the language menu. Say why.
-NOT_IN_MENU = {
-    "as": "Little traffic yet",
-    "bn": "Little traffic yet",
-    "ca": "Little traffic yet",
-    "kn": "AI draft, not reviewed yet",
-    "mr": "AI draft, not reviewed yet",
-    "sl": "Little traffic yet",
-    "sq": "Little traffic yet",
-}
+# Translated, but deliberately left out of the language menu, each with the reason. For example:
+#     "xx": "Machine translation only; waiting for a native speaker to review it",
+NOT_IN_MENU: dict[str, str] = {}
 
 PULLED = os.path.exists(os.path.join(os.path.dirname(__file__), "openlibrary-i18n.txt"))
 
