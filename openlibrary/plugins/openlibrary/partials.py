@@ -64,7 +64,7 @@ from openlibrary.plugins.worksearch.subjects import (
     get_subject_async,
 )
 from openlibrary.utils import extract_numeric_id_from_olid
-from openlibrary.utils.dateutil import DAY_SECS
+from openlibrary.utils.dateutil import DAY_SECS, MINUTE_SECS
 from openlibrary.utils.request_context import get_request_lang
 from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
@@ -1377,8 +1377,9 @@ def build_nearby_books_placeholder_config(work_key: str, language: str | None = 
 @cache.memoize(
     engine="memcache",
     key=lambda work_key, language, limit: "NearbyBooks-" + md5(f"{work_key}-{language}-{limit}".encode()).hexdigest(),
-    # Shelf neighbours change slowly, so a day-old shelf is fine.
-    expires=DAY_SECS,
+    # Shelf neighbours change slowly, so a day-old shelf is fine. An empty shelf may only mean
+    # the work's DDC isn't indexed yet, so that is kept briefly.
+    expires=lambda books: DAY_SECS if books else 5 * MINUTE_SECS,
     # None means Solr failed; don't pin that for a day.
     cacheable=lambda key, value: value is not None,
 )

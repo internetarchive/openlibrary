@@ -403,7 +403,7 @@ class memoize:
 
     * expires:
         The amount of time in seconds the value should be cached. Pass expires=0 to cache indefinitely.
-        (Not yet implemented)
+        Can also be a function, called with the value to cache, that returns that time.
 
     * background:
         Indicates that the value must be recomputed in the background after
@@ -436,7 +436,7 @@ class memoize:
         self,
         engine: Literal["memory", "memcache"],
         key: str | Callable[..., str | tuple],
-        expires: int = 0,
+        expires: int | Callable[[Any], int] = 0,
         background: bool = False,
         cacheable: Callable | None = None,
     ):
@@ -518,13 +518,14 @@ class memoize:
         if self.cacheable and self.cacheable(key, value) is False:
             return
 
+        expires = self.expires(value) if callable(self.expires) else self.expires
         if isinstance(key, tuple):
             k1, k2 = key
             d = self.cache.get(k1) or {}
             d[k2] = value
-            return self.cache.set(k1, d, expires=self.expires)
+            return self.cache.set(k1, d, expires=expires)
         else:
-            return self.cache.set(key, value, expires=self.expires)
+            return self.cache.set(key, value, expires=expires)
 
 
 def build_memcache_key(prefix: str, *args, **kw) -> str:

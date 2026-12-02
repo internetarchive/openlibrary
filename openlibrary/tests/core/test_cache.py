@@ -152,6 +152,18 @@ class Test_memoize:
         assert double(3) == 6
         assert self.get("3") == {"square": 9, "double": 6}
 
+    def test_expires_can_depend_on_the_value(self, monkeypatch):
+        expiries = {}
+        monkeypatch.setattr(cache.memory_cache, "set", lambda key, value, expires=0: expiries.__setitem__(key, expires))
+
+        @cache.memoize(engine="memory", key="items", expires=lambda items: 100 if items else 5)
+        def items(n):
+            return list(range(n))
+
+        items(3)
+        items(0)
+        assert expiries == {"items-3": 100, "items-0": 5}
+
     # --- ASYNC TESTS ---
 
     @pytest.mark.asyncio
