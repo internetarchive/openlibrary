@@ -70,6 +70,7 @@ async def get_all_language_counts(
         facet_limit=1_000,
         _timeout=30,  # This query can be rather slow
         _pass_time_allowed=False,  # Let this long-running query complete solr-side
+        request_label="LANGUAGE_COUNTS",
     )
     return [(f"/languages/{row.value}", row.count) for row in result["facets"]["language"]]
 

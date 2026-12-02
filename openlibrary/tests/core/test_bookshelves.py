@@ -94,7 +94,7 @@ def _solr_doc(work_id: int) -> web.storage:
     return web.storage(key=f"/works/OL{work_id}W", title=f"Work {work_id}")
 
 
-def _solr_docs(keys, fields) -> list[web.storage]:
+def _solr_docs(keys, fields, request_label=None) -> list[web.storage]:
     """Stands in for get_many_async: Solr has every work asked for, and no editions."""
     return [_solr_doc(int(key[len("/works/OL") : -1])) for key in keys if key.startswith("/works/")]
 
