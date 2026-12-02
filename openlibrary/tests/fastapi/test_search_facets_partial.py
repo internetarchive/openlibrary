@@ -48,6 +48,16 @@ class TestSearchFacetsPartial:
         assert "/search?q=tolkien&amp;language=eng" in sidebar
         assert "/install" not in sidebar
 
+    def test_solr_failure_is_a_503(self, fastapi_client, mock_solr):
+        """Also covers the app registering the handler that turns SolrUnavailableError into a JSON 503."""
+        mock_solr.return_value = SearchResponse.from_solr_result(None, sort="", solr_select="", time=0.1)
+        response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search", "query": "?q=tolkien"})
+
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "30"
+        assert response.headers["cache-control"] == "no-store"
+        assert "temporarily unavailable" in response.json()["detail"]
+
     @pytest.mark.parametrize(
         "path",
         [None, "", "search", "https://example.com/search", "//example.com/search", 123],

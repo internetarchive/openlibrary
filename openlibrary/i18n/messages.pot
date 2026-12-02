@@ -731,6 +731,14 @@ msgstr ""
 msgid "Loading snippets…"
 msgstr ""
 
+#: solr_unavailable.html.jinja
+msgid "Temporarily unavailable"
+msgstr ""
+
+#: solr_unavailable.html.jinja
+msgid "Search is temporarily unavailable. Please try again in a few minutes."
+msgstr ""
+
 #: status.html.jinja
 msgid "Server status"
 msgstr ""

@@ -65,6 +65,7 @@ from openlibrary.plugins.worksearch.subjects import (
 )
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
@@ -625,6 +626,9 @@ class SearchFacetsPartial:
             highlight=False,
             request_label="BOOK_SEARCH_FACETS",
         )
+
+        if search_response.num_found is None:
+            raise SolrUnavailableError(search_response.error or "Solr query failed")
 
         sidebar = render_search_facets(
             param,

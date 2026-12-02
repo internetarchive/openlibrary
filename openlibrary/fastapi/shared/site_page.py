@@ -24,18 +24,27 @@ from urllib.parse import quote, unquote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
 from openlibrary.accounts.model import HUMAN_CHECK_EXEMPT_PATHS, check_human_cookies
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
 from openlibrary.core.shell.user import ShellUser, load_shell_user
 from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from fastapi.params import Depends as DependsParam
     from starlette.types import Receive, Scope, Send
+
+SOLR_UNAVAILABLE_HEADERS = {"Retry-After": "30", "Cache-Control": "no-store"}
+
+
+async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
+    """503 for the JSON and partial routes, which have no page to render. Page routes answer in the site shell instead."""
+    return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
 def get_shell_user(request: Request) -> ShellUser | None:
@@ -167,7 +176,10 @@ class SitePageRoute(APIRoute):
         async def site_page_handler(request: Request) -> Response:
             if (rejection := _human_check_response(request)) is not None:
                 return rejection
-            response = await handler(request)
+            try:
+                response = await handler(request)
+            except SolrUnavailableError:
+                response = SitePage(render_jinja_template("solr_unavailable.html.jinja"), status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
             if isinstance(response, SitePage):
                 if hasattr(request.state, "current_user"):
                     user = request.state.current_user
