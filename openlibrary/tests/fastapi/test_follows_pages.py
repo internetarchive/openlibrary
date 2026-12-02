@@ -194,6 +194,14 @@ def test_unknown_member_is_not_found(follows_page):
     assert follows_page.calls == []
 
 
+def test_not_found_escapes_the_username_it_echoes(follows_page):
+    response = follows_page.client.get("/people/%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E/followers")
+
+    assert response.status_code == 404
+    assert "<img" not in response.text
+    assert "&lt;img" in response.text
+
+
 @pytest.mark.parametrize(
     ("key", "rows_for_key", "url", "shown"),
     [

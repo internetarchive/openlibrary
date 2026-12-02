@@ -16,6 +16,7 @@ import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
+from markupsafe import escape
 from pydantic import BaseModel, Field
 
 from infogami import config
@@ -135,7 +136,7 @@ def render_follows_page(
 
 def _follows_page(username: str, key: str, page: str, request: Request) -> Response:
     if not site.get().get(f"/people/{username}"):
-        return HTMLResponse(f"User {username}", status_code=status.HTTP_404_NOT_FOUND)
+        return HTMLResponse(f"User {escape(username)}", status_code=status.HTTP_404_NOT_FOUND)
 
     page_size = 25
     follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
