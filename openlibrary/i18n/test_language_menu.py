@@ -14,9 +14,7 @@ from openlibrary.plugins.openlibrary.code import get_supported_languages
 
 # Translated, but deliberately left out of the language menu, each with the reason. For example:
 #     "xx": "Machine translation only; waiting for a native speaker to review it",
-NOT_IN_MENU: dict[str, str] = {
-    "sv": "Empty catalog until the AI translation run fills it (openlibrary-i18n#448)",
-}
+NOT_IN_MENU: dict[str, str] = {}
 
 PULLED = os.path.exists(os.path.join(os.path.dirname(__file__), "openlibrary-i18n.txt"))
 

@@ -10301,7 +10301,7 @@ msgstr ""
 msgid "Polish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Swedish"
 msgstr ""
 
