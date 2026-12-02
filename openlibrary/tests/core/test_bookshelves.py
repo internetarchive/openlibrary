@@ -564,7 +564,7 @@ class TestPublicReadingLogIntegration:
 
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys if key.startswith("/works/")]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)
@@ -590,7 +590,7 @@ class TestPublicReadingLogIntegration:
         await async_db.execute("INSERT INTO ratings (username, work_id, rating) VALUES ('alice', 1, 2), ('alice', 2, 5), ('bob', 3, 5), ('bob', 1, 1)")
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)
