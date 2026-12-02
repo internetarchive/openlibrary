@@ -679,36 +679,12 @@ msgstr ""
 msgid "This record came from"
 msgstr ""
 
-#: showia.html.jinja showmarc.html.jinja
-msgid "Record ID"
-msgstr ""
-
-#: showia.html.jinja showmarc.html.jinja
-msgid "Source"
-msgstr ""
-
-#: books/add.html covers/add.html showia.html.jinja type/edition/view.html type/work/view.html
-msgid "Internet Archive"
-msgstr ""
-
-#: showia.html.jinja
-msgid "Download MARC XML"
-msgstr ""
-
-#: showia.html.jinja
-msgid "Download MARC binary"
-msgstr ""
-
-#: showia.html.jinja showmarc.html.jinja
+#: showmarc.html.jinja
 msgid "Invalid MARC record."
 msgstr ""
 
-#: showia.html.jinja showmarc.html.jinja
-msgid "LEADER:"
-msgstr ""
-
 #: showmarc.html.jinja
-msgid "Download Link"
+msgid "LEADER:"
 msgstr ""
 
 #: showmarc.html.jinja type/tag/index.html.jinja
@@ -3235,6 +3211,10 @@ msgstr ""
 
 #: books/add.html type/tag/tag_form_inputs.html.jinja
 msgid "Select"
+msgstr ""
+
+#: books/add.html covers/add.html openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+msgid "Internet Archive"
 msgstr ""
 
 #: books/add.html
@@ -11465,6 +11445,26 @@ msgstr ""
 
 #: openlibrary/fastapi/search.py
 msgid "Author search"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record ID"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Source"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download Link"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC XML"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC binary"
 msgstr ""
 
 #: openlibrary/fastapi/show_records.py

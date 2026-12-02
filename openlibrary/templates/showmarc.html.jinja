@@ -1,6 +1,6 @@
-{# Takes `record` (a MARC record or None), `filename`, `begin`, `length`, `edition` (or None),
-   `source_record`, `show_next`, `next_length` and `title`. #}
-{# e.g. /show-records/marc_loc_2016/BooksAll.2016.part21.utf8:30354813:779 #}
+{# Takes `record` (a MARC record or None), `rows` (the record's details, as MetaRow(label, text, href)),
+   `edition` (or None), `next_url` (or None) and `title`. #}
+{# e.g. /show-records/marc_loc_2016/BooksAll.2016.part21.utf8:30354813:779 or /show-records/ia:isbn_9781555531799 #}
 <div id="contentHead">
     {% if edition %}
         <div class="breadcrumbs"><a href="{{ edition.key }}">{{ edition.title }}</a> /</div>
@@ -11,18 +11,16 @@
     <div class="section">
         <table class="meta">
             <tbody>
-                <tr>
-                    <td class="title"><span class="title">{{ _("Record ID") }}</span></td>
-                    <td><span class="object">{{ source_record.id }}</span></td>
-                </tr>
-                <tr>
-                    <td class="title"><span class="title">{{ _("Source") }}</span></td>
-                    <td><span class="object"><a href="{{ source_record.source_url }}">{{ source_record.source_name }}</a></span></td>
-                </tr>
-                <tr>
-                    <td class="title"><span class="title">{{ _("Download Link") }}</span></td>
-                    <td><span class="object"><a href="{{ source_record.url }}?format=raw">{{ source_record.url }}?format=raw</a></span></td>
-                </tr>
+                {% for row in rows %}
+                    <tr>
+                        <td class="title"><span class="title">{{ row.label }}</span></td>
+                        {% if row.href %}
+                            <td><span class="object"><a href="{{ row.href }}">{{ row.text }}</a></span></td>
+                        {% else %}
+                            <td><span class="object">{{ row.text }}</span></td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
             </tbody>
         </table>
     </div>
@@ -35,10 +33,9 @@
             {{ record.html() |safe }}
         </p>
     {% endif %}
-    {% if show_next %}
+    {% if next_url %}
         <div>
-            <a href="../{{ filename }}:{{ begin + length }}:{{ next_length }}"
-               class="adminOnly right">{{ _("Next") }}</a>
+            <a href="{{ next_url }}" class="adminOnly right">{{ _("Next") }}</a>
         </div>
     {% endif %}
 </div>

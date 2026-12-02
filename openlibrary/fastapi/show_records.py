@@ -9,7 +9,7 @@ shown as a one-line "ERROR: ..." page rather than a 500.
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import httpx
 from fastapi import APIRouter, Query, Response, status
@@ -74,6 +74,30 @@ async def breadcrumb_edition(books: list[str]):
     return await run_in_threadpool(get_edition, books[0])
 
 
+class MetaRow(NamedTuple):
+    """One line of a record's details table: a label, and its value, linked if ``href`` is set."""
+
+    label: str
+    text: str
+    href: str | None = None
+
+
+async def marc_record_page(data: bytes, title: str, rows: list[MetaRow], books: list[str], next_url: str | None = None) -> SitePage:
+    try:
+        record = html.html_record(data)
+    except ValueError, PymarcException:
+        record = None
+    body = render_jinja_template(
+        "showmarc.html.jinja",
+        record=record,
+        rows=rows,
+        edition=await breadcrumb_edition(books),
+        next_url=next_url,
+        title=title,
+    )
+    return SitePage(body, page=PageMeta(title=title))
+
+
 @pages.get("/show-marc/{param:path}")
 async def show_marc_redirect(param: str) -> RedirectResponse:
     """What /show-marc/ was called before these pages moved here."""
@@ -111,26 +135,15 @@ async def show_marc(
     if format == "raw":
         return Response(result[0:length], media_type="application/marc")
 
-    try:
-        record = html.html_record(result[0:length])
-    except ValueError, PymarcException:
-        record = None
-
     source_record = get_source_record(f"{filename}:{offset}:{length}")
-    title = "MARC Record from " + source_record.source_name
-    body = render_jinja_template(
-        "showmarc.html.jinja",
-        record=record,
-        filename=filename,
-        begin=offset,
-        length=length,
-        edition=await breadcrumb_edition(books),
-        source_record=source_record,
-        show_next=bool(user and user.is_super_librarian and next_length),
-        next_length=next_length,
-        title=title,
-    )
-    return SitePage(body, page=PageMeta(title=title))
+    raw_url = source_record.url + "?format=raw"
+    rows = [
+        MetaRow(_("Record ID"), source_record.id),
+        MetaRow(_("Source"), source_record.source_name, source_record.source_url),
+        MetaRow(_("Download Link"), raw_url, raw_url),
+    ]
+    next_url = f"../{filename}:{offset + length}:{next_length}" if user and user.is_super_librarian and next_length else None
+    return await marc_record_page(result[0:length], "MARC Record from " + source_record.source_name, rows, books, next_url)
 
 
 @pages.get("/show-records/ia:{ia}")
@@ -155,14 +168,14 @@ async def show_ia(ia: str) -> Response:
         data = data.decode("utf-8").encode("raw_unicode_escape")
     assert len(data) == int(data[:5])
 
-    try:
-        record = html.html_record(data)
-    except ValueError, PymarcException:
-        record = None
-
-    title = "MARC record from Internet Archive"
-    body = render_jinja_template("showia.html.jinja", ia=ia, record=record, edition=await breadcrumb_edition(books), title=title)
-    return SitePage(body, page=PageMeta(title=title))
+    download = f"https://archive.org/download/{ia}/{ia}"
+    rows = [
+        MetaRow(_("Record ID"), "ia:" + ia),
+        MetaRow(_("Source"), _("Internet Archive"), "//archive.org/details/" + ia),
+        MetaRow(_("Download MARC XML"), download + "_marc.xml", download + "_marc.xml"),
+        MetaRow(_("Download MARC binary"), f"https://www.archive.org/download/{ia}/{ia}_meta.mrc", download + "_meta.mrc"),
+    ]
+    return await marc_record_page(data, "MARC record from Internet Archive", rows, books)
 
 
 async def show_item(ia: str) -> Response:
