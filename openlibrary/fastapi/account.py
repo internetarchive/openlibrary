@@ -8,13 +8,14 @@ import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from math import ceil
 from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from infogami import config
@@ -29,7 +30,7 @@ from openlibrary.accounts.model import (
 from openlibrary.core import stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
-from openlibrary.core.follows import PubSub
+from openlibrary.core.follows import Follow, PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError
 from openlibrary.core.shell.request import PageMeta
@@ -45,7 +46,9 @@ from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
+from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 logger = logging.getLogger("openlibrary.fastapi.account")
@@ -88,6 +91,84 @@ def _cookie_secure() -> bool:
     # localhost), so only set Secure outside local dev. Read per request so
     # tests can override LOCAL_DEV.
     return not get_ol_env().LOCAL_DEV
+
+
+def render_follows_page(
+    mb: MyBooksTemplate,
+    key: str,
+    *,
+    page: int,
+    page_size: int,
+    follow_count: int,
+    follows: list[Follow],
+    request_path: str,
+    pending_action_msg: str,
+) -> str:
+    """Render the follows list and its My Books shell.
+
+    Shared with web.py's temporary ``my_follows`` wrapper so both servers render the same page.
+    """
+    body = render_jinja_template(
+        "account/follows.html.jinja",
+        user=mb.user,
+        num_found=follow_count,
+        page=page,
+        results_per_page=page_size,
+        follows=follows,
+        manage=key == "following" and mb.is_my_page,
+        request_path=request_path,
+        current_user_key=mb.me.key if mb.me else None,
+        total_pages=max(1, ceil(follow_count / page_size)),
+    )
+    return render_jinja_template(
+        "account/follows_view.html.jinja",
+        mb=mb,
+        template=body,
+        header_title=_(key.capitalize()),
+        path=request_path.split("?", 1)[0],
+        request_path=request_path,
+        shelf_ids=shelf_ids(),
+        year=current_year(),
+        pending_action_msg=pending_action_msg,
+    )
+
+
+def _follows_page(username: str, key: str, page: str, request: Request) -> Response:
+    if not site.get().get(f"/people/{username}"):
+        return HTMLResponse(f"User {username}", status_code=status.HTTP_404_NOT_FOUND)
+
+    page_size = 25
+    follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
+    page_number = legacy_account._validate_follows_page(page, page_size, follow_count)
+    offset = max(0, (page_number - 1) * page_size)
+    follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
+
+    mb = MyBooksTemplate(username, "following")
+    pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
+    request_path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return SitePage(
+        render_follows_page(
+            mb,
+            key,
+            page=page_number,
+            page_size=page_size,
+            follow_count=follow_count,
+            follows=follows,
+            request_path=request_path,
+            pending_action_msg=pending_action_msg,
+        ),
+        page=PageMeta(title=_(key.capitalize())),
+    )
+
+
+@pages.get("/people/{username}/followers")
+def followers(username: str, request: Request, page: Annotated[str, Query()] = "1") -> Response:
+    return _follows_page(username, "followers", page, request)
+
+
+@pages.get("/people/{username}/following")
+def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> Response:
+    return _follows_page(username, "following", page, request)
 
 
 class AccountLoansResponse(BaseModel):

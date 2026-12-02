@@ -1171,8 +1171,16 @@ msgstr ""
 msgid "Download a copy of your %(link_start)sstar ratings%(link_end)s."
 msgstr ""
 
-#: account/follows.html
+#: account/follows.html account/follows.html.jinja
 msgid "There is nothing to see here yet."
+msgstr ""
+
+#: account/follows_view.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
+msgid "Following"
+msgstr ""
+
+#: account/follows_view.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
+msgid "Followers"
 msgstr ""
 
 #: account/ia_thirdparty_logins.html
@@ -1790,14 +1798,6 @@ msgstr ""
 
 #: account/verify.html
 msgid "Then, come back to Open Library and find some great books!"
-msgstr ""
-
-#: account/view.html books/mybooks_breadcrumb_select.html.jinja
-msgid "Following"
-msgstr ""
-
-#: account/view.html books/mybooks_breadcrumb_select.html.jinja
-msgid "Followers"
 msgstr ""
 
 #: ShareModal.html account/view.html stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
