@@ -10033,11 +10033,19 @@ msgid "Tag Works"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
-msgid "Create list..."
+msgid "Add to..."
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
-msgid "Create series..."
+msgid "New user list"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New community list"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New series"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
