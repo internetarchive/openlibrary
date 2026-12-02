@@ -116,7 +116,11 @@ class FakeServer:
         filename = self.filename(cover_id)
         if filename is None:
             return httpx.Response(404)
-        return httpx.Response(200, json={"id": cover_id, "filename": filename})
+        record = {"id": cover_id, "filename": filename}
+        override = self.pointers.get(cover_id)
+        if override:  # a test may pin per-size pointers (filename_s/_m/_l) on the record
+            record |= {k: v for k, v in override.items() if k.startswith("filename_")}
+        return httpx.Response(200, json=record)
 
 
 def make_http(server: FakeServer | None = None, max_requests: int = 10_000) -> Http:
@@ -203,6 +207,37 @@ def test_each_listed_cover_counts_once_though_its_row_names_it_twice():
 )
 def test_classify_pointer(status, filename, listed, expected):
     assert classify_pointer(14627720, status, filename, Zip("", "0014", 62), listed) == expected
+
+
+def test_classify_pointer_is_tier_aware():
+    # A tiered zip is judged against the record's own-size pointer, not the full-size one.
+    z = Zip("s", "0014", 61)
+    assert classify_pointer(1, 200, "s_covers_0014/s_covers_0014_61.zip", z, False) == "LOSS"
+    assert classify_pointer(1, 200, "s_covers_0014/s_covers_0014_61.zip", z, True) == "ok"
+    # The full-size pointer shares the item/batch but is the wrong size -- it must NOT
+    # satisfy an s-tier zip. (Before the fix this read LOSS, the tier-blind defect.)
+    assert classify_pointer(1, 200, "covers_0014/covers_0014_61.zip", z, False) == "indeterminate"
+    assert classify_pointer(1, 200, "m_covers_0014/m_covers_0014_61.zip", z, False) == "indeterminate"
+
+
+def test_tiered_census_reads_the_size_specific_pointer_not_the_full_size_one():
+    # A short s-tier zip, and three covers the census maps into it by ID arithmetic.
+    # Each record's full-size `filename` points at the matching full-size batch 61, so
+    # the tier-blind pointer()/classify_pointer read every missing ID as LOSS. The real
+    # verdict depends on `filename_s`, which this fixture varies.
+    listings = {"s_covers_0014_61": [14610000, 14610099]}
+    pointers = {
+        # listed in s_61 and its small image belongs there -> ok
+        14610050: {"id": 14610050, "filename": "covers_0014/covers_0014_61.zip", "filename_s": "s_covers_0014/s_covers_0014_61.zip"},
+        # missing from s_61, but its small image was finalized in a different s-zip -> not a loss
+        14615000: {"id": 14615000, "filename": "covers_0014/covers_0014_61.zip", "filename_s": "s_covers_0014/s_covers_0014_62.zip"},
+        # missing from s_61 and its small image truly belongs there -> a genuine tiered loss
+        14615001: {"id": 14615001, "filename": "covers_0014/covers_0014_61.zip", "filename_s": "s_covers_0014/s_covers_0014_61.zip"},
+    }
+    checker = Checker(make_http(FakeServer(listings, pointers)))
+    assert checker.id_verdict(14610050, "s") == "ok"
+    assert checker.id_verdict(14615000, "s") == "indeterminate"
+    assert checker.id_verdict(14615001, "s") == "LOSS"
 
 
 def test_sample_missing_takes_all_of_a_small_gap_and_five_of_a_large_one():

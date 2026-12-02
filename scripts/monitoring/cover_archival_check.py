@@ -138,7 +138,7 @@ ABOVE_TOP_OFFSETS = (0, BATCH_SIZE // 2, BATCH_SIZE - 1)
 EXIT_OK, EXIT_LOSS, EXIT_CONTROL, EXIT_INDETERMINATE, EXIT_BUDGET, EXIT_STALE = 0, 1, 2, 3, 4, 5
 
 ZIP_NAME = re.compile(r"(?:([sml])_)?covers_(\d{4})_(\d{2})")
-ZIP_POINTER = re.compile(r"covers_(\d{4})/covers_\1_(\d{2})\.zip")
+ZIP_POINTER = re.compile(r"(?:([sml])_)?covers_(\d{4})/(?:[sml]_)?covers_\2_(\d{2})\.zip")
 LOCAL_POINTER = re.compile(r"\d{4}/\d{2}/\d{2}/[^/]+\.jpg")
 LISTING_ENTRY = re.compile(r"(\d{10})(?:-[SML])?\.jpg")
 LISTING_END = re.compile(r"</table>.*</html>", re.DOTALL | re.IGNORECASE)
@@ -297,7 +297,7 @@ def classify_pointer(cover_id: int, status: int, filename: str | None, z: Zip, l
     if LOCAL_POINTER.fullmatch(filename):
         return "partial"
     m = ZIP_POINTER.fullmatch(filename)
-    if not m or (m[1], int(m[2])) != (z.item, z.batch):
+    if not m or ((m[1] or ""), m[2], int(m[3])) != (z.tier, z.item, z.batch):
         return "indeterminate"
     return "ok" if listed else "LOSS"
 
@@ -321,7 +321,7 @@ class Checker:
         self._listings: dict[Zip, set[int] | None] = {}
         self._zips: dict[tuple[str, str], list[Zip]] = {}
         self._reread: dict[tuple[str, str], list[Zip] | None] = {}
-        # Full-size zips that a cover's filename pointed into during this run.
+        # Zips (any size) a cover's size-specific filename pointed into during this run.
         self.pointed: set[Zip] = set()
 
     def fetch_listing(self, z: Zip) -> set[int] | None:
@@ -338,8 +338,14 @@ class Checker:
             self._listings[z] = self.fetch_listing(z)
         return self._listings[z]
 
-    def pointer(self, cover_id: int) -> tuple[int, str | None]:
-        """Return (HTTP status, filename). Nothing else from the body is kept."""
+    def pointer(self, cover_id: int, tier: str = "") -> tuple[int, str | None]:
+        """Return (HTTP status, the finalized zip pointer for ``tier``). Nothing else is kept.
+
+        The record carries one pointer per size -- ``filename`` for the full size and
+        ``filename_{s,m,l}`` for the tiers -- so a tiered census must read its own size's
+        field; judging a tiered zip against the full-size ``filename`` misreads it.
+        """
+        field = "filename" if not tier else f"filename_{tier}"
         try:
             r = self.http.get(f"https://covers.openlibrary.org/b/id/{cover_id}.json")
         except httpx.TransportError:
@@ -347,13 +353,13 @@ class Checker:
         if r.status_code != 200:
             return r.status_code, None
         try:
-            filename = r.json().get("filename")
+            filename = r.json().get(field)
         except ValueError:
             return r.status_code, None
         if not isinstance(filename, str):
             return 200, None
         if m := ZIP_POINTER.fullmatch(filename):
-            self.pointed.add(Zip("", m[1], int(m[2])))
+            self.pointed.add(Zip(m[1] or "", m[2], int(m[3])))
         return 200, filename
 
     def zips(self, tier: str, item: str) -> list[Zip]:
@@ -388,7 +394,7 @@ class Checker:
         z = zip_for_id(cover_id, tier)
         if not (listed := self.listing(z)):
             return "indeterminate"
-        status, filename = self.pointer(cover_id)
+        status, filename = self.pointer(cover_id, tier)
         return classify_pointer(cover_id, status, filename, z, cover_id in listed)
 
     def check(self, z: Zip) -> dict:
@@ -403,7 +409,7 @@ class Checker:
         if not missing:
             return row | {"verdict": "ok", "evidence_ids": []}
         sample = sample_missing(missing)
-        verdicts = {i: classify_pointer(i, *self.pointer(i), z, listed=False) for i in sample}
+        verdicts = {i: classify_pointer(i, *self.pointer(i, z.tier), z, listed=False) for i in sample}
         worst = max(verdicts.values(), key=SEVERITY.index)
         evidence = [i for i, v in verdicts.items() if v == worst]
         row |= {"sampled": len(sample), "verdict": worst, "evidence_ids": evidence}
