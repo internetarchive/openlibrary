@@ -7,9 +7,10 @@ from fastapi.testclient import TestClient
 # The web.py plugin setup, which loads plugins.openlibrary.partials before worksearch.code is imported.
 import openlibrary.plugins.openlibrary.code  # noqa: F401
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute, solr_unavailable_handler
+from openlibrary.plugins.openlibrary.home import get_featured_subjects
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse
-from openlibrary.plugins.worksearch.subjects import get_subject_async
+from openlibrary.plugins.worksearch.subjects import get_subject, get_subject_async
 from openlibrary.utils.request_context import RequestContextVars, req_context
 from openlibrary.utils.solr import SolrUnavailableError
 
@@ -82,3 +83,30 @@ async def test_subject_without_raise_on_error_keeps_the_missing_count(monkeypatc
 
     assert subject.work_count is None
     assert subject.works == []
+
+
+def test_webpy_get_subject_keeps_the_missing_count_when_solr_fails(monkeypatch):
+    """The sync wrapper web.py calls (the homepage's featured subjects, /opds) must not raise."""
+
+    async def run_solr_query_async(*args, **kwargs):
+        return failed_response()
+
+    monkeypatch.setattr(worksearch_code, "run_solr_query_async", run_solr_query_async)
+    req_context.set(RequestContextVars(None, "test", "en", False, False))
+
+    subject = get_subject("/subjects/love", limit=0)
+
+    assert subject.work_count is None
+
+
+def test_featured_subjects_render_without_counts_when_solr_fails(monkeypatch):
+    async def run_solr_query_async(*args, **kwargs):
+        return failed_response()
+
+    monkeypatch.setattr(worksearch_code, "run_solr_query_async", run_solr_query_async)
+    req_context.set(RequestContextVars(None, "test", "en", False, False))
+
+    featured = get_featured_subjects()
+
+    assert featured
+    assert all(subject["key"].startswith("/subjects/") and subject["work_count"] is None for subject in featured)
