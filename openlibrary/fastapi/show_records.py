@@ -37,7 +37,9 @@ MAX_RECORD_BYTES = 100_000
 MIN_RECORD_BYTES = 5
 NEXT_LENGTH_BYTES = 5
 
-TIMEOUT = 3.0
+# archive.org usually answers in well under a second but has taken 4-5s when degraded (#13874).
+# Waiting here doesn't hold a worker, and the page is useless without the record.
+TIMEOUT = 10.0
 
 # https://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:299505697:862
 re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
