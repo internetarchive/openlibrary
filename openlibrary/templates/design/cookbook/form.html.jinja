@@ -4,7 +4,7 @@
   Switches and short menus stay on one line. One primary action at the left.
 #}
 {% import "design/cookbook/_parts.html.jinja" as parts %}
-{% set LANGUAGES = "[{\"value\":\"en\",\"label\":\"English\"},{\"value\":\"es\",\"label\":\"Spanish\"},{\"value\":\"fr\",\"label\":\"French\"},{\"value\":\"de\",\"label\":\"German\"},{\"value\":\"hi\",\"label\":\"Hindi\"},{\"value\":\"ja\",\"label\":\"Japanese\"}]" %}
+{% set LANGUAGES = '[{"value":"en","label":"English"},{"value":"es","label":"Spanish"},{"value":"fr","label":"French"},{"value":"de","label":"German"},{"value":"hi","label":"Hindi"},{"value":"ja","label":"Japanese"}]' %}
 <div class="ol-page ol-page--medium cookbook-page">
     <header class="ol-page-header">
         <a class="ol-page-header__back" href="#">{{ icon("arrow-left", size="sm") }} Account</a>
@@ -40,7 +40,8 @@
                            spellcheck="false"
                            aria-invalid="true"
                            aria-describedby="cb-handle-help cb-handle-error">
-                    <p class="ol-field__error" id="cb-handle-error">Letters, numbers and hyphens only. Try “mary-lennox”.</p>
+                    <p class="ol-field__error"
+                       id="cb-handle-error">Letters, numbers and hyphens only. Try “mary-lennox”.</p>
                 </div>
             </div>
             <div class="ol-field">
@@ -87,7 +88,7 @@
                     {"value": "public", "label": "Everyone", "description": "Your reading log appears on your profile and in search."},
                     {"value": "followers", "label": "People you follow", "description": "Only readers you follow can open your shelves."},
                     {"value": "private", "label": "Only you", "description": "Your shelves stay private. Lists you publish are still public."},
-            ] %}
+                ] %}
                 {% include "forms/choice_list.html.jinja" %}
             {% endwith %}
         </fieldset>

@@ -3,7 +3,7 @@
     <!--islist-->
     <ul>
         {% for p in pages %}
-            {% if p.type.key != '/type/delete' %}
+            {% if p.type.key != "/type/delete" %}
                 <li>
                     <a href="{{ homepath }}{{ p.key }}">{{ p.key }}</a>
                 </li>

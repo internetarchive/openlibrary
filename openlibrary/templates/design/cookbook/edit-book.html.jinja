@@ -6,10 +6,10 @@
 #}
 {% import "design/cookbook/_parts.html.jinja" as parts %}
 {% set book = books[0] %}
-{% set ROLES = "[{\"value\":\"illustrator\",\"label\":\"Illustrator\"},{\"value\":\"editor\",\"label\":\"Editor\"},{\"value\":\"translator\",\"label\":\"Translator\"},{\"value\":\"introduction\",\"label\":\"Introduction\"},{\"value\":\"narrator\",\"label\":\"Narrator\"}]" %}
-{% set EDITION_IDS = "[{\"value\":\"isbn_13\",\"label\":\"ISBN 13\"},{\"value\":\"isbn_10\",\"label\":\"ISBN 10\"},{\"value\":\"lccn\",\"label\":\"LCCN\"},{\"value\":\"oclc\",\"label\":\"OCLC/WorldCat\"},{\"value\":\"goodreads\",\"label\":\"Goodreads\"}]" %}
-{% set WORK_IDS = "[{\"value\":\"wikidata\",\"label\":\"Wikidata\"},{\"value\":\"viaf\",\"label\":\"VIAF\"},{\"value\":\"librarything\",\"label\":\"LibraryThing\"}]" %}
-{% set CLASSIFICATIONS = "[{\"value\":\"dewey\",\"label\":\"Dewey Decimal\"},{\"value\":\"lc\",\"label\":\"Library of Congress\"},{\"value\":\"udc\",\"label\":\"Universal Decimal\"}]" %}
+{% set ROLES = '[{"value":"illustrator","label":"Illustrator"},{"value":"editor","label":"Editor"},{"value":"translator","label":"Translator"},{"value":"introduction","label":"Introduction"},{"value":"narrator","label":"Narrator"}]' %}
+{% set EDITION_IDS = '[{"value":"isbn_13","label":"ISBN 13"},{"value":"isbn_10","label":"ISBN 10"},{"value":"lccn","label":"LCCN"},{"value":"oclc","label":"OCLC/WorldCat"},{"value":"goodreads","label":"Goodreads"}]' %}
+{% set WORK_IDS = '[{"value":"wikidata","label":"Wikidata"},{"value":"viaf","label":"VIAF"},{"value":"librarything","label":"LibraryThing"}]' %}
+{% set CLASSIFICATIONS = '[{"value":"dewey","label":"Dewey Decimal"},{"value":"lc","label":"Library of Congress"},{"value":"udc","label":"Universal Decimal"}]' %}
 {# One stacked field: label, help, then whatever control the caller renders. #}
 {% macro field(id, label, help="", optional=false, wide=false) %}
     <div class="ol-field{% if wide %} ol-field--wide{% endif %}">
@@ -102,7 +102,7 @@
                             {"value": "fiction", "label": "Fiction", "description": "Novels, stories, plays and poems."},
                             {"value": "nonfiction", "label": "Nonfiction", "description": "History, biography, memoir, essays, how-to and reference."},
                             {"value": "", "label": "Not sure", "description": "Hard to call, like a book based on a true story."},
-                    ] %}
+                        ] %}
                         {% include "forms/choice_list.html.jinja" %}
                     {% endwith %}
                 </fieldset>
@@ -295,7 +295,9 @@
                                   aria-describedby="cb-e-toc-help"></textarea>
                     {% endcall %}
                     {% call field("cb-e-notes", "Notes", help="Anything of interest, like “A Plume Book”.", optional=true, wide=true) %}
-                        <textarea id="cb-e-notes" name="notes" hidden>Illustrated in colour by Charles Robinson.</textarea>
+                        <textarea id="cb-e-notes"
+                                  name="notes"
+                                  hidden>Illustrated in colour by Charles Robinson.</textarea>
                         <ol-markdown-editor target-id="cb-e-notes" height="96px">
                         </ol-markdown-editor>
                     {% endcall %}

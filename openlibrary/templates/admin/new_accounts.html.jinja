@@ -118,7 +118,7 @@
                                     <span class="new-accounts__minor new-accounts__clip"
                                           title="{{ row.displayname }}">{{ row.displayname }}</span>
                                     {% if row.email %}<span class="new-accounts__minor new-accounts__clip"
-      title="{{ row.email }}">{{ row.email }}</span>{% endif %}
+                                                            title="{{ row.email }}">{{ row.email }}</span>{% endif %}
                                     <span class="new-accounts__minor">
                                         {% if row.status not in ("active", "verified", "blocked") %}<span class="new-accounts__status">{{ row.status }}</span>{% endif %}
                                         <a href="{{ row.key }}">{{ _("Profile") }}</a> · <a href="/admin/people/{{ row.username }}">{{ _("Admin page") }}</a>
@@ -172,7 +172,8 @@
                                                         <span class="new-accounts__status new-accounts__status--inactive">{{ _("deleted") }}</span>
                                                     {% endif %}
                                                 </span>
-                                                <span class="new-accounts__minor new-accounts__clip" title="{{ when }}">{{ when }}</span>
+                                                <span class="new-accounts__minor new-accounts__clip"
+                                                      title="{{ when }}">{{ when }}</span>
                                             </li>
                                         {% endfor %}
                                     </ol>

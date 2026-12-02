@@ -118,7 +118,9 @@
                     <ul class="contrib-linkouts">
                         {% for link in links %}
                             <li>
-                                <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }}{{ icon("external-link", size="sm") }}</a>
+                                <a href="{{ link.url }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer">{{ link.label }}{{ icon("external-link", size="sm") }}</a>
                             </li>
                         {% endfor %}
                     </ul>
@@ -133,7 +135,9 @@
                 <li>
                     <p>
                         {{ note.text }}
-                        {% if note.href %}<a href="{{ note.href }}" target="_blank" rel="noopener noreferrer">{{ _("Guideline") }}</a>{% endif %}
+                        {% if note.href %}<a href="{{ note.href }}"
+                                             target="_blank"
+                                             rel="noopener noreferrer">{{ _("Guideline") }}</a>{% endif %}
                     </p>
                 </li>
             {% endfor %}
@@ -265,7 +269,8 @@
                     </span>
                     <span class="contrib-cover-option__text">
                         <span class="contrib-cover-option__title">{{ _("Upload a new image") }}</span>
-                        <span class="contrib-cover-option__meta" data-cover-upload-name>{{ _("Drop a file here, paste, or browse") }}</span>
+                        <span class="contrib-cover-option__meta"
+                              data-cover-upload-name>{{ _("Drop a file here, paste, or browse") }}</span>
                     </span>
                 </label>
                 <ol-button class="contrib-cover-option__browse" variant="secondary" size="small" type="button" data-cover-browse>
@@ -399,14 +404,17 @@
                                 {% if data.many %}
                                     {{ chip_label("contrib-other-label", row.label, data.field_guide.check) }}
                                 {% elif data.choices %}
-                                    <span class="contrib-record__ask-label" id="contrib-other-label">{{ row.label }}</span>
+                                    <span class="contrib-record__ask-label"
+                                          id="contrib-other-label">{{ row.label }}</span>
                                 {% else %}
                                     <label for="contrib-other-value">{{ row.label }}</label>
                                 {% endif %}
                             </dt>
                             <dd>
                                 {{ answer_control(task, data.field_guide, data.is_identifier, data.value, data.languages, data.cover_suggestion, data.choices, data.many) }}
-                                {% if data.is_identifier %}<p class="contrib-field__verdict" data-id-verdict role="status"></p>{% endif %}
+                                {% if data.is_identifier %}
+                                    <p class="contrib-field__verdict" data-id-verdict role="status"></p>
+                                {% endif %}
                                 {% if data.suggestions %}
                                     <div class="contrib-suggest" data-suggest>
                                         <span class="contrib-suggest__label">{{ _("Other editions say…") }}</span>
