@@ -45,10 +45,15 @@ TIMEOUT = 10.0
 re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
 
 
-def archive_org_error(response: httpx.Response) -> str:
-    """archive.org's answer as the one-line "ERROR:…" page these URLs answer with."""
-    kind = "Server" if response.status_code >= 500 else "Client"
-    return f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}"
+def archive_org_error(error: httpx.HTTPError) -> SitePage:
+    """A failed archive.org read as the one-line "ERROR:…" page these URLs answer with."""
+    if isinstance(error, httpx.TimeoutException):
+        return SitePage("ERROR: archive.org timed out")
+    if isinstance(error, httpx.HTTPStatusError):
+        response = error.response
+        kind = "Server" if response.status_code >= 500 else "Client"
+        return SitePage(f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}")
+    return SitePage("ERROR: could not reach archive.org")
 
 
 async def fetch_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
@@ -94,12 +99,8 @@ async def show_marc(
             "https://archive.org/download/" + filename,
             {"Range": f"bytes={offset}-{offset + size + NEXT_LENGTH_BYTES - 1}"},
         )
-    except httpx.TimeoutException:
-        return SitePage("ERROR: archive.org timed out")
-    except httpx.TransportError:
-        return SitePage("ERROR: could not reach archive.org")
-    except httpx.HTTPStatusError as e:
-        return SitePage(archive_org_error(e.response))
+    except httpx.HTTPError as e:
+        return archive_org_error(e)
 
     if (len_in_rec := int(result[:5])) != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
@@ -136,14 +137,10 @@ async def show_marc(
 async def show_ia(ia: str) -> Response:
     try:
         data = await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.mrc")
-    except httpx.TimeoutException:
-        return SitePage("ERROR: archive.org timed out")
-    except httpx.TransportError:
-        return SitePage("ERROR: could not reach archive.org")
-    except httpx.HTTPStatusError as e:
-        if e.response.status_code != status.HTTP_404_NOT_FOUND:
-            return SitePage(archive_org_error(e.response))
-        return await show_item(ia)
+    except httpx.HTTPError as e:
+        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == status.HTTP_404_NOT_FOUND:
+            return await show_item(ia)
+        return archive_org_error(e)
 
     books = await infobase_async.things({"type": "/type/edition", "source_records": "ia:" + ia}) or await infobase_async.things(
         {"type": "/type/edition", "ocaid": ia}
@@ -172,12 +169,8 @@ async def show_item(ia: str) -> Response:
     """An item with no MARC record of its own: send the reader to archive.org, or show why not."""
     try:
         await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.xml")
-    except httpx.TimeoutException:
-        return SitePage("ERROR: archive.org timed out")
-    except httpx.TransportError:
-        return SitePage("ERROR: could not reach archive.org")
-    except httpx.HTTPStatusError as e:
-        return SitePage(archive_org_error(e.response))
+    except httpx.HTTPError as e:
+        return archive_org_error(e)
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
 
 
