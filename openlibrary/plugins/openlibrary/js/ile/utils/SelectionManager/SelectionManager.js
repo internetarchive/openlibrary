@@ -516,6 +516,14 @@ SelectionManager.ACTIONS = [
         href: olids => `/account/lists/add?seeds=${olids.join(',')}`
     },
     {
+        applies_to_type: ['work'],
+        requires_type: ['work'],
+        multiple_only: false,
+        name: 'Create series...',
+        label: _('Create series...'),
+        href: olids => `/series/add?seeds=${olids.join(',')}`
+    },
+    {
         applies_to_type: ['work', 'edition'],
         requires_type: ['work'],
         multiple_only: true,

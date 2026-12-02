@@ -161,6 +161,11 @@ $jsdef lazy_thing_preview(key, render_fn_name):
 
         <hr />
 
+        $if new and list_type == 'series':
+            <div>
+                <ol-button class="series-enumerate" variant="secondary" size="small">$_('Number books 1, 2, 3…')</ol-button>
+            </div>
+
         <ol class="list-edit__items multi-input-autocomplete multi-input-autocomplete--seeds">
             $if lst.seeds:
                 $for i, seed in enumerate(lst.seeds):
