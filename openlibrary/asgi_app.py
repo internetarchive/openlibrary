@@ -194,6 +194,7 @@ def _include_page_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
     from openlibrary.fastapi.library_explorer import pages as library_explorer_pages
+    from openlibrary.fastapi.lists import pages as lists_pages
     from openlibrary.fastapi.merge_stats import pages as merge_stats_pages
     from openlibrary.fastapi.publishers import pages as publishers_pages
     from openlibrary.fastapi.search import pages as search_pages
@@ -207,6 +208,7 @@ def _include_page_routers(app: FastAPI) -> None:
     app.include_router(account_pages)
     app.include_router(barcodescanner_pages)
     app.include_router(library_explorer_pages)
+    app.include_router(lists_pages)
     app.include_router(merge_stats_pages)
     app.include_router(publishers_pages)
     app.include_router(search_pages)
