@@ -7168,7 +7168,7 @@ msgid "Description (optional)"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "Number books 1, 2, 3…"
+msgid "Enumerate 1, 2, 3, ..."
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
