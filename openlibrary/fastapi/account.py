@@ -680,3 +680,15 @@ async def verify_human_challenge() -> Response:
     )
     stats.increment("ol.verify_human.verified")
     return response
+
+
+def forgot_ia_page() -> SitePage:
+    body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+@pages.get("/account/email/forgot-ia")
+async def account_email_forgot_ia() -> SitePage:
+    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup,
+    # so only this method moves here. web.py also serves GET until ops routes it here.
+    return forgot_ia_page()
