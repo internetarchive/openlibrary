@@ -174,19 +174,30 @@ async def show_item(ia: str) -> Response:
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
 
 
+EXTERNAL_RECORD_URLS = {
+    "amazon": "https://www.amazon.com/gp/product/{}",
+    "bwb": "https://www.betterworldbooks.com/product/detail/{}",
+    "google_books": "https://www.googleapis.com/books/v1/volumes?q=isbn:{}",
+}
+
+
+def external_record_page(source: str, record_id: str) -> SitePage:
+    """A record imported from a bookseller or Google Books: OL keeps no copy, so link to theirs."""
+    title = _("Record details of") + f" {source}:{record_id}"
+    body = render_jinja_template("showexternal.html.jinja", url=EXTERNAL_RECORD_URLS[source].format(record_id), title=title)
+    return SitePage(body, page=PageMeta(title=title))
+
+
 @pages.get("/show-records/amazon:{asin}")
 async def show_amazon(asin: str) -> SitePage:
-    title = _("Record details of") + " amazon:" + asin
-    return SitePage(render_jinja_template("showamazon.html.jinja", asin=asin, title=title), page=PageMeta(title=title))
+    return external_record_page("amazon", asin)
 
 
 @pages.get("/show-records/bwb:{isbn}")
 async def show_bwb(isbn: str) -> SitePage:
-    title = _("Record details of") + " bwb:" + isbn
-    return SitePage(render_jinja_template("showbwb.html.jinja", isbn=isbn, title=title), page=PageMeta(title=title))
+    return external_record_page("bwb", isbn)
 
 
 @pages.get("/show-records/google_books:{isbn}")
 async def show_google_books(isbn: str) -> SitePage:
-    title = _("Record details of") + " google_books:" + isbn
-    return SitePage(render_jinja_template("showgoogle_books.html.jinja", isbn=isbn, title=title), page=PageMeta(title=title))
+    return external_record_page("google_books", isbn)

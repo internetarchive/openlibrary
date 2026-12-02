@@ -208,12 +208,19 @@ def test_ia_missing_item_shows_the_archive_org_error(site_page_app, no_editions,
     assert "ERROR:404 Client Error: Not Found for url: https://archive.org/download/x/y" in response.text
 
 
-@pytest.mark.parametrize("record_id", ["amazon:0803226616", "bwb:9780521281706", "google_books:0803226616"])
-def test_other_sources_page(client, record_id):
+@pytest.mark.parametrize(
+    ("record_id", "url"),
+    [
+        ("amazon:0803226616", "https://www.amazon.com/gp/product/0803226616"),
+        ("bwb:9780521281706", "https://www.betterworldbooks.com/product/detail/9780521281706"),
+        ("google_books:0803226616", "https://www.googleapis.com/books/v1/volumes?q=isbn:0803226616"),
+    ],
+)
+def test_other_sources_page(client, record_id, url):
     response = client.get(f"/show-records/{record_id}")
     assert response.status_code == 200
     assert f"<h1>Record details of {record_id}</h1>" in response.text
-    assert "This record came from" in response.text
+    assert f'This record came from <a href="{url}">{url}</a>.' in response.text
 
 
 def test_fetch_reads_only_the_record(client, fetch):

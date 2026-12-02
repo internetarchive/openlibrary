@@ -675,7 +675,7 @@ msgstr ""
 msgid "Incorrect. Please try again."
 msgstr ""
 
-#: showamazon.html.jinja showbwb.html.jinja showgoogle_books.html.jinja
+#: showexternal.html.jinja
 msgid "This record came from"
 msgstr ""
 
