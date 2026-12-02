@@ -715,7 +715,7 @@ msgstr ""
 msgid "Download Link"
 msgstr ""
 
-#: showmarc.html type/tag/index.html.jinja
+#: showmarc.html
 msgid "Next"
 msgstr ""
 
@@ -7358,6 +7358,26 @@ msgstr ""
 msgid "Add this tag now"
 msgstr ""
 
+#: type/tag/index.html.jinja
+msgid "Singular tag type"
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "Test tag"
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "No tag type"
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "No description"
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "No URL slug"
+msgstr ""
+
 #: openlibrary/fastapi/tags.py openlibrary/plugins/upstream/addtag.py type/tag/index.html.jinja
 msgid "Tags"
 msgstr ""
@@ -7367,11 +7387,37 @@ msgid "Tags curated by Open Library librarians."
 msgstr ""
 
 #: type/tag/index.html.jinja
-msgid "View subject page"
+#, python-format
+msgid "%(count)d tag"
+msgid_plural "%(count)d tags"
+msgstr[0] ""
+msgstr[1] ""
+
+#: type/tag/index.html.jinja
+#, python-format
+msgid "%(count)d type"
+msgid_plural "%(count)d types"
+msgstr[0] ""
+msgstr[1] ""
+
+#: type/tag/index.html.jinja
+msgid "There are more tags than this page can show at once, so the counts below are a floor."
 msgstr ""
 
 #: type/tag/index.html.jinja
-msgid "Previous"
+msgid "Filter by tag type"
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "Data quality"
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "Tags a curator may want to fix."
+msgstr ""
+
+#: type/tag/index.html.jinja
+msgid "View subject page"
 msgstr ""
 
 #: type/tag/index.html.jinja
