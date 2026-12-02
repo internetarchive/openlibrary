@@ -103,6 +103,24 @@ def test_tags_index_counts_every_type_even_while_filtered_to_one(client):
     assert 'id="type-subject"' not in html
 
 
+def test_tags_index_lists_untyped_tags_in_their_own_section(client):
+    """build_tag_dashboard sorts the untyped bucket last; it belongs in the listing."""
+    mock_site(
+        things=["/tags/OL1T", "/tags/OL2T"],
+        get_many=[tag_doc(), tag_doc(key="/tags/OL2T", name="Stray", tag_type="")],
+    )
+
+    response = client.get("/tags")
+
+    html = response.text
+    assert 'id="type-none"' in html
+    assert "No tag type" in html
+    assert "Stray" in html
+    # The untyped bucket gets no filter pill, and is not counted as a type.
+    assert 'href="/tags?type="' not in html
+    assert "1 type" in html
+
+
 def test_tags_index_reports_an_unknown_type_as_empty(client):
     current_site = mock_site(things=["/tags/OL1T"], get_many=[tag_doc()])
 

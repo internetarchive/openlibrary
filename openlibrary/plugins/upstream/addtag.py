@@ -345,8 +345,8 @@ class tags_index(delegate.page):
 
     def GET(self):
         i = web.input(type=None)
-        # #14743 deleted the Templetor template that carried
-        # `ctx.setdefault('cssfile', 'tags')`, so nothing loads page-tags.css.
+        # No template sets `cssfile` for this page, so without this the shell
+        # falls back to page-user.css and the dashboard loses its styles.
         context.setdefault("cssfile", "tags")
 
         tag_keys = site.get().things({"type": "/type/tag", "limit": TAG_DASHBOARD_LIMIT})
