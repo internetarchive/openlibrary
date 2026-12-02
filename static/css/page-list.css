@@ -1,0 +1,207 @@
+/**
+ * Stylesheet entry point for the page of one list
+ * (/people/<user>/lists/OL…L), built from the page primitives.
+ */
+@import "base/common.css";
+@import "base/headings.css";
+@import "base/helpers-common.css";
+@import "layout/index.css";
+@import "components/header-bar.css";
+@import "components/skip-link.css";
+@import "components/iaBar.css";
+@import "components/buttonGhost.css";
+@import "components/buttonBtn.css";
+@import "components/buttonCta.css";
+@import "components/generic-dropper.css";
+@import "components/page-banner.css";
+@import "components/header.css";
+@import "components/footer.css";
+@import "components/language.css";
+@import "components/flash-messages.css";
+@import "components/share-popover.css";
+@import "components/sort-dropper.css";
+@import "components/pagination.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
+
+/* ol-page first: the others refine its link colours at equal specificity. */
+@import "components/ol-page.css";
+@import "components/ol-card.css";
+@import "components/ol-list.css";
+@import "components/ol-message.css";
+
+/* Header: the list's own words, held to a readable measure. */
+.list-page__text {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  flex: 1 1 20rem;
+  min-width: 0;
+  max-width: 60ch;
+}
+
+.list-page__byline {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  color: var(--color-text-secondary);
+}
+
+.list-page__avatar {
+  flex: none;
+  border-radius: var(--border-radius-avatar);
+  object-fit: cover;
+}
+
+.list-page__description {
+  font-size: var(--font-size-body-large);
+  color: var(--color-text-secondary);
+}
+
+/* The header is several lines tall, so its actions sit level with the top line, not the last. */
+.list-page__header-row {
+  align-items: flex-start;
+}
+
+.list-page__progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-stack-xs) var(--spacing-inline-md);
+}
+
+.list-page__progress-bar {
+  flex: none;
+  width: 1.5rem;
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--border-radius-pill);
+  background: var(--color-border-subtle);
+  appearance: none;
+}
+
+.list-page__progress-bar::-webkit-progress-bar {
+  background: var(--color-border-subtle);
+}
+
+.list-page__progress-bar::-webkit-progress-value {
+  background: var(--color-success-object);
+}
+
+.list-page__progress-bar::-moz-progress-bar {
+  background: var(--color-success-object);
+}
+
+/* A book is the row's subject, so its cover is larger than the recipe's thumbnail. */
+.list-page .ol-item__media {
+  width: 48px;
+}
+
+.list-page__row .ol-item__title {
+  font-size: var(--font-size-body-large);
+}
+
+/* The curator's note reads as their words about the book, under its facts. */
+.list-page__note {
+  max-width: 65ch;
+  margin-block-start: var(--spacing-stack-xs);
+  line-height: var(--line-height-body);
+  color: var(--color-text);
+}
+
+.list-page__note > :first-child {
+  margin-block-start: 0;
+}
+
+.list-page__note > :last-child {
+  margin-block-end: 0;
+}
+
+/* One width for every row's button, so the column reads as a column. */
+.list-page__cta {
+  width: 9rem;
+}
+
+/* --width-breakpoint-tablet */
+@media (max-width: 767px) {
+  .list-page__row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* The cover runs beside both the text and the buttons under it. */
+  .list-page__row .ol-item__media {
+    grid-row: span 2;
+  }
+
+  .list-page__row-actions {
+    grid-column: 2;
+  }
+}
+
+/* Covers sit as they do in a carousel: the same number across at each width
+   (OlCarousel's breakpoints) and the same gap, so a cover is one size
+   wherever it is met. */
+.list-page__books {
+  container-type: inline-size;
+}
+
+.list-page__covers {
+  --list-cover-columns: 8;
+
+  display: grid;
+  grid-template-columns: repeat(var(--list-cover-columns), minmax(0, 1fr));
+  gap: var(--spacing-carousel-gap);
+  padding: 0;
+  list-style: none;
+}
+
+@container (max-width: 1024px) {
+  .list-page__covers {
+    --list-cover-columns: 7;
+  }
+}
+
+@container (max-width: 768px) {
+  .list-page__covers {
+    --list-cover-columns: 5;
+  }
+}
+
+@container (max-width: 600px) {
+  .list-page__covers {
+    --list-cover-columns: 4;
+  }
+}
+
+@container (max-width: 480px) {
+  .list-page__covers {
+    --list-cover-columns: 3;
+  }
+}
+
+/* As on a carousel card: on a fine pointer the bookmark waits for hover,
+   focus, or its popover being open, and a shelved book keeps its mark as
+   status. Touch has nothing to hover, so it is always shown. */
+@media (hover: hover) and (pointer: fine) {
+  .list-page__covers ol-book-cover > ol-shelf-button:not([shelf]) {
+    opacity: 0;
+  }
+
+  .list-page__covers ol-book-cover:hover > ol-shelf-button,
+  .list-page__covers ol-book-cover[link-focus] > ol-shelf-button,
+  .list-page__covers ol-book-cover > ol-shelf-button:focus-within,
+  .list-page__covers ol-book-cover > ol-shelf-button[open] {
+    opacity: 1;
+  }
+}
+
+.list-page__footer {
+  color: var(--color-text-secondary);
+}
+
+/* The Read button is a link; keep its label out of the page's link colour. */
+.list-page__cta a.cta-btn:any-link {
+  color: var(--color-on-primary);
+  text-decoration: none;
+}

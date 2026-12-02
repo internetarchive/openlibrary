@@ -63,6 +63,12 @@
   cursor: pointer;
 }
 
+/* :any-link so a link row also beats a page's own link colour (.ol-page). */
+.share-popover__links .share-popover__link:any-link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
 /* Decorative tier: the label carries the meaning. */
 .share-popover__links .share-popover__link .ol-icon {
   color: var(--color-icon-muted);

@@ -670,6 +670,12 @@ $(function () {
         import('./list_books').then(module => module.ListBooks.init());
     }
 
+    // List page toolbar
+    const listPage = document.querySelector('.list-page');
+    if (listPage) {
+        import('./list_page').then(module => module.initListPage(listPage));
+    }
+
     // Sort options popover (results toolbars)
     const sortOptions = document.querySelector('.sort-options');
     if (sortOptions) {

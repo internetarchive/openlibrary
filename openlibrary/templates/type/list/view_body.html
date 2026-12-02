@@ -56,11 +56,6 @@ $def seed_meta_line(seed):
         <span class="type small">$seed.type</span>
     </span>
 
-    $if sort == 'last_modified' and seed.last_update:
-        <span class="time">
-            $:_('Edited <span>%(date)s</span>', date=datestr(seed.last_update))
-        </span>
-
 $def seed_attrs(seed):
     data-seed-key="$seed.key"
     data-list-key="$list.key"

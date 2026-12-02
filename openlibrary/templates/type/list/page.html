@@ -1,0 +1,47 @@
+$def with (lst, view)
+
+$# The page for one list. `view` is the ListPage built in
+$# openlibrary/plugins/openlibrary/list_page.py; series keep type/list/view.
+
+$var title: $view.name
+$ _x = ctx.setdefault('cssfile', 'list')
+$ bodyclass = ctx.setdefault('bodyclass', [])
+$ bodyclass.append('full-width')
+
+$ title_with_site = _("%(name)s | Lists | Open Library", name=view.name)
+$ meta_description = view.name
+$if lst.description:
+    $ meta_description = _("%(title)s: %(description)s", title=view.name, description=lst.description)
+
+$putctx("description", meta_description)
+$if days_since(lst.created) < 30:
+    $ putctx('robots', 'noindex')
+
+$add_metatag(property="twitter:card", content="summary_large_image")
+$add_metatag(property="twitter:site", content="@openlibrary")
+$add_metatag(property="twitter:title", content=title_with_site)
+$add_metatag(property="twitter:description", content= _("View the list on Open Library."))
+$add_metatag(property="twitter:image", content=request.canonical_url + "/preview.png")
+
+$add_metatag(property="og:title", content=title_with_site)
+$add_metatag(property="og:type", content="website")
+$add_metatag(property="og:url", content=request.canonical_url)
+$add_metatag(property="og:site_name", content="Open Library")
+$add_metatag(property="og:description", content=meta_description)
+$add_metatag(property="og:image", content=request.canonical_url + "/preview.png")
+
+$set_share_links(url=request.canonical_url, title=view.name, view_context=ctx)
+$ share_html = ''
+$if ctx.get('share_links'):
+    $ share_trigger = '<ol-button slot="trigger" data-ol-link-track="ListPage|Share">%s %s</ol-button>' % (macros.icon("share-2", slot="icon-start"), websafe(_('Share')))
+    $ share_html = macros.ShareModal(ctx.get('share_links'), request.home, share_trigger, show_embed=False, placement="bottom-end")
+
+$# Confirmation messages for ListViewBody.js; see confirm-template.js
+<template id="remove-seed-dialog">
+    $_('This item will be removed from the list.')
+</template>
+<template id="delete-list-dialog">
+    $_('This is the last item in the list. Removing it will delete the whole list.')
+</template>
+
+$:render_jinja_template("type/list/page.html.jinja", view=view, share_html=str(share_html))

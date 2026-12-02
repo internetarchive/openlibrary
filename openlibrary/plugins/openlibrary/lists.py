@@ -36,11 +36,12 @@ from openlibrary.core.models import (
 )
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary.list_page import build_list_page
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
 from openlibrary.plugins.worksearch import subjects
-from openlibrary.plugins.worksearch.code import get_solr_works
+from openlibrary.plugins.worksearch.code import get_remembered_layout, get_solr_works
 from openlibrary.utils import olid_to_key
 from openlibrary.utils.request_context import set_context_from_legacy_web_py, site
 
@@ -696,8 +697,6 @@ def sort_list_seeds(seeds: list[ListSeed], sort: str | None) -> list[ListSeed]:
         others = [seed for seed in seeds if seed.type not in ("work", "edition")]
         # str(): legacy records can hold a non-string title.
         return sorted(books, key=lambda seed: utils.strip_accents(str(seed.title)).casefold()) + others
-    if sort == "last_modified":
-        return h.safesort(seeds, reverse=True, key=lambda seed: seed.last_update)
     return seeds
 
 
@@ -741,6 +740,12 @@ class list_view(delegate.page):
             web.redirect(lst.location)
 
         page = safeint(query_param("page"), 1) - 1
+        if lst.type.key != "/type/series":
+            view = build_list_page(
+                lst, sort=query_param("sort", None), page=max(page, 0), layout=get_remembered_layout(), readable_only=query_param("readable", None) == "true"
+            )
+            return render_template("type/list/page", lst, view)
+
         # A series always stays in volume order.
         sort = None if lst.type.key == "/type/series" else query_param("sort", None)
         page_size = LIST_VIEW_PAGE_SIZE
