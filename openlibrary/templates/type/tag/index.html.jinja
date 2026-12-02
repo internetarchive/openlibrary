@@ -19,13 +19,15 @@
 {% set groups = dashboard.groups | selectattr("tag_type") | list %}
 {% set shown_groups = groups if not tag_type else groups | selectattr("tag_type", "eq", tag_type) | list %}
 {% set flagged = flag_labels | selectattr(0, "in", dashboard.flags) | list %}
+{% set tag_total = dashboard.total | default(0) %}
+{% set type_total = groups | length %}
 <div id="contentHead">
     <h1>{{ _("Tags") }}</h1>
     <p>{{ _("Tags curated by Open Library librarians.") }}</p>
     <p class="tags-dashboard__summary">
-        {{ ngettext("%(count)d tag", "%(count)d tags", dashboard.total, count=dashboard.total) }}
+        {{ ngettext("%(count)d tag", "%(count)d tags", tag_total, count=tag_total) }}
         <span aria-hidden="true">·</span>
-        {{ ngettext("%(count)d type", "%(count)d types", groups | length, count=groups | length) }}
+        {{ ngettext("%(count)d type", "%(count)d types", type_total, count=type_total) }}
     </p>
 </div>
 <div id="contentBody">
