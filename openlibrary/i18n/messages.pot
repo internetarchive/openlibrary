@@ -3519,6 +3519,10 @@ msgstr ""
 msgid "E.g. Harry Potter, The Sword of Truth"
 msgstr ""
 
+#: books/edit.html books/edit/edition.html shell/footer.html.jinja
+msgid "Help"
+msgstr ""
+
 #: books/edit.html type/edition/view.html type/work/view.html
 msgid "Work Identifiers"
 msgstr ""
@@ -3960,10 +3964,6 @@ msgstr ""
 
 #: books/edit/edition.html
 msgid "Note the highest number in each pagination pattern."
-msgstr ""
-
-#: books/edit/edition.html shell/footer.html.jinja
-msgid "Help"
 msgstr ""
 
 #: books/edit/edition.html
