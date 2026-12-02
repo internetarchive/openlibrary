@@ -211,6 +211,7 @@ export const UI_LANG_TO_MARC = {
     sc: 'srd',
     sl: 'slv',
     sq: 'alb',
+    sv: 'swe',
     te: 'tel',
     tl: 'tgl',
     tr: 'tur',
