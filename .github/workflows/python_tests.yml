@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
-      # For tests that need a real Postgres (they read OL_TEST_POSTGRES and skip without it)
+      # For tests that need a real Postgres (they read OL_TEST_COVERSTORE_POSTGRES and skip without it)
       postgres:
         image: postgres:16@sha256:95206741a5b214807675e14165369d05b93a9cf692223b616d07cca227e74b0b
         env:
@@ -66,7 +66,7 @@ jobs:
           make test-i18n
       - name: Run tests
         env:
-          OL_TEST_POSTGRES: host=localhost port=5432 user=postgres password=postgres dbname=postgres
+          OL_TEST_COVERSTORE_POSTGRES: host=localhost port=5432 user=postgres password=postgres dbname=postgres
         run: |
           git fetch --no-tags --prune --depth=1 origin master
           # The integration tests mostly wait on PostgreSQL (pre-installed on the runner), so they run in the background.

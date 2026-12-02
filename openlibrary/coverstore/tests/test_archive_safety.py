@@ -5,7 +5,7 @@ real Postgres, loaded from coverstore/schema.sql, with covers inserted by
 db.new(). archive.org is faked: like the real one, it keeps each upload's bytes
 as they were when uploaded.
 
-They need a Postgres to run: set OL_TEST_POSTGRES to a libpq-style string,
+They need a Postgres to run: set OL_TEST_COVERSTORE_POSTGRES to a libpq-style string,
 e.g. "host=localhost port=5432 user=postgres password=postgres dbname=postgres".
 CI sets it (.github/workflows/python_tests.yml); without it they are skipped.
 """
@@ -30,7 +30,7 @@ BATCH = 14_620_000  # covers_0014_62, the batch #9836 lost covers from
 NEXT_BATCH = BATCH + archive.BATCH_SIZE
 SUFFIXES = {"": "", "s": "-S", "m": "-M", "l": "-L"}
 
-pytestmark = pytest.mark.skipif(not os.environ.get("OL_TEST_POSTGRES"), reason="needs OL_TEST_POSTGRES")
+pytestmark = pytest.mark.skipif(not os.environ.get("OL_TEST_COVERSTORE_POSTGRES"), reason="needs OL_TEST_COVERSTORE_POSTGRES")
 
 
 class FakeArchiveOrg:
@@ -112,7 +112,7 @@ def store(tmp_path, monkeypatch):
     (tmp_path / "localdisk").mkdir()
     monkeypatch.setattr(config, "data_root", str(tmp_path), raising=False)
 
-    params = dict(part.split("=", 1) for part in os.environ["OL_TEST_POSTGRES"].split())
+    params = dict(part.split("=", 1) for part in os.environ["OL_TEST_COVERSTORE_POSTGRES"].split())
     connect = {"dbn": "postgres", "db": params["dbname"], "user": params["user"], "pw": params.get("password", "")}
     connect |= {k: params[k] for k in ("host", "port") if k in params}
     schema = f"archive_test_{uuid.uuid4().hex[:12]}"
