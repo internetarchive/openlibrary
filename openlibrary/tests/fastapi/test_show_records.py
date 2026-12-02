@@ -99,6 +99,29 @@ def test_marc_raw_format_returns_the_record(client):
     assert response.content == MARC
 
 
+def test_marc_invalid_record_shows_the_error_page(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"00005"))
+    response = TestClient(site_page_app(pages)).get("/show-records/marc_test/records.mrc:0:5")
+    assert response.status_code == 200
+    assert "Invalid MARC record." in response.text
+    assert "LEADER:" not in response.text
+
+
+def test_marc_raw_format_returns_a_record_that_does_not_parse(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"00005"))
+    response = TestClient(site_page_app(pages)).get("/show-records/marc_test/records.mrc:0:5?format=raw")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/marc"
+    assert response.content == b"00005"
+
+
+def test_ia_invalid_record_shows_the_error_page(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"00005"))
+    response = TestClient(site_page_app(pages)).get("/show-records/ia:invalid_item")
+    assert response.status_code == 200
+    assert "Invalid MARC record." in response.text
+
+
 def test_marc_page_escapes_the_filename(client):
     response = client.get(f"/show-records/marc_{quote('<script>alert(1)</script>')}.mrc:0:{LENGTH}")
     assert response.status_code == 200

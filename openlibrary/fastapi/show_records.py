@@ -2,8 +2,8 @@
 
 Every page here reads its record straight from archive.org, which serves a file
 through a redirect to a storage node and a byte range into it. Those reads are
-slow and sometimes fail; a timeout or an HTTP error shows the same error text
-web.py has always shown, rather than a 500.
+slow and sometimes fail, so a timeout or an HTTP error is shown as a one-line
+"ERROR: ..." page rather than a 500.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import httpx
 from fastapi import APIRouter, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
+from pymarc.exceptions import PymarcException
 
 from openlibrary.catalog.marc import html
 from openlibrary.core import infobase_async
@@ -91,15 +92,13 @@ async def show_marc(
     if (len_in_rec := int(result[:5])) != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
 
+    if format == "raw":
+        return Response(result[0:length], media_type="application/marc")
+
     try:
         record = html.html_record(result[0:length])
-    except ValueError:
+    except ValueError, PymarcException:
         record = None
-
-    if format == "raw":
-        # An invalid record has no bytes to return; web.py raised AttributeError
-        # here, and this keeps the 500 until that is fixed.
-        return Response(record.data, media_type="application/marc")  # type: ignore[union-attr]
 
     source_record = get_source_record(f"{filename}:{offset}:{length}")
     title = "MARC Record from " + source_record.source_name
@@ -143,7 +142,7 @@ async def show_ia(ia: str) -> Response:
 
     try:
         record = html.html_record(data)
-    except ValueError:
+    except ValueError, PymarcException:
         record = None
 
     title = "MARC record from Internet Archive"
