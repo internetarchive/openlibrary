@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from fastapi.params import Depends as DependsParam
     from starlette.types import Receive, Scope, Send
 
-SOLR_UNAVAILABLE_HEADERS = {"Retry-After": "30"}
+SOLR_UNAVAILABLE_HEADERS = {"Retry-After": "30", "Cache-Control": "no-store"}
 
 
 async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:

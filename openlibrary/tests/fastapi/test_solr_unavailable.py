@@ -29,6 +29,7 @@ def test_page_route_answers_503_in_the_site_shell(site_page_app):
 
     assert response.status_code == 503
     assert response.headers["retry-after"] == "30"
+    assert response.headers["cache-control"] == "no-store"
     assert "<title>solr-down-page | Open Library</title>" in response.text
     assert "temporarily unavailable" in response.text
 
@@ -45,6 +46,7 @@ def test_json_route_answers_503_with_a_json_body():
 
     assert response.status_code == 503
     assert response.headers["retry-after"] == "30"
+    assert response.headers["cache-control"] == "no-store"
     assert "temporarily unavailable" in response.json()["detail"]
 
 
