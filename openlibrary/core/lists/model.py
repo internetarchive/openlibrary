@@ -292,7 +292,7 @@ class List(Thing):
 
         facet_names = ["subject_facet", "place_facet", "person_facet", "time_facet"]
         try:
-            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1)
+            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1, request_label="LIST_SUBJECT_FACETS")
         except OSError:
             logger.error("Error in finding subjects of list %s", self.key, exc_info=True)
             return []
@@ -539,7 +539,7 @@ class Seed:
     @cached_property
     def document(self) -> Subject | Thing:
         if isinstance(self.value, str):
-            return get_subject(self.get_subject_url(self.value))
+            return get_subject(self.get_subject_url(self.value), request_label="LIST_SEED_SUBJECT")
         else:
             return self.value
 
