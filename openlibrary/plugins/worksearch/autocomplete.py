@@ -61,11 +61,23 @@ class autocomplete(delegate.page):
         if self.olid_suffix:
             embedded_olid = find_olid_in_string(q, self.olid_suffix)
 
-        fq = fq or self.fq
         if embedded_olid:
-            docs = self.select_docs(f'key:"{self.olid_to_key(embedded_olid)}"', i.limit, fq)
+            solr_q = f'key:"{self.olid_to_key(embedded_olid)}"'
         else:
-            docs = self.search_docs(i.q, i.limit, fq)
+            solr_q = self.query.format(q=q)
+
+        fq = fq or self.fq
+        params = {
+            "q_op": "AND",
+            "rows": i.limit,
+            **({"fq": fq} if fq else {}),
+            # limit the fields returned for better performance
+            "fl": self.fl,
+            **({"sort": self.sort} if self.sort else {}),
+        }
+
+        data = get_solr().select(solr_q, **params)
+        docs = data["docs"]
 
         if embedded_olid and not docs:
             # Grumble! Work not in solr yet. Create a dummy.
@@ -79,22 +91,7 @@ class autocomplete(delegate.page):
                 self.doc_wrap(d)
                 result_docs.append(d)
 
-        return to_json(result_docs[: i.limit])
-
-    def select_docs(self, solr_q: str, limit: int, fq: Iterable[str] | None) -> list[dict]:
-        params = {
-            "q_op": "AND",
-            "rows": limit,
-            **({"fq": fq} if fq else {}),
-            # limit the fields returned for better performance
-            "fl": self.fl,
-            **({"sort": self.sort} if self.sort else {}),
-        }
-        return get_solr().select(solr_q, **params)["docs"]
-
-    def search_docs(self, q: str, limit: int, fq: Iterable[str] | None) -> list[dict]:
-        """Find the docs matching the user's (unescaped) query."""
-        return self.select_docs(self.query.format(q=Solr.escape(q).strip()), limit, fq)
+        return to_json(result_docs)
 
 
 class languages_autocomplete(delegate.page):
@@ -125,16 +122,21 @@ class works_autocomplete(autocomplete):
             doc["full_title"] += ": " + doc["subtitle"]
         doc["name"] = doc.get("title")
 
-    def search_docs(self, q: str, limit: int, fq: Iterable[str] | None) -> list[dict]:
+    def direct_get(self, fq: Iterable[str] | None = None):
+        i = web.input(q="", limit=5)
+        if not i.q.strip():
+            return to_json([])
+        if find_olid_in_string(i.q, self.olid_suffix):
+            return super().direct_get(fq)
+        limit = safeint(i.limit, 5)
+
         # Ranked like the main book search (/search.json).
         # Deferred: code.py imports this module during its setup()
         from openlibrary.plugins.worksearch.code import work_search_async
 
-        if not q.strip():
-            return []
         resp = async_bridge.run(
             work_search_async(
-                {"q": q},
+                {"q": i.q},
                 # Over-fetch so dropping orphaned editions (see doc_filter) still fills `limit`
                 limit=limit * 2,
                 fields=self.fl,
@@ -143,7 +145,10 @@ class works_autocomplete(autocomplete):
                 request_label="WORK_AUTOCOMPLETE",
             )
         )
-        return resp["docs"]
+        docs = [d for d in resp["docs"] if self.doc_filter(d)][:limit]
+        for d in docs:
+            self.doc_wrap(d)
+        return to_json(docs)
 
 
 class authors_autocomplete(autocomplete):
