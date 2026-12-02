@@ -5361,7 +5361,7 @@ msgstr ""
 msgid "Your lists"
 msgstr ""
 
-#: lists/home.html.jinja
+#: lists/home.html.jinja type/list/page.html.jinja
 #, python-format
 msgid "See all %(count)d"
 msgstr ""

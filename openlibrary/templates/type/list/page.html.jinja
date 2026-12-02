@@ -162,7 +162,16 @@
             <section class="ol-section" aria-labelledby="list-page-more">
                 <div class="ol-section__header">
                     <h2 class="ol-section__title" id="list-page-more">{{ _('More lists by %(name)s', name=view.owner_name) }}</h2>
-                    <a class="ol-section__link" href="{{ view.more_lists_url }}">{{ _("See all") }}</a>
+                    {# No link when this list and the rows are all there is. #}
+                    {% if view.owner_list_count > view.more_lists | length + 1 %}
+                        <a class="ol-section__link" href="{{ view.more_lists_url }}">
+                            {% if view.owner_list_count < 100 %}
+                                {{ _("See all %(count)d", count=view.owner_list_count) }}
+                            {% else %}
+                                {{ _("See all") }}
+                            {% endif %}
+                        </a>
+                    {% endif %}
                 </div>
                 {{ list_rows(view.more_lists, show_owner=false) }}
             </section>

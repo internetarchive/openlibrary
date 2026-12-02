@@ -204,6 +204,7 @@ def test_more_lists_leaves_out_this_one_and_empty_ones(page, monkeypatch):
     view = page.build(_list([_seed("/works/OL1W")], owner=owner))
 
     assert [(card["name"], card["item_count"]) for card in view.more_lists] == [("Untitled list", 3), ("List 4", 4), ("List 5", 5), ("List 6", 6)]
+    assert view.owner_list_count == 8
 
 
 class _Thing(SimpleNamespace):

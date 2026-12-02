@@ -108,6 +108,7 @@ class ListPage:
     total_pages: int
     first_index: int
     more_lists: list[ListCard] = field(default_factory=list)
+    owner_list_count: int = 0  # includes this list; stops at 100, the most get_lists() returns
     more_lists_url: str = ""
     edit_url: str = ""
     history_url: str = ""
@@ -274,9 +275,9 @@ def _readable_keys(summary: dict[str, dict]) -> set[str]:
     return {key for key, doc in summary.items() if doc.get("ebook_access") and EbookAccess.from_solr_str(doc["ebook_access"]) >= floor}
 
 
-def _more_lists(lst: List, owner) -> list[ListCard]:
+def _more_lists(lst: List, owner_lists: list[List]) -> list[ListCard]:
     """The owner's most recently changed other lists; an empty one has nothing to show in a row."""
-    others = [other for other in owner.get_lists() if other.key != lst.key and other.seeds]
+    others = [other for other in owner_lists if other.key != lst.key and other.seeds]
     cards = build_cards(others[:MORE_LISTS])
     for card in cards:
         card["name"] = card["name"] or _("Untitled list")
@@ -320,6 +321,7 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
         progress = _progress(work_keys, states)
 
     owner = lst.get_owner()
+    owner_lists = owner.get_lists() if owner else []
 
     return ListPage(
         key=lst.key,
@@ -341,7 +343,8 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
         page=page + 1,
         total_pages=total_pages,
         first_index=page * page_size,
-        more_lists=_more_lists(lst, owner) if owner else [],
+        more_lists=_more_lists(lst, owner_lists),
+        owner_list_count=len(owner_lists),
         more_lists_url=f"{owner.key}/lists" if owner else "",
         edit_url=lst.url("/edit"),
         history_url=lst.url(m="history"),
