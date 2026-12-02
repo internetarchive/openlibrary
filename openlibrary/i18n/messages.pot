@@ -1171,7 +1171,7 @@ msgstr ""
 msgid "Download a copy of your %(link_start)sstar ratings%(link_end)s."
 msgstr ""
 
-#: account/follows.html account/follows.html.jinja
+#: account/follows.html.jinja
 msgid "There is nothing to see here yet."
 msgstr ""
 

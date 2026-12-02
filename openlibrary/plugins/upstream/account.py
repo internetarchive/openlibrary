@@ -1248,6 +1248,11 @@ class my_follows(delegate.page):
     path = r"/people/([^/]+)/(followers|following)"
 
     def GET(self, username, key=""):
+        # Local imports: openlibrary.fastapi.account imports this module, and this wrapper is temporary.
+        from markupsafe import escape
+
+        from openlibrary.fastapi.account import render_follows_page
+
         page_size = 25
         i = web.input(page=1)
 
@@ -1260,9 +1265,19 @@ class my_follows(delegate.page):
         follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
 
         mb = MyBooksTemplate(username, "following")
-        manage = key == "following" and mb.is_my_page
-        template = render["account/follows"](mb.user, follow_count, page, page_size, follows, manage=manage)
-        return mb.render(header_title=_(key.capitalize()), template=template)
+        pending_action_msg = mb.get_pending_action_banner() if mb.me else ""
+        body = render_follows_page(
+            mb,
+            key,
+            page=page,
+            page_size=page_size,
+            follow_count=follow_count,
+            follows=follows,
+            request_path=web.ctx.fullpath,
+            pending_action_msg=pending_action_msg,
+        )
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_(key.capitalize())))
 
 
 def get_account_loans_json(user: User) -> dict[str, Any]:
