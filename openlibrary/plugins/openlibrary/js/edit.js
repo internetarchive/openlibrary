@@ -1,6 +1,7 @@
 import $ from 'jquery';
 import { _, fmt } from './i18n.js';
 import { init as initAutocomplete } from './autocomplete';
+import { RecentValueStore } from './recent-values.js';
 import { init as initJqueryRepeat } from './jquery.repeat';
 import { trimInputValues } from './utils.js';
 
@@ -111,7 +112,8 @@ export function initLanguageMultiInputAutocomplete() {
                 render_language_field,
                 {
                     endpoint: '/languages/_autocomplete',
-                    sortable: true
+                    sortable: true,
+                    recent_store: new RecentValueStore('languages')
                 },
                 {
                     max: 6,
@@ -213,7 +215,8 @@ export function initSeriesMultiInputAutocomplete() {
                 endpoint: '/series/_autocomplete',
                 // Don't render "Create new series" if searching by key
                 addnew: query => !/OL\d+L/i.test(query),
-                sortable: true
+                sortable: true,
+                recent_store: new RecentValueStore('series')
             },
             {
                 minChars: 2,

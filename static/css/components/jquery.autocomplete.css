@@ -43,6 +43,13 @@
   background-color: var(--light-yellow);
 }
 
+.ac_results li.ac_heading {
+  cursor: default;
+  font-size: var(--font-size-label-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+
 .ac_results .ac_language {
   font-size: var(--font-size-title-medium);
   color: var(--black);
