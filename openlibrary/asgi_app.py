@@ -20,10 +20,12 @@ from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
+from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
 from openlibrary.utils import prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
 from openlibrary.utils.request_context import set_context_from_fastapi
 from openlibrary.utils.sentry import Sentry, init_sentry
+from openlibrary.utils.solr import SolrUnavailableError
 
 logger = logging.getLogger("openlibrary.asgi_app")
 STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
@@ -56,6 +58,7 @@ def _load_legacy_wsgi():
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
+    from openlibrary.config import apply_env_overrides
 
     ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
     ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
@@ -64,6 +67,7 @@ def _load_legacy_wsgi():
     config.site = "openlibrary.org"
 
     infogami.load_config(ol_config_file)
+    apply_env_overrides()
 
     # Configure infobase from YAML reference in openlibrary.yml
     if config.get("infobase_config_file"):
@@ -155,8 +159,11 @@ def _include_routers(app: FastAPI) -> None:
     from openlibrary.fastapi.publishers import router as publishers_router
     from openlibrary.fastapi.search import pages as search_pages
     from openlibrary.fastapi.search import router as search_router
+    from openlibrary.fastapi.snippets import pages as snippets_pages
+    from openlibrary.fastapi.snippets import router as snippets_router
     from openlibrary.fastapi.stats import router as stats_router
     from openlibrary.fastapi.status import pages as status_pages
+    from openlibrary.fastapi.status import public_router as status_public_router
     from openlibrary.fastapi.status import router as status_router
     from openlibrary.fastapi.subjects import router as subjects_router
     from openlibrary.fastapi.tags import pages as tags_pages
@@ -182,7 +189,9 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
     app.include_router(search_router)
+    app.include_router(snippets_router)
     app.include_router(stats_router)
+    app.include_router(status_public_router)
     app.include_router(status_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
@@ -196,6 +205,7 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(merge_stats_pages)
     app.include_router(publishers_pages)
     app.include_router(search_pages)
+    app.include_router(snippets_pages)
     app.include_router(status_pages)
     app.include_router(tags_pages)
     app.include_router(tasks_pages)
@@ -258,6 +268,8 @@ def create_app() -> FastAPI | None:
         lifespan=lifespan,
         strict_content_type=False,  # A breaking change and not applicable to our app. See: https://fastapi.tiangolo.com/advanced/strict-content-type/
     )
+
+    app.add_exception_handler(SolrUnavailableError, solr_unavailable_handler)
 
     app.add_middleware(
         CORSMiddleware,

@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
@@ -7,6 +8,7 @@ import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { queueAction } from './utils';
+import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
@@ -52,7 +54,7 @@ initAnalytics();
 $(function () {
     const $autocomplete = $('.multi-input-autocomplete');
     if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init($));
+        import('./autocomplete').then(module => module.init());
     }
 
     // Open Library Tasks pages (/tasks)
@@ -60,15 +62,27 @@ $(function () {
         import('./contribute').then(module => module.init());
     }
 
+    // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
+    if (document.querySelector('[data-many-choice]')) {
+        import('./tag-chips').then(module => module.init());
+    }
+
+    // Form rows that hide on another field's answer (the edit page's genres under nonfiction)
+    if (document.querySelector('[data-hide-when]')) {
+        import('./hide-when').then(module => module.init());
+    }
+
+    // Links that open another ol-tabs panel at a field (the edit page's work tags summary on the edition tab)
+    if (document.querySelector('a[data-tab-link]')) {
+        import('./tab-link').then(module => module.init());
+    }
+
     // hide all images in .no-img
     $('.no-img img').hide();
 
-    // disable save button after click
-    $("button[name='_save']").on('submit', function () {
-        $(this).attr('disabled', true);
-    });
+    init();
 
-    init($);
+    initRecentValues();
 
     const edition = document.getElementById('addWork');
     const autocompleteAuthor = document.querySelector('.multi-input-autocomplete--author');
@@ -183,9 +197,20 @@ $(function () {
     if (interestButtons.length) {
         import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
     }
+    const seriesEnumerateButton = document.querySelector('#list-edit .series-enumerate');
+    if (seriesEnumerateButton) {
+        import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
+    }
+
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');
+    }
+
+    // Snippets feed page (/snippets)
+    const snippetsGrid = document.querySelector('.js-snippets');
+    if (snippetsGrid) {
+        import('./snippets').then(module => module.initSnippets(snippetsGrid));
     }
 
     // Carousels rendered with the page (home/welcome.html, account/mybooks.html); lazy rows are set up by lazy-carousel.js.

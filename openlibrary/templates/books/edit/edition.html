@@ -98,6 +98,20 @@ $jsdef render_work_autocomplete_item(item):
                 <input type="text" name="edition--subtitle" id="edition-subtitle" value="$book.subtitle"/>
             </div>
         </div>
+
+        $ work_tag_names = work_tag_summary(work)
+        <div class="edition-work-tags">
+            <span class="edition-work-tags__label">$_("Genre:")</span>
+            <ul>
+                $if work_tag_names:
+                    $for tag_name in work_tag_names:
+                        <li class="edition-work-tags__tag">$tag_name</li>
+                $else:
+                    <li>$_("Not set")</li>
+                <li>$_("Applies to all editions")</li>
+                <li><a href="#about" data-tab-link="work-tags">$_("Edit in Work Details")</a></li>
+            </ul>
+        </div>
         <fieldset class="major">
             <legend>$_("Publishing Info")</legend>
 
