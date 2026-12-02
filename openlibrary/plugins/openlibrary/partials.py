@@ -1477,11 +1477,6 @@ class NearbyBooksPartial:
 
     @classmethod
     async def generate_async(cls, params: NearbyBooksParams, full_path: str = "/") -> dict:
-        # Book pages leave this carousel out for bots, and each uncached answer costs up to
-        # four Solr queries, two of them range scans over every work.
-        if is_bot():
-            return {"partials": ""}
-
         books = await gather_nearby_books_async(
             work_key=params.work_key,
             language=params.language,

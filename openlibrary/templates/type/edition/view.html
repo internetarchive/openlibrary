@@ -488,7 +488,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
         lang_obj = edition.languages[0]
         nearby_books_lang = (lang_obj.key if hasattr(lang_obj, "key") else str(lang_obj)).split("/")[-1]
 
-  $if work and work.key and not is_bot():
+  $if work and work.key:
     $ component_times['NearbyBooksCarousel'] = time()
     $:render_jinja_template("RawQueryCarouselPlaceholder.html.jinja", **build_nearby_books_placeholder_config(work.key, nearby_books_lang))
     $ component_times['NearbyBooksCarousel'] = time() - component_times['NearbyBooksCarousel']
