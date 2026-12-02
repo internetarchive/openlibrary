@@ -108,3 +108,18 @@ class TestListSeedsPost:
 
         assert response.status_code == 403
         assert response.json() == {"detail": "Permission denied."}
+
+    @pytest.mark.parametrize("seed", ["OL1X", "ol1w"])
+    def test_post_seeds_invalid_olid_returns_bad_request(self, fastapi_client, mock_authenticated_user, seed):
+        with patch("openlibrary.fastapi.lists.site") as mock_site_context:
+            mock_list = MagicMock()
+            mock_site = MagicMock()
+            mock_site.get.return_value = mock_list
+            mock_site.can_write.return_value = True
+            mock_site_context.get.return_value = mock_site
+
+            response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [seed], "remove": []})
+
+        assert response.status_code == 400
+        assert response.json() == {"detail": f"Invalid olid: {seed}"}
+        mock_list._save.assert_not_called()

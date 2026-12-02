@@ -150,7 +150,7 @@ def olid_to_key(olid: str) -> str:
         "W": "works",
         "M": "books",
         "L": "lists",
-    }[olid[-1]]
+    }.get(olid[-1:])
     if not typ:
         raise ValueError(f"Invalid olid: {olid}")
     return f"/{typ}/{olid}"
