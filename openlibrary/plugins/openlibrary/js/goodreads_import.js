@@ -11,7 +11,10 @@ const importLabel = count => fmt(ngettext('Import %(count)s Book', 'Import %(cou
  * @returns {string}
  */
 export function toCsvField(value) {
-    return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+    // No regex literal with a quote in it here: Babel's JavaScript extractor, which builds
+    // messages.pot, reads that quote as the start of a string and skips every _() after it.
+    const needsQuotes = ['"', ',', '\r', '\n'].some(ch => value.includes(ch));
+    return needsQuotes ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
 /**

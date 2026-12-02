@@ -170,6 +170,16 @@ describe('Goodreads import', () => {
         expect(row('111').lastElementChild.textContent).toBe('Failed to add rating');
     });
 
+    test('reports a read date that could not be saved', async () => {
+        stubEditionLookup({ 111: edition(1) });
+        stubPosts(['/check-ins']);
+        renderPage([bookRow({ isbn: '111', title: 'Read', dateRead: '2024/03/09' })]);
+
+        await runImport();
+
+        expect(row('111').lastElementChild.textContent).toBe('Failed to set the read date');
+    });
+
     test('counts a book only once its reading log request has finished', async () => {
         stubEditionLookup({ 111: edition(1) });
         let answer;
