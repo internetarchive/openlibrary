@@ -381,7 +381,7 @@ class TestResolveListViewItems:
         items = legacy_lists._resolve_list_view_items([seed])
 
         # get_solr_works is only ever queried with `work`-type seed keys
-        solr_mock.assert_called_once_with(set(), editions=True)
+        solr_mock.assert_called_once_with(set(), editions=True, request_label="LIST_SEEDS")
         assert items[0].doc == edition_doc
         assert items[0].availability == {"status": "available"}
 

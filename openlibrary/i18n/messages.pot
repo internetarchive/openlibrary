@@ -6164,7 +6164,7 @@ msgid "Grid"
 msgstr ""
 
 #: search/lists.html.jinja
-msgid "Search Lists"
+msgid "Search Lists & Series"
 msgstr ""
 
 #: search/lists.html.jinja
@@ -7916,6 +7916,10 @@ msgstr ""
 
 #: RelatedSubjects.html.jinja
 msgid "Related..."
+msgstr ""
+
+#: SearchNavigation.html.jinja
+msgid "Lists & Series"
 msgstr ""
 
 #: SearchResultsWork.html

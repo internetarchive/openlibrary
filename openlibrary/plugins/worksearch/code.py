@@ -249,7 +249,12 @@ async def _run_work_search_async(
 public(get_request_lang)
 
 
-async def get_solr_works_async(work_keys: set[str], fields: Iterable[str] | None = None, editions=False) -> dict[str, web.storage]:
+async def get_solr_works_async(
+    work_keys: set[str],
+    fields: Iterable[str] | None = None,
+    editions=False,
+    request_label: SolrRequestLabel = "UNLABELLED",
+) -> dict[str, web.storage]:
     from openlibrary.plugins.worksearch.search import get_solr
 
     # Avoid making query if no work keys provided
@@ -267,6 +272,7 @@ async def get_solr_works_async(work_keys: set[str], fields: Iterable[str] | None
             rows=len(work_keys),
             fields=list(fields),
             facet=False,
+            request_label=request_label,
             extra_params=[
                 # {!terms f=key} uses Solr's TermsQuery, which avoids the
                 # maxBooleanClauses limit an OR-joined query hits at large key
@@ -281,7 +287,7 @@ async def get_solr_works_async(work_keys: set[str], fields: Iterable[str] | None
             for doc in resp.docs
         }
     else:
-        return {doc["key"]: doc for doc in await get_solr().get_many_async(work_keys, fields)}
+        return {doc["key"]: doc for doc in await get_solr().get_many_async(work_keys, fields, request_label=request_label)}
 
 
 # Create a sync wrapper for backward compatibility
@@ -967,6 +973,7 @@ def top_books_from_author(akey: str, rows=5) -> SearchResponse:
         sort="editions",
         rows=rows,
         facet=False,
+        request_label="MERGE_AUTHORS_TOP_BOOKS",
     )
 
 
@@ -1205,6 +1212,7 @@ def random_author_search(limit=10) -> SearchResponse:
         {"q": "*:*"},
         rows=limit,
         sort="random.hourly",
+        request_label="RANDOM_AUTHORS",
     )
 
 

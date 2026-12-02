@@ -225,7 +225,7 @@ class readinglog_stats(app.view):
         stats = get_cached_reading_log_stats(limit)
 
         all_keys = {f"/works/OL{item['work_id']}W" for leaderboard in stats["leaderboard"].values() for item in leaderboard}
-        solr_docs = get_solr_works(all_keys)
+        solr_docs = get_solr_works(all_keys, request_label="LOAN_STATS")
 
         # Batch-fetch any works Solr missed in a single call instead of
         # one site.get().get() per work (N+1).

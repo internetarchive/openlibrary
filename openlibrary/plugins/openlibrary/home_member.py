@@ -305,6 +305,7 @@ def readable_editions(docs: list) -> dict[str, list[dict]] | None:
             ("copies.rows", COPIES_FETCHED),
             ("copies.fl", "key,ia,language,ebook_access,cover_i"),
             ("wt", "json"),
+            ("ol.label", "HOME_MEMBER_EDITIONS"),
         ]
         answer = async_bridge.run(get_solr().raw_request("select", urlencode(params), _timeout=EDITIONS_TIMEOUT_SECS)).json()
         if answer.get("responseHeader", {}).get("partialResults"):
