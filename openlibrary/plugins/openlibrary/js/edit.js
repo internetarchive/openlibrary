@@ -4,6 +4,7 @@ import { _, fmt } from './i18n.js';
 import { init as initAutocomplete } from './autocomplete';
 import { RecentValueStore } from './recent-values.js';
 import { init as initJqueryRepeat } from './jquery.repeat';
+import { isValidURL } from './nonjquery_utils.js';
 import { trimInputValues } from './utils.js';
 
 // render_* globals are provided by the edit edition, author-autocomplete and
@@ -374,19 +375,6 @@ export async function initEdit() {
     input.focus();
     // scroll such that top of the content is visible
     document.getElementById('contentHead')?.scrollIntoView();
-}
-
-/**
- * Assesses URL validity using built-in URL object.
- * @param string url
- */
-export function isValidURL(url) {
-    try {
-        new URL(url);
-        return true;
-    } catch (e) {
-        return false;
-    }
 }
 
 /**
