@@ -669,10 +669,10 @@ $(function () {
         import('./list_books').then(module => module.ListBooks.init());
     }
 
-    // Sort options popover (results toolbars)
-    const sortOptions = document.querySelector('.sort-options');
-    if (sortOptions) {
-        import('./sort_options').then(module => module.initSortOptions(sortOptions));
+    // Sort options popovers (results toolbars); a page can have more than one, e.g. a filter beside the sort
+    const sortOptions = document.querySelectorAll('.sort-options');
+    if (sortOptions.length) {
+        import('./sort_options').then(module => sortOptions.forEach(menu => module.initSortOptions(menu)));
     }
 
     // Stats page login counts

@@ -169,7 +169,7 @@ msgstr[1] ""
 msgid "Status:"
 msgstr ""
 
-#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js type/tag/index.html.jinja
+#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja
 msgid "All"
 msgstr ""
 
@@ -2677,7 +2677,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: admin/inspect/store.html
+#: admin/inspect/store.html search/lists.html.jinja
 msgid "Type"
 msgstr ""
 
@@ -7040,7 +7040,7 @@ msgstr ""
 msgid "Published in"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/plugins/worksearch/sort_menu.py type/edition/view.html type/work/view.html
 msgid "Series"
 msgstr ""
 
@@ -12566,6 +12566,18 @@ msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py
 msgid "Birth Date (youngest) (beta: Librarian only)"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "Recently Modified"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "User Lists"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "Community Lists"
 msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py

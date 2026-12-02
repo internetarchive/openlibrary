@@ -1004,6 +1004,7 @@ class ListSearchRequest:
     fields: str
     sort: str
     api: Literal["", "next"]
+    list_type: str = "all"
 
     @staticmethod
     def from_web_input(i: web.storage) -> ListSearchRequest:
@@ -1030,6 +1031,7 @@ class ListSearchRequest:
             fields=fields,
             sort=i.get("sort", ""),
             api=i.get("api", ""),
+            list_type=i.get("type", "all"),
         )
 
 
@@ -1051,6 +1053,8 @@ class list_search(delegate.page):
             "search/lists.html.jinja",
             nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
             q=req.q,
+            sort_menu=sort_menu(req.sort, scheme="lists"),
+            type_menu=sort_menu(req.list_type, scheme="list_types", param="type", default_sort="all"),
             search_response=resp,
             previews=[lst.card(user.key if (user := get_current_user()) else None) for lst in lists],
             commified_num_found=commify(resp.num_found),
@@ -1067,7 +1071,8 @@ class list_search(delegate.page):
     ):
         return run_solr_query(
             ListSearchScheme(),
-            {"q": req.q},
+            # A type picked without a query browses every list of that type
+            {"q": req.q or ("*:*" if req.list_type != "all" else ""), "type": req.list_type},
             offset=req.offset,
             rows=req.limit,
             fields=req.fields,
@@ -1125,7 +1130,7 @@ class subject_search(delegate.page):
 def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
     """The sort menu for the web.py page being served; Templetor renders it with search/sort_options.html.jinja.
 
-    ``kwargs`` go to ``SortMenu.build`` (``scheme``, ``default_sort``, ``exclude``).
+    ``kwargs`` go to ``SortMenu.build`` (``scheme``, ``param``, ``default_sort``, ``exclude``).
     """
     user = site.get().get_user()
     return SortMenu.build(
