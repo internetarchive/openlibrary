@@ -222,6 +222,16 @@ def test_fetch_reads_at_least_the_leader(client, fetch):
     ]
 
 
+def test_fetch_reads_at_most_100kb(client, fetch):
+    """A length taken from the URL is capped, so a bad URL can't ask for the whole file."""
+    response = client.get("/show-records/marc_test/records.mrc:0:500000", follow_redirects=False)
+    assert fetch.calls == [
+        ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-99999"}),
+    ]
+    assert response.status_code == 303
+    assert response.headers["location"] == MARC_URL
+
+
 def test_breadcrumb_links_the_edition_imported_from_the_record(site_page_app, fetch, monkeypatch):
     async def things(query: dict) -> list[str]:
         return ["/books/OL1M"]
