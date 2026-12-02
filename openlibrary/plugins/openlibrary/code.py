@@ -1188,6 +1188,11 @@ class memory(delegate.page):
 
 
 def get_supported_languages() -> dict[str, dict[str, str]]:
+    """Languages offered in the site's language menu.
+
+    openlibrary/i18n/test_language_menu.py fails when a translated language is missing here;
+    add it, or list it in that test's NOT_IN_MENU with a reason.
+    """
     return {
         "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
         "az": {"code": "az", "localized": _("Azerbaijani"), "native": "Azərbaycanca"},
@@ -1198,12 +1203,18 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "fr": {"code": "fr", "localized": _("French"), "native": "Français"},
         "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "hr": {"code": "hr", "localized": _("Croatian"), "native": "Hrvatski"},
+        "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
         "it": {"code": "it", "localized": _("Italian"), "native": "Italiano"},
+        "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
         "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
+        "nl": {"code": "nl", "localized": _("Dutch"), "native": "Nederlands"},
+        "pl": {"code": "pl", "localized": _("Polish"), "native": "Polski"},
         "pt": {"code": "pt", "localized": _("Portuguese"), "native": "Português"},
         "ro": {"code": "ro", "localized": _("Romanian"), "native": "Română"},
+        "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "sc": {"code": "sc", "localized": _("Sardinian"), "native": "Sardu"},
         "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
+        "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
         "zh": {"code": "zh", "localized": _("Chinese"), "native": "中文"},
         "tl": {"code": "tl", "localized": _("Filipino"), "native": "Filipino"},
