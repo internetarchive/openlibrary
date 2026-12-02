@@ -8,6 +8,7 @@ import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { queueAction } from './utils';
+import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
@@ -85,6 +86,8 @@ $(function () {
     });
 
     init($);
+
+    initRecentValues();
 
     const edition = document.getElementById('addWork');
     const autocompleteAuthor = document.querySelector('.multi-input-autocomplete--author');

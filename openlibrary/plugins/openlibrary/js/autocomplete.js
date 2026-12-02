@@ -33,7 +33,8 @@ export const mapApiResultsToAutocompleteSuggestions = (results, labelFormatter, 
     const mapAPIResultToSuggestedItem = r => ({
         key: r.key,
         label: labelFormatter(r),
-        value: r.name
+        value: r.name,
+        ...(r.recent ? { recent: true } : {})
     });
 
     // When no results if callback is defined, append a create new entry
@@ -47,6 +48,24 @@ export const mapApiResultsToAutocompleteSuggestions = (results, labelFormatter, 
     return results.map(mapAPIResultToSuggestedItem);
 };
 
+/**
+ * Add the value of every row of a multi-input autocomplete whose key changed
+ * since the page loaded to a store of recent values. Each row holds its
+ * original key in `data-recent-initial`; rows added on the page have none.
+ * @param {HTMLElement} container - the `.multi-input-autocomplete` element
+ * @param {import('./recent-values.js').RecentValueStore} store
+ */
+export function addChangedRowsToRecentValues(container, store) {
+    container.querySelectorAll('.mia__input').forEach(row => {
+        const key = row.querySelector('.ac-input__value')?.value;
+        const name = row.querySelector('.ac-input__visible')?.value.trim();
+        if (key && name && key !== (row.dataset.recentInitial || '')) {
+            store.addRecentValue({ key, name });
+            row.dataset.recentInitial = key;
+        }
+    });
+}
+
 export function init() {
     /**
      * Some extra options for when creating an autocomplete input field
@@ -58,6 +77,8 @@ export function init() {
      * @property{string} [new_name] - name to display when __new__ selected. Defaults to the query
      * @property {boolean} [allow_empty] - whether to allow empty list. Only applies to multi-select
      * @property {boolean} [sortable=false]
+     * @property {import('./recent-values.js').RecentValueStore} [recent_store] - offer its values
+     *     when the input is focused empty, and add the values saved with the form to it
      */
 
     /**
@@ -85,7 +106,7 @@ export function init() {
                     $list
                         .find('li')
                         .removeClass('ac_over')
-                        .filter((index, el) => $(el).data('ui-autocomplete-item').key === ui.item.key)
+                        .filter((index, el) => $(el).data('ui-autocomplete-item')?.key === ui.item.key)
                         .addClass('ac_over');
                 }
                 return ac_opts.autoFill;
@@ -112,8 +133,16 @@ export function init() {
         };
 
         $.widget('custom.autocompleteHTML', $.ui.autocomplete, {
+            _create() {
+                this._super();
+                // Headings are not pickable.
+                this.widget().menu('option', 'items', '> :not(.ac_heading)');
+            },
             _renderMenu($ul, items) {
                 $ul.addClass('ac_results').attr('id', this.ulRef);
+                if (items.some(item => item.recent)) {
+                    $('<li class="ac_heading" role="presentation">').text(_('Recently used')).appendTo($ul);
+                }
                 items.forEach(item => {
                     $('<li>').data('ui-autocomplete-item', item).attr('aria-label', item.value).html(item.label).appendTo($ul);
                 });
@@ -122,6 +151,11 @@ export function init() {
             }
         });
         const options = $.extend(default_ac_opts, ac_opts);
+        const recentStore = ol_ac_opts.recent_store;
+        if (recentStore) {
+            // An empty input searches too, to show the recent values.
+            options.minLength = 0;
+        }
         options.source = function (q, response) {
             const term = options.termPreprocessor(q.term);
             const params = {
@@ -131,7 +165,16 @@ export function init() {
             if (location.search.indexOf('lang=') !== -1) {
                 params.lang = new URLSearchParams(location.search).get('lang');
             }
-            if (params.q.length < options.minChars) return;
+            if (recentStore && term === '') {
+                const values = recentStore.getRecentValues().map(({ key, name }) => ({ key, name, recent: true }));
+                response(mapApiResultsToAutocompleteSuggestions(values, options.formatItem));
+                return;
+            }
+            if (params.q.length < options.minChars) {
+                // Typing has started: close the recent values.
+                if (recentStore) response([]);
+                return;
+            }
             return $.ajax({
                 url: ol_ac_opts.endpoint,
                 data: params
@@ -150,6 +193,13 @@ export function init() {
             .on('keypress', function () {
                 $(this).removeClass('accept').removeClass('reject');
             });
+        if (recentStore) {
+            $(_this).on('focus', function () {
+                if (!this.value) {
+                    $(this).autocompleteHTML('search', '');
+                }
+            });
+        }
     }
 
     /**
@@ -177,6 +227,19 @@ export function init() {
             setup_autocomplete(this, ol_ac_opts, ac_opts);
         });
         const allow_empty = ol_ac_opts.allow_empty;
+
+        // Only rows the patron changed become recent: re-saving a book shouldn't
+        // make its old values recent.
+        const recentStore = ol_ac_opts.recent_store;
+        if (recentStore) {
+            container.find('.mia__input').each(function () {
+                this.dataset.recentInitial = $(this).find('.ac-input__value').val() || '';
+            });
+            container.closest('form').on('submit', function (event) {
+                if (event.originalEvent?.submitter?.name === '_delete') return;
+                addChangedRowsToRecentValues(container[0], recentStore);
+            });
+        }
 
         function update_visible() {
             if (allow_empty || container.find('.mia__input').length > 1) {
