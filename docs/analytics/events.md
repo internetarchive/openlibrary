@@ -24,9 +24,13 @@ listener. It uses `event.target.closest('[data-ol-link-track]')` and walks up to
 sending each attribute's category, action, and label through `trackEvent()`. The handler reads the
 attribute at click time, including attributes that JavaScript adds after page load.
 
-The Matomo queue receives the event directly from `trackEvent()`. Athena events stay in Athena.
-Matomo Tag Manager (MTM) can also fire its own tags. The container configuration below is a
-historical observation from before Open Library started queuing attribute clicks directly.
+This delegated path to Matomo depends on Athena initializing successfully. Blocking `athena.js`
+prevents the click listener from registering. Calls made directly to `trackEvent()` can still queue
+Matomo events when `window._paq` is available.
+
+Athena events stay in Athena. Matomo Tag Manager (MTM) can also fire its own tags. The container
+configuration below is a historical observation from before Open Library started queuing attribute
+clicks directly.
 
 **Confirmed MTM container contents** (verified against the live container 2026-08-05 — this had
 never been written down anywhere, and its absence caused a full investigation to stall):
