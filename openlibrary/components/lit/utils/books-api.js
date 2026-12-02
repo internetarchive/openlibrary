@@ -4,13 +4,14 @@
  * branch on 401 (send to login) vs anything else (toast).
  */
 
+import { trackEvent } from '../../../plugins/openlibrary/js/ol.analytics.js';
 import { queueAction, buildPartialsUrl } from '../../../plugins/openlibrary/js/utils.js';
 
 export const SHELF = Object.freeze({
     WANT_TO_READ: 1,
     CURRENTLY_READING: 2,
     ALREADY_READ: 3,
-    STOPPED_READING: 4,
+    STOPPED_READING: 4
 });
 
 /** Shelf id → key into the components' label objects. */
@@ -18,7 +19,7 @@ export const SHELF_LABEL = Object.freeze({
     [SHELF.WANT_TO_READ]: 'wantToRead',
     [SHELF.CURRENTLY_READING]: 'currentlyReading',
     [SHELF.ALREADY_READ]: 'alreadyRead',
-    [SHELF.STOPPED_READING]: 'stoppedReading',
+    [SHELF.STOPPED_READING]: 'stoppedReading'
 });
 
 /** Shelf id → ol-icon name: the glyph a shelf is drawn with wherever it appears. */
@@ -26,7 +27,7 @@ export const SHELF_ICON = Object.freeze({
     [SHELF.WANT_TO_READ]: 'bookmark',
     [SHELF.CURRENTLY_READING]: 'book-open',
     [SHELF.ALREADY_READ]: 'circle-check',
-    [SHELF.STOPPED_READING]: 'circle-pause',
+    [SHELF.STOPPED_READING]: 'circle-pause'
 });
 
 /** Solid counterparts of SHELF_ICON, for a glyph that floats over cover art. */
@@ -34,7 +35,7 @@ export const SHELF_ICON_FILLED = Object.freeze({
     [SHELF.WANT_TO_READ]: 'bookmark-filled',
     [SHELF.CURRENTLY_READING]: 'book-open-filled',
     [SHELF.ALREADY_READ]: 'circle-check-filled',
-    [SHELF.STOPPED_READING]: 'circle-pause-filled',
+    [SHELF.STOPPED_READING]: 'circle-pause-filled'
 });
 
 /**
@@ -46,8 +47,17 @@ export const SHELF_EVENT = Object.freeze({
     [SHELF.CURRENTLY_READING]: 'CurrentlyReading',
     [SHELF.ALREADY_READ]: 'AlreadyRead',
     [SHELF.STOPPED_READING]: 'StoppedReading',
-    null: 'RemoveFromShelf',
+    null: 'RemoveFromShelf'
 });
+
+/**
+ * Count a failed request as `ShelfActions|Error`, labelled with the operation
+ * and the HTTP status ("shelf:500"). Without it a broken endpoint reads as
+ * readers who stopped saving books.
+ */
+export function trackError(operation, error) {
+    trackEvent('ShelfActions', 'Error', `${operation}:${error?.status ?? 'no-response'}`);
+}
 
 /** Work key "/works/OL1W" → "OL1W". */
 export function olid(key) {
@@ -117,14 +127,17 @@ const FINISH_EVENT = 3;
  * reader is changing a date they already gave.
  */
 export function setCheckIn(workKey, { year, month = null, day = null, editionKey, eventId = null } = {}) {
-    return request(`/works/${olid(workKey)}/check-ins`, json({
-        event_type: FINISH_EVENT,
-        year,
-        month,
-        day,
-        edition_key: editionKey || null,
-        event_id: eventId || null,
-    }));
+    return request(
+        `/works/${olid(workKey)}/check-ins`,
+        json({
+            event_type: FINISH_EVENT,
+            year,
+            month,
+            day,
+            edition_key: editionKey || null,
+            event_id: eventId || null
+        })
+    );
 }
 
 /**
@@ -152,9 +165,9 @@ export async function fetchUserLists() {
  * files the book twice. Asked per book on open, so carousels pay nothing.
  */
 export async function fetchWorkEditions(workKey) {
-    const olid = workKey.split('/').pop();
+    const workOlid = workKey.split('/').pop();
     const url = buildPartialsUrl('WorkEditions');
-    url.searchParams.set('work_id', olid);
+    url.searchParams.set('work_id', workOlid);
     const data = await request(String(url));
     return (data.editions || []).map(key => `/books/${key}`);
 }
@@ -163,8 +176,9 @@ export function addToList(listKey, seedKey) {
     return request(`${listKey}/seeds.json`, json({ add: [{ key: seedKey }] }));
 }
 
-export function removeFromList(listKey, seedKey) {
-    return request(`${listKey}/seeds.json`, json({ remove: [{ key: seedKey }] }));
+/** Takes one or more keys out of the list in a single request. */
+export function removeFromList(listKey, seedKeys) {
+    return request(`${listKey}/seeds.json`, json({ remove: seedKeys.map(key => ({ key })) }));
 }
 
 /** Resolves to `{ key, ... }` of the new list. */

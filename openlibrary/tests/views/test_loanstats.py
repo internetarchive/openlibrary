@@ -4,8 +4,13 @@ Covers the batch-fetch of works missed by Solr (internetarchive/openlibrary#1243
 which replaced per-work web.ctx.site.get() calls with a single get_many() lookup.
 """
 
+import datetime as dt
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 import web
 
+from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.views import loanstats
 
 FAKE_LEADERBOARD = {
@@ -84,7 +89,7 @@ class TestReadinglogStats:
         # Solr returns every work, so there is nothing to batch-fetch from the DB.
         solr_docs = {key: {"key": key} for key in ALL_WORK_KEYS}
 
-        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys: solr_docs)
+        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys, **kwargs: solr_docs)
 
         self._assert_batched(get_many_calls, [])
 
@@ -97,7 +102,7 @@ class TestReadinglogStats:
         miss_ids = (3, 4, 5)
         solr_docs = {f"/works/OL{i}W": {"key": f"/works/OL{i}W", "title": f"Solr {i}"} for i in hit_ids}
 
-        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys: solr_docs, seed=ALL_WORK_IDS)
+        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys, **kwargs: solr_docs, seed=ALL_WORK_IDS)
 
         self._assert_batched(get_many_calls, [f"/works/OL{i}W" for i in miss_ids])
 
@@ -109,7 +114,7 @@ class TestReadinglogStats:
         # but works 3 and 5 don't exist there either. They resolve to None
         # (matching the old per-key site.get() behavior), which crashes the
         # pre-existing availability-injection loop -- so expect a TypeError.
-        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys: {}, seed=(1, 2, 4), expect_typeerror=True)
+        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys, **kwargs: {}, seed=(1, 2, 4), expect_typeerror=True)
 
         self._assert_batched(get_many_calls, ALL_WORK_KEYS)
 
@@ -119,3 +124,54 @@ class TestReadinglogStats:
         assert works_by_id[3] is None
         assert works_by_id[4]["key"] == "/works/OL4W"
         assert works_by_id[5] is None
+
+
+class TestTrendingNowCaching:
+    def test_cached_get_trending_now_hits_cache(self, monkeypatch):
+        now = dt.datetime.now()
+        fake_books = [
+            web.storage(work_id=101, bookshelf_id=1, created=now, updated=now),
+            web.storage(work_id=102, bookshelf_id=2, created=now, updated=now),
+        ]
+        mock_get_recent = MagicMock(return_value=fake_books)
+        monkeypatch.setattr(Bookshelves, "get_recently_logged_books", mock_get_recent)
+
+        # First call hits the mock DB
+        res1 = loanstats.cached_get_trending_now(limit=99, page=99)
+        assert len(res1) == 2
+        assert res1[0]["work_id"] == 101
+        assert isinstance(res1[0]["created"], dt.datetime)
+        assert mock_get_recent.call_count == 1
+
+        # Second call with the same parameters must be served from cache
+        res2 = loanstats.cached_get_trending_now(limit=99, page=99)
+        assert len(res2) == 2
+        assert res2[0]["work_id"] == 101
+        assert isinstance(res2[0]["created"], dt.datetime)
+        assert mock_get_recent.call_count == 1
+
+        # In-place mutations on returned items must not poison the cache
+        res1[0]["work"] = {"title": "Mutated Work"}
+        res3 = loanstats.cached_get_trending_now(limit=99, page=99)
+        assert "work" not in res3[0]
+
+    @pytest.mark.asyncio
+    async def test_get_trending_books_now_calls_cached_helper(self, monkeypatch):
+        fake_result = [web.storage(work_id=201, work={"key": "/works/OL201W"})]
+        mock_cached = MagicMock(return_value=fake_result)
+        monkeypatch.setattr(loanstats, "cached_get_trending_now", mock_cached)
+        monkeypatch.setattr(Bookshelves, "add_solr_works_async", AsyncMock())
+
+        res = await loanstats.get_trending_books(since_days=0, since_hours=0, limit=20, page=1)
+        mock_cached.assert_called_once_with(limit=20, page=1)
+        assert res == [{"key": "/works/OL201W"}]
+
+    def test_activity_stream_now_calls_cached_helper(self, monkeypatch):
+        web.ctx.env = web.ctx.environ = web.storage(REQUEST_METHOD="GET", QUERY_STRING="page=1")
+        mock_cached = MagicMock(return_value=[])
+        monkeypatch.setattr(loanstats, "cached_get_trending_now", mock_cached)
+        monkeypatch.setattr(Bookshelves, "add_solr_works", MagicMock())
+        monkeypatch.setattr(loanstats.app, "render_template", lambda *a, **kw: web.storage())
+
+        loanstats.activity_stream().GET(mode="/now")
+        mock_cached.assert_called_once_with(limit=loanstats.TRENDING_NOW_LIMIT, page=1)

@@ -1,7 +1,12 @@
 // @ts-check
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
+import { _, fmt, ngettext } from '../../../i18n.js';
 import { move_to_work, move_to_author } from '../ol.js';
 import './SelectionManager.css';
+
+const EDITION_TABLE_SELECTOR = 'table:is(#editions, #listResults)';
+const EDITION_CELL_SELECTOR = `${EDITION_TABLE_SELECTOR} td.book`;
 
 /**
  * The SelectionManager is responsible for making things (e.g. books in search results,
@@ -17,7 +22,7 @@ export default class SelectionManager {
     /**
      * @param {import('../../index.js').IntegratedLibrarianEnvironment} ile
      */
-    constructor(ile, curpath=location.pathname) {
+    constructor(ile, curpath = location.pathname) {
         this.ile = ile;
         this.curpath = curpath;
         this.inited = false;
@@ -33,7 +38,7 @@ export default class SelectionManager {
         this.allowDrop = this.allowDrop.bind(this);
 
         // Collator used to naturally order OLIDs before constructing URL
-        this.collator = new Intl.Collator('en-US', {numeric: true});
+        this.collator = new Intl.Collator('en-US', { numeric: true });
     }
 
     init() {
@@ -42,12 +47,20 @@ export default class SelectionManager {
 
         // Label each selectable element with a class, and bind the click event
         const providers = this.getPossibleProviders();
-        const providerSelectors = providers.map(p => p.selector);
-        $(providerSelectors.join(', '))
-            .addClass('ile-selectable')
-            .on('click', this.processClick);
+        const providerSelectors = providers.filter(p => p.selector !== EDITION_CELL_SELECTOR).map(p => p.selector);
+        $(providerSelectors.join(', ')).addClass('ile-selectable').on('click', this.processClick);
 
         for (const provider of providers) {
+            if (provider.selector === EDITION_CELL_SELECTOR) {
+                for (const table of document.querySelectorAll(EDITION_TABLE_SELECTOR)) {
+                    table.addEventListener('click', event => {
+                        const cell = event.target instanceof Element && event.target.closest(EDITION_CELL_SELECTOR);
+                        if (cell instanceof HTMLElement) this.processClick(event, cell);
+                    });
+                }
+                this.refreshEditionRows();
+                continue;
+            }
             for (const el of $(provider.selector).toArray()) {
                 // Some providers need a "handle" to allow dragging.
                 if (provider.addHandle) {
@@ -80,21 +93,29 @@ export default class SelectionManager {
         document.getElementById('test-body-mobile').addEventListener('dragover', this.allowDrop);
     }
 
+    refreshEditionRows() {
+        const provider = this.getPossibleProviders().find(p => p.selector === EDITION_CELL_SELECTOR);
+        if (!provider) return;
+        for (const cell of document.querySelectorAll(provider.selector)) {
+            cell.classList.add('ile-selectable');
+            this.setElementSelectionAttributes(cell, this.selectedItems.edition.includes(provider.data(cell)));
+        }
+    }
+
     /**
-     * @param {MouseEvent & { currentTarget: HTMLElement }} clickEvent
+     * @param {MouseEvent & { originalEvent?: MouseEvent }} clickEvent
+     * @param {HTMLElement} [el]
      */
-    processClick(clickEvent) {
+    processClick(clickEvent, el = /** @type {HTMLElement} */ (clickEvent.currentTarget)) {
         // If there is text selection, don't do anything
         if (!clickEvent.shiftKey && window.getSelection()?.toString() !== '') return;
         // Walk the composed path: a click inside a web component (ol-shelf-button)
         // is retargeted to its host by the time it reaches the row.
         const path = (clickEvent.originalEvent ?? clickEvent).composedPath();
         const onControl = path.some(n => n instanceof Element && n.matches('a, button, details, [popover]'));
-        if (onControl && !clickEvent.target.classList.contains('ile-select-handle')) return;
+        if (onControl && !(clickEvent.target instanceof Element && clickEvent.target.classList.contains('ile-select-handle'))) return;
 
-        const el = clickEvent.currentTarget;
-        if (clickEvent.shiftKey && this.lastClicked)
-        {
+        if (clickEvent.shiftKey && this.lastClicked) {
             // clear selection ranges created by shift-clicking since they're not suppressed by preventDefault().
             clearTextSelection();
             const siblingSet = this.getSelectableRange(el);
@@ -107,13 +128,12 @@ export default class SelectionManager {
                 } else {
                     affectedElements = siblingSet.slice(elIndex, lastClickedIndex);
                 }
-                const stateChange = this.lastClicked.classList.contains('ile-selected') ? true : false;
+                const stateChange = this.lastClicked.classList.contains('ile-selected');
                 for (const element of affectedElements) this.toggleSelected(element, stateChange);
             } else {
                 this.toggleSelected(el);
             }
-        }
-        else {
+        } else {
             this.toggleSelected(el);
         }
         this.lastClicked = el;
@@ -145,9 +165,8 @@ export default class SelectionManager {
         }
         if (commonParent) {
             return $(commonParent).find('.ile-selectable');
-        } else {
-            return $(clicked);
         }
+        return $(clicked);
     }
 
     /**
@@ -166,13 +185,14 @@ export default class SelectionManager {
         this.setElementSelectionAttributes(el, !isCurSelected);
         if (isCurSelected) {
             this.removeSelectedItem(olid);
-            const img_el = $('#ile-drag-status .images img').toArray().find(el => el.src === img_src);
+            const img_el = $('#ile-drag-status .images img')
+                .toArray()
+                .find(img => img.src === img_src);
             $(img_el).remove();
         } else {
             this.addSelectedItem(olid);
             this.ile.$statusImages.append(`<li><img title="${olid}" src="${img_src}"/></li>`);
         }
-
     }
 
     setElementSelectionAttributes(el, selected) {
@@ -194,28 +214,47 @@ export default class SelectionManager {
         this.ile.bulkTagger.hideTaggingMenu();
         SelectionManager.TYPES.forEach(type => {
             const count = this.selectedItems[type.singular].length;
-            if (count) statusParts.push(`${count} ${count === 1 ? type.singular : type.plural}`);
+            if (count) statusParts.push(type.label(count));
         });
 
         if (statusParts.length) {
-            this.ile.setStatusText(`${statusParts.join(', ')} selected`);
-            this.ile.$selectionActions.append($('<a>Clear Selections</a>').on('click', this.clearSelectedItems));
+            this.ile.setStatusText(fmt(_('%(items)s selected'), { items: statusParts.join(', ') }));
+            this.ile.$selectionActions.append($('<a></a>').text(_('Clear Selections')).on('click', this.clearSelectedItems));
         } else {
             this.ile.setStatusText('');
         }
 
         for (const action of SelectionManager.ACTIONS) {
-            const items = [];
-            if (action.requires_type.every(type => this.selectedItems[type].length > 0)) {
-                action.applies_to_type.forEach(type => items.push(...this.selectedItems[type]));
-                if (action.multiple_only ? items.length > 1 : items.length > 0)
-                    if (action.href) {
-                        this.ile.$actions.append($(`<a target="_blank" href="${action.href(this.getOlidsFromSelectionList(items))}">${action.name}</a>`));
-                    } else if (action.onclick && action.name === 'Tag Works') {
-                        this.ile.$actions.append($(`<a href="javascript:;">${action.name}</a>`).on('click', () => this.ile.updateAndShowBulkTagger(this.getOlidsFromSelectionList(items))));
-                    }
+            if (action.options) {
+                const menuItems = [];
+                for (const option of action.options) {
+                    const olids = this.getActionOlids(option);
+                    if (olids) menuItems.push({ value: option.href(olids), label: option.label });
+                }
+                if (menuItems.length) this.ile.$actions.append(createLinkMenu(action.label, menuItems));
+                continue;
+            }
+            const olids = this.getActionOlids(action);
+            if (!olids) continue;
+            if (action.href) {
+                this.ile.$actions.append($(`<a target="_blank" href="${action.href(olids)}">${action.label}</a>`));
+            } else if (action.onclick && action.name === 'Tag Works') {
+                this.ile.$actions.append($(`<a href="javascript:;">${action.label}</a>`).on('click', () => this.ile.updateAndShowBulkTagger(olids)));
             }
         }
+    }
+
+    /**
+     * Gets the OLIDs an action would act on, in the order they were selected.
+     *
+     * @param {{applies_to_type: string[], requires_type: string[], multiple_only?: boolean}} action
+     * @returns {string[] | null} null when the current selection doesn't enable the action
+     */
+    getActionOlids(action) {
+        if (!action.requires_type.every(type => this.selectedItems[type].length > 0)) return null;
+        const items = action.applies_to_type.flatMap(type => this.selectedItems[type]);
+        const hasEnoughItems = action.multiple_only ? items.length > 1 : items.length > 0;
+        return hasEnoughItems ? this.getOlidsFromSelectionList(items) : null;
     }
 
     addSelectedItem(item) {
@@ -237,7 +276,9 @@ export default class SelectionManager {
             if (sessionStorage.getItem('ile-items')) {
                 this.selectedItems = JSON.parse(sessionStorage.getItem('ile-items'));
             } else {
-                SelectionManager.TYPES.forEach(type => {this.selectedItems[type.singular] = [];});
+                SelectionManager.TYPES.forEach(type => {
+                    this.selectedItems[type.singular] = [];
+                });
             }
         }
 
@@ -263,7 +304,7 @@ export default class SelectionManager {
             ev.dataTransfer.setDragImage($('#ile-drag-status')[0], 0, 0);
         }
         const data = {
-            from: (from ? from[0] : null),
+            from: from ? from[0] : null,
             items: this.getOlidsFromSelectionList(items)
         };
         ev.dataTransfer.setData('text/plain', JSON.stringify(data));
@@ -314,8 +355,7 @@ export default class SelectionManager {
      * @param {HTMLElement} el
      */
     getProvider(el) {
-        return SelectionManager.SELECTION_PROVIDERS
-            .find(p => p.path.test(this.curpath) && el.matches(p.selector));
+        return SelectionManager.SELECTION_PROVIDERS.find(p => p.path.test(this.curpath) && el.matches(p.selector));
     }
 
     getOlidsFromSelectionList(list) {
@@ -332,6 +372,34 @@ function clearTextSelection() {
 }
 
 /**
+ * Creates a menu whose items each open a URL in a new tab.
+ *
+ * @param {string} label - Trigger text, also the menu's accessible name
+ * @param {Array<{value: string, label: string}>} items - `value` is the URL to open
+ * @returns {HTMLElement} an `<ol-menu-popover>`
+ */
+function createLinkMenu(label, items) {
+    const menu = /** @type {HTMLElement & {items: object[], value: string}} */ (document.createElement('ol-menu-popover'));
+    menu.setAttribute('label', label);
+    menu.setAttribute('heading', '');
+    menu.items = items;
+
+    const trigger = document.createElement('ol-button');
+    trigger.setAttribute('slot', 'trigger');
+    trigger.setAttribute('size', 'small');
+    trigger.setAttribute('variant', 'ghost');
+    trigger.textContent = label;
+    menu.append(trigger);
+
+    menu.addEventListener('ol-menu-popover-select', (/** @type {CustomEvent<{value: string}>} */ event) => {
+        window.open(event.detail.value, '_blank');
+        // Opening a URL doesn't make it the menu's current item.
+        menu.value = '';
+    });
+    return menu;
+}
+
+/**
  * Drop handlers define patterns for how certain drops should be handled.
  * Currently there's no way to match based on what's being dropped, only
  * where.
@@ -340,20 +408,20 @@ SelectionManager.DROP_HANDLERS = [
     /** Dropping books from one author to another */
     {
         path: /\/authors\/OL\d+A.*/,
-        message: 'Move to this author',
+        message: _('Move to this author'),
         async ondrop(data) {
             // eslint-disable-next-line no-console
             console.log('move', data);
-            window.ILE.setStatusText('Working...');
+            window.ILE.setStatusText(_('Working...'));
             try {
                 const { total, failed } = await move_to_author(data.items, data.from, location.pathname.match(/OL\d+A/)[0]);
                 if (failed) {
-                    window.ILE.setStatusText(`Something went wrong: ${failed}/${total} failed to save.`);
+                    window.ILE.setStatusText(fmt(_('Something went wrong: %(failed)s/%(total)s failed to save.'), { failed, total }));
                 } else {
-                    window.ILE.setStatusText(`Completed! ${total}/${total} saved.`);
+                    window.ILE.setStatusText(fmt(_('Completed! %(total)s/%(total)s saved.'), { total }));
                 }
             } catch (e) {
-                window.ILE.setStatusText('Errored!');
+                window.ILE.setStatusText(_('Errored!'));
                 throw e;
             }
         }
@@ -361,11 +429,11 @@ SelectionManager.DROP_HANDLERS = [
     /** Dropping editions from one work to another */
     {
         path: /(\/works\/OL\d+W.*|\/books\/OL\d+M.*)/,
-        message: 'Move to this work',
+        message: _('Move to this work'),
         async ondrop(data) {
             // eslint-disable-next-line no-console
             console.log('move', data);
-            window.ILE.setStatusText('Working...');
+            window.ILE.setStatusText(_('Working...'));
             try {
                 let workOlid = location.pathname.match(/OL\d+W/)?.[0];
                 if (!workOlid) {
@@ -374,42 +442,41 @@ SelectionManager.DROP_HANDLERS = [
                 }
                 const { total, failed } = await move_to_work(data.items, data.from, workOlid);
                 if (failed) {
-                    window.ILE.setStatusText(`Something went wrong: ${failed}/${total} failed to save.`);
+                    window.ILE.setStatusText(fmt(_('Something went wrong: %(failed)s/%(total)s failed to save.'), { failed, total }));
                 } else {
-                    window.ILE.setStatusText(`Completed! ${total}/${total} saved.`);
+                    window.ILE.setStatusText(fmt(_('Completed! %(total)s/%(total)s saved.'), { total }));
                 }
             } catch (e) {
-                window.ILE.setStatusText('Errored!');
+                window.ILE.setStatusText(_('Errored!'));
                 throw e;
             }
         }
-    },
+    }
 ];
 
 SelectionManager.TYPES = [
     {
         singular: 'work',
-        plural: 'works',
+        label: count => fmt(ngettext('%(count)s work', '%(count)s works', count), { count }),
         regex: /OL\d+W/,
         image: olid => {
             const imgOlid = olid.split(':').pop();
             if (imgOlid.slice(-1) === 'M')
                 return `https://covers.openlibrary.org/b/olid/${imgOlid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_book-lg.png`;
-            else
-                return `https://covers.openlibrary.org/w/olid/${imgOlid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_book-lg.png`;
-        },
+            return `https://covers.openlibrary.org/w/olid/${imgOlid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_book-lg.png`;
+        }
     },
     {
         singular: 'edition',
-        plural: 'editions',
+        label: count => fmt(ngettext('%(count)s edition', '%(count)s editions', count), { count }),
         regex: /OL\d+M/,
-        image: olid => `https://covers.openlibrary.org/b/olid/${olid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_book-lg.png`,
+        image: olid => `https://covers.openlibrary.org/b/olid/${olid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_book-lg.png`
     },
     {
         singular: 'author',
-        plural: 'authors',
+        label: count => fmt(ngettext('%(count)s author', '%(count)s authors', count), { count }),
         regex: /OL\d+A/,
-        image: olid => `https://covers.openlibrary.org/a/olid/${olid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_author-lg.png`,
+        image: olid => `https://covers.openlibrary.org/a/olid/${olid}-M.jpg?default=https://openlibrary.org/static/images/icons/avatar_author-lg.png`
     }
 ];
 
@@ -430,22 +497,28 @@ SelectionManager.SELECTION_PROVIDERS = [
          * @return {import('../ol.js').WorkOLID}
          **/
         data: el => {
-            const parts = $(el).find('.booktitle a')[0].href.match(/OL\d+[WM]/g);
-            return (parts.length > 1 && parts[0] !== parts[1]) ? parts.join(':') : parts[0];
-        },
+            const parts = $(el)
+                .find('.booktitle a')[0]
+                .href.match(/OL\d+[WM]/g);
+            return parts.length > 1 && parts[0] !== parts[1] ? parts.join(':') : parts[0];
+        }
     },
     /**
      * This selection provider makes editions in the editions table selectable.
      */
     {
         path: /(\/works\/OL\d+W.*|\/books\/OL\d+M.*)/,
-        selector: '.book',
+        selector: EDITION_CELL_SELECTOR,
         type: ['edition'],
         /**
          * @param {HTMLElement} el
          * @return {import('../ol.js').EditionOLID}
          **/
-        data: el => $(el).find('.title a')[0].href.match(/OL\d+M/)[0],
+        data: el =>
+            el
+                .querySelector('.cover a')
+                .getAttribute('href')
+                .match(/OL\d+M/)[0]
     },
     /**
      * This selection provider makes author names on the books page selectable.
@@ -459,7 +532,7 @@ SelectionManager.SELECTION_PROVIDERS = [
          * @param {HTMLAnchorElement} el
          * @return {import('../ol.js').AuthorOLID}
          **/
-        data: el => el.href.match(/OL\d+A/)[0],
+        data: el => el.href.match(/OL\d+A/)[0]
     },
     /**
      * This selection provider makes work on the books page selectable.
@@ -473,7 +546,7 @@ SelectionManager.SELECTION_PROVIDERS = [
          * @param {HTMLAnchorElement} el
          * @return {import('../ol.js').WorkOLID}
          **/
-        data: el => el.href.match(/OL\d+W/)[0],
+        data: el => el.href.match(/OL\d+W/)[0]
     },
     /**
      * This selection provider makes authors selectable on search result pages
@@ -482,8 +555,11 @@ SelectionManager.SELECTION_PROVIDERS = [
         path: /^(\/search\/authors)$/,
         selector: '.searchResultItem',
         type: ['author'],
-        data: el => $(el).find('a')[0].href.match(/OL\d+A/)[0],
-    },
+        data: el =>
+            $(el)
+                .find('a')[0]
+                .href.match(/OL\d+A/)[0]
+    }
 ];
 
 /**
@@ -495,21 +571,40 @@ SelectionManager.ACTIONS = [
         requires_type: ['work'],
         multiple_only: false,
         name: 'Tag Works',
-        onclick: true,
+        label: _('Tag Works'),
+        onclick: true
     },
     {
-        applies_to_type: ['work', 'edition', 'author'],
-        requires_type: [],
-        multiple_only: false,
-        name: 'Create list...',
-        href: olids => `/account/lists/add?seeds=${olids.join(',')}`,
+        name: 'Add to...',
+        label: _('Add to...'),
+        options: [
+            {
+                applies_to_type: ['work', 'edition', 'author'],
+                requires_type: [],
+                label: _('New user list'),
+                href: olids => `/account/lists/add?seeds=${olids.join(',')}`
+            },
+            {
+                applies_to_type: ['work', 'edition', 'author'],
+                requires_type: [],
+                label: _('New community list'),
+                href: olids => `/lists/add?seeds=${olids.join(',')}`
+            },
+            {
+                applies_to_type: ['work'],
+                requires_type: ['work'],
+                label: _('New series'),
+                href: olids => `/series/add?seeds=${olids.join(',')}`
+            }
+        ]
     },
     {
         applies_to_type: ['work', 'edition'],
         requires_type: ['work'],
         multiple_only: true,
         name: 'Merge Works...',
-        href: olids => `/works/merge?records=${olids.join(',')}`,
+        label: _('Merge Works...'),
+        href: olids => `/works/merge?records=${olids.join(',')}`
     },
     /* Uncomment this when edition merging is available.
     {
@@ -525,6 +620,7 @@ SelectionManager.ACTIONS = [
         requires_type: ['author'],
         multiple_only: true,
         name: 'Merge Authors...',
-        href: olids => `/authors/merge?records=${olids.join(',')}`,
-    },
+        label: _('Merge Authors...'),
+        href: olids => `/authors/merge?records=${olids.join(',')}`
+    }
 ];

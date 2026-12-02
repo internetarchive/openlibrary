@@ -9,6 +9,8 @@
  * bundle a second copy; ol-components.js registers <ol-dialog> on every page.
  */
 
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
+
 /**
  * Strings become text nodes and <template>s are cloned, as in showToast(), so
  * no runtime string is ever parsed as HTML.
@@ -56,8 +58,8 @@ async function showAlertDialog({ title, message, actions, focusValue, labelClose
 
     dialog.append(body, footer);
 
-    return new Promise((resolve) => {
-        dialog.addEventListener('ol-after-close', (event) => {
+    return new Promise(resolve => {
+        dialog.addEventListener('ol-after-close', event => {
             // Ignore after-close events bubbling up from a dialog nested in the message.
             if (event.target !== dialog) return;
             dialog.remove();
@@ -83,23 +85,16 @@ async function showAlertDialog({ title, message, actions, focusValue, labelClose
  *     and puts initial focus on Cancel so a stray Enter doesn't destroy anything.
  * @returns {Promise<Boolean>} true only when the confirm button was pressed.
  */
-export async function olConfirm({
-    title,
-    message,
-    confirmLabel = 'Confirm',
-    cancelLabel = 'Cancel',
-    labelClose,
-    destructive = false,
-}) {
+export async function olConfirm({ title, message, confirmLabel = _('Confirm'), cancelLabel = _('Cancel'), labelClose, destructive = false }) {
     const value = await showAlertDialog({
         title,
         message,
         labelClose,
         actions: [
             { label: cancelLabel, value: 'cancel', variant: 'secondary' },
-            { label: confirmLabel, value: 'confirm', variant: 'primary', tone: destructive ? 'danger' : undefined },
+            { label: confirmLabel, value: 'confirm', variant: 'primary', tone: destructive ? 'danger' : undefined }
         ],
-        focusValue: destructive ? 'cancel' : 'confirm',
+        focusValue: destructive ? 'cancel' : 'confirm'
     });
     return value === 'confirm';
 }
@@ -115,12 +110,12 @@ export async function olConfirm({
  * @param {String} [options.labelClose] - Translated name for the close button.
  * @returns {Promise<void>} Resolves once the dialog has closed.
  */
-export async function olAlert({ title, message, okLabel = 'OK', labelClose }) {
+export async function olAlert({ title, message, okLabel = _('OK'), labelClose }) {
     await showAlertDialog({
         title,
         message,
         labelClose,
         actions: [{ label: okLabel, value: 'ok', variant: 'primary' }],
-        focusValue: 'ok',
+        focusValue: 'ok'
     });
 }

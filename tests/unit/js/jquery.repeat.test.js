@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import * as testData from './html-test-data';
 import { htmlquote } from '../../../openlibrary/plugins/openlibrary/js/jsdef';
@@ -32,6 +33,8 @@ test('identifiers of repeated elements are never the same.', () => {
     $('#id-value').text('44415839');
     $('.repeat-add').trigger('click');
     expect($('.repeat-item').length).toBe(6);
-    const ids = $('[id]').map((_, node) => node.getAttribute('id')).toArray();
+    const ids = $('[id]')
+        .map((_, node) => node.getAttribute('id'))
+        .toArray();
     expect(ids.length).toBe(new Set(ids).size);
 });

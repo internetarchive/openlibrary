@@ -1,3 +1,4 @@
+import { _ } from './i18n.js';
 import { buildPartialsUrl } from './utils';
 
 export function initFulltextSearchSuggestion(fulltextSearchSuggestion) {
@@ -18,20 +19,20 @@ function showLoadingIndicators(fulltextSearchSuggestion) {
     return isLoading;
 }
 async function getPartials(fulltextSearchSuggestion, query, exclude = '') {
-    const params = {data: query};
+    const params = { data: query };
     if (exclude) params.exclude = exclude;
     const providerPref = new URLSearchParams(window.location.search).get('providerPref');
     if (providerPref) {
         params.providerPref = providerPref;
     }
     return fetch(buildPartialsUrl('FulltextSearchSuggestion', params))
-        .then((resp) => {
+        .then(resp => {
             if (resp.status !== 200) {
                 throw new Error(`Failed to fetch partials. Status code: ${resp.status}`);
             }
             return resp.json();
         })
-        .then((data) => {
+        .then(data => {
             fulltextSearchSuggestion.innerHTML += data['partials'];
             const loadingIndicator = fulltextSearchSuggestion.querySelector('.loadingIndicator');
             if (loadingIndicator) {
@@ -54,7 +55,6 @@ async function getPartials(fulltextSearchSuggestion, query, exclude = '') {
                     getPartials(fulltextSearchSuggestion, query, exclude);
                 });
             }
-
         });
 }
 
@@ -64,5 +64,5 @@ async function getPartials(fulltextSearchSuggestion, query, exclude = '') {
  * @returns {string} HTML for a retry link.
  */
 function renderRetryLink() {
-    return '<span class="fulltext-suggestions__retry">Failed to fetch fulltext search suggestions. <a href="javascript:;">Retry?</a></span>';
+    return `<span class="fulltext-suggestions__retry">${_('Failed to fetch fulltext search suggestions.')} <a href="javascript:;">${_('Retry?')}</a></span>`;
 }

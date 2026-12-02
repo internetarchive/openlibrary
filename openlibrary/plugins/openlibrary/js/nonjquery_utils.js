@@ -12,13 +12,13 @@
  * @param {Boolean} [execAsap]
  * @returns {Function}
  */
-export function debounce(func, threshold=100, execAsap=false) {
+export function debounce(func, threshold = 100, execAsap = false) {
     let timeout;
     return function debounced() {
-        const obj = this, args = arguments;
+        const obj = this,
+            args = arguments;
         function delayed() {
-            if (!execAsap)
-                func.apply(obj, args);
+            if (!execAsap) func.apply(obj, args);
             timeout = null;
         }
 
@@ -67,4 +67,17 @@ export function maxBy(items, keyFn) {
         }
     });
     return best;
+}
+
+/**
+ * Checks whether the string can be parsed as an absolute URL.
+ * @param {string} url
+ */
+export function isValidURL(url) {
+    try {
+        new URL(url);
+        return true;
+    } catch {
+        return false;
+    }
 }

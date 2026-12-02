@@ -2,6 +2,7 @@
 
 import builtins
 import io
+import json
 import pathlib
 import textwrap
 from typing import Any
@@ -10,14 +11,18 @@ import jinja2
 import jinja2.exceptions
 import pytest
 import web
+from bs4 import BeautifulSoup
 from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
+from markupsafe import Markup
 from markupsafe import escape as _markupsafe_escape
 
 from openlibrary import i18n as i18n_module
 from openlibrary.core import jinja as jinja_module
-from openlibrary.core import layout as layout_module
+from openlibrary.core import shell as shell_module
 from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.shell import PageMeta, ShellRequest
+from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.utils.request_context import req_context
@@ -83,10 +88,13 @@ def _create_validation_env() -> jinja2.Environment:
     env.install_gettext_callables(_gettext, _ngettext, newstyle=True)
     env.policies["ext.i18n.trimmed"] = True
 
+    # Structural validation renders with ``RenderableUndefined`` data, so
+    # ``tojson`` must coerce unknown values instead of raising. ``str(undefined)`` is ``""``.
+    env.policies["json.dumps_function"] = lambda obj, **kwargs: json.dumps(obj, default=str, **kwargs)
+
     # Stubbed: this env only validates template structure, without infogami's
     # runtime template disk-loading or template globals.
-    # For layouts/site.html.jinja the head and nav fragments are rendered via
-    # render_templetor_template.
+    # The site shell's remaining Templetor subtemplates are stubbed out here.
     def _stub_render_templetor(name, *a, **kw):
         return ""
 
@@ -94,13 +102,13 @@ def _create_validation_env() -> jinja2.Environment:
 
     env.globals["icon"] = lambda *a, **kw: ""
 
-    # The TestingEnvironment macro renders a Vue component via
-    # render_component(); this env has no component build output, so stub it
-    # the same way render_templetor_template is stubbed above.
-    def _stub_render_component(*a, **kw):
+    # Templates that render a Vue component are passed vue_component_html; this
+    # env has no component build output, so stub it the same way
+    # render_templetor_template is stubbed above.
+    def _stub_vue_component_html(*a, **kw):
         return ""
 
-    env.globals["render_component"] = _stub_render_component
+    env.globals["vue_component_html"] = _stub_vue_component_html
 
     # static_url is a true Jinja global (like icon) — used by many templates.
     # For validation, stub it so it does not require built files on disk.
@@ -135,17 +143,18 @@ def assert_valid_html(html_string: str) -> None:
         pytest.fail(f"Rendered HTML contains orphan/mismatched tags: {e}")
 
 
-def test_site_layout_template_uses_jinja_template(monkeypatch):
+def test_site_layout_template_uses_jinja_template(monkeypatch, request_context_fixture):
     """The ``site`` pile entry should delegate to the Jinja site wrapper."""
+    request_context_fixture(lang="en")
     rendered = "<html>"
 
     def mock_render(template_name, **kwargs):
-        assert template_name == "site.html.jinja"
+        assert template_name == "shell/base.html.jinja"
         assert kwargs["page"] == "page"
         # Layout context is namespaced under `layout` to avoid collisions with page body
         assert "layout" in kwargs
         layout = kwargs["layout"]
-        assert isinstance(layout, layout_module.LayoutContext)
+        assert isinstance(layout, shell_module.LayoutContext)
         assert layout.show_ol_shell in (True, False)
         assert isinstance(layout.is_debug, bool)
         assert isinstance(layout.is_bot, bool)
@@ -160,8 +169,18 @@ def test_site_layout_template_uses_jinja_template(monkeypatch):
         assert isinstance(layout.body_class, str)
         assert isinstance(layout.active_ui_lang, dict)
         assert isinstance(layout.donate_script_url, str)
-        assert isinstance(layout.flash_messages, list)
+        assert layout.flash_messages == [] or isinstance(layout.flash_messages, list)
         assert layout.announcement_banner is None or hasattr(layout.announcement_banner, "content")
+        assert layout.header.user is None or hasattr(layout.header.user, "key")
+        assert isinstance(layout.ol_env, str)
+        assert isinstance(layout.header.page_status_url, str)
+        assert isinstance(layout.header.is_recognized_bot, bool)
+        assert isinstance(layout.header.is_print_disabled, bool)
+        assert isinstance(layout.header.homepath, str)
+        assert isinstance(layout.header.my_books_props, dict)
+        assert isinstance(layout.header.browse_links, list)
+        assert isinstance(layout.header, shell_module.HeaderContext)
+        assert isinstance(layout.head, shell_module.HeadContext)
         # No flat layout keys should leak into root context
         for key in (
             "show_ol_shell",
@@ -178,14 +197,26 @@ def test_site_layout_template_uses_jinja_template(monkeypatch):
             "donate_script_url",
             "flash_messages",
             "announcement_banner",
+            "user",
+            "ol_env",
+            "page_status_url",
+            "is_recognized_bot",
+            "is_print_disabled",
+            "homepath",
+            "my_books_props",
+            "browse_links",
+            "header",
+            "head",
         ):
             assert key not in kwargs
         return rendered
 
     monkeypatch.setattr(jinja_module, "render_jinja_template", mock_render)
+    for key, value in {"path": "/", "host": "localhost", "query": "", "env": {}}.items():
+        monkeypatch.setattr(web.ctx, key, value, raising=False)
 
-    site_template = layout_module.SiteLayoutTemplate()
-    assert site_template.filename == "openlibrary/templates/site.html.jinja"
+    site_template = shell_module.SiteLayoutTemplate()
+    assert site_template.filename == "openlibrary/templates/shell/base.html.jinja"
     assert site_template("page") == rendered
 
 
@@ -401,6 +432,15 @@ class TestGetJinjaEnv:
         assert tpl.render() == "Hello"
 
 
+def test_ngettext_formats_named_placeholders(request_context_fixture):
+    """Standard Jinja newstyle ngettext formats ``%(num)s`` placeholders."""
+    request_context_fixture(lang="en")
+    env = get_jinja_env()
+    assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3) }}").render() == "3 books"
+    assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 1) }}").render() == "1 book"
+    assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3, num=7) }}").render() == "7 books"
+
+
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):
     """Every ``.jinja`` template should render structurally valid HTML.
 
@@ -428,3 +468,150 @@ def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests
             tpl = env.get_template(rel.as_posix())
             output = tpl.render()
             assert_valid_html(output)
+
+
+def _layout(title: str = "", **page_values) -> shell_module.LayoutContext:
+    req = ShellRequest(path="/", readable_path="/", query_string="", host="localhost")
+    return shell_module.LayoutContext.build(req=req, page=PageMeta(title=title, **page_values), user=None)
+
+
+def _render_head(monkeypatch, _title: str = "", **page_values):
+    """Render shell/head.html.jinja from a real LayoutContext for the given page."""
+    env = get_jinja_env()
+    monkeypatch.setitem(env.globals, "static_url", lambda p: f"/static/{p}")
+    return env.get_template("shell/head.html.jinja").render(layout=_layout(_title, **page_values))
+
+
+def test_head_renders_shell(monkeypatch, request_context_fixture):
+    """The Jinja head should render canonical URL, title, description and scripts."""
+    request_context_fixture(lang="en")
+    html = _render_head(monkeypatch, _title="My Page")
+    assert 'rel="canonical"' in html
+    assert "<title>My Page | Open Library</title>" in html
+    assert "Open Library is an open, editable library catalog" in html
+    assert "window.OL_EXPERIMENTS = {};" in html
+    assert "@licstart" in html
+    assert "/static/build/css/page-user.css" in html
+
+
+@pytest.mark.parametrize(
+    ("lang", "expected"),
+    [
+        ("es", '<script src="/static/build/i18n/es.js?v=hash"></script>'),
+        ("en", None),
+        # Not a language code, so it never becomes a path.
+        ("../../x", None),
+    ],
+)
+def test_head_loads_the_javascript_catalog(monkeypatch, request_context_fixture, lang, expected):
+    request_context_fixture(lang=lang)
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", lambda path: f"/static/{path}?v=hash")
+    html = _render_head(monkeypatch)
+    if expected:
+        assert expected in html
+    else:
+        assert "build/i18n/" not in html
+
+
+def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
+    """No file yet (a checkout that hasn't run ``make i18n``): the page loads no catalog and shows English."""
+
+    def missing(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", missing)
+    assert _javascript_catalog_url("es") is None
+
+
+def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):
+    """Bots must not get the Matomo/analytics bootstrap, but keep the license notice."""
+    request_context_fixture(lang="en", is_bot=True)
+    html = _render_head(monkeypatch)
+    assert "_paq" not in html
+    assert "_mtm" not in html
+    assert "@licstart" in html
+
+
+def test_head_escapes_page_values_unless_markup(monkeypatch, request_context_fixture):
+    """Title, links and metatags are escaped like description, unless they're Markup (web.py's, already escaped)."""
+    request_context_fixture(lang="en")
+    html = _render_head(
+        monkeypatch,
+        _title="<em>Raw</em>",
+        description="a <b> & c",
+        robots="noindex,nofollow",
+        links=('<link rel="alternate" href="/x">',),
+        metatags=('<meta name="custom" content="v">',),
+    )
+    assert "a &lt;b&gt; &amp; c" in html
+    assert '<meta name="robots" content="noindex,nofollow" />' in html
+    assert "&lt;em&gt;Raw&lt;/em&gt; | Open Library" in html
+    assert "&lt;link rel=&#34;alternate&#34; href=&#34;/x&#34;&gt;" in html
+    assert '<meta name="custom"' not in html
+
+    html = _render_head(
+        monkeypatch,
+        _title=Markup("Tom &amp; Jerry"),
+        links=(Markup('<link rel="alternate" href="/x">'),),
+        metatags=(Markup('<meta name="custom" content="v">'),),
+    )
+    assert "<title>Tom &amp; Jerry | Open Library</title>" in html
+    assert '<link rel="alternate" href="/x">' in html
+    assert '<meta name="custom" content="v">' in html
+
+
+def test_head_embeds_sentry_config_when_enabled(monkeypatch, request_context_fixture):
+    """An enabled Sentry client should emit trace/baggage metas and the frontend config."""
+    request_context_fixture(lang="en")
+    sentry = type(
+        "Sentry",
+        (),
+        {
+            "enabled": True,
+            "get_traceparent": lambda self: "TRACE",
+            "get_baggage": lambda self: "BAGGAGE",
+            "get_frontend_config": lambda self: {"dsn": "https://x"},
+        },
+    )()
+    monkeypatch.setattr("openlibrary.utils.sentry.get_sentry", lambda: sentry)
+    html = _render_head(monkeypatch)
+    assert '<meta name="sentry-trace" content="TRACE">' in html
+    assert '<meta name="baggage" content="BAGGAGE">' in html
+    assert 'window.OL_SENTRY = {"dsn": "https://x"};' in html
+
+
+def test_site_shell_renders_with_real_layout_context(monkeypatch, request_context_fixture):
+    """shell/base.html.jinja must render end-to-end with a real LayoutContext.
+
+    Uses StrictUndefined (the real env), so a missing head field or an
+    unwired include fails loudly here rather than in production.
+    """
+    request_context_fixture(lang="en")
+    env = get_jinja_env()
+    monkeypatch.setitem(env.globals, "static_url", lambda p: f"/static/{p}")
+    monkeypatch.setitem(env.globals, "icon", lambda *a, **kw: "")
+    layout = _layout("Shell Test")
+    html = env.get_template("shell/base.html.jinja").render(page="<p>hi</p>", layout=layout)
+    assert "<head>" in html
+    assert "<title>Shell Test | Open Library</title>" in html
+    assert '<meta name="ol-icon-sprite"' in html
+    assert "<p>hi</p>" in html
+
+
+def test_third_party_scripts_load_async(monkeypatch, request_context_fixture):
+    """donate.js and athena.js come from archive.org; a slow fetch must not block rendering."""
+    request_context_fixture(lang="en")
+    env = get_jinja_env()
+    monkeypatch.setitem(env.globals, "static_url", lambda p: f"/static/{p}")
+    monkeypatch.setitem(env.globals, "icon", lambda *a, **kw: "")
+    layout = _layout()
+    soup = BeautifulSoup(env.get_template("shell/base.html.jinja").render(page="", layout=layout), "lxml")
+
+    donate = soup.find("script", src=layout.donate_script_url)
+    assert donate is not None
+    assert donate.has_attr("async")
+    assert donate["data-platform"] == "ol"
+
+    athena = soup.find("script", src="/cdn/archive.org/athena.js")
+    assert athena is not None
+    assert athena.has_attr("async")

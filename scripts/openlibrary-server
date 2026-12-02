@@ -35,7 +35,10 @@ def load_infogami(config_file):
     config.plugin_path += ["openlibrary.plugins"]
     config.site = "openlibrary.org"
 
+    from openlibrary.config import apply_env_overrides
+
     infogami.load_config(config_file)
+    apply_env_overrides()
     setup_infobase_config(config_file)
     config.middleware.append(https_middleware)
 
@@ -67,7 +70,10 @@ class OLWSGIServer(Application):
         import infogami
 
         infogami._setup()
-        wsgi_app = self.get_wsgi_app()
+        from infogami.utils import delegate
+        from openlibrary.utils.prometheus import instrument_webpy
+
+        wsgi_app = instrument_webpy(delegate.app, self.get_wsgi_app())
         # setup middleware for handling /static
         wsgi_app = web.httpserver.StaticMiddleware(wsgi_app)
         return wsgi_app

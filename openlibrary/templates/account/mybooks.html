@@ -25,7 +25,6 @@ $def year_span(year, use_local_year=False):
               "key": key,
               "min_books": 1,
               "load_more": None,
-              "compact_mode": True,
               "test": False,
               "full_path": request.fullpath,
           })) if books else None
@@ -73,7 +72,6 @@ $code:
             "key": key,
             "min_books": 1,
             "load_more": None,
-            "compact_mode": True,
             "test": False
         }) if books else None
 
@@ -173,7 +171,7 @@ $def empty_mobile_carousel(data):
         <li>
           <div class="carousel-section-header">
             <a data-ol-link-track="MyBooksSidebar|ImportExport" href="/account/import" $('class=selected' if key=='imports' else '')>
-              $_("Import & Export Options")
+              $_("Import your data")
               $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
             </a>
           </div>

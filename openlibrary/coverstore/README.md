@@ -44,6 +44,7 @@ docker exec -it $CONTAINER screen -DR python bash -c 'python && bash'
 
 ```python
 from openlibrary.coverstore.server import load_config
+
 load_config("/olsystem/etc/openlibrary.yml")
 load_config("/olsystem/etc/coverstore.yml")
 from openlibrary.coverstore import archive
@@ -53,12 +54,13 @@ from openlibrary.coverstore import archive
 
 ```python
 db = archive.CoverDB().db
-list(db.query("SELECT max(id) FROM cover"))            # the open batch is max_id // 10_000
-list(db.query("SELECT count(*) FROM cover WHERE id >= 8000000"
-              " AND (failed IS NULL OR archived IS NULL OR uploaded IS NULL)"))   # expect 0
-archive.Batch.get_pending()                              # batches with a full-size zip on local disk
-import glob; sorted(glob.glob(archive.config.data_root + "/items/*covers_*/*.zip"))   # every size's zips
-archive.Batch.process_pending()                          # per batch and size: complete? identical on archive.org?
+list(db.query("SELECT max(id) FROM cover"))  # the open batch is max_id // 10_000
+list(db.query("SELECT count(*) FROM cover WHERE id >= 8000000 AND (failed IS NULL OR archived IS NULL OR uploaded IS NULL)"))  # expect 0
+archive.Batch.get_pending()  # batches with a full-size zip on local disk
+import glob
+
+sorted(glob.glob(archive.config.data_root + "/items/*covers_*/*.zip"))  # every size's zips
+archive.Batch.process_pending()  # per batch and size: complete? identical on archive.org?
 ```
 
 **Check both lists before doing anything else.** Zips left from earlier runs are processed like new
@@ -72,7 +74,7 @@ those rows would be skipped silently.
 ### 2. Archive
 
 ```python
-archive.archive()   # the lowest batch at or above 8,000,000 with unarchived covers; stops at the open batch
+archive.archive()  # the lowest batch at or above 8,000,000 with unarchived covers; stops at the open batch
 ```
 
 It archives one batch per call. Run it again for the next batch.
@@ -80,7 +82,7 @@ It archives one batch per call. Run it again for the next batch.
 ### 3. Upload
 
 ```python
-archive.Batch.process_pending(upload=True, test=True)    # prints "Would upload ..."
+archive.Batch.process_pending(upload=True, test=True)  # prints "Would upload ..."
 archive.Batch.process_pending(upload=True, test=False)
 ```
 
@@ -170,7 +172,7 @@ covers = _db.select('cover', where='archived=$f and id>6708293', order='id', var
 > Superseded by *Running cover archival safely* above. `archive.archive(test=False)` no longer matches
 > `archive()`'s signature.
 
-First, `ssh -A ol-covers0` and run `docker exec -it openlibrary_covers_1 bash`. Next, launch a python terminal and run:
+First, `ssh -A ol-covers1` and run `docker exec -it openlibrary_covers_1 bash`. Next, launch a python terminal and run:
 
 ```
 from openlibrary.coverstore import config
@@ -215,7 +217,7 @@ The item name itself (e.g. `coverd_0007`) is a combination of the prefix `covers
 
 **Recipe for moving one batch of 10k covers at a time into tars on archive.org.**
 
-1. On ol-covers0 docker container, run archive.py on ~10k items to create a new partial of unarchived covers, starting at stable ID 8M (e.g. `covers_0008_00`)
+1. On ol-covers1 docker container, run archive.py on ~10k items to create a new partial of unarchived covers, starting at stable ID 8M (e.g. `covers_0008_00`)
     ```
     from openlibrary.coverstore import config
     from openlibrary.coverstore.server import load_config
@@ -228,7 +230,7 @@ The item name itself (e.g. `coverd_0007`) is a combination of the prefix `covers
     * `s_covers_0008` -> `s_covers_0008_00.index` and `s_covers_0008_00.tar`
     * `m_covers_0008` -> `m_covers_0008_00.index` and `m_covers_0008_00.tar`
     * `l_covers_0008` -> `l_covers_0008_00.index` and `l_covers_0008_00.tar`
-3. Update the upper bound value in code.py ~L290 by +10k (on `ol-covers0` container 1 & 2 + restart)
+3. Update the upper bound value in code.py ~L290 by +10k (on `ol-covers1` container 1 & 2 + restart)
   * `if (8100000 > int(value) >= 8000000):` (or whatever is the upper bound)  ...
 4. Restart the containers + test to make sure the service is resolving to archive.org for all sizes
 5. Remove only the completed partial (e.g. 00 from each folder on /1/var/lib/openlibrary/coverstore/items/

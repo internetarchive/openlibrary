@@ -1,24 +1,23 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { classMap } from 'lit/directives/class-map.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
-import { translate } from './utils/labels.js';
-import { SHELF, SHELF_LABEL, SHELF_ICON_FILLED, SHELF_EVENT, setShelf, redirectToLogin } from './utils/books-api.js';
-import { showToast } from './OlToastRegion.js';
+import { _, lookup } from '../../plugins/openlibrary/js/i18n.js';
+import { SHELF, SHELF_LABEL, SHELF_ICON_FILLED, SHELF_EVENT, setShelf, redirectToLogin, trackError } from './utils/books-api.js';
+import { showToast } from './toast.js';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
-import { DEFAULT_LABELS as ACTION_LABELS } from './OlShelfActions.js';
-import './OlShelfActions.js';
+import { STRINGS as ACTION_STRINGS } from './OlShelfActions.js';
 import './OlIcon.js';
 
-export const DEFAULT_LABELS = {
-    ...ACTION_LABELS,
-    save: 'Save %(title)s to your reading log',
-    saved: '%(title)s is on your reading log',
+const STRINGS = {
+    ...ACTION_STRINGS,
+    save: _('Save %(title)s to your reading log'),
+    saved: _('%(title)s is on your reading log'),
     // The main half's accessible name: the shelf it toggles plus the book, so
     // one of twenty in a list still says which. The shelf name leads because
     // it is the visible label.
-    shelfToggle: '%(shelf)s: %(title)s',
-    shelfMenu: 'More options for %(title)s',
-    addToListFor: 'Add %(title)s to a list',
+    shelfToggle: _('%(shelf)s: %(title)s'),
+    shelfMenu: _('More options for %(title)s'),
+    addToListFor: _('Add %(title)s to a list')
 };
 
 /**
@@ -27,13 +26,15 @@ export const DEFAULT_LABELS = {
  * floats over cover art (`icon`), and that badge's glyph in a bordered square
  * (`outline`) for a row with room for a button but not a label. The badge and
  * the square show an outlined bookmark until the book is on a shelf, then that
- * shelf's own glyph, solid.
+ * shelf's own glyph, solid. A page with a large cover can dress the badge up
+ * through its custom properties: a translucent circle the cover tints, a
+ * glyph pressed into it, a sheen that crosses it as the cover moves.
  *
  * All three open the same `<ol-shelf-actions>` popover; the split variant adds
  * a main half that toggles Want to Read on and off without opening anything.
  * With `lists-only` the same shapes serve a seed that has no work to shelve
  * (an author, an edition on its own): the split becomes one "Add to list"
- * trigger, the glyph a list-plus, and the popover opens on its lists pane.
+ * trigger, the glyph a list, and the popover opens on its lists pane.
  * Once the book is on one of the three reading shelves the main half opens the
  * popover instead: those shelves carry dates, ratings and goal progress, so
  * leaving one goes through the menu, which takes Already Read via its date
@@ -48,7 +49,10 @@ export const DEFAULT_LABELS = {
  *
  * @element ol-shelf-button
  *
- * @prop {String} variant - "split" (default), "icon" or "outline"
+ * @prop {"split" | "icon" | "outline"} variant - Default: "split"
+ * @prop {"large"} size - Scales the `icon` badge up for a big cover:
+ *     a bigger circle a shade translucent, so the cover tints it, and the
+ *     glyph stamped into it. Unset is the carousel-card size
  * @prop {String} workKey - "/works/OL…W", the book this acts on. With
  *     `lists-only`, the seed instead: "/authors/OL…A" or "/books/OL…M"
  * @prop {Boolean} listsOnly - No shelf to act on; only the lists pane
@@ -75,7 +79,6 @@ export const DEFAULT_LABELS = {
  * @prop {Boolean} hideRating - Always drop the popover's stars. Without it
  *     the popover drops them itself while a visible star form for the same
  *     book is on the page
- * @prop {Object} labels - Translated strings, merged over DEFAULT_LABELS
  *
  * @fires ol-book-state-change - The shelf or rating changed, optimistically or
  *     rolled back. detail: { key, shelf, rating }
@@ -86,6 +89,13 @@ export const DEFAULT_LABELS = {
  *     component, never by the page: focus inside a top-layer popover does not
  *     register as `:focus-within` on the host, so a hover-revealed trigger
  *     needs this to stay visible under its own menu
+ *
+ * @cssprop [--ol-shelf-badge-sheen-position=100%] - Where the sheen, a soft
+ *     slanted band of shade, sits across the badge's circle: 100% parked off
+ *     its right edge, 0% off its left. A page moves it to sweep the sheen
+ *     across the badge as the cover it floats over tilts
+ * @cssprop [--ol-shelf-badge-sheen-duration=0.8s] - How long that sweep takes;
+ *     set it to the cover's own tilt duration so the two move as one
  */
 export class OlShelfButton extends LitElement {
     /** A shelf change is in flight. Deliberately not reactive: it gates the
@@ -94,6 +104,7 @@ export class OlShelfButton extends LitElement {
 
     static properties = {
         variant: { type: String, reflect: true },
+        size: { type: String, reflect: true },
         workKey: { type: String, attribute: 'work-key' },
         editionKey: { type: String, attribute: 'edition-key' },
         bookTitle: { type: String, attribute: 'book-title' },
@@ -103,11 +114,10 @@ export class OlShelfButton extends LitElement {
         eventId: { type: Number, attribute: 'event-id' },
         userKey: { type: String, attribute: 'user-key' },
         placement: { type: String },
-        labels: { type: Object },
         hideRating: { type: Boolean, attribute: 'hide-rating' },
         listsOnly: { type: Boolean, attribute: 'lists-only', reflect: true },
         pending: { type: Boolean, reflect: true },
-        _announce: { state: true },
+        _announce: { state: true }
     };
 
     static styles = css`
@@ -126,7 +136,10 @@ export class OlShelfButton extends LitElement {
 
         /* The two halves are one fused shape, so the container carries the
            secondary ol-button treatment: raised shadow, inset specular edge,
-           and the press-scale (:active propagates up from either half). */
+           and the press-scale (:active propagates up from either half). The
+           split stretches to its column (a result row, the book sidebar), so
+           it takes the wide tier, like ol-button[full-width] and the Buy and
+           CTA buttons it sits beside. */
         .split {
             display: flex;
             border: 1px solid var(--color-control-border);
@@ -137,17 +150,12 @@ export class OlShelfButton extends LitElement {
             --control-highlight-strength: 35%;
             box-shadow:
                 var(--box-shadow-raised),
-                inset 0 1px 0
-                    color-mix(
-                        in srgb,
-                        var(--white) var(--control-highlight-strength),
-                        var(--control-surface)
-                    );
+                inset 0 1px 0 color-mix(in srgb, var(--white) var(--control-highlight-strength), var(--control-surface));
             transition: transform var(--duration-press);
         }
 
         .split:active {
-            transform: scale(var(--press-scale));
+            transform: scale(var(--press-scale-wide));
         }
 
         .split--on {
@@ -162,27 +170,32 @@ export class OlShelfButton extends LitElement {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
-            height: calc(var(--control-height-medium) - 2px);
+            gap: var(--spacing-icon-gap);
+            /* A minimum, so a long shelf name can take a second line. */
+            min-height: calc(var(--control-height-medium) - 2px);
             border: 0;
             background: none;
             color: var(--color-text);
             font-family: var(--font-family-button);
             font-size: var(--font-size-body-medium);
+            font-weight: var(--font-weight-button);
             cursor: pointer;
         }
 
+        /* The label wraps rather than ellipsizing: an action never hides its
+           verb. Balanced, and hyphenated where the page language allows. */
         .main {
             flex: 1;
             min-width: 0;
-            padding: 0 var(--spacing-xs);
-            white-space: nowrap;
-            overflow: hidden;
+            padding: var(--spacing-3xs) var(--spacing-xs);
+            line-height: var(--line-height-control);
+            text-wrap: balance;
+            hyphens: auto;
+            overflow-wrap: anywhere;
         }
 
         .main span {
-            overflow: hidden;
-            text-overflow: ellipsis;
+            min-width: 0;
         }
 
         .main--on {
@@ -207,6 +220,21 @@ export class OlShelfButton extends LitElement {
         .split--on .more {
             border-left-color: var(--color-control-selected-border);
             color: var(--color-link);
+        }
+
+        /* Flips while the menu is open, as ol-button's disclosure chevron does. */
+        .more ol-icon {
+            transition: transform var(--duration-fast) var(--ease-enter);
+        }
+
+        :host([open]) .more ol-icon {
+            transform: rotate(180deg);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .more ol-icon {
+                transition: none;
+            }
         }
 
         .main:hover,
@@ -247,36 +275,65 @@ export class OlShelfButton extends LitElement {
             transition: transform var(--duration-press);
         }
 
-        /* The visible circle is smaller than the 32px hit target. Same inset
+        /* The visible circle is smaller than the hit target. Same inset
            specular edge as ol-button; the drop shadow is heavier since it floats
-           over cover art. */
+           over cover art. The sheen is a background layer on the circle, so it
+           passes under the glyph: a slanted band of shade three circles wide,
+           parked off one edge until a page slides it across. */
         .save::before {
-            content: "";
+            content: '';
             position: absolute;
             inset: 4px;
             border-radius: var(--border-radius-circle);
-            background: var(--color-control-bg);
+            background: linear-gradient(100deg, transparent 40%, color-mix(in srgb, var(--color-text) 12%, transparent) 50%, transparent 60%)
+                var(--ol-shelf-badge-sheen-position, 100%) 0 / 300% 100% no-repeat;
+            background-color: var(--control-surface);
             --control-surface: var(--color-control-bg);
+            transition: background-position var(--ol-shelf-badge-sheen-duration, 0.8s);
             box-shadow:
                 0 1px 4px var(--boxshadow-black),
-                inset 0 1px 0
-                    color-mix(
-                        in srgb,
-                        var(--white) var(--control-highlight-strength),
-                        var(--control-surface)
-                    );
+                inset 0 1px 0 color-mix(in srgb, var(--white) var(--control-highlight-strength), var(--control-surface));
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .save::before {
+                transition: none;
+            }
         }
 
         /* The circle stays white; only the glyph turns blue once shelved. */
         .glyph {
             position: relative;
+            /* Not the shared 16px flex-basis: the badge sets its own size. */
+            flex: none;
             width: 14px;
             height: 14px;
             color: var(--primary-blue);
             --ol-icon-stroke-width: 2.5;
         }
 
-        .glyph[name="bookmark"] {
+        /* Large, for a book page cover: the circle a shade translucent so the
+           scan tints it, the glyph stamped in with a hairline of light below
+           its edge and of shade above. */
+        :host([size='large']) .save {
+            width: 40px;
+            height: 40px;
+        }
+
+        :host([size='large']) .save::before {
+            --control-surface: color-mix(in srgb, var(--color-control-bg) 88%, transparent);
+        }
+
+        :host([size='large']) .glyph {
+            width: 20px;
+            height: 20px;
+            filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--white) 85%, transparent))
+                drop-shadow(0 -0.5px 0 color-mix(in srgb, var(--black) 25%, transparent));
+        }
+
+        /* Blue is for a book that is on a shelf; the two resting glyphs stay neutral. */
+        .glyph[name='bookmark'],
+        .glyph[name='list'] {
             color: var(--color-text);
         }
 
@@ -301,7 +358,7 @@ export class OlShelfButton extends LitElement {
 
         /* The split button's bordered, raised shape at icon width. No circle or
            drop shadow, and the hover is a tint, not a grow. */
-        :host([variant="outline"]) .save {
+        :host([variant='outline']) .save {
             box-sizing: border-box;
             width: var(--control-height-medium);
             height: var(--control-height-medium);
@@ -310,44 +367,39 @@ export class OlShelfButton extends LitElement {
             background: var(--white);
             box-shadow:
                 var(--box-shadow-raised),
-                inset 0 1px 0
-                    color-mix(
-                        in srgb,
-                        var(--white) var(--control-highlight-strength),
-                        var(--control-surface)
-                    );
+                inset 0 1px 0 color-mix(in srgb, var(--white) var(--control-highlight-strength), var(--control-surface));
         }
 
-        :host([variant="outline"]) .save::before {
+        :host([variant='outline']) .save::before {
             content: none;
         }
 
-        :host([variant="outline"]) .glyph {
+        :host([variant='outline']) .glyph {
             width: 16px;
             height: 16px;
             --ol-icon-stroke-width: 2;
         }
 
-        :host([variant="outline"]) .save--on {
+        :host([variant='outline']) .save--on {
             border-color: var(--color-control-selected-border);
             background: var(--color-control-selected-bg);
             --control-surface: var(--color-control-selected-surface);
         }
 
-        :host([variant="outline"]) .save:hover {
+        :host([variant='outline']) .save:hover {
             transform: none;
             background: var(--color-hover-overlay);
         }
 
-        :host([variant="outline"]) .save--on:hover {
+        :host([variant='outline']) .save--on:hover {
             background: var(--color-control-selected-bg-hover);
         }
 
-        :host([variant="outline"]) .save:active {
-            transform: scale(0.97);
+        :host([variant='outline']) .save:active {
+            transform: scale(var(--press-scale));
         }
 
-        :host([variant="outline"]) .save:focus-visible {
+        :host([variant='outline']) .save:focus-visible {
             outline: 2px solid var(--color-focus-ring);
             outline-offset: -2px;
         }
@@ -386,20 +438,19 @@ export class OlShelfButton extends LitElement {
         this.shelf = null;
         this.rating = null;
         this.userKey = '';
-        this.labels = {};
         this.hideRating = false;
         this.listsOnly = false;
         this.pending = false;
         this._announce = '';
     }
 
-    /** The badge's glyph: the shelf's own once shelved, a list-plus in lists-only mode. */
+    /** The badge's glyph: the shelf's own once shelved, a plain list in lists-only mode. */
     get _icon() {
-        return this.listsOnly ? 'list-plus' : this._on ? SHELF_ICON_FILLED[this.shelf] : 'bookmark';
+        return this.listsOnly ? 'list' : this._on ? SHELF_ICON_FILLED[this.shelf] : 'bookmark';
     }
 
     t(key, vars) {
-        return translate(this.labels, DEFAULT_LABELS, key, vars);
+        return lookup(STRINGS, key, vars);
     }
 
     /** Read `message` out through the live region; cleared first so a repeat is still a change. */
@@ -418,6 +469,11 @@ export class OlShelfButton extends LitElement {
         return this.variant === 'icon' || this.variant === 'outline';
     }
 
+    /** The control's shape for analytics labels: the variant, marked when lists-only. */
+    get _shape() {
+        return this.listsOnly ? `${this.variant}-lists` : this.variant;
+    }
+
     render() {
         return this._glyphShaped ? this._renderIcon() : this._renderSplit();
     }
@@ -425,6 +481,8 @@ export class OlShelfButton extends LitElement {
     /**
      * Wrap a trigger in the actions popover when there is a reader to act for.
      * Signed out the trigger stands alone and its click goes to login.
+     * The split's panel anchors to the host (a block the split fills), so the
+     * menu lines up under the whole button rather than hanging off the caret.
      */
     _withActions(trigger) {
         if (!this.userKey) return trigger;
@@ -435,15 +493,16 @@ export class OlShelfButton extends LitElement {
                 .rating=${this.rating}
                 .readDate=${this.readDate}
                 .eventId=${this.eventId}
-                .labels=${this.labels}
                 user-key=${this.userKey}
                 placement=${ifDefined(this.placement)}
+                .anchorElement=${this._glyphShaped ? null : this}
                 ?hide-rating=${this.hideRating}
                 ?lists-only=${this.listsOnly}
                 ?pending=${this.pending}
                 @ol-popover-open=${this._onPopoverOpen}
                 @ol-popover-close=${this._onPopoverClose}
-            >${trigger}</ol-shelf-actions>
+                >${trigger}</ol-shelf-actions
+            >
         `;
     }
 
@@ -459,7 +518,9 @@ export class OlShelfButton extends LitElement {
                 aria-label=${label}
                 aria-busy=${ifDefined(this.pending || undefined)}
                 @click=${this.userKey ? undefined : this._onLoggedOut}
-            ><ol-icon class="glyph" name=${this._icon}></ol-icon></button>
+            >
+                <ol-icon class="glyph" name=${this._icon}></ol-icon>
+            </button>
         `);
     }
 
@@ -477,7 +538,9 @@ export class OlShelfButton extends LitElement {
                             aria-label=${this.t('shelfToggle', { shelf: label, title: this.bookTitle })}
                             aria-busy=${ifDefined(this.pending || undefined)}
                             @click=${this.userKey ? undefined : this._onLoggedOut}
-                        ><ol-icon name="list-plus"></ol-icon><span>${label}</span></button>
+                        >
+                            <ol-icon name="list-plus"></ol-icon><span>${label}</span>
+                        </button>
                     `)}
                 </div>
             `;
@@ -487,7 +550,8 @@ export class OlShelfButton extends LitElement {
         return html`
             <div class="split ${classMap({ 'split--on': on })}">
                 <!-- A toggle: the label names the shelf, pressed means the book
-                     is on it. The tint and check say the same thing on screen. -->
+                     is on it. The tint and the shelf's own glyph, the one beside
+                     that row in the popover, say the same thing on screen. -->
                 <button
                     type="button"
                     class="main ${classMap({ 'main--on': on })}"
@@ -495,7 +559,9 @@ export class OlShelfButton extends LitElement {
                     aria-label=${this.t('shelfToggle', { shelf: label, title: this.bookTitle })}
                     aria-busy=${ifDefined(this.pending || undefined)}
                     @click=${this._onMainClick}
-                >${on ? html`<ol-icon name="check"></ol-icon>` : nothing}<span>${label}</span></button>
+                >
+                    ${on ? html`<ol-icon name=${SHELF_ICON_FILLED[this.shelf]}></ol-icon>` : nothing}<span>${label}</span>
+                </button>
                 <span class="sr-only" role="status">${this._announce}</span>
                 ${this._withActions(html`
                     <button
@@ -504,18 +570,22 @@ export class OlShelfButton extends LitElement {
                         class="more"
                         aria-label=${this.t('shelfMenu', { title: this.bookTitle })}
                         @click=${this.userKey ? undefined : this._onLoggedOut}
-                    ><ol-icon name="chevron-down"></ol-icon></button>
+                    >
+                        <ol-icon name="chevron-down"></ol-icon>
+                    </button>
                 `)}
             </div>
         `;
     }
 
     _emitState(shelf, rating = this.rating) {
-        this.dispatchEvent(new CustomEvent('ol-book-state-change', {
-            bubbles: true,
-            composed: true,
-            detail: { key: this.workKey, shelf, rating },
-        }));
+        this.dispatchEvent(
+            new CustomEvent('ol-book-state-change', {
+                bubbles: true,
+                composed: true,
+                detail: { key: this.workKey, shelf, rating }
+            })
+        );
     }
 
     _openActions() {
@@ -529,7 +599,7 @@ export class OlShelfButton extends LitElement {
      */
     _onPopoverOpen() {
         this.toggleAttribute('open', true);
-        trackEvent('ShelfActions', 'Open', this.listsOnly ? `${this.variant}-lists` : this.variant);
+        trackEvent('ShelfActions', 'Open', this._shape);
     }
 
     /** A close the panel cancels (Escape stepping back a pane) is not a close. */
@@ -537,8 +607,14 @@ export class OlShelfButton extends LitElement {
         if (!e.defaultPrevented) this.toggleAttribute('open', false);
     }
 
+    /** Counted so we can see how many visitors want to save a book before they have an account. */
     _onLoggedOut(e) {
         e.preventDefault();
+        trackEvent('ShelfActions', 'LoggedOut', this._shape);
+        this._toLogin();
+    }
+
+    _toLogin() {
         // No resumeUrl: come back to the page they were on. On a book page that
         // is the same thing, but from a list of results it is not — the legacy
         // dropper returned them to their results too.
@@ -564,10 +640,13 @@ export class OlShelfButton extends LitElement {
         this._pending = true;
         try {
             await setShelf(this.workKey, target, { editionKey: this.editionKey });
-            trackEvent('ReadingLog', SHELF_EVENT[next]);
+            // "quick": the one-tap half, told apart from the same save made in the menu.
+            trackEvent('ReadingLog', SHELF_EVENT[next], 'quick');
         } catch (error) {
             this._emitState(previous);
-            if (error?.status === 401) return this._onLoggedOut(e);
+            trackError('shelf', error);
+            // An expired session, not a signed-out visitor: counted as the error it is.
+            if (error?.status === 401) return this._toLogin();
             showToast(this.t('errorGeneric'), { type: 'error' });
         } finally {
             this._pending = false;
