@@ -158,7 +158,8 @@ def test_marc_http_error_shows_the_archive_org_error(site_page_app, no_editions,
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=http_error(503)))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
     assert response.status_code == 200
-    assert "ERROR:" in response.text
+    # Same one-line wording the pages have always answered with, not httpx's longer one.
+    assert "ERROR:503 Server Error: Service Unavailable for url: https://archive.org/download/x/y" in response.text
 
 
 def test_ia_record_page(client):
@@ -196,7 +197,7 @@ def test_ia_missing_item_shows_the_archive_org_error(site_page_app, no_editions,
     monkeypatch.setattr(show_records, "fetch_bytes", fetch)
     response = TestClient(site_page_app(pages)).get("/show-records/ia:nonexistent_item")
     assert response.status_code == 200
-    assert "ERROR:" in response.text
+    assert "ERROR:404 Client Error: Not Found for url: https://archive.org/download/x/y" in response.text
 
 
 @pytest.mark.parametrize("record_id", ["amazon:0803226616", "bwb:9780521281706", "google_books:0803226616"])

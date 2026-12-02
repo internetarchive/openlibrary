@@ -41,6 +41,12 @@ TIMEOUT = 3.0
 re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
 
 
+def archive_org_error(response: httpx.Response) -> str:
+    """archive.org's answer as the one-line "ERROR:…" page these URLs answer with."""
+    kind = "Server" if response.status_code >= 500 else "Client"
+    return f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}"
+
+
 async def fetch_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
     """GET an archive.org URL, following its redirect to a storage node."""
     response = await get_async_session().get(url, headers=headers, timeout=TIMEOUT, follow_redirects=True)
@@ -87,7 +93,7 @@ async def show_marc(
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
     except httpx.HTTPStatusError as e:
-        return SitePage("ERROR:" + str(e))
+        return SitePage(archive_org_error(e.response))
 
     if (len_in_rec := int(result[:5])) != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
@@ -124,7 +130,7 @@ async def show_ia(ia: str) -> Response:
         return SitePage("ERROR: archive.org timed out")
     except httpx.HTTPStatusError as e:
         if e.response.status_code != status.HTTP_404_NOT_FOUND:
-            return SitePage("ERROR:" + str(e))
+            return SitePage(archive_org_error(e.response))
         return await show_item(ia)
 
     books = await infobase_async.things({"type": "/type/edition", "source_records": "ia:" + ia}) or await infobase_async.things(
@@ -157,7 +163,7 @@ async def show_item(ia: str) -> Response:
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
     except httpx.HTTPStatusError as e:
-        return SitePage("ERROR:" + str(e))
+        return SitePage(archive_org_error(e.response))
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
 
 
