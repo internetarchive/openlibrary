@@ -47,22 +47,29 @@
   max-width: 60ch;
 }
 
-.list-page__byline {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-inline-sm);
+.list-page__count {
+  line-height: var(--line-height-meta);
   color: var(--color-text-secondary);
-}
-
-.list-page__avatar {
-  flex: none;
-  border-radius: var(--border-radius-avatar);
-  object-fit: cover;
 }
 
 .list-page__description {
+  min-width: 0;
   font-size: var(--font-size-body-large);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.list-page__description::part(toggle-btn) {
+  padding-inline: 0;
+  text-align: start;
+}
+
+/* Clip instead of reserving the default block, which would jump shut under a
+   one-line description. The height is six lines plus the toggle. */
+ol-read-more.list-page__description:not(:defined) {
+  min-height: 0;
+  max-height: 172px;
+  visibility: visible;
 }
 
 /* The header is several lines tall, so its actions sit level with the top line, not the last. */
@@ -70,34 +77,17 @@
   align-items: flex-start;
 }
 
-.list-page__progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-stack-xs) var(--spacing-inline-md);
+/* Quiet until hovered, when .ol-page's link rule underlines it. */
+.list-page a.list-page__quiet-link:any-link {
+  color: inherit;
 }
 
-.list-page__progress-bar {
-  flex: none;
-  width: 1.5rem;
-  height: 4px;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--border-radius-pill);
-  background: var(--color-border-subtle);
-  appearance: none;
-}
-
-.list-page__progress-bar::-webkit-progress-bar {
-  background: var(--color-border-subtle);
-}
-
-.list-page__progress-bar::-webkit-progress-value {
-  background: var(--color-success-object);
-}
-
-.list-page__progress-bar::-moz-progress-bar {
-  background: var(--color-success-object);
+/* Phones have the browser's own share sheet. The installed app has no browser
+   controls, so it keeps the button. */
+@media (max-width: 767px) and (hover: none) and (pointer: coarse) and (not (display-mode: standalone)) {
+  .ol-page .list-page__share {
+    display: none;
+  }
 }
 
 /* A book is the row's subject, so its cover is larger than the recipe's thumbnail. */

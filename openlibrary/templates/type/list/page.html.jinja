@@ -14,54 +14,48 @@
             {% endif %}
             <div class="ol-page-header__row list-page__header-row">
                 <div class="list-page__text">
-                    {% if view.owner_url %}
-                        <p class="list-page__byline">
-                            <img class="list-page__avatar"
-                                 src="{{ view.owner_url }}/avatar"
-                                 alt=""
-                                 width="24"
-                                 height="24">
-                            <span>{{ _('A list by %(link_start)s%(name)s%(link_end)s', link_start=('<a href="%s">' | format(view.owner_url | e)) | safe, name=view.owner_name, link_end='</a>' | safe) }}</span>
+                    <p class="list-page__count">
+                        {%- if view.book_count == view.seed_count -%}
+                            {{ ngettext("%(count)d Book", "%(count)d Books", view.book_count, count=view.book_count) }}
+                        {%- else -%}
+                            {{ ngettext("%(count)d Item", "%(count)d Items", view.seed_count, count=view.seed_count) }}
+                        {%- endif -%}
+                    </p>
+                    <h1 class="ol-page-header__title ol-detail__title">{{ view.name }}</h1>
+                    {% if view.description_html %}
+                        <ol-read-more class="list-page__description" max-height="144px" label-size="small">
+                            <div class="ol-prose">{{ view.description_html | safe }}</div>
+                        </ol-read-more>
+                    {% endif %}
+                    {% if view.owner_url or view.updated %}
+                        <p class="ol-meta-line">
+                            {% if view.owner_url %}
+                                {% set owner_link %}<a class="list-page__quiet-link" href="{{ view.owner_url }}">{{ view.owner_name }}</a>{% endset %}
+                                <span>{{ _("By %(name)s", name=owner_link) }}</span>
+                            {% endif %}
+                            {% if view.updated %}<span>{{ _('Updated %(date)s', date=view.updated) }}</span>{% endif %}
                         </p>
                     {% endif %}
-                    <h1 class="ol-page-header__title ol-detail__title">{{ view.name }}</h1>
-                    {% if view.description_html %}<div class="ol-prose list-page__description">{{ view.description_html | safe }}</div>{% endif %}
-                    <p class="ol-meta-line">
-                        <span>
-                            {%- if view.book_count == view.seed_count -%}
-                                {{ ngettext('%(count)s book', '%(count)s books', view.book_count, count=view.book_count) }}
-                            {%- else -%}
-                                {{ ngettext('%(count)s item', '%(count)s items', view.seed_count, count=view.seed_count) }}
-                            {%- endif -%}
-                        </span>
-                        {% if view.updated %}<span>{{ _('Updated %(date)s', date=view.updated) }}</span>{% endif %}
-                    </p>
+                    {% if view.progress %}
+                        <p class="ol-meta-line">
+                            <span>{{ _('%(read)s of %(total)s %(link_start)sread%(link_end)s', read=view.progress.read, total=view.progress.total, link_start='<a class="list-page__quiet-link" href="/account/books/already-read">' | safe, link_end='</a>' | safe) }}</span>
+                            {% if view.progress.want %}
+                                <span>{{ ngettext('%(count)s on your %(link_start)sWant to Read%(link_end)s shelf', '%(count)s on your %(link_start)sWant to Read%(link_end)s shelf', view.progress.want, count=view.progress.want, link_start='<a class="list-page__quiet-link" href="/account/books/want-to-read">' | safe, link_end='</a>' | safe) }}</span>
+                            {% endif %}
+                        </p>
+                    {% endif %}
                 </div>
-                <div class="ol-page-header__actions">
+                <div class="ol-page-header__actions {% if not view.is_owner %}list-page__share{% endif %}">
                     {% if view.is_owner %}
                         <ol-button href="{{ view.edit_url }}">
                             {{ icon("pencil", slot="icon-start") }}
                             {{ _("Edit") }}
                         </ol-button>
                     {% endif %}
-                    {{ share_html | safe }}
+                    <div class="list-page__share">{{ share_html | safe }}</div>
                 </div>
             </div>
         </header>
-        {% if view.progress %}
-            <div class="ol-section list-page__progress">
-                <progress class="list-page__progress-bar"
-                          max="{{ view.progress.total }}"
-                          value="{{ view.progress.read }}"
-                          aria-label="{{ _('Books on this list you have read') }}"></progress>
-                <p class="ol-meta-line">
-                    <span>{{ _("%(read)s of %(total)s read", read=view.progress.read, total=view.progress.total) }}</span>
-                    {% if view.progress.want %}
-                        <span>{{ ngettext('%(count)s on your Want to Read shelf', '%(count)s on your Want to Read shelf', view.progress.want, count=view.progress.want) }}</span>
-                    {% endif %}
-                </p>
-            </div>
-        {% endif %}
         <section class="ol-section list-page__books" aria-label="{{ _('Books') }}">
             <div class="ol-toolbar">
                 <div class="ol-toolbar__group">

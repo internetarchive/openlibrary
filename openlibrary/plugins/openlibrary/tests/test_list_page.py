@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -150,6 +150,15 @@ def test_the_whole_list_shows_until_readable_only_is_asked_for(page):
 
     assert len(_resolved_keys(page)) == 6
     assert (view.readable_only, view.readable_count) == (False, 3)
+
+
+@pytest.mark.parametrize(("days", "shown"), [(1, True), (89, True), (91, False), (2000, False)])
+def test_only_a_recent_update_is_dated(page, monkeypatch, days, shown):
+    monkeypatch.setattr(list_page.h, "datestr", lambda then: "recently")
+    lst = _list([_seed("/works/OL1W")])
+    lst.last_modified = datetime.now() - timedelta(days=days)
+
+    assert page.build(lst).updated == ("recently" if shown else "")
 
 
 def test_signed_out_readers_get_no_progress(page):

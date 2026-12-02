@@ -32,6 +32,8 @@ from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from infogami.infobase.client import Thing
     from openlibrary.core.lists.model import List
     from openlibrary.core.lists.model import Seed as ListSeed
@@ -46,6 +48,9 @@ LAYOUT_COOKIE = "LIST_VIEW"
 
 PAGE_SIZES: dict[Layout, int] = {"details": 50, "grid": 100}
 MORE_LISTS = 4
+
+# Past this, a date makes a finished list look abandoned.
+UPDATED_MAX_DAYS = 90
 MAX_ROW_AUTHORS = 9
 
 # get_lending_state() values for a copy that can be opened or borrowed now.
@@ -184,6 +189,12 @@ def _progress(work_keys: set[str], states: dict[str, ReadingState]) -> Progress 
     if ALREADY_READ not in shelves:
         return None
     return Progress(read=shelves.count(ALREADY_READ), want=shelves.count(WANT_TO_READ), total=len(work_keys))
+
+
+def _updated(last_modified: datetime | None) -> str:
+    if not last_modified or h.days_since(last_modified) > UPDATED_MAX_DAYS:
+        return ""
+    return h.datestr(last_modified)
 
 
 def _notes_html(seed: ListSeed) -> str:
@@ -332,7 +343,7 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
         is_owner=bool(user and owner and user.key == owner.key),
         book_count=len(book_seeds),
         seed_count=len(all_seeds),
-        updated=h.datestr(lst.last_modified) if lst.last_modified else "",
+        updated=_updated(lst.last_modified),
         progress=progress,
         readable_count=len(readable),
         readable_only=readable_only,

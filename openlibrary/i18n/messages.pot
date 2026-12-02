@@ -158,7 +158,7 @@ msgstr ""
 msgid "View Batch Status"
 msgstr ""
 
-#: batch_import_card.html lit/OlShelfActions.js type/list/page.html.jinja
+#: batch_import_card.html lit/OlShelfActions.js
 #, python-format
 msgid "%(count)s item"
 msgid_plural "%(count)s items"
@@ -5422,14 +5422,14 @@ msgstr ""
 msgid "Community List"
 msgstr ""
 
-#: lists/list_rows.html.jinja
+#: lists/list_rows.html.jinja type/list/page.html.jinja
 #, python-format
 msgid "%(count)d Book"
 msgid_plural "%(count)d Books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lists/list_rows.html.jinja
+#: lists/list_rows.html.jinja type/list/page.html.jinja
 #, python-format
 msgid "By %(name)s"
 msgstr ""
@@ -7286,13 +7286,8 @@ msgstr ""
 
 #: type/list/page.html.jinja
 #, python-format
-msgid "A list by %(link_start)s%(name)s%(link_end)s"
-msgstr ""
-
-#: contribute.js openlibrary/contribute/initiatives.py type/list/page.html.jinja type/page/view.html
-#, python-format
-msgid "%(count)s book"
-msgid_plural "%(count)s books"
+msgid "%(count)d Item"
+msgid_plural "%(count)d Items"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -7302,18 +7297,14 @@ msgid "Updated %(date)s"
 msgstr ""
 
 #: type/list/page.html.jinja
-msgid "Books on this list you have read"
+#, python-format
+msgid "%(read)s of %(total)s %(link_start)sread%(link_end)s"
 msgstr ""
 
 #: type/list/page.html.jinja
 #, python-format
-msgid "%(read)s of %(total)s read"
-msgstr ""
-
-#: type/list/page.html.jinja
-#, python-format
-msgid "%(count)s on your Want to Read shelf"
-msgid_plural "%(count)s on your Want to Read shelf"
+msgid "%(count)s on your %(link_start)sWant to Read%(link_end)s shelf"
+msgid_plural "%(count)s on your %(link_start)sWant to Read%(link_end)s shelf"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -7419,6 +7410,13 @@ msgstr ""
 #: type/page/view.html
 msgid "Collection"
 msgstr ""
+
+#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#, python-format
+msgid "%(count)s book"
+msgid_plural "%(count)s books"
+msgstr[0] ""
+msgstr[1] ""
 
 #: type/permission/edit.html type/usergroup/edit.html
 msgid "Description:"
