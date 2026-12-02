@@ -4,30 +4,7 @@
   `your_count`, `featured` and `showcase`. The last two are lists of ListCard;
   `your_lists` has just each list's `key`, `name` and `item_count`.
 #}
-{% macro book_count(card) %}
-    {{ ngettext("%(count)d Book", "%(count)d Books", card.item_count, count=card.item_count) }}
-{% endmacro %}
-{# A cover linking to its book, with the title and author on hover. #}
-{% macro cover(c) %}
-    <li>
-        <ol-book-cover src="{{ c.url }}" book-title="{{ c.title }}" authors="{{ c.author }}" href="{{ c.href }}" size="small">
-        </ol-book-cover>
-    </li>
-{% endmacro %}
-{# How many books, the list's name as the link for the whole card or row, what it is and who made it. #}
-{% macro list_text(card) %}
-    <div class="lists-home-card__text">
-        <p class="lists-home-card__count">{{ book_count(card) }}</p>
-        <h3 class="ol-card__title lists-home-card__title">
-            <a class="ol-card__link" href="{{ card.key }}">{{ card.name }}</a>
-        </h3>
-        {% if card.blurb %}<p class="ol-card__body">{{ card.blurb }}</p>{% endif %}
-        {% if card.owner_key %}
-            {% set owner_link %}<a class="lists-home-card__owner" href="{{ card.owner_key }}">{{ card.owner_name }}</a>{% endset %}
-            <p class="lists-home-card__by">{{ _("By %(name)s", name=owner_link) }}</p>
-        {% endif %}
-    </div>
-{% endmacro %}
+{% from "lists/list_rows.html.jinja" import cover, list_rows, list_text %}
 {# The hand-picked lists: a filled card each, the first book large with two beside it. #}
 {% macro featured_grid(cards) %}
     <ul class="ol-card-grid lists-home-grid">
@@ -38,23 +15,6 @@
                         {% for c in card.covers %}{{ cover(c) }}{% endfor %}
                     </ul>
                 {% endif %}
-                {{ list_text(card) }}
-            </li>
-        {% endfor %}
-    </ul>
-{% endmacro %}
-{# Everyone else's lists as ruled rows: three covers side by side, then the words. #}
-{% macro community_list(cards) %}
-    <ul class="lists-home-rows">
-        {% for card in cards %}
-            <li class="lists-home-row">
-                {# Always three slots (COVERS_PER_CARD), so every row's words start on one line. #}
-                <ul class="lists-home-row__covers">
-                    {% for c in card.covers %}{{ cover(c) }}{% endfor %}
-                    {% for slot in range(3 - card.covers | length) %}
-                        <li class="lists-home-row__empty" aria-hidden="true"></li>
-                    {% endfor %}
-                </ul>
                 {{ list_text(card) }}
             </li>
         {% endfor %}
@@ -142,7 +102,7 @@
             <div class="ol-section__header">
                 <h2 class="ol-section__title" id="lists-showcase">{{ _("More from the community") }}</h2>
             </div>
-            {{ community_list(showcase) }}
+            {{ list_rows(showcase) }}
         </section>
     {% endif %}
     <section class="ol-section lists-home-more"

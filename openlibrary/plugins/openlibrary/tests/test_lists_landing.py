@@ -175,14 +175,14 @@ def test_page_tells_a_member_with_no_lists_how_to_start(request_context):
     assert not page.select_one(".lists-home-mine .ol-section__link")
 
 
-@pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".lists-home-row")])
+@pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".list-row")])
 def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context, section, item):
     page = render(**{section: [card("/lists/OL1L")]})
     cover = page.select_one(f"{item} ol-book-cover")
     assert cover["href"] == "/works/OL1W"
     assert (cover["book-title"], cover["authors"]) == ("A book", "Ann Author")
     assert not cover.has_attr("no-tip")
-    assert page.select_one(f"{item} .lists-home-card__count").get_text(strip=True) == "12 Books"
+    assert page.select_one(f"{item} .list-summary__count").get_text(strip=True) == "12 Books"
 
 
 def fake_seed(n, has_cover):
@@ -200,9 +200,9 @@ def test_books_without_covers_fill_the_card_after_those_with_them():
 
 def test_a_row_with_few_books_keeps_three_cover_slots(request_context):
     page = render(showcase=[card("/lists/OL1L")])
-    row = page.select_one(".lists-home-row__covers")
+    row = page.select_one(".list-row__covers")
     assert len(row.select("ol-book-cover")) == 1
-    assert len(row.select(".lists-home-row__empty")) == 2
+    assert len(row.select(".list-row__empty")) == 2
 
 
 @pytest.mark.parametrize(
@@ -252,12 +252,12 @@ def test_showcase_takes_one_list_per_owner_but_every_ownerless_list(fake_site, m
     assert lists_landing._gated_cards(4) == ["/people/ada/lists/OL1L", "/lists/OL3L", "/lists/OL4L"]
 
 
-@pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".lists-home-row")])
+@pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".list-row")])
 def test_card_links_to_its_owner(request_context, section, item):
     page = render(**{section: [card("/lists/OL1L", owner_name="<i>Ada</i>")]})
-    by = page.select_one(f"{item} .lists-home-card__by")
+    by = page.select_one(f"{item} .list-summary__by")
     assert by.get_text() == "By <i>Ada</i>"
-    assert by.select_one("a.lists-home-card__owner")["href"] == "/people/ada"
+    assert by.select_one("a.list-summary__owner")["href"] == "/people/ada"
 
 
 def test_showcase_sort_shuffles_by_day_and_favours_recent_edits():

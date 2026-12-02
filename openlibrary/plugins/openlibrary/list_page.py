@@ -16,29 +16,40 @@ import web
 import openlibrary.core.helpers as h
 from infogami.utils.view import format as format_markdown
 from openlibrary.accounts import get_current_user
-from openlibrary.book_providers import EbookAccess
+from openlibrary.book_providers import EbookAccess, get_cover_url
 from openlibrary.core.bookshelves import Bookshelves
+from openlibrary.core.lending import get_lending_state
 from openlibrary.core.reading_state import ReadingState, get_reading_state_sync
 from openlibrary.i18n import gettext as _
+from openlibrary.i18n import ungettext
+from openlibrary.plugins.openlibrary.lists_landing import build_cards
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, get_coverstore_public_url
+from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, get_coverstore_public_url, get_language_name
 from openlibrary.plugins.worksearch.code import sort_menu
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils import extract_numeric_id_from_olid
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:
     from infogami.infobase.client import Thing
     from openlibrary.core.lists.model import List
     from openlibrary.core.lists.model import Seed as ListSeed
     from openlibrary.plugins.openlibrary.lists import ResolvedListItem
+    from openlibrary.plugins.openlibrary.lists_landing import ListCard
     from openlibrary.plugins.worksearch.sort_menu import SortMenu
 
 Layout = Literal["details", "grid"]
 
+# Not search's "LBL": a list opens as covers, search results as rows. Also written by list_page.js.
+LAYOUT_COOKIE = "LIST_VIEW"
+
 PAGE_SIZES: dict[Layout, int] = {"details": 50, "grid": 100}
-MORE_LISTS = 5
+MORE_LISTS = 4
+MAX_ROW_AUTHORS = 9
+
+# get_lending_state() values for a copy that can be opened or borrowed now.
+READABLE_NOW = frozenset({"open", "borrowable", "partner"})
 
 WANT_TO_READ = Bookshelves.PRESET_BOOKSHELVES["Want to Read"]
 ALREADY_READ = Bookshelves.PRESET_BOOKSHELVES["Already Read"]
@@ -48,15 +59,16 @@ ALREADY_READ = Bookshelves.PRESET_BOOKSHELVES["Already Read"]
 class ListRow:
     """One entry of the list: a book, or an author or subject the curator added."""
 
-    seed_key: str
     kind: Literal["book", "author", "subject"]
     title: str
     url: str
     cover_url: str = ""
     byline: str = ""
+    byline_html: str = ""
     year: int | None = None
     notes_html: str = ""
     cta_html: str = ""
+    cta_note: str = ""
     shelf_html: str = ""
     shelf_overlay_html: str = ""
 
@@ -72,13 +84,6 @@ class Progress:
     @property
     def percent(self) -> int:
         return round(100 * self.read / self.total) if self.total else 0
-
-
-@dataclass
-class OwnerList:
-    name: str
-    url: str
-    count: int
 
 
 @dataclass
@@ -98,9 +103,11 @@ class ListPage:
     layout: Layout
     sort_menu: SortMenu | None
     rows: list[ListRow]
+    page_sizes: dict[Layout, int]
     page: int
     total_pages: int
-    more_lists: list[OwnerList] = field(default_factory=list)
+    first_index: int
+    more_lists: list[ListCard] = field(default_factory=list)
     more_lists_url: str = ""
     edit_url: str = ""
     history_url: str = ""
@@ -123,6 +130,36 @@ def _list_summary(book_keys: list[str]) -> dict[str, dict]:
 
 def _cover_url(cover_id: int | None, size: str = "M") -> str:
     return f"{get_coverstore_public_url()}/b/id/{cover_id}-{size}.jpg" if cover_id and cover_id > 0 else ""
+
+
+def _full_title(doc: dict | Thing) -> str:
+    title = doc.get("title") or ""
+    return f"{title}: {doc['subtitle']}" if title and doc.get("subtitle") else title
+
+
+def _copy_note(copy: dict, stands_in: bool) -> str:
+    """What to say under the button about the copy it opens, when the row does not already say it.
+
+    A copy standing in for the listed edition is always named. The copy picked for a
+    listed work is named only when it is not in the reader's language.
+    """
+    lang = req_context.get().lang or "en"
+    site_language = convert_iso_to_marc(lang) or "eng"
+    languages = copy.get("language") or []
+    if not stands_in and (not languages or site_language in languages):
+        return ""
+    if not languages:
+        return _("Available in another edition")
+    code = site_language if site_language in languages else languages[0]
+    return _("Available in %(language)s", language=get_language_name(f"/languages/{code}", lang))
+
+
+def _byline_html(authors: list[tuple[str, str]], book_url: str) -> str:
+    """The authors as links, each `(name, url)`; past MAX_ROW_AUTHORS the rest are counted and link to the book."""
+    links = [f'<a href="{web.websafe(url)}">{web.websafe(name)}</a>' if url else str(web.websafe(name)) for name, url in authors[:MAX_ROW_AUTHORS]]
+    if rest := len(authors) - len(links):
+        links.append(f'<a href="{web.websafe(book_url)}">{web.websafe(ungettext("%(n)s other", "%(n)s others", rest, n=rest))}</a>')
+    return commify_list(links) if links else ""
 
 
 def _work_keys_of(seeds: list[ListSeed]) -> dict[str, str]:
@@ -156,45 +193,63 @@ def _book_row(item: ResolvedListItem, states: dict[str, ReadingState] | None, la
     seed, doc = item.seed, item.doc
     loan_doc: dict | Thing | None
     if isinstance(doc, dict):
-        title = doc.get("title") or seed.key
-        url = f"{doc['key']}/{h.urlsafe(title)}"
-        # Solr repeats a name when a work credits the same author twice.
-        authors = list(dict.fromkeys(doc.get("author_name") or []))
-        cover_url = _cover_url(doc.get("cover_i"))
+        work_url = f"{doc['key']}/{h.urlsafe(doc.get('title') or '-')}"
+        # Solr repeats an author when a work credits them twice.
+        author_keys = doc.get("author_key") or []
+        authors = list(dict.fromkeys((name, f"/authors/{author_keys[i]}" if i < len(author_keys) else "") for i, name in enumerate(doc.get("author_name") or [])))
         year = doc.get("first_publish_year")
         work_key = doc["key"]
         editions = doc.get("editions") or []
         if isinstance(editions, dict):
             editions = editions.get("docs") or []
-        # The Solr edition is the copy that would be read, so the button describes it.
+        # The curator added the work, so the row names and links to the work. Solr's
+        # edition is only the copy that would be read, which the button describes.
         loan_doc = editions[0] if editions else doc
+        title = _full_title(doc) or seed.key
+        url = work_url
     else:
-        title = seed.title
-        url = seed.url
-        authors = list(dict.fromkeys(author.name for author in doc.get_authors() if author.name)) if doc else []
-        cover = seed.get_cover()
-        cover_url = cover.url("M") if cover else ""
+        title = (doc and _full_title(doc)) or seed.title
+        url = work_url = seed.url
+        credited = doc.get_authors() if doc else []
+        if doc and doc.key.startswith("/books/") and doc.get("works"):
+            credited = doc.works[0].get_authors() or credited
+        authors = list(dict.fromkeys((author.name, author.key) for author in credited if author.name))
         year = None
         work_key = doc.key if doc else None
         loan_doc = doc
 
-    cta_html = ""
+    cta_html = cta_note = ""
     if loan_doc:
         loan_doc["availability"] = loan_doc.get("availability") or item.availability or {}
+        if isinstance(loan_doc, dict):
+            if loan_doc is not doc and get_lending_state(loan_doc) in READABLE_NOW:
+                cta_note = _copy_note(loan_doc, stands_in=False)
+        elif (other := item.other_edition) and doc and get_lending_state(loan_doc) not in READABLE_NOW and get_lending_state(other) in READABLE_NOW:
+            # The listed edition can't be read here but another edition of the book can: offer that, and say so.
+            loan_doc, work_key = other, doc["works"][0].key
+            cta_note = _copy_note(other, stands_in=True)
         macros = web.template.Template.globals["macros"]
-        cta_html = str(macros.LoanStatus(loan_doc, work_key=work_key, cta_size="small"))
+        cta_html = str(macros.LoanStatus(loan_doc, work_key=work_key, cta_size="small", show_learn_more=False)).strip()
+
+    # After availability is on the doc: a book with a scan but no uploaded cover shows the scan's.
+    if isinstance(doc, dict) and isinstance(loan_doc, dict):
+        cover_url = _cover_url(doc.get("cover_i")) or get_cover_url(loan_doc) or ""
+    else:
+        cover = seed.get_cover()
+        cover_url = cover.url("M") if cover else ""
 
     grid = layout == "grid"
     return ListRow(
-        seed_key=seed.key,
         kind="book",
         title=title,
         url=url,
         cover_url=cover_url,
-        byline=commify_list(authors) if authors else "",
+        byline=commify_list([name for name, _url in authors]) if authors else "",
+        byline_html=_byline_html(authors, work_url),
         year=year,
         notes_html=_notes_html(seed),
         cta_html="" if grid else cta_html,
+        cta_note="" if grid else cta_note,
         shelf_html=shelf_button_for(doc, variant="outline", reading_states=states) if doc and not grid else "",
         shelf_overlay_html=shelf_button_for(doc, variant="icon", reading_states=states, slot="overlay") if doc and grid else "",
     )
@@ -204,7 +259,6 @@ def _other_row(seed: ListSeed) -> ListRow:
     cover = seed.get_cover()
     is_author = seed.type == "author"
     return ListRow(
-        seed_key=seed.key,
         kind="author" if is_author else "subject",
         # A subject seed's key is its only name: "place:new_york" reads as "new york".
         title=seed.title if is_author else seed.key.split(":", 1)[-1].replace("_", " "),
@@ -220,18 +274,30 @@ def _readable_keys(summary: dict[str, dict]) -> set[str]:
     return {key for key, doc in summary.items() if doc.get("ebook_access") and EbookAccess.from_solr_str(doc["ebook_access"]) >= floor}
 
 
-def _more_lists(lst: List, owner) -> list[OwnerList]:
-    others = [other for other in owner.get_lists() if other.key != lst.key]
-    return [OwnerList(name=other.name or _("Untitled list"), url=other.url(), count=len(other.seeds or [])) for other in others[:MORE_LISTS]]
+def _more_lists(lst: List, owner) -> list[ListCard]:
+    """The owner's most recently changed other lists; an empty one has nothing to show in a row."""
+    others = [other for other in owner.get_lists() if other.key != lst.key and other.seeds]
+    cards = build_cards(others[:MORE_LISTS])
+    for card in cards:
+        card["name"] = card["name"] or _("Untitled list")
+    return cards
+
+
+def _layout(chosen: str | None, seeds: list[ListSeed]) -> Layout:
+    """The reader's choice, or covers unless the curator wrote notes, which only the rows show."""
+    if chosen == "grid":
+        return "grid"
+    if chosen == "details" or any(seed.notes for seed in seeds):
+        return "details"
+    return "grid"
 
 
 def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, readable_only: bool = False) -> ListPage:
     """`page` counts from zero; an unknown `layout` falls back to the default."""
     from openlibrary.plugins.openlibrary.lists import _resolve_list_view_items, sort_list_seeds
 
-    layout_: Layout = "grid" if layout == "grid" else "details"
-
     all_seeds = lst.get_seeds(resolve_redirects=True)
+    layout_ = _layout(layout, all_seeds)
     book_seeds = [seed for seed in all_seeds if _is_book(seed.key)]
     summary = _list_summary([seed.key for seed in book_seeds])
     readable = _readable_keys(summary)
@@ -270,9 +336,11 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
         readable_only=readable_only,
         layout=layout_,
         sort_menu=sort_menu(sort, default_sort="index", scheme="lists_seeds"),
+        page_sizes=PAGE_SIZES,
         rows=[_book_row(item, states, layout_) if _is_book(item.seed.key) else _other_row(item.seed) for item in items],
         page=page + 1,
         total_pages=total_pages,
+        first_index=page * page_size,
         more_lists=_more_lists(lst, owner) if owner else [],
         more_lists_url=f"{owner.key}/lists" if owner else "",
         edit_url=lst.url("/edit"),

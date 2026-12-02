@@ -1,14 +1,23 @@
 {# Sort menu for search results. `menu` is a SortMenu (openlibrary/plugins/worksearch/sort_menu.py), which
    holds the options, their links and the selection, so this template reads nothing from the request.
    Jinja callers import the macro; Templetor renders this file with `menu` from `sort_menu(...)`. #}
-{% macro sort_options(menu) %}
+{# `compact_default`: the sort that is this page's default. Passing it lets the trigger shrink to an icon
+   on phones (sort-dropper.css), tinted while another sort is chosen; its toolbar must be in a size container. #}
+{% macro sort_options(menu, compact_default=none) %}
     {# Trigger is slotted rather than left to the component's default so it's server-rendered — no
        layout shift on upgrade. sort_options.js navigates. #}
     <span class="sort">
         <ol-menu-popover class="sort-options" label="{{ _('Sort by') }}" heading="{{ _('Sort by') }}" value="{{ menu.selected_value }}" items="{{ menu.items_json }}" aria-label="{{ _('Sort results') }}">
-            <ol-button slot="trigger">
-                {{ menu.selected_label }}
-            </ol-button>
+            {% if compact_default %}
+                <ol-button slot="trigger" class="sort-trigger--compact" aria-label="{{ _('Sort by') }}, {{ menu.selected_label }}" {% if menu.selected_value != compact_default %}selected{% endif %}>
+                    {{ icon("arrow-up-down", slot="icon-start") }}
+                    <span class="sort-trigger__label">{{ menu.selected_label }}</span>
+                </ol-button>
+            {% else %}
+                <ol-button slot="trigger">
+                    {{ menu.selected_label }}
+                </ol-button>
+            {% endif %}
         </ol-menu-popover>
         {% if menu.shuffle_href %}
             <a class="sort-random-shuffle"

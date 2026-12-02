@@ -37,7 +37,7 @@ from openlibrary.core.models import (
 )
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary.list_page import build_list_page
+from openlibrary.plugins.openlibrary.list_page import LAYOUT_COOKIE, build_list_page
 from openlibrary.plugins.openlibrary.lists_landing import landing_context
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
@@ -666,6 +666,8 @@ class ResolvedListItem:
     seed: ListSeed
     doc: dict | Thing | None
     availability: dict | None
+    # For an edition seed: the Solr edition of its work a reader would be offered, when that is another edition.
+    other_edition: dict | None = None
 
 
 def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
@@ -679,13 +681,21 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
     if not seeds:
         return []
 
-    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True)
+    work_of_edition = {s.key: s.document["works"][0].key for s in seeds if s.type == "edition" and s.document and s.document.get("works")}
+    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"} | set(work_of_edition.values()), editions=True)
     first_edition = {key: work_doc["editions"]["docs"][0] for key, work_doc in solr_works.items() if work_doc and work_doc.get("editions", {}).get("docs")}
+    other_edition = {
+        key: first_edition[work_key] for key, work_key in work_of_edition.items() if work_key in first_edition and first_edition[work_key]["key"] != key
+    }
 
     def doc_for(seed: ListSeed) -> dict | Thing | None:
         return solr_works.get(seed.key) or seed.document
 
-    availabilities = get_availabilities([d for d in (first_edition.get(s.key) or doc_for(s) for s in seeds if s.type in ("edition", "work")) if d])
+    availabilities = get_availabilities(
+        [*(d for d in (first_edition.get(s.key) or doc_for(s) for s in seeds if s.type in ("edition", "work")) if d), *other_edition.values()]
+    )
+    for edition in other_edition.values():
+        edition["availability"] = edition.get("availability") or availabilities.get(edition["key"]) or {}
 
     items = []
     for seed in seeds:
@@ -695,7 +705,7 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
         doc = doc_for(seed)
         av_doc = first_edition.get(seed.key) or doc
         availability = availabilities.get(av_doc["key"]) if av_doc else None
-        items.append(ResolvedListItem(seed=seed, doc=doc, availability=availability))
+        items.append(ResolvedListItem(seed=seed, doc=doc, availability=availability, other_edition=other_edition.get(seed.key)))
     return items
 
 
@@ -753,7 +763,11 @@ class list_view(delegate.page):
         page = safeint(query_param("page"), 1) - 1
         if lst.type.key != "/type/series":
             view = build_list_page(
-                lst, sort=query_param("sort", None), page=max(page, 0), layout=get_remembered_layout(), readable_only=query_param("readable", None) == "true"
+                lst,
+                sort=query_param("sort", None),
+                page=max(page, 0),
+                layout=get_remembered_layout(cookie=LAYOUT_COOKIE, default=None),
+                readable_only=query_param("readable", None) == "true",
             )
             return render_template("type/list/page", lst, view)
 

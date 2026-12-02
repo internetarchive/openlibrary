@@ -1,0 +1,108 @@
+/**
+ * Lists as rows: a list's words (list-summary) and the ruled rows that set
+ * them beside three covers (list-rows). Markup is in
+ * templates/lists/list_rows.html.jinja. Needs ol-card.css, whose
+ * .ol-card__link the row's title uses.
+ */
+
+.list-summary__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 12rem;
+  gap: var(--spacing-stack-xs);
+  min-width: 0;
+}
+
+.list-summary__title {
+  font-size: var(--font-size-title-medium);
+  color: var(--color-text-heading);
+  text-wrap: balance;
+}
+
+.list-summary__count,
+.list-summary__by {
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+/* Above the card's stretched link, so the owner's name takes its own click. */
+a.list-summary__owner:any-link {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.list-summary__owner:hover {
+    text-decoration: underline;
+  }
+}
+
+/* One ruled row per list; the title's link covers the row. */
+.list-rows {
+  padding: 0;
+  border-block-start: 1px solid var(--color-border-extra-subtle);
+  list-style: none;
+}
+
+.list-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spacing-inline-xl);
+  padding-block: var(--spacing-lg);
+  border-block-end: 1px solid var(--color-border-extra-subtle);
+}
+
+.list-row .list-summary__text {
+  max-width: 44rem;
+}
+
+.list-row__covers {
+  display: flex;
+  gap: var(--spacing-xs);
+  padding: 0;
+  list-style: none;
+}
+
+/* Above the row's stretched link, so each cover takes its own hover and click. */
+.list-row__covers > li {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  width: 48px;
+}
+
+.list-row__empty {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--border-radius-thumbnail);
+  background: var(--color-surface-sunken);
+}
+
+/* --width-breakpoint-mobile */
+@media (max-width: 449px) {
+  .list-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --width-breakpoint-desktop: two columns. Each column ends on its own rule,
+   so the top rule moves from the list to the first row of each. */
+@media (min-width: 960px) {
+  .list-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--spacing-inline-lg);
+    border-block-start: 0;
+  }
+
+  .list-row {
+    padding-inline-end: var(--spacing-2xl);
+  }
+
+  .list-row:nth-child(-n + 2) {
+    border-block-start: 1px solid var(--color-border-extra-subtle);
+  }
+}

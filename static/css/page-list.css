@@ -21,6 +21,7 @@
 @import "components/share-popover.css";
 @import "components/sort-dropper.css";
 @import "components/pagination.css";
+@import "components/carousel-caption.css";
 @import "fonts/literata.css";
 @import "fonts/schibsted-grotesk.css";
 
@@ -29,6 +30,13 @@
 @import "components/ol-card.css";
 @import "components/ol-list.css";
 @import "components/ol-message.css";
+@import "components/list-rows.css";
+
+/* One width for the header, rows and covers: rows keep their buttons within
+   reach of their titles, and switching views moves nothing else. */
+.list-page {
+  --ol-page-width: 840px;
+}
 
 /* Header: the list's own words, held to a readable measure. */
 .list-page__text {
@@ -122,20 +130,43 @@
   width: 9rem;
 }
 
+/* Top-aligned so a note under the button doesn't lift it off the bookmark's line. */
+.list-page__row-actions {
+  align-items: start;
+}
+
+/* Which copy the button opens, when it isn't the one the row names. */
+.list-page__cta-note {
+  margin-block-start: var(--spacing-stack-xs);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
 /* --width-breakpoint-tablet */
 @media (max-width: 767px) {
   .list-page__row {
-    grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
   }
 
-  /* The cover runs beside both the text and the buttons under it. */
-  .list-page__row .ol-item__media {
-    grid-row: span 2;
+  /* The bookmark sits beside the title, and the button under it. */
+  .list-page__row-actions {
+    display: contents;
   }
 
-  .list-page__row-actions {
-    grid-column: 2;
+  .list-page__shelf {
+    grid-area: 1 / 3;
+  }
+
+  .list-page__cta {
+    grid-area: 2 / 2;
+  }
+
+  /* Only a row with a button has a second line to run beside. */
+  .list-page__row:has(.list-page__cta) > .ol-item__media,
+  .list-page__row:has(.list-page__cta) .list-page__shelf {
+    grid-row: 1 / span 2;
   }
 }
 
@@ -144,6 +175,14 @@
    wherever it is met. */
 .list-page__books {
   container-type: inline-size;
+}
+
+/* Phones: filter, sort and view in one row, with sort down to its icon. */
+@container (max-width: 480px) {
+  .list-page__books .ol-toolbar,
+  .list-page__books .ol-toolbar__group {
+    column-gap: var(--spacing-inline-sm);
+  }
 }
 
 .list-page__covers {
@@ -180,6 +219,11 @@
   }
 }
 
+/* Three to a row on a phone leaves little room for a title. */
+.list-page__covers .carousel-caption__title {
+  font-size: var(--font-size-label-medium);
+}
+
 /* As on a carousel card: on a fine pointer the bookmark waits for hover,
    focus, or its popover being open, and a shelved book keeps its mark as
    status. Touch has nothing to hover, so it is always shown. */
@@ -198,10 +242,4 @@
 
 .list-page__footer {
   color: var(--color-text-secondary);
-}
-
-/* The Read button is a link; keep its label out of the page's link colour. */
-.list-page__cta a.cta-btn:any-link {
-  color: var(--color-on-primary);
-  text-decoration: none;
 }

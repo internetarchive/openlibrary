@@ -72,7 +72,7 @@ function get_seed_count() {
 
 // Add listeners to each .listDelete link element
 // Sometimes .listDelete is dynamically added to the DOM, so we'll add the listener to a parent element
-$('#listResults').on('click', '.listDelete a, .listDelete ol-button', async function () {
+$('#listResults').on('click', '.listDelete a', async function () {
     const listKey = $(this).closest('[data-list-key]').data('list-key');
 
     if (get_seed_count() > 1 && !$(this).parent().hasClass('listDelete--myLists')) {

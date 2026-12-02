@@ -36,12 +36,4 @@ $if ctx.get('share_links'):
     $ share_trigger = '<ol-button slot="trigger" data-ol-link-track="ListPage|Share">%s %s</ol-button>' % (macros.icon("share-2", slot="icon-start"), websafe(_('Share')))
     $ share_html = macros.ShareModal(ctx.get('share_links'), request.home, share_trigger, show_embed=False, placement="bottom-end")
 
-$# Confirmation messages for ListViewBody.js; see confirm-template.js
-<template id="remove-seed-dialog">
-    $_('This item will be removed from the list.')
-</template>
-<template id="delete-list-dialog">
-    $_('This is the last item in the list. Removing it will delete the whole list.')
-</template>
-
 $:render_jinja_template("type/list/page.html.jinja", view=view, share_html=str(share_html))

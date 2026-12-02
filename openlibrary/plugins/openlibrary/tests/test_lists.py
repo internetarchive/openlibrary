@@ -369,10 +369,29 @@ class TestResolveListViewItems:
 
         items = legacy_lists._resolve_list_view_items([seed])
 
-        # get_solr_works is only ever queried with `work`-type seed keys
+        # An edition with no work has nothing to look up
         solr_mock.assert_called_once_with(set(), editions=True)
         assert items[0].doc == edition_doc
         assert items[0].availability == {"status": "available"}
+
+    def test_edition_seed_gets_the_other_edition_solr_would_offer_in_the_same_requests(self, monkeypatch):
+        work = SimpleNamespace(key="/works/OL1W")
+        seeds = [
+            _make_seed("/books/OL2M", "edition", document={"key": "/books/OL2M", "works": [work]}),
+            _make_seed("/books/OL3M", "edition", document={"key": "/books/OL3M", "works": [work]}),
+        ]
+        solr_mock = Mock(return_value={"/works/OL1W": {"key": "/works/OL1W", "editions": {"docs": [{"key": "/books/OL3M"}]}}})
+        availability_mock = Mock(return_value={"/books/OL3M": {"status": "open"}})
+        monkeypatch.setattr(legacy_lists, "get_solr_works", solr_mock)
+        monkeypatch.setattr(legacy_lists, "get_availabilities", availability_mock)
+
+        items = legacy_lists._resolve_list_view_items(seeds)
+
+        solr_mock.assert_called_once_with({"/works/OL1W"}, editions=True)
+        assert availability_mock.call_count == 1
+        assert items[0].other_edition == {"key": "/books/OL3M", "availability": {"status": "open"}}
+        # Solr's pick is the listed edition itself: nothing else to offer.
+        assert items[1].other_edition is None
 
     def test_orphan_seed_falls_back_to_document_without_crashing(self, monkeypatch):
         seed = _make_seed("/works/OL3W", "work", document=None)

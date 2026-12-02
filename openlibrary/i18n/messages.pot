@@ -938,7 +938,7 @@ msgstr ""
 msgid "Solr Editions"
 msgstr ""
 
-#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html type/list/page.html.jinja work_search.html
+#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html work_search.html
 msgid "Readable Only"
 msgstr ""
 
@@ -5350,18 +5350,6 @@ msgid "Hm. Can't find it."
 msgstr ""
 
 #: lists/home.html.jinja
-#, python-format
-msgid "%(count)d Book"
-msgid_plural "%(count)d Books"
-msgstr[0] ""
-msgstr[1] ""
-
-#: lists/home.html.jinja
-#, python-format
-msgid "By %(name)s"
-msgstr ""
-
-#: lists/home.html.jinja
 msgid "Search lists from all readers"
 msgstr ""
 
@@ -5432,6 +5420,18 @@ msgstr ""
 
 #: lists/list_follow.html.jinja
 msgid "Community List"
+msgstr ""
+
+#: lists/list_rows.html.jinja
+#, python-format
+msgid "%(count)d Book"
+msgid_plural "%(count)d Books"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lists/list_rows.html.jinja
+#, python-format
+msgid "By %(name)s"
 msgstr ""
 
 #: lists/lists.html
@@ -7284,14 +7284,6 @@ msgstr ""
 msgid "View the list on Open Library."
 msgstr ""
 
-#: type/list/page.html type/list/view_body.html
-msgid "This item will be removed from the list."
-msgstr ""
-
-#: type/list/page.html type/list/view_body.html
-msgid "This is the last item in the list. Removing it will delete the whole list."
-msgstr ""
-
 #: type/list/page.html.jinja
 #, python-format
 msgid "A list by %(link_start)s%(name)s%(link_end)s"
@@ -7325,6 +7317,10 @@ msgid_plural "%(count)s on your Want to Read shelf"
 msgstr[0] ""
 msgstr[1] ""
 
+#: search-modal/constants.js type/list/page.html.jinja
+msgid "Readable"
+msgstr ""
+
 #: type/list/page.html.jinja
 msgid "Covers"
 msgstr ""
@@ -7344,11 +7340,6 @@ msgstr ""
 
 #: type/list/page.html.jinja
 #, python-format
-msgid "Remove %(title)s from this list"
-msgstr ""
-
-#: type/list/page.html.jinja
-#, python-format
 msgid "More lists by %(name)s"
 msgstr ""
 
@@ -7358,6 +7349,14 @@ msgstr ""
 
 #: type/list/view_body.html
 msgid "Remove this item?"
+msgstr ""
+
+#: type/list/view_body.html
+msgid "This item will be removed from the list."
+msgstr ""
+
+#: type/list/view_body.html
+msgid "This is the last item in the list. Removing it will delete the whole list."
 msgstr ""
 
 #: type/list/view_body.html
@@ -7752,7 +7751,7 @@ msgstr ""
 msgid "When you buy books using these links the Internet Archive may earn a <a class=\"nostyle\" href=\"/help/faq/about#selling\">small commission</a>."
 msgstr ""
 
-#: BookByline.html
+#: BookByline.html openlibrary/plugins/openlibrary/list_page.py
 #, python-format
 msgid "%(n)s other"
 msgid_plural "%(n)s others"
@@ -10306,10 +10305,6 @@ msgid "Showing %(shown)s of %(total)s results"
 msgstr ""
 
 #: search-modal/constants.js
-msgid "Readable"
-msgstr ""
-
-#: search-modal/constants.js
 #, python-format
 msgid "Readable in %(language)s"
 msgstr ""
@@ -12310,6 +12305,15 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/librarian_dashboard.py
 msgid "Has number of pages"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/list_page.py
+msgid "Available in another edition"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/list_page.py
+#, python-format
+msgid "Available in %(language)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/partials.py

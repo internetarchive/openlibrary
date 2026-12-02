@@ -4,6 +4,7 @@
   `share_html` is the share popover, rendered by the Templetor shell.
 #}
 {% from "OlPagination.html.jinja" import ol_pagination %}
+{% from "lists/list_rows.html.jinja" import list_rows %}
 {% from "search/sort_options.html.jinja" import sort_options %}
 {% if view is defined %}
     <div class="ol-page list-page">
@@ -26,7 +27,7 @@
                     <h1 class="ol-page-header__title ol-detail__title">{{ view.name }}</h1>
                     {% if view.description_html %}<div class="ol-prose list-page__description">{{ view.description_html | safe }}</div>{% endif %}
                     <p class="ol-meta-line">
-                        <span id="list-items-count">
+                        <span>
                             {%- if view.book_count == view.seed_count -%}
                                 {{ ngettext('%(count)s book', '%(count)s books', view.book_count, count=view.book_count) }}
                             {%- else -%}
@@ -65,124 +66,123 @@
             <div class="ol-toolbar">
                 <div class="ol-toolbar__group">
                     {% if view.readable_count or view.readable_only %}
-                        <ol-toggle class="list-page__readable" variant="button" label="{{ _('Readable Only') }}" sublabel="{{ view.readable_count }}" accessible-label="{{ _('Filter by availability') }}" {% if view.readable_only %}checked{% endif %}>
+                        <ol-toggle class="list-page__readable" variant="button" label="{{ _('Readable') }}" sublabel="{{ view.readable_count }}" accessible-label="{{ _('Filter by availability') }}" {% if view.readable_only %}checked{% endif %}>
                         </ol-toggle>
                     {% endif %}
                 </div>
                 <div class="ol-toolbar__group">
-                    {% if view.sort_menu %}{{ sort_options(view.sort_menu) }}{% endif %}
+                    {% if view.sort_menu %}{{ sort_options(view.sort_menu, compact_default="index") }}{% endif %}
                     {# <ol-icon> rather than icon(): the control re-renders each segment in its shadow root, where the sprite can't resolve. #}
                     <ol-segmented-control class="list-page__view" value="{{ view.layout }}" accessible-label="{{ _('View as') }}">
-                        <ol-segment value="details" label="{{ _('List') }}">
+                        <ol-segment value="details" label="{{ _('List') }}" data-page-size="{{ view.page_sizes.details }}">
                             <ol-icon name="list">
                             </ol-icon>
                         </ol-segment>
-                        <ol-segment value="grid" label="{{ _('Covers') }}">
+                        <ol-segment value="grid" label="{{ _('Covers') }}" data-page-size="{{ view.page_sizes.grid }}">
                             <ol-icon name="layout-grid">
                             </ol-icon>
                         </ol-segment>
                     </ol-segmented-control>
                 </div>
             </div>
-            {% if not view.rows %}
-                <div class="ol-empty">
-                    {% if view.readable_only %}
-                        <p class="ol-empty__title">{{ _("None of the books on this list are readable here.") }}</p>
-                    {% else %}
-                        <p class="ol-empty__title">{{ _("There are no items on this list.") }}</p>
-                        {% if view.is_owner %}
-                            <p class="ol-empty__body">
-                                {{ _('%(link_start)sSearch for books, subjects, or authors%(link_end)s to add to your list.', link_start='<a href="/search">' | safe, link_end='</a>' | safe) }}
-                            </p>
-                        {% endif %}
-                    {% endif %}
-                </div>
-            {% elif view.layout == "grid" %}
-                <ul id="listResults"
-                    class="list-page__covers"
-                    data-list-key="{{ view.key }}">
-                    {% for row in view.rows %}
-                        <li data-seed-key="{{ row.seed_key }}" data-list-key="{{ view.key }}">
-                            <ol-book-cover src="{{ row.cover_url }}" book-title="{{ row.title }}" authors="{{ row.byline }}" {% if row.year %}year="{{ row.year }}"{% endif %} href="{{ row.url }}">
-                                {{ row.shelf_overlay_html | safe }}
-                            </ol-book-cover>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <ul id="listResults" class="ol-item-list" data-list-key="{{ view.key }}">
-                    {% for row in view.rows %}
-                        <li class="ol-item list-page__row"
-                            data-seed-key="{{ row.seed_key }}"
-                            data-list-key="{{ view.key }}">
-                            <div class="ol-item__media">
-                                <ol-book-cover src="{{ row.cover_url }}" book-title="{{ row.title }}" authors="{{ row.byline }}" size="small" href="{{ row.url }}" no-tip>
-                                </ol-book-cover>
-                            </div>
-                            <div class="ol-item__text">
-                                <h2 class="ol-item__title">
-                                    <a class="ol-item__link" href="{{ row.url }}">{{ row.title }}</a>
-                                </h2>
-                                <p class="ol-meta-line">
-                                    {% if row.kind == "author" %}
-                                        <span>{{ _("Author") }}</span>
-                                    {% elif row.kind == "subject" %}
-                                        <span>{{ _("Subject") }}</span>
-                                    {% else %}
-                                        {% if row.byline %}<span>{{ row.byline }}</span>{% endif %}
-                                        {% if row.year %}<span>{{ row.year }}</span>{% endif %}
-                                    {% endif %}
+            {# list_page.js swaps this element when the reader changes view. #}
+            <div class="list-page__results" data-first-index="{{ view.first_index }}">
+                {% if not view.rows %}
+                    <div class="ol-empty">
+                        {% if view.readable_only %}
+                            <p class="ol-empty__title">{{ _("None of the books on this list are readable here.") }}</p>
+                        {% else %}
+                            <p class="ol-empty__title">{{ _("There are no items on this list.") }}</p>
+                            {% if view.is_owner %}
+                                <p class="ol-empty__body">
+                                    {{ _('%(link_start)sSearch for books, subjects, or authors%(link_end)s to add to your list.', link_start='<a href="/search">' | safe, link_end='</a>' | safe) }}
                                 </p>
-                                {% if row.notes_html %}<div class="list-page__note">{{ row.notes_html | safe }}</div>{% endif %}
-                            </div>
-                            <div class="ol-item__actions list-page__row-actions">
-                                {% if row.cta_html %}<div class="list-page__cta">{{ row.cta_html | safe }}</div>{% endif %}
-                                {{ row.shelf_html | safe }}
-                                {% if view.is_owner %}
-                                    <span class="listDelete">
-                                        <ol-button variant="ghost" shape="icon">
-                                            {{ icon("x", label=_("Remove %(title)s from this list", title=row.title)) }}
-                                        </ol-button>
-                                    </span>
-                                {% endif %}
-                            </div>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-            {{ ol_pagination(view.page, view.total_pages) }}
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% elif view.layout == "grid" %}
+                    <ul class="list-page__covers">
+                        {% for row in view.rows %}
+                            <li>
+                                <ol-book-cover src="{{ row.cover_url }}" book-title="{{ row.title }}" authors="{{ row.byline }}" {% if row.year %}year="{{ row.year }}"{% endif %} href="{{ row.url }}">
+                                    {{ row.shelf_overlay_html | safe }}
+                                </ol-book-cover>
+                                {# Shown on touch, which has no hover card. The cover link already names the book. #}
+                                <a class="carousel-caption"
+                                   href="{{ row.url }}"
+                                   tabindex="-1"
+                                   aria-hidden="true">
+                                    <span class="carousel-caption__title">{{ row.title }}</span>
+                                    <span class="carousel-caption__meta">{{ row.byline }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <ul class="ol-item-list">
+                        {% for row in view.rows %}
+                            <li class="ol-item list-page__row">
+                                <div class="ol-item__media">
+                                    <ol-book-cover src="{{ row.cover_url }}" book-title="{{ row.title }}" authors="{{ row.byline }}" size="small" href="{{ row.url }}" no-tip>
+                                    </ol-book-cover>
+                                </div>
+                                <div class="ol-item__text">
+                                    <h2 class="ol-item__title">
+                                        <a class="ol-item__link" href="{{ row.url }}">{{ row.title }}</a>
+                                    </h2>
+                                    <p class="ol-meta-line">
+                                        {% if row.kind == "author" %}
+                                            <span>{{ _("Author") }}</span>
+                                        {% elif row.kind == "subject" %}
+                                            <span>{{ _("Subject") }}</span>
+                                        {% else %}
+                                            {% if row.byline_html %}<span>{{ row.byline_html | safe }}</span>{% endif %}
+                                            {% if row.year %}<span>{{ row.year }}</span>{% endif %}
+                                        {% endif %}
+                                    </p>
+                                    {% if row.notes_html %}<div class="list-page__note">{{ row.notes_html | safe }}</div>{% endif %}
+                                </div>
+                                <div class="ol-item__actions list-page__row-actions">
+                                    {% if row.cta_html %}
+                                        <div class="list-page__cta">
+                                            {{ row.cta_html | safe }}
+                                            {% if row.cta_note %}<p class="list-page__cta-note">{{ row.cta_note }}</p>{% endif %}
+                                        </div>
+                                    {% endif %}
+                                    {% if row.shelf_html %}<div class="list-page__shelf">{{ row.shelf_html | safe }}</div>{% endif %}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                {{ ol_pagination(view.page, view.total_pages) }}
+            </div>
         </section>
         {% if view.more_lists %}
-            <section class="ol-section ol-section--ruled" aria-labelledby="list-page-more">
+            <section class="ol-section" aria-labelledby="list-page-more">
                 <div class="ol-section__header">
                     <h2 class="ol-section__title" id="list-page-more">{{ _('More lists by %(name)s', name=view.owner_name) }}</h2>
                     <a class="ol-section__link" href="{{ view.more_lists_url }}">{{ _("See all") }}</a>
                 </div>
-                <ul class="ol-link-columns">
-                    {% for other in view.more_lists %}
-                        <li>
-                            <a href="{{ other.url }}">{{ other.name }}</a>
-                            <span class="ol-link-columns__count">{{ other.count }}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
+                {{ list_rows(view.more_lists, show_owner=false) }}
             </section>
         {% endif %}
-        <footer class="ol-section ol-section--ruled list-page__footer">
+        {# The rows above end on a rule of their own. #}
+        <footer class="ol-section {% if not view.more_lists %}ol-section--ruled {% endif %}list-page__footer">
             <p class="ol-meta-line">
                 {% if view.seed_count <= 10000 %}
-                    <a rel="nofollow"
-                       href="{{ view.key }}/export?format=json"
-                       data-ol-link-track="PatronExports|ListJSON">{{ _("JSON") }}</a>
-                    <a rel="nofollow"
-                       href="{{ view.key }}/export?format=html"
-                       data-ol-link-track="PatronExports|ListHTML">{{ _("HTML") }}</a>
-                    <a rel="nofollow"
-                       href="{{ view.key }}/export?format=bibtex"
-                       data-ol-link-track="PatronExports|BibTex">{{ _("BibTex") }}</a>
+                    <span><a rel="nofollow"
+   href="{{ view.key }}/export?format=json"
+   data-ol-link-track="PatronExports|ListJSON">{{ _("JSON") }}</a></span>
+                    <span><a rel="nofollow"
+   href="{{ view.key }}/export?format=html"
+   data-ol-link-track="PatronExports|ListHTML">{{ _("HTML") }}</a></span>
+                    <span><a rel="nofollow"
+   href="{{ view.key }}/export?format=bibtex"
+   data-ol-link-track="PatronExports|BibTex">{{ _("BibTex") }}</a></span>
                 {% endif %}
-                <a rel="nofollow" href="{{ view.key }}/feeds/updates.atom">{{ _("Atom feed") }}</a>
-                <a rel="nofollow" href="{{ view.history_url }}">{{ _("History") }}</a>
+                <span><a rel="nofollow" href="{{ view.key }}/feeds/updates.atom">{{ _("Atom feed") }}</a></span>
+                <span><a rel="nofollow" href="{{ view.history_url }}">{{ _("History") }}</a></span>
             </p>
         </footer>
     </div>

@@ -131,48 +131,6 @@
   width: 100%;
 }
 
-/* Touch has no hover card, so the caption shows under the cover. */
-.carousel-caption {
-  display: none;
-  margin-top: var(--spacing-stack-xs);
-  text-align: start;
-}
-
-.carousel-caption:link,
-.carousel-caption:visited {
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-@media (hover: none), (pointer: coarse) {
-  .carousel-caption {
-    display: block;
-  }
-}
-
-.carousel-caption__title {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--font-size-label-large);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
-}
-
-/* The author line is held when missing, so the buttons still line up. */
-.carousel-caption__meta {
-  display: block;
-  overflow: hidden;
-  min-height: calc(1em * var(--line-height-tight));
-  margin-top: var(--spacing-3xs);
-  font-size: var(--font-size-label-medium);
-  line-height: var(--line-height-tight);
-  color: var(--color-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /*h2*/
 .carousel .book .book-title {
   font-size: 0.8em;

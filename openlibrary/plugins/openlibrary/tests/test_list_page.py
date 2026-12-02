@@ -6,6 +6,7 @@ import pytest
 
 from openlibrary.plugins.openlibrary import list_page
 from openlibrary.plugins.openlibrary.list_page import ALREADY_READ, WANT_TO_READ, Progress, build_list_page
+from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
 def _seed(key, title="", last_update=0):
@@ -54,7 +55,7 @@ def _resolved_keys(page):
 def test_only_the_requested_page_is_resolved(page):
     seeds = [_seed(f"/works/OL{i}W") for i in range(120)]
 
-    view = page.build(_list(seeds), page=1)
+    view = page.build(_list(seeds), page=1, layout="details")
 
     assert _resolved_keys(page) == [seed.key for seed in seeds[50:100]]
     assert (view.page, view.total_pages) == (2, 3)
@@ -70,10 +71,27 @@ def test_covers_show_a_hundred_to_a_page(page):
     assert view.total_pages == 2
 
 
+@pytest.mark.parametrize(
+    ("chosen", "notes", "expected"),
+    [
+        (None, None, "grid"),
+        (None, "Why I loved it", "details"),
+        ("bogus", None, "grid"),
+        ("details", None, "details"),
+        ("grid", "Why I loved it", "grid"),
+    ],
+)
+def test_covers_unless_the_list_has_notes_or_the_reader_chose(page, chosen, notes, expected):
+    seeds = [_seed(f"/works/OL{i}W") for i in range(120)]
+    seeds[-1].notes = notes
+
+    assert page.build(_list(seeds), layout=chosen).layout == expected
+
+
 def test_a_page_past_the_end_shows_the_last_page(page):
     seeds = [_seed(f"/works/OL{i}W") for i in range(60)]
 
-    view = page.build(_list(seeds), page=9)
+    view = page.build(_list(seeds), page=9, layout="details")
 
     assert _resolved_keys(page) == [seed.key for seed in seeds[50:]]
     assert view.page == 2
@@ -90,7 +108,7 @@ def test_sort_is_applied_before_pagination(page, sort, expected_keys):
     # Rotated values, so each sort's second page differs from the unsorted slice and the reversed one.
     seeds = [_seed(f"/works/OL{i}W", title=f"Book {(i + 35) % 70:02d}", last_update=(i + 35) % 70) for i in range(70)]
 
-    page.build(_list(seeds), sort=sort, page=1)
+    page.build(_list(seeds), sort=sort, page=1, layout="details")
 
     assert _resolved_keys(page) == expected_keys
 
@@ -176,12 +194,183 @@ def test_owner_sees_their_own_list_as_theirs(page, monkeypatch):
     assert view.more_lists_url == "/people/reader/lists"
 
 
-def test_more_lists_leaves_out_this_one(page):
+def test_more_lists_leaves_out_this_one_and_empty_ones(page, monkeypatch):
     def other(n):
-        return SimpleNamespace(key=f"/people/reader/lists/OL{n}L", name=f"List {n}", seeds=[1] * n, url=lambda: f"/people/reader/lists/OL{n}L")
+        return SimpleNamespace(key=f"/people/reader/lists/OL{n}L", name="" if n == 3 else f"List {n}", seeds=[] if n == 2 else [1] * n)
 
+    monkeypatch.setattr(list_page, "build_cards", lambda lists: [{"key": lst.key, "name": lst.name, "item_count": len(lst.seeds)} for lst in lists])
     owner = SimpleNamespace(key="/people/reader", displayname="Reader", get_lists=lambda: [other(n) for n in range(1, 9)])
 
     view = page.build(_list([_seed("/works/OL1W")], owner=owner))
 
-    assert [(o.name, o.count) for o in view.more_lists] == [(f"List {n}", n) for n in range(2, 7)]
+    assert [(card["name"], card["item_count"]) for card in view.more_lists] == [("Untitled list", 3), ("List 4", 4), ("List 5", 5), ("List 6", 6)]
+
+
+class _Thing(SimpleNamespace):
+    """An Infogami document: attributes, plus the dict-style reads the row uses."""
+
+    def get(self, name, default=None):
+        return getattr(self, name, default)
+
+    def __getitem__(self, name):
+        return getattr(self, name)
+
+    def __setitem__(self, name, value):
+        setattr(self, name, value)
+
+
+def _solr_item(doc, availability=None):
+    return SimpleNamespace(seed=_seed(doc["key"]), doc=doc, availability=availability, other_edition=None)
+
+
+def _edition_item(edition, other_edition=None, availability=None):
+    seed = SimpleNamespace(key=edition.key, type="edition", title=edition.title, url=f"{edition.key}/{edition.title}", notes=None, get_cover=lambda: None)
+    return SimpleNamespace(seed=seed, doc=edition, availability=availability, other_edition=other_edition)
+
+
+OPEN = {"status": "open", "is_readable": True}
+
+
+@pytest.fixture
+def book_row(monkeypatch):
+    monkeypatch.setattr(list_page, "shelf_button_for", lambda *args, **kwargs: "")
+    monkeypatch.setattr(list_page, "get_coverstore_public_url", lambda: "//covers")
+    monkeypatch.setattr("openlibrary.book_providers.get_coverstore_public_url", lambda: "//covers")
+    monkeypatch.setitem(list_page.web.template.Template.globals, "macros", SimpleNamespace(LoanStatus=lambda doc, **kwargs: f"button for {doc['key']}"))
+    monkeypatch.setattr(list_page, "convert_iso_to_marc", {"en": "eng"}.get)
+    monkeypatch.setattr(list_page, "get_language_name", lambda key, lang: {"/languages/eng": "English", "/languages/ger": "German"}[key])
+    token = req_context.set(RequestContextVars(x_forwarded_for=None, user_agent=None, lang="en", solr_editions=True, print_disabled=False))
+    yield lambda item: list_page._book_row(item, None, "details")
+    req_context.reset(token)
+
+
+def test_a_work_on_the_list_is_named_and_linked_as_the_work_not_the_edition_solr_picked(book_row):
+    doc = {
+        "key": "/works/OL1W",
+        "title": "Through the Looking-Glass",
+        "subtitle": "And What Alice Found There",
+        "cover_i": 7,
+        "editions": {"docs": [{"key": "/books/OL2M", "title": "Alice im Spiegelland", "cover_i": 9}]},
+    }
+
+    row = book_row(_solr_item(doc))
+
+    assert row.title == "Through the Looking-Glass: And What Alice Found There"
+    assert row.url == "/works/OL1W/Through_the_Looking-Glass"
+    assert row.cover_url == "//covers/b/id/7-M.jpg"
+
+
+def test_a_work_with_no_cover_of_its_own_shows_its_readable_editions(book_row):
+    doc = {"key": "/works/OL1W", "title": "Walden", "editions": {"docs": [{"key": "/books/OL2M", "title": "Walden", "cover_i": 9}]}}
+
+    assert book_row(_solr_item(doc)).cover_url == "//covers/b/id/9-M.jpg"
+
+
+def test_an_edition_on_the_list_is_named_and_linked_as_that_edition(book_row):
+    author = SimpleNamespace(name="Henry David Thoreau", key="/authors/OL1A")
+    work = SimpleNamespace(get_authors=lambda: [author])
+    edition = _Thing(key="/books/OL2M", title="Walden", subtitle="A Fully Annotated Edition", works=[work], get_authors=list)
+    cover = SimpleNamespace(url=lambda size: f"//covers/b/id/9-{size}.jpg")
+    seed = SimpleNamespace(key="/books/OL2M", type="edition", title="Walden", url="/books/OL2M/Walden", notes=None, get_cover=lambda: cover)
+
+    row = book_row(SimpleNamespace(seed=seed, doc=edition, availability=None, other_edition=None))
+
+    assert row.title == "Walden: A Fully Annotated Edition"
+    assert row.url == "/books/OL2M/Walden"
+    assert row.byline_html == '<a href="/authors/OL1A">Henry David Thoreau</a>'
+    assert row.cover_url == "//covers/b/id/9-M.jpg"
+
+
+def test_a_row_links_each_author_once(book_row):
+    doc = {
+        "key": "/works/OL1W",
+        "title": "Good Omens",
+        "author_name": ["Terry Pratchett", "Neil <Gaiman>", "Terry Pratchett"],
+        "author_key": ["OL1A", "OL2A", "OL1A"],
+    }
+
+    row = book_row(_solr_item(doc))
+
+    assert row.byline == "Terry Pratchett and Neil <Gaiman>"
+    assert row.byline_html == '<a href="/authors/OL1A">Terry Pratchett</a> and <a href="/authors/OL2A">Neil &lt;Gaiman&gt;</a>'
+
+
+def test_authors_past_the_limit_are_counted(book_row):
+    doc = {"key": "/works/OL1W", "title": "Anthology", "author_name": [f"Author {i}" for i in range(12)], "author_key": [f"OL{i}A" for i in range(12)]}
+
+    row = book_row(_solr_item(doc))
+
+    assert row.byline_html.count("/authors/") == 9
+    assert '<a href="/works/OL1W/Anthology">3 others</a>' in row.byline_html
+
+
+def test_a_scanned_book_with_no_uploaded_cover_shows_the_scan(book_row):
+    doc = {"key": "/works/OL1W", "title": "Walden"}
+
+    row = book_row(_solr_item(doc, availability={"identifier": "walden00thor"}))
+
+    assert row.cover_url == "https://archive.org/download/walden00thor/page/cover_w180_h360.jpg"
+
+
+def test_a_book_with_no_cover_anywhere_has_none(book_row):
+    row = book_row(_solr_item({"key": "/works/OL1W", "title": "Walden"}))
+
+    assert row.cover_url == ""
+
+
+def _work_with_readable_edition(language):
+    edition = {"key": "/books/OL2M", "title": "Alice im Spiegelland", "language": language, "availability": OPEN}
+    return {"key": "/works/OL1W", "title": "Through the Looking-Glass", "editions": {"docs": [edition]}}
+
+
+def test_a_work_whose_readable_copy_is_in_another_language_says_which(book_row):
+    row = book_row(_solr_item(_work_with_readable_edition(["ger"])))
+
+    assert row.cta_note == "Available in German"
+
+
+@pytest.mark.parametrize("language", [["eng"], ["ger", "eng"], []])
+def test_a_work_whose_readable_copy_is_in_the_readers_language_or_an_unknown_one_says_nothing(book_row, language):
+    row = book_row(_solr_item(_work_with_readable_edition(language)))
+
+    assert row.cta_note == ""
+
+
+def test_a_work_that_cannot_be_read_here_says_nothing(book_row):
+    doc = _work_with_readable_edition(["ger"])
+    doc["editions"]["docs"][0]["availability"] = {"status": "error"}
+
+    assert book_row(_solr_item(doc)).cta_note == ""
+
+
+def _listed_edition():
+    return _Thing(key="/books/OL2M", title="Walden", works=[SimpleNamespace(key="/works/OL1W", get_authors=list)], get_authors=list)
+
+
+@pytest.mark.parametrize(("language", "note"), [(["eng"], "Available in English"), (["ger"], "Available in German"), ([], "Available in another edition")])
+def test_an_unreadable_edition_offers_another_readable_edition_of_the_book_and_says_so(book_row, language, note):
+    other = {"key": "/books/OL9M", "title": "Walden", "language": language, "availability": OPEN}
+
+    row = book_row(_edition_item(_listed_edition(), other_edition=other))
+
+    assert (row.title, row.url) == ("Walden", "/books/OL2M/Walden")
+    assert row.cta_html == "button for /books/OL9M"
+    assert row.cta_note == note
+
+
+def test_a_readable_edition_keeps_its_own_button(book_row):
+    other = {"key": "/books/OL9M", "title": "Walden", "language": ["eng"], "availability": OPEN}
+
+    row = book_row(_edition_item(_listed_edition(), other_edition=other, availability=OPEN))
+
+    assert row.cta_html == "button for /books/OL2M"
+    assert row.cta_note == ""
+
+
+def test_an_unreadable_edition_with_no_readable_alternative_keeps_its_own_button(book_row):
+    other = {"key": "/books/OL9M", "title": "Walden", "language": ["eng"], "availability": {"status": "error"}}
+
+    row = book_row(_edition_item(_listed_edition(), other_edition=other))
+
+    assert row.cta_html == "button for /books/OL2M"
+    assert row.cta_note == ""

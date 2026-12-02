@@ -82,7 +82,7 @@ class CardCover(TypedDict):
 
 
 class ListCard(TypedDict):
-    """A list as the landing page draws it. JSON-safe, so a section of them can sit in memcache."""
+    """A list as a card or row draws it. JSON-safe, so a section of them can sit in memcache."""
 
     key: str
     name: str
@@ -174,6 +174,13 @@ def build_card(lst: List) -> ListCard:
     }
 
 
+def build_cards(lists: list[List]) -> list[ListCard]:
+    if not lists:
+        return []
+    _preload(lists)
+    return [build_card(lst) for lst in lists]
+
+
 def showcase_sort(day: date) -> str:
     """A Solr sort that shuffles lists once a day, weighted towards recently edited ones.
 
@@ -223,8 +230,7 @@ def _gated_cards(limit: int, exclude: frozenset[str] = frozenset()) -> list[List
                 break
         if len(chosen) == limit:
             break
-    _preload(chosen)
-    return [build_card(lst) for lst in chosen]
+    return build_cards(chosen)
 
 
 def pick_featured[T](pool: list[T], day: date) -> list[T]:
@@ -235,9 +241,7 @@ def pick_featured[T](pool: list[T], day: date) -> list[T]:
 @cache.memoize("memcache", key="lists.home.featured", expires=dateutil.HOUR_SECS)
 def get_featured_cards() -> list[ListCard]:
     pool = [lst for lst in site.get().get_many(list(FEATURED_LIST_KEYS)) if lst.type.key == "/type/list"]
-    lists = pick_featured(pool, date.today())
-    _preload(lists)
-    return [build_card(lst) for lst in lists]
+    return build_cards(pick_featured(pool, date.today()))
 
 
 # The sort is seeded by the date, so the same lists stay up all day. The whole featured pool is
