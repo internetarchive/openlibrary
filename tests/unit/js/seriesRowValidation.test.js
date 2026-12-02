@@ -49,6 +49,38 @@ describe('series row validation (#12309)', () => {
         expect(submit(form).defaultPrevented).toBe(false);
     });
 
+    test('switches to the hidden tab holding the row before showing the message', async () => {
+        const { form, nameInput } = renderSeriesForm({ name: 'Unpicked Saga' });
+        // Stand-in for <ol-tabs>, which only shows its selected panel
+        const tabs = document.createElement('ol-tabs');
+        const otherPanel = document.createElement('div');
+        otherPanel.id = 'edition';
+        const panel = document.createElement('div');
+        panel.id = 'about';
+        form.before(tabs);
+        tabs.append(otherPanel, panel);
+        panel.append(form);
+        tabs.selected = 'edition';
+        let finishUpdate;
+        tabs.updateComplete = new Promise(resolve => (finishUpdate = resolve));
+
+        expect(submit(form).defaultPrevented).toBe(true);
+        expect(tabs.selected).toBe('about');
+        // The message waits for the panel to be shown
+        expect(nameInput.validationMessage).toBe('');
+        finishUpdate();
+        await tabs.updateComplete;
+        await Promise.resolve();
+        expect(nameInput.validationMessage).toBe(MESSAGE);
+    });
+
+    test('moving on from the row clears the message so a later save is not stuck', () => {
+        const { form, nameInput } = renderSeriesForm({ name: 'Unpicked Saga' });
+        submit(form);
+        nameInput.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        expect(nameInput.validationMessage).toBe('');
+    });
+
     test('typing in the row clears the message so a later save is not stuck', () => {
         const { form, nameInput } = renderSeriesForm({ name: 'Unpicked Saga' });
         submit(form);

@@ -217,14 +217,17 @@ export function initSeriesRowValidation(container) {
     }
     const message = JSON.parse(container.dataset.i18n || '{}').no_series_selected;
 
-    // The browser checks validity before the submit event, so a stale message would
-    // block saving even after a series is picked. Typing in the row clears it.
-    container.addEventListener('input', event => {
+    // The browser checks validity before the submit event, so a message left set
+    // would block the next save without this check re-running. Clear it once the
+    // user types in the row or moves on from it.
+    const clearMessage = event => {
         const row = event.target.closest('.ac-input');
         if (row) {
             row.querySelector('.ac-input__visible').setCustomValidity('');
         }
-    });
+    };
+    container.addEventListener('input', clearMessage);
+    container.addEventListener('focusout', clearMessage);
 
     form.addEventListener('submit', event => {
         for (const row of container.querySelectorAll('.ac-input')) {
@@ -234,12 +237,23 @@ export function initSeriesRowValidation(container) {
             const hasText = nameInput.value.trim() || (positionInput && positionInput.value.trim());
             if (hasText && !keyInput.value.trim()) {
                 event.preventDefault();
-                nameInput.setCustomValidity(message);
-                nameInput.reportValidity();
+                showMessage(nameInput);
                 return;
             }
         }
     });
+
+    async function showMessage(nameInput) {
+        // The browser can't show the message on a field in a hidden <ol-tabs> panel.
+        const panel = nameInput.closest('ol-tabs > [id]');
+        const tabs = panel?.parentElement;
+        if (tabs && tabs.selected !== panel.id) {
+            tabs.selected = panel.id;
+            await tabs.updateComplete;
+        }
+        nameInput.setCustomValidity(message);
+        nameInput.reportValidity();
+    }
 }
 
 export function initSeriesMultiInputAutocomplete() {
