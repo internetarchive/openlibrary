@@ -128,7 +128,6 @@ class works_autocomplete(autocomplete):
             return to_json([])
         if find_olid_in_string(i.q, self.olid_suffix):
             return super().direct_get(fq)
-        limit = safeint(i.limit, 5)
 
         # Ranked like the main book search (/search.json).
         # Deferred: code.py imports this module during its setup()
@@ -137,15 +136,14 @@ class works_autocomplete(autocomplete):
         resp = async_bridge.run(
             work_search_async(
                 {"q": i.q},
-                # Over-fetch so dropping orphaned editions (see doc_filter) still fills `limit`
-                limit=limit * 2,
+                limit=safeint(i.limit, 5),
                 fields=self.fl,
                 facet=False,
                 spellcheck_count=0,
                 request_label="WORK_AUTOCOMPLETE",
             )
         )
-        docs = [d for d in resp["docs"] if self.doc_filter(d)][:limit]
+        docs = [d for d in resp["docs"] if self.doc_filter(d)]
         for d in docs:
             self.doc_wrap(d)
         return to_json(docs)

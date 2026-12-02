@@ -50,7 +50,7 @@ def test_works_autocomplete():
         # The raw query goes through the default work search, unescaped
         assert mock_work_search.call_args.args[0] == {"q": 'harry "potter'}
         kwargs = mock_work_search.call_args.kwargs
-        assert kwargs["limit"] == 14
+        assert kwargs["limit"] == 7
         assert kwargs["fields"] == works_autocomplete.fl
         assert kwargs["facet"] is False
         assert kwargs["spellcheck_count"] == 0
@@ -109,28 +109,6 @@ def test_works_autocomplete_blank_query():
         mock_web_input.return_value = web.storage(q="   ", limit=5)
         assert json.loads(ac.GET().rawtext) == []
         mock_work_search.assert_not_called()
-
-
-def test_works_autocomplete_fills_limit_despite_orphans():
-    ac = works_autocomplete()
-    with (
-        patch("web.input") as mock_web_input,
-        patch("web.header"),
-        patch("openlibrary.plugins.worksearch.code.work_search_async", new_callable=AsyncMock) as mock_work_search,
-    ):
-        mock_web_input.return_value = web.storage(q="foo", limit=3)
-        mock_work_search.return_value = {
-            "docs": [
-                {"key": "/works/OL1M", "title": "Orphan 1"},
-                {"key": "/works/OL1W", "title": "Work 1"},
-                {"key": "/works/OL2M", "title": "Orphan 2"},
-                {"key": "/works/OL2W", "title": "Work 2"},
-                {"key": "/works/OL3W", "title": "Work 3"},
-                {"key": "/works/OL4W", "title": "Work 4"},
-            ]
-        }
-        result = json.loads(ac.GET().rawtext)
-        assert [d["key"] for d in result] == ["/works/OL1W", "/works/OL2W", "/works/OL3W"]
 
 
 def test_series_autocomplete_olid():
