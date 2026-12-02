@@ -9720,6 +9720,11 @@ msgstr ""
 
 #: goodreads_import.js
 #, python-format
+msgid "%(imported)s imported, %(failed)s could not be imported"
+msgstr ""
+
+#: goodreads_import.js
+#, python-format
 msgid "%(count)s Book"
 msgid_plural "%(count)s Books"
 msgstr[0] ""
@@ -9730,12 +9735,11 @@ msgid "Go to your Reading Log"
 msgstr ""
 
 #: goodreads_import.js
-#, python-format
-msgid "%(imported)s imported, %(failed)s could not be imported"
+msgid "Custom shelves are not supported"
 msgstr ""
 
 #: goodreads_import.js
-msgid "Custom shelves are not supported"
+msgid "Book not in collection"
 msgstr ""
 
 #: goodreads_import.js
@@ -9752,10 +9756,6 @@ msgstr ""
 
 #: goodreads_import.js
 msgid "Imported"
-msgstr ""
-
-#: goodreads_import.js
-msgid "Book not in collection"
 msgstr ""
 
 #: goodreads_import.js
