@@ -194,23 +194,16 @@ EXTERNAL_RECORD_URLS = {
 }
 
 
-def external_record_page(source: str, record_id: str) -> SitePage:
-    """A record imported from a bookseller or Google Books: OL keeps no copy, so link to theirs."""
-    title = _("Record details of") + f" {source}:{record_id}"
-    body = render_jinja_template("showexternal.html.jinja", url=EXTERNAL_RECORD_URLS[source].format(record_id), title=title)
-    return SitePage(body, page=PageMeta(title=title))
+def external_record_route(source: str):
+    """The page for a record imported from a bookseller or Google Books: OL keeps no copy, so link to theirs."""
+
+    async def show_external_record(record_id: str) -> SitePage:
+        title = _("Record details of") + f" {source}:{record_id}"
+        body = render_jinja_template("showexternal.html.jinja", url=EXTERNAL_RECORD_URLS[source].format(record_id), title=title)
+        return SitePage(body, page=PageMeta(title=title))
+
+    return show_external_record
 
 
-@pages.get("/show-records/amazon:{asin}")
-async def show_amazon(asin: str) -> SitePage:
-    return external_record_page("amazon", asin)
-
-
-@pages.get("/show-records/bwb:{isbn}")
-async def show_bwb(isbn: str) -> SitePage:
-    return external_record_page("bwb", isbn)
-
-
-@pages.get("/show-records/google_books:{isbn}")
-async def show_google_books(isbn: str) -> SitePage:
-    return external_record_page("google_books", isbn)
+for source in EXTERNAL_RECORD_URLS:
+    pages.add_api_route(f"/show-records/{source}:{{record_id}}", external_record_route(source), methods=["GET"], name=f"show_{source}")
