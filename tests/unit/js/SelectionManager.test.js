@@ -103,8 +103,12 @@ describe('SelectionManager', () => {
     });
 });
 
-describe('SelectionManager "Create series..." action', () => {
-    function toolbarLinks(selectedItems) {
+describe('SelectionManager "Add to..." menu', () => {
+    /**
+     * @param {object} selectedItems - OLIDs by type, in click order
+     * @returns {HTMLElement | undefined} the toolbar's "Add to..." menu, if shown
+     */
+    function renderAddToMenu(selectedItems) {
         const sm = new SelectionManager(null, '/search');
         sm.ile = {
             $actions: $('<div></div>'),
@@ -114,18 +118,62 @@ describe('SelectionManager "Create series..." action', () => {
         };
         sm.selectedItems = { work: [], edition: [], author: [], ...selectedItems };
         sm.updateToolbar();
-        return sm.ile.$actions.find('a').toArray();
+        return sm.ile.$actions.find('ol-menu-popover')[0];
     }
 
-    test('links to the series create page with the selected works, in selection order', () => {
-        const links = toolbarLinks({ work: ['OL2W:OL5M', 'OL1W'], edition: ['OL3M'] });
-        const link = links.find(a => a.textContent === 'Create series...');
-        expect(link.getAttribute('href')).toBe('/series/add?seeds=OL2W,OL1W');
+    /**
+     * @param {HTMLElement} menu
+     * @returns {string[]} the menu's option labels
+     */
+    function getOptionLabels(menu) {
+        return menu.items.map(item => item.label);
+    }
+
+    /**
+     * @param {HTMLElement} menu
+     * @param {string} label
+     * @returns {string} the URL the option labelled `label` opens
+     */
+    function getOptionUrl(menu, label) {
+        return menu.items.find(item => item.label === label).value;
+    }
+
+    test('is hidden when nothing is selected', () => {
+        expect(renderAddToMenu({})).toBeUndefined();
     });
 
-    test('is not offered without a selected work', () => {
-        const links = toolbarLinks({ edition: ['OL3M'] });
-        expect(links.map(a => a.textContent)).not.toContain('Create series...');
+    test('offers lists and a series for works only', () => {
+        const menu = renderAddToMenu({ work: ['OL1W'] });
+        expect(menu.getAttribute('label')).toBe('Add to...');
+        expect(menu.querySelector('[slot="trigger"]').textContent).toBe('Add to...');
+        expect(getOptionLabels(menu)).toEqual(['New user list', 'New community list', 'New series']);
+    });
+
+    test('offers only lists for editions only', () => {
+        const menu = renderAddToMenu({ edition: ['OL3M'] });
+        expect(getOptionLabels(menu)).toEqual(['New user list', 'New community list']);
+    });
+
+    test('offers lists and a series for works and editions', () => {
+        const menu = renderAddToMenu({ work: ['OL1W'], edition: ['OL3M'] });
+        expect(getOptionLabels(menu)).toEqual(['New user list', 'New community list', 'New series']);
+    });
+
+    test('list options seed every selected item; the series only works, in click order', () => {
+        const menu = renderAddToMenu({ work: ['OL2W:OL5M', 'OL1W'], edition: ['OL3M'] });
+        expect(getOptionUrl(menu, 'New user list')).toBe('/account/lists/add?seeds=OL2W,OL1W,OL3M');
+        expect(getOptionUrl(menu, 'New community list')).toBe('/lists/add?seeds=OL2W,OL1W,OL3M');
+        expect(getOptionUrl(menu, 'New series')).toBe('/series/add?seeds=OL2W,OL1W');
+    });
+
+    test('choosing an option opens its URL in a new tab', () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const menu = renderAddToMenu({ work: ['OL1W'] });
+
+        menu.dispatchEvent(new CustomEvent('ol-menu-popover-select', { detail: { value: '/series/add?seeds=OL1W' } }));
+
+        expect(open).toHaveBeenCalledWith('/series/add?seeds=OL1W', '_blank');
+        open.mockRestore();
     });
 });
 

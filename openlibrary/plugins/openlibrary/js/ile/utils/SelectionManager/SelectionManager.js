@@ -203,21 +203,36 @@ export default class SelectionManager {
         }
 
         for (const action of SelectionManager.ACTIONS) {
-            const items = [];
-            if (action.requires_type.every(type => this.selectedItems[type].length > 0)) {
-                action.applies_to_type.forEach(type => items.push(...this.selectedItems[type]));
-                if (action.multiple_only ? items.length > 1 : items.length > 0)
-                    if (action.href) {
-                        this.ile.$actions.append($(`<a target="_blank" href="${action.href(this.getOlidsFromSelectionList(items))}">${action.label}</a>`));
-                    } else if (action.onclick && action.name === 'Tag Works') {
-                        this.ile.$actions.append(
-                            $(`<a href="javascript:;">${action.label}</a>`).on('click', () =>
-                                this.ile.updateAndShowBulkTagger(this.getOlidsFromSelectionList(items))
-                            )
-                        );
-                    }
+            if (action.options) {
+                const menuItems = [];
+                for (const option of action.options) {
+                    const olids = this.getActionOlids(option);
+                    if (olids) menuItems.push({ value: option.href(olids), label: option.label });
+                }
+                if (menuItems.length) this.ile.$actions.append(createLinkMenu(action.label, menuItems));
+                continue;
+            }
+            const olids = this.getActionOlids(action);
+            if (!olids) continue;
+            if (action.href) {
+                this.ile.$actions.append($(`<a target="_blank" href="${action.href(olids)}">${action.label}</a>`));
+            } else if (action.onclick && action.name === 'Tag Works') {
+                this.ile.$actions.append($(`<a href="javascript:;">${action.label}</a>`).on('click', () => this.ile.updateAndShowBulkTagger(olids)));
             }
         }
+    }
+
+    /**
+     * Gets the OLIDs an action would act on, in the order they were selected.
+     *
+     * @param {{applies_to_type: string[], requires_type: string[], multiple_only?: boolean}} action
+     * @returns {string[] | null} null when the current selection doesn't enable the action
+     */
+    getActionOlids(action) {
+        if (!action.requires_type.every(type => this.selectedItems[type].length > 0)) return null;
+        const items = action.applies_to_type.flatMap(type => this.selectedItems[type]);
+        const hasEnoughItems = action.multiple_only ? items.length > 1 : items.length > 0;
+        return hasEnoughItems ? this.getOlidsFromSelectionList(items) : null;
     }
 
     addSelectedItem(item) {
@@ -332,6 +347,34 @@ export default class SelectionManager {
 function clearTextSelection() {
     const selection = window.getSelection ? window.getSelection() : document.selection ? document.selection : null;
     if (selection) selection.empty ? selection.empty() : selection.removeAllRanges();
+}
+
+/**
+ * Creates a menu whose items each open a URL in a new tab.
+ *
+ * @param {string} label - Trigger text, also the menu's accessible name
+ * @param {Array<{value: string, label: string}>} items - `value` is the URL to open
+ * @returns {HTMLElement} an `<ol-menu-popover>`
+ */
+function createLinkMenu(label, items) {
+    const menu = /** @type {HTMLElement & {items: object[], value: string}} */ (document.createElement('ol-menu-popover'));
+    menu.setAttribute('label', label);
+    menu.setAttribute('heading', '');
+    menu.items = items;
+
+    const trigger = document.createElement('ol-button');
+    trigger.setAttribute('slot', 'trigger');
+    trigger.setAttribute('size', 'small');
+    trigger.setAttribute('variant', 'ghost');
+    trigger.textContent = label;
+    menu.append(trigger);
+
+    menu.addEventListener('ol-menu-popover-select', (/** @type {CustomEvent<{value: string}>} */ event) => {
+        window.open(event.detail.value, '_blank');
+        // Opening a URL doesn't make it the menu's current item.
+        menu.value = '';
+    });
+    return menu;
 }
 
 /**
@@ -509,20 +552,28 @@ SelectionManager.ACTIONS = [
         onclick: true
     },
     {
-        applies_to_type: ['work', 'edition', 'author'],
-        requires_type: [],
-        multiple_only: false,
-        name: 'Create list...',
-        label: _('Create list...'),
-        href: olids => `/account/lists/add?seeds=${olids.join(',')}`
-    },
-    {
-        applies_to_type: ['work'],
-        requires_type: ['work'],
-        multiple_only: false,
-        name: 'Create series...',
-        label: _('Create series...'),
-        href: olids => `/series/add?seeds=${olids.join(',')}`
+        name: 'Add to...',
+        label: _('Add to...'),
+        options: [
+            {
+                applies_to_type: ['work', 'edition', 'author'],
+                requires_type: [],
+                label: _('New user list'),
+                href: olids => `/account/lists/add?seeds=${olids.join(',')}`
+            },
+            {
+                applies_to_type: ['work', 'edition', 'author'],
+                requires_type: [],
+                label: _('New community list'),
+                href: olids => `/lists/add?seeds=${olids.join(',')}`
+            },
+            {
+                applies_to_type: ['work'],
+                requires_type: ['work'],
+                label: _('New series'),
+                href: olids => `/series/add?seeds=${olids.join(',')}`
+            }
+        ]
     },
     {
         applies_to_type: ['work', 'edition'],
