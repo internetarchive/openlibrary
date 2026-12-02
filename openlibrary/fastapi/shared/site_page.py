@@ -17,6 +17,7 @@ See ``docs/core/fastapi-pages.md``.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, Any
@@ -41,9 +42,19 @@ if TYPE_CHECKING:
 
 SOLR_UNAVAILABLE_HEADERS = {"Retry-After": "30", "Cache-Control": "no-store"}
 
+logger = logging.getLogger(__name__)
+
+
+def log_solr_unavailable(exc: SolrUnavailableError) -> None:
+    """Record the query that failed. WARNING with no traceback: a Solr outage is expected and high
+    volume, so it belongs in the log rather than as a Sentry issue (an ERROR record would become one)."""
+    logger.warning("Solr unavailable: %s (query: %s)", exc, exc.solr_select)
+
 
 async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
     """503 for the JSON and partial routes, which have no page to render. Page routes answer in the site shell instead."""
+    if isinstance(exc, SolrUnavailableError):
+        log_solr_unavailable(exc)
     return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
@@ -178,7 +189,8 @@ class SitePageRoute(APIRoute):
                 return rejection
             try:
                 response = await handler(request)
-            except SolrUnavailableError:
+            except SolrUnavailableError as exc:
+                log_solr_unavailable(exc)
                 response = SitePage(render_jinja_template("solr_unavailable.html.jinja"), status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
             if isinstance(response, SitePage):
                 if hasattr(request.state, "current_user"):

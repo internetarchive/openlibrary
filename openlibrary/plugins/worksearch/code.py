@@ -1278,7 +1278,7 @@ async def _process_solr_search_response(response: SearchResponse, fields: str) -
     to both sync and async versions.
     """
     if response.raw_resp is None:
-        raise SolrUnavailableError(response.error or "Solr query failed")
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
     processed_response = response.raw_resp["response"]
 
     if response.highlighting is not None:

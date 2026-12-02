@@ -64,7 +64,14 @@ class SolrUnavailableError(Exception):
     """A Solr query failed (timeout, connection error or an error response), so there is no answer to render.
 
     FastAPI answers these with a 503 rather than a page built from missing data.
+
+    ``solr_select`` is the URL and query Solr was asked, which the 503 handler logs:
+    that log line is the record of the failure, not a Sentry issue.
     """
+
+    def __init__(self, message: str, *, solr_select: str | None = None) -> None:
+        super().__init__(message)
+        self.solr_select = solr_select
 
 
 class Solr:
