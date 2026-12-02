@@ -28,9 +28,11 @@ from openlibrary.utils.request_context import site
 
 pages = APIRouter(route_class=SitePageRoute)
 
-# Bytes read per record: the record's own length comes from the URL, which can be
-# wrong in either direction, so read past it and redirect.
-RANGE_WINDOW = 100_000
+# Read the record's own length, not a fixed 100 KB window: archive.org has to seek
+# and stream every byte from a storage node. The length comes from the URL, so cap
+# it, and read at least the leader, whose first five bytes carry the real length.
+MAX_RECORD_BYTES = 100_000
+MIN_RECORD_BYTES = 5
 
 TIMEOUT = 3.0
 
@@ -76,15 +78,15 @@ async def show_marc(
     books = await infobase_async.things({"type": "/type/edition", "source_records": f"marc:{filename}:{offset}:{length}"})
 
     try:
+        size = min(max(length, MIN_RECORD_BYTES), MAX_RECORD_BYTES)
         result = await fetch_bytes(
             "https://archive.org/download/" + filename,
-            {"Range": f"bytes={offset}-{offset + RANGE_WINDOW}"},
+            {"Range": f"bytes={offset}-{offset + size - 1}"},
         )
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
     except httpx.HTTPStatusError as e:
         return SitePage("ERROR:" + str(e))
-    result = result[:RANGE_WINDOW]
 
     if (len_in_rec := int(result[:5])) != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)

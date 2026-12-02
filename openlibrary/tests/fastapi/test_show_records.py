@@ -184,10 +184,17 @@ def test_other_sources_page(client, record_id):
     assert "This record came from" in response.text
 
 
-def test_fetch_reads_a_range_around_the_record(client, fetch):
+def test_fetch_reads_only_the_record(client, fetch):
     client.get(MARC_URL)
     assert fetch.calls == [
-        ("https://archive.org/download/marc_test/records.mrc", {"Range": f"bytes=0-{show_records.RANGE_WINDOW}"}),
+        ("https://archive.org/download/marc_test/records.mrc", {"Range": f"bytes=0-{LENGTH - 1}"}),
+    ]
+
+
+def test_fetch_reads_at_least_the_leader(client, fetch):
+    client.get("/show-records/marc_test/records.mrc:0:0", follow_redirects=False)
+    assert fetch.calls == [
+        ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-4"}),
     ]
 
 
