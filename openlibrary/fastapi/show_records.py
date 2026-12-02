@@ -124,7 +124,11 @@ async def show_marc(
     except httpx.HTTPError as e:
         return archive_org_error(e)
 
-    if (len_in_rec := int(result[:5])) != length:
+    try:
+        len_in_rec = int(result[:5])
+    except ValueError:
+        return SitePage("ERROR reading MARC for " + filename)
+    if len_in_rec != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
 
     following = result[length : length + NEXT_LENGTH_BYTES]

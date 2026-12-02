@@ -135,6 +135,13 @@ def test_marc_length_mismatch_redirects_to_the_real_length(client):
     assert response.headers["location"] == MARC_URL
 
 
+def test_marc_offset_not_at_a_record_shows_the_error_page(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=MARC[1:]))
+    response = TestClient(site_page_app(pages)).get("/show-records/marc_test/records.mrc:1:500", follow_redirects=False)
+    assert response.status_code == 200
+    assert "ERROR reading MARC for marc_test/records.mrc" in response.text
+
+
 def test_marc_bad_meta_mrc_redirects_to_the_item(client):
     response = client.get("/show-records/isbn_9781555531799_meta.mrc:0:5", follow_redirects=False)
     assert response.status_code == 303
