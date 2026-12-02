@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, patch
 
 import web
 
+from openlibrary.core.lists import model as lists_model
 from openlibrary.plugins.worksearch.autocomplete import autocomplete, series_autocomplete, works_autocomplete
 from openlibrary.utils.solr import Solr
 
@@ -140,3 +141,20 @@ def test_series_autocomplete_url():
         mock_solr_select.return_value = {"docs": []}
         ac.GET()
         assert mock_solr_select.call_args[0][0] == 'key:"/series/OL327669L"'
+
+
+def test_series_autocomplete_db_fallback(mock_site):
+    lists_model.register_models()
+    mock_site.save({"key": "/series/OL5L", "type": {"key": "/type/series"}, "name": "Unindexed Series"})
+    ac = series_autocomplete()
+    with (
+        patch("web.input") as mock_web_input,
+        patch("web.header"),
+        patch("openlibrary.utils.solr.Solr.select") as mock_solr_select,
+        patch("openlibrary.plugins.worksearch.autocomplete.get_solr") as mock_get_solr,
+    ):
+        mock_get_solr.return_value = Solr("http://foohost:8983/solr")
+        mock_web_input.return_value = web.storage(q="OL5L", limit=5)
+        mock_solr_select.return_value = {"docs": []}
+        result = json.loads(ac.GET().rawtext)
+    assert result == [{"key": "/series/OL5L", "name": "Unindexed Series"}]
