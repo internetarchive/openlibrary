@@ -192,6 +192,7 @@ export function initAuthorMultiInputAutocomplete() {
                 endpoint: '/authors/_autocomplete',
                 // Don't render "Create new author" if searching by key
                 addnew: query => !/OL\d+A/i.test(query),
+                require_pick_message: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
                 sortable: true
             },
             {
@@ -216,6 +217,7 @@ export function initSeriesMultiInputAutocomplete() {
                 endpoint: '/series/_autocomplete',
                 // Don't render "Create new series" if searching by key
                 addnew: query => !/OL\d+L/i.test(query),
+                require_pick_message: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
                 sortable: true,
                 recent_store: new RecentValueStore('series')
             },

@@ -66,6 +66,68 @@ export function addChangedRowsToRecentValues(container, store) {
     });
 }
 
+/**
+ * Block the enclosing form's submit while a row has text typed in but nothing picked
+ * from the suggestions (an empty hidden key), and show `message` on that row instead.
+ * @param {HTMLElement} container - the .multi-input-autocomplete element
+ * @param {string} message - error shown on the row's visible input
+ */
+export function requirePickOnSubmit(container, message) {
+    const form = container.closest('form');
+    if (!form) {
+        return;
+    }
+    // The browser checks validity before the submit event, so a message left set
+    // would block the next save without this check re-running.
+    container.addEventListener('input', clearUnpickedMessage);
+    container.addEventListener('focusout', clearUnpickedMessage);
+    form.addEventListener('submit', event => {
+        const row = findUnpickedRow(container);
+        if (row) {
+            event.preventDefault();
+            showUnpickedMessage(row.querySelector('.ac-input__visible'), message);
+        }
+    });
+}
+
+/**
+ * Find the first row with a value typed into any of its fields but no key picked.
+ * @param {HTMLElement} container - the .multi-input-autocomplete element
+ * @returns {HTMLElement|undefined} the row's .ac-input element
+ */
+function findUnpickedRow(container) {
+    return [...container.querySelectorAll('.ac-input')].find(row => {
+        const hasText = [...row.querySelectorAll('input:not([type="hidden"])')].some(input => input.value.trim());
+        return hasText && !row.querySelector('.ac-input__value').value.trim();
+    });
+}
+
+/**
+ * Clear the unpicked-row message from the row the event happened in.
+ * @param {Event} event - an input or focusout event from inside the container
+ */
+function clearUnpickedMessage(event) {
+    event.target.closest('.ac-input')?.querySelector('.ac-input__visible').setCustomValidity('');
+}
+
+/**
+ * Show `message` on the input, first switching to its <ol-tabs> panel if that is
+ * hidden, since the browser can't show the message on a hidden field.
+ * @param {HTMLInputElement} input - the row's visible input
+ * @param {string} message - error to show
+ * @returns {Promise<void>}
+ */
+async function showUnpickedMessage(input, message) {
+    const panel = input.closest('ol-tabs > [id]');
+    const tabs = panel?.parentElement;
+    if (tabs && tabs.selected !== panel.id) {
+        tabs.selected = panel.id;
+        await tabs.updateComplete;
+    }
+    input.setCustomValidity(message);
+    input.reportValidity();
+}
+
 export function init() {
     /**
      * Some extra options for when creating an autocomplete input field
@@ -76,6 +138,9 @@ export function init() {
      *     a boolean.
      * @property{string} [new_name] - name to display when __new__ selected. Defaults to the query
      * @property {boolean} [allow_empty] - whether to allow empty list. Only applies to multi-select
+     * @property {string} [require_pick_message] - when set, saving the form is blocked while a row
+     *     has text typed in but no suggestion picked, and this message is shown on that row.
+     *     Only applies to multi-select.
      * @property {boolean} [sortable=false]
      * @property {import('./recent-values.js').RecentValueStore} [recent_store] - offer its values
      *     when the input is focused empty, and add the values saved with the form to it
@@ -276,6 +341,10 @@ export function init() {
         }
 
         update_visible();
+
+        if (ol_ac_opts.require_pick_message) {
+            requirePickOnSubmit(container[0], ol_ac_opts.require_pick_message);
+        }
 
         if (ol_ac_opts.sortable) {
             container.sortable({
