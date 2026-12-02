@@ -154,6 +154,14 @@ def test_marc_timeout_shows_the_archive_org_error(site_page_app, no_editions, mo
     assert "ERROR: archive.org timed out" in response.text
 
 
+@pytest.mark.parametrize("url", [MARC_URL, "/show-records/ia:isbn_9781555531799"])
+def test_connection_error_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch, url):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx.ConnectError("connection refused")))
+    response = TestClient(site_page_app(pages)).get(url)
+    assert response.status_code == 200
+    assert "ERROR: could not reach archive.org" in response.text
+
+
 def test_marc_http_error_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=http_error(503)))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
@@ -261,6 +269,12 @@ def test_next_link_is_for_super_librarians_only(site_page_app, fetch, no_edition
     html = super_librarian_client(site_page_app).get(MARC_URL).text
     assert f'<a href="../marc_test/records.mrc:{LENGTH}:626"' in html
     assert 'class="adminOnly right"' in html
+
+
+def test_no_next_link_to_a_zero_length_record(site_page_app, fetch, no_editions):
+    fetch.data = MARC + b"00000"
+    html = super_librarian_client(site_page_app).get(MARC_URL).text
+    assert 'class="adminOnly right"' not in html
 
 
 def test_no_next_link_after_the_last_record(site_page_app, fetch, no_editions):

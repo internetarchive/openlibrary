@@ -2,8 +2,8 @@
 
 Every page here reads its record straight from archive.org, which serves a file
 through a redirect to a storage node and a byte range into it. Those reads are
-slow and sometimes fail, so a timeout or an HTTP error is shown as a one-line
-"ERROR: ..." page rather than a 500.
+slow and sometimes fail, so a timeout, a connection failure or an HTTP error is
+shown as a one-line "ERROR: ..." page rather than a 500.
 """
 
 from __future__ import annotations
@@ -96,6 +96,8 @@ async def show_marc(
         )
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
+    except httpx.TransportError:
+        return SitePage("ERROR: could not reach archive.org")
     except httpx.HTTPStatusError as e:
         return SitePage(archive_org_error(e.response))
 
@@ -123,7 +125,7 @@ async def show_marc(
         length=length,
         edition=await breadcrumb_edition(books),
         source_record=source_record,
-        show_next=bool(user and user.is_super_librarian) and next_length is not None,
+        show_next=bool(user and user.is_super_librarian and next_length),
         next_length=next_length,
         title=title,
     )
@@ -136,6 +138,8 @@ async def show_ia(ia: str) -> Response:
         data = await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.mrc")
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
+    except httpx.TransportError:
+        return SitePage("ERROR: could not reach archive.org")
     except httpx.HTTPStatusError as e:
         if e.response.status_code != status.HTTP_404_NOT_FOUND:
             return SitePage(archive_org_error(e.response))
@@ -170,6 +174,8 @@ async def show_item(ia: str) -> Response:
         await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.xml")
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
+    except httpx.TransportError:
+        return SitePage("ERROR: could not reach archive.org")
     except httpx.HTTPStatusError as e:
         return SitePage(archive_org_error(e.response))
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
