@@ -504,8 +504,9 @@ class MyBooksTemplate:
         """
         return render["account/view"](mb=self, template=template, header_title=header_title, page=page)
 
-    def get_pending_action_banner(self) -> str:
-        cookie = web.cookies().get("pending_action")
+    def get_pending_action_banner(self, cookie: str | None = None) -> str:
+        if cookie is None:
+            cookie = web.cookies().get("pending_action")
         if not cookie or cookie == "1":
             return ""
 
