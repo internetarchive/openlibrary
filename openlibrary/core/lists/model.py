@@ -719,6 +719,12 @@ class Series(List):
             seeds.append(Seed.from_json(self, seed_json))
         return seeds
 
+    def as_fake_solr_record(self):
+        return {
+            "key": self.key,
+            "name": self.name,
+        }
+
 
 def register_models():
     client.register_thing_class("/type/list", List)

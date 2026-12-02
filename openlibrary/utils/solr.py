@@ -54,6 +54,8 @@ SolrRequestLabel = Literal[
     "AUTHOR_SEARCH_API",
     "EDITION_SEARCH",
     "EDITION_SEARCH_API",
+    # /works/_autocomplete (work pickers on edit pages)
+    "WORK_AUTOCOMPLETE",
     # Picking the editions of a Tasks initiative, once per initiative
     "CONTRIBUTE_INITIATIVE",
     "READING_LOG_SORT",
