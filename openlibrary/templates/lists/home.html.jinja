@@ -22,7 +22,10 @@
             <a class="ol-card__link" href="{{ card.key }}">{{ card.name }}</a>
         </h3>
         {% if card.blurb %}<p class="ol-card__body">{{ card.blurb }}</p>{% endif %}
-        {% if card.owner_name %}<p class="lists-home-card__by">{{ _("By %(name)s", name=card.owner_name) }}</p>{% endif %}
+        {% if card.owner_key %}
+            {% set owner_link %}<a class="lists-home-card__owner" href="{{ card.owner_key }}">{{ card.owner_name }}</a>{% endset %}
+            <p class="lists-home-card__by">{{ _("By %(name)s", name=owner_link) }}</p>
+        {% endif %}
     </div>
 {% endmacro %}
 {# The hand-picked lists: a filled card each, the first book large with two beside it. #}

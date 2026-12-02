@@ -65,6 +65,8 @@ _PERSONAL_NAME = re.compile(
 )
 # A single token joined by punctuation ("bb.political.w", "point_horror") is a label, not a title.
 _SLUG_NAME = re.compile(r"\S*[_.]\S*|[a-z0-9]+(-[a-z0-9]+)+")
+# Spam lists point readers off-site; a list made for reading here rarely needs a web address.
+_WEB_ADDRESS = re.compile(r"https?://|www\.|\b[a-z0-9-]+\.(com|net|org|info|biz|xyz|io|co)\b", re.IGNORECASE)
 
 
 class CardCover(TypedDict):
@@ -94,6 +96,18 @@ def is_showcase_candidate(name: str, blurb: str, item_count: int) -> bool:
     if len(name) < 4 or _PERSONAL_NAME.search(name) or _SLUG_NAME.fullmatch(name):
         return False
     return bool(blurb)
+
+
+def has_web_address(text: str) -> bool:
+    return bool(_WEB_ADDRESS.search(text))
+
+
+def _owner_blocked(lst: List) -> bool:
+    """Whether the list's owner has been blocked, which is how spam accounts end up."""
+    if not (owner := lst.get_owner()):
+        return False
+    account = owner.get_account()
+    return bool(account and account.is_blocked())
 
 
 def _blurb(lst: List) -> str:
@@ -176,6 +190,11 @@ def _gated_cards(sort: str, limit: int, exclude: frozenset[str] = frozenset()) -
     for lst in site.get().get_many(keys):
         owner_key = lst.key.rsplit("/lists/", 1)[0]
         if owner_key in owners or not is_showcase_candidate(lst.name or "", _blurb(lst), len(lst.seeds)):
+            continue
+        if has_web_address(f"{lst.name} {lst.description or ''}"):
+            continue
+        # Last, because it costs a request per owner.
+        if _owner_blocked(lst):
             continue
         owners.add(owner_key)
         chosen.append(lst)

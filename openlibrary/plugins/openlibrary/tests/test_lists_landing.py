@@ -202,3 +202,45 @@ def test_a_row_with_few_books_keeps_three_cover_slots(request_context):
     row = page.select_one(".lists-home-row__covers")
     assert len(row.select("ol-book-cover")) == 1
     assert len(row.select(".lists-home-row__empty")) == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Buy cheap essays at https://example.test today", True),
+        ("Visit www.example.test for more", True),
+        ("Order from bestessays.com now", True),
+        (BLURB, False),
+        ("St. Louis in fiction, from Twain to Franzen.", False),
+    ],
+)
+def test_has_web_address(text, expected):
+    assert lists_landing.has_web_address(text) is expected
+
+
+def gate_list(owner, description=BLURB, blocked=False):
+    account = SimpleNamespace(is_blocked=lambda: blocked)
+    return SimpleNamespace(
+        key=f"/people/{owner}/lists/OL1L",
+        name="A year in the garden",
+        description=description,
+        seeds=[1] * 12,
+        get_owner=lambda: SimpleNamespace(get_account=lambda: account),
+    )
+
+
+def test_showcase_skips_blocked_owners_and_lists_that_link_off_site(fake_site, monkeypatch):
+    lists = [gate_list("spammer", blocked=True), gate_list("seller", description=f"{BLURB} See https://example.test"), gate_list("ada")]
+    fake_site(lists)
+    monkeypatch.setattr(lists_landing, "run_solr_query", lambda *args, **kwargs: SimpleNamespace(docs=[{"key": lst.key} for lst in lists]))
+    monkeypatch.setattr(lists_landing, "_preload", lambda lists: None)
+    monkeypatch.setattr(lists_landing, "build_card", lambda lst: lst.key)
+    assert lists_landing._gated_cards("random.daily", 3) == ["/people/ada/lists/OL1L"]
+
+
+@pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".lists-home-row")])
+def test_card_links_to_its_owner(request_context, section, item):
+    page = render(**{section: [card("/lists/OL1L", owner_name="<i>Ada</i>")]})
+    by = page.select_one(f"{item} .lists-home-card__by")
+    assert by.get_text() == "By <i>Ada</i>"
+    assert by.select_one("a.lists-home-card__owner")["href"] == "/people/ada"

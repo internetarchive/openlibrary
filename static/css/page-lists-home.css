@@ -210,6 +210,20 @@ a.lists-home-mine__row:focus-visible {
   color: var(--color-text-secondary);
 }
 
+/* Above the card's stretched link, so the owner's name takes its own click. */
+a.lists-home-card__owner:any-link {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.lists-home-card__owner:hover {
+    text-decoration: underline;
+  }
+}
+
 /* Pinned to the bottom of a featured card, so the pair ends on one line. */
 .lists-home-card .lists-home-card__by {
   margin-block-start: auto;
