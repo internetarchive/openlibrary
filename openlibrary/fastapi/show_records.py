@@ -1,9 +1,8 @@
-"""`/show-records/...`: the source record (usually MARC) an edition was imported from.
+"""`/show-records/...`: the source record an edition was imported from.
 
-Every page here reads its record straight from archive.org, which serves a file
-through a redirect to a storage node and a byte range into it. Those reads are
-slow and sometimes fail, so a timeout, a connection failure or an HTTP error is
-shown as a one-line "ERROR: ..." page rather than a 500.
+MARC and `ia:` records are read from archive.org on each request. Those reads are
+slow and sometimes fail, so a failed read shows a one-line "ERROR: ..." page, not a 500.
+Open Library keeps no copy of bookseller or Google Books records, so their pages link out.
 """
 
 from __future__ import annotations
@@ -29,24 +28,23 @@ from openlibrary.utils.request_context import site
 
 pages = APIRouter(route_class=SitePageRoute)
 
-# Read the record's own length, not a fixed 100 KB window: archive.org has to seek
-# and stream every byte from a storage node. The length comes from the URL, so cap
-# it, and read at least the leader, whose first five bytes carry the real length.
-# The five bytes after the record are the next record's length, for the "Next" link.
+# Read only the record, not a fixed 100 KB window. The length comes from the URL and
+# may be wrong, so cap it, and read at least the first five bytes, which hold the real
+# length. The five bytes after the record hold the next record's length, for "Next".
 MAX_RECORD_BYTES = 100_000
 MIN_RECORD_BYTES = 5
 NEXT_LENGTH_BYTES = 5
 
-# archive.org usually answers in well under a second but has taken 4-5s when degraded (#13874).
-# Waiting here doesn't hold a worker, and the page is useless without the record.
+# archive.org usually answers in well under a second but has taken 4-5s when slow.
+# Waiting doesn't hold a worker here, and the page is useless without the record.
 TIMEOUT = 10.0
 
-# https://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:299505697:862
+# An item's own MARC file, e.g. isbn_9781555531799_meta.mrc, is shown at /show-records/ia:<item>.
 re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
 
 
 def archive_org_error(error: httpx.HTTPError) -> SitePage:
-    """A failed archive.org read as the one-line "ERROR:…" page these URLs answer with."""
+    """The one-line "ERROR: ..." page for a failed archive.org read."""
     if isinstance(error, httpx.TimeoutException):
         return SitePage("ERROR: archive.org timed out")
     if isinstance(error, httpx.HTTPStatusError):
@@ -75,7 +73,7 @@ async def breadcrumb_edition(books: list[str]):
 
 
 class MetaRow(NamedTuple):
-    """One line of a record's details table: a label, and its value, linked if ``href`` is set."""
+    """A row of the record details table. ``text`` is a link when ``href`` is set."""
 
     label: str
     text: str
@@ -100,7 +98,7 @@ async def marc_record_page(data: bytes, title: str, rows: list[MetaRow], books: 
 
 @pages.get("/show-marc/{param:path}")
 async def show_marc_redirect(param: str) -> RedirectResponse:
-    """What /show-marc/ was called before these pages moved here."""
+    """/show-marc/ is the old name for /show-records/."""
     return RedirectResponse("/show-records/" + param, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -179,7 +177,7 @@ async def show_ia(ia: str) -> Response:
 
 
 async def show_item(ia: str) -> Response:
-    """An item with no MARC record of its own: send the reader to archive.org, or show why not."""
+    """Send an item with no MARC file to its archive.org page, or show why it can't be read."""
     try:
         await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.xml")
     except httpx.HTTPError as e:
@@ -195,7 +193,7 @@ EXTERNAL_RECORD_URLS = {
 
 
 def external_record_route(source: str):
-    """The page for a record imported from a bookseller or Google Books: OL keeps no copy, so link to theirs."""
+    """The page for a bookseller or Google Books record, which links to their copy."""
 
     async def show_external_record(record_id: str) -> SitePage:
         title = _("Record details of") + f" {source}:{record_id}"

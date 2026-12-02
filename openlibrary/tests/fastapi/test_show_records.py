@@ -1,7 +1,7 @@
 """/show-records/...: the source record behind an edition.
 
-The record pages read from archive.org; these tests stand in for `fetch_bytes` and
-for infobase, so they test the pages, not the network. The shell around them is
+The MARC and `ia:` pages read from archive.org; these tests replace `fetch_bytes` and
+infobase, so they test the pages, not the network. The shell around them is
 tested in ``test_site_page.py``.
 """
 
@@ -84,7 +84,7 @@ def test_marc_record_page(client):
     html = response.text
     assert "<title>MARC Record from marc_test | Open Library</title>" in html
     assert "<h1>MARC Record from marc_test</h1>" in html
-    # The record id links back to this page, and to the raw record.
+    # The record id, and a link to the raw record.
     assert f"marc_test/records.mrc:0:{LENGTH}" in html
     assert f'href="/show-records/marc_test/records.mrc:0:{LENGTH}?format=raw"' in html
     assert "LEADER:" in html
@@ -166,7 +166,7 @@ def test_marc_http_error_shows_the_archive_org_error(site_page_app, no_editions,
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=http_error(503)))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
     assert response.status_code == 200
-    # Same one-line wording the pages have always answered with, not httpx's longer one.
+    # Matches requests' error text, not httpx's longer one.
     assert "ERROR:503 Server Error: Service Unavailable for url: https://archive.org/download/x/y" in response.text
 
 
@@ -290,7 +290,7 @@ def test_no_next_link_after_the_last_record(site_page_app, fetch, no_editions):
 
 
 def test_templetor_sources_still_exports_the_helpers(render_template):
-    """`type/edition/view.html` reads these off the Templetor template; this page uses the module."""
+    """`type/edition/view.html` reads these off the Templetor template; the FastAPI pages import the module."""
     sources = render_template("history/sources", as_string=False)
     record = sources.get_source_record("ia:isbn_9781555531799")
     assert record.url == "/show-records/ia:isbn_9781555531799"
