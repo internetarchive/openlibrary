@@ -318,6 +318,28 @@ def test_gutenberg_import_ignores_same_title_edition_without_its_id(mock_site, a
     assert build_pool(_gutenberg_rec()) == {"project_gutenberg": [reply["edition"]["key"]]}
 
 
+def _standard_ebooks_rec(se_id: str = "arthur-conan-doyle/the-adventures-of-sherlock-holmes") -> dict:
+    return {
+        "title": "The Adventures of Sherlock Holmes",
+        "authors": [{"name": "Arthur Conan Doyle"}],
+        "publishers": ["Standard Ebooks"],
+        "source_records": [f"standard_ebooks:{se_id}"],
+        "identifiers": {"standard_ebooks": [se_id]},
+    }
+
+
+def test_standard_ebooks_import_matches_by_id_only(mock_site, add_languages, ia_writeback):
+    print_edition = load({**_standard_ebooks_rec(), "source_records": ["test:print"], "identifiers": {}})
+
+    first = load(_standard_ebooks_rec())
+    assert first["edition"]["status"] == "created"
+    assert first["edition"]["key"] != print_edition["edition"]["key"]
+
+    second = load(_standard_ebooks_rec())
+    assert second["edition"]["key"] == first["edition"]["key"]
+    assert build_pool(_standard_ebooks_rec()) == {"standard_ebooks": [first["edition"]["key"]]}
+
+
 def test_load_without_required_field():
     rec = {"ocaid": "test item"}
     with pytest.raises(RequiredFields):
