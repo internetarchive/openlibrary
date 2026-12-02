@@ -3615,10 +3615,6 @@ msgid "Remove this series"
 msgstr ""
 
 #: books/series-autocomplete.html
-msgid "Please choose a series from the suggestions, or choose \"Create a new record for\" to add it."
-msgstr ""
-
-#: books/series-autocomplete.html
 msgid "Add another series?"
 msgstr ""
 
@@ -9649,6 +9645,14 @@ msgstr ""
 #: edit.js
 #, python-format
 msgid "You need to give a value to %(name)s."
+msgstr ""
+
+#: edit.js
+msgid "Please choose an author from the suggestions, or choose \"Create a new record for\" to add it."
+msgstr ""
+
+#: edit.js
+msgid "Please choose a series from the suggestions, or choose \"Create a new record for\" to add it."
 msgstr ""
 
 #: edit.js

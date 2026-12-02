@@ -192,6 +192,7 @@ export function initAuthorMultiInputAutocomplete() {
                 endpoint: '/authors/_autocomplete',
                 // Don't render "Create new author" if searching by key
                 addnew: query => !/OL\d+A/i.test(query),
+                require_pick_message: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
                 sortable: true
             },
             {
@@ -205,60 +206,8 @@ export function initAuthorMultiInputAutocomplete() {
     });
 }
 
-/**
- * Block saving while a series row has a name or position typed in but no series
- * picked from the suggestions, since the server can't save such a row.
- * @param {HTMLElement} container - the .multi-input-autocomplete--series element
- */
-export function initSeriesRowValidation(container) {
-    const form = container.closest('form');
-    if (!form) {
-        return;
-    }
-    const message = JSON.parse(container.dataset.i18n || '{}').no_series_selected;
-
-    // The browser checks validity before the submit event, so a message left set
-    // would block the next save without this check re-running. Clear it once the
-    // user types in the row or moves on from it.
-    const clearMessage = event => {
-        const row = event.target.closest('.ac-input');
-        if (row) {
-            row.querySelector('.ac-input__visible').setCustomValidity('');
-        }
-    };
-    container.addEventListener('input', clearMessage);
-    container.addEventListener('focusout', clearMessage);
-
-    form.addEventListener('submit', event => {
-        for (const row of container.querySelectorAll('.ac-input')) {
-            const nameInput = row.querySelector('.ac-input__visible');
-            const keyInput = row.querySelector('.ac-input__value');
-            const positionInput = row.querySelector('.mias__position input');
-            const hasText = nameInput.value.trim() || (positionInput && positionInput.value.trim());
-            if (hasText && !keyInput.value.trim()) {
-                event.preventDefault();
-                showMessage(nameInput);
-                return;
-            }
-        }
-    });
-
-    async function showMessage(nameInput) {
-        // The browser can't show the message on a field in a hidden <ol-tabs> panel.
-        const panel = nameInput.closest('ol-tabs > [id]');
-        const tabs = panel?.parentElement;
-        if (tabs && tabs.selected !== panel.id) {
-            tabs.selected = panel.id;
-            await tabs.updateComplete;
-        }
-        nameInput.setCustomValidity(message);
-        nameInput.reportValidity();
-    }
-}
-
 export function initSeriesMultiInputAutocomplete() {
     initAutocomplete();
-    document.querySelectorAll('.multi-input-autocomplete--series').forEach(initSeriesRowValidation);
     getJqueryElements('.multi-input-autocomplete--series').forEach(jqueryElement => {
         /* Values in the html passed from Python code */
         const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
@@ -268,6 +217,7 @@ export function initSeriesMultiInputAutocomplete() {
                 endpoint: '/series/_autocomplete',
                 // Don't render "Create new series" if searching by key
                 addnew: query => !/OL\d+L/i.test(query),
+                require_pick_message: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
                 sortable: true,
                 recent_store: new RecentValueStore('series')
             },
