@@ -10,6 +10,7 @@ from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute, solr_u
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse
 from openlibrary.plugins.worksearch.subjects import get_subject_async
+from openlibrary.utils.request_context import RequestContextVars, req_context
 from openlibrary.utils.solr import SolrUnavailableError
 
 pages = APIRouter(route_class=SitePageRoute)
@@ -65,3 +66,19 @@ async def test_subject_engine_raises_when_solr_fails(monkeypatch):
 
     with pytest.raises(SolrUnavailableError):
         await get_subject_async("/subjects/love")
+
+
+@pytest.mark.asyncio
+async def test_subject_without_raise_on_error_keeps_the_missing_count(monkeypatch):
+    """web.py's get_subject callers read work_count themselves; they have no 503 handler."""
+
+    async def run_solr_query_async(*args, **kwargs):
+        return failed_response()
+
+    monkeypatch.setattr(worksearch_code, "run_solr_query_async", run_solr_query_async)
+
+    req_context.set(RequestContextVars(None, "test", "en", False, False))
+    subject = await get_subject_async("/subjects/love", raise_on_error=False)
+
+    assert subject.work_count is None
+    assert subject.works == []
