@@ -5,6 +5,7 @@ production ships. A plain checkout only has the older files committed here.
 """
 
 import os
+import re
 
 import pytest
 
@@ -45,3 +46,14 @@ def test_menu_only_lists_translated_languages():
 def test_exceptions_are_translated():
     stale = set(NOT_IN_MENU) - set(get_locales())
     assert not stale, f"In NOT_IN_MENU but not translated, so remove them: {sorted(stale)}"
+
+
+def test_every_menu_language_has_a_marc_code():
+    """The search modal maps the site language to a MARC code (UI_LANG_TO_MARC) to flag results in another language."""
+    path = os.path.join(os.path.dirname(__file__), "..", "plugins", "openlibrary", "js", "search-modal", "constants.js")
+    with open(path) as f:
+        block = re.search(r"export const UI_LANG_TO_MARC = \{(.*?)\};", f.read(), re.DOTALL)
+    assert block, "UI_LANG_TO_MARC not found in search-modal/constants.js"
+    mapped = set(re.findall(r"^\s*(\w+):", block.group(1), re.MULTILINE))
+    missing = set(get_supported_languages()) - mapped
+    assert not missing, f"In the language menu but not in UI_LANG_TO_MARC in search-modal/constants.js: {sorted(missing)}"
