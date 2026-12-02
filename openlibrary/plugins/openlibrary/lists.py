@@ -452,7 +452,13 @@ class lists_add(delegate.page):
                 f"Permission denied to edit {user_key}.",
             )
         list_record = ListRecord.from_input()
-        return render_template("type/list/edit", list_record, list_type=list_type, new=True)
+        return render_template(
+            "type/list/edit",
+            list_record,
+            list_type=list_type,
+            new=True,
+            community=list_type == "list" and not user_key,
+        )
 
     def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"]):  # type: ignore[override]
         return lists_edit().POST(user_key, list_type_plural, None)

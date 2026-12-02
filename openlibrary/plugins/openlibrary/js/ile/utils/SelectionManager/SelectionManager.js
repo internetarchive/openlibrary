@@ -364,6 +364,7 @@ function createLinkMenu(label, items) {
     const trigger = document.createElement('ol-button');
     trigger.setAttribute('slot', 'trigger');
     trigger.setAttribute('size', 'small');
+    trigger.setAttribute('variant', 'ghost');
     trigger.textContent = label;
     menu.append(trigger);
 

@@ -7128,6 +7128,10 @@ msgid "Editing list: %(list_name)s"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
+msgid "Create a community list"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
 msgid "Edit Series"
 msgstr ""
 
