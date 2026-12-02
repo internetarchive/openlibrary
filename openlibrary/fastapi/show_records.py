@@ -185,23 +185,22 @@ async def show_item(ia: str) -> Response:
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
 
 
-EXTERNAL_RECORD_URLS = {
-    "amazon": "https://www.amazon.com/gp/product/{}",
-    "bwb": "https://www.betterworldbooks.com/product/detail/{}",
-    "google_books": "https://www.googleapis.com/books/v1/volumes?q=isbn:{}",
-}
+def external_record_page(record_id: str, url: str) -> SitePage:
+    """The page for a bookseller or Google Books record, which links to their copy at ``url``."""
+    title = _("Record details of") + " " + record_id
+    return SitePage(render_jinja_template("showexternal.html.jinja", url=url, title=title), page=PageMeta(title=title))
 
 
-def external_record_route(source: str):
-    """The page for a bookseller or Google Books record, which links to their copy."""
-
-    async def show_external_record(record_id: str) -> SitePage:
-        title = _("Record details of") + f" {source}:{record_id}"
-        body = render_jinja_template("showexternal.html.jinja", url=EXTERNAL_RECORD_URLS[source].format(record_id), title=title)
-        return SitePage(body, page=PageMeta(title=title))
-
-    return show_external_record
+@pages.get("/show-records/amazon:{asin}")
+async def show_amazon(asin: str) -> SitePage:
+    return external_record_page("amazon:" + asin, "https://www.amazon.com/gp/product/" + asin)
 
 
-for source in EXTERNAL_RECORD_URLS:
-    pages.add_api_route(f"/show-records/{source}:{{record_id}}", external_record_route(source), methods=["GET"], name=f"show_{source}")
+@pages.get("/show-records/bwb:{isbn}")
+async def show_bwb(isbn: str) -> SitePage:
+    return external_record_page("bwb:" + isbn, "https://www.betterworldbooks.com/product/detail/" + isbn)
+
+
+@pages.get("/show-records/google_books:{isbn}")
+async def show_google_books(isbn: str) -> SitePage:
+    return external_record_page("google_books:" + isbn, "https://www.googleapis.com/books/v1/volumes?q=isbn:" + isbn)
