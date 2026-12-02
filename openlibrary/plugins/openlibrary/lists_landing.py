@@ -208,14 +208,16 @@ def _gated_cards(limit: int, exclude: frozenset[str] = frozenset()) -> list[List
     for start in range(0, len(keys), CANDIDATE_BATCH):
         for lst in site.get().get_many(keys[start : start + CANDIDATE_BATCH]):
             owner_key = lst.key.rsplit("/lists/", 1)[0]
-            if owner_key in owners or not is_showcase_candidate(lst.name or "", _blurb(lst), len(lst.seeds)):
+            # Ownerless (community) lists have an empty owner_key and aren't deduped against each other.
+            if (owner_key and owner_key in owners) or not is_showcase_candidate(lst.name or "", _blurb(lst), len(lst.seeds)):
                 continue
             if has_web_address(f"{lst.name} {lst.description or ''}"):
                 continue
             # Last, because it costs a request per owner.
             if _owner_blocked(lst):
                 continue
-            owners.add(owner_key)
+            if owner_key:
+                owners.add(owner_key)
             chosen.append(lst)
             if len(chosen) == limit:
                 break

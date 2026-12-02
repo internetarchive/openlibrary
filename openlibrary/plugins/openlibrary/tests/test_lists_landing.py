@@ -239,6 +239,19 @@ def test_showcase_skips_blocked_owners_and_lists_that_link_off_site(fake_site, m
     assert lists_landing._gated_cards(3) == ["/people/ada/lists/OL1L"]
 
 
+def test_showcase_takes_one_list_per_owner_but_every_ownerless_list(fake_site, monkeypatch):
+    lists = [gate_list("ada"), gate_list("ada"), gate_list("x"), gate_list("x")]
+    lists[1].key = "/people/ada/lists/OL2L"
+    lists[2].key, lists[3].key = "/lists/OL3L", "/lists/OL4L"
+    for lst in lists[2:]:
+        lst.get_owner = lambda: None
+    fake_site(lists)
+    monkeypatch.setattr(lists_landing, "run_solr_query", lambda *args, **kwargs: SimpleNamespace(docs=[{"key": lst.key} for lst in lists]))
+    monkeypatch.setattr(lists_landing, "_preload", lambda lists: None)
+    monkeypatch.setattr(lists_landing, "build_card", lambda lst: lst.key)
+    assert lists_landing._gated_cards(4) == ["/people/ada/lists/OL1L", "/lists/OL3L", "/lists/OL4L"]
+
+
 @pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".lists-home-row")])
 def test_card_links_to_its_owner(request_context, section, item):
     page = render(**{section: [card("/lists/OL1L", owner_name="<i>Ada</i>")]})
