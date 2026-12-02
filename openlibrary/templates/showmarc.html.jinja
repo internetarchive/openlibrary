@@ -1,0 +1,44 @@
+{# Takes `record` (a MARC record or None), `filename`, `begin`, `length`, `edition` (or None),
+   `source_record`, `show_next` and `title`. #}
+{# e.g. /show-records/marc_loc_2016/BooksAll.2016.part21.utf8:30354813:779 #}
+<div id="contentHead">
+    {% if edition %}
+        <div class="breadcrumbs"><a href="{{ edition.key }}">{{ edition.title }}</a> /</div>
+    {% endif %}
+    <h1>{{ title }}</h1>
+</div>
+<div id="contentBody">
+    <div class="section">
+        <table class="meta">
+            <tbody>
+                <tr>
+                    <td class="title"><span class="title">{{ _("Record ID") }}</span></td>
+                    <td><span class="object">{{ source_record.id }}</span></td>
+                </tr>
+                <tr>
+                    <td class="title"><span class="title">{{ _("Source") }}</span></td>
+                    <td><span class="object"><a href="{{ source_record.source_url }}">{{ source_record.source_name }}</a></span></td>
+                </tr>
+                <tr>
+                    <td class="title"><span class="title">{{ _("Download Link") }}</span></td>
+                    <td><span class="object"><a href="{{ source_record.url }}?format=raw">{{ source_record.url }}?format=raw</a></span></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    {% if not record %}
+        <p>{{ _("Invalid MARC record.") }}</p>
+    {% else %}
+        <p>
+            <b>{{ _("LEADER:") }}</b> <code>{{ record.leader }}</code>
+            <br>
+            {{ record.html() |safe }}
+        </p>
+    {% endif %}
+    {% if show_next %}
+        <div>
+            <a href="../{{ filename }}:{{ begin + length }}:5"
+               class="adminOnly right">{{ _("Next") }}</a>
+        </div>
+    {% endif %}
+</div>

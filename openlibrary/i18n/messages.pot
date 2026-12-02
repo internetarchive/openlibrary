@@ -675,47 +675,43 @@ msgstr ""
 msgid "Incorrect. Please try again."
 msgstr ""
 
-#: showamazon.html showbwb.html showgoogle_books.html
-msgid "Record details of"
-msgstr ""
-
-#: showamazon.html showbwb.html showgoogle_books.html
+#: showamazon.html.jinja showbwb.html.jinja showgoogle_books.html.jinja
 msgid "This record came from"
 msgstr ""
 
-#: showia.html showmarc.html
+#: showia.html.jinja showmarc.html.jinja
 msgid "Record ID"
 msgstr ""
 
-#: showia.html showmarc.html
+#: showia.html.jinja showmarc.html.jinja
 msgid "Source"
 msgstr ""
 
-#: books/add.html covers/add.html showia.html type/edition/view.html type/work/view.html
+#: books/add.html covers/add.html showia.html.jinja type/edition/view.html type/work/view.html
 msgid "Internet Archive"
 msgstr ""
 
-#: showia.html
+#: showia.html.jinja
 msgid "Download MARC XML"
 msgstr ""
 
-#: showia.html
+#: showia.html.jinja
 msgid "Download MARC binary"
 msgstr ""
 
-#: showia.html showmarc.html
+#: showia.html.jinja showmarc.html.jinja
 msgid "Invalid MARC record."
 msgstr ""
 
-#: showia.html showmarc.html
+#: showia.html.jinja showmarc.html.jinja
 msgid "LEADER:"
 msgstr ""
 
-#: showmarc.html
+#: showmarc.html.jinja
 msgid "Download Link"
 msgstr ""
 
-#: showmarc.html type/tag/index.html.jinja
+#: showmarc.html.jinja type/tag/index.html.jinja
 msgid "Next"
 msgstr ""
 
@@ -4953,10 +4949,6 @@ msgstr ""
 
 #: forms/tag_chips.html.jinja
 msgid "Suggested by the subjects"
-msgstr ""
-
-#: history/sources.html
-msgid "record"
 msgstr ""
 
 #: home/about.html
@@ -11084,6 +11076,18 @@ msgstr ""
 msgid "Random Book"
 msgstr ""
 
+#: openlibrary/core/source_records.py
+msgid "record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "MARC record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "item record"
+msgstr ""
+
 #: openlibrary/core/tags.py
 msgid "Novels, stories, plays and poems."
 msgstr ""
@@ -11461,6 +11465,10 @@ msgstr ""
 
 #: openlibrary/fastapi/search.py
 msgid "Author search"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record details of"
 msgstr ""
 
 #: openlibrary/fastapi/status.py

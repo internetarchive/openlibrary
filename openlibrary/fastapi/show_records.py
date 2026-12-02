@@ -1,0 +1,178 @@
+"""`/show-records/...`: the source record (usually MARC) an edition was imported from.
+
+Every page here reads its record straight from archive.org, which serves a file
+through a redirect to a storage node and a byte range into it. Those reads are
+slow and sometimes fail; a timeout or an HTTP error shows the same error text
+web.py has always shown, rather than a 500.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Literal
+
+import httpx
+from fastapi import APIRouter, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
+
+from openlibrary.catalog.marc import html
+from openlibrary.core import infobase_async
+from openlibrary.core.ia import get_async_session
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.shell.request import PageMeta
+from openlibrary.core.source_records import get_source_record
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.i18n import gettext as _
+from openlibrary.utils.request_context import site
+
+pages = APIRouter(route_class=SitePageRoute)
+
+# Bytes read per record: the record's own length comes from the URL, which can be
+# wrong in either direction, so read past it and redirect.
+RANGE_WINDOW = 100_000
+
+TIMEOUT = 3.0
+
+# https://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:299505697:862
+re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
+
+
+async def fetch_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
+    """GET an archive.org URL, following its redirect to a storage node."""
+    response = await get_async_session().get(url, headers=headers, timeout=TIMEOUT, follow_redirects=True)
+    response.raise_for_status()
+    return response.content
+
+
+def get_edition(key: str):
+    """The edition a record was imported into, for the breadcrumb."""
+    return site.get().get(key)
+
+
+async def breadcrumb_edition(books: list[str]):
+    if not books:
+        return None
+    return await run_in_threadpool(get_edition, books[0])
+
+
+@pages.get("/show-marc/{param:path}")
+async def show_marc_redirect(param: str) -> RedirectResponse:
+    """What /show-marc/ was called before these pages moved here."""
+    return RedirectResponse("/show-records/" + param, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@pages.get("/show-records/{filename:path}:{offset:int}:{length:int}")
+async def show_marc(
+    filename: str,
+    offset: int,
+    length: int,
+    user: CurrentUserDep,
+    format: Annotated[Literal["raw"] | None, Query()] = None,
+) -> Response:
+    if m := re_bad_meta_mrc.match(filename):
+        return RedirectResponse("/show-records/ia:" + m.group(1), status_code=status.HTTP_303_SEE_OTHER)
+
+    books = await infobase_async.things({"type": "/type/edition", "source_records": f"marc:{filename}:{offset}:{length}"})
+
+    try:
+        result = await fetch_bytes(
+            "https://archive.org/download/" + filename,
+            {"Range": f"bytes={offset}-{offset + RANGE_WINDOW}"},
+        )
+    except httpx.TimeoutException:
+        return SitePage("ERROR: archive.org timed out")
+    except httpx.HTTPStatusError as e:
+        return SitePage("ERROR:" + str(e))
+    result = result[:RANGE_WINDOW]
+
+    if (len_in_rec := int(result[:5])) != length:
+        return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
+
+    try:
+        record = html.html_record(result[0:length])
+    except ValueError:
+        record = None
+
+    if format == "raw":
+        # An invalid record has no bytes to return; web.py raised AttributeError
+        # here, and this keeps the 500 until that is fixed.
+        return Response(record.data, media_type="application/marc")  # type: ignore[union-attr]
+
+    source_record = get_source_record(f"{filename}:{offset}:{length}")
+    title = "MARC Record from " + source_record.source_name
+    body = render_jinja_template(
+        "showmarc.html.jinja",
+        record=record,
+        filename=filename,
+        begin=offset,
+        length=length,
+        edition=await breadcrumb_edition(books),
+        source_record=source_record,
+        show_next=bool(user and user.is_super_librarian),
+        title=title,
+    )
+    return SitePage(body, page=PageMeta(title=title))
+
+
+@pages.get("/show-records/ia:{ia}")
+async def show_ia(ia: str) -> Response:
+    try:
+        data = await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.mrc")
+    except httpx.TimeoutException:
+        return SitePage("ERROR: archive.org timed out")
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code != status.HTTP_404_NOT_FOUND:
+            return SitePage("ERROR:" + str(e))
+        return await show_item(ia)
+
+    books = await infobase_async.things({"type": "/type/edition", "source_records": "ia:" + ia}) or await infobase_async.things(
+        {"type": "/type/edition", "ocaid": ia}
+    )
+
+    try:
+        leader_len = int(data[:5])
+    except ValueError:
+        return SitePage("ERROR reading MARC for " + ia)
+
+    if len(data) != leader_len:
+        data = data.decode("utf-8").encode("raw_unicode_escape")
+    assert len(data) == int(data[:5])
+
+    try:
+        record = html.html_record(data)
+    except ValueError:
+        record = None
+
+    title = "MARC record from Internet Archive"
+    body = render_jinja_template("showia.html.jinja", ia=ia, record=record, edition=await breadcrumb_edition(books), title=title)
+    return SitePage(body, page=PageMeta(title=title))
+
+
+async def show_item(ia: str) -> Response:
+    """An item with no MARC record of its own: send the reader to archive.org, or show why not."""
+    try:
+        await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.xml")
+    except httpx.TimeoutException:
+        return SitePage("ERROR: archive.org timed out")
+    except httpx.HTTPStatusError as e:
+        return SitePage("ERROR:" + str(e))
+    return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@pages.get("/show-records/amazon:{asin}")
+async def show_amazon(asin: str) -> SitePage:
+    title = _("Record details of") + " amazon:" + asin
+    return SitePage(render_jinja_template("showamazon.html.jinja", asin=asin, title=title), page=PageMeta(title=title))
+
+
+@pages.get("/show-records/bwb:{isbn}")
+async def show_bwb(isbn: str) -> SitePage:
+    title = _("Record details of") + " bwb:" + isbn
+    return SitePage(render_jinja_template("showbwb.html.jinja", isbn=isbn, title=title), page=PageMeta(title=title))
+
+
+@pages.get("/show-records/google_books:{isbn}")
+async def show_google_books(isbn: str) -> SitePage:
+    title = _("Record details of") + " google_books:" + isbn
+    return SitePage(render_jinja_template("showgoogle_books.html.jinja", isbn=isbn, title=title), page=PageMeta(title=title))

@@ -1251,6 +1251,7 @@ def setup_template_globals():
         get_book_provider_by_name,
         get_cover_url,
     )
+    from openlibrary.core.source_records import get_source_html, get_source_record
 
     web.template.Template.globals.update(
         {
@@ -1270,6 +1271,8 @@ def setup_template_globals():
             "get_book_provider_by_name": get_book_provider_by_name,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
+            "get_source_record": get_source_record,
+            "get_source_html": get_source_html,
             "get_sentry": get_sentry,
             "get_ol_env": get_ol_env,
             "get_deployment_name": get_deployment_name,
