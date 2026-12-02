@@ -79,7 +79,7 @@ class autocomplete(delegate.page):
                 self.doc_wrap(d)
                 result_docs.append(d)
 
-        return to_json(result_docs)
+        return to_json(result_docs[: i.limit])
 
     def select_docs(self, solr_q: str, limit: int, fq: Iterable[str] | None) -> list[dict]:
         params = {
@@ -135,7 +135,8 @@ class works_autocomplete(autocomplete):
         resp = async_bridge.run(
             work_search_async(
                 {"q": q},
-                limit=limit,
+                # Over-fetch so dropping orphaned editions (see doc_filter) still fills `limit`
+                limit=limit * 2,
                 fields=self.fl,
                 facet=False,
                 spellcheck_count=0,
