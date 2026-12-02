@@ -159,9 +159,9 @@
             </div>
         </section>
         {% if view.more_lists %}
-            <section class="ol-section" aria-labelledby="list-page-more">
+            <section class="ol-section list-page__more" aria-labelledby="list-page-more">
                 <div class="ol-section__header">
-                    <h2 class="ol-section__title" id="list-page-more">{{ _('More lists by %(name)s', name=view.owner_name) }}</h2>
+                    <h2 class="ol-section__title" id="list-page-more">{{ _('More lists by %(link_start)s%(name)s%(link_end)s', link_start=('<a class="list-page__owner" href="%s">' | format(view.owner_url | e)) | safe, name=view.owner_name, link_end='</a>' | safe) }}</h2>
                     {# No link when this list and the rows are all there is. #}
                     {% if view.owner_list_count > view.more_lists | length + 1 %}
                         <a class="ol-section__link" href="{{ view.more_lists_url }}">

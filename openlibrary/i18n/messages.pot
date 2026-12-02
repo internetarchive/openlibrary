@@ -7340,7 +7340,7 @@ msgstr ""
 
 #: type/list/page.html.jinja
 #, python-format
-msgid "More lists by %(name)s"
+msgid "More lists by %(link_start)s%(name)s%(link_end)s"
 msgstr ""
 
 #: type/list/page.html.jinja
