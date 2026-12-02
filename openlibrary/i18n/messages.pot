@@ -12388,6 +12388,10 @@ msgid "Your email has been verified. You are now logged in."
 msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
+msgid "Forgot Your Email?"
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
 msgstr ""
 
