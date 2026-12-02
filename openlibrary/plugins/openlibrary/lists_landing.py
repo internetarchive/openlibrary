@@ -44,7 +44,7 @@ FEATURED_LIST_KEYS: tuple[str, ...] = (
 )
 
 FEATURED_PER_DAY = 2
-SHOWCASE_LIMIT = 16
+SHOWCASE_LIMIT = 32
 SHOWCASE_MIN_ITEMS = 8
 SHOWCASE_MAX_ITEMS = 100
 MIN_BLURB_WORDS = 5
@@ -54,7 +54,12 @@ YOUR_LISTS_LIMIT = 3
 
 # How many lists to pull from Solr to end up with a page's worth after the gate. Solr
 # has no description to filter on, so most of the narrowing happens on the documents.
-CANDIDATE_POOL = 150
+CANDIDATE_POOL = 400
+CANDIDATE_BATCH = 50
+
+# A list edited today gets this much on top of its 0-1 shuffle; half as much after a year.
+RECENCY_WEIGHT = 0.5
+YEAR_MS = 365 * 24 * 60 * 60 * 1000
 
 # Names people give lists they keep for themselves.
 _PERSONAL_NAME = re.compile(
@@ -169,35 +174,51 @@ def build_card(lst: List) -> ListCard:
     }
 
 
-def _gated_cards(sort: str, limit: int, exclude: frozenset[str] = frozenset()) -> list[ListCard]:
-    """The first `limit` lists in `sort` order that pass the showcase gate, one per owner."""
+def showcase_sort(day: date) -> str:
+    """A Solr sort that shuffles lists once a day, weighted towards recently edited ones.
+
+    Each list scores a random 0-1 plus RECENCY_WEIGHT / (1 + years since its last edit), so a
+    list edited this week usually beats an old one, but an old one still turns up some days.
+    """
+    # random_* values run 0 to 2^31; dividing avoids scale(), which reads every document in the core.
+    shuffle = f"div(field(random_{day:%Y%m%d}),2147483648)"
+    recency = f"product({RECENCY_WEIGHT},recip(ms(NOW/DAY,last_modified),{1 / YEAR_MS:.3e},1,1))"
+    return f"sum({shuffle},{recency}) desc"
+
+
+def _gated_cards(limit: int, exclude: frozenset[str] = frozenset()) -> list[ListCard]:
+    """The first `limit` lists in today's showcase order that pass the showcase gate, one per owner."""
     response = run_solr_query(
         ListSearchScheme(),
         {"q": "*:*"},
         rows=CANDIDATE_POOL,
         fields="key",
-        sort=sort,
         facet=False,
         extra_params=[
             ("fq", f"seed_count:[{SHOWCASE_MIN_ITEMS} TO {SHOWCASE_MAX_ITEMS}]"),
             ("fq", "list_type:(user_list OR community_list)"),
+            ("sort", showcase_sort(date.today())),
         ],
         request_label="LIST_HOME",
     )
     keys = [doc["key"] for doc in response.docs if doc["key"] not in exclude]
     chosen: list[List] = []
     owners: set[str] = set()
-    for lst in site.get().get_many(keys):
-        owner_key = lst.key.rsplit("/lists/", 1)[0]
-        if owner_key in owners or not is_showcase_candidate(lst.name or "", _blurb(lst), len(lst.seeds)):
-            continue
-        if has_web_address(f"{lst.name} {lst.description or ''}"):
-            continue
-        # Last, because it costs a request per owner.
-        if _owner_blocked(lst):
-            continue
-        owners.add(owner_key)
-        chosen.append(lst)
+    # In batches, because a list document carries all its seeds and most pages fill early.
+    for start in range(0, len(keys), CANDIDATE_BATCH):
+        for lst in site.get().get_many(keys[start : start + CANDIDATE_BATCH]):
+            owner_key = lst.key.rsplit("/lists/", 1)[0]
+            if owner_key in owners or not is_showcase_candidate(lst.name or "", _blurb(lst), len(lst.seeds)):
+                continue
+            if has_web_address(f"{lst.name} {lst.description or ''}"):
+                continue
+            # Last, because it costs a request per owner.
+            if _owner_blocked(lst):
+                continue
+            owners.add(owner_key)
+            chosen.append(lst)
+            if len(chosen) == limit:
+                break
         if len(chosen) == limit:
             break
     _preload(chosen)
@@ -221,7 +242,7 @@ def get_featured_cards() -> list[ListCard]:
 # excluded, not just today's picks, because the two sections are cached separately.
 @cache.memoize("memcache", key="lists.home.showcase", expires=dateutil.HOUR_SECS)
 def get_showcase_cards(limit: int = SHOWCASE_LIMIT) -> list[ListCard]:
-    return _gated_cards("random.daily", limit, exclude=frozenset(FEATURED_LIST_KEYS))
+    return _gated_cards(limit, exclude=frozenset(FEATURED_LIST_KEYS))
 
 
 def _section(loader, *args) -> list:

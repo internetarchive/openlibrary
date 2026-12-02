@@ -149,7 +149,7 @@ def headings(page):
 
 def test_page_for_a_visitor_offers_a_list_of_their_own(request_context):
     page = render(featured=[card("/lists/OL1L")], showcase=[card("/lists/OL2L", name="<b>Rivers</b>")])
-    assert headings(page) == ["Your lists", "Featured lists from readers", "More from the community"]
+    assert headings(page) == ["Your lists", "Featured lists from readers", "More from the community", "Looking for something else?"]
     assert not page.select_one(".lists-home-mine__list")
     assert page.select_one('.lists-home-mine ol-button[href="/account/lists/add"]')
     assert page.select_one('a[href="/lists/OL2L"]').get_text() == "<b>Rivers</b>"
@@ -236,7 +236,7 @@ def test_showcase_skips_blocked_owners_and_lists_that_link_off_site(fake_site, m
     monkeypatch.setattr(lists_landing, "run_solr_query", lambda *args, **kwargs: SimpleNamespace(docs=[{"key": lst.key} for lst in lists]))
     monkeypatch.setattr(lists_landing, "_preload", lambda lists: None)
     monkeypatch.setattr(lists_landing, "build_card", lambda lst: lst.key)
-    assert lists_landing._gated_cards("random.daily", 3) == ["/people/ada/lists/OL1L"]
+    assert lists_landing._gated_cards(3) == ["/people/ada/lists/OL1L"]
 
 
 @pytest.mark.parametrize(("section", "item"), [("featured", ".lists-home-card"), ("showcase", ".lists-home-row")])
@@ -245,3 +245,32 @@ def test_card_links_to_its_owner(request_context, section, item):
     by = page.select_one(f"{item} .lists-home-card__by")
     assert by.get_text() == "By <i>Ada</i>"
     assert by.select_one("a.lists-home-card__owner")["href"] == "/people/ada"
+
+
+def test_showcase_sort_shuffles_by_day_and_favours_recent_edits():
+    sort = lists_landing.showcase_sort(date(2026, 12, 1))
+    assert sort.endswith(" desc")
+    assert "random_20261201" in sort
+    assert "last_modified" in sort
+    assert "scale(" not in sort
+    assert lists_landing.showcase_sort(date(2026, 12, 2)) != sort
+
+
+def test_showcase_stops_fetching_once_full(fake_site, monkeypatch):
+    lists = [gate_list(f"owner{i}") for i in range(lists_landing.CANDIDATE_BATCH * 3)]
+    for i, lst in enumerate(lists):
+        lst.key = f"/people/owner{i}/lists/OL1L"
+    fake = fake_site(lists)
+    monkeypatch.setattr(lists_landing, "run_solr_query", lambda *args, **kwargs: SimpleNamespace(docs=[{"key": lst.key} for lst in lists]))
+    monkeypatch.setattr(lists_landing, "_preload", lambda lists: None)
+    monkeypatch.setattr(lists_landing, "build_card", lambda lst: lst.key)
+    assert len(lists_landing._gated_cards(3)) == 3
+    assert len(fake.fetched) == lists_landing.CANDIDATE_BATCH
+
+
+def test_page_ends_with_another_search(request_context):
+    page = render(showcase=[card("/lists/OL2L")])
+    forms = page.select('form[role="search"][action="/search/lists"]')
+    assert len(forms) == 2
+    assert forms[-1]["aria-labelledby"] == "lists-search-more"
+    assert page.select_one("#lists-search-more").get_text(strip=True) == "Looking for something else?"

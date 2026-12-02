@@ -5334,11 +5334,11 @@ msgid "By %(name)s"
 msgstr ""
 
 #: lists/home.html.jinja
-msgid "A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight."
+msgid "Search lists from all readers"
 msgstr ""
 
 #: lists/home.html.jinja
-msgid "Search lists from all readers"
+msgid "A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight."
 msgstr ""
 
 #: lists/home.html.jinja
@@ -5372,6 +5372,10 @@ msgstr ""
 
 #: lists/home.html.jinja
 msgid "More from the community"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Looking for something else?"
 msgstr ""
 
 #: lists/list_follow.html.jinja

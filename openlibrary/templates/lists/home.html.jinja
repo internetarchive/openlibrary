@@ -60,22 +60,29 @@
         {% endfor %}
     </ul>
 {% endmacro %}
+{# Search across every reader's lists; the page offers it at the top and again after the community lists. #}
+{% macro search_form(labelledby="") %}
+    <form class="lists-home-search"
+          action="/search/lists"
+          role="search"
+          {% if labelledby %}aria-labelledby="{{ labelledby }}"{% endif %}>
+        <input class="ol-input"
+               type="search"
+               name="q"
+               aria-label="{{ _('Search lists from all readers') }}"
+               placeholder="{{ _('Search lists from all readers') }}" />
+        <button class="lists-home-search__submit"
+                type="submit"
+                aria-label="{{ _('Search') }}">{{ icon("search", size="sm") }}</button>
+    </form>
+{% endmacro %}
 <div class="ol-page">
     <header class="ol-page-header">
         <div class="ol-page-header__row lists-home-header">
             <div class="ol-page-header__text">
                 <h1 class="ol-page-header__title lists-home-title">{{ icon("list", size="lg") }}{{ _("Lists") }}</h1>
                 <p class="ol-page-header__lede">{{ _("A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight.") }}</p>
-                <form class="lists-home-search" action="/search/lists" role="search">
-                    <input class="ol-input"
-                           type="search"
-                           name="q"
-                           aria-label="{{ _('Search lists from all readers') }}"
-                           placeholder="{{ _('Search lists from all readers') }}" />
-                    <button class="lists-home-search__submit"
-                            type="submit"
-                            aria-label="{{ _('Search') }}">{{ icon("search", size="sm") }}</button>
-                </form>
+                {{ search_form() }}
             </div>
             {# The reader's own lists as a short menu to jump from, with the way to start another. #}
             <section class="lists-home-mine" aria-labelledby="lists-yours">
@@ -138,4 +145,9 @@
             {{ community_list(showcase) }}
         </section>
     {% endif %}
+    <section class="ol-section lists-home-more"
+             aria-labelledby="lists-search-more">
+        <h2 class="ol-section__title" id="lists-search-more">{{ _("Looking for something else?") }}</h2>
+        {{ search_form(labelledby="lists-search-more") }}
+    </section>
 </div>
