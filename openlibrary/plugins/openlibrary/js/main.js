@@ -54,7 +54,7 @@ initAnalytics();
 $(function () {
     const $autocomplete = $('.multi-input-autocomplete');
     if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init($));
+        import('./autocomplete').then(module => module.init());
     }
 
     // Open Library Tasks pages (/tasks)
@@ -80,12 +80,7 @@ $(function () {
     // hide all images in .no-img
     $('.no-img img').hide();
 
-    // disable save button after click
-    $("button[name='_save']").on('submit', function () {
-        $(this).attr('disabled', true);
-    });
-
-    init($);
+    init();
 
     initRecentValues();
 

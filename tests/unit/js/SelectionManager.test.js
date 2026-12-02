@@ -1,5 +1,6 @@
 // oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
+import { initEditionsTable } from '../../../openlibrary/plugins/openlibrary/js/editions-table/index.js';
 import SelectionManager from '../../../openlibrary/plugins/openlibrary/js/ile/utils/SelectionManager/SelectionManager.js';
 import { IntegratedLibrarianEnvironment } from '../../../openlibrary/plugins/openlibrary/js/ile/index.js';
 
@@ -100,6 +101,94 @@ describe('SelectionManager', () => {
         expect(listItem.classList.contains('ile-selected')).toBe(true);
 
         vi.clearAllMocks();
+    });
+});
+
+describe('ILE edition selection', () => {
+    function editionRow(number, title = true) {
+        const href = `/books/OL${number}M`;
+        return `<tr><td class="book">
+            <div class="cover"><a href="${href}">Cover</a></div>
+            <div class="title">${title ? `<a href="${href}">Edition ${number}</a>` : ''}</div>
+        </td><td></td></tr>`;
+    }
+
+    function initILE(path) {
+        const ile = new IntegratedLibrarianEnvironment();
+        ile.selectionManager = new SelectionManager(ile, path);
+        ile.bulkTagger = { hideTaggingMenu: vi.fn() };
+        document.body.append(ile.$toolbar[0]);
+        window.ILE = ile;
+        ile.selectionManager.init();
+        return ile.selectionManager;
+    }
+
+    afterEach(() => {
+        if ($.fn.DataTable.isDataTable('#editions')) $('#editions').DataTable().destroy();
+        delete window.ILE;
+        document.body.innerHTML = '';
+        sessionStorage.clear();
+        localStorage.removeItem('editions-table.resultsLength');
+    });
+
+    test('ignores carousel cards and restores a titleless edition on a book page', () => {
+        document.body.innerHTML = `<main id="test-body-mobile">
+            <div class="book carousel__item"></div>
+            <table id="editions"><tbody>${editionRow(1, false)}</tbody></table>
+            <a href="/authors/OL1A">Author</a>
+        </main>`;
+        sessionStorage.setItem('ile-items', JSON.stringify({ edition: ['OL1M'], work: [], author: [] }));
+
+        const sm = initILE('/books/OL1M');
+        const edition = document.querySelector('#editions .book');
+        const card = document.querySelector('.carousel__item');
+
+        expect(edition.classList.contains('ile-selected')).toBe(true);
+        expect(edition.draggable).toBe(true);
+        expect(card.classList.contains('ile-selectable')).toBe(false);
+        expect(document.querySelector('a[href="/authors/OL1A"] .ile-select-handle')).not.toBeNull();
+        card.click();
+        expect(sm.selectedItems.edition).toEqual(['OL1M']);
+        edition.click();
+        expect(sm.selectedItems.edition).toEqual([]);
+    });
+
+    test('selects all eight editions when DataTables initializes first', () => {
+        document.body.innerHTML = `<main id="test-body-mobile">
+            <table id="editions">
+                <thead><tr><th class="title">Edition</th><th class="read">Availability</th></tr></thead>
+                <tbody>${Array.from({ length: 8 }, (_, i) => editionRow(i + 1)).join('')}</tbody>
+            </table>
+        </main>`;
+        initEditionsTable();
+        const table = $('#editions').DataTable();
+        expect(document.querySelectorAll('#editions .book')).toHaveLength(3);
+        const sm = initILE('/works/OL1W');
+
+        for (let page = 0; page < 3; page++) {
+            table.page(page).draw('page');
+            for (const edition of document.querySelectorAll('#editions .book')) {
+                expect(edition.classList.contains('ile-selectable')).toBe(true);
+                edition.click();
+                expect(edition.draggable).toBe(true);
+            }
+        }
+        expect(sm.selectedItems.edition).toEqual(Array.from({ length: 8 }, (_, i) => `OL${i + 1}M`));
+
+        table.page(1).draw('page');
+        expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(3);
+        sm.clearSelectedItems();
+        table.page(0).draw('page');
+        for (const edition of document.querySelectorAll('#editions .book')) {
+            expect(edition.classList.contains('ile-selected')).toBe(false);
+            expect(edition.draggable).toBe(false);
+        }
+
+        table.page(1).draw('page');
+        const [first, , last] = document.querySelectorAll('#editions .book');
+        first.click();
+        last.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+        expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M']);
     });
 });
 
