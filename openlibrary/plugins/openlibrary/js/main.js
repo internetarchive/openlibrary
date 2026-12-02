@@ -199,6 +199,11 @@ $(function () {
     if (interestButtons.length) {
         import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
     }
+    const seriesEnumerateButton = document.querySelector('#list-edit .series-enumerate');
+    if (seriesEnumerateButton) {
+        import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
+    }
+
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');

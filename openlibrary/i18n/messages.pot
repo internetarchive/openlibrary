@@ -7168,6 +7168,10 @@ msgid "Description (optional)"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
+msgid "Enumerate 1, 2, 3, ..."
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
 msgid "Add another book"
 msgstr ""
 
@@ -9751,6 +9755,13 @@ msgstr ""
 msgid "Published between %(first)s & %(last)s."
 msgstr ""
 
+#: series-enumerate.js
+#, python-format
+msgid "This will replace %(count)s existing position. Continue?"
+msgid_plural "This will replace %(count)s existing positions. Continue?"
+msgstr[0] ""
+msgstr[1] ""
+
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
 msgstr ""
@@ -10023,6 +10034,10 @@ msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
 msgid "Create list..."
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "Create series..."
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
@@ -10301,7 +10316,7 @@ msgstr ""
 msgid "Polish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Swedish"
 msgstr ""
 

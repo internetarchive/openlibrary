@@ -1,3 +1,5 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
+import $ from 'jquery';
 import SelectionManager from '../../../openlibrary/plugins/openlibrary/js/ile/utils/SelectionManager/SelectionManager.js';
 import { IntegratedLibrarianEnvironment } from '../../../openlibrary/plugins/openlibrary/js/ile/index.js';
 
@@ -98,6 +100,32 @@ describe('SelectionManager', () => {
         expect(listItem.classList.contains('ile-selected')).toBe(true);
 
         vi.clearAllMocks();
+    });
+});
+
+describe('SelectionManager "Create series..." action', () => {
+    function toolbarLinks(selectedItems) {
+        const sm = new SelectionManager(null, '/search');
+        sm.ile = {
+            $actions: $('<div></div>'),
+            $selectionActions: $('<div></div>'),
+            bulkTagger: { hideTaggingMenu: vi.fn() },
+            setStatusText: vi.fn()
+        };
+        sm.selectedItems = { work: [], edition: [], author: [], ...selectedItems };
+        sm.updateToolbar();
+        return sm.ile.$actions.find('a').toArray();
+    }
+
+    test('links to the series create page with the selected works, in selection order', () => {
+        const links = toolbarLinks({ work: ['OL2W:OL5M', 'OL1W'], edition: ['OL3M'] });
+        const link = links.find(a => a.textContent === 'Create series...');
+        expect(link.getAttribute('href')).toBe('/series/add?seeds=OL2W,OL1W');
+    });
+
+    test('is not offered without a selected work', () => {
+        const links = toolbarLinks({ edition: ['OL3M'] });
+        expect(links.map(a => a.textContent)).not.toContain('Create series...');
     });
 });
 

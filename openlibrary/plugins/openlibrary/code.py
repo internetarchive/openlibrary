@@ -1220,6 +1220,7 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "sc": {"code": "sc", "localized": _("Sardinian"), "native": "Sardu"},
         "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
         "sq": {"code": "sq", "localized": _("Albanian"), "native": "Shqip"},
+        "sv": {"code": "sv", "localized": _("Swedish"), "native": "Svenska"},
         "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
         "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
