@@ -16,13 +16,14 @@ MAX_MARC_LENGTH = 100000
 
 def urlopen_keep_trying(url: str, headers=None, **kwargs):
     """Tries to request the url three times, raises HTTPError if 403, 404, or 416.  Returns a requests.Response"""
+    kwargs.setdefault("timeout", 10)
     for i in range(3):
         try:
             resp = requests.get(url, headers=headers, **kwargs)
             resp.raise_for_status()
             return resp
         except requests.HTTPError as error:
-            if error.response and error.response.status_code in (403, 404, 416):
+            if error.response is not None and error.response.status_code in (403, 404, 416):
                 raise
         sleep(2)
 
@@ -80,7 +81,7 @@ def get_from_archive_bulk(locator):
     url = IA_DOWNLOAD_URL + filename
 
     response = urlopen_keep_trying(url, headers={"Range": f"bytes={r0}-{r1}"})
-    data = None
+    data = next_offset = next_length = None
     if response:
         data = response.content
         len_in_rec = int(data[:5])

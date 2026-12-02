@@ -120,7 +120,10 @@ class show_marc(app.view):
         length = int(length)
         loc = f"marc:{filename}:{offset}:{length}"
 
-        result, _next_offset, next_length = get_from_archive_bulk(loc)
+        try:
+            result, _next_offset, next_length = get_from_archive_bulk(loc)
+        except requests.RequestException as e:
+            return "ERROR: " + str(e)
         if (len_in_rec := int(result[:5])) != length:
             raise web.seeother(f"/show-records/{filename}:{offset}:{len_in_rec}")
 
