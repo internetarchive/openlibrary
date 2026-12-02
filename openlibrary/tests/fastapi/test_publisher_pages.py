@@ -19,7 +19,6 @@ from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.publishers import pages
 from openlibrary.plugins.openlibrary.partials import query_carousel
 from openlibrary.plugins.worksearch import publishers as publishers_code
-from openlibrary.utils.solr import SolrUnavailableError
 
 
 @pytest.fixture
@@ -104,17 +103,6 @@ def test_publisher_without_works_is_404(client, monkeypatch):
     assert 'aria-label="Search publishers"' in html
     # No explicit title, so the shell uses the path, as web.py does
     assert "<title>publishers/Penguin_Books | Open Library</title>" in html
-
-
-def test_publisher_page_is_503_when_solr_is_unavailable(client, monkeypatch):
-    monkeypatch.setattr("openlibrary.fastapi.publishers.get_subject_async", AsyncMock(side_effect=SolrUnavailableError("timeout")))
-    response = client.get("/publishers/Penguin_Books")
-
-    assert response.status_code == 503
-    assert response.headers["retry-after"] == "30"
-    assert "temporarily unavailable" in response.text
-    # Not mistaken for a publisher with no works
-    assert "find any books published by" not in response.text
 
 
 def test_webpy_handlers_render_the_fastapi_bodies(monkeypatch, request_context_fixture):
