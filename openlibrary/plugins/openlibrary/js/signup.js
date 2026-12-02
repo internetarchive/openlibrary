@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { debounce } from './nonjquery_utils.js';
 import { _ } from './i18n.js';

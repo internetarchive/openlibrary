@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 /**
  * Functionalities for templates/work_search and related templates.

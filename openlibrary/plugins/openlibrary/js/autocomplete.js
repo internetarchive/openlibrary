@@ -1,9 +1,11 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { _, fmt } from './i18n.js';
 // jquery plugins to provide author, language, and subject autocompletes.
 import './jquery-ui-autocomplete'; // widget + autocomplete + mouse
 import './jquery-ui-sortable'; // drag-to-reorder of the dropdown
-import 'jquery-ui-touch-punch'; // this makes drag-to-reorder work on touch devices
+// oxlint-disable-next-line no-restricted-imports -- this makes drag-to-reorder work on touch devices
+import 'jquery-ui-touch-punch';
 
 /**
  * Port of code in vendor/js/jquery-autocomplete removed in e91119b

@@ -15,10 +15,17 @@
  * Keep this list in sync with the AMD `define([...])` header of each file in
  * node_modules/jquery-ui when upgrading the pinned 1.14.2 version.
  */
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/version';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/widget';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/widgets/mouse';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/data';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/scroll-parent';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/disable-selection';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'jquery-ui/ui/widgets/sortable';
