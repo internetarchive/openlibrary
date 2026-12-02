@@ -1,5 +1,5 @@
 {# Takes `record` (a MARC record or None), `filename`, `begin`, `length`, `edition` (or None),
-   `source_record`, `show_next` and `title`. #}
+   `source_record`, `show_next`, `next_length` and `title`. #}
 {# e.g. /show-records/marc_loc_2016/BooksAll.2016.part21.utf8:30354813:779 #}
 <div id="contentHead">
     {% if edition %}
@@ -37,7 +37,7 @@
     {% endif %}
     {% if show_next %}
         <div>
-            <a href="../{{ filename }}:{{ begin + length }}:5"
+            <a href="../{{ filename }}:{{ begin + length }}:{{ next_length }}"
                class="adminOnly right">{{ _("Next") }}</a>
         </div>
     {% endif %}

@@ -32,8 +32,10 @@ pages = APIRouter(route_class=SitePageRoute)
 # Read the record's own length, not a fixed 100 KB window: archive.org has to seek
 # and stream every byte from a storage node. The length comes from the URL, so cap
 # it, and read at least the leader, whose first five bytes carry the real length.
+# The five bytes after the record are the next record's length, for the "Next" link.
 MAX_RECORD_BYTES = 100_000
 MIN_RECORD_BYTES = 5
+NEXT_LENGTH_BYTES = 5
 
 TIMEOUT = 3.0
 
@@ -88,7 +90,7 @@ async def show_marc(
         size = min(max(length, MIN_RECORD_BYTES), MAX_RECORD_BYTES)
         result = await fetch_bytes(
             "https://archive.org/download/" + filename,
-            {"Range": f"bytes={offset}-{offset + size - 1}"},
+            {"Range": f"bytes={offset}-{offset + size + NEXT_LENGTH_BYTES - 1}"},
         )
     except httpx.TimeoutException:
         return SitePage("ERROR: archive.org timed out")
@@ -97,6 +99,9 @@ async def show_marc(
 
     if (len_in_rec := int(result[:5])) != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
+
+    following = result[length : length + NEXT_LENGTH_BYTES]
+    next_length = int(following) if len(following) == NEXT_LENGTH_BYTES and following.isdigit() else None
 
     if format == "raw":
         return Response(result[0:length], media_type="application/marc")
@@ -116,7 +121,8 @@ async def show_marc(
         length=length,
         edition=await breadcrumb_edition(books),
         source_record=source_record,
-        show_next=bool(user and user.is_super_librarian),
+        show_next=bool(user and user.is_super_librarian) and next_length is not None,
+        next_length=next_length,
         title=title,
     )
     return SitePage(body, page=PageMeta(title=title))

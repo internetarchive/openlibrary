@@ -211,14 +211,14 @@ def test_other_sources_page(client, record_id):
 def test_fetch_reads_only_the_record(client, fetch):
     client.get(MARC_URL)
     assert fetch.calls == [
-        ("https://archive.org/download/marc_test/records.mrc", {"Range": f"bytes=0-{LENGTH - 1}"}),
+        ("https://archive.org/download/marc_test/records.mrc", {"Range": f"bytes=0-{LENGTH + 4}"}),
     ]
 
 
 def test_fetch_reads_at_least_the_leader(client, fetch):
     client.get("/show-records/marc_test/records.mrc:0:0", follow_redirects=False)
     assert fetch.calls == [
-        ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-4"}),
+        ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-9"}),
     ]
 
 
@@ -226,7 +226,7 @@ def test_fetch_reads_at_most_100kb(client, fetch):
     """A length taken from the URL is capped, so a bad URL can't ask for the whole file."""
     response = client.get("/show-records/marc_test/records.mrc:0:500000", follow_redirects=False)
     assert fetch.calls == [
-        ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-99999"}),
+        ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-100004"}),
     ]
     assert response.status_code == 303
     assert response.headers["location"] == MARC_URL
@@ -243,7 +243,7 @@ def test_breadcrumb_links_the_edition_imported_from_the_record(site_page_app, fe
     assert '<div class="breadcrumbs"><a href="/books/OL1M">A Book</a> /</div>' in html
 
 
-def test_next_link_is_for_super_librarians_only(site_page_app, fetch, no_editions):
+def super_librarian_client(site_page_app) -> TestClient:
     app = site_page_app(pages)
     app.dependency_overrides[get_shell_user] = lambda: ShellUser(
         key="/people/librarian",
@@ -253,9 +253,19 @@ def test_next_link_is_for_super_librarians_only(site_page_app, fetch, no_edition
         is_super_librarian=True,
         open_merges_count=0,
     )
-    html = TestClient(app).get(MARC_URL).text
-    assert f'<a href="../marc_test/records.mrc:{LENGTH}:5"' in html
+    return TestClient(app)
+
+
+def test_next_link_is_for_super_librarians_only(site_page_app, fetch, no_editions):
+    fetch.data = MARC + b"00626"
+    html = super_librarian_client(site_page_app).get(MARC_URL).text
+    assert f'<a href="../marc_test/records.mrc:{LENGTH}:626"' in html
     assert 'class="adminOnly right"' in html
+
+
+def test_no_next_link_after_the_last_record(site_page_app, fetch, no_editions):
+    html = super_librarian_client(site_page_app).get(MARC_URL).text
+    assert 'class="adminOnly right"' not in html
 
 
 def test_templetor_sources_still_exports_the_helpers(render_template):
