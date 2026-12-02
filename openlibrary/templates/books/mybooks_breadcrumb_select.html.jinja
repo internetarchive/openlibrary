@@ -1,6 +1,6 @@
 {# Takes `mb` (the MyBooksTemplate), `selected` (the current page's label),
    and `shelf_ids` (the preset shelves' ids). #}
-{% set url_prefix = "/people/" + mb.username %}
+{% set url_prefix = "/people/" ~ mb.username %}
 {% set readlog_url = url_prefix + "/books/%s/" %}
 {% set options = [(_("Books"), url_prefix + "/books")] %}
 {% if mb.is_my_page or mb.is_public %}
@@ -27,7 +27,7 @@
     ] %}
 {% endif %}
 {# book-state.js keeps the count in the heading current as books move between shelves. #}
-{% set shelf_id = (shelf_ids or {}).get(mb.key) %}
+{% set shelf_id = (shelf_ids or {}).get(mb.key) if mb.key else '' %}
 {% set heading_attrs = 'data-shelf-count-for="%d"' % shelf_id if shelf_id else '' %}
 {% with selected=selected, options=options, heading_attrs=heading_attrs %}
     {% include "books/breadcrumb_select.html.jinja" %}
