@@ -30,6 +30,7 @@ SolrRequestLabel = Literal[
     "BOOK_CAROUSEL",
     "AUTHOR_BOOKS_PAGE",
     "AUTHOR_BOOKS_READABLE_COUNT",
+    "AUTHOR_BOOKS_PAGE_COUNT",
     # /get endpoint
     "GET_WORK_SOLR_DATA",
     # Subject, publisher pages
@@ -53,8 +54,9 @@ SolrRequestLabel = Literal[
     "AUTHOR_SEARCH_API",
     "EDITION_SEARCH",
     "EDITION_SEARCH_API",
-    # Librarian Tasks dashboard candidate query
-    "CONTRIBUTE_TASKS",
+    # Picking the editions of a Tasks initiative, once per initiative
+    "CONTRIBUTE_INITIATIVE",
+    "READING_LOG_SORT",
 ]
 
 
@@ -219,7 +221,7 @@ class Solr:
         """
         if path_or_url.startswith("http"):
             # TODO: Should this only take a path, not a full url? Would need to
-            # update worksearch.code.execute_solr_query accordingly.
+            # update worksearch.search.execute_solr_query accordingly.
             url = path_or_url
         else:
             url = f"{self.base_url}/{path_or_url.lstrip('/')}"

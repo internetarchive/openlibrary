@@ -1,17 +1,22 @@
 """Handlers for adding and editing tags."""
 
 import web
+from markupsafe import escape
 
 from infogami.core.db import ValidationException
 from infogami.infobase.client import ClientException
 from infogami.utils import delegate
+from infogami.utils.context import context
 from infogami.utils.view import add_flash_message, public
 from openlibrary.accounts import get_current_user
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import spamcheck
 from openlibrary.plugins.upstream.addbook import safe_seeother, trim_doc
 from openlibrary.plugins.upstream.models import Tag
 from openlibrary.plugins.upstream.tag_dashboard import build_tag_dashboard
 from openlibrary.plugins.upstream.utils import render_template
+from openlibrary.utils.request_context import site
 
 
 @public
@@ -32,8 +37,10 @@ SUBJECT_SUB_TYPES = [
     "genre",
     "subgenre",
     "content_format",
+    "content_warning",
     "literary_form",
     "mood",
+    "award",
 ]
 TAG_TYPES = SUBJECT_SUB_TYPES + ["collection"]
 
@@ -87,6 +94,77 @@ def find_match(name_or_slug: str, tag_type: str) -> str:
     return matches[0] if matches else ""
 
 
+def can_create_tag(user) -> bool:
+    """Whether the given user can create a new tag."""
+    return bool(user and (user.is_admin() or user.is_curator()))
+
+
+def render_tags_index(*, dashboard, tag_type: str | None) -> str:
+    """The body of /tags, rendered by both servers."""
+    return render_jinja_template(
+        "type/tag/index.html.jinja",
+        dashboard=dashboard,
+        tag_type=tag_type,
+        tag_types=TAG_TYPES,
+        subject_tag_types=SUBJECT_SUB_TYPES,
+    )
+
+
+def render_tag_form(
+    *,
+    name: str = "",
+    slugs: str = "",
+    tag_description: str = "",
+    body: str = "",
+    tag_type: str = "",
+    deputy: str = "",
+    is_editing: bool = False,
+    key: str = "",
+    redirect: str | None = None,
+    can_delete: bool = False,
+    comment: str | None = None,
+) -> str:
+    """The body of /tag/add and /tags/OLnT/edit, rendered by both servers."""
+    return render_jinja_template(
+        "type/tag/form.html.jinja",
+        name=name,
+        slugs=slugs,
+        tag_description=tag_description,
+        body=body,
+        tag_type=tag_type,
+        deputy=deputy,
+        is_editing=is_editing,
+        key=key,
+        redirect=redirect,
+        can_delete=can_delete,
+        comment=comment,
+        tag_types=TAG_TYPES,
+    )
+
+
+def _render_tag_form(i, *, is_editing: bool = False, key: str = "", redirect: str | None = None, can_delete: bool = False, comment: str | None = None):
+    """Render the tag form for a web.py handler, whose layout reads the title off the result."""
+    slugs = i.get("slugs") or ""
+    if isinstance(slugs, (list, tuple)):
+        slugs = ", ".join(slugs)
+    body = render_tag_form(
+        name=i.get("name") or "",
+        slugs=slugs,
+        tag_description=i.get("tag_description") or "",
+        body=i.get("body") or "",
+        tag_type=i.get("tag_type") or "",
+        deputy=i.get("deputy") or "",
+        is_editing=is_editing,
+        key=key,
+        redirect=redirect,
+        can_delete=can_delete,
+        comment=comment,
+    )
+    context["robots"] = "noindex,nofollow"
+    title = _("Edit tag") if is_editing else _("Add a tag")
+    return web.template.TemplateResult(__body__=body, title=escape(title))
+
+
 class addtag(delegate.page):
     path = "/tag/add"
 
@@ -99,15 +177,15 @@ class addtag(delegate.page):
         if not self.has_permission(patron):
             raise web.unauthorized(message="Permission denied to add tags")
 
-        i = web.input(name=None, type=None, sub_type=None)
+        i = web.input(name=None)
 
-        return render_template("type/tag/form", i)
+        return _render_tag_form(i)
 
     def has_permission(self, user) -> bool:
         """
         Returns True if the given user can create a new Tag
         """
-        return user and (user.is_admin() or user.is_curator())
+        return can_create_tag(user)
 
     def POST(self):
         i = web.input(
@@ -137,7 +215,7 @@ class addtag(delegate.page):
                     "error",
                     f'A tag with slug "{slug}" and the same type already exists: <a href="{match}">{match}</a>',
                 )
-                return render_template("type/tag/form", i)
+                return _render_tag_form(i)
 
         tag = create_tag(i)
         raise safe_seeother(tag.key)
@@ -152,7 +230,7 @@ class tag_edit(delegate.page):
     path = r"(/tags/OL\d+T)/edit"
 
     def GET(self, key):
-        tag = web.ctx.site.get(key)
+        tag = site.get().get(key)
         if tag is None:
             raise web.notfound()
 
@@ -164,10 +242,18 @@ class tag_edit(delegate.page):
             )
 
         i = web.input(redir=None)
-        return render_template("type/tag/form", tag, redirect=i.redir)
+        user = get_current_user()
+        return _render_tag_form(
+            tag,
+            is_editing=True,
+            key=tag.key,
+            redirect=i.redir,
+            can_delete=bool(user and user.is_super_librarian_or_higher()),
+            comment=getattr(tag, "comment_", None),
+        )
 
     def POST(self, key):
-        tag = web.ctx.site.get(key)
+        tag = site.get().get(key)
         if tag is None:
             raise web.notfound()
 
@@ -179,6 +265,15 @@ class tag_edit(delegate.page):
             )
 
         i = web.input(_comment=None, redir=None)
+        if "_delete" in i:
+            try:
+                tag = site.get().new(key, {"key": key, "type": {"key": "/type/delete"}})
+                tag._save(comment=i._comment, action="delete-tag")
+                raise safe_seeother(key)
+            except (ClientException, ValidationException) as e:
+                add_flash_message("error", str(e))
+                return _render_tag_form(tag, is_editing=True, key=key, redirect=i.redir)
+
         formdata = trim_doc(i)
         if formdata:
             slugs_input = formdata.get("slugs", "") or ""
@@ -192,19 +287,15 @@ class tag_edit(delegate.page):
                         "error",
                         f'A tag with slug "{slug}" and the same type already exists: <a href="{match}">{match}</a>',
                     )
-                    return render_template("type/tag/form", formdata, redirect=i.redir)
+                    return _render_tag_form(formdata, is_editing=True, key=key, redirect=i.redir)
 
         try:
-            if "_delete" in i:
-                tag = web.ctx.site.new(key, {"key": key, "type": {"key": "/type/delete"}})
-                tag._save(comment=i._comment, action="delete-tag")
-                raise safe_seeother(key)
             tag.update(formdata)
             tag._save(comment=i._comment, action="edit-tag")
             raise safe_seeother(i.redir or key)
         except (ClientException, ValidationException) as e:
             add_flash_message("error", str(e))
-            return render_template("type/tag/form", tag, redirect=i.redir)
+            return _render_tag_form(tag, is_editing=True, key=key, redirect=i.redir)
 
     def validate(self, data, tag_type):
         if tag_type in SUBJECT_SUB_TYPES:
@@ -219,7 +310,7 @@ class tag_edit(delegate.page):
         :param tag: A Tag object
         :return: True if current user can edit a tag, False otherwise
         """
-        if not web.ctx.site.can_write(tag.key):
+        if not site.get().can_write(tag.key):
             return False
         if not (patron := get_current_user()):
             return False
@@ -254,18 +345,22 @@ class tags_index(delegate.page):
 
     def GET(self):
         i = web.input(type=None)
+        # #14743 deleted the Templetor template that carried
+        # `ctx.setdefault('cssfile', 'tags')`, so nothing loads page-tags.css.
+        context.setdefault("cssfile", "tags")
 
-        tag_keys = web.ctx.site.things({"type": "/type/tag", "limit": TAG_DASHBOARD_LIMIT})
-        tags = web.ctx.site.get_many(tag_keys) if tag_keys else []
+        tag_keys = site.get().things({"type": "/type/tag", "limit": TAG_DASHBOARD_LIMIT})
+        tags = site.get().get_many(tag_keys) if tag_keys else []
 
         # The filter is applied in Python rather than in the query: the page
         # needs every type's count regardless, and the data carries types the
         # editor's TAG_TYPES list doesn't know about (e.g. the plural `genres`).
-        return render_template(
-            "type/tag/index",
+        body = render_tags_index(
             dashboard=build_tag_dashboard(tags, truncated=len(tag_keys) == TAG_DASHBOARD_LIMIT),
             tag_type=i.type or None,
         )
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Tags")))
 
 
 def setup():

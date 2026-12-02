@@ -1,6 +1,7 @@
 import $ from 'jquery';
 import { olConfirm } from '../../../../components/lit/alert-dialog.js';
-import { FadingToast } from '../Toast.js';
+import { showToast } from '../../../../components/lit/toast.js';
+import { _ } from '../i18n.js';
 import '../../../../../static/css/components/metadata-form.css';
 
 /**
@@ -20,8 +21,7 @@ function addShareModalButtonListeners() {
         event.preventDefault();
         try {
             await navigator.clipboard.writeText(window.location.href);
-            const msg = this.dataset.copyToast || 'URL copied to clipboard';
-            showComponentToast(msg, 'success');
+            showToast(_('URL copied to clipboard'), { type: 'success' });
         } catch {
             // Fallback for non-secure contexts or permission denied
         }
@@ -35,8 +35,7 @@ function addShareModalButtonListeners() {
         event.preventDefault();
         const embedCode = this.dataset.embedCode;
         if (embedCode) {
-            const promptMsg = this.dataset.embedPrompt || 'Copy embed code to clipboard:';
-            prompt(promptMsg, embedCode);
+            prompt(_('Copy embed code to clipboard:'), embedCode);
         }
         const popover = this.closest('ol-popover');
         if (popover) {
@@ -52,56 +51,6 @@ function addShareModalButtonListeners() {
     });
 }
 
-/** English fallbacks. Must match type/edition/notes_modal_i18n.html. */
-export const DEFAULT_NOTES_MODAL_STRINGS = {
-    saveError: 'Could not save your note. Please try again.',
-    deleteError: 'Could not delete your note. Please try again.',
-    deleteTitle: 'Delete this note?',
-    deleteMessage: 'This cannot be undone.',
-    deleteConfirm: 'Delete Note',
-    cancel: 'Cancel',
-    close: 'Close'
-};
-
-/**
- * Reads the server-rendered translations off the dialog's data-i18n attribute.
- * Falls back to English if the attribute is missing or malformed.
- *
- * @param {HTMLElement} el Element carrying the data-i18n attribute.
- * @returns {Object} Translated strings merged over the English defaults.
- */
-export function notesModalStrings(el) {
-    try {
-        const raw = el?.dataset?.i18n;
-        if (raw) {
-            return { ...DEFAULT_NOTES_MODAL_STRINGS, ...JSON.parse(raw) };
-        }
-    } catch {
-        // Malformed attribute: fall through to the English defaults.
-    }
-    return DEFAULT_NOTES_MODAL_STRINGS;
-}
-
-/**
- * Shows an <ol-toast>. Built by hand rather than through showToast(), whose
- * import would re-run customElements.define() from a second bundle and pull Lit
- * in — same workaround as templates/design/components/toast.html.jinja.
- *
- * @param {String} message Already-translated message text.
- * @param {String} type 'success' or 'error'.
- */
-function showComponentToast(message, type) {
-    let region = document.querySelector('ol-toast-region');
-    if (!region) {
-        region = document.createElement('ol-toast-region');
-        document.body.appendChild(region);
-    }
-    const toast = document.createElement('ol-toast');
-    toast.setAttribute('message', message);
-    toast.setAttribute('type', type);
-    region.appendChild(toast);
-}
-
 /**
  * Wires up the book notes dialog. One dialog per page (NotesModalDialog.html),
  * one trigger link per sidebar (desktop and mobile), so every link opens it.
@@ -114,7 +63,6 @@ export function initNotesModal(modalLinks) {
         return;
     }
 
-    const strings = notesModalStrings(dialog);
     const form = dialog.querySelector('.book-notes-form');
     const textarea = form.querySelector('.notes-modal-textarea');
     const deleteButton = dialog.querySelector('.js-notes-modal-delete');
@@ -181,7 +129,7 @@ export function initNotesModal(modalLinks) {
             setNoteIndicator(true);
         } catch {
             // Leave the dialog open so the patron does not lose the note.
-            showComponentToast(strings.saveError, 'error');
+            showToast(_('Could not save your note. Please try again.'), { type: 'error' });
         } finally {
             pending = null;
             syncButtons();
@@ -206,7 +154,7 @@ export function initNotesModal(modalLinks) {
             deleteButton.classList.add('hidden');
             setNoteIndicator(false);
         } catch {
-            showComponentToast(strings.deleteError, 'error');
+            showToast(_('Could not delete your note. Please try again.'), { type: 'error' });
         } finally {
             pending = null;
             syncButtons();
@@ -228,11 +176,10 @@ export function initNotesModal(modalLinks) {
 
     deleteButton.addEventListener('click', async () => {
         const confirmed = await olConfirm({
-            title: strings.deleteTitle,
-            message: strings.deleteMessage,
-            confirmLabel: strings.deleteConfirm,
-            cancelLabel: strings.cancel,
-            labelClose: strings.close,
+            title: _('Delete this note?'),
+            message: _('This cannot be undone.'),
+            confirmLabel: _('Delete Note'),
+            labelClose: _('Close'),
             destructive: true
         });
         if (confirmed) {
@@ -272,13 +219,13 @@ export function addNotesPageButtonListeners() {
             contentType: false,
             processData: false,
             success: function () {
-                showToast('Update successful!');
+                showToast(_('Update successful!'), { type: 'success' });
             }
         });
     });
 
     $('.delete-note-button').on('click', function () {
-        if (confirm('Really delete this book note?')) {
+        if (confirm(_('Really delete this book note?'))) {
             const $parent = $(this).parent();
 
             const workId = $(this).parent().siblings('input')[0].value;
@@ -294,7 +241,7 @@ export function addNotesPageButtonListeners() {
                 contentType: false,
                 processData: false,
                 success: function () {
-                    showToast('Note deleted.');
+                    showToast(_('Note deleted.'), { type: 'success' });
 
                     // Remove list element from UI:
                     if ($parent.closest('.notes-list').children().length === 1) {
@@ -303,7 +250,7 @@ export function addNotesPageButtonListeners() {
                         $parent.closest('.main-list-item').remove();
 
                         if (!$('.main-list-item').length) {
-                            $('.list-container')[0].innerText = 'No notes found.';
+                            $('.list-container')[0].innerText = _('No notes found.');
                         }
                     } else {
                         // Notes for other editions of the work exist
@@ -314,15 +261,6 @@ export function addNotesPageButtonListeners() {
             });
         }
     });
-}
-
-/**
- * Creates and displays a toast component.
- *
- * @param {String} message Message displayed in toast component
- */
-function showToast(message) {
-    new FadingToast(message).show();
 }
 
 /**
@@ -377,7 +315,7 @@ function addObservationReloadListeners($observationLists) {
             $list.empty();
             $list.append(`
                 <li class="throbber-li">
-                    <div class="throbber"><h3>Updating observations</h3></div>
+                    <div class="throbber"><h3>${_('Updating observations')}</h3></div>
                 </li>
             `);
 
@@ -403,7 +341,7 @@ function addObservationReloadListeners($observationLists) {
                 if (listItems.length === 0) {
                     listItems = `
                     <li>
-                        No observations for this work.
+                        ${_('No observations for this work.')}
                     </li>
                 `;
                     $list.addClass('no-content');
@@ -452,7 +390,7 @@ function addDeleteObservationsListeners($deleteButtons) {
                     $list.empty();
                     $list.append(`
                         <li>
-                            No observations for this work.
+                            ${_('No observations for this work.')}
                         </li>
                     `);
                     $list.addClass('no-content');

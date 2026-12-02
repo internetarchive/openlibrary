@@ -1,49 +1,6 @@
-$def with (user, loans, history_docs=None, current_page=1, show_next=False, ia_base_url="", test=False, carousel=None, provider_unreachable=[], provider_unauthorized=[])
+$def with (user, loans, history_docs=None, current_page=1, show_next=False, ia_base_url="", provider_unreachable=[], provider_unauthorized=[])
 
-<style type="text/css">
-.date, .waitrank {
-    margin: 5px 0px;
-}
-.dialog .title {
-    font-weight: bold;
-}
-
-tr.expired {
-    background: #ffcdcd;
-}
-
-td.status, th.status {
-    padding: 15px;
-    text-align: center;
-}
-
-tr.row-available .status-value {
-    color: darkgreen;
-}
-
-tr.row-available {
-    background: #fffdcd;
-}
-
-td.actions form + form {
-    margin-top: 5px;
-}
-
-th.action {
-    width: 150px;
-}
-th.status {
-    width: 150px;
-}
-.loan-history {
-  margin-top: 1em;
-}
-
-.details-content header{
-    padding-left: 0px;
-}
-
-</style>
+$ _x = ctx.setdefault('bodyclass', []).append('account-loans-page')
 
 <section class="active-loans-section">
 <header>
@@ -132,9 +89,8 @@ $if provider_unauthorized:
     $if len(waitinglist) == 0:
         <div><em>$_('You are not waiting for any books at this moment.')</em></div>
     $else:
-        $# Confirmation strings for waitlist.js, which fills in the title; see confirm-template.js
-        <template id="leave-waitinglist-dialog"
-                  data-i18n="$json_encode({'title': _('Leave the waiting list?'), 'confirm': _('Leave waiting list'), 'cancel': _('Cancel'), 'close': _('Close')})">
+        $# Confirmation message for waitlist.js, which fills in the title; see confirm-template.js
+        <template id="leave-waitinglist-dialog">
             $:_('You will lose your place in line for <strong>%(title)s</strong>.', title='')
         </template>
         <div class="borrow borrow-table collapse waitinglist">
@@ -232,12 +188,3 @@ $if provider_unauthorized:
     </ul>
 </div>
 </section>
-
-<br/>
-<hr/>
-<br/>
-
-<div>$_("Looking for a book to borrow? Check out our staff picks:")</div>
-    $if carousel:
-        $:render_jinja_template("books/custom_carousel.html.jinja", **get_book_carousel_data(carousel["books"], title=_('Books We Love'), url=carousel["url"], key="staff_picks", load_more=carousel["load_more"], min_books=7, test=test, compact_mode=True, full_path=request.fullpath))
-    $:_('Or, check out our <a href="/collections">special collections</a>.')
