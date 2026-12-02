@@ -48,16 +48,33 @@ SolrRequestLabel = Literal[
     "LIST_SEARCH",
     "LIST_SEARCH_API",
     "LIST_CAROUSEL",
+    "LIST_HOME",
     "SUBJECT_SEARCH",
     "SUBJECT_SEARCH_API",
     "AUTHOR_SEARCH",
     "AUTHOR_SEARCH_API",
     "EDITION_SEARCH",
     "EDITION_SEARCH_API",
+    # /works/_autocomplete (work pickers on edit pages)
+    "WORK_AUTOCOMPLETE",
     # Picking the editions of a Tasks initiative, once per initiative
     "CONTRIBUTE_INITIATIVE",
     "READING_LOG_SORT",
 ]
+
+
+class SolrUnavailableError(Exception):
+    """A Solr query failed (timeout, connection error or an error response), so there is no answer to render.
+
+    FastAPI answers these with a 503 rather than a page built from missing data.
+
+    ``solr_select`` is the URL and query Solr was asked, which the 503 handler logs:
+    that log line is the record of the failure, not a Sentry issue.
+    """
+
+    def __init__(self, message: str, *, solr_select: str | None = None) -> None:
+        super().__init__(message)
+        self.solr_select = solr_select
 
 
 class Solr:

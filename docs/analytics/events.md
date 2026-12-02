@@ -2,43 +2,35 @@
 
 > **Status:** `partial`
 > **Sources:** codebase investigation against `origin/master` 2026-08-05 (`js/ol.analytics.js`, `js/banner-analytics.js`, `components/lit/OlBanner.js`, `plugins/upstream/account.py`, `fastapi/account.py`, `templates/shell/head.html.jinja` — then `templates/site/head.html`); PRs #13038, #12910, #12849, #12764; issue #13020; filed as #13261
+> **Click-handler sources:** [Matomo queue integration](https://github.com/internetarchive/openlibrary/commit/d5f53f646), [native event delegation](https://github.com/internetarchive/openlibrary/commit/3ed77ad9b), [async Athena setup](https://github.com/internetarchive/openlibrary/commit/167880efb)
 > **Last ingested:** 2026-08-05
 
-How Open Library custom interaction events reach Matomo — and the two-pipeline split that has now silently swallowed events three separate times.
+How Open Library sends client-side interaction events to Matomo and Athena, and how to verify delivery to each system.
 
 See [core-vitals](core-vitals.md) for Matomo *scoring* (Retention Score, dimension 1, `MatomoClient`). This page is about **event tracking wiring**, which is a different failure surface.
 
 ---
 
-## The single most important fact
+## Client-side event dispatch
 
-**There are two analytics pipelines, and only one of them reaches Matomo.**
+| Call site | Dispatch |
+|---|---|
+| `window.archive_analytics.ol_send_event_ping({category, action, label})` | Athena event ping |
+| `trackEvent(category, action, label)` from `js/ol.analytics.js` | Matomo via `window._paq.push(['trackEvent', …])` and an Athena event ping when available |
+| Click on `data-ol-link-track="Category\|Action\|Label"` | Open Library's delegated document click listener calls `trackEvent()` |
 
-| Path | Call | Lands in |
-|---|---|---|
-| Athena (IA-wide) | `window.archive_analytics.ol_send_event_ping({category, action, label})` | **Athena only — NOT Matomo** |
-| Matomo | `trackEvent(category, action, label)` from `js/ol.analytics.js` → `window._paq.push(['trackEvent', …])` | **Matomo** |
-| Matomo (declarative) | `data-ol-link-track="Category\|Action\|Label"` attribute, matched by an **MTM DOM trigger** | **Matomo** |
+When Athena initializes, `ol.analytics.js` registers a native `document.addEventListener('click', …)`
+listener. It uses `event.target.closest('[data-ol-link-track]')` and walks up to any tracked ancestors,
+sending each attribute's category, action, and label through `trackEvent()`. The handler reads the
+attribute at click time, including attributes that JavaScript adds after page load.
 
-Athena does **not** forward events into Matomo. Confirmed by @scottbarnes on
-[#13020](https://github.com/internetarchive/openlibrary/issues/13020) and documented in
-[#13038](https://github.com/internetarchive/openlibrary/pull/13038).
+This delegated path to Matomo depends on Athena initializing successfully. Blocking `athena.js`
+prevents the click listener from registering. Calls made directly to `trackEvent()` can still queue
+Matomo events when `window._paq` is available.
 
-`ol_send_event_ping` still looks like the house style — it is the older, more widely-copied idiom
-(`lazy-carousel.js`, `index.js`, `banner-analytics.js` all use it). **Copying it is
-how this bug keeps getting reintroduced.** If an event needs to appear in Matomo, it must go through
-`trackEvent()` or carry a `data-ol-link-track` attribute in the light DOM.
-
-### The two paths are independent — Athena does NOT forward to Matomo
-
-This is the single most misunderstood thing here, so state it exactly. A click on a
-`data-ol-link-track` element is read by **two separate systems that do not feed each other**:
-
-```
-click on [data-ol-link-track="Category|Action|Label"]
-   ├─→ OL's own jQuery handler (ol.analytics.js) → ol_send_event_ping → athena.archive.org/0.gif
-   └─→ MTM trigger Data_OL_Link_Track → tag OL_Data_Link_Tracker → Matomo event
-```
+Athena events stay in Athena. Matomo Tag Manager (MTM) can also fire its own tags. The container
+configuration below is a historical observation from before Open Library started queuing attribute
+clicks directly.
 
 **Confirmed MTM container contents** (verified against the live container 2026-08-05 — this had
 never been written down anywhere, and its absence caused a full investigation to stall):
@@ -48,14 +40,6 @@ never been written down anywhere, and its absence caused a full investigation to
 | Tags | `Matomo Analytics`, **`OL_Data_Link_Tracker`**, `Search result item chapter click`, `Search result item subjects click` |
 | Triggers | **`Data_OL_Link_Track`**, `Pageview`, `Search result item chapters click`, `Search result item subjects click` |
 | Variables | `Matomo Configuration`, **`OL_EventCategory`**, **`OL_EventAction`**, **`OL_EventName`** |
-
-So both of these are true at once, and they are not in conflict:
-- There is **no Athena → Matomo pipeline** (confirmed by @scottbarnes on #13020).
-- Attribute-tagged events **do** reach Matomo — because MTM independently watches the same clicks.
-
-The practical consequence: an element **with** the attribute reports to Matomo; an element
-**without** it (Shadow DOM internals, or a Lit-rendered button like `.ol-banner__close`) does not,
-no matter how many Athena pings it sends.
 
 ### ⚠️ Matomo respects Do-Not-Track — Athena does not
 
@@ -68,47 +52,17 @@ exist," when the trigger was fine and the tester simply had DNT enabled. **Befor
 Matomo event is missing from a network capture, check for `dnt: 1` in the request headers.** Test
 with DNT off, or verify against Matomo's Events report rather than the network tab.
 
-### Useful discriminator: which categories can only come from which path
+### Dynamically added attributes
 
-Only these seven call `trackEvent()`/`_paq` in code — everything else in Matomo's Events report
-must have arrived via the MTM attribute trigger: `SearchModal`, `SearchFilter`, `SearchSort`,
-`ResultsFilter`, `SearchLayout`, `BookOptions`, `Account`. So if an attribute-only category
-(`ReadingLog`, `StarRating`, `Share`, `HeaderBar`, `MyBooksSidebar`, `Download`,
-`YearlyReadingGoals`, `CheckInForm`) appears in Matomo, the MTM trigger is working. Note
-`BookOptions` uses both mechanisms and cannot discriminate.
+The native listener resolves `data-ol-link-track` when a click reaches the document. Once the
+listener is registered, a dynamically added attribute follows the same `trackEvent()` path as a
+server-rendered attribute. Put the attribute in the template when the event details are already
+available there.
 
-### ⚠️ The attribute must be in the SERVER-RENDERED DOM — JS-applied attributes do not report
-
-**Put `data-ol-link-track` in the template, never via `setAttribute()`.**
-
-Evidence (2026-08-05): of all `data-ol-link-track` usages in the codebase, **59 template files carry
-it statically** and exactly **one** applies it dynamically —
-`templates/account/view.html:30`, which does
-`link.setAttribute('data-ol-link-track', 'PreserveIntent|Continue')` inside a `DOMContentLoaded`
-handler. That one is the only event with an inexplicably low Matomo count: roughly **10/day against
-~3,500 registrations/day** (~0.3%), on a prominent above-the-fold call-to-action where a double-digit
-percentage would be expected.
-
-The two paths behave differently on a dynamically-added attribute, which is what makes this
-diagnosable:
-
-| Reader | Mechanism | Sees a JS-added attribute? |
-|---|---|---|
-| OL → Athena | `$(document).on('click', '[data-ol-link-track]')` — jQuery delegation, evaluated at click time | **Yes** |
-| MTM → Matomo | `Data_OL_Link_Track` trigger + `OL_EventCategory`/`OL_EventAction` variables | **Apparently not** |
-
-That asymmetry was observed directly: clicking Continue on production produced an
-`athena.archive.org/0.gif` with `ec=PreserveIntent&ea=Continue`, while Matomo recorded nothing.
-
-⚠️ The exact MTM-side reason is **not yet confirmed** — most likely the `OL_Event*` variables are
-DOM-Element-type variables resolved at container load (Pageview scope) rather than at click time. To
-confirm, use **MTM Preview/Debug mode** and watch whether `Data_OL_Link_Track` fires and what the
-variables resolve to. Do not treat the mechanism as settled until that is done; only the *symptom*
-(Athena yes / Matomo no) is established.
-
-**The fix, regardless of mechanism:** render the attribute server-side. For this banner the `<a>` is
-already built in `get_pending_action_banner()` (`plugins/upstream/mybooks.py`), so the attribute
-belongs in that f-string, which also makes the inline `DOMContentLoaded` script redundant.
+The August 5, 2026 investigation of `PreserveIntent|Continue` found an Athena request and no
+matching Matomo event for the dynamically added attribute. That observation predates the change to
+send attribute clicks directly to the Matomo queue. To investigate current MTM tags, use the
+container's Preview/Debug mode and check the trigger and variable values.
 
 ### The MTM trigger cannot see into Shadow DOM
 
@@ -186,15 +140,14 @@ moves them into a `_content` span, and re-renders them inside its own structure 
 stays in the light DOM. Practical consequences:
 
 - `container.querySelector('.some-child')` from an inline template script **does work**.
-- Click events are **not retargeted**, so `$(document).on('click', '[data-ol-link-track]')` and the
-  MTM trigger both work on banner children.
+- Clicks on tracked banner children reach the native document listener with their light-DOM
+  target intact, so `closest('[data-ol-link-track]')` can find the attribute.
 - Therefore a banner *can* use the declarative `data-ol-link-track` path. It does not need
   `trackEvent()` — which makes the #12910 regression avoidable rather than inherent.
 
 `ol-banner-dismiss` is dispatched with `bubbles: true, composed: true`, so a `document`-level
 listener does receive it. The dismiss **button** itself (`.ol-banner__close`, rendered by
-`OlBanner.render()`) carries **no** `data-ol-link-track`, so the MTM trigger has nothing to match —
-which is why Dismiss tracking has to be added deliberately.
+`OlBanner.render()`) carries **no** `data-ol-link-track`, so Dismiss tracking has to be added deliberately.
 
 ---
 
@@ -254,8 +207,8 @@ Spy on the Matomo queue in DevTools (from #13038):
 const o = _paq.push.bind(_paq); _paq.push = (...a) => { console.log('PAQ', ...a); return o(...a); };
 ```
 
-If an interaction logs nothing here, it is not reaching Matomo — regardless of whether an Athena
-ping fired. Checking the network tab for an Athena ping proves nothing about Matomo.
+This shows events sent through the queue. Use the Network tab to confirm a Matomo request,
+including events sent by MTM tags that may bypass the queue.
 
 To force the Preserve Intent banner locally: set a `pending_action` cookie to
 `encodeURIComponent(JSON.stringify({action, name, url, type}))` and load `/account/books` while
@@ -266,8 +219,8 @@ missing `action`/`url`, so a malformed cookie fails silently.
 
 ## Common Confusion
 
-- **"The event fires, I saw the network request"** — an Athena ping is not a Matomo event. See the
-  two-pipeline table above.
+- **"The event fires, I saw the network request"** — verify the destination of the request in the
+  client-side event dispatch table above.
 - **"It's just ad-blockers"** — real, but it cannot explain a *zero*. A structurally-absent path and
   a blocked beacon look similar in a dashboard and are diagnosed completely differently. Quantify
   before blaming blockers.

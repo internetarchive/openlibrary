@@ -703,3 +703,25 @@ class TestConvertList:
             stale_web_ctx_site._load.assert_not_called()
         finally:
             legacy_lists.site.reset(token)
+
+
+class TestListsAddGet:
+    @pytest.mark.parametrize(
+        ("user_key", "list_type_plural", "community"),
+        [
+            (None, "lists", True),
+            ("/people/alice", "lists", False),
+            (None, "series", False),
+        ],
+    )
+    def test_marks_only_the_community_list_form(self, user_key, list_type_plural, community):
+        render_mock = Mock(return_value="rendered")
+        with (
+            patch("openlibrary.plugins.openlibrary.lists.site") as mock_site_context,
+            patch("openlibrary.plugins.openlibrary.lists.render_template", render_mock),
+            patch.object(ListRecord, "from_input", return_value="record"),
+        ):
+            mock_site_context.get.return_value.can_write.return_value = True
+            legacy_lists.lists_add().GET(user_key, list_type_plural)
+
+        assert render_mock.call_args.kwargs["community"] is community

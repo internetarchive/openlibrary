@@ -65,6 +65,7 @@ from openlibrary.plugins.worksearch.subjects import (
 )
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
@@ -625,6 +626,9 @@ class SearchFacetsPartial:
             highlight=False,
             request_label="BOOK_SEARCH_FACETS",
         )
+
+        if search_response.num_found is None:
+            raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,
@@ -1211,7 +1215,7 @@ class HomeMemberPartial:
     same for everyone, so the reader's own part is fetched after load, each half on its own."""
 
     @classmethod
-    def generate(cls, username: str, part: str = "loans") -> dict:
+    def generate(cls, username: str, part: str = "loans", s3_cookie: str | None = None) -> dict:
         # FastAPI runs this sync handler on a threadpool worker with no web.ctx; the lending calls need one.
         # Only web.ctx: the request context FastAPI set (language, bot or not) must stay as it is, or
         # availability takes its bot shortcut and reports every borrowable book as free.
@@ -1222,11 +1226,11 @@ class HomeMemberPartial:
             return {"partials": html}
         if not (user := get_user_object(username)):
             return {"partials": ""}
-        member = home_member.build_part(user, part)
+        member = home_member.build_part(user, part, s3_cookie)
         html = render_jinja_template("home/member.html.jinja", member=member).strip()
         # A part that failed to load (a lending outage) is retried on the next view, not kept for five minutes.
         if member["complete"]:
-            home_member.cache_html(username, part, html, variant)
+            home_member.cache_html(username, part, html, variant, member["cache_secs"])
         return {"partials": html}
 
 

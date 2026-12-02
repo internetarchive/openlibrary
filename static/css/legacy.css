@@ -576,7 +576,6 @@ div.valid {
 
 /* SEARCH FORMS */
 
-/* openlibrary/templates/lists/home.html */
 /* openlibrary/templates/search/advancedsearch.html */
 /* openlibrary/templates/search/authors.html */
 /* openlibrary/templates/search/inside.html */
@@ -616,7 +615,6 @@ div.siteSearch input[type="text"] {
   border: 1px solid var(--mid-grey);
 }
 
-/* openlibrary/templates/lists/home.html */
 /* openlibrary/templates/search/advancedsearch.html */
 /* openlibrary/templates/search/authors.html */
 /* openlibrary/templates/search/inside.html */

@@ -731,6 +731,14 @@ msgstr ""
 msgid "Loading snippets…"
 msgstr ""
 
+#: solr_unavailable.html.jinja
+msgid "Temporarily unavailable"
+msgstr ""
+
+#: solr_unavailable.html.jinja
+msgid "Search is temporarily unavailable. Please try again in a few minutes."
+msgstr ""
+
 #: status.html.jinja
 msgid "Server status"
 msgstr ""
@@ -824,7 +832,7 @@ msgstr ""
 msgid "Currently Reading"
 msgstr ""
 
-#: LoanReadForm.html ReadButton.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html books/edit/edition.html trending.html type/list/embed.html widget.html
+#: LoanReadForm.html ReadButton.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html books/edit/edition.html openlibrary/plugins/openlibrary/home_member.py trending.html type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -1745,7 +1753,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html SearchNavigation.html.jinja account/sidebar.html lists/home.html openlibrary/core/shell/nav.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html SearchNavigation.html.jinja account/sidebar.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -2904,7 +2912,7 @@ msgstr ""
 msgid "Search for an Author"
 msgstr ""
 
-#: PreviewSearchInside.html SubjectSearch.html.jinja authors/index.html.jinja lists/home.html publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
+#: PreviewSearchInside.html SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
 msgid "Search"
 msgstr ""
 
@@ -3340,7 +3348,7 @@ msgstr ""
 msgid "See all %(title)s"
 msgstr ""
 
-#: CarouselSkeleton.html.jinja books/custom_carousel.html.jinja lists/carousel.html.jinja lists/home.html lists/showcase.html
+#: CarouselSkeleton.html.jinja books/custom_carousel.html.jinja lists/carousel.html.jinja lists/home.html.jinja lists/showcase.html
 msgid "See all"
 msgstr ""
 
@@ -3393,7 +3401,7 @@ msgstr ""
 msgid "There are two types of DAISYs on Open Library: <i>open</i> and <i>protected</i>. Open DAISYs can be read by anyone in the world on many different devices. Protected DAISYs can only be opened using a key issued by the <a href=\"http://www.loc.gov/nls/\">Library of Congress NLS program</a>."
 msgstr ""
 
-#: books/daisy.html lists/home.html
+#: books/daisy.html
 msgid "Enjoy!"
 msgstr ""
 
@@ -4894,7 +4902,7 @@ msgstr ""
 msgid "Add Cover Image"
 msgstr ""
 
-#: covers/change.html
+#: covers/change.html lists/home.html.jinja
 msgid "Manage"
 msgstr ""
 
@@ -5072,7 +5080,15 @@ msgid "Ready to Borrow"
 msgstr ""
 
 #: home/member.html.jinja
+msgid "Recently Borrowed"
+msgstr ""
+
+#: home/member.html.jinja
 msgid "Loans and Holds"
+msgstr ""
+
+#: home/member.html.jinja
+msgid "Your Loans"
 msgstr ""
 
 #: LoanStatus.html home/member.html.jinja
@@ -5333,50 +5349,61 @@ msgstr[1] ""
 msgid "Hm. Can't find it."
 msgstr ""
 
-#: lists/home.html
-msgid "Create a list of any Subjects, Authors, Works or specific Editions."
-msgstr ""
-
-#: lists/home.html
-msgid "Once you've made a list, you can <strong>watch for updates</strong> or <strong>export</strong> all the editions in a list as HTML, BibTeX or JSON. See all your lists and any activity using the \"Lists\" link on your Account page."
-msgstr ""
-
-#: lists/home.html
+#: lists/home.html.jinja
 #, python-format
-msgid "For the top 2000+ most requested eBooks in California for the print disabled <a href=\"%(url)s\">click here</a>."
-msgstr ""
-
-#: lists/home.html
-msgid "Find a list by name"
-msgstr ""
-
-#: lists/home.html
-msgid "Active Lists"
-msgstr ""
-
-#: lists/home.html
-#, python-format
-msgid "from <a href=\"%(key)s\">%(owner)s</a>"
-msgstr ""
-
-#: lists/home.html lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
-#, python-format
-msgid "%(count)d item"
-msgid_plural "%(count)d items"
+msgid "%(count)d Book"
+msgid_plural "%(count)d Books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lists/home.html lists/preview.html.jinja lists/snippet.html
+#: lists/home.html.jinja
 #, python-format
-msgid "Last modified %(date)s"
+msgid "By %(name)s"
 msgstr ""
 
-#: lists/home.html lists/snippet.html
-msgid "No description."
+#: lists/home.html.jinja
+msgid "Search lists from all readers"
 msgstr ""
 
-#: lists/home.html lists/lists.html type/user/view.html
-msgid "Recent Activity"
+#: lists/home.html.jinja
+msgid "A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight."
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Your lists"
+msgstr ""
+
+#: lists/home.html.jinja
+#, python-format
+msgid "See all %(count)d"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "You haven't made a list yet."
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Keep your own lists here, and share them with anyone."
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "New list"
+msgstr ""
+
+#: lists/home.html.jinja lit/OlShelfActions.js
+msgid "Create your first list"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Featured lists from readers"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "More from the community"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Looking for something else?"
 msgstr ""
 
 #: lists/list_follow.html.jinja
@@ -5441,6 +5468,10 @@ msgstr ""
 msgid "Learn how to create your first list."
 msgstr ""
 
+#: lists/lists.html type/user/view.html
+msgid "Recent Activity"
+msgstr ""
+
 #: lists/preview.html.jinja
 #, python-format
 msgid "by <a href=\"%(key)s\">You</a>"
@@ -5451,6 +5482,18 @@ msgstr ""
 msgid "by %(name)s"
 msgstr ""
 
+#: lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
+#, python-format
+msgid "%(count)d item"
+msgid_plural "%(count)d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lists/preview.html.jinja lists/snippet.html
+#, python-format
+msgid "Last modified %(date)s"
+msgstr ""
+
 #: lists/showcase.html
 #, python-format
 msgid "My Lists (%(count)d)"
@@ -5458,6 +5501,10 @@ msgstr ""
 
 #: lists/showcase.html
 msgid "You have no lists."
+msgstr ""
+
+#: lists/snippet.html
+msgid "No description."
 msgstr ""
 
 #: merge/authors.html
@@ -7112,6 +7159,10 @@ msgid "Editing list: %(list_name)s"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
+msgid "Create a community list"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
 msgid "Edit Series"
 msgstr ""
 
@@ -7149,6 +7200,10 @@ msgstr ""
 
 #: type/list/edit.html type/series/edit.html
 msgid "Description (optional)"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "Enumerate 1, 2, 3, ..."
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
@@ -7857,10 +7912,6 @@ msgstr ""
 
 #: ReadingOptionsMenu.html
 msgid "More reading options"
-msgstr ""
-
-#: RecentChanges.html
-msgid "View MARC"
 msgstr ""
 
 #: RelatedSubjects.html.jinja
@@ -9355,10 +9406,6 @@ msgid "Filter lists…"
 msgstr ""
 
 #: lit/OlShelfActions.js
-msgid "Create your first list"
-msgstr ""
-
-#: lit/OlShelfActions.js
 msgid "No lists match."
 msgstr ""
 
@@ -9373,7 +9420,7 @@ msgid_plural "On %(count)s lists"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lit/OlShelfActions.js
+#: autocomplete.js lit/OlShelfActions.js
 msgid "Recently used"
 msgstr ""
 
@@ -9632,6 +9679,14 @@ msgid "You need to give a value to %(name)s."
 msgstr ""
 
 #: edit.js
+msgid "Please choose an author from the suggestions, or choose \"Create a new record for\" to add it."
+msgstr ""
+
+#: edit.js
+msgid "Please choose a series from the suggestions, or choose \"Create a new record for\" to add it."
+msgstr ""
+
+#: edit.js
 msgid "Please provide an excerpt."
 msgstr ""
 
@@ -9738,6 +9793,13 @@ msgstr ""
 #, python-format
 msgid "Published between %(first)s & %(last)s."
 msgstr ""
+
+#: series-enumerate.js
+#, python-format
+msgid "This will replace %(count)s existing position. Continue?"
+msgid_plural "This will replace %(count)s existing positions. Continue?"
+msgstr[0] ""
+msgstr[1] ""
 
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
@@ -10010,7 +10072,19 @@ msgid "Tag Works"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
-msgid "Create list..."
+msgid "Add to..."
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New user list"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New community list"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New series"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
@@ -10265,7 +10339,7 @@ msgstr ""
 msgid "Italian"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Russian"
 msgstr ""
 
@@ -10273,7 +10347,7 @@ msgstr ""
 msgid "Chinese"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Japanese"
 msgstr ""
 
@@ -10281,19 +10355,19 @@ msgstr ""
 msgid "Arabic"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Dutch"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Polish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Swedish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Turkish"
 msgstr ""
 
@@ -10317,7 +10391,7 @@ msgstr ""
 msgid "Hebrew"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Bengali"
 msgstr ""
 
@@ -11607,7 +11681,15 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Assamese"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Azerbaijani"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Catalan"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -11619,11 +11701,31 @@ msgid "Croatian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Indonesian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Kannada"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Marathi"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Romanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
 msgid "Sardinian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Slovenian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Albanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -12063,6 +12165,15 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: openlibrary/plugins/openlibrary/home_member.py
+msgid "Borrowed before"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+#, python-format
+msgid "Borrowed %(when)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
 msgid "Borrow it soon, or it goes to the next reader."
 msgstr ""
 
@@ -12087,6 +12198,18 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/home_member.py
 #, python-format
 msgid "You're number %(position)d of %(size)d in line"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+msgid "Borrow again"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+msgid "Join waitlist"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+msgid "View book"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_member.py

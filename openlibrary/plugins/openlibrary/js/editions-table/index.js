@@ -1,4 +1,6 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import 'datatables.net-dt';
 import '../../../../../static/css/legacy-datatables.css';
 import { _, fmt } from '../i18n.js';
@@ -111,32 +113,7 @@ export function initEditionsTable() {
             language: datatablesLanguage(),
             pageLength: currentLength ? currentLength : DEFAULT_LENGTH,
             drawCallback: function () {
-                // A jQuery object is always truthy, so check its length for the toolbar's presence.
-                if ($('#ile-toolbar').length) {
-                    // `ile-items` is unset until the first ILE selection is made.
-                    const editionStorage = JSON.parse(sessionStorage.getItem('ile-items') || '{}').edition || [];
-                    const matchEdition = string => {
-                        return string.match(/OL[0-9]+[a-zA-Z]/);
-                    };
-                    for (const el of $('.ile-selected')) {
-                        const anchor = el.getElementsByTagName('a');
-                        if (anchor.length) {
-                            const edIdentifier = matchEdition(anchor[0].getAttribute('href'));
-                            if (!editionStorage.includes(edIdentifier[0])) {
-                                el.classList.remove('ile-selected');
-                            }
-                        }
-                    }
-                    for (const el of $('.ile-selectable')) {
-                        const anchor = el.getElementsByTagName('a');
-                        if (anchor.length) {
-                            const edIdentifier = matchEdition(anchor[0].getAttribute('href'));
-                            if (editionStorage.includes(edIdentifier[0])) {
-                                el.classList.add('ile-selected');
-                            }
-                        }
-                    }
-                }
+                window.ILE?.selectionManager.refreshEditionRows();
             }
         });
         initPagination(table);
