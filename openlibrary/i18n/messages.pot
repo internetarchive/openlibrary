@@ -565,7 +565,7 @@ msgstr ""
 msgid "Forgot your Internet Archive email?"
 msgstr ""
 
-#: account/email/forgot-ia.html login.html openlibrary/plugins/upstream/forms.py
+#: account/email/forgot-ia.html.jinja login.html openlibrary/plugins/upstream/forms.py
 msgid "Password"
 msgstr ""
 
@@ -1812,31 +1812,31 @@ msgstr ""
 msgid "Your book reviews will be shared anonymously with other patrons."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot Your Internet Archive Email?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Please enter your Open Library email and password, and we’ll retrieve your Archive.org email."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Your email is:"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Return to Log In?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Open Library Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Retrieve Archive.org Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot your Archive.org Password?"
 msgstr ""
 
