@@ -628,7 +628,7 @@ class SearchFacetsPartial:
         )
 
         if search_response.num_found is None:
-            raise SolrUnavailableError(search_response.error or "Solr query failed")
+            raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,

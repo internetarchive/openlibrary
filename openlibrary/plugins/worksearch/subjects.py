@@ -454,7 +454,7 @@ class SubjectEngine:
         )
 
         if raise_on_error and result.num_found is None:
-            raise SolrUnavailableError(result.error or "Solr query failed")
+            raise SolrUnavailableError(result.error or "Solr query failed", solr_select=result.solr_select)
 
         subject = Subject(
             key=key,
