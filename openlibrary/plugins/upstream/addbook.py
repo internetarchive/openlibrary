@@ -387,6 +387,7 @@ class addbook(delegate.page):
             {"title": i.title, "author_key": author_key.split("/")[-1]},
             doc_wrapper=make_work,
             q_op="AND",
+            request_label="ADD_BOOK_MATCH",
         )
 
         if result.num_found == 0:
@@ -449,7 +450,7 @@ class addbook(delegate.page):
             q[mapping[id_name]] = id_value
 
         solr = get_solr()
-        result = solr.select(q, doc_wrapper=make_work, q_op="AND")
+        result = solr.select(q, doc_wrapper=make_work, q_op="AND", request_label="ADD_BOOK_MATCH")
 
         if len(result.docs) > 1:
             # found multiple work matches

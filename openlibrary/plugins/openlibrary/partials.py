@@ -135,7 +135,7 @@ class WorkEditionsPartial:
 
     @classmethod
     def generate(cls, work_olid: str) -> dict[str, list[str]]:
-        doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}).get(f"/works/{work_olid}")
+        doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}, request_label="WORK_EDITION_KEYS").get(f"/works/{work_olid}")
         return {"editions": list(doc.get("edition_key") or []) if doc else []}
 
 
@@ -381,6 +381,7 @@ class CarouselCardPartial:
             limit=params.limit,
             facet=False,
             offset=params.page,
+            request_label="CAROUSEL_LOAD_MORE",
         )
         return results.get("docs", [])
 
@@ -1411,7 +1412,7 @@ async def gather_nearby_books_async(
     # ddc_sort is stored=false, so read it through /select (docValues are
     # returned there) rather than /get, which may serve from the update log.
     try:
-        anchor_res = await solr.select_async(f'key:"{safe_work_key}"', fields=["ddc_sort"], rows=1)
+        anchor_res = await solr.select_async(f'key:"{safe_work_key}"', fields=["ddc_sort"], rows=1, request_label="NEARBY_BOOKS_ANCHOR")
     except Exception:
         logger.exception("gather_nearby_books_async failed to fetch ddc_sort for %r", work_key)
         return None
@@ -1433,18 +1434,21 @@ async def gather_nearby_books_async(
                 f'type:work AND ddc_sort:"{ddc}"{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_EXACT_MATCH_ROWS,
+                request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
                 f'type:work AND ddc_sort:["000" TO "{ddc}"}}{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort desc",
+                request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
                 f'type:work AND ddc_sort:{{"{ddc}" TO "{_MAX_NUMERIC_DDC}"]{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort asc",
+                request_label="NEARBY_BOOKS",
             ),
         )
     except Exception:

@@ -94,7 +94,7 @@ def _solr_doc(work_id: int) -> web.storage:
     return web.storage(key=f"/works/OL{work_id}W", title=f"Work {work_id}")
 
 
-def _solr_docs(keys, fields) -> list[web.storage]:
+def _solr_docs(keys, fields, request_label=None) -> list[web.storage]:
     """Stands in for get_many_async: Solr has every work asked for, and no editions."""
     return [_solr_doc(int(key[len("/works/OL") : -1])) for key in keys if key.startswith("/works/")]
 
@@ -564,7 +564,7 @@ class TestPublicReadingLogIntegration:
 
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys if key.startswith("/works/")]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)
@@ -590,7 +590,7 @@ class TestPublicReadingLogIntegration:
         await async_db.execute("INSERT INTO ratings (username, work_id, rating) VALUES ('alice', 1, 2), ('alice', 2, 5), ('bob', 3, 5), ('bob', 1, 1)")
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)

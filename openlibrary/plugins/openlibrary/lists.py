@@ -307,7 +307,7 @@ class lists(delegate.page):
 
     def get_doc(self, key):
         if key.startswith("/subjects/"):
-            s = subjects.get_subject(key)
+            s = subjects.get_subject(key, request_label="SUBJECT_LISTS")
             if s.work_count > 0:
                 return s
             else:
@@ -535,7 +535,7 @@ class lists_json:
         query_path: str | None = None,
     ) -> dict | None:
         if path.startswith("/subjects/"):
-            doc = subjects.get_subject(path)
+            doc = subjects.get_subject(path, request_label="SUBJECT_LISTS")
         else:
             doc = site.get().get(path)
 
@@ -678,7 +678,7 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
     if not seeds:
         return []
 
-    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True)
+    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True, request_label="LIST_SEEDS")
     first_edition = {key: work_doc["editions"]["docs"][0] for key, work_doc in solr_works.items() if work_doc and work_doc.get("editions", {}).get("docs")}
 
     def doc_for(seed: ListSeed) -> dict | Thing | None:

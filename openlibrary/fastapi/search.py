@@ -1073,6 +1073,7 @@ def publisher_search_query(q: str) -> dict[str, Any]:
         "facet_contains": q,
         "facet_contains_ignoreCase": "true",
         "rows": 0,
+        "request_label": "PUBLISHER_SEARCH",
     }
 
 
