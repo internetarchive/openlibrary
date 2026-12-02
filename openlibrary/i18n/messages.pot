@@ -10281,7 +10281,7 @@ msgstr ""
 msgid "Italian"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Russian"
 msgstr ""
 
@@ -10289,7 +10289,7 @@ msgstr ""
 msgid "Chinese"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Japanese"
 msgstr ""
 
@@ -10297,11 +10297,11 @@ msgstr ""
 msgid "Arabic"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Dutch"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Polish"
 msgstr ""
 
@@ -10309,7 +10309,7 @@ msgstr ""
 msgid "Swedish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Turkish"
 msgstr ""
 
@@ -10333,7 +10333,7 @@ msgstr ""
 msgid "Hebrew"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Bengali"
 msgstr ""
 
@@ -11623,7 +11623,15 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Assamese"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Azerbaijani"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Catalan"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -11635,11 +11643,31 @@ msgid "Croatian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Indonesian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Kannada"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Marathi"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Romanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
 msgid "Sardinian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Slovenian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Albanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py

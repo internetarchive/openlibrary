@@ -106,4 +106,4 @@ jobs:
         run: |
           make i18n
           make test-i18n
-          pytest openlibrary/i18n/test_po_files.py
+          pytest openlibrary/i18n/test_po_files.py openlibrary/i18n/test_language_menu.py
