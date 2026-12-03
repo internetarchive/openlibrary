@@ -65,17 +65,6 @@ test('withHistory: newest first, no duplicates, at most 30, and only lines in th
     assert.doesNotMatch(body, /history-slot/);
 });
 
-test('findSummaryComment: only the bot comment that starts with the marker', () => {
-    const mine = { id: 2, user: { login: 'openlibrary-bot' }, body: `${sc.SUMMARY_MARKER}\nx` };
-    const comments = [
-        { id: 1, user: { login: 'someone' }, body: `${sc.SUMMARY_MARKER}\nfake` },
-        { id: 3, user: { login: 'openlibrary-bot' }, body: `quote: ${sc.SUMMARY_MARKER}` },
-        mine
-    ];
-    assert.equal(sc.findSummaryComment(comments, 'openlibrary-bot'), mine);
-    assert.equal(sc.findSummaryComment([], 'openlibrary-bot'), null);
-});
-
 const run = async ({ input, comments = [] }) => {
     const dir = mkdtempSync(join(tmpdir(), 'cr-summary-'));
     try {
@@ -124,6 +113,21 @@ test("upsertSummaryComment: edits the bot's existing comment, keeping its histor
     assert.equal(calls.create.length, 0);
     assert.equal(calls.update[0].comment_id, 41);
     assert.deepEqual(sc.parseHistory(calls.update[0].body), [entry('b'), entry('a')]);
+});
+
+test("upsertSummaryComment: edits only the bot's comment that starts with the marker", async () => {
+    const comments = [
+        { id: 1, user: { login: 'someone' }, body: `${sc.SUMMARY_MARKER}\nfake` },
+        { id: 3, user: { login: 'openlibrary-bot' }, body: `quote: ${sc.SUMMARY_MARKER}` },
+        { id: 2, user: { login: 'openlibrary-bot' }, body: `${sc.SUMMARY_MARKER}\nx` }
+    ];
+    const { calls } = await run({ input: { body: rendered(), entry: entry('a') }, comments });
+    assert.deepEqual(
+        calls.update.map(u => u.comment_id),
+        [2]
+    );
+    const { calls: none } = await run({ input: { body: rendered(), entry: entry('a') }, comments: comments.slice(0, 2) });
+    assert.equal(none.create.length, 1, "someone else's comment with the marker is not the bot's");
 });
 
 test('upsertSummaryComment: nothing to write without the file, and fails on anything post would not write', async () => {

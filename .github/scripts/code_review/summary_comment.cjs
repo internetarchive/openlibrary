@@ -59,10 +59,6 @@ const withHistory = (rendered, entry, previous) => {
     return rendered.replace(HISTORY_SLOT, block);
 };
 
-// The bot's summary comment on the PR, if it has one.
-const findSummaryComment = (comments, botLogin) =>
-    (comments || []).find(c => c && c.user && c.user.login === botLogin && String(c.body || '').startsWith(SUMMARY_MARKER)) || null;
-
 async function upsertSummaryComment({ github, context, core, require, process }) {
     const fs = require('node:fs');
     let input;
@@ -79,7 +75,7 @@ async function upsertSummaryComment({ github, context, core, require, process })
     }
     const { owner, repo } = context.repo;
     const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: prNumber, per_page: 100 });
-    const existing = findSummaryComment(comments, 'openlibrary-bot');
+    const existing = comments.find(c => c && c.user && c.user.login === 'openlibrary-bot' && String(c.body || '').startsWith(SUMMARY_MARKER));
     const body = withHistory(input.body, input.entry, existing && existing.body);
     if (existing) {
         await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
@@ -96,6 +92,5 @@ module.exports = {
     parseHistory,
     renderSummaryComment,
     withHistory,
-    findSummaryComment,
     upsertSummaryComment
 };
