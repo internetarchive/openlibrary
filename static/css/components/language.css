@@ -22,6 +22,11 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+  transition: transform var(--duration-press);
+}
+
+.language-popover__trigger:active {
+  transform: scale(var(--press-scale));
 }
 
 @media (pointer: coarse) {
@@ -57,6 +62,14 @@
   .language-popover .language-popover__chevron,
   .footer-languages .footer-languages__chevron {
     transition: none;
+  }
+
+  .language-popover__trigger {
+    transition: none;
+  }
+
+  .language-popover__trigger:active {
+    transform: none;
   }
 }
 
@@ -110,8 +123,6 @@
 .language-popover__list a {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-inline-sm);
   box-sizing: border-box;
   min-height: var(--menu-row-height);
   padding: var(--spacing-inset-xs) var(--menu-row-padding-inline);
@@ -150,6 +161,17 @@
   }
 }
 
+/* Forced colors drop the tint, which is the row's only visible selected mark */
+@media (forced-colors: active) {
+  .language-popover__list [aria-current] {
+    /* stylelint-disable scale-unlimited/declaration-strict-value -- system colors have no token */
+    background-color: Highlight;
+    color: HighlightText;
+    /* stylelint-enable scale-unlimited/declaration-strict-value */
+    forced-color-adjust: none;
+  }
+}
+
 .footer-languages summary {
   display: inline-flex;
   align-items: center;
@@ -160,10 +182,4 @@
 
 .footer-languages summary::-webkit-details-marker {
   display: none;
-}
-
-.footer-languages .locale-options a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-inline-sm);
 }

@@ -22,14 +22,22 @@ export function initWebsiteTranslationOptions() {
             event.preventDefault();
             const locale = link.dataset.langId;
             setValueInCookie('HTTP_LANG', locale);
-            // The server reads ?lang= ahead of the cookie, so it would undo the choice.
-            const url = new URL(location.href);
-            if (url.searchParams.has('lang')) {
-                url.searchParams.delete('lang');
-                location.replace(url);
-            } else {
+            const href = withoutLangParam(location.href);
+            if (href === location.href) {
                 location.reload();
+            } else {
+                location.replace(href);
             }
         });
     });
+}
+
+/**
+ * The server reads ?lang= ahead of the cookie, so leaving it in the URL would undo the choice.
+ */
+export function withoutLangParam(href) {
+    const url = new URL(href);
+    if (!url.searchParams.has('lang')) return href;
+    url.searchParams.delete('lang');
+    return url.href;
 }
