@@ -6,7 +6,6 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from datetime import datetime
-from math import ceil
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 from warnings import deprecated
@@ -1239,50 +1238,6 @@ class export_books(delegate.page):
                 raise KeyError("Unrecognized export type")
 
         return export
-
-
-def validate_follows_page(page, per_page, hits):
-    min_page = 1
-    max_page = max(min_page, ceil(hits / per_page))
-    if isinstance(page, int):
-        return min(max_page, max(min_page, page))
-    if isinstance(page, str) and page.isdigit():
-        return min(max_page, max(min_page, int(page)))
-    return min_page
-
-
-class my_follows(delegate.page):
-    path = r"/people/([^/]+)/(followers|following)"
-
-    def GET(self, username, key=""):
-        # Local import: openlibrary.fastapi.account imports this module, and this wrapper is temporary.
-        from openlibrary.fastapi.account import render_follows_page
-
-        page_size = 25
-        i = web.input(page=1)
-
-        # Validate page ID, force between 1 and max allowed by size and total count
-        follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
-        page = validate_follows_page(i.page, page_size, follow_count)
-
-        # Get slice of follows belonging to this page
-        offset = max(0, (page - 1) * page_size)
-        follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
-
-        mb = MyBooksTemplate(username, "following")
-        pending_action_msg = mb.get_pending_action_banner() if mb.me else ""
-        body = render_follows_page(
-            mb,
-            key,
-            page=page,
-            page_size=page_size,
-            follow_count=follow_count,
-            follows=follows,
-            request_path=web.ctx.fullpath,
-            pending_action_msg=pending_action_msg,
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_(key.capitalize())))
 
 
 def get_account_loans_json(user: User) -> dict[str, Any]:

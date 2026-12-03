@@ -1,20 +1,16 @@
-"""The ``/people/<name>/followers`` and ``/following`` pages on FastAPI, and their web.py handler.
+"""The ``/people/<name>/followers`` and ``/following`` pages.
 
-Both servers render the same body through ``render_follows_page`` until ops
-routes these paths to FastAPI. The shell around the pages is tested in
-``test_site_page.py``.
+The shell around the pages is tested in ``test_site_page.py``.
 """
 
 import datetime as dt
 from types import SimpleNamespace
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
 from openlibrary.core.follows import PubSub
 from openlibrary.fastapi.account import pages
-from openlibrary.plugins.upstream import account as legacy_account
 
 
 def follow_row(subscriber: str, publisher: str) -> dict:
@@ -100,7 +96,6 @@ def follows_page(site_page_app, monkeypatch):
     monkeypatch.setattr(PubSub, "get_followers_sync", get_followers)
     monkeypatch.setattr(PubSub, "get_following_sync", get_following)
     monkeypatch.setattr("openlibrary.fastapi.account.MyBooksTemplate", FakeMyBooks)
-    monkeypatch.setattr("openlibrary.plugins.upstream.account.MyBooksTemplate", FakeMyBooks)
     monkeypatch.setattr("openlibrary.fastapi.account.site", SimpleNamespace(get=StubSite))
     page.client = TestClient(site_page_app(pages))
     return page
@@ -190,7 +185,10 @@ def test_unknown_member_is_not_found(follows_page):
     response = follows_page.client.get("/people/testuser/followers")
 
     assert response.status_code == 404
-    assert "User testuser" in response.text
+    html = response.text
+    assert "<title>/people/testuser/followers is not found | Open Library</title>" in html
+    assert "404 - Page Not Found" in html
+    assert "/people/testuser/followers does not exist." in html
     assert follows_page.calls == []
 
 
@@ -198,29 +196,8 @@ def test_not_found_escapes_the_username_it_echoes(follows_page):
     response = follows_page.client.get("/people/%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E/followers")
 
     assert response.status_code == 404
-    assert "<img" not in response.text
-    assert "&lt;img" in response.text
-
-
-@pytest.mark.parametrize(
-    ("key", "rows_for_key", "url", "shown"),
-    [
-        ("followers", [follow_row("alice", "testuser")], "/people/testuser/followers", "alice"),
-        ("following", [follow_row("testuser", "bob")], "/people/testuser/following", "bob"),
-    ],
-)
-def test_webpy_handler_renders_the_fastapi_body(key, rows_for_key, url, shown, follows_page, request_context_fixture, monkeypatch):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    setattr(follows_page, key, rows_for_key)
-    for name, value in {"path": url, "fullpath": url, "env": {"QUERY_STRING": "", "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, name, value, raising=False)
-
-    body = str(legacy_account.my_follows().GET("testuser", key))
-
-    assert f'href="/people/{shown}/books"' in body
-    assert body in follows_page.client.get(url).text
-    assert "<title>" not in body  # the shell adds it, from the handler's title
+    assert "<img src=x" not in response.text
+    assert "&lt;img src=x onerror=alert(1)&gt;" in response.text
 
 
 def test_concurrent_requests_each_get_only_their_own_page(follows_page, site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):

@@ -15,8 +15,7 @@ from urllib.parse import unquote, urlencode, urlparse
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse
-from markupsafe import escape
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from infogami import config
@@ -31,7 +30,7 @@ from openlibrary.accounts.model import (
 from openlibrary.core import stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
-from openlibrary.core.follows import Follow, PubSub
+from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError
 from openlibrary.core.shell.request import PageMeta
@@ -94,26 +93,34 @@ def _cookie_secure() -> bool:
     return not get_ol_env().LOCAL_DEV
 
 
-def render_follows_page(
-    mb: MyBooksTemplate,
-    key: str,
-    *,
-    page: int,
-    page_size: int,
-    follow_count: int,
-    follows: list[Follow],
-    request_path: str,
-    pending_action_msg: str,
-) -> str:
-    """Render the follows list and its My Books shell.
+def _follows_page_number(page: str, page_size: int, follow_count: int) -> int:
+    """The requested page, clamped to the pages there are; anything that isn't a number is page 1."""
+    last_page = max(1, ceil(follow_count / page_size))
+    return min(last_page, max(1, int(page))) if page.isdigit() else 1
 
-    Shared with web.py's temporary ``my_follows`` wrapper so both servers render the same page.
-    """
-    body = render_jinja_template(
+
+def _follows_page(username: str, key: str, page: str, request: Request) -> SitePage:
+    if not site.get().get(f"/people/{username}"):
+        return SitePage(
+            render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path),
+            page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    page_size = 25
+    follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
+    page_number = _follows_page_number(page, page_size, follow_count)
+    offset = (page_number - 1) * page_size
+    follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
+
+    mb = MyBooksTemplate(username, "following")
+    pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
+    request_path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    follows_list = render_jinja_template(
         "account/follows.html.jinja",
         user=mb.user,
         num_found=follow_count,
-        page=page,
+        page=page_number,
         results_per_page=page_size,
         follows=follows,
         manage=key == "following" and mb.is_my_page,
@@ -121,54 +128,27 @@ def render_follows_page(
         current_user_key=mb.me.key if mb.me else None,
         total_pages=max(1, ceil(follow_count / page_size)),
     )
-    return render_jinja_template(
+    body = render_jinja_template(
         "account/follows_view.html.jinja",
         mb=mb,
-        template=body,
+        template=follows_list,
         header_title=_(key.capitalize()),
-        path=request_path.split("?", 1)[0],
+        path=request.url.path,
         request_path=request_path,
         shelf_ids=shelf_ids(),
         year=current_year(),
         pending_action_msg=pending_action_msg,
     )
-
-
-def _follows_page(username: str, key: str, page: str, request: Request) -> Response:
-    if not site.get().get(f"/people/{username}"):
-        return HTMLResponse(f"User {escape(username)}", status_code=status.HTTP_404_NOT_FOUND)
-
-    page_size = 25
-    follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
-    page_number = legacy_account.validate_follows_page(page, page_size, follow_count)
-    offset = max(0, (page_number - 1) * page_size)
-    follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
-
-    mb = MyBooksTemplate(username, "following")
-    pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
-    request_path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    return SitePage(
-        render_follows_page(
-            mb,
-            key,
-            page=page_number,
-            page_size=page_size,
-            follow_count=follow_count,
-            follows=follows,
-            request_path=request_path,
-            pending_action_msg=pending_action_msg,
-        ),
-        page=PageMeta(title=_(key.capitalize())),
-    )
+    return SitePage(body, page=PageMeta(title=_(key.capitalize())))
 
 
 @pages.get("/people/{username}/followers")
-def followers(username: str, request: Request, page: Annotated[str, Query()] = "1") -> Response:
+def followers(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
     return _follows_page(username, "followers", page, request)
 
 
 @pages.get("/people/{username}/following")
-def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> Response:
+def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
     return _follows_page(username, "following", page, request)
 
 
