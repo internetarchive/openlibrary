@@ -4,7 +4,7 @@
 
 ## Quick Reference
 
-**Stack:** Python 3.14 / web.py (Infogami) + FastAPI · Templetor (legacy) / **Jinja2 (preferred for new code)** templates · jQuery, Vue 3, Lit · Vite · Solr 10
+**Stack:** Python 3.14 / web.py (Infogami) + FastAPI · Templetor (legacy) / **Jinja2 (preferred for new code)** templates · Native JavaScript, Vue 3, Lit, legacy jQuery · Vite · Solr 10
 
 > 📖 **Guides:** [`docs/i18n/i18n.md`](/docs/i18n/i18n.md) — i18n best practices for Templetor, Jinja, and client-side strings. [`docs/frontend/design.md`](/docs/frontend/design.md) — read before touching `static/css/`, templates, macros, or `openlibrary/components/`; [`docs/frontend/web-components.md`](/docs/frontend/web-components.md) — also read before touching `openlibrary/components/lit/`. [`docs/ai-coding-guide.md`](/docs/ai-coding-guide.md) — full architecture and data-model. [`docs/core/database.md`](/docs/core/database.md) — read before writing SQL or touching the DB models. [`docs/core/fastapi-pages.md`](/docs/core/fastapi-pages.md) — read before moving an HTML page from web.py to FastAPI. [`docs/wiki/developers/frontend/jinja.md`](/developers/frontend/jinja.md) — Jinja template conventions and Templetor→Jinja conversion.
 
@@ -62,6 +62,7 @@ npm run watch               # Dev mode with hot reload
 - **JS:** oxlint + oxfmt (ESLint for Vue files only), single quotes, no jQuery in new code
 - **CSS:** Stylelint — no hex/named colors, use variables
 - **i18n (Internationalization):** Do not split sentences into separate translatable strings/fragments with HTML links. Instead, use single, unified translatable strings with Python formatting placeholders (e.g. `%(link_start)s` / `%(link_end)s`) so translators can position links according to the target language's grammatical structure.
+- **Strings rendered in the browser (Lit, Vue, plain JS):** call `_()` / `ngettext()` from `openlibrary/plugins/openlibrary/js/i18n.js` with the English. Don't add new `data-i18n` attributes, `label-*` translation props or Python-built string dicts for a component; those are an older pattern. See [`docs/i18n/i18n.md`](/docs/i18n/i18n.md).
 - **Branches:** `{issue-number}/{type}/{slug}`
 
 ### Code Comments

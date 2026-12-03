@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 from unicodedata import normalize
 
-import httpx
 import web
 from markupsafe import escape
 
 from infogami import config
 from infogami.infobase.client import storify
 from infogami.utils import delegate
+from infogami.utils.context import context
 from infogami.utils.view import public, render, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache
@@ -37,6 +37,7 @@ from openlibrary.plugins.upstream.utils import (
     get_language_name,
     safeget,
     urlencode,
+    vue_component_html,
 )
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
@@ -46,23 +47,20 @@ from openlibrary.plugins.worksearch.schemes.subjects import SubjectSearchScheme
 from openlibrary.plugins.worksearch.schemes.works import (
     WorkSearchScheme,
 )
-from openlibrary.plugins.worksearch.search import get_solr
+from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.request_context import get_request_lang, req_context, set_context_from_legacy_web_py, site
-from openlibrary.utils.solr import (
-    DEFAULT_PASS_TIME_ALLOWED,
-    DEFAULT_SOLR_TIMEOUT_SECONDS,
-    SolrRequestLabel,
-)
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from requests import Response
 
     from openlibrary.plugins.worksearch.schemes import SearchScheme
     from openlibrary.solr.solr_types import SolrDocument
+    from openlibrary.utils.solr import SolrRequestLabel
 
 logger = logging.getLogger("openlibrary.worksearch")
 
@@ -251,7 +249,12 @@ async def _run_work_search_async(
 public(get_request_lang)
 
 
-async def get_solr_works_async(work_keys: set[str], fields: Iterable[str] | None = None, editions=False) -> dict[str, web.storage]:
+async def get_solr_works_async(
+    work_keys: set[str],
+    fields: Iterable[str] | None = None,
+    editions=False,
+    request_label: SolrRequestLabel = "UNLABELLED",
+) -> dict[str, web.storage]:
     from openlibrary.plugins.worksearch.search import get_solr
 
     # Avoid making query if no work keys provided
@@ -269,6 +272,7 @@ async def get_solr_works_async(work_keys: set[str], fields: Iterable[str] | None
             rows=len(work_keys),
             fields=list(fields),
             facet=False,
+            request_label=request_label,
             extra_params=[
                 # {!terms f=key} uses Solr's TermsQuery, which avoids the
                 # maxBooleanClauses limit an OR-joined query hits at large key
@@ -283,7 +287,7 @@ async def get_solr_works_async(work_keys: set[str], fields: Iterable[str] | None
             for doc in resp.docs
         }
     else:
-        return {doc["key"]: doc for doc in await get_solr().get_many_async(work_keys, fields)}
+        return {doc["key"]: doc for doc in await get_solr().get_many_async(work_keys, fields, request_label=request_label)}
 
 
 # Create a sync wrapper for backward compatibility
@@ -328,33 +332,6 @@ def process_facet_counts(
         if field == "author_facet":
             field = "author_key"
         yield field, list(process_facet(field, web.group(facets, 2)))
-
-
-async def execute_solr_query_async(
-    solr_path: str,
-    params: dict | list[tuple[str, Any]],
-    _timeout: int | None = DEFAULT_SOLR_TIMEOUT_SECONDS,
-    _pass_time_allowed: bool = DEFAULT_PASS_TIME_ALLOWED,
-) -> httpx.Response | None:
-    url = solr_path
-    if params:
-        url += "&" if "?" in url else "?"
-        url += urlencode(params)
-
-    try:
-        response = await get_solr().raw_request(
-            solr_path,
-            urlencode(params),
-            _timeout=_timeout,
-            _pass_time_allowed=_pass_time_allowed,
-        )
-    except httpx.HTTPError:
-        logger.exception("Failed solr query")
-        return None
-    return response
-
-
-execute_solr_query = async_bridge.wrap(execute_solr_query_async)
 
 
 # Gates work_search.html's Search Inside band, mirroring the modal's gate.
@@ -776,22 +753,6 @@ def get_doc(doc: SolrDocument):
     return result
 
 
-def barcode_scanner_strings() -> dict[str, str]:
-    """Translated strings for ``<ol-barcode-scanner>``.
-
-    Keys and English strings must match ``DEFAULT_STRINGS`` in
-    ``openlibrary/components/BarcodeScanner.vue``; ``test_worksearch.py`` checks
-    that they do. Built in Python like the other component string sets (see
-    ``core/shell/shelf_labels.py``).
-    """
-    return {
-        "advanced": _("Advanced"),
-        "readTextIsbn": _("Read Text ISBN"),
-        "readTextIsbnHint": _("For books that print the ISBN without a barcode"),
-        "noBooksYet": _("Point your camera at a barcode! 📷"),
-    }
-
-
 class scan(delegate.page):
     """
     Experimental EAN barcode scanner page to scan and add/view books by their barcodes.
@@ -800,7 +761,10 @@ class scan(delegate.page):
     path = "/barcodescanner"
 
     def GET(self):
-        return render.barcodescanner(barcode_scanner_strings())
+        context.setdefault("show_ol_shell", False)
+        body = render_jinja_template("barcodescanner.html.jinja", vue_component_html=vue_component_html)
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Barcode Scanner (Beta)")))
 
 
 class search(delegate.page):
@@ -1009,6 +973,7 @@ def top_books_from_author(akey: str, rows=5) -> SearchResponse:
         sort="editions",
         rows=rows,
         facet=False,
+        request_label="MERGE_AUTHORS_TOP_BOOKS",
     )
 
 
@@ -1039,6 +1004,7 @@ class ListSearchRequest:
     fields: str
     sort: str
     api: Literal["", "next"]
+    list_type: str = "all"
 
     @staticmethod
     def from_web_input(i: web.storage) -> ListSearchRequest:
@@ -1065,6 +1031,7 @@ class ListSearchRequest:
             fields=fields,
             sort=i.get("sort", ""),
             api=i.get("api", ""),
+            list_type=i.get("type", "all"),
         )
 
 
@@ -1086,6 +1053,8 @@ class list_search(delegate.page):
             "search/lists.html.jinja",
             nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
             q=req.q,
+            sort_menu=sort_menu(req.sort, scheme="lists"),
+            type_menu=sort_menu(req.list_type, scheme="list_types", param="type", default_sort="all"),
             search_response=resp,
             previews=[lst.card(user.key if (user := get_current_user()) else None) for lst in lists],
             commified_num_found=commify(resp.num_found),
@@ -1102,7 +1071,8 @@ class list_search(delegate.page):
     ):
         return run_solr_query(
             ListSearchScheme(),
-            {"q": req.q},
+            # A type picked without a query browses every list of that type
+            {"q": req.q or ("*:*" if req.list_type != "all" else ""), "type": req.list_type},
             offset=req.offset,
             rows=req.limit,
             fields=req.fields,
@@ -1160,7 +1130,7 @@ class subject_search(delegate.page):
 def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
     """The sort menu for the web.py page being served; Templetor renders it with search/sort_options.html.jinja.
 
-    ``kwargs`` go to ``SortMenu.build`` (``scheme``, ``default_sort``, ``exclude``).
+    ``kwargs`` go to ``SortMenu.build`` (``scheme``, ``param``, ``default_sort``, ``exclude``).
     """
     user = site.get().get_user()
     return SortMenu.build(
@@ -1247,6 +1217,7 @@ def random_author_search(limit=10) -> SearchResponse:
         {"q": "*:*"},
         rows=limit,
         sort="random.hourly",
+        request_label="RANDOM_AUTHORS",
     )
 
 
@@ -1319,6 +1290,8 @@ async def _process_solr_search_response(response: SearchResponse, fields: str) -
     Handles the post-processing of the Solr response, which is common
     to both sync and async versions.
     """
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
     processed_response = response.raw_resp["response"]
 
     if response.highlighting is not None:

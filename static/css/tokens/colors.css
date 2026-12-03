@@ -102,7 +102,7 @@
 
   /* Text */
   --color-text: var(--neutral-800);
-  --color-text-heading: var(--neutral-800); /* same ink as body; size and weight carry the hierarchy */
+  --color-text-heading: var(--neutral-900); /* a step darker than body text */
   --color-text-secondary: var(--neutral-600);
   --color-text-muted: var(--neutral-500); /* only readable on white or --neutral-50 */
   --color-text-inverse: var(--white);
@@ -166,6 +166,10 @@
      evenly spaced here, so this is one role wanting a half-step rather than a
      missing rung, and it's a mix like the selected-state tokens above. */
   --color-control-border: color-mix(in srgb, var(--neutral-200), var(--neutral-300));
+
+  /* Edge of a text input. An empty input has only its edge to say where it is,
+     so it meets the 3:1 non-text floor that a labelled button doesn't need. */
+  --color-input-border: color-mix(in srgb, var(--neutral-400) 60%, var(--neutral-500));
 
   /* Hover for raised controls. One step down the ramp from --color-control-bg,
      which is what makes the hover register now that the resting fill is already

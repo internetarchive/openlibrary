@@ -3,7 +3,7 @@
 // status of an existing review, or skips, and writes the range, diff and settings the model reads.
 'use strict';
 
-const { filterDiff, verdictFindings, heldBackOpen, unresolvedThreadCount, supersededCommit } = require('./shared.cjs');
+const { filterDiff, verdictFindings, heldBackOpen, unresolvedThreadCount, lastReviewedSha, coversSha, rereviews, botReviews } = require('./shared.cjs');
 
 // The paths to review once files identical to the base branch's tip are left out, or null to
 // change nothing: when no file matches, or GitHub's lists are cut short (300 files in a compare, a
@@ -75,9 +75,9 @@ async function resolveRange({ github, context, core, require, process }) {
     // Superseded reviews (see shared.cjs) are left out: the next review starts from the last review
     // that was not overtaken, so it covers everything a superseded one saw, including findings that
     // never became threads, and a commit whose only review was superseded still gets reviewed.
-    const ours = reviews.filter(r => r.user && r.user.login === 'openlibrary-bot' && r.commit_id && !supersededCommit(r.body));
+    const ours = botReviews(reviews).filter(r => r.commit_id);
     const prior = ours.length ? ours[ours.length - 1] : null;
-    const priorSha = prior ? prior.commit_id : null;
+    const priorSha = prior ? lastReviewedSha(prior) : null;
 
     let base = pr.base.sha,
         incremental = false,
@@ -135,7 +135,7 @@ async function resolveRange({ github, context, core, require, process }) {
                     core.info('Only base branch merges since the last review -- reposting its verdict.');
                     core.setOutput('pr', String(prNumber));
                     core.setOutput('head_sha', head);
-                    core.setOutput('verdict_sha', prior.commit_id);
+                    core.setOutput('verdict_sha', priorSha);
                     core.setOutput('skip', 'false');
                     core.setOutput('repost', 'true');
                     return;
@@ -156,7 +156,7 @@ async function resolveRange({ github, context, core, require, process }) {
         // existing review implies; otherwise re-post the status without running the model.
         // This must pick the same review as status.cjs's repost path (the last bot review on this
         // head with a body); a test checks the two agree. `prior` has no body filter, so it can differ.
-        const onHead = ours.filter(r => r.commit_id === head && r.body);
+        const onHead = ours.filter(r => coversSha(r, head) && r.body);
         const reviewForVerdict = onHead.length ? onHead[onHead.length - 1] : null;
 
         // GraphQL, because REST has no resolved/outdated state. On an error, re-post: the status
@@ -195,7 +195,7 @@ async function resolveRange({ github, context, core, require, process }) {
         // The same pass rule as status.cjs's decideStatus.
         // oxlint-disable-next-line eqeqeq -- loose on purpose: null or undefined
         const postSucceeded = reviewForVerdict != null;
-        let findings = reviewForVerdict ? verdictFindings(reviewForVerdict) : null;
+        let findings = reviewForVerdict ? verdictFindings(reviewForVerdict, head) : null;
         if (findings === 0 && heldBackOpen(ours)) findings = 1;
         const unresolved = unresolvedThreadCount(threads);
         const expectedState = postSucceeded && findings === 0 && unresolved === 0 ? 'success' : 'failure';
@@ -236,7 +236,7 @@ async function resolveRange({ github, context, core, require, process }) {
         core.info('Every file the PR changes already matches the base branch -- reposting the last verdict.');
         core.setOutput('pr', String(prNumber));
         core.setOutput('head_sha', head);
-        core.setOutput('verdict_sha', prior.commit_id);
+        core.setOutput('verdict_sha', priorSha);
         core.setOutput('skip', 'false');
         core.setOutput('repost', 'true');
         return;
@@ -273,7 +273,8 @@ async function resolveRange({ github, context, core, require, process }) {
                 incremental,
                 full_review: full,
                 prior_review_sha: incremental ? priorSha : null,
-                prior_review_at: prior ? prior.submitted_at : null,
+                // A commit added to the review ran later than the review was submitted.
+                prior_review_at: prior ? (rereviews(prior.body).pop() || { at: prior.submitted_at }).at : null,
                 files
             },
             null,

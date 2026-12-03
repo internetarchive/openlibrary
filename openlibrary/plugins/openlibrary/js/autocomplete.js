@@ -1,8 +1,11 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
+import { _, fmt } from './i18n.js';
 // jquery plugins to provide author, language, and subject autocompletes.
 import './jquery-ui-autocomplete'; // widget + autocomplete + mouse
 import './jquery-ui-sortable'; // drag-to-reorder of the dropdown
-import 'jquery-ui-touch-punch'; // this makes drag-to-reorder work on touch devices
+// oxlint-disable-next-line no-restricted-imports -- this makes drag-to-reorder work on touch devices
+import 'jquery-ui-touch-punch';
 
 /**
  * Port of code in vendor/js/jquery-autocomplete removed in e91119b
@@ -30,7 +33,8 @@ export const mapApiResultsToAutocompleteSuggestions = (results, labelFormatter, 
     const mapAPIResultToSuggestedItem = r => ({
         key: r.key,
         label: labelFormatter(r),
-        value: r.name
+        value: r.name,
+        ...(r.recent ? { recent: true } : {})
     });
 
     // When no results if callback is defined, append a create new entry
@@ -44,6 +48,86 @@ export const mapApiResultsToAutocompleteSuggestions = (results, labelFormatter, 
     return results.map(mapAPIResultToSuggestedItem);
 };
 
+/**
+ * Add the value of every row of a multi-input autocomplete whose key changed
+ * since the page loaded to a store of recent values. Each row holds its
+ * original key in `data-recent-initial`; rows added on the page have none.
+ * @param {HTMLElement} container - the `.multi-input-autocomplete` element
+ * @param {import('./recent-values.js').RecentValueStore} store
+ */
+export function addChangedRowsToRecentValues(container, store) {
+    container.querySelectorAll('.mia__input').forEach(row => {
+        const key = row.querySelector('.ac-input__value')?.value;
+        const name = row.querySelector('.ac-input__visible')?.value.trim();
+        if (key && name && key !== (row.dataset.recentInitial || '')) {
+            store.addRecentValue({ key, name });
+            row.dataset.recentInitial = key;
+        }
+    });
+}
+
+/**
+ * Block the enclosing form's submit while a row has text typed in but nothing picked
+ * from the suggestions (an empty hidden key), and show `message` on that row instead.
+ * @param {HTMLElement} container - the .multi-input-autocomplete element
+ * @param {string} message - error shown on the row's visible input
+ */
+export function requirePickOnSubmit(container, message) {
+    const form = container.closest('form');
+    if (!form) {
+        return;
+    }
+    // The browser checks validity before the submit event, so a message left set
+    // would block the next save without this check re-running.
+    container.addEventListener('input', clearUnpickedMessage);
+    container.addEventListener('focusout', clearUnpickedMessage);
+    form.addEventListener('submit', event => {
+        const row = findUnpickedRow(container);
+        if (row) {
+            event.preventDefault();
+            showUnpickedMessage(row.querySelector('.ac-input__visible'), message);
+        }
+    });
+}
+
+/**
+ * Find the first row with a value typed into any of its fields but no key picked.
+ * @param {HTMLElement} container - the .multi-input-autocomplete element
+ * @returns {HTMLElement|undefined} the row's .ac-input element
+ */
+function findUnpickedRow(container) {
+    return [...container.querySelectorAll('.ac-input')].find(row => {
+        const hasText = [...row.querySelectorAll('input:not([type="hidden"])')].some(input => input.value.trim());
+        return hasText && !row.querySelector('.ac-input__value').value.trim();
+    });
+}
+
+/**
+ * Clear the unpicked-row message from the row the event happened in.
+ * @param {Event} event - an input or focusout event from inside the container
+ */
+function clearUnpickedMessage(event) {
+    event.target.closest('.ac-input')?.querySelector('.ac-input__visible').setCustomValidity('');
+}
+
+/**
+ * Show `message` on the input, first switching to its <ol-tabs> panel if that is
+ * hidden, since the browser can't show the message on a hidden field.
+ * @param {HTMLInputElement} input - the row's visible input
+ * @param {string} message - error to show
+ * @returns {Promise<void>}
+ */
+async function showUnpickedMessage(input, message) {
+    const panel = input.closest('ol-tabs > [id]');
+    const tabs = panel?.parentElement;
+    if (tabs && tabs.selected !== panel.id) {
+        tabs.selected = panel.id;
+        await tabs.updateComplete;
+    }
+    input.setCustomValidity(message);
+    input.reportValidity();
+}
+
 export function init() {
     /**
      * Some extra options for when creating an autocomplete input field
@@ -54,7 +138,12 @@ export function init() {
      *     a boolean.
      * @property{string} [new_name] - name to display when __new__ selected. Defaults to the query
      * @property {boolean} [allow_empty] - whether to allow empty list. Only applies to multi-select
+     * @property {string} [require_pick_message] - when set, saving the form is blocked while a row
+     *     has text typed in but no suggestion picked, and this message is shown on that row.
+     *     Only applies to multi-select.
      * @property {boolean} [sortable=false]
+     * @property {import('./recent-values.js').RecentValueStore} [recent_store] - offer its values
+     *     when the input is focused empty, and add the values saved with the form to it
      */
 
     /**
@@ -82,7 +171,7 @@ export function init() {
                     $list
                         .find('li')
                         .removeClass('ac_over')
-                        .filter((_, el) => $(el).data('ui-autocomplete-item').key === ui.item.key)
+                        .filter((index, el) => $(el).data('ui-autocomplete-item')?.key === ui.item.key)
                         .addClass('ac_over');
                 }
                 return ac_opts.autoFill;
@@ -109,8 +198,16 @@ export function init() {
         };
 
         $.widget('custom.autocompleteHTML', $.ui.autocomplete, {
+            _create() {
+                this._super();
+                // Headings are not pickable.
+                this.widget().menu('option', 'items', '> :not(.ac_heading)');
+            },
             _renderMenu($ul, items) {
                 $ul.addClass('ac_results').attr('id', this.ulRef);
+                if (items.some(item => item.recent)) {
+                    $('<li class="ac_heading" role="presentation">').text(_('Recently used')).appendTo($ul);
+                }
                 items.forEach(item => {
                     $('<li>').data('ui-autocomplete-item', item).attr('aria-label', item.value).html(item.label).appendTo($ul);
                 });
@@ -119,6 +216,11 @@ export function init() {
             }
         });
         const options = $.extend(default_ac_opts, ac_opts);
+        const recentStore = ol_ac_opts.recent_store;
+        if (recentStore) {
+            // An empty input searches too, to show the recent values.
+            options.minLength = 0;
+        }
         options.source = function (q, response) {
             const term = options.termPreprocessor(q.term);
             const params = {
@@ -128,7 +230,16 @@ export function init() {
             if (location.search.indexOf('lang=') !== -1) {
                 params.lang = new URLSearchParams(location.search).get('lang');
             }
-            if (params.q.length < options.minChars) return;
+            if (recentStore && term === '') {
+                const values = recentStore.getRecentValues().map(({ key, name }) => ({ key, name, recent: true }));
+                response(mapApiResultsToAutocompleteSuggestions(values, options.formatItem));
+                return;
+            }
+            if (params.q.length < options.minChars) {
+                // Typing has started: close the recent values.
+                if (recentStore) response([]);
+                return;
+            }
             return $.ajax({
                 url: ol_ac_opts.endpoint,
                 data: params
@@ -147,6 +258,13 @@ export function init() {
             .on('keypress', function () {
                 $(this).removeClass('accept').removeClass('reject');
             });
+        if (recentStore) {
+            $(_this).on('focus', function () {
+                if (!this.value) {
+                    $(this).autocompleteHTML('search', '');
+                }
+            });
+        }
     }
 
     /**
@@ -174,6 +292,19 @@ export function init() {
             setup_autocomplete(this, ol_ac_opts, ac_opts);
         });
         const allow_empty = ol_ac_opts.allow_empty;
+
+        // Only rows the patron changed become recent: re-saving a book shouldn't
+        // make its old values recent.
+        const recentStore = ol_ac_opts.recent_store;
+        if (recentStore) {
+            container.find('.mia__input').each(function () {
+                this.dataset.recentInitial = $(this).find('.ac-input__value').val() || '';
+            });
+            container.closest('form').on('submit', function (event) {
+                if (event.originalEvent?.submitter?.name === '_delete') return;
+                addChangedRowsToRecentValues(container[0], recentStore);
+            });
+        }
 
         function update_visible() {
             if (allow_empty || container.find('.mia__input').length > 1) {
@@ -211,6 +342,10 @@ export function init() {
 
         update_visible();
 
+        if (ol_ac_opts.require_pick_message) {
+            requirePickOnSubmit(container[0], ol_ac_opts.require_pick_message);
+        }
+
         if (ol_ac_opts.sortable) {
             container.sortable({
                 handle: '.mia__reorder',
@@ -238,7 +373,7 @@ export function init() {
             const totalItems = $allItems.length;
 
             // Create a clear message showing current position
-            const message = `Enter the new position (1-${totalItems}):`;
+            const message = fmt(_('Enter the new position (1-%(total)s):'), { total: totalItems });
 
             const userInput = prompt(message);
 
@@ -251,13 +386,13 @@ export function init() {
 
             // Validate the input
             if (isNaN(newPosition) || newPosition < 1 || newPosition > totalItems) {
-                alert(`Please enter a valid number between 1 and ${totalItems}.`);
+                alert(fmt(_('Please enter a valid number between 1 and %(total)s.'), { total: totalItems }));
                 return;
             }
 
             // Check if it's the same position
             if (newPosition === currentPosition) {
-                alert('Item is already at that position.');
+                alert(_('Item is already at that position.'));
                 return;
             }
 

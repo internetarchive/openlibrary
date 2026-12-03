@@ -123,7 +123,5 @@ class MergeStatsData:
 
 @pages.get("/stats/merges")
 async def merge_stats(form: Annotated[MergeStatsForm, Query()], nav: MergeStatsNavDep) -> SitePage:
-    body = render_jinja_template(
-        "merge_request_table/merge_request_stats.html.jinja", form=form, nav=nav, data=await MergeStatsData.read(form), rate_label=_("Merged %")
-    )
+    body = render_jinja_template("merge_request_table/merge_request_stats.html.jinja", form=form, nav=nav, data=await MergeStatsData.read(form))
     return SitePage(body, page=PageMeta(title=_("Community Edit Request Statistics")))
