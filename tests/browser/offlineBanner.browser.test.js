@@ -1,5 +1,5 @@
-import { cdp } from '@vitest/browser/context';
 import { expect, test } from 'vitest';
+import { cdp } from 'vitest/browser';
 import '../../static/css/tokens/motion.css';
 import '../../static/css/tokens/spacing.css';
 import '../../static/css/base/helpers-common.css';
