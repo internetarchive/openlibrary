@@ -46,8 +46,8 @@ screenshots differ with platform font rendering.
 ## Logged-in tests
 
 Most specs check pages anonymously, then again inside a
-`test.describe('when logged in')` block. `login(page)` in `helpers.ts` posts to
-`/account/login.json`, which drops the session cookie into the browser
+`test.describe('when logged in')` block. `login(page)` in `helpers.ts` posts to the
+`/account/login` form endpoint, which drops the session cookie into the browser
 context, so the next `page.goto()` is already authenticated:
 
 ```javascript
@@ -60,14 +60,13 @@ test.describe('when logged in', () => {
 });
 ```
 
-Against the local stack it uses the seeded `openlibrary` / `openlibrary`
-patron. Against any other host set credentials, or logged-in tests skip:
+Against the local stack it logs in as `openlibrary@example.com`, which the dev
+mock IA auth resolves to the seeded `openlibrary` patron. Against any other host set credentials, or logged-in tests skip:
 
 | Variable | Used for |
 |---|---|
-| `OL_E2E_USERNAME` / `OL_E2E_PASSWORD` | `login()` session helper (infogami username + password) |
+| `OL_E2E_EMAIL` / `OL_E2E_PASSWORD` | IA account email + password, for `login()` and tests that drive the login form |
 | `OL_E2E_S3_ACCESS` / `OL_E2E_S3_SECRET` | `login()` with IA S3 keys instead |
-| `OL_E2E_EMAIL` | tests that drive the login form, which authenticates against IA by email |
 
 The dev mock IA auth (`docker/mockservices/main.py`) accepts any email with any
 non-empty password, so it can't tell a wrong password from a right one — except

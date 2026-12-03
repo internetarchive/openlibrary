@@ -38,7 +38,7 @@ test.describe('Login page @smoke', () => {
     });
 
     test('form login with valid credentials signs the patron in', async ({ page }) => {
-        // The form authenticates against IA by email, unlike login.json. Reached
+        // The form authenticates against IA by email. Reached
         // directly it posts an empty redirect, and the login route treats that as
         // "no redirect" and falls back to My Books (openlibrary/fastapi/account.py),
         // which then resolves to the patron's own /people/<user>/books.

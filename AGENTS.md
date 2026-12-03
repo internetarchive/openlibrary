@@ -4,7 +4,7 @@
 
 ## Quick Reference
 
-**Stack:** Python 3.14 / web.py (Infogami) + FastAPI · Templetor (legacy) / **Jinja2 (preferred for new code)** templates · jQuery, Vue 3, Lit · Vite · Solr 10
+**Stack:** Python 3.14 / web.py (Infogami) + FastAPI · Templetor (legacy) / **Jinja2 (preferred for new code)** templates · Native JavaScript, Vue 3, Lit, legacy jQuery · Vite · Solr 10
 
 > 📖 **Guides:** [`docs/i18n/i18n.md`](/docs/i18n/i18n.md) — i18n best practices for Templetor, Jinja, and client-side strings. [`docs/frontend/design.md`](/docs/frontend/design.md) — read before touching `static/css/`, templates, macros, or `openlibrary/components/`; [`docs/frontend/web-components.md`](/docs/frontend/web-components.md) — also read before touching `openlibrary/components/lit/`. [`docs/ai-coding-guide.md`](/docs/ai-coding-guide.md) — full architecture and data-model. [`docs/core/database.md`](/docs/core/database.md) — read before writing SQL or touching the DB models. [`docs/core/fastapi-pages.md`](/docs/core/fastapi-pages.md) — read before moving an HTML page from web.py to FastAPI. [`docs/wiki/developers/frontend/jinja.md`](/developers/frontend/jinja.md) — Jinja template conventions and Templetor→Jinja conversion.
 
@@ -70,10 +70,29 @@ your own JS passes without running your code. See `tests/e2e/README.md`.
 ### Code Style
 
 - **Python:** Ruff for linting and `ruff format` for formatting, line length 162, double quotes
+- **Lint suppressions:** scope them to one line with `# noqa: <CODE>`; never add a file, or a code, to `per-file-ignores` in `pyproject.toml`
 - **JS:** oxlint + oxfmt (ESLint for Vue files only), single quotes, no jQuery in new code
 - **CSS:** Stylelint — no hex/named colors, use variables
 - **i18n (Internationalization):** Do not split sentences into separate translatable strings/fragments with HTML links. Instead, use single, unified translatable strings with Python formatting placeholders (e.g. `%(link_start)s` / `%(link_end)s`) so translators can position links according to the target language's grammatical structure.
+- **Strings rendered in the browser (Lit, Vue, plain JS):** call `_()` / `ngettext()` from `openlibrary/plugins/openlibrary/js/i18n.js` with the English. Don't add new `data-i18n` attributes, `label-*` translation props or Python-built string dicts for a component; those are an older pattern. See [`docs/i18n/i18n.md`](/docs/i18n/i18n.md).
 - **Branches:** `{issue-number}/{type}/{slug}`
+
+### Code Comments
+
+Write comments for someone reading the code as it is now, with no access to the issue, the PR or your session.
+
+- Default to no comment. Add one only when it tells the reader something the code can't: why it's done this way, a constraint or invariant, a workaround, or a consequence that lives elsewhere. Before adding one, name the mistake it prevents.
+- Don't restate the code, or repeat what a well-named function already says. `# Set a one-minute timeout` above `timeout=60` adds nothing. If the code needs narrating to be followed, rename things or split the function instead.
+- Describe the code, not its history. No "now uses", "changed to", "previously", "fixed the bug where" or "as discussed". That belongs in the commit message and PR description.
+- Keep length proportional to the complexity. Most comments are one short line. Longer is fine for a hard algorithm, a regex or a subtle race. If a workaround needs a paragraph of justification, fix the code.
+- Don't address the reviewer, the user or the next agent. No section banners, no commented-out code.
+- Doc comments (JSDoc with types, `:param name:` docstrings) say what a value means, not how the function works inside.
+- Keep existing comments unless your change makes them wrong, and then fix them.
+- Before finishing, reread every comment you added as a new contributor would, and delete the ones that break these rules.
+
+### Picking Up an Issue
+
+Agents opening PRs follow [`CONTRIBUTING.md`](CONTRIBUTING.md) like everyone else: read it before starting work on an issue, including the `Good First Issue` rules (the bot closes PRs from authors who haven't commented on the issue).
 
 ### Entry Points
 

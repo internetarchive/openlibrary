@@ -8,14 +8,13 @@ import { repeat } from 'lit/directives/repeat.js';
 // modules here — re-running customElements.define() throws NotSupportedError,
 // which aborts the rest of that bundle and unregisters every other component.
 import { debounce } from '../nonjquery_utils.js';
-import { sprintf } from '../i18n.js';
+import { fmt } from '../i18n.js';
 import { trackEvent } from '../ol.analytics.js';
 import { buildPartialsUrl } from '../utils.js';
-import { readLabels } from '../book-state.js';
+import { isWorkKey, orphanedEditionKey } from '../book-state.js';
 import {
     AVAILABILITY_OPTIONS,
     AVAILABILITY_TO_PARAMS,
-    availabilityOptionsFromElement,
     DEFAULT_AVAILABILITY,
     DEFAULT_LANGUAGE_OPTIONS,
     DEFAULT_SEARCH_MODAL_STRINGS,
@@ -26,7 +25,6 @@ import {
     recentSearchUsedAllWords,
     removeRecentSearch,
     saveRecentSearch,
-    searchModalStringsFromElement,
     siteLanguageToMarc,
     SS_AVAILABILITY_KEY,
     SS_LANGUAGES_KEY,
@@ -110,8 +108,8 @@ const compactCount = n => new Intl.NumberFormat(undefined, { notation: 'compact'
 // A drag the trigger should accept: it carries plain text (a text selection
 // or a URL) and is not an ILE book selection, which stores JSON as text/plain.
 function isTextDrag(dataTransfer) {
-    const types = Array.from(dataTransfer?.types || []);
-    return types.includes('text/plain') && !types.includes('application/x.ile+json');
+    const types = new Set(Array.from(dataTransfer?.types || []));
+    return types.has('text/plain') && !types.has('application/x.ile+json');
 }
 
 export class SearchModal extends LitElement {
@@ -199,7 +197,7 @@ export class SearchModal extends LitElement {
             border: none;
             color: inherit;
             font: inherit;
-            font-size: 17px;
+            font-size: var(--font-size-body-xlarge);
             line-height: 1.4;
         }
 
@@ -229,7 +227,7 @@ export class SearchModal extends LitElement {
             color: var(--color-text-muted);
             font: inherit;
             font-size: var(--font-size-label-medium);
-            font-weight: 600;
+            font-weight: var(--font-weight-semibold);
             letter-spacing: 0.04em;
             cursor: pointer;
             white-space: nowrap;
@@ -600,7 +598,7 @@ export class SearchModal extends LitElement {
             display: block;
             overflow: hidden;
             color: var(--color-text);
-            font-weight: 600;
+            font-weight: var(--font-weight-semibold);
             text-decoration: none;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -610,7 +608,7 @@ export class SearchModal extends LitElement {
             display: block;
             overflow: hidden;
             color: var(--color-text-muted);
-            font-size: 13px;
+            font-size: var(--font-size-body-small);
             text-overflow: ellipsis;
             white-space: nowrap;
         }
@@ -619,7 +617,7 @@ export class SearchModal extends LitElement {
             display: block;
             color: var(--color-text-muted);
             font-size: var(--font-size-label-medium);
-            font-weight: 400;
+            font-weight: var(--font-weight-regular);
         }
 
         /* The title truncates; the badge beside it stays whole. */
@@ -644,7 +642,7 @@ export class SearchModal extends LitElement {
             border: 1px solid var(--color-border-subtle);
             border-radius: var(--border-radius-badge);
             font-size: var(--font-size-label-medium);
-            font-weight: 500;
+            font-weight: var(--font-weight-medium);
             line-height: 1.5;
             white-space: nowrap;
             color: var(--color-text-muted);
@@ -799,7 +797,7 @@ export class SearchModal extends LitElement {
         .ft-quote mark {
             background-color: var(--amber-100);
             color: inherit;
-            font-weight: 500;
+            font-weight: var(--font-weight-medium);
             border-radius: var(--border-radius-sm);
             padding: 0 var(--spacing-inline-xs);
             margin: 0 calc(-1 * var(--spacing-inline-xs));
@@ -881,7 +879,7 @@ export class SearchModal extends LitElement {
 
         /* A past query, not a book title — lighter than the result rows. */
         .recent-result .result__title {
-            font-weight: 500;
+            font-weight: var(--font-weight-medium);
         }
 
         .result__recent-icon {
@@ -1122,14 +1120,8 @@ export class SearchModal extends LitElement {
         this._langsLoading = false;
         this._navigatingKey = null;
 
-        // Availability options. Defaults to the built-in English list; the
-        // localized list (from the trigger's data-i18n) is set in
-        // initSearchModal before the modal first renders.
         this._availabilityOptions = AVAILABILITY_OPTIONS;
 
-        // Chrome strings (labels, placeholders, status messages). Defaults to
-        // English; the translated set (from the trigger's data-i18n-ui) is set
-        // in initSearchModal before the modal first renders.
         this._i18n = DEFAULT_SEARCH_MODAL_STRINGS;
 
         // Curated set shown instantly; replaced by the real catalogue list
@@ -1210,7 +1202,6 @@ export class SearchModal extends LitElement {
         // For the rows' shelf buttons. State is keyed by work OLID and outlives
         // the query, so a book seen again never refetches. Filled on intent.
         this._userKey = '';
-        this._shelfLabels = null;
         this._readingState = new Map();
         this._stateRequested = new Set();
         this._shelfStateWanted = false;
@@ -1625,7 +1616,6 @@ export class SearchModal extends LitElement {
                     label=${this._i18n.languageLabel}
                     placeholder=${this._i18n.languagePlaceholder}
                     unselected-heading=${this._i18n.languageHeading}
-                    loading-label=${this._i18n.languagesLoading}
                     ?loading=${this._langsLoading}
                     .items=${this._languageItems}
                     .selected=${this._languages}
@@ -1723,7 +1713,7 @@ export class SearchModal extends LitElement {
     _renderInterpretation() {
         const q = this._ftQuery;
         if (this._ftFellBack) {
-            return html`<p class="ft-note">${sprintf(this._i18n.insideNoExactMatches, q)}</p>`;
+            return html`<p class="ft-note">${fmt(this._i18n.insideNoExactMatches, { query: q })}</p>`;
         }
         if (!isAutoPhrasedQuery(q)) return nothing;
         if (this._fulltextFilters().allWords) {
@@ -1733,7 +1723,7 @@ export class SearchModal extends LitElement {
             </p>`;
         }
         return html`<p class="ft-note">
-            ${sprintf(this._i18n.insideExactMatches, q)}
+            ${fmt(this._i18n.insideExactMatches, { query: q })}
             <button type="button" class="ft-note__action" @click=${this._searchAllWords}>${this._i18n.insideSearchAllWords}</button>
         </p>`;
     }
@@ -1824,8 +1814,7 @@ export class SearchModal extends LitElement {
     }
 
     _seeAllInsideLabel() {
-        const label = this._ftTotal === 1 ? this._i18n.seeAllInsideOne : this._i18n.seeAllInsideMany;
-        return sprintf(label, this._ftTotal.toLocaleString());
+        return this._i18n.seeAllInside(this._ftTotal);
     }
 
     // Opens BookReader searching for what FTS was sent. `q` is the query the hit answers, not the input.
@@ -1888,7 +1877,7 @@ export class SearchModal extends LitElement {
                                     <button
                                         type="button"
                                         class="result__remove-recent"
-                                        aria-label=${sprintf(this._i18n.removeRecent, s)}
+                                        aria-label=${fmt(this._i18n.removeRecent, { query: s })}
                                         @click=${e => {
                                             e.stopPropagation();
                                             this._recentSearches = removeRecentSearch(s, this._mode);
@@ -2099,7 +2088,7 @@ export class SearchModal extends LitElement {
 
         let badge = nothing;
         if (otherLang) {
-            badge = html`<span class="result__badge">${sprintf(this._i18n.readableInLanguage, otherLang)}</span>`;
+            badge = html`<span class="result__badge">${fmt(this._i18n.readableInLanguage, { language: otherLang })}</span>`;
         } else if (readable) {
             badge = html`<span class="result__badge result__badge--readable">${this._i18n.accessReadable}</span>`;
         }
@@ -2131,7 +2120,12 @@ export class SearchModal extends LitElement {
 
     // Shelf is work-level, so the button acts on the work even when the row
     // links to an edition; the edition rides along so the shelf records the copy.
+    // An edition with no work has no shelf, so its button only offers lists.
     _renderShelfButton(work, edition, title) {
+        const orphan = orphanedEditionKey(work.key);
+        if (orphan) {
+            return html`<ol-shelf-button variant="outline" lists-only work-key=${orphan} book-title=${title} user-key=${this._userKey}></ol-shelf-button>`;
+        }
         const state = this._readingState.get(olidOf(work.key));
         return html`<ol-shelf-button
             variant="outline"
@@ -2139,7 +2133,6 @@ export class SearchModal extends LitElement {
             edition-key=${ifDefined(edition?.key ? olidOf(edition.key) : undefined)}
             book-title=${title}
             user-key=${this._userKey}
-            .labels=${this._shelfLabels || {}}
             .shelf=${state?.shelf ?? null}
             .rating=${state?.rating ?? null}
             .readDate=${state?.read_date ?? null}
@@ -2161,7 +2154,9 @@ export class SearchModal extends LitElement {
     // A failed batch is forgotten so the next intent tries it again.
     async _loadShelfState() {
         if (!this._userKey) return;
-        const olids = this._results.map(work => olidOf(work.key)).filter(olid => !this._readingState.has(olid) && !this._stateRequested.has(olid));
+        const olids = this._results
+            .map(work => olidOf(work.key))
+            .filter(olid => isWorkKey(olid) && !this._readingState.has(olid) && !this._stateRequested.has(olid));
         if (olids.length === 0) return;
         olids.forEach(olid => this._stateRequested.add(olid));
         let works;
@@ -2226,17 +2221,16 @@ export class SearchModal extends LitElement {
         const n = this._numFound;
         if (this._hasSearched && n === 0) return { wide: this._i18n.seeNone, narrow: this._i18n.seeNone };
         if (typeof n !== 'number' || n <= 0) return { wide: this._i18n.seeAll, narrow: this._i18n.seeAll };
-        const count = n.toLocaleString();
         // "all" is only meaningful when there are more matches than we render
         // inline. Once every hit is shown, drop "all" (and "all 1" never made
-        // sense). A there's-more count is always plural, so seeAllMany suffices.
+        // sense).
         if (n > this._results.length) {
             return {
-                wide: sprintf(this._i18n.seeAllMany, count),
-                narrow: sprintf(this._i18n.seeAllManyNarrow, compactCount(n))
+                wide: this._i18n.seeAllBooks(n),
+                narrow: this._i18n.seeAllBooksNarrow(n, compactCount(n))
             };
         }
-        const label = sprintf(n === 1 ? this._i18n.seeOne : this._i18n.seeMany, count);
+        const label = this._i18n.seeBooks(n);
         return { wide: label, narrow: label };
     }
 
@@ -2474,7 +2468,7 @@ export class SearchModal extends LitElement {
         }
         const shown = this._results.length;
         const total = typeof this._numFound === 'number' ? this._numFound : shown;
-        return sprintf(this._i18n.resultsAnnounce, shown.toLocaleString(), total.toLocaleString());
+        return fmt(this._i18n.resultsAnnounce, { shown: shown.toLocaleString(), total: total.toLocaleString() });
     }
 
     // Rows on screen, not the backend total (that's on the see-all).
@@ -2485,7 +2479,7 @@ export class SearchModal extends LitElement {
     }
 
     _insideAnnouncement(shown) {
-        return sprintf(shown === 1 ? this._i18n.insideAnnounceOne : this._i18n.insideAnnounceMany, shown.toLocaleString());
+        return this._i18n.insideAnnounce(shown);
     }
 
     _onAvailabilityToggle(e) {
@@ -2774,12 +2768,6 @@ export function initSearchModal(trigger) {
 
     const modal = document.createElement('ol-search-modal');
 
-    // Translated strings are built in openlibrary/core/shell/search_modal.py and serialized
-    // into the trigger's data-i18n (availability options) and data-i18n-ui
-    // (chrome) attributes. Apply them before the modal mounts so the first
-    // render is already localized.
-    modal._availabilityOptions = availabilityOptionsFromElement(trigger);
-    modal._i18n = searchModalStringsFromElement(trigger);
     // The patron's site language as a MARC code, matching Solr's `language`
     // field so the modal can compare it against a readable edition's language.
     // The trigger carries the 2-letter UI code (data-search-lang); map it to
@@ -2789,9 +2777,8 @@ export function initSearchModal(trigger) {
     // from ctx.user.is_printdisabled()). Widens the "Readable" badge to
     // printdisabled scans for these patrons, matching the readable count.
     modal._printDisabled = trigger.dataset.printDisabled === 'true';
-    // For the rows' shelf buttons (shell/base.html.jinja, core/shell/shelf_labels.py).
+    // For the rows' shelf buttons.
     modal._userKey = document.body.dataset.userKey || '';
-    modal._shelfLabels = readLabels();
 
     // Mount only once ol-components.js has defined ol-dialog: this bundle can run
     // first, and an un-upgraded dialog would let the [autofocus] input scroll the page.

@@ -17,7 +17,8 @@ import web
 
 from openlibrary.mocks import mock_infobase
 from openlibrary.plugins.books import dynlinks
-from openlibrary.utils.solr import Solr
+from openlibrary.utils.request_context import site as site_context
+from openlibrary.utils.solr import Solr, SolrRequestLabel
 
 
 def build_data0():
@@ -241,6 +242,7 @@ def monkeypatch_solr(monkeypatch, solr_overrides: list[dict] | None = None):
             keys: Iterable[str],
             fields: Iterable[str] | None = None,
             doc_wrapper: Callable[[dict], T] = web.storage,
+            request_label: SolrRequestLabel = "UNLABELLED",
         ) -> list[T]:
             keys = set(keys)
             return [doc for doc in (solr_overrides or []) if doc["key"] in keys]  # type: ignore
@@ -461,6 +463,7 @@ async def test_isbnx(monkeypatch):
     )
 
     monkeypatch.setattr(web.ctx, "site", site, raising=False)
+    site_context.set(web.ctx.site)
 
     async def things(query):
         # infobase_async reads Postgres; serve the lookup from the mock site instead.
@@ -542,3 +545,10 @@ class TestDataProcessor:
         doc["preview"] = "full"
 
         assert p.process_doc(doc) == data9["result"]["data"]
+
+
+@pytest.fixture(autouse=True)
+def restore_site_context():
+    token = site_context.set(site_context.get(None))
+    yield
+    site_context.reset(token)

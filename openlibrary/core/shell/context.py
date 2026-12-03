@@ -10,7 +10,7 @@ Python prepares data, Jinja renders it.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openlibrary.core.shell._util import _safe
 from openlibrary.core.shell.chrome import (
@@ -19,13 +19,16 @@ from openlibrary.core.shell.chrome import (
     _extract_body_attrs,
     _extract_body_classes,
     _extract_donate_script_url,
+    _extract_edit_saved,
     _extract_ol_env,
 )
 from openlibrary.core.shell.head import HeadContext
 from openlibrary.core.shell.header import HeaderContext
 from openlibrary.core.shell.request import PageMeta, ShellRequest
-from openlibrary.core.shell.shelf_labels import build_shelf_button_labels
 from openlibrary.core.shell.user import ShellUser, load_shell_user
+
+if TYPE_CHECKING:
+    from openlibrary.contribute.pitch import EditSaved
 
 
 @dataclass(frozen=True)
@@ -55,8 +58,9 @@ class LayoutContext:
     is_local_dev: bool
     header: HeaderContext
     head: HeadContext
-    shelf_button_labels_json: str
     announcement_banner: AnnouncementBanner | None = None
+    # The edit pages' thank-you, with the Tasks projects it names; the other flash messages stay in ``flash_messages``.
+    edit_saved: EditSaved | None = None
 
     @property
     def body_class(self) -> str:
@@ -80,29 +84,29 @@ class LayoutContext:
         from openlibrary.core.env import get_ol_env
         from openlibrary.plugins.openlibrary.code import get_supported_languages
         from openlibrary.plugins.openlibrary.status import get_git_revision_short_hash
-        from openlibrary.plugins.upstream.utils import json_encode
         from openlibrary.utils.request_context import get_request_lang, req_context
 
+        flash_messages, edit_saved = _extract_edit_saved(req.flash_messages)
         return cls(
             show_ol_shell=page.show_ol_shell,
             is_debug=bool(req.params.get("debug")),
             is_bot=_safe(lambda: req_context.get().is_bot, False),
             total_time_ms=req.total_time_ms,
             supported_languages=list(get_supported_languages().values()),
-            git_rev_hash=_safe(get_git_revision_short_hash, ""),
+            git_rev_hash=_safe(get_git_revision_short_hash, "")[:7],
             lang=_safe(get_request_lang, "en"),
             stats_summary=req.stats_summary,
             stats_details=req.stats_details,
             body_classes=_extract_body_classes(page, req.path, user),
             body_attrs=_extract_body_attrs(page, user),
             donate_script_url=_extract_donate_script_url(req.params),
-            flash_messages=list(req.flash_messages),
+            flash_messages=flash_messages,
             ol_env=_extract_ol_env(),
             is_local_dev=get_ol_env().LOCAL_DEV,
             header=HeaderContext.build(req=req, user=user),
             head=HeadContext.build(req=req, page=page, user=user),
-            shelf_button_labels_json=json_encode(build_shelf_button_labels()),
             announcement_banner=_extract_announcement_banner(req.banner_dismissed),
+            edit_saved=edit_saved,
         )
 
     def to_dict(self) -> dict[str, Any]:
