@@ -1,16 +1,11 @@
-"""`/recentchanges` on FastAPI: its listing, date and kind pages, and the formats it serves.
+"""`/recentchanges` on FastAPI: the listing page.
 
 The change log is read from the mock infobase, as the web.py page reads it from
-the real one. The `.json` and `.yml` suffixes and `Accept: application/json`
-must answer on the same paths as before.
+the real one.
 """
-
-import datetime as dt
-import json
 
 import pytest
 import web
-import yaml
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import recentchanges as recentchanges_module
@@ -54,12 +49,6 @@ def client(site_page_app, mock_site, monkeypatch):
     return TestClient(site_page_app(pages), follow_redirects=False)
 
 
-@pytest.fixture
-def today() -> dt.date:
-    """The year and month the fixture's changes fall in."""
-    return dt.date.today()
-
-
 def test_listing_renders_the_change_log(client, changes):
     response = client.get("/recentchanges")
 
@@ -71,104 +60,6 @@ def test_listing_renders_the_change_log(client, changes):
     assert '<a href="/books/OL1M"' in html
     # One table for each tab: humans, bots, everything.
     assert [f'<div id="{anchor}">' in html for anchor in ("humans", "bots", "all")] == [True, True, True]
-
-
-def test_kind_page_filters_the_log(client, changes):
-    response = client.get("/recentchanges/edit-book")
-
-    assert response.status_code == 200
-    assert "fixed the title" in response.text
-    assert "welcome" not in response.text
-
-
-def test_date_pages_filter_the_log(client, changes, today):
-    year = client.get(f"/recentchanges/{today:%Y}")
-    month = client.get(f"/recentchanges/{today:%Y}/{today:%m}")
-
-    assert year.status_code == month.status_code == 200
-    assert "fixed the title" in year.text
-    assert "fixed the title" in month.text
-
-    empty = client.get("/recentchanges/1999")
-    assert "fixed the title" not in empty.text
-
-
-def test_date_and_kind_page_filters_the_log(client, changes, today):
-    response = client.get(f"/recentchanges/{today:%Y}/{today:%m}/{today:%d}/edit-book")
-
-    assert response.status_code == 200
-    assert "fixed the title" in response.text
-    assert "welcome" not in response.text
-
-
-def test_json_keeps_its_path_and_shape(client, changes):
-    response = client.get("/recentchanges.json")
-
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/json"
-    result = json.loads(response.text)
-    assert [change["kind"] for change in result] == ["new-account", "edit-book"]
-    assert result[1]["comment"] == "fixed the title"
-
-
-def test_yml_keeps_its_path_and_shape(client, changes):
-    response = client.get("/recentchanges.yml")
-
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "text/x-yaml"
-    result = yaml.safe_load(response.text)
-    assert [change["kind"] for change in result] == ["new-account", "edit-book"]
-
-
-def test_date_and_kind_pages_keep_their_json_and_yml_paths(client, changes, today):
-    for path in (f"/recentchanges/{today:%Y}.json", "/recentchanges/edit-book.json", f"/recentchanges/{today:%Y/%m/%d}/edit-book.json"):
-        response = client.get(path)
-        assert response.status_code == 200
-        assert response.headers["content-type"] == "application/json"
-        assert json.loads(response.text)
-
-    response = client.get(f"/recentchanges/{today:%Y}/{today:%m}.yml")
-    assert response.status_code == 200
-    assert yaml.safe_load(response.text)
-
-
-def test_accept_header_asks_for_json(client, changes):
-    response = client.get("/recentchanges", headers={"accept": "application/json"})
-
-    assert response.headers["content-type"] == "application/json"
-    assert [change["kind"] for change in json.loads(response.text)] == ["new-account", "edit-book"]
-
-
-def test_json_query_limits_and_filters(client, changes):
-    response = client.get("/recentchanges.json", params={"limit": "1", "offset": "1"})
-    assert [change["kind"] for change in json.loads(response.text)] == ["edit-book"]
-
-    # As in web.py, an unusable limit falls back to the default instead of failing the request.
-    fallback = client.get("/recentchanges.json", params={"limit": "many"})
-    assert len(json.loads(fallback.text)) == 2
-
-
-def test_text_query_makes_json_plain_text(client, changes):
-    response = client.get("/recentchanges.json", params={"text": "true"})
-
-    assert response.headers["content-type"] == "text/plain"
-    assert json.loads(response.text)
-
-
-def test_goto_redirects_to_the_change(client, changes):
-    change = next(change for change in changes if change["kind"] == "edit-book")
-    changed_at = dt.datetime.fromisoformat(change["timestamp"]).date()
-
-    response = client.get(f"/recentchanges/goto/{change['id']}")
-
-    assert response.status_code == 302
-    assert response.headers["location"] == f"/recentchanges/{changed_at:%Y/%m/%d}/edit-book/{change['id']}"
-
-
-def test_unknown_paths_are_404_not_500(client, changes):
-    assert client.get("/recentchanges/a/b").status_code == 404
-    assert client.get("/recentchanges/1999/99").status_code == 404
-    assert client.get("/recentchanges/goto/not-a-number").status_code == 404
 
 
 def test_listing_reads_nothing_from_webpy(client, changes, webpy_leftovers):
@@ -209,3 +100,20 @@ def test_webpy_handler_renders_the_fastapi_body(client, changes, mock_site):
 
     assert result.title == "Recent Changes"
     assert str(result) == render_listing({}, "/recentchanges", {})
+
+
+def test_a_change_without_a_comment_shows_no_comment(client, mock_site):
+    mock_site.changesets.clear()
+    mock_site.save_many([{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "A Book"}], action="edit-book")
+
+    assert "None" not in client.get("/recentchanges").text
+
+
+def test_ip_query_links_admins_to_the_ip_page(client, changes, monkeypatch):
+    assert "Admin view" not in client.get("/recentchanges", params={"ip": "127.0.0.1"}).text
+
+    admin = web.storage(is_admin=lambda: True)
+    monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: admin)
+    monkeypatch.setattr(recentchanges_module, "get_blocked_ips", list)
+
+    assert 'href="/admin/ip/127.0.0.1"' in client.get("/recentchanges", params={"ip": "127.0.0.1"}).text

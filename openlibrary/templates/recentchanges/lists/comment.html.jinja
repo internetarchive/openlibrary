@@ -9,5 +9,5 @@
     {% set seed = change.get_removed_seed() %}
     Removed <a href="{{ seed.url }}">{{ seed.title }}</a> from the list.
 {% else %}
-    {{ change.comment }}
+    {{ change.comment or "" }}
 {% endif %}

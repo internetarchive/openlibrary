@@ -1,25 +1,18 @@
-"""`/recentchanges`: the change log's listing, its date and kind pages, and the goto redirect.
+"""`/recentchanges`: the change log's listing page.
 
-web.py serves these paths from `openlibrary/plugins/upstream/recentchanges.py`
-and renders the same body, so its handlers can go once production routes the
-paths here. The `.json` and `.yml` suffixes, and `Accept: application/json`,
-keep answering with the change list on the same paths, as web.py's encoding
-processor does.
+web.py serves the path from `openlibrary/plugins/upstream/recentchanges.py` and
+renders the same body, so its handler can go once production routes the path
+here. The kind and date pages, and the `.json` and `.yml` suffixes, stay with web.py.
 """
 
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Any
 from urllib.parse import urlencode
 
-import yaml
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
-from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
 
 from openlibrary.accounts import get_current_user
 from openlibrary.core.helpers import datestr, truncate
@@ -28,35 +21,9 @@ from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.admin.code import get_blocked_ips
-from openlibrary.utils import dateutil
 from openlibrary.utils.request_context import site
 
 PAGE_SIZE = 50
-JSON_DEFAULT_LIMIT = 100
-JSON_MAX_LIMIT = 1000
-JSON_MAX_OFFSET = 10000
-
-# The URL shapes web.py matches in `index`, `index_with_date` and
-# `recentchanges_redirect`; the kind of a date page may start with a digit.
-_DATE_RE = re.compile(r"^(?P<date>\d{4}(?:/\d{2})?(?:/\d{2})?)(?:/(?P<kind>[^/]*))?$")
-_KIND_RE = re.compile(r"^[^/0-9][^/]*$")
-_GOTO_RE = re.compile(r"^goto/(?P<id>\d+)$")
-
-
-class RecentChangesForm(BaseModel):
-    """The listing's query params.
-
-    They stay strings because web.py falls back on a value it can't use
-    (`safeint`), rather than rejecting the request.
-    """
-
-    page: str = "1"
-    ip: str | None = None
-    bot: str = ""
-    limit: str = str(JSON_DEFAULT_LIMIT)
-    offset: str = "0"
-    text: str = "false"
-    author: str = ""
 
 
 @dataclass(frozen=True)
@@ -73,30 +40,9 @@ pages = APIRouter(route_class=SitePageRoute)
 
 
 @pages.get("/recentchanges")
-@pages.get("/recentchanges.json")
-@pages.get("/recentchanges.yml")
-def recentchanges_index(request: Request, form: Annotated[RecentChangesForm, Query()]) -> Response:
-    return _serve(request, form, request.url.path[len("/recentchanges") :].strip("/"))
-
-
-@pages.get("/recentchanges/{first}")
-def recentchanges_one(first: str, request: Request, form: Annotated[RecentChangesForm, Query()]) -> Response:
-    return _serve(request, form, first)
-
-
-@pages.get("/recentchanges/{first}/{second}")
-def recentchanges_two(first: str, second: str, request: Request, form: Annotated[RecentChangesForm, Query()]) -> Response:
-    return _serve(request, form, f"{first}/{second}")
-
-
-@pages.get("/recentchanges/{first}/{second}/{third}")
-def recentchanges_three(first: str, second: str, third: str, request: Request, form: Annotated[RecentChangesForm, Query()]) -> Response:
-    return _serve(request, form, f"{first}/{second}/{third}")
-
-
-@pages.get("/recentchanges/{first}/{second}/{third}/{fourth}")
-def recentchanges_four(first: str, second: str, third: str, fourth: str, request: Request, form: Annotated[RecentChangesForm, Query()]) -> Response:
-    return _serve(request, form, f"{first}/{second}/{third}/{fourth}")
+def recentchanges_index(request: Request) -> SitePage:
+    body = render_listing({}, request.url.path, request.query_params, homepath=request.scope.get("root_path", ""))
+    return SitePage(body, page=PageMeta(title=_("Recent Changes")))
 
 
 def _safeint(value: str, default: int = 0) -> int:
@@ -104,109 +50,6 @@ def _safeint(value: str, default: int = 0) -> int:
         return int(value)
     except ValueError, TypeError:
         return default
-
-
-def _clamp(value: int, low: int, high: int) -> int:
-    return max(low, min(value, high))
-
-
-def _accept_encoding(accept: str) -> str | None:
-    """The response format the `Accept` header asks for, as web.py's `find_encoding` reads it."""
-    best, best_q = None, -1.0
-    for part in accept.split(","):
-        media, *params = part.split(";")
-        q = 1.0
-        for param in params:
-            if param.strip().startswith("q="):
-                q = _safefloat(param.strip()[2:], 1.0)
-        if q > best_q:
-            best, best_q = media.strip(), q
-    return "json" if best == "application/json" else None
-
-
-def _safefloat(value: str, default: float) -> float:
-    try:
-        return float(value)
-    except ValueError:
-        return default
-
-
-def _split_encoding(rest: str, accept: str) -> tuple[str, str | None]:
-    for suffix, encoding in ((".json", "json"), (".yml", "yml")):
-        if rest.endswith(suffix):
-            return rest[: -len(suffix)], encoding
-    return rest, _accept_encoding(accept)
-
-
-def _check_date(date: str) -> None:
-    try:
-        dateutil.parse_daterange(date.replace("/", "-"))
-    except ValueError:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No such date") from None
-
-
-def _parse(rest: str) -> tuple[str | None, str | None, int | None]:
-    """The kind, date and goto id of a path, as web.py's page patterns split it."""
-    if not rest:
-        return None, None, None
-    if m := _GOTO_RE.match(rest):
-        return None, None, int(m["id"])
-    if m := _DATE_RE.match(rest):
-        _check_date(m["date"])
-        return m["kind"] or None, m["date"], None
-    if _KIND_RE.match(rest):
-        return rest, None, None
-    raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-
-
-def _base_query(date: str | None, kind: str | None) -> dict[str, Any]:
-    query: dict[str, Any] = {}
-    if date:
-        begin_date, end_date = dateutil.parse_daterange(date.replace("/", "-"))
-        query["begin_date"] = begin_date.isoformat()
-        query["end_date"] = end_date.isoformat()
-    if kind:
-        query["kind"] = kind.strip("/")
-    return query
-
-
-def _serve(request: Request, form: RecentChangesForm, rest: str) -> Response:
-    rest, encoding = _split_encoding(rest, request.headers.get("accept", ""))
-    kind, date, change_id = _parse(rest)
-
-    if change_id is not None:
-        if not (change := site.get().get_change(change_id)):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No such change")
-        return RedirectResponse(change.url(), status_code=status.HTTP_302_FOUND)
-
-    query = _base_query(date, kind)
-    if encoding:
-        return _encoded(query, form, encoding)
-
-    body = render_listing(query, request.url.path, request.query_params, homepath=request.scope.get("root_path", ""))
-    return SitePage(body, page=PageMeta(title=_("Recent Changes")))
-
-
-def _encoded(query: dict[str, Any], form: RecentChangesForm, encoding: str) -> Response:
-    params = dict(query)
-    # The bot filter is handled in the template for the HTML page, and here for the API.
-    if form.bot.lower() == "true":
-        params["bot"] = True
-    elif form.bot.lower() == "false":
-        params["bot"] = False
-    if form.author:
-        params["author"] = form.author
-    params["limit"] = _clamp(_safeint(form.limit, JSON_DEFAULT_LIMIT), 0, JSON_MAX_LIMIT)
-    params["offset"] = _clamp(_safeint(form.offset, 0), 0, JSON_MAX_OFFSET)
-
-    result = [change.dict() for change in site.get().recentchanges(params)]
-    if encoding == "json":
-        body, content_type = json.dumps(result), "application/json"
-    else:
-        body, content_type = yaml.safe_dump(result, indent=4, allow_unicode=True, default_flow_style=False), "text/x-yaml"
-    if form.text.lower() == "true":
-        content_type = "text/plain"
-    return Response(body, headers={"content-type": content_type})
 
 
 def _query_url(path: str, params: Mapping[str, Any], **changes: Any) -> str:

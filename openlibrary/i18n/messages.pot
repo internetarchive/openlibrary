@@ -5921,7 +5921,7 @@ msgstr ""
 msgid "Everything"
 msgstr ""
 
-#: recentchanges/render.html
+#: recentchanges/index.html.jinja recentchanges/render.html
 msgid "Admin view"
 msgstr ""
 
