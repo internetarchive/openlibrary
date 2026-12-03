@@ -125,7 +125,7 @@ class Batch:
             return match.group(1), match.group(2)
 
     @classmethod
-    def process_pending(cls, upload=False, finalize=False, test=True):
+    def process_pending(cls, upload=False, finalize=False, test=True, start_id=None, end_id=None):
         """For each batch zipped on local disk:
 
         1. Skip any size whose local zip is not complete (see is_zip_complete).
@@ -140,10 +140,14 @@ class Batch:
 
         Assumes s, m, l and full zips are in sync: if covers_0008 has
         covers_0008_01.zip, s_covers_0008 also has s_covers_0008_01.zip.
+
+        start_id/end_id (cover ids) narrow which pending batches are considered
+        (see get_pending), so a re-run can skip an already-finished range
+        without the per-batch archive.org reads that deciding to skip it costs.
         """
         # test=True only reads, so it can report while another run holds the lock.
         with nullcontext() if test else archival_lock():
-            for batch in cls.get_pending():
+            for batch in cls.get_pending(start_id=start_id, end_id=end_id):
                 item_id, batch_id = cls.zip_path_to_item_and_batch_id(batch)
 
                 print(f"\n## [Processing batch {item_id}_{batch_id}] ##")
@@ -182,9 +186,12 @@ class Batch:
                     cls._finalize(item_id, batch_id, test=test)
 
     @staticmethod
-    def get_pending():
-        """These are zips on disk which are presumably incomplete or have not
-        yet been uploaded
+    def get_pending(start_id=None, end_id=None):
+        """Zips on disk which are presumably incomplete or not yet uploaded.
+
+        start_id/end_id (cover ids) drop any batch whose start id (see
+        batch_start_id) falls below start_id or above end_id. Both default to
+        None, which considers every batch exactly as before.
         """
         zipfiles = []
         # find any zips on disk of any size
@@ -192,7 +199,20 @@ class Batch:
         for item_dir in item_dirs:
             zipfiles.extend(glob.glob(os.path.join(item_dir, "*.zip")))
 
+        if start_id is not None or end_id is not None:
+            zipfiles = [z for z in zipfiles if Batch._batch_in_range(z, start_id, end_id)]
+
         return sorted(zipfiles)
+
+    @staticmethod
+    def _batch_in_range(zpath, start_id, end_id) -> bool:
+        """Whether zpath's batch start id is within the [start_id, end_id] cover-id
+        range (either bound None means open). An unparsable name is kept.
+        """
+        if (ids := Batch.zip_path_to_item_and_batch_id(zpath)) is None:
+            return True
+        batch_start = Batch.batch_start_id(*ids)
+        return (start_id is None or batch_start >= start_id) and (end_id is None or batch_start <= end_id)
 
     @staticmethod
     def is_zip_complete(item_id, batch_id, size="", verbose=False):
