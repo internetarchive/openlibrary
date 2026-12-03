@@ -1147,14 +1147,6 @@ msgstr ""
 msgid "There is nothing to see here yet."
 msgstr ""
 
-#: account/follows_view.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
-msgid "Following"
-msgstr ""
-
-#: account/follows_view.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
-msgid "Followers"
-msgstr ""
-
 #: account/ia_thirdparty_logins.html
 msgid "Sign in with a third-party account"
 msgstr ""
@@ -1416,6 +1408,14 @@ msgstr ""
 
 #: account/mybooks.html account/sidebar.html.jinja
 msgid "My Reviews"
+msgstr ""
+
+#: account/mybooks_layout.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
+msgid "Following"
+msgstr ""
+
+#: account/mybooks_layout.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
+msgid "Followers"
 msgstr ""
 
 #: BookByline.html SearchResultsWork.html account/notes.html account/observations.html lists/preview.html.jinja

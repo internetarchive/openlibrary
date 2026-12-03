@@ -1,8 +1,10 @@
-{# My Books shell for the followers and following pages. Takes `mb` (the
-   MyBooksTemplate), `template` (the rendered follows list), `header_title`,
-   `path` (the request path), `request_path` (path plus query string),
-   `shelf_ids`, `year`, and `pending_action_msg`. #}
+{# The My Books page layout: sidebar, header, follow button, counters and top
+   menu around a page's own `mybooks_content` block. A narrowed port of the
+   Templetor account/view.html, which still serves the other My Books pages.
+   Takes `mb` (the MyBooksTemplate), `header_title`, `request_path` (path plus
+   query string), `shelf_ids`, `year`, and `pending_action_msg`. #}
 {% set css = 'no-padding' if mb.key == 'mybooks' else '' %}
+{% set path = request_path.split('?', 1)[0] %}
 <div class="mybooks">
     {% if mb.is_my_page %}
         {% with year=year %}
@@ -71,7 +73,7 @@
                     {% include "account/topmenu.html.jinja" %}
                 {% endwith %}
             {% endif %}
-            {{ template|safe }}
+            {% block mybooks_content %}{% endblock %}
         </div>
     </div>
 </div>

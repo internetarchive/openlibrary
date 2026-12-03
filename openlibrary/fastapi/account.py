@@ -93,12 +93,6 @@ def _cookie_secure() -> bool:
     return not get_ol_env().LOCAL_DEV
 
 
-def _follows_page_number(page: str, page_size: int, follow_count: int) -> int:
-    """The requested page, clamped to the pages there are; anything that isn't a number is page 1."""
-    last_page = max(1, ceil(follow_count / page_size))
-    return min(last_page, max(1, int(page))) if page.isdigit() else 1
-
-
 def _follows_page(username: str, key: str, page: str, request: Request) -> SitePage:
     if not site.get().get(f"/people/{username}"):
         return SitePage(
@@ -109,37 +103,29 @@ def _follows_page(username: str, key: str, page: str, request: Request) -> SiteP
 
     page_size = 25
     follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
-    page_number = _follows_page_number(page, page_size, follow_count)
+    total_pages = max(1, ceil(follow_count / page_size))
+    # Out-of-range pages are clamped, and anything that isn't a number is page 1.
+    page_number = min(total_pages, max(1, int(page))) if page.isdigit() else 1
     offset = (page_number - 1) * page_size
     follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
 
     mb = MyBooksTemplate(username, "following")
     pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
-    request_path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    follows_list = render_jinja_template(
-        "account/follows.html.jinja",
-        user=mb.user,
-        num_found=follow_count,
-        page=page_number,
-        results_per_page=page_size,
-        follows=follows,
-        manage=key == "following" and mb.is_my_page,
-        request_path=request_path,
-        current_user_key=mb.me.key if mb.me else None,
-        total_pages=max(1, ceil(follow_count / page_size)),
-    )
+    title = _(key.capitalize())
     body = render_jinja_template(
-        "account/follows_view.html.jinja",
+        "account/follows.html.jinja",
         mb=mb,
-        template=follows_list,
-        header_title=_(key.capitalize()),
-        path=request.url.path,
-        request_path=request_path,
+        key=key,
+        follows=follows,
+        page=page_number,
+        total_pages=total_pages,
+        header_title=title,
+        request_path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
         shelf_ids=shelf_ids(),
         year=current_year(),
         pending_action_msg=pending_action_msg,
     )
-    return SitePage(body, page=PageMeta(title=_(key.capitalize())))
+    return SitePage(body, page=PageMeta(title=title))
 
 
 @pages.get("/people/{username}/followers")
