@@ -5,6 +5,7 @@ fastapiRoutes:
     # Pages (SitePageRoute)
     - GET /about/team
     - GET /advancedsearch
+    - GET /authors
     - GET /barcodescanner
     - GET /explore
     - GET /publishers
