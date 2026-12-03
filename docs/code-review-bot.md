@@ -171,7 +171,7 @@ Every review covers five areas:
 | Security | Anything touching auth, sessions, redirects, user input in SQL, shell, files or templates |
 | Accessibility | Templates, JS and CSS against WCAG 2.1 AA: alt text, labels, keyboard access, contrast |
 | Test coverage | A missing test that would catch a real bug, and tests that check little and would break on harmless changes |
-| Styleguide | Material problems only: unrelated edits, error-prone patterns, speculative abstractions, new tests that catch no nameable bug (these block merging: delete them), code comments that restate the code or narrate its history |
+| Styleguide | Material problems only: unrelated edits, error-prone patterns, speculative abstractions, single-use trivial helpers (these block merging: inline them), new tests that catch no nameable bug (these block merging: delete them), code comments that restate the code or narrate its history |
 
 For database code, FastAPI, CSS and web components, it also checks the PR against the rules in
 [`docs/core/database.md`](core/database.md), [`docs/core/fastapi-pages.md`](core/fastapi-pages.md),

@@ -199,8 +199,30 @@ Only material violations — confusing, error-prone, or tech debt. Open Library'
 - New Python uses `X | None` rather than `Optional`, f-strings rather than `.format()`/`%`, and
   catches specific exceptions — never a bare `except:`. Do not flag these in untouched existing
   code.
-- No speculative abstractions (a helper called once), and no error handling for states the
-  framework already rules out; validate at system boundaries only.
+- No error handling for states the framework already rules out; validate at system boundaries
+  only.
+- **Inline single-use trivial helpers (`medium`).** A function or method the PR adds must be
+  inlined at its caller when all three hold:
+  1. **One caller.** It has exactly one call site in production code, across the whole repo
+     including templates. Calls from tests don't count.
+  2. **Short.** Its body is at most 5 lines.
+  3. **Simple.** A reader would understand it as quickly inline as behind a name. Forwarding
+     arguments to another call, returning one expression, or a few plain assignments are the
+     usual cases.
+
+  File it as `medium`. The fix touches both the definition and the call, so follow Step 6's rule
+  for `suggestion`: when the two sit in one contiguous range of the same file (the helper right
+  above its only caller), anchor on that range and suggest it rewritten with the helper inlined.
+  Otherwise anchor on the definition, leave `suggestion` out, and say in the body where to inline
+  it. Don't flag it when one of these is true, and the code or the PR description says so:
+  - the framework calls it by name (a route, a hook, a `@public` template helper, a registered
+    callback);
+  - the PR's tests patch it as a seam;
+  - a stacked PR named in the description adds a second caller;
+  - its name captures a domain rule that a one-line comment at the call site couldn't.
+
+  Helpers that already exist on master are never findings. A thin wrapper around
+  `render_jinja_template` is always this finding.
 - The docs in Step 2's table, for the areas they cover.
 - Lint suppressions are scoped to the one line that needs them: a `# noqa: <CODE>` on that line,
   not a new file or code under `[tool.ruff.lint.per-file-ignores]` in `pyproject.toml`.
