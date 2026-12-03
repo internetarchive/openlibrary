@@ -191,9 +191,10 @@ class Batch:
 
         start_id/end_id (cover ids) drop any batch whose start id (see
         batch_start_id) falls below start_id or above end_id. Both default to
-        None, which considers every batch exactly as before. Bounds compare
-        against a batch's start id, so pass a batch start id: a mid-batch cover
-        id excludes the whole batch it belongs to.
+        None, which considers every batch exactly as before. Each bound
+        compares against a batch's start id, not an arbitrary cover id: a
+        mid-batch cover id passed as start_id excludes that batch, but passed
+        as end_id keeps it, so pass batch start ids.
         """
         zipfiles = []
         # find any zips on disk of any size
