@@ -228,8 +228,8 @@ class TestListsJsonPost:
         assert response.status_code == 409
         assert response.json() == {"detail": "Duplicate list"}
 
-    @pytest.mark.parametrize("seed", ["OL1X", "ol1w", "", {"foo": "bar"}])
-    def test_invalid_seed_returns_bad_request(self, fastapi_client, mock_authenticated_user, seed):
+    @pytest.mark.parametrize("seeds", [["OL1X"], ["ol1w"], [""], [{"foo": "bar"}], ["/works/OL1W", "OL1X"]])
+    def test_invalid_seed_returns_bad_request(self, fastapi_client, mock_authenticated_user, seeds):
         current_site = Mock()
         current_site.get.return_value = object()
         current_site.can_write.return_value = True
@@ -237,7 +237,7 @@ class TestListsJsonPost:
         with patch("openlibrary.fastapi.lists.site") as mock_site_context:
             mock_site_context.get.return_value = current_site
 
-            response = fastapi_client.post("/people/alice/lists.json", json={"name": "Favorites", "seeds": [seed]})
+            response = fastapi_client.post("/people/alice/lists.json", json={"name": "Favorites", "seeds": seeds})
 
         assert response.status_code == 400
         current_site.save.assert_not_called()
