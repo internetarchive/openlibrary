@@ -186,11 +186,9 @@ tests that earn their keep, not more tests, so report only these:
 - **A missing test that matters.** A bug fix with no test that would have failed before the fix,
   or new logic that is easy to get wrong. Name the bug the test would catch. "Consider adding a
   test" alone is not a finding, and neither is a missing test for simple or glue code.
-- **A test that cannot fail**: one that would pass with the change reverted.
-- **Tests that aren't worth keeping.** Say so when the PR adds tests that check nothing
-  valuable: they restate the implementation line by line, test a mock, the framework or the
-  language instead of our code, repeat an existing test, or pin details that will break on a
-  harmless change. Name the tests that could be dropped or merged.
+- **Tests that check little and would break on harmless changes.** Name the tests that could be
+  merged. A test the PR adds that catches no nameable bug is a Styleguide finding (Step 5), not
+  a test-coverage one: file it there, and only there.
 
 ### 5. Styleguide — `styleguide`
 
@@ -235,6 +233,19 @@ Only material violations — confusing, error-prone, or tech debt. Open Library'
   a `suggestion` that deletes it (an empty string) or shortens it to the line worth keeping, and
   at most five per PR: past that, one `low` finding without a `suggestion` that names the rest.
   Don't flag missing comments, doc comments (JSDoc, docstrings), or comments the PR didn't add.
+- **Every test the PR adds must catch a nameable bug (`medium`).** For each new test, name the
+  realistic bug in our code that would make it fail. Flag the test if you can't, or if one of
+  these holds:
+  1. **Its expected value comes from the code under test.** For example, it compares a handler's
+     output with a call to the same template or function, so it passes whatever that code does.
+  2. **It tests a library, not our code.** FastAPI's 405s and 422s, Pydantic, Jinja, or a mock's
+     own return value.
+  3. **It repeats a test that already exists,** or covers code the diff doesn't change.
+
+  One finding per test file, listing the tests to delete and the bug each one fails to catch,
+  with a `suggestion` that deletes them when they're contiguous. A test whose name or docstring
+  states the bug, and which would fail if that bug happened, is never flagged. Tests that
+  already exist on master are never findings.
 
 Not findings: formatting a linter already enforces, subjective naming, or missing type
 annotations in a file that has none.
