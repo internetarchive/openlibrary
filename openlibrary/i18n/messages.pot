@@ -926,7 +926,7 @@ msgstr ""
 msgid "Search languages…"
 msgstr ""
 
-#: books/edit/edition.html contribute/parts.html.jinja languages/index.html search-modal/constants.js work_search.html
+#: books/edit/edition.html contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py openlibrary/plugins/worksearch/languages.py search-modal/constants.js work_search.html
 msgid "Languages"
 msgstr ""
 
@@ -5164,17 +5164,17 @@ msgstr ""
 msgid "editions"
 msgstr ""
 
-#: languages/index.html
+#: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
 #, python-format
-msgid "%s work"
-msgid_plural "%s works"
+msgid "%(count)s work"
+msgid_plural "%(count)s works"
 msgstr[0] ""
 msgstr[1] ""
 
-#: languages/index.html
+#: languages/index.html.jinja
 #, python-format
-msgid "%s ebook edition"
-msgid_plural "%s ebook editions"
+msgid "%(count)s ebook edition"
+msgid_plural "%(count)s ebook editions"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -10036,13 +10036,6 @@ msgstr ""
 #: ile/utils/SelectionManager/SelectionManager.js
 msgid "Move to this work"
 msgstr ""
-
-#: ile/utils/SelectionManager/SelectionManager.js openlibrary/contribute/manage.py
-#, python-format
-msgid "%(count)s work"
-msgid_plural "%(count)s works"
-msgstr[0] ""
-msgstr[1] ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
 #, python-format
