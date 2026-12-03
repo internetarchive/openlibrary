@@ -387,6 +387,31 @@ test('D2 range: a thread reply from the bot account on the head is not a review 
     assert.notEqual(res.outputs.repost, 'true');
     assert.equal(compared[0], `${SHA('c')}...${head}`, 'from the last real review');
 });
+// range.cjs and status.cjs read the same reviews (shared.cjs botReviews): a review from the bot's
+// account with text but no marker, as an agent could post, is not the bot's review for either.
+test('D2 range and status: a bot-account review with text but no marker is a review for neither', async () => {
+    const head = SHA('a');
+    const reviews = [{ user: { login: 'openlibrary-bot' }, commit_id: head, submitted_at: '2026-01-02', body: 'Fixed the docstring.', state: 'COMMENTED' }];
+    const s = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: reviews }), reviewThreads: [] });
+    await runScript(status.postStatus, { github: s.github, context, env: { PR: '1', HEAD_SHA: head, POST_RESULT: 'skipped', REPOST: 'true', RUN_URL: 'u' } });
+    assert.equal(s.calls.createCommitStatus[0].state, 'failure');
+    assert.match(s.calls.createCommitStatus[0].description, /No clean review for this commit/);
+
+    const { github } = mockGitHub({
+        prGet: async () => ({ data: { number: 1, head: { sha: head }, base: { sha: SHA('b') }, draft: false, state: 'open' } }),
+        listReviews: async () => ({ data: reviews }),
+        listStatuses: async () => ({ data: [{ context: 'code-review', state: 'failure' }] }),
+        reviewThreads: []
+    });
+    github.rest.repos.compareCommitsWithBasehead = async () => ({ data: 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n' });
+    const res = await runScript(range.resolveRange, {
+        github,
+        context: { ...context, payload: { pull_request: { number: 1 } } },
+        env: { PR: '1', GITHUB_WORKSPACE: dir }
+    });
+    assert.equal(res.outputs.skip, 'false', 'so the commit gets a real review');
+    assert.notEqual(res.outputs.repost, 'true');
+});
 // A stale status on an already-reviewed head must be re-posted, not skipped.
 test('D2 range STATE-AWARE: reviewed head + STALE failure status + now-clean verdict -> repost (NOT skip)', async () => {
     const head = SHA('a');
@@ -730,7 +755,9 @@ for (const [blocking, state] of [
         const head = SHA('a');
         const { github, calls } = mockGitHub({
             prGet: async () => ({ data: { head: { sha: head } } }),
-            listReviews: async () => ({ data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, body: 'x' }] })
+            listReviews: async () => ({
+                data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, body: `x\n<!-- ol-pr-review-bot f=0${blocking === 'true' ? ' h=1' : ''} -->` }]
+            })
         });
         const env = {
             PR: '1',

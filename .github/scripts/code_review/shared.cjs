@@ -54,6 +54,11 @@ const supersededCommit = body => {
 // commit, after the review's own f= marker, so only text `post` wrote can carry one: model text sits
 // above that marker. With them the review counts as each commit's review for range and status, and
 // as one more review in the weekly report, at the marker's time.
+// The bot's reviews that can be a verdict: those with the marker, less superseded ones. A reply in a
+// review thread from the bot's account, such as an agent's on a PR it opened, is a review by it too,
+// with no marker, on whatever commit was the head then (#14895).
+const botReviews = reviews =>
+    reviews.filter(r => r && r.user && r.user.login === 'openlibrary-bot' && parseReviewMarker(r.body) !== null && !supersededCommit(r.body));
 const rereviewedMarker = (sha, at) => `<!-- ol-pr-review-bot rereviewed=${sha} at=${at} -->`;
 const rereviews = body => {
     const text = String(body || '');
@@ -174,6 +179,7 @@ module.exports = {
     filterDiff,
     supersededMarker,
     supersededCommit,
+    botReviews,
     rereviewedMarker,
     rereviews,
     rereviewedShas,
