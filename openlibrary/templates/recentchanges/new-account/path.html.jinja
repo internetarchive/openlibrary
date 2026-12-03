@@ -1,0 +1,5 @@
+{# Renders the account a change created. #}
+<div class="truncatepath">
+    {% set user = change.get_changes()[0] %}
+    <a href="{{ homepath }}{{ user.key }}" class="datalink">{{ user.key }}</a>
+</div>

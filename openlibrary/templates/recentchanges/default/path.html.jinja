@@ -1,0 +1,30 @@
+{# djlint:off H021 #}
+{# Renders the record a change edited, or how many records it touched. #}
+<div class="truncatepath">
+    {% if not change.changes %}
+        <span class="fixthis">???</span>
+        <span class="smallest sansserif"> - <a href="{{ change.url() }}" style="text-decoration: none;">{{ _("expand") }}</a></span>
+    {% elif change.changes | length == 1 %}
+        {% set doc = change.get_changes()[0] %}
+        {% if doc.type.key in ['/type/edition', '/type/work'] %}
+            {% set name = doc.title or 'Title unknown' %}
+        {% elif doc.type.key == '/type/author' %}
+            {% set name = doc.name or 'Author name unknown' %}
+        {% elif doc.type.key == '/type/list' %}
+            {% set name = (doc.name or doc.key) ~ " (list)" %}
+        {% else %}
+            {% set name = doc.key %}
+        {% endif %}
+        <a href="{{ homepath }}{{ doc.key }}"
+           class="datalink"
+           title="{{ doc.key }}">{{ name }}</a>
+        {% if doc.revision != 1 %}
+            <span class="smallest sansserif"> - <a style="text-decoration: none"
+    href="{{ homepath }}{{ doc.key }}?m=diff&amp;b={{ doc.revision }}"
+    title="{{ _('Review what\'s changed from the previous revision') }}">{{ _("diff") }}</a></span>
+        {% endif %}
+    {% else %}
+        {{ change.changes | length }} records
+        <span class="smallest sansserif"> - <a href="{{ change.url() }}" style="text-decoration: none;">{{ _("expand") }}</a></span>
+    {% endif %}
+</div>

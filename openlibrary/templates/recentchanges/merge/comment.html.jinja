@@ -1,0 +1,19 @@
+{# Renders the comment for a merge change, given the record (`page`) whose history shows it, if any. #}
+{% set record_type = change.kind.replace("merge-", "")[:-1] %}
+{% if page is none %}
+    {{ _('Merged duplicate %(record_type)s records.', record_type=record_type) }}
+{% else %}
+    {% set primary = change.data.get("master") %}
+    {% set duplicates = change.data.get("duplicates", []) %}
+    {% set pagetype = page.split("/")[1][:-1] %}
+    {% set context = page if page is string else page.key %}
+    {% set details %}{% if page is not string %}{{ (_("See <a href=\"%s\">details</a>.") % change.url()) | safe }}{% endif %}{% endset %}
+    {% if context == primary %}
+        {{ ngettext('Merged %(count)d duplicate %(type)s record into this primary.', 'Merged %(count)d duplicate %(type)s records into this primary.', duplicates | length, count=duplicates | length, type=record_type) }}
+        {{ details }}
+    {% elif context in duplicates %}
+        {{ _("Marked as duplicate.") }} {{ details }}
+    {% else %}
+        {{ _('Merged %(page_type)s into primary %(record_type)s record.', page_type=pagetype, record_type=record_type) }} {{ details }}
+    {% endif %}
+{% endif %}
