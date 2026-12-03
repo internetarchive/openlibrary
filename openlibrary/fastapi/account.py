@@ -140,7 +140,7 @@ def _follows_page(username: str, key: str, page: str, request: Request) -> Respo
 
     page_size = 25
     follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
-    page_number = legacy_account._validate_follows_page(page, page_size, follow_count)
+    page_number = legacy_account.validate_follows_page(page, page_size, follow_count)
     offset = max(0, (page_number - 1) * page_size)
     follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
 

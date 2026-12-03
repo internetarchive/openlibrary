@@ -1241,7 +1241,7 @@ class export_books(delegate.page):
         return export
 
 
-def _validate_follows_page(page, per_page, hits):
+def validate_follows_page(page, per_page, hits):
     min_page = 1
     max_page = max(min_page, ceil(hits / per_page))
     if isinstance(page, int):
@@ -1255,9 +1255,7 @@ class my_follows(delegate.page):
     path = r"/people/([^/]+)/(followers|following)"
 
     def GET(self, username, key=""):
-        # Local imports: openlibrary.fastapi.account imports this module, and this wrapper is temporary.
-        from markupsafe import escape
-
+        # Local import: openlibrary.fastapi.account imports this module, and this wrapper is temporary.
         from openlibrary.fastapi.account import render_follows_page
 
         page_size = 25
@@ -1265,7 +1263,7 @@ class my_follows(delegate.page):
 
         # Validate page ID, force between 1 and max allowed by size and total count
         follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
-        page = _validate_follows_page(i.page, page_size, follow_count)
+        page = validate_follows_page(i.page, page_size, follow_count)
 
         # Get slice of follows belonging to this page
         offset = max(0, (page - 1) * page_size)
