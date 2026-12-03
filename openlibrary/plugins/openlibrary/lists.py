@@ -54,6 +54,9 @@ SEED_LISTS_PATH = r"(/(?:people|books|works|authors|subjects)/[^/]+)/lists"
 
 def subject_key_to_seed(key: subjects.SubjectPseudoKey) -> SeedSubjectString:
     name_part = key.split("/")[-1].replace(",", "_").replace("__", "_")
+    # The list edit form posts a seed as "/subjects/subject:foo". Looping repairs seeds stored with the prefix repeated.
+    while name_part.startswith("subject:"):
+        name_part = name_part.removeprefix("subject:")
     if name_part.split(":")[0] in ("place", "person", "time"):
         return name_part
     else:

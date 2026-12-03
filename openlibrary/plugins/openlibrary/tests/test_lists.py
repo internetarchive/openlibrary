@@ -112,6 +112,11 @@ class TestListRecord:
         assert f({"key": "/books/OL1M"}) == {"key": "/books/OL1M"}
         assert f("/subjects/love") == "subject:love"
         assert f("subject:love") == "subject:love"
+        # As the edit form posts stored seeds, including ones stored with the prefix repeated.
+        assert f("/subjects/subject:love") == "subject:love"
+        assert f("/subjects/subject:subject:love") == "subject:love"
+        assert f("/subjects/place:london") == "place:london"
+        assert f({"thing": {"key": "/subjects/subject:love"}, "notes": ""}) == "subject:love"
 
     def test_normalize_input_seed_with_blank_key(self):
         """Test that normalize_input_seed rejects blank keys.
