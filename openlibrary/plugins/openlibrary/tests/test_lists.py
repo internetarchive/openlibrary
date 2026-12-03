@@ -370,7 +370,7 @@ class TestResolveListViewItems:
         items = legacy_lists._resolve_list_view_items([seed])
 
         # An edition with no work has nothing to look up
-        solr_mock.assert_called_once_with(set(), editions=True)
+        solr_mock.assert_called_once_with(set(), editions=True, request_label="LIST_SEEDS")
         assert items[0].doc == edition_doc
         assert items[0].availability == {"status": "available"}
 
@@ -387,7 +387,7 @@ class TestResolveListViewItems:
 
         items = legacy_lists._resolve_list_view_items(seeds)
 
-        solr_mock.assert_called_once_with({"/works/OL1W"}, editions=True)
+        solr_mock.assert_called_once_with({"/works/OL1W"}, editions=True, request_label="LIST_SEEDS")
         assert availability_mock.call_count == 1
         assert items[0].other_edition == {"key": "/books/OL3M", "availability": {"status": "open"}}
         # Solr's pick is the listed edition itself: nothing else to offer.

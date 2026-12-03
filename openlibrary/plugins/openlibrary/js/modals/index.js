@@ -6,53 +6,6 @@ import { _ } from '../i18n.js';
 import '../../../../../static/css/components/metadata-form.css';
 
 /**
- * Initializes share popover button listeners.
- *
- * <ol-popover> manages its own open/close lifecycle on trigger click.
- */
-export function initShareModal() {
-    addShareModalButtonListeners();
-}
-
-/**
- * Adds click listeners to action buttons inside share popovers.
- */
-function addShareModalButtonListeners() {
-    $(document).on('click', '.share-popover .copy-url-btn', async function (event) {
-        event.preventDefault();
-        try {
-            await navigator.clipboard.writeText(window.location.href);
-            showToast(_('URL copied to clipboard'), { type: 'success' });
-        } catch {
-            // Fallback for non-secure contexts or permission denied
-        }
-        const popover = this.closest('ol-popover');
-        if (popover) {
-            popover.open = false;
-        }
-    });
-
-    $(document).on('click', '.share-popover .embed-work-btn', function (event) {
-        event.preventDefault();
-        const embedCode = this.dataset.embedCode;
-        if (embedCode) {
-            prompt(_('Copy embed code to clipboard:'), embedCode);
-        }
-        const popover = this.closest('ol-popover');
-        if (popover) {
-            popover.open = false;
-        }
-    });
-
-    $(document).on('click', '.share-popover .share-popover__link:not(.embed-work-btn):not(.copy-url-btn)', function () {
-        const popover = this.closest('ol-popover');
-        if (popover) {
-            popover.open = false;
-        }
-    });
-}
-
-/**
  * Wires up the book notes dialog. One dialog per page (NotesModalDialog.html),
  * one trigger link per sidebar (desktop and mobile), so every link opens it.
  *

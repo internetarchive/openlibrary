@@ -13,7 +13,7 @@ class TestWorkEditionsPartial:
 
         assert response.status_code == 200
         assert response.json() == {"editions": ["OL9M", "OL8M"]}
-        get_works.assert_called_once_with({"/works/OL1W"}, fields={"key", "edition_key"})
+        get_works.assert_called_once_with({"/works/OL1W"}, fields={"key", "edition_key"}, request_label="WORK_EDITION_KEYS")
 
     def test_a_work_with_no_editions_is_empty_not_an_error(self, fastapi_client):
         doc = {"/works/OL1W": {"key": "/works/OL1W"}}

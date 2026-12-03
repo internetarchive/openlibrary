@@ -4,7 +4,7 @@ This is the canonical AI-agent reference for the Open Library codebase. Tool-spe
 
 ## Project Overview
 
-Open Library (openlibrary.org) is an open, editable library catalog by the Internet Archive. It's built on **Infogami**, a wiki framework using **web.py**, with a gradual migration to **FastAPI**. The frontend uses server-rendered templates (Templetor), jQuery, Vue 3 components, and Lit web components.
+Open Library (openlibrary.org) is an open, editable library catalog by the Internet Archive. It's built on **Infogami**, a wiki framework using **web.py**, with a gradual migration to **FastAPI**. The frontend uses server-rendered templates, native JavaScript, Vue 3 components, and Lit web components. Existing features still use jQuery.
 
 ## Development Setup
 
@@ -204,7 +204,7 @@ Route handlers render templates via `render_template("path/name", args)` which m
 - **JavaScript:** Source in `openlibrary/plugins/openlibrary/js/`, bundled via `scripts/vite/build.mjs` (`--only js`) to `static/build/js/`.
 - **Vue components:** `openlibrary/components/*.vue`, built with `scripts/vite/build.mjs` (`--only components`) to `static/build/components/production/`.
 - **Lit web components:** `openlibrary/components/lit/`, built with `scripts/vite/build.mjs` (`--only components`) to `static/build/components/production/`.
-- **jQuery** is still widely used but new code should avoid it.
+- **DOM interactions:** Use native JavaScript or existing components. Some legacy features, including catalog autocomplete and editions tables, still depend on jQuery.
 
 ### Browser Support
 
