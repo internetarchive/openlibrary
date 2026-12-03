@@ -529,7 +529,7 @@ class Author(models.Author):
     async def get_work_count(self):
         """Returns the number of works by this author."""
         # TODO: avoid duplicate works_by_author calls
-        result = await works_by_author_async(self.get_olid(), rows=0)
+        result = await works_by_author_async(self.get_olid(), rows=0, request_label="AUTHOR_WORK_COUNT")
         return result.num_found
 
     def as_fake_solr_record(self):

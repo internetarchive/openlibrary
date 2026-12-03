@@ -90,6 +90,7 @@ SOURCE_RECORDS_REQUIRING_DATE_SCRUTINY: Final = ["amazon", "bwb", "promise"]
 # merge it into some other edition of the work, or miss and duplicate it.
 ID_MATCHED_SOURCES: Final = {
     "project_gutenberg": "project_gutenberg",
+    "standard_ebooks": "standard_ebooks",
     "wikisource": "wikisource",
 }
 ALLOWED_COVER_HOSTS: Final = (

@@ -1,12 +1,15 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
+import { initHeaderDropdowns } from './header-dropdowns.js';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { queueAction } from './utils';
+import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
@@ -52,7 +55,7 @@ initAnalytics();
 $(function () {
     const $autocomplete = $('.multi-input-autocomplete');
     if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init($));
+        import('./autocomplete').then(module => module.init());
     }
 
     // Open Library Tasks pages (/tasks)
@@ -76,14 +79,13 @@ $(function () {
     }
 
     // hide all images in .no-img
-    $('.no-img img').hide();
-
-    // disable save button after click
-    $("button[name='_save']").on('submit', function () {
-        $(this).attr('disabled', true);
+    document.querySelectorAll('.no-img img').forEach(image => {
+        image.style.display = 'none';
     });
 
-    init($);
+    init();
+
+    initRecentValues();
 
     const edition = document.getElementById('addWork');
     const autocompleteAuthor = document.querySelector('.multi-input-autocomplete--author');
@@ -198,6 +200,11 @@ $(function () {
     if (interestButtons.length) {
         import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
     }
+    const seriesEnumerateButton = document.querySelector('#list-edit .series-enumerate');
+    if (seriesEnumerateButton) {
+        import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
+    }
+
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');
@@ -234,7 +241,7 @@ $(function () {
         import('./readinglog_stats').then(module => module.init(readingLogConfig));
     }
 
-    if ($('.lazy-thing-preview').length) {
+    if (document.querySelector('.lazy-thing-preview')) {
         import('./lazy-thing-preview').then(module => new module.LazyThingPreview().init());
     }
 
@@ -246,9 +253,8 @@ $(function () {
 
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
-    const $notesPageButtons = $('.note-page-buttons');
-    const $shareModalLinks = $('.share-modal-link');
-    if (observationModalLinks.length || notesModalLinks.length || $notesPageButtons.length || $shareModalLinks.length) {
+    const notesPageButtons = document.querySelector('.note-page-buttons');
+    if (observationModalLinks.length || notesModalLinks.length || notesPageButtons) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -256,13 +262,14 @@ $(function () {
             if (notesModalLinks.length) {
                 module.initNotesModal(notesModalLinks);
             }
-            if ($notesPageButtons.length) {
+            if (notesPageButtons) {
                 module.addNotesPageButtonListeners();
             }
-            if ($shareModalLinks.length) {
-                module.initShareModal();
-            }
         });
+    }
+
+    if (document.querySelector('ol-popover.share-popover')) {
+        import('./share-popover.js').then(module => module.initSharePopover());
     }
 
     if (document.getElementsByClassName('manageCovers').length) {
@@ -428,15 +435,17 @@ $(function () {
         });
     }
 
-    $(document).on('click', '.slide-toggle', function () {
-        $(`#${$(this).attr('aria-controls')}`).slideToggle();
+    document.querySelectorAll('.type-help-toggle').forEach(toggle => {
+        const help = document.getElementById(toggle.getAttribute('aria-controls'));
+        if (!help) return;
+
+        toggle.addEventListener('click', () => {
+            help.hidden = !help.hidden;
+            toggle.setAttribute('aria-expanded', String(!help.hidden));
+        });
     });
 
-    $('.header-dropdown').on('keydown', function (event) {
-        if (event.key === 'Escape') {
-            $('.header-dropdown > details[open]').removeAttr('open');
-        }
-    });
+    initHeaderDropdowns();
 
     // Header hamburger menu:
     const hamburgerTrigger = document.querySelector('.hamburger-trigger');
@@ -461,24 +470,6 @@ $(function () {
                 label: ping[2]
             });
         });
-    });
-
-    $('.dropdown-menu').each(function () {
-        $(this)
-            .find('a')
-            .last()
-            .on('focusout', function () {
-                $('.header-dropdown > details[open]').removeAttr('open');
-            });
-    });
-
-    // Open one dropdown at a time.
-    $(document).on('click', function (event) {
-        const $openMenus = $('.header-dropdown details[open]').parents('.header-dropdown');
-        $openMenus
-            .filter((_, menu) => !$(event.target).closest(menu).length)
-            .find('details')
-            .removeAttr('open');
     });
 
     // Prevent default star rating behavior:
@@ -647,10 +638,10 @@ $(function () {
         import('./list_books').then(module => module.ListBooks.init());
     }
 
-    // Sort options popover (results toolbars)
-    const sortOptions = document.querySelector('.sort-options');
-    if (sortOptions) {
-        import('./sort_options').then(module => module.initSortOptions(sortOptions));
+    // Sort options popovers (results toolbars); a page can have more than one, e.g. a filter beside the sort
+    const sortOptions = document.querySelectorAll('.sort-options');
+    if (sortOptions.length) {
+        import('./sort_options').then(module => sortOptions.forEach(menu => module.initSortOptions(menu)));
     }
 
     // Stats page login counts
