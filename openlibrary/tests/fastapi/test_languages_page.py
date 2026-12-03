@@ -67,13 +67,14 @@ def test_page_sorts_by_name_in_the_request_language(client, language_data):
     assert 'value="name"' in html
 
 
-def test_page_rejects_unknown_sort(client):
-    response = client.get("/languages?sort=bogus")
+@pytest.mark.parametrize("sort", ["bogus", ""])
+def test_page_unknown_sort_falls_back_to_the_default(client, language_data, sort):
+    response = client.get(f"/languages?sort={sort}")
 
-    # The same body and content type the web.py handler answers with
-    assert response.status_code == 400
-    assert response.headers["content-type"] == "text/html; charset=utf-8"
-    assert response.text == "Invalid sort parameter"
+    assert response.status_code == 200
+    html = response.text
+    assert html.index('href="/languages/fre"') < html.index('href="/languages/eng"') < html.index('href="/languages/spa"')
+    assert 'value="count"' in html
 
 
 def test_page_repeated_sort_keeps_the_last_value(client, language_data):

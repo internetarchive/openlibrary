@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import functools
-from typing import Annotated, Literal, cast, get_args
+from typing import Annotated, Literal, get_args
 
-from fastapi import APIRouter, Query, Request, Response
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, field_validator
 
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
@@ -49,22 +48,23 @@ async def list_languages(
 class LanguagesForm(BaseModel):
     """Query params for the /languages page."""
 
-    sort: str = "count"
+    sort: LanguageSort = "count"
+
+    @field_validator("sort", mode="before")
+    @classmethod
+    def unknown_sort_is_the_default(cls, value: object) -> object:
+        return value if value in get_args(LanguageSort) else "count"
 
 
 @pages.get("/languages")
-async def languages_index(form: Annotated[LanguagesForm, Query()], sort_links: SortLinksDep) -> Response:
+async def languages_index(form: Annotated[LanguagesForm, Query()], sort_links: SortLinksDep) -> SitePage:
     # TODO: Retire the web.py `index` handler (it still serves /languages in
     # production) once production routes /languages here.
-    if form.sort not in get_args(LanguageSort):
-        # The body and content type web.py's web.badrequest() answers with.
-        return HTMLResponse("Invalid sort parameter", status_code=400)
-    sort = cast(LanguageSort, form.sort)
     user_lang = get_request_lang()
     body = render_jinja_template(
         "languages/index.html.jinja",
-        languages=await get_top_languages(500, user_lang=user_lang, sort=sort),
-        sort_menu=sort_links.menu(sort, scheme="languages", default_sort="count"),
+        languages=await get_top_languages(500, user_lang=user_lang, sort=form.sort),
+        sort_menu=sort_links.menu(form.sort, scheme="languages", default_sort="count"),
         commify=functools.partial(commify, lang=user_lang),
     )
     return SitePage(body, page=PageMeta(title=_("Languages")))
