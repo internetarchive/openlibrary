@@ -13,6 +13,7 @@ from warnings import deprecated
 
 import requests
 import web
+from markupsafe import escape
 
 import infogami.core.code as core  # noqa: F401 side effects may be needed
 from infogami import config
@@ -20,7 +21,6 @@ from infogami.utils import delegate
 from infogami.utils.view import (
     add_flash_message,
     render,
-    render_template,
     require_login,
 )
 from openlibrary import accounts
@@ -43,6 +43,7 @@ from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
@@ -787,8 +788,14 @@ class account_verify(delegate.page):
 class account_ia_email_forgot(delegate.page):
     path = "/account/email/forgot-ia"
 
+    @staticmethod
+    def render_page(email="", err=""):
+        body = render_jinja_template("account/email/forgot-ia.html.jinja", email=email, err=err)
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
+
     def GET(self):
-        return render_template("account/email/forgot-ia")
+        return self.render_page()
 
     def POST(self):
         i = web.input(email="", password="")
@@ -800,7 +807,7 @@ class account_ia_email_forgot(delegate.page):
                 if OpenLibraryAccount.authenticate(i.email, i.password) == "ok":
                     ia_act = act.get_linked_ia_account()
                     if ia_act:
-                        return render_template("account/email/forgot-ia", email=ia_act.email)
+                        return self.render_page(email=ia_act.email)
                     else:
                         err = "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
                 else:
@@ -809,7 +816,7 @@ class account_ia_email_forgot(delegate.page):
                 err = "Sorry, this Open Library account does not exist"
         else:
             err = "Please enter a valid Open Library email"
-        return render_template("account/email/forgot-ia", err=err)
+        return self.render_page(err=err)
 
 
 class account_audit(delegate.page):
