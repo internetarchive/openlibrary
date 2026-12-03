@@ -122,7 +122,7 @@ async function postStatus({ github, context, core, process }) {
         // oxlint-disable-next-line eqeqeq -- loose on purpose: null or undefined
         postSucceeded = last != null;
         withheld = false;
-        findings = last ? verdictFindings(last) : null;
+        findings = last ? verdictFindings(last, verdictSha) : null;
     } else if (process.env.WITHHELD === 'true') {
         // Withheld in full (the review was malformed). Nothing was posted, so there is no review to
         // confirm. postSucceeded means `post` ran cleanly.

@@ -64,10 +64,11 @@ master's copy.
 
 - **Another push within the 10 minutes** cancels the wait and starts it over, so the review starts
   10 minutes after your *last* push. A burst of commits gets one review.
-- **A push while a review is running** doesn't stop that review or waste it. When it finishes, the
-  bot posts it on the commit it read, marked as superseded, as a comment that neither approves nor
-  blocks. That commit's check changes to "Superseded by `<commit>`". Your new commit waits its own
-  10 quiet minutes, then gets its own review. That review also covers the changes the superseded
+- **A push while a review is running** doesn't stop that review or waste it. When it finishes, if
+  it found anything, the bot posts it on the commit it read, marked as superseded, as a comment that
+  neither approves nor blocks. If it found nothing, nothing is posted. That commit's check changes
+  to "Superseded by `<commit>`". Your new commit waits its own 10 quiet minutes, then gets its own
+  review. That review also covers the changes the superseded
   one saw, so nothing it found is lost.
 - **A force-push while a review is running** is the exception: the commit that review read is no
   longer part of the PR, so the review is dropped. The new head still gets its own review, of the
@@ -90,7 +91,7 @@ sequenceDiagram
     Note over Bot: Waits until 10 minutes pass with no new pushes
     Bot->>Bot: Starts reviewing A
     You->>Bot: Push commit B while A is being reviewed
-    Bot-->>You: The review of A is posted on A as a comment. A's check says Superseded by B
+    Bot-->>You: Any findings in the review of A are posted on A as a comment. A's check says Superseded by B
     Note over Bot: Waits until 10 minutes pass with no new pushes after B
     Bot->>You: A review of B, covering the changes in A and B
 ```
@@ -195,8 +196,10 @@ When part of a review is held back, the rest is still posted, with a note saying
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
 with "Feedback withheld for maintainer review." It stays failed through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
-refresh the check. Until then, each later review also requests changes, even when it found nothing
-new, and the summary comment says that this is because of the held-back review, with a link to it.
+refresh the check. Until then, the bot keeps requesting changes, even when a later review finds
+nothing new. Such a review isn't posted (see "Re-reviews with nothing new" under [What you'll see](#what-youll-see)),
+and the summary comment says that changes are still requested because of the held-back review, with a
+link to it.
 The held-back text isn't sent anywhere: the bot keeps nothing that it can't post publicly.
 
 The full instructions the bot follows are in
@@ -222,7 +225,8 @@ so its overview isn't repeated each time you push. It shows:
 
 GitHub notifies you when the comment is first posted, not when it's edited.
 
-**The review.** It carries what that review found. It opens with one status line, such as
+**The review.** It carries what that review found. A re-review that finds nothing new isn't
+posted; see below. A review opens with one status line, such as
 "**2 findings** · 1 suggestion on `abc1234`", or "**No issues found**". Then:
 
 - **Inline comments** for findings that should be fixed before merging, each headed with its
@@ -250,12 +254,21 @@ GitHub notifies you when the comment is first posted, not when it's edited.
 - **Comment** otherwise, and always on PRs the bot wrote itself and on a superseded review (one
   of a commit the PR moved past during the review).
 
-**Clean re-reviews.** When a re-review finds nothing (no findings, suggestions or notes) and the
-bot's latest review is already a clean approval, the bot doesn't post another review. It edits that
-approval to list the new commit under "No new issues in later pushes", and the `code-review` check
-passes as usual. Merging needs the check, not an approval, so a new approval would only send
-everyone another notification. This covers the re-reviews that pushes start and re-requesting the
-review to skip the wait. Comment `@openlibrary-bot review` to get a new review posted anyway.
+**Re-reviews with nothing new.** When a re-review finds
+nothing new (no findings, suggestions or notes), and posting it wouldn't change the bot's verdict,
+the bot doesn't post another review. It edits its latest review to list the new commit under "No new
+issues in later pushes", updates the summary comment, and the `code-review` check is decided as
+usual. Merging needs the check, not a review, so another review would only send everyone another
+notification. For example:
+
+- After an approval, a clean re-review adds to that approval.
+- While the bot requests changes, because a finding is still open or an earlier review held part of
+  itself back, a re-review that finds nothing new adds to the review that requested them.
+- Once the last finding is fixed, the bot posts a new review that approves, since that changes its
+  verdict.
+
+A re-review that holds part of itself back is always posted, since a maintainer lifts the hold by
+dismissing that review. The first review of a PR is always posted too.
 
 **The `code-review` check.** This check is required to merge. It shows:
 

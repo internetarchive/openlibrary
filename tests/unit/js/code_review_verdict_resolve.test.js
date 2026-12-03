@@ -933,8 +933,8 @@ test('post: a failed edit of an earlier review is a warning, not a failed job', 
     }
 });
 
-// ========================= Clean push re-reviews add to the last approval =========================
-const { quietTarget, rereviewedBody } = post;
+// ========================= Re-reviews with nothing new add to the latest review =========================
+const { standingReview, rereviewedBody } = post;
 const cleanApproval = (id = 7, sha = SHA('c')) => ({
     id,
     user: { login: 'openlibrary-bot' },
@@ -943,19 +943,29 @@ const cleanApproval = (id = 7, sha = SHA('c')) => ({
     body: `**No issues found** on \`${sha.slice(0, 7)}\`.\n\nA summary.\n\n<sub>footer</sub>\n\n<!-- ol-pr-review-bot f=0 -->`
 });
 
-test('quietTarget: the latest bot review, only when it is a clean approval that still stands', () => {
+test("standingReview: the bot's latest review, when its verdict is the one this pass would give", () => {
     const approval = cleanApproval();
-    assert.equal(quietTarget({ reviews: [approval], botLogin: 'openlibrary-bot' }), approval);
+    const find = (reviews, event = 'APPROVE') => standingReview({ reviews, botLogin: 'openlibrary-bot', event });
+    assert.equal(find([approval]), approval);
     // A human's later review doesn't matter; a superseded bot review is skipped.
     const human = { id: 8, user: { login: 'someone' }, state: 'COMMENTED', body: 'hi' };
-    const superseded = { id: 9, user: { login: 'openlibrary-bot' }, state: 'COMMENTED', body: `x\n${shared.supersededMarker(SHA('d'))}` };
-    assert.equal(quietTarget({ reviews: [approval, human, superseded], botLogin: 'openlibrary-bot' }), approval);
+    const superseded = {
+        id: 9,
+        user: { login: 'openlibrary-bot' },
+        state: 'COMMENTED',
+        body: `x\n<!-- ol-pr-review-bot f=0 -->\n${shared.supersededMarker(SHA('d'))}`
+    };
+    assert.equal(find([approval, human, superseded]), approval);
     const changes = { ...cleanApproval(10), state: 'CHANGES_REQUESTED', body: '**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 -->' };
-    assert.equal(quietTarget({ reviews: [approval, changes], botLogin: 'openlibrary-bot' }), null);
-    assert.equal(quietTarget({ reviews: [{ ...approval, state: 'DISMISSED' }], botLogin: 'openlibrary-bot' }), null);
-    const withSuggestion = { ...approval, body: '**No blocking findings** · 1 suggestion on `ccccccc`\n\n<!-- ol-pr-review-bot f=0 -->' };
-    assert.equal(quietTarget({ reviews: [withSuggestion], botLogin: 'openlibrary-bot' }), null);
-    assert.equal(quietTarget({ reviews: [], botLogin: 'openlibrary-bot' }), null);
+    assert.equal(find([approval, changes]), null, 'approving after changes were requested needs a new review');
+    assert.equal(find([approval, changes], 'REQUEST_CHANGES'), changes);
+    assert.equal(find([changes], 'COMMENT'), changes, 'a COMMENT changes no verdict');
+    assert.equal(find([{ ...approval, state: 'DISMISSED' }]), null);
+    assert.equal(find([{ ...approval, state: 'DISMISSED' }], 'COMMENT').id, approval.id);
+    // Only reviews `post` wrote, which carry the marker.
+    assert.equal(find([{ ...approval, body: 'no marker' }]), null);
+    assert.equal(find([]), null);
+    assert.equal(find(null), null);
 });
 
 test('rereviewedBody lists each later commit under the first line and marks it as covered', () => {
@@ -977,6 +987,31 @@ test('rereviewedBody lists each later commit under the first line and marks it a
     assert.ok(!shared.coversSha(reviewed, SHA('f')));
 });
 
+test('rereviewedBody keeps one list after the review was marked addressed', () => {
+    const changes = { ...cleanApproval(), state: 'CHANGES_REQUESTED', body: '**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 -->' };
+    const once = rereviewedBody(changes.body, SHA('d'), '2026-11-26T03:24:08Z');
+    const marked = post.addressedBody(once);
+    const twice = rereviewedBody(marked, SHA('e'), '2026-11-26T08:41:46Z');
+    assert.equal(twice.match(/No new issues in later pushes/g).length, 1, twice);
+    assert.ok(
+        twice.startsWith(
+            '✅ **Every finding in this review was fixed or dismissed.**\n\n*No new issues in later pushes: `ddddddd`, `eeeeeee`.*\n\n~~**1 finding**'
+        ),
+        twice
+    );
+    assert.deepEqual(shared.rereviewedShas(twice), [SHA('d'), SHA('e')]);
+});
+
+test("verdictFindings: a commit added to a review counts no findings; the review's own commit counts its marker", () => {
+    const body = rereviewedBody('**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 h=1 -->', SHA('d'), '2026-11-26T03:24:08Z');
+    const review = { commit_id: SHA('c'), state: 'CHANGES_REQUESTED', body };
+    assert.equal(shared.verdictFindings(review), 2);
+    assert.equal(shared.verdictFindings(review, SHA('c')), 2);
+    assert.equal(shared.verdictFindings(review, SHA('d')), 0);
+    // The held-back part still blocks through heldBackOpen, which range and status both check.
+    assert.equal(shared.heldBackOpen([review]), true);
+});
+
 test('a rereviewed marker counts only after the review marker, where model text cannot reach', () => {
     const body = `**No issues found** on \`ccccccc\`.\n\n${shared.rereviewedMarker(SHA('d'), '2026-11-26T03:24:08Z')}\n\n<!-- ol-pr-review-bot f=0 -->\n${shared.rereviewedMarker(SHA('e'), '2026-11-26T08:41:46Z')}`;
     assert.deepEqual(shared.rereviewedShas(body), [SHA('e')]);
@@ -988,7 +1023,7 @@ test('post: a clean requested review after a clean approval edits that approval 
     try {
         const approval = cleanApproval();
         const { github, calls } = mockGitHub({ priorReviews: [approval] });
-        const res = await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'true' }, cwd: d });
+        const res = await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d) }, cwd: d });
         assert.equal(res.failed, null);
         assert.equal(calls.createReview.length, 0);
         assert.equal(calls.updateReview.length, 1);
@@ -1002,14 +1037,102 @@ test('post: a clean requested review after a clean approval edits that approval 
     }
 });
 
-test('post: a clean review from an @openlibrary-bot comment is still posted after a clean approval', async () => {
+test('post: a clean review from an @openlibrary-bot comment is added to the approval too', async () => {
     const d = setup(reviewWith([]));
     try {
         const { github, calls } = mockGitHub({ priorReviews: [cleanApproval()] });
-        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'false' }, cwd: d });
-        assert.equal(calls.updateReview.length, 0);
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview.length, 0);
+        assert.equal(calls.updateReview.length, 1);
+    } finally {
+        teardown();
+    }
+});
+
+// #14858: a held-back part of an earlier review kept every later review at REQUEST_CHANGES, so the
+// bot posted five "No issues found" reviews that each requested changes.
+test('post: a clean re-review held at REQUEST_CHANGES by an earlier hold adds to the latest review instead of posting', async () => {
+    const d = setup(reviewWith([]));
+    try {
+        const held = {
+            id: 5,
+            user: { login: 'openlibrary-bot' },
+            commit_id: SHA('c'),
+            state: 'CHANGES_REQUESTED',
+            html_url: 'https://github.com/internetarchive/openlibrary/pull/1#pullrequestreview-5',
+            body: '**No published findings** on `ccccccc`.\n\n<!-- ol-pr-review-bot f=0 h=1 -->'
+        };
+        const { github, calls } = mockGitHub({ priorReviews: [held] });
+        const res = await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(res.failed, null);
+        assert.equal(calls.createReview.length, 0);
+        assert.equal(calls.updateReview[0].review_id, 5);
+        assert.deepEqual(shared.rereviewedShas(calls.updateReview[0].body), [SHA('a')]);
+        assert.ok(shared.heldBackBlocking(calls.updateReview[0].body), 'the hold still blocks until a maintainer dismisses it');
+        assert.deepEqual(calls.removedTeams, ['openlibrary-agentic-code-reviewer']);
+        assert.match(summaryComment(d), /^<!-- ol-pr-review-bot summary -->\n\n### Code review of `aaaaaaa`\n\n\*\*No issues found\*\* on `aaaaaaa`\.\n\n/);
+        assert.match(summaryComment(d), /\[earlier review of `ccccccc`\]\([^)]+\) was held back/);
+        assert.match(summaryComment(d), /<sub>Waiting for a maintainer to check the held-back review · /);
+    } finally {
+        teardown();
+    }
+});
+
+test('post: a dismissed hold lets the next clean re-review post an approval', async () => {
+    const d = setup(reviewWith([]));
+    try {
+        const held = { id: 5, user: { login: 'openlibrary-bot' }, commit_id: SHA('c'), state: 'DISMISSED', body: 'x\n\n<!-- ol-pr-review-bot f=0 h=1 -->' };
+        const { github, calls } = mockGitHub({ priorReviews: [held] });
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
         assert.equal(calls.createReview.length, 1);
         assert.equal(calls.createReview[0].event, 'APPROVE');
+    } finally {
+        teardown();
+    }
+});
+
+test('post: a re-review that only resolves some threads adds to the review that requested changes, and still hands them off', async () => {
+    const d = setup({ ...reviewWith([]), resolved: ['FIXED'] });
+    try {
+        const changes = { ...cleanApproval(), state: 'CHANGES_REQUESTED', body: '**2 findings** on `ccccccc`\n\n<!-- ol-pr-review-bot f=2 -->' };
+        const threads = [thread('FIXED', 'a.py', 'correctness', 'Gone', { line: 1 }), thread('OPEN', 'c.py', 'correctness', 'Still there', { line: 4 })];
+        const { github, calls } = mockGitHub({ priorReviews: [changes], reviewThreads: threads });
+        const res = await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview.length, 0, 'a COMMENT would change nothing, so none is posted');
+        assert.equal(calls.updateReview[0].review_id, changes.id);
+        assert.deepEqual(handedOff(res), ['FIXED']);
+        assert.deepEqual(
+            calls.edits.map(e => e.id),
+            ['C_FIXED']
+        );
+        assert.match(summaryComment(d), /Earlier findings: 1 addressed, 1 still open\./);
+        assert.match(summaryComment(d), /<sub>Please address the feedback before a maintainer reviews this PR · /);
+    } finally {
+        teardown();
+    }
+});
+
+test("post: a clean re-review of the bot's own PR adds to its latest comment review", async () => {
+    const d = setup(reviewWith([]));
+    try {
+        const own = { ...cleanApproval(), state: 'COMMENTED' };
+        const { github, calls } = mockGitHub({ author: 'openlibrary-bot', priorReviews: [own] });
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview.length, 0);
+        assert.equal(calls.updateReview[0].review_id, own.id);
+        assert.deepEqual(calls.removedTeams, ['openlibrary-agentic-code-reviewer']);
+    } finally {
+        teardown();
+    }
+});
+
+test('post: the first review of a PR is always posted, even when clean', async () => {
+    const d = setup(reviewWith([]));
+    try {
+        const { github, calls } = mockGitHub({});
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview.length, 1);
+        assert.match(summaryComment(d), /\[See the review\.\]\(https:\/\/github\.com\/internetarchive\/openlibrary\/pull\/1#pullrequestreview-999\)/);
     } finally {
         teardown();
     }
@@ -1020,7 +1143,7 @@ test('post: a clean push review after changes were requested posts a new approva
     try {
         const changes = { ...cleanApproval(), state: 'CHANGES_REQUESTED', body: '**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 -->' };
         const { github, calls } = mockGitHub({ priorReviews: [changes] });
-        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'true' }, cwd: d });
+        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d) }, cwd: d });
         assert.equal(calls.updateReview.length, 0);
         assert.equal(calls.createReview.length, 1);
         assert.equal(calls.createReview[0].event, 'APPROVE');
@@ -1036,7 +1159,7 @@ test('post: a push review with a suggestion is posted, even after a clean approv
     });
     try {
         const { github, calls } = mockGitHub({ priorReviews: [cleanApproval()] });
-        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'true' }, cwd: d });
+        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d) }, cwd: d });
         assert.equal(calls.updateReview.length, 0);
         assert.equal(calls.createReview.length, 1);
     } finally {
@@ -1048,7 +1171,7 @@ test('post: a clean requested review WITH a model summary is not posted; the sum
     const d = setup(reviewWith([]));
     try {
         const { github, calls } = mockGitHub({ priorReviews: [cleanApproval()] });
-        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'true' }, cwd: d });
+        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d) }, cwd: d });
         assert.equal(calls.updateReview.length, 1);
         assert.equal(calls.createReview.length, 0);
         assert.match(summaryComment(d), /A plain summary\./);
@@ -1065,7 +1188,7 @@ test('post: when editing the approval fails, the review is posted instead, once'
         github.rest.pulls.updateReview = async () => {
             throw new Error('boom');
         };
-        const res = await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'true' }, cwd: d });
+        const res = await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d) }, cwd: d });
         assert.equal(res.failed, null);
         assert.equal(calls.createReview.length, 1);
         assert.equal(calls.createReview[0].event, 'APPROVE');
