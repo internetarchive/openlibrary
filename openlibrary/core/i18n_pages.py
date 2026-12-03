@@ -21,6 +21,7 @@ import web
 from infogami.utils.view import public
 from openlibrary.core import cache
 from openlibrary.utils import dateutil
+from openlibrary.utils.request_context import site
 
 # Sibling keys are hand-authored and a couple are malformed: /tour.en.en and
 # /about/catalog.en.en both exist in production. An hreflang a crawler cannot
@@ -36,7 +37,7 @@ MAX_TRANSLATIONS = 100
 def get_translations_uncached(key: str) -> list[str]:
     """Sorted language tags that have a ``<key>.<lang>`` doc."""
     prefix = f"{key}."
-    keys = web.ctx.site.things({"key~": f"{prefix}*", "limit": MAX_TRANSLATIONS})
+    keys = site.get().things({"key~": f"{prefix}*", "limit": MAX_TRANSLATIONS})
     tags = (k[len(prefix) :] for k in keys)
     return sorted(tag for tag in tags if LANG_TAG_RE.match(tag))
 
