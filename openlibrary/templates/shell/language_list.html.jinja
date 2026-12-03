@@ -1,9 +1,11 @@
 <ul class="locale-options {{ classes | default('') }}">
     {% for lang in layout.supported_languages %}
+        {% set is_current = lang['code'] == layout.active_ui_lang['code'] %}
+        {# detect-missing-i18n-skip-line #}
         <li><a href="#"
    lang="{{ lang['code'] }}"
    data-lang-id="{{ lang['code'] }}"
-   title="{{ lang['localized'] }}">{{ lang['native'] }}</a></li>
-        {# detect-missing-i18n-skip-line #}
+   {% if is_current %}aria-current="true"{% endif %}
+   title="{{ lang['localized'] }}">{{ lang['native'] }}{% if is_current %}{{ icon("check", size="sm") }}{% endif %}</a></li>
     {% endfor %}
 </ul>

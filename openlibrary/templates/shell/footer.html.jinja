@@ -75,7 +75,15 @@
             </div>
             <div>
                 <h2>{{ _("Change Website Language") }}</h2>
-                {% include "shell/language_list.html.jinja" %}
+                {# Native, so the languages stay reachable when the header's web component can't load. #}
+                <details class="footer-languages">
+                    <summary>
+                        {{ icon("globe", size="sm", label=_("Change Website Language")) }}
+                        <span lang="{{ layout.active_ui_lang['code'] }}">{{ layout.active_ui_lang['native'] }}</span>
+                        {{ icon("chevron-down", size="sm", extra_class="footer-languages__chevron") }}
+                    </summary>
+                    {% include "shell/language_list.html.jinja" %}
+                </details>
             </div>
         </div>
         <hr>
