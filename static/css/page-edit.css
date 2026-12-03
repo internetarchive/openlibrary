@@ -110,6 +110,22 @@ table.code td {
 .formElement.pagetype {
   width: 300px;
 }
+.type-help-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--color-link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .type-help-toggle:hover {
+    color: var(--dark-blue);
+  }
+}
+
 /* Rendered by thinginput() in openlibrary/macros/TypeChanger.html */
 .formElement.pagetype select {
   width: 100%;
