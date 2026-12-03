@@ -1124,6 +1124,22 @@ test('post: a clean re-review held at REQUEST_CHANGES by an earlier hold adds to
     }
 });
 
+test("post: the review's footer and the summary comment's give the same next step when an earlier thread is open", async () => {
+    const d = setup(reviewWith([]));
+    try {
+        const changes = { ...cleanApproval(), state: 'CHANGES_REQUESTED', body: '**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 -->' };
+        const threads = [thread('OPEN', 'c.py', 'correctness', 'Still there', { line: 4 })];
+        const { github, calls } = mockGitHub({ priorReviews: [changes], reviewThreads: threads });
+        // Posted only because part of this pass was held back; it has no findings of its own.
+        await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), HELD_BACK: 'true' }, cwd: d });
+        assert.equal(calls.createReview.length, 1);
+        assert.match(calls.createReview[0].body, /<sub>Please address the feedback above before a maintainer reviews this PR · /);
+        assert.match(summaryComment(d), /<sub>Please address the feedback before a maintainer reviews this PR · /);
+    } finally {
+        teardown();
+    }
+});
+
 test('post: a dismissed hold lets the next clean re-review post an approval', async () => {
     const d = setup(reviewWith([]));
     try {

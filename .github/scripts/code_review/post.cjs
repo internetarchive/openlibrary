@@ -396,13 +396,20 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         heldBackBlocks
             ? '> [!IMPORTANT]\n> Part of this review was held back because it may be security-sensitive. A maintainer needs to look at this PR before it can merge.'
             : '> [!NOTE]\n> Part of this review was held back because it may be security-sensitive. None of it blocks this PR.';
+    // The next step, the same in the review's footer and the summary comment's. Open threads from
+    // earlier reviews count as feedback too.
+    const hasFeedback = () => Boolean(blockingCount() || suggestions.length || suggestionFindings.length || notes.length || unresolvedOwnThreads);
+    const nextStep = (where = '') =>
+        hasFeedback()
+            ? `Please address the feedback${where} before a maintainer reviews this PR`
+            : heldBackBlocks || earlierHold
+              ? 'Waiting for a maintainer to check the held-back review'
+              : 'A maintainer will review this PR next';
     // A function, so a rejected post can render it again with every finding in the summary.
     const renderSummary = () => {
         // Only what this pass found: a status line, the findings that have no inline thread, one agent
         // prompt for them, and a one-line footer. The state of earlier findings, the linked issues and
         // the model's summary go in the summary comment, which is edited instead of repeated.
-        const blocking = blockingCount();
-        const suggested = suggestions.length + suggestionFindings.length;
         let summary = [supersededLine, statusLine()].filter(Boolean).join('\n\n');
         if (heldBack) summary += `\n\n${heldBackNote()}`;
 
@@ -437,14 +444,8 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         // The first part is the next step, which also says this isn't an approval. Suggestions count
         // as feedback: we want it taken seriously, and the author can judge what applies.
         const minutes = process.env.PUSH_REVIEW_MINUTES;
-        const feedback = blocking || suggested || notes.length;
-        const next = feedback
-            ? 'Please address the feedback above before a maintainer reviews this PR'
-            : earlierHold
-              ? 'Waiting for a maintainer to check the held-back review'
-              : 'A maintainer will review this PR next';
-        const footer = [next, '[How this bot works](https://github.com/internetarchive/openlibrary/blob/master/docs/code-review-bot.md)'];
-        if (feedback && /^\d+$/.test(minutes || '')) footer.push(`Reviews new pushes after ${minutes} minutes`);
+        const footer = [nextStep(' above'), '[How this bot works](https://github.com/internetarchive/openlibrary/blob/master/docs/code-review-bot.md)'];
+        if (hasFeedback() && /^\d+$/.test(minutes || '')) footer.push(`Reviews new pushes after ${minutes} minutes`);
         summary += `\n\n<sub>${footer.join(' · ')}</sub>\n\n${reviewMarker(findingCount, heldBackBlocks)}`;
         if (supersededLine) summary += `\n${supersededMarker(headSha)}`;
         return summary;
@@ -596,7 +597,6 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     // For the next step, which writes it with a token that can comment (see summary_comment.cjs). The
     // summary comment describes the PR's head, so a superseded review leaves it to the head's review.
     const writeSummaryComment = reviewUrl => {
-        const feedback = blockingCount() || suggestions.length || suggestionFindings.length || notes.length || unresolvedOwnThreads;
         // Fixed text and a link only, like heldBackNote: nothing about what was held back.
         let held = heldBack ? heldBackNote() : '';
         if (!held && earlierHold) {
@@ -606,11 +606,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
                 : `earlier review${which}`;
             held = `> [!IMPORTANT]\n> Part of an ${link} was held back as possibly security-sensitive, so changes are still requested. A maintainer needs to look at it, then dismiss that review.`;
         }
-        const next = feedback
-            ? 'Please address the feedback before a maintainer reviews this PR'
-            : heldBackBlocks || earlierHold
-              ? 'Waiting for a maintainer to check the held-back review'
-              : 'A maintainer will review this PR next';
+        const next = nextStep();
         const minutes = process.env.PUSH_REVIEW_MINUTES;
         const footer = [
             next,
