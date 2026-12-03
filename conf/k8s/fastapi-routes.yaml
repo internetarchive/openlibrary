@@ -16,6 +16,12 @@ fastapiRoutes:
     - GET /search/lists
     - GET /search/publishers
     - GET /search/subjects
+    - GET /show-marc/{param:path}
+    - GET /show-records/amazon:{asin}
+    - GET /show-records/bwb:{isbn}
+    - GET /show-records/google_books:{isbn}
+    - GET /show-records/ia:{ia}
+    - GET /show-records/{filename:path}:{offset:int}:{length:int}
     - GET /snippets
     - GET /stats/merges
     - GET /status
