@@ -8,9 +8,9 @@ fastapiRoutes:
     - GET /advancedsearch
     - GET /barcodescanner
     - GET /explore
+    - GET /lists
     - GET /people/{username}/followers
     - GET /people/{username}/following
-    - GET /lists
     - GET /publishers
     - GET /publishers/{name}
     - GET /search/authors
