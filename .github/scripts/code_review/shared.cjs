@@ -30,8 +30,10 @@ const heldBackBlocking = body => {
 const heldBackReview = reviews => reviews.find(r => r.state !== 'DISMISSED' && heldBackBlocking(r.body)) || null;
 const heldBackOpen = reviews => heldBackReview(reviews) !== null;
 // The findings a review's marker counts toward the verdict: its own, plus the held-back part unless
-// a maintainer dismissed the review.
-const verdictFindings = review => {
+// a maintainer dismissed the review. For a later commit added to the review (see rereviewedMarker),
+// which by then found nothing new and held nothing back, 0.
+const verdictFindings = (review, sha = null) => {
+    if (sha && sha !== review.commit_id && rereviewedShas(review.body).includes(sha)) return 0;
     const n = parseReviewMarker(review.body);
     return n !== null && review.state === 'DISMISSED' && heldBackBlocking(review.body) ? n - 1 : n;
 };
@@ -47,11 +49,16 @@ const supersededCommit = body => {
 };
 // Starts the bot's suggestion comments, whose threads never block. It counts only at the start of a
 // bot-authored first comment, which model-written text can't reach.
-// A push review that finds nothing new, when the bot's last review is already a clean approval, is
-// added to that approval instead of being posted as another review (see post.cjs). It leaves one
-// marker per commit, after the review's own f= marker, so only text `post` wrote can carry one:
-// model text sits above that marker. With them the approval counts as each commit's review for
-// range and status, and as one more review in the weekly report, at the marker's time.
+// A re-review that finds nothing new and wouldn't change the bot's verdict is added to the bot's
+// latest review instead of being posted as another one (see post.cjs). It leaves one marker per
+// commit, after the review's own f= marker, so only text `post` wrote can carry one: model text sits
+// above that marker. With them the review counts as each commit's review for range and status, and
+// as one more review in the weekly report, at the marker's time.
+// The bot's reviews that can be a verdict: those with the marker, less superseded ones. A reply in a
+// review thread from the bot's account, such as an agent's on a PR it opened, is a review by it too,
+// with no marker, on whatever commit was the head then (#14895).
+const botReviews = reviews =>
+    reviews.filter(r => r && r.user && r.user.login === 'openlibrary-bot' && parseReviewMarker(r.body) !== null && !supersededCommit(r.body));
 const rereviewedMarker = (sha, at) => `<!-- ol-pr-review-bot rereviewed=${sha} at=${at} -->`;
 const rereviews = body => {
     const text = String(body || '');
@@ -172,6 +179,7 @@ module.exports = {
     filterDiff,
     supersededMarker,
     supersededCommit,
+    botReviews,
     rereviewedMarker,
     rereviews,
     rereviewedShas,
