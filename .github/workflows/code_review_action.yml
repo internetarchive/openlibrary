@@ -8,7 +8,8 @@ name: Code Review Action
 #
 # Jobs:
 #   analyze  runs the model on the untrusted PR. It has no write permission and no PAT.
-#   post     re-checks the analysis and posts the review. It holds the review PAT and runs no model.
+#   post     re-checks the analysis, posts the review and updates the summary comment. It holds the
+#            review and PR PATs and runs no model.
 #   resolve  resolves the bot's threads `post` lists as fixed or dismissed, and does nothing else.
 #   pending  marks the head `code-review=pending` while the review runs.
 #   status   posts the `code-review` commit status.
@@ -348,15 +349,27 @@ jobs:
           PUSH_REVIEW_MINUTES: ${{ needs.analyze.outputs.push_review_minutes }}
           HELD_BACK: ${{ needs.analyze.outputs.held_back }}
           WITHHELD_BLOCKING: ${{ needs.analyze.outputs.withheld_blocking }}
-          # A review request, from the bot after a push (code_review_awaiting.yml) or a person skipping the
-          # wait, rather than an `@openlibrary-bot review` comment or a manual run.
-          REVIEW_REQUEST: ${{ github.event_name == 'pull_request_target' }}
         with:
           # Fine-grained PAT with only Pull requests: read and write, on this repo.
           github-token: ${{ secrets.OL_BOT_REVIEW_PAT }}
           script: |
             const { validateAndPost } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/post.cjs`);
             await validateAndPost({ github, context, core, require, process });
+
+      # The one summary comment the bot keeps on the PR, edited on every review. The previous step
+      # rendered it from the gate's clean copy into summary-comment.json; this one only writes it.
+      - name: Update the summary comment
+        if: steps.post.outputs.summary_comment == 'true'
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR: ${{ needs.analyze.outputs.pr }}
+        with:
+          # Commenting on a PR needs Issues: write, which OL_BOT_PR_PAT has (see `pending`).
+          github-token: ${{ secrets.OL_BOT_PR_PAT }}
+          script: |
+            const { upsertSummaryComment } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/summary_comment.cjs`);
+            await upsertSummaryComment({ github, context, core, require, process });
 
   # Resolves the review threads `post` listed, and nothing else. resolveReviewThread needs
   # Contents: write, which we won't give the bot's long-lived PAT (#14533). This job's GITHUB_TOKEN

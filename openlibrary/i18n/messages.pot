@@ -169,7 +169,7 @@ msgstr[1] ""
 msgid "Status:"
 msgstr ""
 
-#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js type/tag/index.html.jinja
+#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja
 msgid "All"
 msgstr ""
 
@@ -565,7 +565,7 @@ msgstr ""
 msgid "Forgot your Internet Archive email?"
 msgstr ""
 
-#: account/email/forgot-ia.html login.html openlibrary/plugins/upstream/forms.py
+#: account/email/forgot-ia.html.jinja login.html openlibrary/plugins/upstream/forms.py
 msgid "Password"
 msgstr ""
 
@@ -675,47 +675,19 @@ msgstr ""
 msgid "Incorrect. Please try again."
 msgstr ""
 
-#: showamazon.html showbwb.html showgoogle_books.html
-msgid "Record details of"
-msgstr ""
-
-#: showamazon.html showbwb.html showgoogle_books.html
+#: showexternal.html.jinja
 msgid "This record came from"
 msgstr ""
 
-#: showia.html showmarc.html
-msgid "Record ID"
-msgstr ""
-
-#: showia.html showmarc.html
-msgid "Source"
-msgstr ""
-
-#: books/add.html covers/add.html showia.html type/edition/view.html type/work/view.html
-msgid "Internet Archive"
-msgstr ""
-
-#: showia.html
-msgid "Download MARC XML"
-msgstr ""
-
-#: showia.html
-msgid "Download MARC binary"
-msgstr ""
-
-#: showia.html showmarc.html
+#: showmarc.html.jinja
 msgid "Invalid MARC record."
 msgstr ""
 
-#: showia.html showmarc.html
+#: showmarc.html.jinja
 msgid "LEADER:"
 msgstr ""
 
-#: showmarc.html
-msgid "Download Link"
-msgstr ""
-
-#: showmarc.html type/tag/index.html.jinja
+#: showmarc.html.jinja type/tag/index.html.jinja
 msgid "Next"
 msgstr ""
 
@@ -1761,7 +1733,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -1812,31 +1784,31 @@ msgstr ""
 msgid "Your book reviews will be shared anonymously with other patrons."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot Your Internet Archive Email?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Please enter your Open Library email and password, and we’ll retrieve your Archive.org email."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Your email is:"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Return to Log In?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Open Library Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Retrieve Archive.org Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot your Archive.org Password?"
 msgstr ""
 
@@ -2677,7 +2649,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: admin/inspect/store.html
+#: admin/inspect/store.html search/lists.html.jinja
 msgid "Type"
 msgstr ""
 
@@ -3241,6 +3213,10 @@ msgstr ""
 msgid "Select"
 msgstr ""
 
+#: books/add.html covers/add.html openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+msgid "Internet Archive"
+msgstr ""
+
 #: books/add.html
 msgid "ISBN 10"
 msgstr ""
@@ -3508,7 +3484,7 @@ msgid "Work Series"
 msgstr ""
 
 #: books/edit.html
-msgid "Series are currently in beta, and this section is only visible to super librarians and admins, like you! Any series you set will be visible by everyone, however. Please report any issues you have on Slack or GitHub."
+msgid "New: librarians can now add works to series! Series are still new, so please report any issues you run into on Slack or GitHub."
 msgstr ""
 
 #: books/edit.html
@@ -3517,6 +3493,10 @@ msgstr ""
 
 #: books/edit.html
 msgid "E.g. Harry Potter, The Sword of Truth"
+msgstr ""
+
+#: books/edit.html books/edit/edition.html shell/footer.html.jinja
+msgid "Help"
 msgstr ""
 
 #: books/edit.html type/edition/view.html type/work/view.html
@@ -3960,10 +3940,6 @@ msgstr ""
 
 #: books/edit/edition.html
 msgid "Note the highest number in each pagination pattern."
-msgstr ""
-
-#: books/edit/edition.html shell/footer.html.jinja
-msgid "Help"
 msgstr ""
 
 #: books/edit/edition.html
@@ -4953,10 +4929,6 @@ msgstr ""
 
 #: forms/tag_chips.html.jinja
 msgid "Suggested by the subjects"
-msgstr ""
-
-#: history/sources.html
-msgid "record"
 msgstr ""
 
 #: home/about.html
@@ -7040,7 +7012,7 @@ msgstr ""
 msgid "Published in"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/plugins/worksearch/sort_menu.py type/edition/view.html type/work/view.html
 msgid "Series"
 msgstr ""
 
@@ -9805,6 +9777,14 @@ msgid_plural "This will replace %(count)s existing positions. Continue?"
 msgstr[0] ""
 msgstr[1] ""
 
+#: share-popover.js
+msgid "URL copied to clipboard"
+msgstr ""
+
+#: share-popover.js
+msgid "Copy embed code to clipboard:"
+msgstr ""
+
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
 msgstr ""
@@ -10125,14 +10105,6 @@ msgstr ""
 
 #: merge-request-table/MergeRequestTable/TableRow.js
 msgid "Failed to submit comment. Please try again in a few moments."
-msgstr ""
-
-#: modals/index.js
-msgid "URL copied to clipboard"
-msgstr ""
-
-#: modals/index.js
-msgid "Copy embed code to clipboard:"
 msgstr ""
 
 #: modals/index.js
@@ -11088,6 +11060,18 @@ msgstr ""
 msgid "Random Book"
 msgstr ""
 
+#: openlibrary/core/source_records.py
+msgid "record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "MARC record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "item record"
+msgstr ""
+
 #: openlibrary/core/tags.py
 msgid "Novels, stories, plays and poems."
 msgstr ""
@@ -11413,6 +11397,10 @@ msgstr ""
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
 
+#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
+msgid "Forgot Your Email?"
+msgstr ""
+
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
@@ -11465,6 +11453,30 @@ msgstr ""
 
 #: openlibrary/fastapi/search.py
 msgid "Author search"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record ID"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Source"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download Link"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC XML"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC binary"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record details of"
 msgstr ""
 
 #: openlibrary/fastapi/status.py
@@ -12566,6 +12578,18 @@ msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py
 msgid "Birth Date (youngest) (beta: Librarian only)"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "Recently Modified"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "User Lists"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "Community Lists"
 msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py
