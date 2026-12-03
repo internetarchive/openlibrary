@@ -9777,6 +9777,14 @@ msgid_plural "This will replace %(count)s existing positions. Continue?"
 msgstr[0] ""
 msgstr[1] ""
 
+#: share-popover.js
+msgid "URL copied to clipboard"
+msgstr ""
+
+#: share-popover.js
+msgid "Copy embed code to clipboard:"
+msgstr ""
+
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
 msgstr ""
@@ -10097,14 +10105,6 @@ msgstr ""
 
 #: merge-request-table/MergeRequestTable/TableRow.js
 msgid "Failed to submit comment. Please try again in a few moments."
-msgstr ""
-
-#: modals/index.js
-msgid "URL copied to clipboard"
-msgstr ""
-
-#: modals/index.js
-msgid "Copy embed code to clipboard:"
 msgstr ""
 
 #: modals/index.js
