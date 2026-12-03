@@ -1211,14 +1211,17 @@ class author_search(delegate.page):
         return resp
 
 
-def random_author_search(limit=10) -> SearchResponse:
-    return run_solr_query(
+async def random_author_search_async(limit=10) -> SearchResponse:
+    return await run_solr_query_async(
         AuthorSearchScheme(),
         {"q": "*:*"},
         rows=limit,
         sort="random.hourly",
         request_label="RANDOM_AUTHORS",
     )
+
+
+random_author_search = async_bridge.wrap(random_author_search_async)
 
 
 def rewrite_list_query(q: str, page, offset, limit, params: dict):
