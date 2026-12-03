@@ -212,8 +212,11 @@ Only material violations — confusing, error-prone, or tech debt. Open Library'
      arguments to another call, returning one expression, or a few plain assignments are the
      usual cases.
 
-  File it as `medium` with a `suggestion` showing the inlined code at the call site. Don't flag
-  it when one of these is true, and the code or the PR description says so:
+  File it as `medium`. The fix touches both the definition and the call, so follow Step 6's rule
+  for `suggestion`: when the two sit in one contiguous range of the same file (the helper right
+  above its only caller), anchor on that range and suggest it rewritten with the helper inlined.
+  Otherwise anchor on the definition, leave `suggestion` out, and say in the body where to inline
+  it. Don't flag it when one of these is true, and the code or the PR description says so:
   - the framework calls it by name (a route, a hook, a `@public` template helper, a registered
     callback);
   - the PR's tests patch it as a seam;
