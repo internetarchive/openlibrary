@@ -223,10 +223,26 @@ def test_webpy_handler_renders_the_fastapi_body(key, rows_for_key, url, shown, f
     assert "<title>" not in body  # the shell adds it, from the handler's title
 
 
-def test_page_reads_its_own_path_not_a_webpy_leftover(follows_page, webpy_leftovers):
+def test_concurrent_requests_each_get_only_their_own_page(follows_page, site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
+    """Each page shows its own member, rows and path: never another request's, or web.py's leftovers."""
+    n = 12
+    names = [f"member-{i:02d}" for i in range(n)]
+    follows_page.users = {f"/people/{name}": SimpleNamespace(key=f"/people/{name}") for name in names}
+    follows_page.counts.update(followers=60, following=60)
     follows_page.mb = {"me": SimpleNamespace(key="/people/visitor"), "is_subscribed": False}
-    follows_page.followers = [follow_row("alice", "testuser")]
-    html = follows_page.client.get("/people/testuser/followers?page=2").text
+    monkeypatch.setattr(PubSub, "get_followers_sync", lambda publisher, limit=None, offset=0: [follow_row(f"fan-of-{publisher}", publisher)])
+    monkeypatch.setattr(
+        PubSub, "get_following_sync", lambda subscriber, limit=None, offset=0, exclude_disabled=False: [follow_row(subscriber, f"idol-of-{subscriber}")]
+    )
+    urls = [f"/people/{name}/{'followers' if i % 2 else 'following'}?page={i % 3 + 1}" for i, name in enumerate(names)]
 
-    assert webpy_leftovers not in html
-    assert 'data-resumeurl="/people/testuser/followers?page=2"' in html
+    responses = fetch_concurrently(site_page_app(pages), [(url, {}) for url in urls])
+
+    for i, (url, response) in enumerate(zip(urls, responses, strict=True)):
+        html = response.text
+        assert response.status_code == 200
+        assert webpy_leftovers not in html
+        assert f'data-resumeurl="{url}"' in html
+        shown = f"fan-of-{names[i]}" if i % 2 else f"idol-of-{names[i]}"
+        assert f'href="/people/{shown}/books"' in rows(html)[0]
+        assert not any(other in html for j, other in enumerate(names) if j != i)
