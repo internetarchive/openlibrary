@@ -4,9 +4,11 @@ fastapiRoutes:
   default:
     # Pages (SitePageRoute)
     - GET /about/team
+    - GET /account/email/forgot-ia
     - GET /advancedsearch
     - GET /barcodescanner
     - GET /explore
+    - GET /lists
     - GET /publishers
     - GET /publishers/{name}
     - GET /search/authors
@@ -15,6 +17,13 @@ fastapiRoutes:
     - GET /search/lists
     - GET /search/publishers
     - GET /search/subjects
+    - GET /show-marc/{param:path}
+    - GET /show-records/amazon:{asin}
+    - GET /show-records/bwb:{isbn}
+    - GET /show-records/google_books:{isbn}
+    - GET /show-records/ia:{ia}
+    - GET /show-records/{filename:path}:{offset:int}:{length:int}
+    - GET /snippets
     - GET /stats/merges
     - GET /status
     - GET /tag/add
@@ -53,6 +62,7 @@ fastapiRoutes:
     - GET POST /borrow/ia/{ocaid}
     - GET /browse.json
     - GET /cdn/graphite/{name}
+    - GET /cdn/snippets/{annotation_id}
     - GET /docs
     - GET /docs/oauth2-redirect
     - GET /health
@@ -93,6 +103,7 @@ fastapiRoutes:
     - GET /qrcode
     - GET /redoc
     - GET /search.json
+    - GET /search/editions.json
     - GET /search/facets.json
     - GET /search/inside.json
     - GET /search/lists.json
@@ -100,6 +111,7 @@ fastapiRoutes:
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
+    - DELETE /snippets/{snippet_id}
     - GET /stats/tasks.json
     - GET /status.json
     - GET /subjects/{key:path}.json
@@ -122,7 +134,6 @@ fastapiRoutes:
     - GET /people/{username}/follows.json
     - GET POST /reading-goal.json
     - GET /search/authors.json
-    - GET /search/editions.json
     - GET /search/subjects.json
     - POST /verify_human
     - POST /works/OL{work_id}W/awards.json

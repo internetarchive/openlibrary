@@ -368,8 +368,8 @@ async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
 async def _login_json(request: Request, client_ip: str) -> Response:
     """Mirror web.py's account_login_json for JSON request bodies.
 
-    S3 keys (access/secret) log the user in directly; username/password falls
-    back to infogami's own login, exactly like legacy.
+    S3 keys (access/secret) log the user in directly; in local development
+    username/password falls back to infogami's own login, exactly like legacy.
     """
     body = await request.json()
     access = body.get("access")
@@ -397,7 +397,10 @@ async def _login_json(request: Request, client_ip: str) -> Response:
         _set_login_cookies_on_response(response, audit, ol_username, email=email or "")
         return response
 
-    # Fallback to infogami user/pass (same as legacy)
+    # Fallback to infogami user/pass (same as legacy). The native-password
+    # login is for local development only; elsewhere JSON logins require S3 keys.
+    if not get_ol_env().LOCAL_DEV:
+        return _json_login_error("undefined_error")
     username = body.get("username", "")
     password = body.get("password", "")
     try:
@@ -677,3 +680,11 @@ async def verify_human_challenge() -> Response:
     )
     stats.increment("ol.verify_human.verified")
     return response
+
+
+@pages.get("/account/email/forgot-ia")
+async def account_email_forgot_ia() -> SitePage:
+    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup,
+    # so only this method moves here. web.py also serves GET until ops routes it here.
+    body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))

@@ -437,6 +437,7 @@ async def add_availability(
         await get_solr().get_many_async(
             (ed["key"] for ed in editions),
             fields=["key", "ebook_access"],
+            request_label="BOOKS_API",
         ),
     )
 

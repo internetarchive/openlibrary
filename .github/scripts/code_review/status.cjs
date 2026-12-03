@@ -3,7 +3,7 @@
 // rule is in decideStatus and in the comment above the job in code_review_action.yml.
 'use strict';
 
-const { headIsCurrent, verdictFindings, heldBackOpen, unresolvedThreadCount, supersededCommit, coversSha } = require('./shared.cjs');
+const { headIsCurrent, verdictFindings, heldBackOpen, unresolvedThreadCount, botReviews, coversSha } = require('./shared.cjs');
 
 // The public findings count from `analyze`. null (blocks) unless it is a non-negative integer:
 // findings with no anchor in the diff have no thread, so the thread count alone can't catch them.
@@ -113,8 +113,8 @@ async function postStatus({ github, context, core, process }) {
         pull_number: pr,
         per_page: 100
     });
-    // The bot's reviews, without superseded ones, which are never a verdict (see shared.cjs).
-    const ours = reviews.filter(r => r.user && r.user.login === 'openlibrary-bot' && r.body && !supersededCommit(r.body));
+    // The same reviews range.cjs reads, so the two agree on which one is the verdict.
+    const ours = botReviews(reviews);
     if (repost) {
         const verdictSha = process.env.VERDICT_SHA || headSha;
         const onSha = ours.filter(r => coversSha(r, verdictSha));
@@ -122,7 +122,7 @@ async function postStatus({ github, context, core, process }) {
         // oxlint-disable-next-line eqeqeq -- loose on purpose: null or undefined
         postSucceeded = last != null;
         withheld = false;
-        findings = last ? verdictFindings(last) : null;
+        findings = last ? verdictFindings(last, verdictSha) : null;
     } else if (process.env.WITHHELD === 'true') {
         // Withheld in full (the review was malformed). Nothing was posted, so there is no review to
         // confirm. postSucceeded means `post` ran cleanly.
