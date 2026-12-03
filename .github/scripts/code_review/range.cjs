@@ -3,7 +3,17 @@
 // status of an existing review, or skips, and writes the range, diff and settings the model reads.
 'use strict';
 
-const { filterDiff, verdictFindings, heldBackOpen, unresolvedThreadCount, supersededCommit, lastReviewedSha, coversSha, rereviews } = require('./shared.cjs');
+const {
+    filterDiff,
+    verdictFindings,
+    heldBackOpen,
+    unresolvedThreadCount,
+    supersededCommit,
+    lastReviewedSha,
+    coversSha,
+    rereviews,
+    parseReviewMarker
+} = require('./shared.cjs');
 
 // The paths to review once files identical to the base branch's tip are left out, or null to
 // change nothing: when no file matches, or GitHub's lists are cut short (300 files in a compare, a
@@ -75,7 +85,11 @@ async function resolveRange({ github, context, core, require, process }) {
     // Superseded reviews (see shared.cjs) are left out: the next review starts from the last review
     // that was not overtaken, so it covers everything a superseded one saw, including findings that
     // never became threads, and a commit whose only review was superseded still gets reviewed.
-    const ours = reviews.filter(r => r.user && r.user.login === 'openlibrary-bot' && r.commit_id && !supersededCommit(r.body));
+    // Only reviews with the marker: a reply in a thread from the bot's account, such as an agent's on
+    // a PR it opened, is also a review by it, on whatever commit was the head then.
+    const ours = reviews.filter(
+        r => r.user && r.user.login === 'openlibrary-bot' && r.commit_id && parseReviewMarker(r.body) !== null && !supersededCommit(r.body)
+    );
     const prior = ours.length ? ours[ours.length - 1] : null;
     const priorSha = prior ? lastReviewedSha(prior) : null;
 
