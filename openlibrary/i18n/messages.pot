@@ -3508,7 +3508,7 @@ msgid "Work Series"
 msgstr ""
 
 #: books/edit.html
-msgid "Series are currently in beta, and this section is only visible to super librarians and admins, like you! Any series you set will be visible by everyone, however. Please report any issues you have on Slack or GitHub."
+msgid "New: librarians can now add works to series! Series are still new, so please report any issues you run into on Slack or GitHub."
 msgstr ""
 
 #: books/edit.html
@@ -3517,6 +3517,10 @@ msgstr ""
 
 #: books/edit.html
 msgid "E.g. Harry Potter, The Sword of Truth"
+msgstr ""
+
+#: books/edit.html books/edit/edition.html shell/footer.html.jinja
+msgid "Help"
 msgstr ""
 
 #: books/edit.html type/edition/view.html type/work/view.html
@@ -3960,10 +3964,6 @@ msgstr ""
 
 #: books/edit/edition.html
 msgid "Note the highest number in each pagination pattern."
-msgstr ""
-
-#: books/edit/edition.html shell/footer.html.jinja
-msgid "Help"
 msgstr ""
 
 #: books/edit/edition.html
