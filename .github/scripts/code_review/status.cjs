@@ -3,7 +3,7 @@
 // rule is in decideStatus and in the comment above the job in code_review_action.yml.
 'use strict';
 
-const { headIsCurrent, verdictFindings, heldBackOpen, unresolvedThreadCount, botReviews, coversSha } = require('./shared.cjs');
+const { headIsCurrent, verdictFindings, heldBackOpen, heldBackCleared, unresolvedThreadCount, botReviews, coversSha } = require('./shared.cjs');
 
 // The public findings count from `analyze`. null (blocks) unless it is a non-negative integer:
 // findings with no anchor in the diff have no thread, so the thread count alone can't catch them.
@@ -136,9 +136,11 @@ async function postStatus({ github, context, core, process }) {
         const posted = ours.some(r => coversSha(r, headSha));
         postSucceeded = process.env.POST_RESULT === 'success' && posted;
         findings = parseFindings(process.env.PUBLIC_FINDINGS_COUNT);
-        // Part of the review was held back: its one blocking bit counts as one more finding.
+        // Part of the review was held back: its one blocking bit counts as one more finding, unless a
+        // maintainer already cleared a held-back part on this PR (as `post` decided).
         if (process.env.HELD_BACK === 'true') {
-            const held = withheldFindings(process.env.WITHHELD_BLOCKING);
+            let held = withheldFindings(process.env.WITHHELD_BLOCKING);
+            if (held === 1 && heldBackCleared(ours)) held = 0;
             withheld = held === 1;
             findings = findings === null || held === null ? null : findings + held;
         } else {
