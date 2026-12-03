@@ -3,6 +3,11 @@
 {% set older_url = table.older_url %}
 {% set newer_url = table.newer_url %}
 {% set hash = table.hash %}
+{% if ip and is_admin %}
+    <div class="adminOnly">
+        <a href="/admin/ip/{{ ip }}">{{ _("Admin view") }}</a>
+    </div>
+{% endif %}
 <table class="changeHistory">
     <thead>
         <tr>

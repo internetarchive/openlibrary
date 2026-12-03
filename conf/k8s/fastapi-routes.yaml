@@ -6,6 +6,7 @@ fastapiRoutes:
     - GET /about/team
     - GET /account/email/forgot-ia
     - GET /advancedsearch
+    - GET /authors
     - GET /barcodescanner
     - GET /explore
     - GET /lists

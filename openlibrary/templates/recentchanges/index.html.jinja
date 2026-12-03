@@ -18,11 +18,6 @@
 </div>
 <div id="contentBody">
     {% if ip %}
-        {% if is_admin %}
-            <div class="adminOnly">
-                <a href="/admin/ip/{{ ip }}">{{ _("Admin view") }}</a>
-            </div>
-        {% endif %}
         {% set table = tables[0] %}
         {% include "recentchanges/render.html.jinja" %}
     {% else %}
