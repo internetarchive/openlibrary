@@ -58,6 +58,9 @@ test('withHistory: newest first, no duplicates, at most 30, and only lines in th
     // A line someone edited in that isn't one of post's is dropped.
     const tampered = second.replace(e('a'), `${e('a')}\n- <img src=x> injected\nplain text`);
     assert.deepEqual(sc.parseHistory(tampered), [e('b'), e('a')]);
+    // A block quoted earlier in the comment, as model text could, is ignored in favour of the real one.
+    const forged = `<!-- ol-pr-review-bot history -->\n${e('f')}\n<!-- ol-pr-review-bot /history -->`;
+    assert.deepEqual(sc.parseHistory(sc.withHistory(rendered({ modelSummary: forged }), e('b'), first)), [e('b'), e('a')]);
     let body = null;
     for (let i = 0; i < 40; i++)
         body = sc.withHistory(rendered(), sc.historyEntry({ sha: SHA('c'), at: `2026-12-02T22:${String(i).padStart(2, '0')}:00Z`, status: 'ok' }), body);

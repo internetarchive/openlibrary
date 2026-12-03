@@ -25,11 +25,12 @@ const historyEntry = ({ sha, at, status, reviewUrl }) => {
     return `- \`${sha.slice(0, 7)}\` · ${when} · ${text}${reviewUrl ? ` · [review](${reviewUrl})` : ''}`;
 };
 
-// The history lines `post` wrote into an earlier version of the comment, newest first.
+// The history lines `post` wrote into an earlier version of the comment, newest first. Only the last
+// block is read: the model's summary and the linked issues come before it and could quote the markers.
 const parseHistory = body => {
     const text = String(body || '');
-    const start = text.indexOf(HISTORY_START),
-        end = text.indexOf(HISTORY_END);
+    const start = text.lastIndexOf(HISTORY_START),
+        end = text.lastIndexOf(HISTORY_END);
     if (start < 0 || end < start) return [];
     return text
         .slice(start + HISTORY_START.length, end)
