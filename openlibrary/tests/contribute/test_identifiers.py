@@ -141,3 +141,47 @@ def test_a_publish_date_is_kept_as_typed(raw, expected):
 def test_a_publish_date_needs_a_plausible_year(raw, match):
     with pytest.raises(save.InvalidAnswer, match=match):
         save.answer_changes(FakeEdition(), "publish_date", raw)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("2657", "2657"),
+        ("  2657 ", "2657"),
+        ("https://www.goodreads.com/book/show/2657.To_Kill_a_Mockingbird", "2657"),
+        ("https://www.goodreads.com/book/show/2657-to-kill-a-mockingbird", "2657"),
+        ("goodreads.com/book/show/2657", "2657"),
+        ("0", None),
+        ("02657", None),
+        ("2657.To_Kill_a_Mockingbird", None),  # the number has to be on its own unless it's in the web address
+        ("https://www.goodreads.com/author/show/1825.Harper_Lee", None),  # an author, not a book
+        ("abc", None),
+        ("", None),
+    ],
+)
+def test_normalize_goodreads_value(raw, expected):
+    assert save.normalize_goodreads_value(raw) == expected
+
+
+def test_a_goodreads_id_is_added_beside_the_edition_s_other_identifiers():
+    ed = FakeEdition(identifiers={"goodreads": ["111"], "librarything": ["2734"]})
+    assert save.answer_changes(ed, "goodreads", "https://www.goodreads.com/book/show/2657") == {
+        "identifiers": {"goodreads": ["111", "2657"], "librarything": ["2734"]},
+    }
+    assert save.answer_changes(FakeEdition(), "goodreads", "2657") == {"identifiers": {"goodreads": ["2657"]}}
+
+
+def test_a_goodreads_id_the_edition_already_has_is_not_added_twice():
+    ed = FakeEdition(identifiers={"goodreads": ["2657"]})
+    assert save.answer_changes(ed, "goodreads", "https://www.goodreads.com/book/show/2657") == {"identifiers": {"goodreads": ["2657"]}}
+
+
+def test_answering_does_not_change_the_edition_s_own_identifiers():
+    ed = FakeEdition(identifiers={"goodreads": ["111"]})
+    save.answer_changes(ed, "goodreads", "2657")
+    assert ed["identifiers"] == {"goodreads": ["111"]}
+
+
+def test_an_unusable_goodreads_id_is_refused():
+    with pytest.raises(save.InvalidAnswer):
+        save.answer_changes(FakeEdition(), "goodreads", "not an id")

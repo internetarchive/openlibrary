@@ -23,7 +23,7 @@ def nonfiction_by_key(monkeypatch):
 
 def test_tasks_are_the_empty_fields_most_valuable_first():
     ed = FakeEdition(covers=[1], publishers=[], languages=None, lccn=["75425165"], number_of_pages=320, isbn_13=["9780140449266"], publish_date="2003")
-    assert [t.field for t in tasks.tasks_for_edition(ed)] == ["oclc_numbers", "languages", "publishers"]
+    assert [t.field for t in tasks.tasks_for_edition(ed)] == ["oclc_numbers", "languages", "goodreads", "publishers"]
     ed["covers"] = []
     assert tasks.tasks_for_edition(ed)[0].field == "covers"
 
@@ -91,6 +91,23 @@ def test_an_isbn_s_values_are_both_forms():
 def test_a_publish_date_is_missing_when_blank():
     assert tasks.is_missing(FakeEdition(publish_date=""), "publish_date")
     assert not tasks.is_missing(FakeEdition(publish_date="2005"), "publish_date")
+
+
+def test_a_goodreads_id_is_a_task_until_the_edition_has_one():
+    assert tasks.is_missing(FakeEdition(), "goodreads")
+    assert tasks.is_missing(FakeEdition(identifiers={}), "goodreads")
+    assert tasks.is_missing(FakeEdition(identifiers={"goodreads": []}), "goodreads")
+    # Another catalog's identifier doesn't fill this one.
+    assert tasks.is_missing(FakeEdition(identifiers={"librarything": ["1"]}), "goodreads")
+    assert not tasks.is_missing(FakeEdition(identifiers={"goodreads": ["2657"]}), "goodreads")
+
+
+def test_a_goodreads_id_s_values_come_from_the_edition_s_identifiers():
+    ed = FakeEdition(identifiers={"goodreads": ["2657", "111"]}, publishers=["P"])
+    assert tasks.field_values(ed, "goodreads") == ["2657", "111"]
+    assert tasks.field_values(FakeEdition(), "goodreads") == []
+    # Other fields are still read from their own key.
+    assert tasks.field_values(ed, "publishers") == ["P"]
 
 
 def test_impact_is_readers_times_points():
