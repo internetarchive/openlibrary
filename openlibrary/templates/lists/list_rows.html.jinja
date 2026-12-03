@@ -4,17 +4,18 @@
   static/css/components/list-rows.css. Leave the owner out where the page
   already says whose lists they are.
 #}
-{# A cover linking to its book, with the title and author on hover. #}
-{% macro cover(c) %}
+{% from "lists/list_count.html.jinja" import list_count %}
+{# A cover linking to its book, with the title and author on hover. Without `link`, it is part of its row's link. #}
+{% macro cover(c, link=true) %}
     <li>
-        <ol-book-cover src="{{ c.url }}" book-title="{{ c.title }}" authors="{{ c.author }}" href="{{ c.href }}" size="small">
+        <ol-book-cover src="{{ c.url }}" book-title="{{ c.title }}" authors="{{ c.author }}" {% if link %}href="{{ c.href }}"{% endif %} size="small">
         </ol-book-cover>
     </li>
 {% endmacro %}
-{# How many books, the list's name as the link for the whole card or row, what it is and who made it. #}
+{# What is on the list, its name as the link for the whole card or row, what it is and who made it. #}
 {% macro list_text(card, show_owner=true) %}
     <div class="list-summary__text">
-        <p class="list-summary__count">{{ ngettext("%(count)d Book", "%(count)d Books", card.item_count, count=card.item_count) }}</p>
+        <p class="list-summary__count">{{ list_count(card.counts) }}</p>
         <h3 class="ol-card__title list-summary__title">
             <a class="ol-card__link" href="{{ card.key }}">{{ card.name }}</a>
         </h3>
@@ -25,18 +26,22 @@
         {% endif %}
     </div>
 {% endmacro %}
+{# Three covers side by side. Always three slots (COVERS_PER_CARD), so every row's words start on one line. #}
+{% macro row_covers(card, link=true) %}
+    <ul class="list-row__covers"
+        {% if not link %}aria-hidden="true"{% endif %}>
+        {% for c in card.covers %}{{ cover(c, link) }}{% endfor %}
+        {% for slot in range(3 - card.covers | length) %}
+            <li class="list-row__empty" aria-hidden="true"></li>
+        {% endfor %}
+    </ul>
+{% endmacro %}
 {# Ruled rows, in two columns on desktop: three covers side by side, then the words. #}
 {% macro list_rows(cards, show_owner=true) %}
     <ul class="list-rows">
         {% for card in cards %}
             <li class="list-row">
-                {# Always three slots (COVERS_PER_CARD), so every row's words start on one line. #}
-                <ul class="list-row__covers">
-                    {% for c in card.covers %}{{ cover(c) }}{% endfor %}
-                    {% for slot in range(3 - card.covers | length) %}
-                        <li class="list-row__empty" aria-hidden="true"></li>
-                    {% endfor %}
-                </ul>
+                {{ row_covers(card) }}
                 {{ list_text(card, show_owner) }}
             </li>
         {% endfor %}

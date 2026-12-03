@@ -5,6 +5,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
+from openlibrary.core.lists.model import count_seeds
 from openlibrary.plugins.openlibrary import lists_landing
 from openlibrary.plugins.openlibrary.lists_landing import is_showcase_candidate
 
@@ -60,6 +61,7 @@ def card(key, **overrides):
         "owner_key": "/people/ada",
         "owner_name": "Ada",
         "item_count": 12,
+        "counts": {"books": 12, "authors": 0, "subjects": 0, "other": 0},
         "covers": [{"url": "/cover.jpg", "title": "A book", "author": "Ann Author", "href": "/works/OL1W"}],
     } | overrides
 
@@ -182,7 +184,7 @@ def test_card_covers_link_to_their_books_and_name_them_on_hover(request_context,
     assert cover["href"] == "/works/OL1W"
     assert (cover["book-title"], cover["authors"]) == ("A book", "Ann Author")
     assert not cover.has_attr("no-tip")
-    assert page.select_one(f"{item} .list-summary__count").get_text(strip=True) == "12 Books"
+    assert page.select_one(f"{item} .list-summary__count").get_text(strip=True) == "12 books"
 
 
 def fake_seed(n, has_cover):
@@ -287,3 +289,46 @@ def test_page_ends_with_another_search(request_context):
     assert len(forms) == 2
     assert forms[-1]["aria-labelledby"] == "lists-search-more"
     assert page.select_one("#lists-search-more").get_text(strip=True) == "Looking for something else?"
+
+
+def test_only_the_owner_gets_edit_and_delete_and_covers_open_the_list(request_context):
+    card = {
+        "key": "/people/ana/lists/OL1L",
+        "name": "Rivers & seas",
+        "blurb": "",
+        "owner_key": "/people/ana",
+        "owner_name": "Ana",
+        "counts": {"books": 1, "authors": 0, "subjects": 0, "other": 0},
+        "covers": [{"url": "/c.jpg", "title": "A book", "author": "", "href": "/works/OL1W"}],
+        "modified": "today",
+        "edit_url": "/people/ana/lists/OL1L/edit",
+    }
+
+    def hrefs(is_owner):
+        html = render_jinja_template("lists/user_lists.html.jinja", cards=[card], is_owner=is_owner, activity_html="")
+        soup = BeautifulSoup(html, "html.parser")
+        return [el["href"] for el in soup.select("[href]")], soup.select_one(".user-lists__delete")
+
+    links, delete = hrefs(is_owner=True)
+    assert links == ["/people/ana/lists/OL1L", "/people/ana/lists/OL1L/edit"]
+    assert delete["data-list-key"] == "/people/ana/lists/OL1L"
+    assert hrefs(is_owner=False) == (["/people/ana/lists/OL1L"], None)
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        ([], "0 books"),
+        (["/works/OL1W"], "1 book"),
+        (["/works/OL1W", "/books/OL1M"], "2 books"),
+        (["/authors/OL1A"], "1 author"),
+        (["subject:rivers", "place:paris"], "2 subjects"),
+        (["/works/OL1W", "/books/OL1M", "/authors/OL1A"], "2 books, 1 author"),
+        (["/works/OL1W", "subject:rivers", "time:1900s"], "1 book, 2 subjects"),
+        (["/authors/OL1A", "subject:rivers"], "2 items"),
+        (["/works/OL1W", "/authors/OL1A", "subject:rivers"], "3 items"),
+        (["/works/OL1W", "/people/ada"], "2 items"),
+    ],
+)
+def test_list_count_names_what_is_on_the_list(request_context, keys, expected):
+    assert render_jinja_template("lists/list_count.html.jinja", counts=count_seeds(keys)) == expected

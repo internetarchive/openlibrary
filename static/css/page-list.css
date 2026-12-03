@@ -94,6 +94,17 @@ ol-read-more.list-page__description:not(:defined) {
   }
 }
 
+.list-page__all-readable {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+  color: var(--color-text);
+}
+
+.list-page__all-readable .ol-icon {
+  color: var(--color-icon-muted);
+}
+
 /* A book is the row's subject, so its cover is larger than the recipe's thumbnail. */
 .list-page .ol-item__media {
   width: 48px;
@@ -101,6 +112,82 @@ ol-read-more.list-page__description:not(:defined) {
 
 .list-page__row .ol-item__title {
   font-size: var(--font-size-body-large);
+}
+
+/* A circle says "person" where a book has its cover. */
+.list-page__photo {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-surface-sunken);
+  color: var(--color-icon-muted);
+}
+
+.list-page__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Portraits have the face above the middle. */
+  object-position: 50% 25%;
+}
+
+/* The name's link covers the row, so the photo and the facts open the author too. */
+.list-page__author-row {
+  position: relative;
+}
+
+.list-page__author-row .ol-item__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* Above that link: the note's own links and text selection, and the list button. */
+.list-page__author-row :is(.list-page__note, .list-page__shelf) {
+  position: relative;
+  z-index: var(--z-index-local-1);
+}
+
+.list-page__author:any-link {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  color: var(--color-text);
+}
+
+.list-page__author-name {
+  font-size: var(--font-size-label-medium);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-meta);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.list-page__more-authors > summary {
+  padding-block: var(--spacing-stack-sm);
+  color: var(--color-link);
+  cursor: pointer;
+}
+
+.list-page__subjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-stack-xs) var(--spacing-inline-lg);
+  padding: 0;
+  list-style: none;
+}
+
+:is(.ol-item-list, .list-page__covers, .list-page__more-authors)
+  + .list-page__subjects {
+  margin-block-start: var(--spacing-stack-md);
+}
+
+.list-page__book-count {
+  margin-inline: var(--spacing-inline-sm) var(--spacing-inline-md);
+  font-weight: var(--font-weight-regular);
 }
 
 /* The curator's note reads as their words about the book, under its facts. */
@@ -173,8 +260,22 @@ ol-read-more.list-page__description:not(:defined) {
 /* Covers sit as they do in a carousel: the same number across at each width
    (OlCarousel's breakpoints) and the same gap, so a cover is one size
    wherever it is met. */
-.list-page__books {
+.list-page__books,
+.list-page__others {
   container-type: inline-size;
+}
+
+/* The section is its wrapper's last child, which takes its own bottom margin away. */
+.list-page__others:has(.ol-section) {
+  margin-block-end: var(--spacing-section-gap-desktop);
+}
+
+/* Rows end on a rule of their own; circles and subjects need one before the books. */
+.list-page__others:has(.ol-section):not(
+    :has(section > .ol-item-list:last-child)
+  ) {
+  padding-block-end: var(--spacing-section-gap-desktop);
+  border-block-end: 1px solid var(--color-border-extra-subtle);
 }
 
 /* Phones: filter, sort and view in one row, with sort down to its icon. */

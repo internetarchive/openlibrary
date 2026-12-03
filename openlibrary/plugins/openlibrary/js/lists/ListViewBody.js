@@ -8,20 +8,6 @@ import { _ } from '../i18n.js';
  */
 
 /**
- * Adds the delete list link HTML to individual lists (i.e. on My Lists page) where the 'deleteList' class appears (from lists.html template)
- */
-const itemsWithDeleteList = $('.deleteList .resultTitle');
-if (itemsWithDeleteList.length) {
-    const deleteListLink = $('.listDelete--myLists');
-    itemsWithDeleteList.each(function () {
-        $(deleteListLink).clone().prependTo(this).removeClass('hidden');
-    });
-
-    // Clean up and remove placeholder element
-    $('.listDelete--myLists.hidden').remove();
-}
-
-/**
  * Adds the delete seed link HTML to individual items where the 'deleteSeed' class appears (from lists.html template)
  */
 const itemsWithDeleteSeed = $('.deleteSeed .resultTitle');
@@ -75,7 +61,7 @@ function get_seed_count() {
 $('#listResults').on('click', '.listDelete a', async function () {
     const listKey = $(this).closest('[data-list-key]').data('list-key');
 
-    if (get_seed_count() > 1 && !$(this).parent().hasClass('listDelete--myLists')) {
+    if (get_seed_count() > 1) {
         const seedKey = $(this).closest('[data-seed-key]').data('seed-key');
         const template = document.getElementById('remove-seed-dialog');
         if (template && (await confirmFromTemplate(template, { title: _('Remove from this list?'), confirmLabel: _('Remove') }))) {

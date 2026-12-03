@@ -33,7 +33,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: account.html databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/list/page.html.jinja type/user/view.html
+#: account.html databarHistory.html databarTemplate.html databarView.html lists/user_lists.html.jinja reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/list/page.html.jinja type/user/view.html
 msgid "Edit"
 msgstr ""
 
@@ -601,7 +601,7 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lists/user_lists.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
@@ -743,7 +743,7 @@ msgstr ""
 msgid "See all works"
 msgstr ""
 
-#: merge/authors.html publishers/view.html.jinja subjects.html type/author/view.html
+#: merge/authors.html publishers/view.html.jinja subjects.html type/author/view.html type/list/page.html.jinja
 #, python-format
 msgid "%(count)d work"
 msgid_plural "%(count)d works"
@@ -968,7 +968,7 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja type/list/page.html.jinja work_search.html
 msgid "Authors"
 msgstr ""
 
@@ -1308,7 +1308,7 @@ msgstr ""
 msgid "You will lose your place in line for <strong>%(title)s</strong>."
 msgstr ""
 
-#: account/loans.html authors/index.html.jinja lists/list_follow.html.jinja lists/showcase.html publishers/view.html.jinja search/authors.html.jinja search/publishers.html.jinja search/subjects.html.jinja
+#: account/loans.html authors/index.html.jinja lists/list_count.html.jinja publishers/view.html.jinja search/authors.html.jinja search/publishers.html.jinja search/subjects.html.jinja
 #, python-format
 msgid "%(count)d book"
 msgid_plural "%(count)d books"
@@ -1484,7 +1484,7 @@ msgstr ""
 msgid "Reviews"
 msgstr ""
 
-#: account/observations.html admin/inspect/memcache.html contribute/admin/project.html.jinja
+#: account/observations.html admin/inspect/memcache.html contribute/admin/project.html.jinja lists/user_lists.html.jinja
 msgid "Delete"
 msgstr ""
 
@@ -1737,7 +1737,7 @@ msgstr ""
 msgid "Create a list"
 msgstr ""
 
-#: account/sidebar.html openlibrary/plugins/openlibrary/list_page.py
+#: account/sidebar.html openlibrary/plugins/openlibrary/list_page.py openlibrary/plugins/openlibrary/lists_landing.py
 msgid "Untitled list"
 msgstr ""
 
@@ -3169,7 +3169,7 @@ msgstr ""
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja type/list/page.html.jinja
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
 msgid "Author"
 msgstr ""
 
@@ -5366,6 +5366,32 @@ msgstr ""
 msgid "Looking for something else?"
 msgstr ""
 
+#: lists/list_count.html.jinja
+#, python-format
+msgid "%(count)d author"
+msgid_plural "%(count)d authors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lists/list_count.html.jinja
+#, python-format
+msgid "%(count)d subject"
+msgid_plural "%(count)d subjects"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lists/list_count.html.jinja
+#, python-format
+msgid "%(books)s, %(others)s"
+msgstr ""
+
+#: lists/list_count.html.jinja lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
+#, python-format
+msgid "%(count)d item"
+msgid_plural "%(count)d items"
+msgstr[0] ""
+msgstr[1] ""
+
 #: lists/list_follow.html.jinja
 msgid "Cover of book"
 msgstr ""
@@ -5396,27 +5422,12 @@ msgstr ""
 
 #: lists/list_rows.html.jinja type/list/page.html.jinja
 #, python-format
-msgid "%(count)d Book"
-msgid_plural "%(count)d Books"
-msgstr[0] ""
-msgstr[1] ""
-
-#: lists/list_rows.html.jinja type/list/page.html.jinja
-#, python-format
 msgid "By %(name)s"
 msgstr ""
 
 #: lists/lists.html
 #, python-format
 msgid "%(owner)s / Lists"
-msgstr ""
-
-#: lists/lists.html
-msgid "Delete this list"
-msgstr ""
-
-#: lists/lists.html modals/index.js
-msgid "This cannot be undone."
 msgstr ""
 
 #: lists/lists.html
@@ -5428,19 +5439,7 @@ msgstr ""
 msgid "<strong>%(title)s</strong> will be removed from this list."
 msgstr ""
 
-#: lists/lists.html
-msgid "This reader hasn't created any lists yet."
-msgstr ""
-
-#: lists/lists.html
-msgid "You haven't created any lists yet."
-msgstr ""
-
-#: lists/lists.html
-msgid "Learn how to create your first list."
-msgstr ""
-
-#: lists/lists.html type/user/view.html
+#: lists/lists.html lists/user_lists.html.jinja type/user/view.html
 msgid "Recent Activity"
 msgstr ""
 
@@ -5453,13 +5452,6 @@ msgstr ""
 #, python-format
 msgid "by %(name)s"
 msgstr ""
-
-#: lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
-#, python-format
-msgid "%(count)d item"
-msgid_plural "%(count)d items"
-msgstr[0] ""
-msgstr[1] ""
 
 #: lists/preview.html.jinja lists/snippet.html
 #, python-format
@@ -5477,6 +5469,33 @@ msgstr ""
 
 #: lists/snippet.html
 msgid "No description."
+msgstr ""
+
+#: lists/user_lists.html.jinja type/list/page.html.jinja
+#, python-format
+msgid "Updated %(date)s"
+msgstr ""
+
+#: lists/user_lists.html.jinja
+#, python-format
+msgid "Edit %(name)s"
+msgstr ""
+
+#: lists/user_lists.html.jinja
+#, python-format
+msgid "Delete %(name)s"
+msgstr ""
+
+#: lists/user_lists.html.jinja
+msgid "You haven't created any lists yet."
+msgstr ""
+
+#: lists/user_lists.html.jinja
+msgid "Learn how to create your first list."
+msgstr ""
+
+#: lists/user_lists.html.jinja
+msgid "This reader hasn't created any lists yet."
 msgstr ""
 
 #: merge/authors.html
@@ -6034,7 +6053,7 @@ msgstr ""
 msgid "ISBN"
 msgstr ""
 
-#: search/advancedsearch.html.jinja type/list/page.html.jinja
+#: search/advancedsearch.html.jinja
 msgid "Subject"
 msgstr ""
 
@@ -6315,7 +6334,7 @@ msgstr ""
 msgid "Explore subjects"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/page.html.jinja type/list/view_body.html
 msgid "Subjects"
 msgstr ""
 
@@ -7258,15 +7277,10 @@ msgstr ""
 
 #: type/list/page.html.jinja
 #, python-format
-msgid "%(count)d Item"
-msgid_plural "%(count)d Items"
+msgid "Show %(count)d more author"
+msgid_plural "Show %(count)d more authors"
 msgstr[0] ""
 msgstr[1] ""
-
-#: type/list/page.html.jinja
-#, python-format
-msgid "Updated %(date)s"
-msgstr ""
 
 #: type/list/page.html.jinja
 #, python-format
@@ -7280,8 +7294,20 @@ msgid_plural "%(count)s on your %(link_start)sWant to Read%(link_end)s shelf"
 msgstr[0] ""
 msgstr[1] ""
 
+#: type/list/page.html.jinja
+msgid "Authors and subjects"
+msgstr ""
+
 #: search-modal/constants.js type/list/page.html.jinja
 msgid "Readable"
+msgstr ""
+
+#: type/list/page.html.jinja
+msgid "Both readable"
+msgstr ""
+
+#: type/list/page.html.jinja
+msgid "All readable"
 msgstr ""
 
 #: type/list/page.html.jinja
@@ -10136,12 +10162,21 @@ msgstr ""
 msgid "Remove from this list?"
 msgstr ""
 
-#: lists/ListViewBody.js
+#: lists/ListViewBody.js lists/user_lists.js
 msgid "Delete this list?"
 msgstr ""
 
-#: lists/ListViewBody.js
+#: lists/ListViewBody.js lists/user_lists.js
 msgid "Delete list"
+msgstr ""
+
+#: lists/user_lists.js
+#, python-format
+msgid "“%(name)s” will be deleted. This cannot be undone."
+msgstr ""
+
+#: lists/user_lists.js
+msgid "The list could not be deleted. Please try again."
 msgstr ""
 
 #: merge-request-table/MergeRequestTable/TableRow.js
@@ -10162,6 +10197,10 @@ msgstr ""
 
 #: modals/index.js
 msgid "Delete this note?"
+msgstr ""
+
+#: modals/index.js
+msgid "This cannot be undone."
 msgstr ""
 
 #: modals/index.js
@@ -12328,6 +12367,16 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/list_page.py
 #, python-format
 msgid "Available in %(language)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/list_page.py
+#, python-format
+msgid "Born %(year)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/list_page.py
+#, python-format
+msgid "Died %(year)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/partials.py

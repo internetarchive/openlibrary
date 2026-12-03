@@ -148,8 +148,24 @@ def test_the_whole_list_shows_until_readable_only_is_asked_for(page):
 
     view = page.build(_list([_seed(key) for key in ACCESS_SEEDS]))
 
-    assert len(_resolved_keys(page)) == 6
+    assert len(_resolved_keys(page)) == 5
     assert (view.readable_only, view.readable_count) == (False, 3)
+    assert view.all_readable is False
+
+
+def test_a_list_whose_every_book_is_readable_says_so_and_ignores_the_filter(page):
+    page.summary.update(ACCESS)
+
+    view = page.build(_list([_seed("/works/OL1W"), _seed("/books/OL3M"), _seed("subject:rivers")]), readable_only=True)
+
+    assert view.all_readable is True
+    assert view.readable_only is False
+    assert _resolved_keys(page) == ["/works/OL1W", "/books/OL3M"]
+    assert [row.title for row in view.subjects] == ["rivers"]
+
+
+def test_a_list_with_no_books_is_not_all_readable(page):
+    assert page.build(_list([_seed("subject:rivers")])).all_readable is False
 
 
 @pytest.mark.parametrize(("days", "shown"), [(1, True), (89, True), (91, False), (2000, False)])
@@ -384,3 +400,62 @@ def test_an_unreadable_edition_with_no_readable_alternative_keeps_its_own_button
 
     assert row.cta_html == "button for /books/OL2M"
     assert row.cta_note == ""
+
+
+def _author(n, name, **dates):
+    document = _Thing(key=f"/authors/OL{n}A", name=name, **dates)
+    return SimpleNamespace(key=document.key, type="author", title=name, url=document.key, document=document, notes=None, last_update=0, get_cover=lambda: None)
+
+
+@pytest.fixture
+def author_page(page, monkeypatch):
+    monkeypatch.setattr(list_page, "shelf_button_for", lambda *args, **kwargs: "")
+    monkeypatch.setattr(list_page, "_author_work_counts", lambda keys: {"/authors/OL1A": 253})
+    return page
+
+
+def _mixed(books=60):
+    return [_author(1, "Le Guin"), *(_seed(f"/works/OL{i}W") for i in range(books)), _seed("subject:rivers"), _author(2, "Butler")]
+
+
+def test_authors_sit_above_the_first_page_and_only_books_are_paged(author_page):
+    view = author_page.build(_list(_mixed()), layout="details")
+
+    assert _resolved_keys(author_page) == [f"/works/OL{i}W" for i in range(50)]
+    assert [(row.title, row.work_count) for row in view.authors] == [("Le Guin", 253), ("Butler", None)]
+    assert [row.title for row in view.subjects] == ["rivers"]
+    assert (view.sectioned, view.total_pages) == (True, 2)
+
+
+def test_later_pages_and_the_readable_filter_leave_authors_out(author_page):
+    author_page.summary.update(ACCESS)
+
+    assert author_page.build(_list(_mixed()), page=1, layout="details").authors == []
+    assert author_page.build(_list(_mixed()), readable_only=True).authors == []
+
+
+def test_title_sorts_authors_by_name_within_their_own_section(author_page):
+    assert [row.title for row in author_page.build(_list(_mixed()), sort="title").authors] == ["Butler", "Le Guin"]
+
+
+def test_a_list_of_only_authors_is_paged_and_has_no_sections(author_page):
+    authors = [_author(n, f"Author {n}") for n in range(1, 61)]
+
+    view = author_page.build(_list(authors), page=1, layout="details")
+
+    assert [row.title for row in view.authors] == [f"Author {n}" for n in range(51, 61)]
+    assert (view.sectioned, view.rows, view.total_pages) == (False, [], 2)
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [
+        ({"birth_date": "21 October 1929", "death_date": "22 January 2018"}, "1929\u20132018"),
+        ({"birth_date": "c. 1939"}, "Born 1939"),
+        ({"death_date": "1616"}, "Died 1616"),
+        ({"birth_date": "unknown"}, ""),
+        ({}, ""),
+    ],
+)
+def test_lifespan_takes_the_years_from_free_text_dates(dates, expected):
+    assert list_page._lifespan(_Thing(**dates)) == expected

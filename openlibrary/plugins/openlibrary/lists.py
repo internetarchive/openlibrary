@@ -38,7 +38,7 @@ from openlibrary.core.models import (
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.list_page import LAYOUT_COOKIE, build_list_page
-from openlibrary.plugins.openlibrary.lists_landing import landing_context
+from openlibrary.plugins.openlibrary.lists_landing import build_user_cards, landing_context
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
@@ -296,7 +296,13 @@ class lists(delegate.page):
             if not mb.user:
                 raise web.notfound()
 
-            template = render_template("lists/lists.html", mb.user, mb.user.get_lists(), show_header=False)
+            delegate.context.setdefault("cssfile", "user-lists")
+            template = render_jinja_template(
+                "lists/user_lists.html.jinja",
+                cards=build_user_cards(mb.user.get_lists()),
+                is_owner=bool(mb.is_my_page),
+                activity_html=str(render_template("lists/activity", mb.user)),
+            )
             return mb.render(
                 template=template,
                 header_title=_("Lists (%(count)d)", count=len(mb.lists)),
@@ -307,7 +313,7 @@ class lists(delegate.page):
                 raise web.notfound()
 
             lists = doc.get_lists()
-            return render_template("lists/lists.html", doc, lists, show_header=True)
+            return render_template("lists/lists.html", doc, lists)
 
     def get_doc(self, key):
         if key.startswith("/subjects/"):

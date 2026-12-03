@@ -7,6 +7,8 @@ from datetime import date
 from typing import TYPE_CHECKING, TypedDict
 
 from openlibrary.core import cache
+from openlibrary.core import helpers as h
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import markdown_excerpt
 from openlibrary.plugins.worksearch.code import run_solr_query
 from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
@@ -14,7 +16,7 @@ from openlibrary.utils import dateutil
 from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
-    from openlibrary.core.lists.model import List, Seed
+    from openlibrary.core.lists.model import List, Seed, SeedCounts
     from openlibrary.plugins.upstream.models import User
 
 logger = logging.getLogger("openlibrary.lists")
@@ -89,8 +91,13 @@ class ListCard(TypedDict):
     blurb: str  # from _blurb(); may be empty
     owner_key: str | None
     owner_name: str
-    item_count: int
+    counts: SeedCounts
     covers: list[CardCover]
+
+
+class UserListCard(ListCard):
+    modified: str  # relative or localized date, as text
+    edit_url: str
 
 
 def is_showcase_candidate(name: str, blurb: str, item_count: int) -> bool:
@@ -169,7 +176,7 @@ def build_card(lst: List) -> ListCard:
         "blurb": _blurb(lst),
         "owner_key": owner.key if owner else None,
         "owner_name": (owner.displayname or owner.key.split("/")[-1]) if owner else "",
-        "item_count": len(lst.seeds),
+        "counts": lst.seed_counts,
         "covers": _covers(lst),
     }
 
@@ -179,6 +186,21 @@ def build_cards(lists: list[List]) -> list[ListCard]:
         return []
     _preload(lists)
     return [build_card(lst) for lst in lists]
+
+
+def build_user_cards(lists: list[List]) -> list[UserListCard]:
+    """The rows of a reader's own lists page (lists/user_lists.html.jinja)."""
+    return [
+        {
+            **card,
+            "name": card["name"] or _("Untitled list"),
+            # Any description helps here: the showcase's minimum length is for introducing a list to strangers.
+            "blurb": markdown_excerpt(lst.description, BLURB_LENGTH) if lst.description else "",
+            "modified": h.datestr(lst.last_modified),
+            "edit_url": f"{lst.key}/edit",
+        }
+        for lst, card in zip(lists, build_cards(lists), strict=True)
+    ]
 
 
 def showcase_sort(day: date) -> str:
@@ -238,7 +260,7 @@ def pick_featured[T](pool: list[T], day: date) -> list[T]:
     return random.Random(day.toordinal()).sample(pool, min(FEATURED_PER_DAY, len(pool)))
 
 
-@cache.memoize("memcache", key="lists.home.featured", expires=dateutil.HOUR_SECS)
+@cache.memoize("memcache", key="lists.home.featured.counts", expires=dateutil.HOUR_SECS)
 def get_featured_cards() -> list[ListCard]:
     pool = [lst for lst in site.get().get_many(list(FEATURED_LIST_KEYS)) if lst.type.key == "/type/list"]
     return build_cards(pick_featured(pool, date.today()))
@@ -246,7 +268,7 @@ def get_featured_cards() -> list[ListCard]:
 
 # The sort is seeded by the date, so the same lists stay up all day. The whole featured pool is
 # excluded, not just today's picks, because the two sections are cached separately.
-@cache.memoize("memcache", key="lists.home.showcase", expires=dateutil.HOUR_SECS)
+@cache.memoize("memcache", key="lists.home.showcase.counts", expires=dateutil.HOUR_SECS)
 def get_showcase_cards(limit: int = SHOWCASE_LIMIT) -> list[ListCard]:
     return _gated_cards(limit, exclude=frozenset(FEATURED_LIST_KEYS))
 

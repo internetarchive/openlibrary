@@ -7,10 +7,13 @@ books can be read here, and how far the reader is through it.
 
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass, field
 from math import ceil
 from typing import TYPE_CHECKING, Literal
 
+import httpx
 import web
 
 import openlibrary.core.helpers as h
@@ -19,12 +22,13 @@ from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_cover_url
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.lending import get_lending_state
+from openlibrary.core.lists.model import count_seeds
 from openlibrary.core.reading_state import ReadingState, get_reading_state_sync
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.openlibrary.lists_landing import build_cards
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, get_coverstore_public_url, get_language_name
+from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, get_coverstore_public_url, get_language_name, strip_accents
 from openlibrary.plugins.worksearch.code import sort_menu
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.plugins.worksearch.search import get_solr
@@ -35,11 +39,13 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from infogami.infobase.client import Thing
-    from openlibrary.core.lists.model import List
+    from openlibrary.core.lists.model import List, SeedCounts
     from openlibrary.core.lists.model import Seed as ListSeed
     from openlibrary.plugins.openlibrary.lists import ResolvedListItem
     from openlibrary.plugins.openlibrary.lists_landing import ListCard
     from openlibrary.plugins.worksearch.sort_menu import SortMenu
+
+logger = logging.getLogger("openlibrary.lists")
 
 Layout = Literal["details", "grid"]
 
@@ -76,6 +82,8 @@ class ListRow:
     cta_note: str = ""
     shelf_html: str = ""
     shelf_overlay_html: str = ""
+    work_count: int | None = None  # authors only, like `lifespan`
+    lifespan: str = ""
 
 
 @dataclass
@@ -101,13 +109,18 @@ class ListPage:
     is_owner: bool
     book_count: int
     seed_count: int
+    seed_counts: SeedCounts
     updated: str
     progress: Progress | None
     readable_count: int
+    all_readable: bool  # every book; authors and subjects don't count against it
     readable_only: bool
     layout: Layout
     sort_menu: SortMenu | None
-    rows: list[ListRow]
+    rows: list[ListRow]  # the books
+    authors: list[ListRow]
+    subjects: list[ListRow]
+    sectioned: bool  # the list has books and something else, so each kind gets a heading
     page_sizes: dict[Layout, int]
     page: int
     total_pages: int
@@ -267,17 +280,50 @@ def _book_row(item: ResolvedListItem, states: dict[str, ReadingState] | None, la
     )
 
 
-def _other_row(seed: ListSeed) -> ListRow:
-    cover = seed.get_cover()
-    is_author = seed.type == "author"
-    return ListRow(
-        kind="author" if is_author else "subject",
-        # A subject seed's key is its only name: "place:new_york" reads as "new york".
-        title=seed.title if is_author else seed.key.split(":", 1)[-1].replace("_", " "),
-        url=seed.url,
-        cover_url=cover.url("M") if cover else "",
-        notes_html=_notes_html(seed),
-    )
+def _lifespan(author: Thing) -> str:
+    """The years out of an author's dates, which are free text ("21 October 1929", "c. 1564")."""
+    birth, death = (re.search(r"\b\d{4}\b", str(author.get(name) or "")) for name in ("birth_date", "death_date"))
+    if birth and death:
+        return f"{birth[0]}\u2013{death[0]}"
+    if birth:
+        return _("Born %(year)s", year=birth[0])
+    return _("Died %(year)s", year=death[0]) if death else ""
+
+
+def _author_work_counts(keys: list[str]) -> dict[str, int]:
+    if not keys:
+        return {}
+    try:
+        docs = get_solr().get_many(keys, fields=["key", "work_count"])
+    except httpx.HTTPError:
+        logger.warning("List page: author work counts unavailable", exc_info=True)
+        return {}
+    return {doc["key"]: doc["work_count"] for doc in docs if doc.get("work_count")}
+
+
+def _author_rows(seeds: list[ListSeed]) -> list[ListRow]:
+    work_counts = _author_work_counts([seed.key for seed in seeds])
+    rows = []
+    for seed in seeds:
+        photo = seed.get_cover()
+        rows.append(
+            ListRow(
+                kind="author",
+                title=seed.title,
+                url=seed.url,
+                cover_url=photo.url("M") if photo else "",
+                notes_html=_notes_html(seed),
+                shelf_html=shelf_button_for(seed.document, variant="outline", reading_states={}),
+                work_count=work_counts.get(seed.key),
+                lifespan=_lifespan(seed.document),
+            )
+        )
+    return rows
+
+
+def _subject_row(seed: ListSeed) -> ListRow:
+    # A subject seed's key is its only name: "place:new_york" reads as "new york".
+    return ListRow(kind="subject", title=seed.key.split(":", 1)[-1].replace("_", " "), url=seed.url)
 
 
 def _readable_keys(summary: dict[str, dict]) -> set[str]:
@@ -314,14 +360,28 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
     summary = _list_summary([seed.key for seed in book_seeds])
     readable = _readable_keys(summary)
 
-    seeds = sort_list_seeds(all_seeds, sort)
-    if readable_only:
-        seeds = [seed for seed in seeds if seed.key in readable]
+    all_readable = bool(book_seeds) and all(seed.key in readable for seed in book_seeds)
 
+    # The page has no toggle to undo the filter when every book is readable.
+    readable_only = readable_only and not all_readable
+
+    sorted_seeds = sort_list_seeds(all_seeds, sort)
+    books = [seed for seed in sorted_seeds if _is_book(seed.key) and (not readable_only or seed.key in readable)]
+    others = [] if readable_only else [seed for seed in sorted_seeds if not _is_book(seed.key)]
+    if sort == "title":
+        others.sort(key=lambda seed: strip_accents(str(seed.title)).casefold())
+
+    # Only books are paged; the rest sit above the first page of them, or are paged if they are all there is.
     page_size = PAGE_SIZES[layout_]
-    total_pages = max(1, ceil(len(seeds) / page_size))
+    paged = books or others
+    total_pages = max(1, ceil(len(paged) / page_size))
     page = min(page, total_pages - 1)
-    items = _resolve_list_view_items(seeds[page * page_size : (page + 1) * page_size])
+    start, end = page * page_size, (page + 1) * page_size
+    items = _resolve_list_view_items(books[start:end])
+    if not books:
+        others = others[start:end]
+    elif page:
+        others = []
 
     user = get_current_user()
     states: dict[str, ReadingState] | None = None
@@ -343,14 +403,19 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
         is_owner=bool(user and owner and user.key == owner.key),
         book_count=len(book_seeds),
         seed_count=len(all_seeds),
+        seed_counts=count_seeds(seed.key for seed in all_seeds),
         updated=_updated(lst.last_modified),
         progress=progress,
         readable_count=len(readable),
+        all_readable=all_readable,
         readable_only=readable_only,
         layout=layout_,
         sort_menu=sort_menu(sort, default_sort="index", scheme="lists_seeds"),
         page_sizes=PAGE_SIZES,
-        rows=[_book_row(item, states, layout_) if _is_book(item.seed.key) else _other_row(item.seed) for item in items],
+        rows=[_book_row(item, states, layout_) for item in items],
+        authors=_author_rows([seed for seed in others if seed.type == "author"]),
+        subjects=[_subject_row(seed) for seed in others if seed.type != "author"],
+        sectioned=0 < len(book_seeds) < len(all_seeds),
         page=page + 1,
         total_pages=total_pages,
         first_index=page * page_size,

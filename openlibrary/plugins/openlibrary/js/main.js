@@ -210,6 +210,11 @@ $(function () {
         import('./lists/ListViewBody.js');
     }
 
+    const userLists = document.querySelector('.user-lists');
+    if (userLists) {
+        import('./lists/user_lists.js').then(module => module.initUserLists(userLists));
+    }
+
     // Snippets feed page (/snippets)
     const snippetsGrid = document.querySelector('.js-snippets');
     if (snippetsGrid) {

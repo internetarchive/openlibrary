@@ -46,6 +46,9 @@ export function initListPage(page) {
         const incoming = served.querySelector('.list-page__results');
         if (!results || !incoming) return fallback();
         results.replaceWith(document.adoptNode(incoming));
+        // Authors are drawn in the same view as the books below them.
+        const others = served.querySelector('.list-page__others');
+        if (others) page.querySelector('.list-page__others')?.replaceWith(document.adoptNode(others));
         // The sort links carry the view in their query string.
         const sortItems = served.querySelector('.sort-options')?.getAttribute('items');
         if (sortItems) page.querySelector('.sort-options')?.setAttribute('items', sortItems);
