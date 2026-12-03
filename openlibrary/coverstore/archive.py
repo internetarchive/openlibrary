@@ -14,6 +14,7 @@ from contextlib import contextmanager, nullcontext
 from typing import ClassVar
 
 import internetarchive as ia
+import requests
 import web
 
 from infogami.infobase import utils
@@ -29,6 +30,14 @@ BATCH_SIZES = ("", "s", "m", "l")
 # code.py redirects uploaded covers to archive.org zips only at or above this id;
 # below it, older layouts apply, so this module never archives those covers.
 MIN_ARCHIVABLE_ID = 8_000_000
+
+# archive.org's post-auth content check intermittently rejects a healthy zip with a
+# 400 whose body says "error checking archive file"; re-uploading the identical file
+# succeeds. The ia library's own retries cover connection/5xx, not this 4xx, so the
+# coverstore layer retries it (see Uploader.upload).
+UPLOAD_MAX_ATTEMPTS = 5
+UPLOAD_RETRY_BACKOFF_SECONDS = 5
+TRANSIENT_UPLOAD_REJECTION = "error checking archive file"
 
 
 def log(*args):
@@ -62,6 +71,18 @@ class Uploader:
         s3_keys = config.get("ia_s3_covers")
         return s3_keys.get("s3_key"), s3_keys.get("s3_secret")
 
+    @staticmethod
+    def _is_transient_rejection(error: requests.exceptions.HTTPError) -> bool:
+        """Whether `error` is archive.org's transient archive-file-check rejection.
+
+        A genuinely bad or empty zip raises the same 400, which is fine: it is not
+        singled out for success, it just exhausts the retries below and re-raises.
+        """
+        response = getattr(error, "response", None)
+        if response is None or response.status_code != 400:
+            return False
+        return TRANSIENT_UPLOAD_REJECTION in (response.text or "") or TRANSIENT_UPLOAD_REJECTION in str(error)
+
     @classmethod
     def upload(cls, itemname, filepaths):
         md = {
@@ -70,14 +91,25 @@ class Uploader:
             "collection": ["ol_data", "ol_exports"],
         }
         access_key, secret_key = cls._get_s3()
-        return ia.get_item(itemname).upload(
-            filepaths,
-            metadata=md,
-            retries=10,
-            verbose=True,
-            access_key=access_key,
-            secret_key=secret_key,
-        )
+        item = ia.get_item(itemname)
+        for attempt in range(1, UPLOAD_MAX_ATTEMPTS + 1):
+            try:
+                return item.upload(
+                    filepaths,
+                    metadata=md,
+                    retries=10,
+                    verbose=True,
+                    access_key=access_key,
+                    secret_key=secret_key,
+                )
+            except requests.exceptions.HTTPError as e:
+                # Only the transient archive-file check is retried; everything else
+                # (and the final attempt) raises, so a real failure is never masked.
+                if not cls._is_transient_rejection(e) or attempt == UPLOAD_MAX_ATTEMPTS:
+                    raise
+                backoff = UPLOAD_RETRY_BACKOFF_SECONDS * 2 ** (attempt - 1)
+                log(f"{filepaths}: transient archive.org rejection (attempt {attempt}/{UPLOAD_MAX_ATTEMPTS}), retrying in {backoff}s: {e}")
+                time.sleep(backoff)
 
     @staticmethod
     def remote_file(item: str, filename: str) -> dict | None:
