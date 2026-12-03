@@ -300,6 +300,11 @@ export function initEditExcerpts() {
         }
     });
 
+    const addExcerpt = document.getElementById('repeat-exc');
+    document.querySelectorAll('#excerpts-pages, #excerpts-excerpt').forEach(input => {
+        input.addEventListener('blur', () => addExcerpt?.classList.add('darkgreen'));
+    });
+
     // update length on every keystroke
     $('#excerpts-excerpt').on('keyup', function () {
         limitChars('excerpts-excerpt', 2000);
@@ -368,6 +373,21 @@ export function initEditLinks() {
  */
 export async function initEdit() {
     trimInputValues('.olform input');
+
+    const translation = document.getElementById('translated-from');
+    if (translation) {
+        const blocks = translation.querySelectorAll('.transYes');
+        const syncTranslation = () => {
+            const selected = translation.querySelector('input[name="edition--translation"]:checked');
+            blocks.forEach(block => {
+                block.hidden = selected?.value !== 'yes';
+            });
+        };
+        translation.addEventListener('change', event => {
+            if (event.target.name === 'edition--translation') syncTranslation();
+        });
+        syncTranslation();
+    }
 
     const [tab, field] = document.location.hash.slice(1).split('/');
     const input = field && document.getElementById(`${tab}-${field}`);
