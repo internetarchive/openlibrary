@@ -58,12 +58,22 @@ const standingReview = ({ reviews, botLogin, event }) => {
     if (!last) return null;
     return event === 'COMMENT' || STATE_FOR_EVENT[event] === last.state ? last : null;
 };
+// Whether a review body has nothing visible: only hidden markers and whitespace.
+const onlyMarkers = body => {
+    let rest = String(body || '').trim();
+    while (rest.startsWith('<!--')) {
+        const end = rest.indexOf('-->');
+        if (end < 0) return false;
+        rest = rest.slice(end + 3).trim();
+    }
+    return rest === '';
+};
 // The review's body with `sha` added at time `at`: the visible list under its first line, and the marker at the end.
 // A bare approval (only markers) gets only the marker, so it stays bare.
 const rereviewedBody = (body, sha, at = new Date().toISOString()) => {
     const text = String(body || '');
     if (rereviewedShas(text).includes(sha)) return null;
-    if (!text.replace(/<!--[\s\S]*?-->/g, '').trim()) return `${text}\n${rereviewedMarker(sha, at)}`;
+    if (onlyMarkers(text)) return `${text}\n${rereviewedMarker(sha, at)}`;
     const shas = [...rereviewedShas(text), sha];
     const lines = text.split('\n');
     // Drop the old list wherever it is: marking the review addressed moves it down a line.
@@ -897,6 +907,7 @@ module.exports = {
     shouldDismissTeamRequest,
     standingReview,
     rereviewedBody,
+    onlyMarkers,
     threadsToResolve,
     fixedInSha,
     renderTicketCompliance,

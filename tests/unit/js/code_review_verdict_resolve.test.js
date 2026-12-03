@@ -987,11 +987,18 @@ test('rereviewedBody lists each later commit under the first line and marks it a
     assert.ok(!shared.coversSha(reviewed, SHA('f')));
 });
 
+test('onlyMarkers: true only for hidden markers and whitespace', () => {
+    assert.ok(post.onlyMarkers('<!-- ol-pr-review-bot f=0 -->\n<!-- ol-pr-review-bot rereviewed=x at=y -->\n'));
+    assert.ok(post.onlyMarkers(''));
+    assert.ok(!post.onlyMarkers('**No issues found**\n<!-- ol-pr-review-bot f=0 -->'));
+    assert.ok(!post.onlyMarkers('<!-- f=0 -->\ntext'));
+    assert.ok(!post.onlyMarkers('<!-- never closed'));
+});
 test('rereviewedBody keeps a bare approval bare: markers only', () => {
     const bare = '<!-- ol-pr-review-bot f=0 -->';
     const once = rereviewedBody(bare, SHA('d'), '2026-11-26T03:24:08Z');
     const twice = rereviewedBody(once, SHA('e'), '2026-11-26T08:41:46Z');
-    assert.equal(twice.replace(/<!--[\s\S]*?-->/g, '').trim(), '');
+    assert.ok(post.onlyMarkers(twice), twice);
     assert.deepEqual(shared.rereviewedShas(twice), [SHA('d'), SHA('e')]);
     assert.equal(shared.parseReviewMarker(twice), 0);
 });
@@ -1008,7 +1015,7 @@ test('post: a clean first review is a bare approval, and the next clean pass add
         const next = mockGitHub({ priorReviews: [bare] });
         await runScript(post.validateAndPost, { github: next.github, context, env: baseEnv(d), cwd: d });
         assert.equal(next.calls.createReview.length, 0);
-        assert.equal(next.calls.updateReview[0].body.replace(/<!--[\s\S]*?-->/g, '').trim(), '');
+        assert.ok(post.onlyMarkers(next.calls.updateReview[0].body), next.calls.updateReview[0].body);
     } finally {
         teardown();
     }
