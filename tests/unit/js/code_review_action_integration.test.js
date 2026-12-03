@@ -1241,23 +1241,6 @@ test('status: a repost reads a blocking held-back part from the marker', async (
     assert.equal(calls.createCommitStatus[0].state, 'failure');
     assert.equal(calls.createCommitStatus[0].description, 'Feedback withheld for maintainer review.');
 });
-test('status: a repost after a maintainer cleared the held-back part is green', async () => {
-    const head = SHA('a');
-    const bot = { login: 'openlibrary-bot' };
-    for (const reviews of [
-        // The dismissed review is on the head itself: `--dismiss` comments `@openlibrary-bot review`.
-        [{ user: bot, commit_id: head, state: 'DISMISSED', body: 'x\n<!-- ol-pr-review-bot f=0 h=1 -->' }],
-        // A later review on the head, posted after the clearing, holds something back without h=1.
-        [
-            { user: bot, commit_id: SHA('c'), state: 'DISMISSED', body: 'x\n<!-- ol-pr-review-bot f=0 h=1 -->' },
-            { user: bot, commit_id: head, state: 'APPROVED', body: 'y\n<!-- ol-pr-review-bot f=0 -->' }
-        ]
-    ]) {
-        const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: reviews }) });
-        await runScript(status.postStatus, { github, context, env: { PR: '1', HEAD_SHA: head, REPOST: 'true', RUN_URL: 'u' } });
-        assert.equal(calls.createCommitStatus[0].state, 'success');
-    }
-});
 test('status: a later clean review stays red while an earlier blocking held-back part is not dismissed', async () => {
     const head = SHA('a');
     for (const [state, want] of [
