@@ -1,12 +1,13 @@
 """A task is derived, never stored: one edition, one empty field.
 
-A work field (the literary form) is still keyed by the edition, so the initiative list and the task
+A work field (the literary form, the genres) is still keyed by the edition, so the initiative list and the task
 URLs stay one shape; its answer saves to the edition's work.
 """
 
+import re
 from dataclasses import dataclass
 
-from openlibrary.core.tags import LITERARY_FORMS, work_tag_keys
+from openlibrary.core.tags import GENRES, LITERARY_FORMS, is_nonfiction, work_tag_keys
 
 # The fields on offer, most valuable first. Four weights match a same-named Edition Scorecard
 # check exactly: covers == ``cover`` (35), languages == ``language`` (15), publishers == ``publisher`` (2),
@@ -15,32 +16,27 @@ from openlibrary.core.tags import LITERARY_FORMS, work_tag_keys
 # why oclc_numbers is weighted 25 here); lccn has no scorecard counterpart at all. Kept local
 # rather than imported because the scorecard exposes no field -> weight mapping: its checks are
 # attributes spread across section classes, under their own names.
-# The literary form has no scorecard counterpart either; it sits with the page count as a quick, useful answer.
+# The work tags have no scorecard counterpart either; they sit with the page count as quick, useful answers.
+# isbn == ``isbn`` (15); the publish date has no check, and sits with the page count too.
 
 POINTS = {
     "covers": 35,
     "lccn": 25,
     "oclc_numbers": 25,
+    "isbn": 15,
     "languages": 15,
     "number_of_pages": 10,
+    "publish_date": 10,
     LITERARY_FORMS: 10,
+    GENRES: 10,
     "publishers": 2,
 }
 # Fields that live on the work rather than the edition.
-WORK_FIELDS = frozenset({LITERARY_FORMS})
-# Fields only the tags whitelist sees, until the feature opens up.
-BETA_FIELDS = frozenset({LITERARY_FORMS})
-# The fields Tasks hands out and the initiative counts. LCCN and OCLC keep their task pages and filter, reachable by URL but not linked.
-OFFERED = ("covers", "languages", "number_of_pages", "publishers")
-
-
-def visible_fields(can_edit_tags: bool) -> tuple[str, ...]:
-    return tuple(f for f in POINTS if can_edit_tags or f not in BETA_FIELDS)
-
-
-def offered_fields(visible: tuple[str, ...]) -> tuple[str, ...]:
-    """Of the fields a visitor can see, the ones Tasks hands them: the public mix, plus any beta fields."""
-    return tuple(f for f in visible if f in OFFERED or f in BETA_FIELDS)
+WORK_FIELDS = frozenset({LITERARY_FORMS, GENRES})
+# ISBNs began in 1970; an edition published before then has none to find.
+FIRST_ISBN_YEAR = 1970
+# A field asked on another field's page when both are open: the form is the lead, the genres follow a "fiction".
+COMPANIONS = {LITERARY_FORMS: GENRES}
 
 
 def work_of(edition):
@@ -67,8 +63,32 @@ def is_missing(edition, fld: str, work=None) -> bool:
     if fld in WORK_FIELDS:
         # An orphan edition has no work to put the answer on, so it has no such task.
         work = work if work is not None else work_of(edition)
-        return work is not None and not work_tag_keys(work, fld)
+        if work is None or work_tag_keys(work, fld):
+            return False
+        # The genre vocabulary describes fiction, so a nonfiction work has no genre to fill in.
+        return not (fld == GENRES and is_nonfiction(work))
+    if fld == "number_of_pages" and is_audio(edition):
+        return False
+    if fld == "isbn":
+        # Unlike the other fields, two keys hold it. An edition with no date may be from any year, so it stays a task.
+        year = publish_year(edition)
+        return not (edition.get("isbn_13") or edition.get("isbn_10")) and not (year and year < FIRST_ISBN_YEAR)
     return edition.get(fld) in (None, "", [])
+
+
+def publish_year(edition) -> int | None:
+    """The latest year in the date, since library records often name an earlier one ("Reprint of 1920 ed., 1998")."""
+    years = [int(y) for y in re.findall(r"(?<!\d)\d{4}(?!\d)", str(edition.get("publish_date") or ""))]
+    return max(years, default=None)
+
+
+AUDIO_FORMAT_WORDS = ("audio", "mp3", "cassette", "compact disc")
+
+
+def is_audio(edition) -> bool:
+    """Whether the edition's format names a recording ("Audio CD", "MP3 CD", "Audiobook"), which has no page count."""
+    fmt = (edition.get("physical_format") or "").strip().lower()
+    return fmt == "cd" or any(word in fmt for word in AUDIO_FORMAT_WORDS)
 
 
 def tasks_for_edition(edition, work=None) -> list[Task]:
@@ -88,6 +108,8 @@ def impact(readers: int | None, task: Task) -> int:
 
 def field_values(edition, fld: str) -> list:
     """The edition's values for ``fld`` as a flat list; languages as their codes."""
+    if fld == "isbn":
+        return [*(edition.get("isbn_13") or []), *(edition.get("isbn_10") or [])]
     raw = edition.get(fld)
     if raw in (None, "", []):
         return []

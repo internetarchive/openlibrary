@@ -1,0 +1,34 @@
+/**
+ * Snippets feed grid.
+ * See openlibrary/templates/snippets.html and js/snippets.js (/snippets); each
+ * card is an <ol-snippet-card> (components/lit/OlSnippetCard.js).
+ */
+.snippets-intro {
+  color: var(--color-text-secondary);
+  margin: 0 0 var(--spacing-stack-lg);
+}
+
+.snippets-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-gap: var(--spacing-stack-xl) var(--spacing-inline-xl);
+}
+
+/* One per row on narrow screens so the page image stays readable. */
+@media (max-width: 600px) {
+  .snippets-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.snippets-grid__status {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+}
+
+.snippets-grid__item {
+  margin: 0;
+}

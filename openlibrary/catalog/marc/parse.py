@@ -18,6 +18,7 @@ from openlibrary.catalog.utils import (
     remove_trailing_number_dot,
     tidy_isbn,
 )
+from openlibrary.utils import uniq
 
 # National Bibliographic Agencies mapped to OL identfiers:
 AGENCY_MAPPING = {
@@ -46,6 +47,7 @@ re_ocn_or_ocm = re.compile(r"^oc[nm]0*(\d+) *$")
 re_source = re.compile(r"^(\(.+\)|[A-Za-z]+)(.*)")
 re_int = re.compile(r"\d{2,}")
 re_bracket_field = re.compile(r"^\s*(\[.*\])\.?\s*$")
+re_trailing_dashes = re.compile(r"\s*--\s*$")
 
 
 ROLES = {
@@ -243,7 +245,6 @@ def read_lc_classification(rec: MarcBase) -> list[str]:
                 found += [f"{a} {b}" for a in contents["a"]]
             else:
                 found += [b]
-        # https://openlibrary.org/show-marc/marc_university_of_toronto/uoft.marc:671135731:596
         elif "a" in contents:
             found += contents["a"]
     return found
@@ -292,7 +293,7 @@ def read_title(rec: MarcBase) -> dict[str, Any]:
     if not fields:
         raise NoTitle("No Title found in either 245 or 740 fields.")
     # example MARC record with multiple titles:
-    # https://openlibrary.org/show-marc/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:299505697:862
+    # https://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:299505697:862
     contents = fields[0].get_contents("ach")
     linkages = fields[0].get_contents("6")
     bnps = fields[0].get_subfield_values("bnps")
@@ -301,7 +302,7 @@ def read_title(rec: MarcBase) -> dict[str, Any]:
     if "6" in linkages:
         alternate = rec.get_linkage("245", linkages["6"][0])
     # MARC record with 245$a missing:
-    # https://openlibrary.org/show-marc/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:516779055:1304
+    # https://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:516779055:1304
     if "a" in contents:
         title = title_from_list(contents["a"])
     elif bnps:
@@ -625,20 +626,54 @@ def read_series(rec: MarcBase) -> list[str]:
     return remove_duplicates(found)
 
 
+# The 520 first indicator selects the display constant that introduces the
+# note; see https://www.loc.gov/marc/bibliographic/bd520.html. Blank (Summary)
+# and 8 (no display constant) take no label, since a description reads as a
+# summary by default. Reviews and content advice are not descriptions of the
+# book, so they go to notes rather than description.
+DISPLAY_CONSTANTS_520 = {
+    "0": "Subject",
+    "1": "Review",
+    "2": "Scope and content",
+    "3": "Abstract",
+    "4": "Content advice",
+}
+NOTE_INDICATORS_520 = frozenset("14")  # Review, Content advice
+
+
+def read_520(f: MarcFieldBase) -> str:
+    """One 520 field as display text, labeled by its first indicator.
+
+    $a is the note and $b its expansion. $a often ends in the ISBD "--"
+    that introduces the assigning source in $c, so the join below
+    normalizes to one "--" whether or not the record carries its own:
+    $a"...a killer?"--$cProvided by publisher.
+    """
+    text = re_trailing_dashes.sub("", " ".join(f.get_subfield_values("ab")))
+    if source := " ".join(f.get_subfield_values("c")):
+        text = f"{text}--{source}" if text else source
+    if text and (label := DISPLAY_CONSTANTS_520.get(f.ind1())):
+        text = f"{label}: {text}"
+    return text
+
+
 def read_notes(rec: MarcBase) -> str:
     found = []
     for tag in range(500, 590):
-        if tag in (505, 520, 583):
+        if tag in (505, 583):
             continue
         fields = rec.get_fields(str(tag))
         for f in fields:
+            if tag == 520:
+                if f.ind1() in NOTE_INDICATORS_520 and (text := read_520(f)):
+                    found.append(text)
+                continue
             found.append(" ".join(f.get_lower_subfield_values()).strip())
     return "\n\n".join(found)
 
 
 def read_description(rec: MarcBase) -> str:
-    fields = rec.get_fields("520")
-    found = [v for f in fields for v in f.get_subfield_values("a")]
+    found = [text for f in rec.get_fields("520") if f.ind1() not in NOTE_INDICATORS_520 and (text := read_520(f))]
     return "\n\n".join(found)
 
 
@@ -688,11 +723,11 @@ def read_toc(rec: MarcBase) -> list:
                 toc_split = [i.strip() for i in v.split("--")]
                 if any(len(i) > 2048 for i in toc_split):
                     toc_split = [i.strip() for i in v.split(" - ")]
-                # http://openlibrary.org/show-marc/marc_miami_univ_ohio/allbibs0036.out:3918815:7321
+                # http://openlibrary.org/show-records/marc_miami_univ_ohio/allbibs0036.out:3918815:7321
                 if any(len(i) > 2048 for i in toc_split):
                     toc_split = [i.strip() for i in v.split("; ")]
                 # FIXME:
-                # http://openlibrary.org/show-marc/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:938969487:3862
+                # http://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:938969487:3862
                 if any(len(i) > 2048 for i in toc_split):
                     toc_split = [i.strip() for i in v.split(" / ")]
                 assert isinstance(toc_split, list)
@@ -720,6 +755,7 @@ def update_edition(rec: MarcBase, edition: dict[str, Any], func: Callable, field
         elif field in edition and isinstance(edition[field], dict):
             for key, values in v.items():
                 edition[field].setdefault(key, []).extend(values)
+                edition[field][key] = uniq(edition[field][key])
         else:
             edition[field] = v
 
