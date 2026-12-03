@@ -41,10 +41,15 @@
 /* Header: the list's own words, held to a readable measure. */
 .list-page__text {
   display: grid;
-  gap: var(--spacing-stack-sm);
+  gap: var(--spacing-stack-xs);
   flex: 1 1 20rem;
   min-width: 0;
   max-width: 60ch;
+}
+
+/* Looser past the line under the title: the description and the progress are their own thoughts. */
+.list-page__text > h1 + * ~ * {
+  margin-block-start: var(--spacing-stack-xs);
 }
 
 .list-page__count {
@@ -98,11 +103,7 @@ ol-read-more.list-page__description:not(:defined) {
   display: flex;
   align-items: center;
   gap: var(--spacing-inline-md);
-  color: var(--color-text);
-}
-
-.list-page__all-readable .ol-icon {
-  color: var(--color-icon-muted);
+  color: var(--color-text-secondary);
 }
 
 /* A book is the row's subject, so its cover is larger than the recipe's thumbnail. */
