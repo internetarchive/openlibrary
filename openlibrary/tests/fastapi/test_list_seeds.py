@@ -134,8 +134,8 @@ class TestListSeedsPost:
         assert response.status_code == int(status.split()[0])
         assert response.json() == {"detail": expected_detail}
 
-    @pytest.mark.parametrize("seed", ["OL1X", "ol1w"])
-    def test_post_seeds_invalid_olid_returns_bad_request(self, fastapi_client, mock_authenticated_user, seed):
+    @pytest.mark.parametrize("add", [["OL1X"], ["ol1w"], ["/works/OL1W", "OL1X"]])
+    def test_post_seeds_invalid_olid_returns_bad_request(self, fastapi_client, mock_authenticated_user, add):
         with patch("openlibrary.fastapi.lists.site") as mock_site_context:
             mock_list = MagicMock()
             mock_site = MagicMock()
@@ -143,8 +143,9 @@ class TestListSeedsPost:
             mock_site.can_write.return_value = True
             mock_site_context.get.return_value = mock_site
 
-            response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [seed], "remove": []})
+            response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": add, "remove": []})
 
         assert response.status_code == 400
-        assert response.json() == {"detail": f"Invalid olid: {seed}"}
+        assert response.json() == {"detail": f"Invalid olid: {add[-1]}"}
+        mock_list.add_seed.assert_not_called()
         mock_list._save.assert_not_called()
