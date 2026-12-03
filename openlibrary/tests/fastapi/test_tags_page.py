@@ -140,6 +140,30 @@ def test_tags_index_says_so_when_the_vocabulary_is_truncated(client):
     assert "the counts below are a floor" in response.text
 
 
+def test_tags_index_hides_the_data_quality_section_when_nothing_is_flagged(client):
+    """`dashboard.flags` carries all five kinds whatever the data, so a key is not a hit."""
+    mock_site(things=["/tags/OL1T"], get_many=[tag_doc(tag_type="genres")])
+
+    response = client.get("/tags")
+
+    html = response.text
+    assert "Data quality" not in html
+    assert "(0)" not in html
+
+
+def test_tags_index_lists_only_the_flag_kinds_that_caught_a_tag(client):
+    # `genre` is the singular of the canonical `genres`, and nothing else is wrong with it.
+    mock_site(things=["/tags/OL1T"], get_many=[tag_doc(tag_type="genre")])
+
+    response = client.get("/tags")
+
+    html = response.text
+    assert "Data quality" in html
+    assert "Singular tag type" in html
+    assert "No description" not in html
+    assert "No URL slug" not in html
+
+
 def test_concurrent_tags_index_requests_each_get_only_their_own_type(site_page_app, webpy_leftovers, fetch_concurrently):
     """The type filter comes from this request: never another request's, or web.py's leftovers."""
     n = 12

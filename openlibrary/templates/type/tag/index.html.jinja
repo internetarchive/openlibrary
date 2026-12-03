@@ -21,7 +21,11 @@
    The listing shows every bucket, including the untyped one, which
    build_tag_dashboard sorts last. #}
 {% set shown_groups = dashboard.groups if not tag_type else groups | selectattr("tag_type", "eq", tag_type) | list %}
-{% set flagged = flag_labels | selectattr(0, "in", dashboard.flags) | list %}
+{# Only the kinds that caught something: `dashboard.flags` always carries all
+   five keys, so testing for the key alone listed every category, empty ones
+   included, on a vocabulary with nothing to fix. #}
+{% set caught = dashboard.flags.items() | selectattr(1) | map(attribute=0) | list %}
+{% set flagged = flag_labels | selectattr(0, "in", caught) | list %}
 {% set tag_total = dashboard.total | default(0) %}
 {% set type_total = groups | length %}
 <div id="contentHead">
