@@ -105,7 +105,6 @@ def render_tags_index(*, dashboard, tag_type: str | None) -> str:
         "type/tag/index.html.jinja",
         dashboard=dashboard,
         tag_type=tag_type,
-        tag_types=TAG_TYPES,
         subject_tag_types=SUBJECT_SUB_TYPES,
     )
 

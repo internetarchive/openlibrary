@@ -263,7 +263,6 @@ def test_webpy_tags_index_renders_the_same_body(monkeypatch, request_context_fix
         "type/tag/index.html.jinja",
         dashboard=build_tag_dashboard([tag_doc()], truncated=False),
         tag_type=None,
-        tag_types=addtag.TAG_TYPES,
         subject_tag_types=addtag.SUBJECT_SUB_TYPES,
     )
     assert result.title == "Tags"

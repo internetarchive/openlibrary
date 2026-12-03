@@ -1,4 +1,4 @@
-{# Takes `dashboard` (a TagDashboard), `tag_type`, `tag_types` and `subject_tag_types`. #}
+{# Takes `dashboard` (a TagDashboard), `tag_type` and `subject_tag_types`. #}
 {% macro subject_url(tag) -%}
     {%- set slugs = tag.get("slugs") or [] -%}
     {%- set slug = slugs[0] if slugs else tag.name.lower().replace(" ", "_") -%}
