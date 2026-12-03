@@ -9,9 +9,6 @@ from pydantic import BaseModel, field_validator
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
-
-# Must stay a runtime import: FastAPI resolves the Depends from this annotation,
-# so moving it into a TYPE_CHECKING block would break the route.
 from openlibrary.fastapi.search import SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
