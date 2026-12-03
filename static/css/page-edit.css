@@ -120,9 +120,9 @@ table.code td {
   cursor: pointer;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .type-help-toggle:hover {
-    color: var(--dark-blue);
+    color: var(--color-link-hover);
   }
 }
 
