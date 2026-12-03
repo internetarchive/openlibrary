@@ -1,12 +1,15 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
+import { initHeaderDropdowns } from './header-dropdowns.js';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { queueAction } from './utils';
+import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
@@ -52,23 +55,37 @@ initAnalytics();
 $(function () {
     const $autocomplete = $('.multi-input-autocomplete');
     if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init($));
+        import('./autocomplete').then(module => module.init());
     }
 
     // Open Library Tasks pages (/tasks)
-    if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done]')) {
+    if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
     }
 
-    // hide all images in .no-img
-    $('.no-img img').hide();
+    // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
+    if (document.querySelector('[data-many-choice]')) {
+        import('./tag-chips').then(module => module.init());
+    }
 
-    // disable save button after click
-    $("button[name='_save']").on('submit', function () {
-        $(this).attr('disabled', true);
+    // Form rows that hide on another field's answer (the edit page's genres under nonfiction)
+    if (document.querySelector('[data-hide-when]')) {
+        import('./hide-when').then(module => module.init());
+    }
+
+    // Links that open another ol-tabs panel at a field (the edit page's work tags summary on the edition tab)
+    if (document.querySelector('a[data-tab-link]')) {
+        import('./tab-link').then(module => module.init());
+    }
+
+    // hide all images in .no-img
+    document.querySelectorAll('.no-img img').forEach(image => {
+        image.style.display = 'none';
     });
 
-    init($);
+    init();
+
+    initRecentValues();
 
     const edition = document.getElementById('addWork');
     const autocompleteAuthor = document.querySelector('.multi-input-autocomplete--author');
@@ -144,17 +161,8 @@ $(function () {
     }
 
     // conditionally load for author merge page
-    const mergePageElement = document.querySelector('#author-merge-page');
-    const preMergePageElement = document.getElementById('preMerge');
-    if (mergePageElement || preMergePageElement) {
-        import('./merge').then(module => {
-            if (mergePageElement) {
-                module.initAuthorMergePage();
-            }
-            if (preMergePageElement) {
-                module.initAuthorView();
-            }
-        });
+    if (document.querySelector('#author-merge-page')) {
+        import('./merge').then(module => module.initAuthorMergePage());
     }
 
     // conditionally load for type changing input
@@ -188,17 +196,30 @@ $(function () {
     if (document.getElementsByClassName('import-table').length) {
         import('./goodreads_import.js').then(module => module.initGoodreadsImport());
     }
+    const interestButtons = document.querySelectorAll('.express-interest-btn');
+    if (interestButtons.length) {
+        import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
+    }
+    const seriesEnumerateButton = document.querySelector('#list-edit .series-enumerate');
+    if (seriesEnumerateButton) {
+        import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
+    }
+
     // conditionally load list seed item deletion dialog functionality based on id on lists pages
     if (document.getElementById('listResults')) {
         import('./lists/ListViewBody.js');
     }
 
-    // Enable any carousels in the page
-    const carouselElements = document.querySelectorAll('.carousel--progressively-enhanced');
-    if (carouselElements.length) {
-        import('./carousel').then(module => {
-            module.initialzeCarousels(carouselElements);
-        });
+    // Snippets feed page (/snippets)
+    const snippetsGrid = document.querySelector('.js-snippets');
+    if (snippetsGrid) {
+        import('./snippets').then(module => module.initSnippets(snippetsGrid));
+    }
+
+    // Carousels rendered with the page (home/welcome.html, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
+    const nativeCarousels = document.querySelectorAll('ol-carousel[data-config]');
+    if (nativeCarousels.length) {
+        import('./carousel/native.js').then(module => module.initNativeCarousels(nativeCarousels));
     }
     if (document.getElementById('chartPubHistory')) {
         import('./publishing_history').then(module => module.init());
@@ -220,7 +241,7 @@ $(function () {
         import('./readinglog_stats').then(module => module.init(readingLogConfig));
     }
 
-    if ($('.lazy-thing-preview').length) {
+    if (document.querySelector('.lazy-thing-preview')) {
         import('./lazy-thing-preview').then(module => new module.LazyThingPreview().init());
     }
 
@@ -232,9 +253,8 @@ $(function () {
 
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
-    const $notesPageButtons = $('.note-page-buttons');
-    const $shareModalLinks = $('.share-modal-link');
-    if (observationModalLinks.length || notesModalLinks.length || $notesPageButtons.length || $shareModalLinks.length) {
+    const notesPageButtons = document.querySelector('.note-page-buttons');
+    if (observationModalLinks.length || notesModalLinks.length || notesPageButtons) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -242,13 +262,14 @@ $(function () {
             if (notesModalLinks.length) {
                 module.initNotesModal(notesModalLinks);
             }
-            if ($notesPageButtons.length) {
+            if (notesPageButtons) {
                 module.addNotesPageButtonListeners();
             }
-            if ($shareModalLinks.length) {
-                module.initShareModal();
-            }
         });
+    }
+
+    if (document.querySelector('ol-popover.share-popover')) {
+        import('./share-popover.js').then(module => module.initSharePopover());
     }
 
     const manageCoversElement = document.getElementsByClassName('manageCovers').length;
@@ -285,7 +306,8 @@ $(function () {
     const anonymizationButton = document.querySelector('.account-anonymization-button');
     const adminLinks = document.getElementById('adminLinks');
     const confirmButtons = document.querySelectorAll('.do-confirm');
-    if (adminLinks || anonymizationButton || confirmButtons.length) {
+    const newAccountsForm = document.querySelector('.new-accounts__form');
+    if (adminLinks || anonymizationButton || confirmButtons.length || newAccountsForm) {
         import('./admin').then(module => {
             if (adminLinks) {
                 module.initAdmin();
@@ -295,6 +317,9 @@ $(function () {
             }
             if (confirmButtons.length) {
                 module.initConfirmationButtons(confirmButtons);
+            }
+            if (newAccountsForm) {
+                module.initNewAccountsReview(newAccountsForm);
             }
         });
     }
@@ -333,6 +358,11 @@ $(function () {
     const designSystem = document.querySelector('[data-ds-root]');
     if (designSystem) {
         import('./design-system').then(module => module.initDesignSystem(designSystem));
+    }
+
+    const cookbookBuilder = document.querySelector('[data-cookbook-builder]');
+    if (cookbookBuilder) {
+        import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
     // Author-suggestion avatars request photos with ?default=false, so a missing
@@ -386,12 +416,6 @@ $(function () {
         import('./book-state').then(module => module.initBookState());
     }
 
-    // The lists a book is on, under the shelf button on its page:
-    const listShowcase = document.querySelector('.already-lists[data-seed-keys]');
-    if (listShowcase) {
-        import('./lists/list-showcase').then(module => module.initListShowcase(listShowcase));
-    }
-
     // TODO: Make these selectors a consistent interface
     if (document.querySelector('.dialog--open, #bookPreview')) {
         import('./dialog').then(module => module.initDialogs());
@@ -437,15 +461,17 @@ $(function () {
         });
     }
 
-    $(document).on('click', '.slide-toggle', function () {
-        $(`#${$(this).attr('aria-controls')}`).slideToggle();
+    document.querySelectorAll('.type-help-toggle').forEach(toggle => {
+        const help = document.getElementById(toggle.getAttribute('aria-controls'));
+        if (!help) return;
+
+        toggle.addEventListener('click', () => {
+            help.hidden = !help.hidden;
+            toggle.setAttribute('aria-expanded', String(!help.hidden));
+        });
     });
 
-    $('.header-dropdown').on('keydown', function (event) {
-        if (event.key === 'Escape') {
-            $('.header-dropdown > details[open]').removeAttr('open');
-        }
-    });
+    initHeaderDropdowns();
 
     // Header hamburger menu:
     const hamburgerTrigger = document.querySelector('.hamburger-trigger');
@@ -470,24 +496,6 @@ $(function () {
                 label: ping[2]
             });
         });
-    });
-
-    $('.dropdown-menu').each(function () {
-        $(this)
-            .find('a')
-            .last()
-            .on('focusout', function () {
-                $('.header-dropdown > details[open]').removeAttr('open');
-            });
-    });
-
-    // Open one dropdown at a time.
-    $(document).on('click', function (event) {
-        const $openMenus = $('.header-dropdown details[open]').parents('.header-dropdown');
-        $openMenus
-            .filter((_, menu) => !$(event.target).closest(menu).length)
-            .find('details')
-            .removeAttr('open');
     });
 
     // Prevent default star rating behavior:
@@ -623,6 +631,12 @@ $(function () {
         import('./browse-stacks').then(module => module.initBrowseStacks(browseStacks));
     }
 
+    // Home page: a signed-in reader's loans, holds and Want to Read row
+    const homeMemberSlot = document.querySelector('.home-member-slot');
+    if (homeMemberSlot) {
+        import('./home-member').then(module => module.initHomeMember(homeMemberSlot));
+    }
+
     // Home page librarian call-out: /tasks can be slow to start painting.
     const librarianCta = document.querySelector('.librarian-card__cta');
     if (librarianCta) {
@@ -650,10 +664,10 @@ $(function () {
         import('./list_books').then(module => module.ListBooks.init());
     }
 
-    // Sort options popover (results toolbars)
-    const sortOptions = document.querySelector('.sort-options');
-    if (sortOptions) {
-        import('./sort_options').then(module => module.initSortOptions(sortOptions));
+    // Sort options popovers (results toolbars); a page can have more than one, e.g. a filter beside the sort
+    const sortOptions = document.querySelectorAll('.sort-options');
+    if (sortOptions.length) {
+        import('./sort_options').then(module => sortOptions.forEach(menu => module.initSortOptions(menu)));
     }
 
     // Stats page login counts
@@ -662,8 +676,8 @@ $(function () {
         import('./stats').then(module => module.initUniqueLoginCounts(monthlyLoginStats));
     }
 
-    // History page comparison
-    const pageHistory = document.querySelector('#pageHistory');
+    // History page comparison (the footer box in lib/history.html reuses the id on a div)
+    const pageHistory = document.querySelector('table#pageHistory');
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }

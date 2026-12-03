@@ -5,7 +5,7 @@ requires-python = ">=3.14.5,<3.14.6"
 
 [tool.codespell]
 ignore-words-list = "beng,curren,datas,furst,lightening,nd,nin,ot,ser,spects,te,tha,thirdparty,ue"
-skip = "./.*,*.js,*.json,*.mrc,*.page,*.pg_dump,*.po,*.txt,*.xml,*.yml"
+skip = "./.*,*.cjs,*.js,*.json,*.mrc,*.page,*.pg_dump,*.po,*.txt,*.xml,*.yml"
 
 [tool.mypy]
 ignore_missing_imports = true
@@ -44,7 +44,8 @@ addopts = "-m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_
 # So --doctest-modules can import docker/gunicorn_prometheus_conf.py, which imports openlibrary
 pythonpath = ["."]
 markers = [
-    "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')"
+    "integration: marks tests as integration tests that require external services (deselect with '-m \"not integration\"')",
+    "live: marks feed tests that hit a real upstream site; skipped unless RUN_LIVE_FEED_TESTS=1 (see openlibrary/bookworm/tests/conftest.py)",
 ]
 
 [tool.ruff]
@@ -85,6 +86,8 @@ lint.select = [
   "BLE",     # flake8-blind-except
   "C4",      # flake8-comprehensions
   "C90",     # McCabe cyclomatic complexity
+  "DTZ003",  # flake8-datetimez: datetime.utcnow()
+  "DTZ004",  # flake8-datetimez: datetime.utcfromtimestamp()
   "E",       # pycodestyle
   "F",       # Pyflakes
   "FA",      # flake8-future-annotations
@@ -159,6 +162,8 @@ max-statements = 70
 "web.database".msg = "Legacy sync database access. New SQL goes through openlibrary.core.async_db; see docs/core/database.md"
 "web.db".msg = "Legacy sync database access. New SQL goes through openlibrary.core.async_db; see docs/core/database.md"
 
+# Existing debt, being paid down. Don't add a file here, or a code to a file, to silence one
+# line: put `# noqa: <CODE>` on that line instead, so the rest of the file stays checked.
 [tool.ruff.lint.per-file-ignores]
 "openlibrary/admin/stats.py" = ["BLE001"]
 "openlibrary/catalog/add_book/tests/test_add_book.py" = ["PT007"]
@@ -226,7 +231,6 @@ max-statements = 70
 "openlibrary/core/lists/model.py" = ["PLC0415"]
 "openlibrary/mocks/mock_infobase.py" = ["PLC0415"]
 "openlibrary/solr/data_provider.py" = ["PLC0415"]
-"openlibrary/views/showmarc.py" = ["PLC0415"]
 "scripts/coverstore-server" = ["PLC0415"]
 "scripts/infobase-server" = ["PLC0415"]
 "scripts/openlibrary-server" = ["PLC0415"]

@@ -6,35 +6,55 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Annotated
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
+import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from infogami import config
 from openlibrary import accounts
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
-from openlibrary.accounts.model import audit_accounts, encrypt_s3_keys, generate_login_code_for_user
+from openlibrary.accounts.model import (
+    audit_accounts,
+    create_verification_cookie_value,
+    encrypt_s3_keys,
+    generate_login_code_for_user,
+)
 from openlibrary.core import stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError
+from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import (
     AuthenticatedUser,
     get_authenticated_user,
     require_authenticated_user,
 )
+from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
+from openlibrary.fastapi.shared.nonblocking import nonblocking
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
-from openlibrary.utils.request_context import site
+from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils.request_context import site, web_ctx_ip
 
 logger = logging.getLogger("openlibrary.fastapi.account")
 
+# The verification challenge cookie expires in 30 days.
+VERIFICATION_COOKIE_EXPIRES_SECONDS = 30 * 24 * 60 * 60
+
 router = APIRouter()
+pages = APIRouter(route_class=SitePageRoute)
 
 SHOW_INTERNAL_IN_SCHEMA = get_ol_env().LOCAL_DEV
 
@@ -56,11 +76,11 @@ class AnonymizeResponse(BaseModel):
 
 
 def _safe_redirect(url: str, default: str = "/") -> str:
-    """Return url only if it is a same-origin path; fall back to default."""
-    parsed = urlparse(url)
-    if parsed.scheme or parsed.netloc or not url.startswith("/") or url.startswith(("//", "/\\")):
-        return default
-    return url
+    """Return url only if it is a same-origin path; fall back to default.
+
+    Shares ``is_safe_redirect`` with web.py, so both servers accept the same redirects.
+    """
+    return url if is_safe_redirect(url) else default
 
 
 def _cookie_secure() -> bool:
@@ -319,11 +339,37 @@ def _json_login_error(error: str) -> JSONResponse:
     )
 
 
-async def _login_json(request: Request) -> Response:
+@contextmanager
+def _web_ctx_cookies(cookie_header: str) -> Iterator[None]:
+    # web.cookies() parses web.ctx.env once and caches the result in web.ctx, which belongs to the
+    # thread. Threadpool threads are reused, so clear the cache or the last request's cookies leak in.
+    web.ctx.env = {"HTTP_COOKIE": cookie_header}
+    web.ctx.pop("_parsed_cookies", None)
+    try:
+        yield
+    finally:
+        web.ctx.pop("env", None)
+        web.ctx.pop("_parsed_cookies", None)
+
+
+def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
+    # audit_accounts can create or activate the OL account, which writes an
+    # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
+    # It reads the print-disability request ("pda" cookie) with web.cookies().
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        return audit_accounts(**kwargs)
+
+
+async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
+    # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
+    return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
+
+
+async def _login_json(request: Request, client_ip: str) -> Response:
     """Mirror web.py's account_login_json for JSON request bodies.
 
-    S3 keys (access/secret) log the user in directly; username/password falls
-    back to infogami's own login, exactly like legacy.
+    S3 keys (access/secret) log the user in directly; in local development
+    username/password falls back to infogami's own login, exactly like legacy.
     """
     body = await request.json()
     access = body.get("access")
@@ -332,7 +378,9 @@ async def _login_json(request: Request) -> Response:
 
     # Try S3 authentication first, fallback to infogami user/pass
     if access and secret:
-        audit = audit_accounts(
+        audit = await _audit_accounts(
+            request,
+            client_ip,
             email=None,
             password=None,
             require_link=True,
@@ -349,7 +397,10 @@ async def _login_json(request: Request) -> Response:
         _set_login_cookies_on_response(response, audit, ol_username, email=email or "")
         return response
 
-    # Fallback to infogami user/pass (same as legacy)
+    # Fallback to infogami user/pass (same as legacy). The native-password
+    # login is for local development only; elsewhere JSON logins require S3 keys.
+    if not get_ol_env().LOCAL_DEV:
+        return _json_login_error("undefined_error")
     username = body.get("username", "")
     password = body.get("password", "")
     try:
@@ -359,7 +410,7 @@ async def _login_json(request: Request) -> Response:
     response = Response(status_code=status.HTTP_200_OK)
     response.set_cookie(
         config.login_cookie_name,
-        site.get()._conn.get_auth_token(),
+        site.get()._conn.get_auth_token() or "",
         httponly=True,
         secure=_cookie_secure(),
         samesite="lax",
@@ -406,6 +457,7 @@ def _login_error_response(redirect: str, action: str, username: str, message: st
 async def login(
     request: Request,
     form_data: Annotated[LoginForm, Form()],
+    client_ip: ClientIpDep,
 ) -> Response:
     """
     Login endpoint - works identically to web.py version.
@@ -422,7 +474,7 @@ async def login(
     # A JSON body follows web.py's account_login_json: S3 keys (access/secret)
     # are required for password-less login.
     if (request.headers.get("content-type") or "").lower().startswith("application/json"):
-        return await _login_json(request)
+        return await _login_json(request, client_ip)
 
     # web.py's web.input() merges query string params with the posted form
     # (the public openlibrary/api.py client logs in via query string).
@@ -437,7 +489,9 @@ async def login(
     test = form_data.test or q.get("test", "").lower() in ("yes", "true", "on", "1")
 
     # Call the EXACT same audit function that web.py uses
-    audit = audit_accounts(
+    audit = await _audit_accounts(
+        request,
+        client_ip,
         email="" if (access and secret) else username,
         password=password,
         require_link=True,
@@ -478,6 +532,18 @@ async def login(
 
     ol_account = _set_login_cookies_on_response(response, audit, ol_username, email=email, remember=remember)
 
+    if ol_account and request.cookies.get("pda"):
+        set_flash_cookie(
+            response,
+            "info",
+            _(
+                "Thank you for registering an Open Library account and "
+                "requesting special print disability access. You should receive "
+                "an email detailing next steps in the process."
+            ),
+        )
+        response.delete_cookie("pda")
+
     # Perform any post-login action (same as web.py's perform_post_login_action)
     await _perform_post_login_action(response, action, ol_account)
 
@@ -487,6 +553,7 @@ async def login(
     return response
 
 
+@nonblocking
 @router.post("/account/logout")
 async def logout(request: Request) -> Response:
     """
@@ -534,6 +601,7 @@ async def logout(request: Request) -> Response:
 )
 async def anonymize_account(
     request: Request,
+    client_ip: ClientIpDep,
     test: Annotated[str, Form()] = "false",
     digest: Annotated[str, Form()] = "",
     msg: Annotated[str, Form()] = "",
@@ -573,9 +641,50 @@ async def anonymize_account(
         # This endpoint authenticates via HMAC+S3, not a user session, so
         # there is no auth token on the connection without RunAs.
         with RunAs(ol_account.username):
-            result = await ol_account.anonymize(test=test_mode)
+            result = await ol_account.anonymize(client_ip, test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
     return AnonymizeResponse(**result)
+
+
+# Not @nonblocking, only because it renders Jinja templates (the body and the site shell) on the event loop: the
+# FileSystemLoader stats each template file on every render and reads and compiles it on a process's first use, and
+# the language's translations are read on first use too. Everything else here is CPU only. Mark it once rendering does
+# no file I/O.
+@pages.get("/verify_human")
+async def verify_human(
+    next: Annotated[str, Query()] = "/",
+) -> SitePage:
+    """Render the human verification challenge page."""
+    stats.increment("ol.verify_human.challenged")
+    return SitePage(
+        render_jinja_template("verify_human.html.jinja", next_url=_safe_redirect(next)),
+        page=PageMeta(title=_("Human Verification"), disable_analytics=True),
+    )
+
+
+@nonblocking
+@router.post("/verify_human", include_in_schema=False)
+async def verify_human_challenge() -> Response:
+    """Answer the challenge: set a signed ``vf`` cookie and confirm as JSON."""
+    response = JSONResponse({"success": True})
+    response.set_cookie(
+        "vf",
+        create_verification_cookie_value(),
+        max_age=VERIFICATION_COOKIE_EXPIRES_SECONDS,
+        secure=_cookie_secure(),
+        httponly=True,
+        samesite="lax",
+    )
+    stats.increment("ol.verify_human.verified")
+    return response
+
+
+@pages.get("/account/email/forgot-ia")
+async def account_email_forgot_ia() -> SitePage:
+    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup,
+    # so only this method moves here. web.py also serves GET until ops routes it here.
+    body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
