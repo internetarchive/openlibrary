@@ -14,15 +14,25 @@
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-inline-sm);
-  min-height: var(--control-height-medium);
-  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
+  box-sizing: border-box;
+  height: var(--control-height-small);
+  padding: 0 var(--spacing-inset-sm);
   border: 0;
   border-radius: var(--border-radius-button);
   background: none;
   color: inherit;
   font: inherit;
+  font-weight: var(--font-weight-button);
+  line-height: var(--line-height-control);
+  white-space: nowrap;
   cursor: pointer;
   transition: transform var(--duration-press);
+}
+
+.language-popover .language-popover__trigger .ol-icon {
+  /* Matches ol-button's small icon */
+  width: 14px;
+  height: 14px;
 }
 
 .language-popover__trigger:active {
@@ -31,9 +41,11 @@
 
 @media (pointer: coarse) {
   .language-popover__trigger {
-    min-height: 40px;
+    height: var(--control-height-large);
     /* A larger touch target without making the bar taller */
-    margin-block: -4px;
+    margin-block: calc(
+      (var(--control-height-small) - var(--control-height-large)) / 2
+    );
   }
 }
 
