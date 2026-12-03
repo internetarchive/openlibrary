@@ -196,16 +196,34 @@ held back. If the held-back part blocks, the bot requests changes and the `code-
 with "Feedback withheld for maintainer review." It stays failed through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
 refresh the check. Until then, each later review also requests changes, even when it found nothing
-new, and says that it does so because of the held-back review, with a link to it. The held-back
-text isn't sent anywhere: the bot keeps nothing that it can't post publicly.
+new, and the summary comment says that this is because of the held-back review, with a link to it.
+The held-back text isn't sent anywhere: the bot keeps nothing that it can't post publicly.
 
 The full instructions the bot follows are in
 [`.github/workflows/code_review.md`](../.github/workflows/code_review.md).
 
 ## What you'll see
 
-**The review.** It opens with one status line, such as "**2 findings** · 1 suggestion on
-`abc1234`", or "**No issues found**". Then:
+**The summary comment.** The bot keeps one comment on the PR and edits it after every review,
+so its overview isn't repeated each time you push. It shows:
+
+- The result of the latest review, with a link to that review.
+- What happened to the bot's earlier findings, for example "Earlier findings: 2 addressed, 1 still
+  open."
+- On a re-review, that it covered only the files changed since the last one.
+- Anything the bot wants to say about the PR as a whole.
+- A note while part of a review is held back (see the security note above).
+- **🎫 Linked issues**, collapsed, when the PR links to issues: which of their requirements the PR
+  meets.
+- **Review history**, collapsed: each commit the bot reviewed, when, and what it found.
+- A last line with the next step: address the feedback before a maintainer reviews the PR, that a
+  maintainer will review it next, or, while an earlier held-back review is open, that it's waiting
+  for a maintainer to check it.
+
+GitHub notifies you when the comment is first posted, not when it's edited.
+
+**The review.** It carries what that review found. It opens with one status line, such as
+"**2 findings** · 1 suggestion on `abc1234`", or "**No issues found**". Then:
 
 - **Inline comments** for findings that should be fixed before merging, each headed with its
   severity and area, for example **MEDIUM · Correctness — …**. Where the fix is small, the comment
@@ -222,12 +240,8 @@ The full instructions the bot follows are in
   have no thread. Reply in a comment on the PR if one doesn't apply.
 - **Prompt for AI agents**, collapsed blocks you can paste into a coding agent: one under each
   inline comment, and one in the summary covering everything the review found.
-- **🎫 Linked issues**, collapsed, when the PR links to issues: which of their requirements the PR
-  meets.
-- **A last line with the next step:** address the feedback before a maintainer reviews the PR,
-  or, when the bot found nothing, that a maintainer will review it next (or, while an earlier
-  held-back review is open, that it's waiting for a maintainer to check it). Treat suggestions as
-  feedback too, and use your judgement on each.
+- **A last line with the next step**, as in the summary comment. Treat suggestions as feedback
+  too, and use your judgement on each.
 
 **The verdict.** The review is one of:
 
@@ -236,7 +250,7 @@ The full instructions the bot follows are in
 - **Comment** otherwise, and always on PRs the bot wrote itself and on a superseded review (one
   of a commit the PR moved past during the review).
 
-**Clean re-reviews.** When a re-review finds nothing (no findings, suggestions, notes or summary) and the
+**Clean re-reviews.** When a re-review finds nothing (no findings, suggestions or notes) and the
 bot's latest review is already a clean approval, the bot doesn't post another review. It edits that
 approval to list the new commit under "No new issues in later pushes", and the `code-review` check
 passes as usual. Merging needs the check, not an approval, so a new approval would only send
@@ -356,7 +370,7 @@ write anything:
 
 ```mermaid
 flowchart LR
-    analyze["analyze: Claude reads the PR as plain files and writes review.json. No write access."] --> post["post: checks review.json and posts the review. No model."]
+    analyze["analyze: Claude reads the PR as plain files and writes review.json. No write access."] --> post["post: checks review.json, posts the review and updates the summary comment. No model."]
     post --> resolve["resolve: resolves the threads post lists. No model."]
     resolve --> status["status: posts the code-review check. No model."]
     pending["pending: marks the check as in progress"] --> status
@@ -367,7 +381,8 @@ flowchart LR
   repository, so instructions hidden in a PR can change what the review says, but not what the
   workflow does.
 - **`post`** re-checks `review.json` before posting: it posts nothing from a malformed review,
-  and nothing security-related except a concern on lines the PR adds.
+  and nothing security-related except a concern on lines the PR adds. It then updates the summary
+  comment from the same checked copy.
 - **`resolve`** resolves the threads `post` lists, with a token that exists only while that job
   runs.
 - **`status`** decides the `code-review` check from the posted review and the PR's live threads.

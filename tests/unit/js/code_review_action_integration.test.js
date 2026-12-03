@@ -83,7 +83,11 @@ function mockGitHub(handlers = {}) {
         rest: {
             pulls: {
                 get: async p => h.prGet(p),
-                listReviews: async p => h.listReviews(p),
+                // Once a review is posted, it is listed too, as `post` checks after posting.
+                listReviews: async p => {
+                    const { data } = await h.listReviews(p);
+                    return { data: calls.createReview.length ? [...data, { id: 999, user: { login: 'openlibrary-bot' }, commit_id: 'a'.repeat(40) }] : data };
+                },
                 createReview: async p => {
                     calls.createReview.push(p);
                     return { data: { id: 999 } };
@@ -979,7 +983,8 @@ test('post: a 422 on an anchor posts again with the inline comments in the summa
 // ===================== Review text =====================
 test('post: the one-line footer gives the next step, and asks for no comments', async () => {
     const head = SHA('a');
-    const bodies = [];
+    const bodies = [],
+        comments = [];
     const withFinding = cleanReview();
     withFinding.dimensions.correctness = { status: 'findings' };
     withFinding.findings = [{ dimension: 'correctness', severity: 'low', confidence: 8, title: 'Off by one', body: 'Use <=.', path: 'x', line: 1 }];
@@ -994,13 +999,21 @@ test('post: the one-line footer gives the next step, and asks for no comments', 
         const env = { PR: '1', HEAD_SHA: head, BASE_SHA: SHA('b'), INCREMENTAL: 'false', PUSH_REVIEW_MINUTES: minutes, GITHUB_WORKSPACE: dir };
         await runScript(post.validateAndPost, { github, context, env, cwd: dir });
         bodies.push(calls.createReview[0].body);
+        comments.push(JSON.parse(readFileSync(join(dir, 'summary-comment.json'), 'utf8')).body);
     }
     const link = String.raw`\[How this bot works\]\([^)]*docs/code-review-bot\.md\)`;
     const ask = 'Please address the feedback above before a maintainer reviews this PR';
     assert.match(bodies[0], new RegExp(`<sub>${ask} · ${link} · Reviews new pushes after 10 minutes</sub>`), 'a suggestion is feedback too');
     assert.match(bodies[1], new RegExp(`<sub>${ask} · ${link}</sub>`));
-    assert.match(bodies[2], /^\*\*No issues found\*\* on `aaaaaaa`\.\n\nA plain summary with nothing sensitive\.\n\n<sub>/);
+    // The model's summary is in the summary comment, not the review.
+    assert.match(bodies[2], /^\*\*No issues found\*\* on `aaaaaaa`\.\n\n<sub>/);
     assert.match(bodies[2], new RegExp(`<sub>A maintainer will review this PR next · ${link}</sub>`));
+    assert.match(comments[2], /\n\nA plain summary with nothing sensitive\.\n\n/);
+    assert.match(
+        comments[2],
+        new RegExp(`<sub>A maintainer will review this PR next · ${link} · Updated after each review; new pushes are reviewed after 10 minutes</sub>`)
+    );
+    assert.match(comments[0], /<sub>Please address the feedback before a maintainer reviews this PR · /);
     for (const b of bodies) assert.doesNotMatch(b, /on behalf of|@openlibrary-bot review|\[!TIP\]|Dimensions|optional/);
 });
 
@@ -1122,17 +1135,20 @@ const earlierHoldPost = async state => {
     const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: [held] }) });
     const env = { PR: '1', HEAD_SHA: head, BASE_SHA: SHA('b'), INCREMENTAL: 'false', GITHUB_WORKSPACE: dir, HELD_BACK: 'false', WITHHELD_BLOCKING: 'false' };
     await runScript(post.validateAndPost, { github, context, env, cwd: dir });
-    return calls.createReview[0];
+    return { ...calls.createReview[0], comment: JSON.parse(readFileSync(join(dir, 'summary-comment.json'), 'utf8')).body };
 };
 test('post: a clean review held at REQUEST_CHANGES by an earlier held-back review says why, with a link', async () => {
     const posted = await earlierHoldPost('CHANGES_REQUESTED');
     assert.equal(posted.event, 'REQUEST_CHANGES');
     assert.ok(posted.body.startsWith('**No issues found** on `aaaaaaa`.'), posted.body);
+    // The note is in the summary comment, which is edited, so it isn't repeated in every review.
+    assert.doesNotMatch(posted.body, /\[!IMPORTANT\]/);
     assert.match(
-        posted.body,
-        /> \[!IMPORTANT\]\n> Changes are still requested because part of an \[earlier review of `ccccccc`\]\(https:\/\/github\.com\/internetarchive\/openlibrary\/pull\/1#pullrequestreview-5\) was held back as possibly security-sensitive\. A maintainer needs to look at it, then dismiss that review\./
+        posted.comment,
+        /> \[!IMPORTANT\]\n> Part of an \[earlier review of `ccccccc`\]\(https:\/\/github\.com\/internetarchive\/openlibrary\/pull\/1#pullrequestreview-5\) was held back as possibly security-sensitive, so changes are still requested\. A maintainer needs to look at it, then dismiss that review\./
     );
     assert.match(posted.body, /<sub>Waiting for a maintainer to check the held-back review · /);
+    assert.match(posted.comment, /<sub>Waiting for a maintainer to check the held-back review · /);
     assert.doesNotMatch(posted.body, /A maintainer will review this PR next/);
     assert.match(posted.body, /<!-- ol-pr-review-bot f=0 -->/, "this review's own marker is unchanged");
 });
@@ -1140,6 +1156,7 @@ test('post: once a maintainer dismissed the held-back review, a clean review app
     const posted = await earlierHoldPost('DISMISSED');
     assert.equal(posted.event, 'APPROVE');
     assert.doesNotMatch(posted.body, /held back|Changes are still requested/);
+    assert.doesNotMatch(posted.comment, /held back|changes are still requested/);
     assert.match(posted.body, /<sub>A maintainer will review this PR next · /);
 });
 

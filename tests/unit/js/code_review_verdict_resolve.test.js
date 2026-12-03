@@ -321,6 +321,9 @@ function teardown() {
     if (dir) rmSync(dir, { recursive: true, force: true });
 }
 
+// The summary comment's body post wrote for the next step.
+const summaryComment = d => JSON.parse(readFileSync(join(d, 'summary-comment.json'), 'utf8')).body;
+
 // The thread ids post handed to the resolve job.
 const handedOff = res => JSON.parse(res.outputs.resolve_thread_ids || '[]');
 
@@ -556,7 +559,8 @@ test('post: inline and summary findings carry the agent prompt with diff context
         // The summary opens with the status line, and one prompt covers all three findings.
         // A finding with no path has no thread to go on, so it is a note that doesn't block (#14471).
         assert.ok(summary.startsWith('**1 finding** · 1 suggestion · 1 note on `'), summary);
-        assert.match(summary, /\n\nA plain summary\.\n\n/, "the model's summary follows the status line");
+        assert.doesNotMatch(summary, /A plain summary/, "the model's summary is in the summary comment");
+        assert.match(summaryComment(d), /\n\nA plain summary\.\n\n/);
         assert.match(summary, /### Notes \(won't block\)\n\n.*\n\n- \*\*Correctness — Elsewhere\*\*\n {2}in another file/);
         assert.match(summary, /### Suggestions \(won't block\)\n\n- \*\*Maybe\*\* · `a\.py:1`\n {2}not sure/);
         assert.equal(summary.match(/<summary>Prompt for AI agents/g).length, 1, summary);
@@ -569,7 +573,7 @@ test('post: inline and summary findings carry the agent prompt with diff context
         teardown();
     }
 });
-test('post: a thread the model dismissed is noted and resolved, and the summary opens with the state', async () => {
+test('post: a thread the model dismissed is noted and resolved, and the summary comment gives the state', async () => {
     const d = setup({ ...reviewWith([]), resolved: ['FIXED'], dismissed: ['WRONG', 'FIXED', 'HUMAN'] });
     try {
         const threads = [
@@ -589,7 +593,8 @@ test('post: a thread the model dismissed is noted and resolved, and the summary 
             ]
         );
         assert.ok(calls.createReview[0].body.startsWith('**No issues found** on `'), calls.createReview[0].body);
-        assert.match(calls.createReview[0].body, /`\.\n\nEarlier findings: 1 addressed, 1 dismissed, 1 still open\.\n\n/);
+        assert.doesNotMatch(calls.createReview[0].body, /Earlier findings/);
+        assert.match(summaryComment(d), /`\. \[See the review\.\]\([^)]+\)\n\nEarlier findings: 1 addressed, 1 dismissed, 1 still open\.\n\n/);
         assert.equal(calls.createReview[0].event, 'COMMENT');
     } finally {
         teardown();
@@ -1039,14 +1044,15 @@ test('post: a push review with a suggestion is posted, even after a clean approv
     }
 });
 
-test('post: a clean requested review WITH a model summary is posted, so the summary is not lost', async () => {
+test('post: a clean requested review WITH a model summary is not posted; the summary goes in the summary comment', async () => {
     const d = setup(reviewWith([]));
     try {
         const { github, calls } = mockGitHub({ priorReviews: [cleanApproval()] });
         await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d), REVIEW_REQUEST: 'true' }, cwd: d });
-        assert.equal(calls.updateReview.length, 0);
-        assert.equal(calls.createReview.length, 1);
-        assert.match(calls.createReview[0].body, /A plain summary\./);
+        assert.equal(calls.updateReview.length, 1);
+        assert.equal(calls.createReview.length, 0);
+        assert.match(summaryComment(d), /A plain summary\./);
+        assert.doesNotMatch(summaryComment(d), /See the review/, 'no review was posted to link to');
     } finally {
         teardown();
     }

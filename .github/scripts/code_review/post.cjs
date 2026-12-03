@@ -4,6 +4,7 @@
 'use strict';
 
 const gate = require('./gate.cjs');
+const { renderSummaryComment, historyEntry } = require('./summary_comment.cjs');
 const {
     filterDiff,
     headIsCurrent,
@@ -344,52 +345,42 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     const blockingCount = () => inline.length + fileLevel.length + orphaned.length;
     const findingCount = blockingCount();
     const baseSha = process.env.BASE_SHA;
-    // Set once the earlier threads are handled; the summary opens with it.
+    // Set once the earlier threads are handled, for the summary comment.
     let stateLine = '';
     // Set when the PR moved on during the review; the summary opens with it.
     let supersededLine = '';
     // An earlier review whose held-back part still blocks: it keeps this review's verdict at
-    // REQUEST_CHANGES, so the summary says why (#14495 got "No issues found" with changes requested).
+    // REQUEST_CHANGES, so the footer and the summary comment say why (#14495 got "No issues found"
+    // with changes requested).
     let earlierHold = null;
-    // A function, so a rejected post can render it again with every finding in the summary.
-    const renderSummary = () => {
-        // Short, like the other review bots: a status line, the findings that have no inline thread,
-        // one agent prompt for everything open, and a one-line footer. What the PR does is the
-        // author's to say, so the model's summary appears only when it has something else to add.
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    // The line a review, and the summary comment, open with.
+    const statusLine = () => {
         const short = headSha.slice(0, 7);
-        const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
         const blocking = blockingCount();
         const suggested = suggestions.length + suggestionFindings.length;
-        let status;
-        if (!blocking && !suggested && !notes.length) status = heldBack ? `**No published findings** on \`${short}\`.` : `**No issues found** on \`${short}\`.`;
-        else {
-            const counts = [
-                blocking ? `**${plural(blocking, 'finding')}**` : '**No blocking findings**',
-                suggested && plural(suggested, 'suggestion'),
-                notes.length && plural(notes.length, 'note')
-            ];
-            status = `${counts.filter(Boolean).join(' · ')} on \`${short}\``;
-        }
-        const lines = [supersededLine, status, stateLine];
-        // The range comes from analyze's job outputs, set before the model ran.
-        if (process.env.INCREMENTAL === 'true') lines.push('*Re-reviewed only the files changed since my last review, skipping merges of the base branch.*');
-        if (review.summary && review.summary.trim()) lines.push(review.summary.trim());
-        let summary = lines.filter(Boolean).join('\n\n');
-
-        // Fixed text only: no count, and nothing about what was held back or why.
-        if (heldBack) {
-            summary += heldBackBlocks
-                ? '\n\n> [!IMPORTANT]\n> Part of this review was held back because it may be security-sensitive. A maintainer needs to look at this PR before it can merge.'
-                : '\n\n> [!NOTE]\n> Part of this review was held back because it may be security-sensitive. None of it blocks this PR.';
-        }
-        // Fixed text and a link only, like the note above: nothing about what was held back.
-        if (earlierHold) {
-            const which = earlierHold.commit_id ? ` of \`${String(earlierHold.commit_id).slice(0, 7)}\`` : '';
-            const link = String(earlierHold.html_url || '').startsWith('https://github.com/')
-                ? `[earlier review${which}](${earlierHold.html_url})`
-                : `earlier review${which}`;
-            summary += `\n\n> [!IMPORTANT]\n> Changes are still requested because part of an ${link} was held back as possibly security-sensitive. A maintainer needs to look at it, then dismiss that review.`;
-        }
+        if (!blocking && !suggested && !notes.length) return heldBack ? `**No published findings** on \`${short}\`.` : `**No issues found** on \`${short}\`.`;
+        const counts = [
+            blocking ? `**${plural(blocking, 'finding')}**` : '**No blocking findings**',
+            suggested && plural(suggested, 'suggestion'),
+            notes.length && plural(notes.length, 'note')
+        ];
+        return `${counts.filter(Boolean).join(' · ')} on \`${short}\``;
+    };
+    // Fixed text only: no count, and nothing about what was held back or why.
+    const heldBackNote = () =>
+        heldBackBlocks
+            ? '> [!IMPORTANT]\n> Part of this review was held back because it may be security-sensitive. A maintainer needs to look at this PR before it can merge.'
+            : '> [!NOTE]\n> Part of this review was held back because it may be security-sensitive. None of it blocks this PR.';
+    // A function, so a rejected post can render it again with every finding in the summary.
+    const renderSummary = () => {
+        // Only what this pass found: a status line, the findings that have no inline thread, one agent
+        // prompt for them, and a one-line footer. The state of earlier findings, the linked issues and
+        // the model's summary go in the summary comment, which is edited instead of repeated.
+        const blocking = blockingCount();
+        const suggested = suggestions.length + suggestionFindings.length;
+        let summary = [supersededLine, statusLine()].filter(Boolean).join('\n\n');
+        if (heldBack) summary += `\n\n${heldBackNote()}`;
 
         if (orphaned.length) {
             summary += `\n\n### ${inlineKeyIssues ? 'Findings without an in-diff anchor' : 'Findings'}\n\n${orphaned
@@ -416,8 +407,6 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             ...suggestionFindings,
             ...notes
         ]);
-
-        summary += renderTicketCompliance(review.ticket_compliance, owner, repo);
 
         // One small line instead of callouts. Comments and re-requests are in the doc: most authors
         // just push, and a push gets its own review. "Not a security audit" is in the doc too.
@@ -578,6 +567,47 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     let event = superseded ? 'COMMENT' : selectReviewEvent({ selfAuthored, findingCount: findingCount + (blocked ? 1 : 0), unresolvedOwnThreads });
     let summary = renderSummary();
 
+    // For the next step, which writes it with a token that can comment (see summary_comment.cjs). The
+    // summary comment describes the PR's head, so a superseded review leaves it to the head's review.
+    const writeSummaryComment = reviewUrl => {
+        const feedback = blockingCount() || suggestions.length || suggestionFindings.length || notes.length || unresolvedOwnThreads;
+        // Fixed text and a link only, like heldBackNote: nothing about what was held back.
+        let held = heldBack ? heldBackNote() : '';
+        if (!held && earlierHold) {
+            const which = earlierHold.commit_id ? ` of \`${String(earlierHold.commit_id).slice(0, 7)}\`` : '';
+            const link = String(earlierHold.html_url || '').startsWith('https://github.com/')
+                ? `[earlier review${which}](${earlierHold.html_url})`
+                : `earlier review${which}`;
+            held = `> [!IMPORTANT]\n> Part of an ${link} was held back as possibly security-sensitive, so changes are still requested. A maintainer needs to look at it, then dismiss that review.`;
+        }
+        const next = feedback
+            ? 'Please address the feedback before a maintainer reviews this PR'
+            : heldBackBlocks || earlierHold
+              ? 'Waiting for a maintainer to check the held-back review'
+              : 'A maintainer will review this PR next';
+        const minutes = process.env.PUSH_REVIEW_MINUTES;
+        const footer = [
+            next,
+            '[How this bot works](https://github.com/internetarchive/openlibrary/blob/master/docs/code-review-bot.md)',
+            /^\d+$/.test(minutes || '') ? `Updated after each review; new pushes are reviewed after ${minutes} minutes` : 'Updated after each review'
+        ];
+        const body = renderSummaryComment({
+            headSha,
+            status: statusLine(),
+            reviewUrl,
+            stateLine,
+            // The range comes from analyze's job outputs, set before the model ran.
+            incremental: process.env.INCREMENTAL === 'true',
+            modelSummary: review.summary,
+            heldBackNote: held,
+            ticketCompliance: renderTicketCompliance(review.ticket_compliance, owner, repo),
+            footer: footer.join(' · ')
+        });
+        const entry = historyEntry({ sha: headSha, at: new Date().toISOString(), status: statusLine(), reviewUrl });
+        fs.writeFileSync('summary-comment.json', JSON.stringify({ body, entry }));
+        core.setOutput('summary_comment', 'true');
+    };
+
     // See quietTarget. Only for a review request, which is how pushes get reviewed: an
     // `@openlibrary-bot review` comment or a manual run always gets a review it can see.
     const quiet =
@@ -588,8 +618,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         !suggestionComments.length &&
         !notes.length &&
         !toResolveIds.length &&
-        !noteEdits.length &&
-        !(review.summary && review.summary.trim());
+        !noteEdits.length;
     if (quiet && earlier) {
         const target = quietTarget({ reviews: earlier, botLogin: 'openlibrary-bot' });
         const body = target && rereviewedBody(target.body, headSha);
@@ -612,6 +641,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
                     }
                 }
                 core.setOutput('resolve_thread_ids', '[]');
+                writeSummaryComment(null);
                 core.info(`No issues found; added ${headSha.slice(0, 8)} to approval ${target.id} instead of posting another review.`);
                 return;
             }
@@ -818,6 +848,8 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             core.warning(`Could not list reviews to mark as addressed: ${e.message}`);
         }
     }
+
+    if (!superseded) writeSummaryComment(`https://github.com/${owner}/${repo}/pull/${prNumber}#pullrequestreview-${posted.id}`);
 
     // See shouldDismissTeamRequest. Never fails the job. A superseded review leaves the request for the new head.
     if (!superseded && shouldDismissTeamRequest({ selfAuthored, event })) {
