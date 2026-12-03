@@ -605,25 +605,25 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: notfound.html
+#: notfound.html openlibrary/fastapi/recentchanges.py
 #, python-format
 msgid "%(path)s is not found"
 msgstr ""
 
-#: notfound.html
+#: notfound.html.jinja
 msgid "404 - Page Not Found"
 msgstr ""
 
-#: notfound.html
+#: notfound.html.jinja
 #, python-format
 msgid "%(path)s does not exist."
 msgstr ""
 
-#: notfound.html
+#: notfound.html.jinja
 msgid "Create it?"
 msgstr ""
 
-#: notfound.html
+#: notfound.html.jinja
 msgid "Looking for a template/macro?"
 msgstr ""
 
@@ -5921,7 +5921,7 @@ msgstr ""
 msgid "Everything"
 msgstr ""
 
-#: recentchanges/render.html
+#: recentchanges/render.html recentchanges/render.html.jinja
 msgid "Admin view"
 msgstr ""
 

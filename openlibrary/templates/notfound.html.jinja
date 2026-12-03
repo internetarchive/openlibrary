@@ -1,0 +1,17 @@
+{# Renders the 404 page for `path`. `pages` lists the templates or macros a `/templates` or `/macros` path matches. #}
+<div id="contentHead">
+    <h1>{{ _("404 - Page Not Found") }}</h1>
+</div>
+<div id="contentBody">
+    <p>{{ _("%(path)s does not exist.", path=path) }}</p>
+    {% if is_admin and create %}
+        <p><a class="adminOnly" href="{{ edit_url }}">{{ _("Create it?") }}</a></p>
+    {% endif %}
+    <div>
+        {% if pages is not none %}
+            {% from "PageList.html.jinja" import page_list %}
+            <h3>{{ _("Looking for a template/macro?") }}</h3>
+            {{ page_list(pages, homepath) }}
+        {% endif %}
+    </div>
+</div>

@@ -141,8 +141,9 @@ class MockSite:
             "bot": False,
         }
 
-    def get_change(self, cid: int) -> Changeset:
-        return Changeset(self, self.changesets[cid])
+    def get_change(self, cid: int) -> Changeset | None:
+        # An unknown id is None in Infobase, not an IndexError.
+        return Changeset(self, self.changesets[cid]) if cid < len(self.changesets) else None
 
     def recentchanges(self, query):
         """The filters of Infobase's `recentchanges` that tests use, newest first."""

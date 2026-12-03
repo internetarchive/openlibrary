@@ -165,10 +165,34 @@ def test_goto_redirects_to_the_change(client, changes):
     assert response.headers["location"] == f"/recentchanges/{changed_at:%Y/%m/%d}/edit-book/{change['id']}"
 
 
-def test_unknown_paths_are_404_not_500(client, changes):
-    assert client.get("/recentchanges/a/b").status_code == 404
-    assert client.get("/recentchanges/1999/99").status_code == 404
-    assert client.get("/recentchanges/goto/not-a-number").status_code == 404
+@pytest.mark.parametrize("path", ["/recentchanges/a/b", "/recentchanges/1999/99", "/recentchanges/goto/9999", "/recentchanges/goto/not-a-number"])
+def test_unknown_paths_are_404_pages(client, changes, path):
+    response = client.get(path)
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert f"{path} does not exist." in response.text
+    assert f"<title>{path} is not found | Open Library</title>" in response.text
+
+
+class Admin:
+    def is_admin(self):
+        return True
+
+
+def test_admin_ip_page_links_to_the_admin_view(client, changes, monkeypatch):
+    admin = Admin()
+    monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: admin)
+
+    response = client.get("/recentchanges", params={"ip": "127.0.0.1"})
+
+    assert 'href="/admin/ip/127.0.0.1"' in response.text
+
+
+def test_ip_page_has_no_admin_link_for_visitors(client, changes):
+    response = client.get("/recentchanges", params={"ip": "127.0.0.1"})
+
+    assert "Admin view" not in response.text
 
 
 def test_listing_reads_nothing_from_webpy(client, changes, webpy_leftovers):

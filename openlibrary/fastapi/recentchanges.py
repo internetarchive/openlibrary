@@ -17,7 +17,7 @@ from typing import Annotated, Any
 from urllib.parse import urlencode
 
 import yaml
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -41,6 +41,13 @@ JSON_MAX_OFFSET = 10000
 _DATE_RE = re.compile(r"^(?P<date>\d{4}(?:/\d{2})?(?:/\d{2})?)(?:/(?P<kind>[^/]*))?$")
 _KIND_RE = re.compile(r"^[^/0-9][^/]*$")
 _GOTO_RE = re.compile(r"^goto/(?P<id>\d+)$")
+
+# web.py's notfound template hides its "Create it?" link for these paths.
+_NO_CREATE_PREFIXES = ("/authors/", "/books/", "/works/", "/show-marc", "/account/")
+
+
+class _NotFound(Exception):
+    """A path or changeset the page answers with its 404 page."""
 
 
 class RecentChangesForm(BaseModel):
@@ -118,17 +125,13 @@ def _accept_encoding(accept: str) -> str | None:
         q = 1.0
         for param in params:
             if param.strip().startswith("q="):
-                q = _safefloat(param.strip()[2:], 1.0)
+                try:
+                    q = float(param.strip()[2:])
+                except ValueError:
+                    q = 1.0
         if q > best_q:
             best, best_q = media.strip(), q
     return "json" if best == "application/json" else None
-
-
-def _safefloat(value: str, default: float) -> float:
-    try:
-        return float(value)
-    except ValueError:
-        return default
 
 
 def _split_encoding(rest: str, accept: str) -> tuple[str, str | None]:
@@ -142,7 +145,7 @@ def _check_date(date: str) -> None:
     try:
         dateutil.parse_daterange(date.replace("/", "-"))
     except ValueError:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No such date") from None
+        raise _NotFound from None
 
 
 def _parse(rest: str) -> tuple[str | None, str | None, int | None]:
@@ -156,7 +159,7 @@ def _parse(rest: str) -> tuple[str | None, str | None, int | None]:
         return m["kind"] or None, m["date"], None
     if _KIND_RE.match(rest):
         return rest, None, None
-    raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    raise _NotFound
 
 
 def _base_query(date: str | None, kind: str | None) -> dict[str, Any]:
@@ -172,11 +175,14 @@ def _base_query(date: str | None, kind: str | None) -> dict[str, Any]:
 
 def _serve(request: Request, form: RecentChangesForm, rest: str) -> Response:
     rest, encoding = _split_encoding(rest, request.headers.get("accept", ""))
-    kind, date, change_id = _parse(rest)
+    try:
+        kind, date, change_id = _parse(rest)
+    except _NotFound:
+        return _not_found(request)
 
     if change_id is not None:
         if not (change := site.get().get_change(change_id)):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No such change")
+            return _not_found(request)
         return RedirectResponse(change.url(), status_code=status.HTTP_302_FOUND)
 
     query = _base_query(date, kind)
@@ -185,6 +191,21 @@ def _serve(request: Request, form: RecentChangesForm, rest: str) -> Response:
 
     body = render_listing(query, request.url.path, request.query_params, homepath=request.scope.get("root_path", ""))
     return SitePage(body, page=PageMeta(title=_("Recent Changes")))
+
+
+def _not_found(request: Request) -> SitePage:
+    """The site's 404 page in the shell, as web.py's `render.notfound(path)` returns it."""
+    path = request.url.path
+    body = render_jinja_template(
+        "notfound.html.jinja",
+        path=path,
+        create=not path.startswith(_NO_CREATE_PREFIXES),
+        is_admin=_is_admin(),
+        edit_url=_query_url(path, request.query_params, m="edit"),
+        pages=None,
+        homepath=request.scope.get("root_path", ""),
+    )
+    return SitePage(body, status_code=status.HTTP_404_NOT_FOUND, page=PageMeta(title=_("%(path)s is not found", path=path)))
 
 
 def _encoded(query: dict[str, Any], form: RecentChangesForm, encoding: str) -> Response:
