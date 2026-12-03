@@ -251,8 +251,7 @@ $(function () {
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
     const $notesPageButtons = $('.note-page-buttons');
-    const $shareModalLinks = $('.share-modal-link');
-    if (observationModalLinks.length || notesModalLinks.length || $notesPageButtons.length || $shareModalLinks.length) {
+    if (observationModalLinks.length || notesModalLinks.length || $notesPageButtons.length) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -263,10 +262,11 @@ $(function () {
             if ($notesPageButtons.length) {
                 module.addNotesPageButtonListeners();
             }
-            if ($shareModalLinks.length) {
-                module.initShareModal();
-            }
         });
+    }
+
+    if (document.querySelector('ol-popover.share-popover')) {
+        import('./share-popover.js').then(module => module.initSharePopover());
     }
 
     const manageCoversElement = document.getElementsByClassName('manageCovers').length;
