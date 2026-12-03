@@ -1753,7 +1753,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/recentchanges.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -2119,7 +2119,7 @@ msgstr ""
 msgid "Authors Added"
 msgstr ""
 
-#: admin/index.html recentchanges/index.html
+#: admin/index.html openlibrary/fastapi/recentchanges.py recentchanges/index.html
 msgid "Covers Added"
 msgstr ""
 
@@ -5917,23 +5917,23 @@ msgstr ""
 msgid "Undo All"
 msgstr ""
 
-#: recentchanges/header.html recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py openlibrary/plugins/upstream/recentchanges.py recentchanges/header.html recentchanges/index.html
 msgid "Recent Changes"
 msgstr ""
 
-#: recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
 msgid "Books Edited"
 msgstr ""
 
-#: recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
 msgid "Author Merges"
 msgstr ""
 
-#: recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
 msgid "Work Merges"
 msgstr ""
 
-#: recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
 msgid "Books Added"
 msgstr ""
 

@@ -39,6 +39,9 @@ GET /prices.json
 GET /publishers
 GET /qrcode
 GET /reading-goal.json
+GET /recentchanges
+GET /recentchanges.json
+GET /recentchanges.yml
 GET /redoc
 GET /search.json
 GET /search/authors

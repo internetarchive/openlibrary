@@ -9,6 +9,13 @@ fastapiRoutes:
     - GET /explore
     - GET /publishers
     - GET /publishers/{name}
+    - GET /recentchanges
+    - GET /recentchanges.json
+    - GET /recentchanges.yml
+    - GET /recentchanges/{first}
+    - GET /recentchanges/{first}/{second}
+    - GET /recentchanges/{first}/{second}/{third}
+    - GET /recentchanges/{first}/{second}/{third}/{fourth}
     - GET /search/authors
     - GET /search/bulk
     - GET /search/inside
