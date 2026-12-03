@@ -226,8 +226,8 @@ so its overview isn't repeated each time you push. It shows:
 GitHub notifies you when the comment is first posted, not when it's edited.
 
 **The review.** It carries what that review found. A re-review that finds nothing new isn't
-posted; see below. A review opens with one status line, such as
-"**2 findings** · 1 suggestion on `abc1234`", or "**No issues found**". Then:
+posted, and an approval with nothing to say has no text at all; see below. A review opens with one
+status line, such as "**2 findings** · 1 suggestion on `abc1234`". Then:
 
 - **Inline comments** for findings that should be fixed before merging, each headed with its
   severity and area, for example **MEDIUM · Correctness — …**. Where the fix is small, the comment
@@ -250,7 +250,9 @@ posted; see below. A review opens with one status line, such as
 **The verdict.** The review is one of:
 
 - **Request changes** when there is at least one finding that blocks.
-- **Approve** when there are none and none of the bot's earlier comments are still open.
+- **Approve** when there are none and none of the bot's earlier comments are still open. If the
+  review found nothing at all, the approval has no text: the timeline shows "approved these
+  changes", and the summary comment has the result.
 - **Comment** otherwise, and always on PRs the bot wrote itself and on a superseded review (one
   of a commit the PR moved past during the review).
 
@@ -264,8 +266,7 @@ notification. For example:
 - After an approval, a clean re-review adds to that approval.
 - While the bot requests changes, because a finding is still open or an earlier review held part of
   itself back, a re-review that finds nothing new adds to the review that requested them.
-- Once the last finding is fixed, the bot posts a new review that approves, since that changes its
-  verdict.
+- Once the last finding is fixed, the bot approves, with no text, since that changes its verdict.
 
 A re-review that holds part of itself back is always posted, since a maintainer lifts the hold by
 dismissing that review. The first review of a PR is always posted too.

@@ -987,6 +987,45 @@ test('rereviewedBody lists each later commit under the first line and marks it a
     assert.ok(!shared.coversSha(reviewed, SHA('f')));
 });
 
+test('rereviewedBody keeps a bare approval bare: markers only', () => {
+    const bare = '<!-- ol-pr-review-bot f=0 -->';
+    const once = rereviewedBody(bare, SHA('d'), '2026-11-26T03:24:08Z');
+    const twice = rereviewedBody(once, SHA('e'), '2026-11-26T08:41:46Z');
+    assert.equal(twice.replace(/<!--[\s\S]*?-->/g, '').trim(), '');
+    assert.deepEqual(shared.rereviewedShas(twice), [SHA('d'), SHA('e')]);
+    assert.equal(shared.parseReviewMarker(twice), 0);
+});
+
+test('post: a clean first review is a bare approval, and the next clean pass adds to it', async () => {
+    const d = setup(reviewWith([]));
+    try {
+        const { github, calls } = mockGitHub({});
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview[0].event, 'APPROVE');
+        assert.equal(calls.createReview[0].body, '<!-- ol-pr-review-bot f=0 -->');
+        assert.match(summaryComment(d), /\*\*No issues found\*\* on `aaaaaaa`\./);
+        const bare = { id: 7, user: { login: 'openlibrary-bot' }, state: 'APPROVED', commit_id: SHA('c'), body: calls.createReview[0].body };
+        const next = mockGitHub({ priorReviews: [bare] });
+        await runScript(post.validateAndPost, { github: next.github, context, env: baseEnv(d), cwd: d });
+        assert.equal(next.calls.createReview.length, 0);
+        assert.equal(next.calls.updateReview[0].body.replace(/<!--[\s\S]*?-->/g, '').trim(), '');
+    } finally {
+        teardown();
+    }
+});
+
+test('post: an approval with a suggestion keeps its text', async () => {
+    const d = setup(reviewWith([{ dimension: 'styleguide', severity: 'low', confidence: 8, title: 'Nit', body: 'details' }]));
+    try {
+        const { github, calls } = mockGitHub({});
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview[0].event, 'APPROVE');
+        assert.match(calls.createReview[0].body, /^\*\*No blocking findings\*\* · 1 suggestion on `aaaaaaa`/);
+    } finally {
+        teardown();
+    }
+});
+
 test('rereviewedBody keeps one list after the review was marked addressed', () => {
     const changes = { ...cleanApproval(), state: 'CHANGES_REQUESTED', body: '**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 -->' };
     const once = rereviewedBody(changes.body, SHA('d'), '2026-11-26T03:24:08Z');

@@ -1058,16 +1058,15 @@ test('post: the one-line footer gives the next step, and asks for no comments', 
     const ask = 'Please address the feedback above before a maintainer reviews this PR';
     assert.match(bodies[0], new RegExp(`<sub>${ask} · ${link} · Reviews new pushes after 10 minutes</sub>`), 'a suggestion is feedback too');
     assert.match(bodies[1], new RegExp(`<sub>${ask} · ${link}</sub>`));
-    // The model's summary is in the summary comment, not the review.
-    assert.match(bodies[2], /^\*\*No issues found\*\* on `aaaaaaa`\.\n\n<sub>/);
-    assert.match(bodies[2], new RegExp(`<sub>A maintainer will review this PR next · ${link}</sub>`));
+    // A clean approval is bare: only the hidden marker. The summary comment has the rest.
+    assert.equal(bodies[2], '<!-- ol-pr-review-bot f=0 -->');
     assert.match(comments[2], /\n\nA plain summary with nothing sensitive\.\n\n/);
     assert.match(
         comments[2],
         new RegExp(`<sub>A maintainer will review this PR next · ${link} · Updated after each review; new pushes are reviewed after 10 minutes</sub>`)
     );
     assert.match(comments[0], /<sub>Please address the feedback before a maintainer reviews this PR · /);
-    for (const b of bodies) assert.doesNotMatch(b, /on behalf of|@openlibrary-bot review|\[!TIP\]|Dimensions|optional/);
+    for (const b of [...bodies, ...comments]) assert.doesNotMatch(b, /on behalf of|@openlibrary-bot review|\[!TIP\]|Dimensions|optional/);
 });
 
 // ===================== Part of a review held back =====================
@@ -1205,9 +1204,9 @@ test('post: a clean review held at REQUEST_CHANGES by an earlier held-back revie
 test('post: once a maintainer dismissed the held-back review, a clean review approves with no note', async () => {
     const posted = await earlierHoldPost('DISMISSED');
     assert.equal(posted.event, 'APPROVE');
-    assert.doesNotMatch(posted.body, /held back|Changes are still requested/);
+    assert.equal(posted.body, '<!-- ol-pr-review-bot f=0 -->', 'a bare approval');
     assert.doesNotMatch(posted.comment, /held back|changes are still requested/);
-    assert.match(posted.body, /<sub>A maintainer will review this PR next · /);
+    assert.match(posted.comment, /<sub>A maintainer will review this PR next · /);
 });
 
 // ===================== Anchors on the whole PR diff =====================

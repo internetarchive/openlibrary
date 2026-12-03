@@ -59,9 +59,11 @@ const standingReview = ({ reviews, botLogin, event }) => {
     return event === 'COMMENT' || STATE_FOR_EVENT[event] === last.state ? last : null;
 };
 // The review's body with `sha` added at time `at`: the visible list under its first line, and the marker at the end.
+// A bare approval (only markers) gets only the marker, so it stays bare.
 const rereviewedBody = (body, sha, at = new Date().toISOString()) => {
     const text = String(body || '');
     if (rereviewedShas(text).includes(sha)) return null;
+    if (!text.replace(/<!--[\s\S]*?-->/g, '').trim()) return `${text}\n${rereviewedMarker(sha, at)}`;
     const shas = [...rereviewedShas(text), sha];
     const lines = text.split('\n');
     // Drop the old list wherever it is: marking the review addressed moves it down a line.
@@ -671,6 +673,9 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         return;
     }
     const quiet = !superseded && nothingNew;
+    // An approval with nothing to show is posted bare: GitHub shows "approved these changes" and the
+    // summary comment has the rest. The body keeps only the hidden marker that range and status read.
+    if (nothingNew && event === 'APPROVE') summary = reviewMarker(findingCount, heldBackBlocks);
     const target = quiet && standingReview({ reviews: earlier, botLogin: 'openlibrary-bot', event });
     const targetBody = target && rereviewedBody(target.body, headSha);
     if (targetBody) {
