@@ -27,39 +27,34 @@
   }
 }
 
-#offline-info {
+.offline-banner {
   text-align: center;
   background-color: var(--grey);
   color: var(--white);
-  display: grid;
-  grid-template-rows: 0fr;
+  height: 0;
+  overflow: hidden;
   opacity: 0;
   visibility: hidden;
   transition:
-    grid-template-rows var(--duration-base) var(--ease-exit),
+    height var(--duration-base) var(--ease-exit),
     opacity var(--duration-base) var(--ease-exit),
     visibility var(--duration-base);
 }
 
-#offline-info.is-visible {
-  grid-template-rows: 1fr;
+.offline-banner.is-visible {
+  height: var(--offline-banner-height, 0);
   opacity: 1;
   visibility: visible;
   transition-timing-function: var(--ease-enter);
 }
 
-#offline-info > div {
-  min-height: 0;
-  overflow: hidden;
-}
-
-#offline-info p {
+.offline-banner__text {
   margin: 0;
   padding: var(--spacing-inset-sm) var(--spacing-inset-xs);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #offline-info {
+  .offline-banner {
     transition: none;
   }
 }

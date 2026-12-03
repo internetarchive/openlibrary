@@ -3,6 +3,7 @@ import { initOfflineBanner } from '../../../openlibrary/plugins/openlibrary/js/o
 describe('offline banner', () => {
     afterEach(() => {
         vi.useRealTimers();
+        vi.unstubAllGlobals();
         document.body.replaceChildren();
     });
 
@@ -13,7 +14,13 @@ describe('offline banner', () => {
 
     test('shows for five seconds from the latest offline event', () => {
         vi.useFakeTimers();
-        document.body.innerHTML = '<div id="offline-info"></div>';
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+            }
+        );
+        document.body.innerHTML = '<div id="offline-info"><div class="offline-banner__body"></div></div>';
         const banner = document.getElementById('offline-info');
         const isVisible = () => banner.classList.contains('is-visible');
         initOfflineBanner();

@@ -1,6 +1,11 @@
 export function initOfflineBanner() {
     const banner = document.getElementById('offline-info');
-    if (!banner) return;
+    const body = banner?.querySelector('.offline-banner__body');
+    if (!body) return;
+
+    new ResizeObserver(() => {
+        banner.style.setProperty('--offline-banner-height', `${body.offsetHeight}px`);
+    }).observe(body);
 
     let hideTimer;
     window.addEventListener('offline', () => {
