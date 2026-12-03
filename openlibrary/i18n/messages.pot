@@ -565,7 +565,7 @@ msgstr ""
 msgid "Forgot your Internet Archive email?"
 msgstr ""
 
-#: account/email/forgot-ia.html login.html openlibrary/plugins/upstream/forms.py
+#: account/email/forgot-ia.html.jinja login.html openlibrary/plugins/upstream/forms.py
 msgid "Password"
 msgstr ""
 
@@ -675,47 +675,19 @@ msgstr ""
 msgid "Incorrect. Please try again."
 msgstr ""
 
-#: showamazon.html showbwb.html showgoogle_books.html
-msgid "Record details of"
-msgstr ""
-
-#: showamazon.html showbwb.html showgoogle_books.html
+#: showexternal.html.jinja
 msgid "This record came from"
 msgstr ""
 
-#: showia.html showmarc.html
-msgid "Record ID"
-msgstr ""
-
-#: showia.html showmarc.html
-msgid "Source"
-msgstr ""
-
-#: books/add.html covers/add.html showia.html type/edition/view.html type/work/view.html
-msgid "Internet Archive"
-msgstr ""
-
-#: showia.html
-msgid "Download MARC XML"
-msgstr ""
-
-#: showia.html
-msgid "Download MARC binary"
-msgstr ""
-
-#: showia.html showmarc.html
+#: showmarc.html.jinja
 msgid "Invalid MARC record."
 msgstr ""
 
-#: showia.html showmarc.html
+#: showmarc.html.jinja
 msgid "LEADER:"
 msgstr ""
 
-#: showmarc.html
-msgid "Download Link"
-msgstr ""
-
-#: showmarc.html type/tag/index.html.jinja
+#: showmarc.html.jinja type/tag/index.html.jinja
 msgid "Next"
 msgstr ""
 
@@ -1812,31 +1784,31 @@ msgstr ""
 msgid "Your book reviews will be shared anonymously with other patrons."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot Your Internet Archive Email?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Please enter your Open Library email and password, and we’ll retrieve your Archive.org email."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Your email is:"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Return to Log In?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Open Library Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Retrieve Archive.org Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot your Archive.org Password?"
 msgstr ""
 
@@ -3239,6 +3211,10 @@ msgstr ""
 
 #: books/add.html type/tag/tag_form_inputs.html.jinja
 msgid "Select"
+msgstr ""
+
+#: books/add.html covers/add.html openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+msgid "Internet Archive"
 msgstr ""
 
 #: books/add.html
@@ -4953,10 +4929,6 @@ msgstr ""
 
 #: forms/tag_chips.html.jinja
 msgid "Suggested by the subjects"
-msgstr ""
-
-#: history/sources.html
-msgid "record"
 msgstr ""
 
 #: home/about.html
@@ -11081,6 +11053,18 @@ msgstr ""
 msgid "Random Book"
 msgstr ""
 
+#: openlibrary/core/source_records.py
+msgid "record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "MARC record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "item record"
+msgstr ""
+
 #: openlibrary/core/tags.py
 msgid "Novels, stories, plays and poems."
 msgstr ""
@@ -11406,6 +11390,10 @@ msgstr ""
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
 
+#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
+msgid "Forgot Your Email?"
+msgstr ""
+
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
@@ -11458,6 +11446,30 @@ msgstr ""
 
 #: openlibrary/fastapi/search.py
 msgid "Author search"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record ID"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Source"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download Link"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC XML"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC binary"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record details of"
 msgstr ""
 
 #: openlibrary/fastapi/status.py
