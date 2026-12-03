@@ -22,19 +22,19 @@
                         {%- endif -%}
                     </p>
                     <h1 class="ol-page-header__title ol-detail__title">{{ view.name }}</h1>
-                    {% if view.description_html %}
-                        <ol-read-more class="list-page__description" max-height="144px" label-size="small">
-                            <div class="ol-prose">{{ view.description_html | safe }}</div>
-                        </ol-read-more>
-                    {% endif %}
                     {% if view.owner_url or view.updated %}
                         <p class="ol-meta-line">
                             {% if view.owner_url %}
-                                {% set owner_link %}<a class="list-page__quiet-link" href="{{ view.owner_url }}">{{ view.owner_name }}</a>{% endset %}
+                                {% set owner_link %}<a class="list-page__byline-owner" href="{{ view.owner_url }}">{{ view.owner_name }}</a>{% endset %}
                                 <span>{{ _("By %(name)s", name=owner_link) }}</span>
                             {% endif %}
                             {% if view.updated %}<span>{{ _('Updated %(date)s', date=view.updated) }}</span>{% endif %}
                         </p>
+                    {% endif %}
+                    {% if view.description_html %}
+                        <ol-read-more class="list-page__description" max-height="144px" label-size="small">
+                            <div class="ol-prose">{{ view.description_html | safe }}</div>
+                        </ol-read-more>
                     {% endif %}
                     {% if view.progress %}
                         <p class="ol-meta-line">

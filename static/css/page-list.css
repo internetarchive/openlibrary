@@ -77,6 +77,10 @@ ol-read-more.list-page__description:not(:defined) {
   align-items: flex-start;
 }
 
+.list-page__byline-owner {
+  font-weight: var(--font-weight-medium);
+}
+
 /* Quiet until hovered, when .ol-page's link rule underlines it. */
 .list-page a.list-page__quiet-link:any-link {
   color: inherit;
