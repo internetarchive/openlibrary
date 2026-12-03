@@ -1,8 +1,11 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 export function initOfflineBanner() {
+    const banner = document.getElementById('offline-info');
+    if (!banner) return;
+
+    let hideTimer;
     window.addEventListener('offline', () => {
-        $('#offline-info').slideDown();
-        $('#offline-info').fadeTo(5000, 1).slideUp();
+        banner.classList.add('is-visible');
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => banner.classList.remove('is-visible'), 5000);
     });
 }

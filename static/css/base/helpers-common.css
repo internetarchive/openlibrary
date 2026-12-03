@@ -29,10 +29,39 @@
 
 #offline-info {
   text-align: center;
-  padding: var(--spacing-inset-sm) var(--spacing-inset-xs);
-  display: none;
   background-color: var(--grey);
   color: var(--white);
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--duration-base) var(--ease-exit),
+    opacity var(--duration-base) var(--ease-exit),
+    visibility var(--duration-base);
+}
+
+#offline-info.is-visible {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-timing-function: var(--ease-enter);
+}
+
+#offline-info > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+#offline-info p {
+  margin: 0;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #offline-info {
+    transition: none;
+  }
 }
 .clearfix {
   width: 100%;
