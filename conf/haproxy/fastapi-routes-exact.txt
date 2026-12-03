@@ -20,6 +20,7 @@ GET /health
 GET /import/preview.json
 GET /languages
 GET /languages.json
+GET /lists
 GET /observations.json
 GET /openapi.json
 GET /partials/AffiliateLinks.json
