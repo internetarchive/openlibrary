@@ -1,4 +1,4 @@
-{# Takes `tags`, `page` (the page number), `has_next`, `tag_type`, `tag_types` and `subject_tag_types`. #}
+{# Takes `dashboard` (a TagDashboard), `tag_type` and `subject_tag_types`. #}
 {% macro subject_url(tag) -%}
     {%- set slugs = tag.get("slugs") or [] -%}
     {%- set slug = slugs[0] if slugs else tag.name.lower().replace(" ", "_") -%}
@@ -8,39 +8,94 @@
         /subjects/{{ tag.tag_type }}:{{ slug }}
     {%- endif -%}
 {%- endmacro %}
+{# Flag kinds in the order the dashboard lists them, paired with their labels. #}
+{% set flag_labels = [
+    ("singular_type", _("Singular tag type")),
+    ("test_tag", _("Test tag")),
+    ("missing_type", _("No tag type")),
+    ("missing_description", _("No description")),
+    ("missing_slugs", _("No URL slug")),
+] %}
+{% set groups = dashboard.groups | selectattr("tag_type") | list %}
+{# `groups` is typed-only: it drives the filter pills and the type count.
+   The listing shows every bucket, including the untyped one, which
+   build_tag_dashboard sorts last. #}
+{% set shown_groups = dashboard.groups if not tag_type else groups | selectattr("tag_type", "eq", tag_type) | list %}
+{# Only the kinds that caught something: `dashboard.flags` always carries all
+   five keys, so testing for the key alone listed every category, empty ones
+   included, on a vocabulary with nothing to fix. #}
+{% set caught = dashboard.flags.items() | selectattr(1) | map(attribute=0) | list %}
+{% set flagged = flag_labels | selectattr(0, "in", caught) | list %}
+{% set tag_total = dashboard.total | default(0) %}
+{% set type_total = groups | length %}
 <div id="contentHead">
     <h1>{{ _("Tags") }}</h1>
     <p>{{ _("Tags curated by Open Library librarians.") }}</p>
-    <nav class="tag-type-filter">
-        <a href="/tags" class="{{ 'selected' if not tag_type else '' }}">{{ _("All") }}</a>
-        {% for t in tag_types %}
-            <a href="/tags?type={{ t }}"
-               class="{{ 'selected' if tag_type == t else '' }}">{{ t }}</a>
-        {% endfor %}
-    </nav>
+    <p class="tags-dashboard__summary">
+        {{ ngettext("%(count)d tag", "%(count)d tags", tag_total, count=tag_total) }}
+        <span aria-hidden="true">·</span>
+        {{ ngettext("%(count)d type", "%(count)d types", type_total, count=type_total) }}
+    </p>
 </div>
 <div id="contentBody">
-    {% if tags %}
-        <ul class="tag-list">
-            {% for tag in tags %}
-                <li class="tag-list__item">
-                    <a class="tag-list__name" href="{{ tag.key }}">{{ tag.name }}</a>
-                    <span class="tag-list__type">({{ tag.tag_type }})</span>
-                    {% if tag.tag_type in subject_tag_types %}
-                        —
-                        <a class="tag-list__subject-link" href="{{ subject_url(tag) }}">{{ _("View subject page") }}</a>
-                    {% endif %}
-                </li>
+    {% if dashboard.truncated %}
+        <p class="tags-dashboard__notice">{{ _("There are more tags than this page can show at once, so the counts below are a floor.") }}</p>
+    {% endif %}
+    <nav class="tags-dashboard__filter"
+         aria-label="{{ _('Filter by tag type') }}">
+        <a class="tags-dashboard__filter-link{{ ' is-active' if not tag_type else '' }}"
+           href="/tags"
+           aria-current="{{ 'page' if not tag_type else 'false' }}">{{ _("All") }}</a>
+        {% for group in groups %}
+            <a class="tags-dashboard__filter-link{{ ' is-active' if tag_type == group.tag_type else '' }}"
+               href="/tags?type={{ group.tag_type | urlencode }}"
+               aria-current="{{ 'page' if tag_type == group.tag_type else 'false' }}">{{ group.tag_type }} <span class="tags-dashboard__filter-count">{{ group.count }}</span></a>
+        {% endfor %}
+    </nav>
+    {% if flagged %}
+        <section class="tags-dashboard__flags" aria-labelledby="tags-data-quality">
+            <h2 id="tags-data-quality">{{ _("Data quality") }}</h2>
+            <p>{{ _("Tags a curator may want to fix.") }}</p>
+            {% for kind, label in flagged %}
+                {% set flagged_tags = dashboard.flags[kind] %}
+                <h3 class="tags-dashboard__flag-heading">{{ label }} ({{ flagged_tags | length }})</h3>
+                <ul class="tags-dashboard__flag-list">
+                    {% for tag in flagged_tags %}
+                        <li>
+                            <a href="{{ tag.key }}">{{ tag.name }}</a>
+                            {% if kind == "singular_type" %}
+                                <span class="tags-dashboard__flag-hint"><code>{{ tag.tag_type }}</code> → <code>{{ dashboard.canonical_types.get(tag.tag_type, "") }}</code></span>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
             {% endfor %}
-        </ul>
-        <div class="tag-list__pagination">
-            {% if page > 1 %}
-                <a href="/tags?page={{ page - 1 }}{{ '&type=' ~ tag_type if tag_type else '' }}">« {{ _("Previous") }}</a>
-            {% endif %}
-            {% if has_next %}
-                <a href="/tags?page={{ page + 1 }}{{ '&type=' ~ tag_type if tag_type else '' }}">{{ _("Next") }} »</a>
-            {% endif %}
-        </div>
+        </section>
+    {% endif %}
+    {% if shown_groups %}
+        {% for group in shown_groups %}
+            <section class="tags-dashboard__group"
+                     id="type-{{ group.tag_type or 'none' }}">
+                <h2 class="tags-dashboard__group-heading">
+                    {{ group.tag_type if group.tag_type else _("No tag type") }}
+                    <span class="tags-dashboard__group-count">{{ group.count }}</span>
+                </h2>
+                <ul class="tags-dashboard__tags">
+                    {% for tag in group.tags %}
+                        <li class="tags-dashboard__tag">
+                            <a class="tags-dashboard__tag-name" href="{{ tag.key }}">{{ tag.name }}</a>
+                            <code class="tags-dashboard__tag-key">{{ tag.key }}</code>
+                            {% if tag.tag_type in subject_tag_types %}
+                                <a class="tags-dashboard__tag-subject" href="{{ subject_url(tag) }}">{{ _("View subject page") }}</a>
+                            {% endif %}
+                            {% if tag.get("tag_description") %}
+                                <p class="tags-dashboard__tag-description">{{ tag.tag_description }}</p>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endfor %}
     {% else %}
         <p>{{ _("No tags found.") }}</p>
     {% endif %}

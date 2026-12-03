@@ -5,7 +5,6 @@ FastAPI in production. The shell around the pages is tested in
 `test_site_page.py`.
 """
 
-import re
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -16,6 +15,7 @@ from fastapi.testclient import TestClient
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.tags import pages
 from openlibrary.plugins.upstream import addtag
+from openlibrary.plugins.upstream.tag_dashboard import build_tag_dashboard
 
 
 class FakeTag(web.storage):
@@ -70,51 +70,115 @@ def stop_site_patches():
     patch.stopall()
 
 
-def test_tags_index_lists_tags_and_their_subject_pages(client):
+def test_tags_index_groups_tags_by_type_and_links_their_subject_pages(client):
     current_site = mock_site(things=["/tags/OL1T"], get_many=[tag_doc()])
 
-    response = client.get("/tags?type=genre&page=2")
+    response = client.get("/tags?type=genre")
 
     assert response.status_code == 200
     html = response.text
     assert "<title>Tags | Open Library</title>" in html
-    assert '<a class="tag-list__name" href="/tags/OL1T">Horror</a>' in html
-    assert '<a class="tag-list__subject-link" href="/subjects/genre:horror">' in html
-    assert re.search(r'<a href="/tags\?type=genre"\s+class="selected">genre</a>', html)
-    assert 'href="/tags?page=1&amp;type=genre">« Previous</a>' in html
-    current_site.things.assert_called_once_with({"type": "/type/tag", "limit": 21, "offset": 20, "tag_type": "genre"})
+    assert '<a class="tags-dashboard__tag-name" href="/tags/OL1T">Horror</a>' in html
+    assert '<a class="tags-dashboard__tag-subject" href="/subjects/genre:horror">' in html
+    assert 'id="type-genre"' in html
+    # The whole vocabulary is loaded so every type's count is known; the type
+    # filter is then applied in Python, not in the query.
+    current_site.things.assert_called_once_with({"type": "/type/tag", "limit": 1000})
 
 
-def test_tags_index_ignores_an_unknown_type_and_a_non_numeric_page(client):
-    current_site = mock_site(things=[], get_many=[])
+def test_tags_index_counts_every_type_even_while_filtered_to_one(client):
+    mock_site(
+        things=["/tags/OL1T", "/tags/OL2T"],
+        get_many=[tag_doc(), tag_doc(key="/tags/OL2T", name="Memoir", tag_type="subject")],
+    )
 
-    response = client.get("/tags?type=nope&page=abc")
+    response = client.get("/tags?type=genre")
 
-    assert response.status_code == 200
-    assert "No tags found." in response.text
-    current_site.things.assert_called_once_with({"type": "/type/tag", "limit": 21, "offset": 0})
+    html = response.text
+    # Both types stay in the filter nav with their counts...
+    assert '<span class="tags-dashboard__filter-count">1</span>' in html
+    assert 'href="/tags?type=subject"' in html
+    # ...but only the selected type's section is listed.
+    assert 'id="type-genre"' in html
+    assert 'id="type-subject"' not in html
 
 
-def test_tags_index_offers_the_next_page(client):
-    mock_site(things=[f"/tags/OL{i}T" for i in range(21)], get_many=[tag_doc(key=f"/tags/OL{i}T") for i in range(20)])
+def test_tags_index_lists_untyped_tags_in_their_own_section(client):
+    """build_tag_dashboard sorts the untyped bucket last; it belongs in the listing."""
+    mock_site(
+        things=["/tags/OL1T", "/tags/OL2T"],
+        get_many=[tag_doc(), tag_doc(key="/tags/OL2T", name="Stray", tag_type="")],
+    )
 
     response = client.get("/tags")
 
-    assert 'href="/tags?page=2">Next »</a>' in response.text
+    html = response.text
+    assert 'id="type-none"' in html
+    assert "No tag type" in html
+    assert "Stray" in html
+    # The untyped bucket gets no filter pill, and is not counted as a type.
+    assert 'href="/tags?type="' not in html
+    assert "1 type" in html
 
 
-def test_concurrent_tags_index_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
-    """Pagination comes from this request: never another request's, or web.py's leftovers."""
-    mock_site(things=[f"/tags/OL{i}T" for i in range(21)], get_many=[tag_doc()])
+def test_tags_index_reports_an_unknown_type_as_empty(client):
+    current_site = mock_site(things=["/tags/OL1T"], get_many=[tag_doc()])
+
+    response = client.get("/tags?type=nope")
+
+    assert response.status_code == 200
+    assert "No tags found." in response.text
+    current_site.things.assert_called_once_with({"type": "/type/tag", "limit": 1000})
+
+
+def test_tags_index_says_so_when_the_vocabulary_is_truncated(client):
+    keys = [f"/tags/OL{i}T" for i in range(1000)]
+    mock_site(things=keys, get_many=[tag_doc(key=k) for k in keys])
+
+    response = client.get("/tags")
+
+    assert "the counts below are a floor" in response.text
+
+
+def test_tags_index_hides_the_data_quality_section_when_nothing_is_flagged(client):
+    """`dashboard.flags` carries all five kinds whatever the data, so a key is not a hit."""
+    mock_site(things=["/tags/OL1T"], get_many=[tag_doc(tag_type="genres")])
+
+    response = client.get("/tags")
+
+    html = response.text
+    assert "Data quality" not in html
+    assert "(0)" not in html
+
+
+def test_tags_index_lists_only_the_flag_kinds_that_caught_a_tag(client):
+    # `genre` is the singular of the canonical `genres`, and nothing else is wrong with it.
+    mock_site(things=["/tags/OL1T"], get_many=[tag_doc(tag_type="genre")])
+
+    response = client.get("/tags")
+
+    html = response.text
+    assert "Data quality" in html
+    assert "Singular tag type" in html
+    assert "No description" not in html
+    assert "No URL slug" not in html
+
+
+def test_concurrent_tags_index_requests_each_get_only_their_own_type(site_page_app, webpy_leftovers, fetch_concurrently):
+    """The type filter comes from this request: never another request's, or web.py's leftovers."""
     n = 12
-    responses = fetch_concurrently(site_page_app(pages), [(f"/tags?page={i + 2}", {}) for i in range(n)])
+    keys = [f"/tags/OL{i}T" for i in range(n)]
+    mock_site(
+        things=keys,
+        get_many=[tag_doc(key=key, name=f"Tag {i}", tag_type=f"kind-{i}") for i, key in enumerate(keys)],
+    )
+    responses = fetch_concurrently(site_page_app(pages), [(f"/tags?type=kind-{i}", {}) for i in range(n)])
     for i, response in enumerate(responses):
         html = response.text
         assert response.status_code == 200
         assert webpy_leftovers not in html
-        assert f'href="/tags?page={i + 1}">« Previous</a>' in html
-        assert f'href="/tags?page={i + 3}">Next »</a>' in html
-        assert not any(f'href="/tags?page={j + 1}">«' in html for j in range(n) if j != i)
+        assert f'id="type-kind-{i}"' in html
+        assert not any(f'id="type-kind-{j}"' in html for j in range(n) if j != i)
 
 
 def test_concurrent_add_tag_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
@@ -197,11 +261,8 @@ def test_webpy_tags_index_renders_the_same_body(monkeypatch, request_context_fix
 
     assert str(result) == render_jinja_template(
         "type/tag/index.html.jinja",
-        tags=[tag_doc()],
-        page=1,
-        has_next=False,
+        dashboard=build_tag_dashboard([tag_doc()], truncated=False),
         tag_type=None,
-        tag_types=addtag.TAG_TYPES,
         subject_tag_types=addtag.SUBJECT_SUB_TYPES,
     )
     assert result.title == "Tags"

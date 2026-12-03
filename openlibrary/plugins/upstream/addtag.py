@@ -7,13 +7,14 @@ from infogami.core.db import ValidationException
 from infogami.infobase.client import ClientException
 from infogami.utils import delegate
 from infogami.utils.context import context
-from infogami.utils.view import add_flash_message, public, safeint
+from infogami.utils.view import add_flash_message, public
 from openlibrary.accounts import get_current_user
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import spamcheck
 from openlibrary.plugins.upstream.addbook import safe_seeother, trim_doc
 from openlibrary.plugins.upstream.models import Tag
+from openlibrary.plugins.upstream.tag_dashboard import build_tag_dashboard
 from openlibrary.plugins.upstream.utils import render_template
 from openlibrary.utils.request_context import site
 
@@ -98,15 +99,12 @@ def can_create_tag(user) -> bool:
     return bool(user and (user.is_admin() or user.is_curator()))
 
 
-def render_tags_index(*, tags, page: int, has_next: bool, tag_type: str | None) -> str:
+def render_tags_index(*, dashboard, tag_type: str | None) -> str:
     """The body of /tags, rendered by both servers."""
     return render_jinja_template(
         "type/tag/index.html.jinja",
-        tags=tags,
-        page=page,
-        has_next=has_next,
+        dashboard=dashboard,
         tag_type=tag_type,
-        tag_types=TAG_TYPES,
         subject_tag_types=SUBJECT_SUB_TYPES,
     )
 
@@ -335,25 +333,31 @@ class tag_search(delegate.page):
         return render_template("notfound", f"/tags/-/{type}:{name}", create=False)
 
 
+# The whole vocabulary fits in one request today, and the dashboard needs
+# every type's count anyway. This caps the query so a runaway Tag table can't
+# take the page down; when it is hit, GET reports the list as truncated.
+TAG_DASHBOARD_LIMIT = 1000
+
+
 class tags_index(delegate.page):
     path = "/tags"
 
     def GET(self):
-        i = web.input(page=1, type=None)
-        page_num = max(1, safeint(i.page, 1))
-        limit = 20
-        offset = (page_num - 1) * limit
-        tag_type = i.type if i.type in TAG_TYPES else None
+        i = web.input(type=None)
+        # No template sets `cssfile` for this page, so without this the shell
+        # falls back to page-user.css and the dashboard loses its styles.
+        context.setdefault("cssfile", "tags")
 
-        q = {"type": "/type/tag", "limit": limit + 1, "offset": offset}
-        if tag_type:
-            q["tag_type"] = tag_type
+        tag_keys = site.get().things({"type": "/type/tag", "limit": TAG_DASHBOARD_LIMIT})
+        tags = site.get().get_many(tag_keys) if tag_keys else []
 
-        tag_keys = site.get().things(q)
-        has_next = len(tag_keys) > limit
-        tags = site.get().get_many(tag_keys[:limit]) if tag_keys else []
-
-        body = render_tags_index(tags=tags, page=page_num, has_next=has_next, tag_type=tag_type)
+        # The filter is applied in Python rather than in the query: the page
+        # needs every type's count regardless, and the data carries types the
+        # editor's TAG_TYPES list doesn't know about (e.g. the plural `genres`).
+        body = render_tags_index(
+            dashboard=build_tag_dashboard(tags, truncated=len(tag_keys) == TAG_DASHBOARD_LIMIT),
+            tag_type=i.type or None,
+        )
         # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
         return web.template.TemplateResult(__body__=body, title=escape(_("Tags")))
 

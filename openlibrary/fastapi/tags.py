@@ -8,40 +8,32 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import RedirectResponse
 
 from openlibrary.accounts import get_current_user
-from openlibrary.core.helpers import safeint
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import addtag
-from openlibrary.plugins.upstream.addtag import TAG_TYPES
+from openlibrary.plugins.upstream.tag_dashboard import build_tag_dashboard
 from openlibrary.utils.request_context import site
 
 pages = APIRouter(route_class=SitePageRoute)
-
-PAGE_SIZE = 20
 
 
 @pages.get("/tags")
 def tags_index(
     tag_type: Annotated[str | None, Query(alias="type")] = None,
-    page: str = "1",
 ) -> SitePage:
     # TODO: Retire the web.py `tags_index` handler (it still serves /tags in
     # production) once production routes /tags here.
-    page_num = max(1, safeint(page, 1))
-    tag_type = tag_type if tag_type in TAG_TYPES else None
+    tag_keys = site.get().things({"type": "/type/tag", "limit": addtag.TAG_DASHBOARD_LIMIT})
+    tags = site.get().get_many(tag_keys) if tag_keys else []
 
-    query = {"type": "/type/tag", "limit": PAGE_SIZE + 1, "offset": (page_num - 1) * PAGE_SIZE}
-    if tag_type:
-        query["tag_type"] = tag_type
-
-    tag_keys = site.get().things(query)
-    has_next = len(tag_keys) > PAGE_SIZE
-    tags = site.get().get_many(tag_keys[:PAGE_SIZE]) if tag_keys else []
-
+    # The filter is applied in Python rather than in the query: the page needs
+    # every type's count regardless, and the data carries types the editor's
+    # TAG_TYPES list doesn't know about (e.g. the plural `genres`).
+    dashboard = build_tag_dashboard(tags, truncated=len(tag_keys) == addtag.TAG_DASHBOARD_LIMIT)
     return SitePage(
-        addtag.render_tags_index(tags=tags, page=page_num, has_next=has_next, tag_type=tag_type),
-        page=PageMeta(title=_("Tags")),
+        addtag.render_tags_index(dashboard=dashboard, tag_type=tag_type or None),
+        page=PageMeta(title=_("Tags"), cssfile="tags"),
     )
 
 
