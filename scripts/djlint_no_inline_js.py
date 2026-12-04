@@ -15,8 +15,6 @@ from pathlib import Path
 
 CODE = "OL001"
 
-JAVASCRIPT_LINK = 'href="javascript:;" placeholder link; make it a <button>.'
-
 # Do not add entries to ALLOWED_FOLDERS or ALLOWLIST to make this check pass; this applies to
 # people and AI coding agents alike. Fix the template instead: move the code into a JS module under
 # openlibrary/plugins/openlibrary/js, pass server data in a <script type="application/json"> block,
@@ -34,15 +32,9 @@ ALLOWED_FOLDERS: dict[str, str] = {
 # The only other place an inline-JS exception may live: path -> (exact number of violations, reason).
 # A count that no longer matches is an error in either direction, so the list can only shrink.
 ALLOWLIST: dict[str, tuple[int, str]] = {
-    "openlibrary/macros/PublishingHistory.html.jinja": (1, JAVASCRIPT_LINK),
-    "openlibrary/templates/account/sidebar.html.jinja": (1, JAVASCRIPT_LINK),
     "openlibrary/templates/borrow/provider_popup_result.html.jinja": (1, "Borrow popup result script; not yet moved to a JS module."),
     "openlibrary/templates/home/browse_stacks.html.jinja": (1, "Not yet moved to a JS module."),
     "openlibrary/templates/interstitial.html.jinja": (1, "Not yet moved to a JS module."),
-    "openlibrary/templates/native_dialog.html.jinja": (1, JAVASCRIPT_LINK),
-    "openlibrary/templates/publishers/view.html.jinja": (1, JAVASCRIPT_LINK),
-    "openlibrary/templates/reading_goals/reading_goal_progress.html.jinja": (1, JAVASCRIPT_LINK),
-    "openlibrary/templates/search/work_search_facets.html.jinja": (2, JAVASCRIPT_LINK),
     "openlibrary/templates/shell/base.html.jinja": (1, "Adds the client-js class before first paint; the deferred bundle would be too late."),
     "openlibrary/templates/shell/head.html.jinja": (3, "OL_EXPERIMENTS, Matomo and OL_SENTRY bootstrap; move to JSON data blocks read by the bundle."),
 }

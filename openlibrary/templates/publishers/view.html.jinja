@@ -44,7 +44,9 @@
         <h2>
             {{ _("Publishing History") }}
             <span class="shift">{{ _("This is a chart to show the when this publisher published books. Along the X axis is time, and on the y axis is the count of editions published. <a href=\"#subjectRelated\">Click here to skip the chart</a>.") | safe }}</span>
-            <span class="count hidden chartZoom">&nbsp;<a href="javascript:;" class="resetSelection small">{{ _("Reset chart") }}</a> {{ _("or continue zooming in.") }}</span>
+            <span class="count hidden chartZoom">
+                <button type="button" class="text-button resetSelection small">{{ _("Reset chart") }}</button>
+            {{ _("or continue zooming in.") }}</span>
             <span class="count chartUnzoom">&nbsp;{{ _("This graph charts editions from this publisher over time. Click to view a single year, or drag across a range.") }}</span>
         </h2>
     </div>

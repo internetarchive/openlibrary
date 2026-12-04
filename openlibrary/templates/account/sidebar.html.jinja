@@ -29,9 +29,11 @@
                     <div class="chip-group {{ hidden }}">
                         <span>
                             {% set year_markup = year_span(year) %}
-                            <a class="set-reading-goal-link"
-                               data-ol-link-track="MyBooksLandingPage|SetReadingGoal"
-                               href="javascript:;">{{ _('Set %(year_span)s reading goal', year_span=year_markup) }}</a>
+                            <button type="button"
+                                    class="text-button set-reading-goal-link"
+                                    data-ol-link-track="MyBooksLandingPage|SetReadingGoal">
+                                {{ _('Set %(year_span)s reading goal', year_span=year_markup) }}
+                            </button>
                         </span>
                     </div>
                     {% if current_goal %}

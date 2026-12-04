@@ -7,14 +7,14 @@
 }
 
 .native-dialog--close {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
   color: var(--color-text);
   font-size: 1.2em;
-}
-
-.native-dialog--close:visited,
-.native-dialog--close:link,
-.native-dialog--close:hover {
-  text-decoration: none;
+  cursor: pointer;
 }
 
 .native-dialog::backdrop {

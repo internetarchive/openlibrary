@@ -5,7 +5,7 @@
                 <h2>{{ title }}</h2>
             {% endif %}
             {# detect-missing-i18n-skip-line #}
-            <a class="native-dialog--close" href="javascript:;">×<span class="shift">{{ _("Close") }}</span></a>
+            <button type="button" class="native-dialog--close">×<span class="shift">{{ _("Close") }}</span></button>
         </div>
         {{ content | safe }}
     </dialog>
