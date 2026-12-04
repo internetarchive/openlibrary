@@ -303,8 +303,8 @@ export function initSearchFilterBar(container) {
         });
 
         languageEl.addEventListener('ol-select-popover-change', e => {
-            // Single-language: a new pick replaces the old (`added` is null on deselect).
-            const selected = surface.singleLanguage ? selectionFor(surface, e.detail.selected, e.detail.added) : e.detail.selected;
+            // `added` is null on deselect.
+            const selected = selectionFor(surface, e.detail.selected, e.detail.added);
             languageEl.selected = selected;
             writeStoredLanguages(selected);
             navigateWithParams(params => {
