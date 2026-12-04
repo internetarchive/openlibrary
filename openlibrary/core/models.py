@@ -68,12 +68,16 @@ class Image:
         self.category = category
         self.id = id
 
-    def info(self, fetch_author: bool = True) -> dict[str, Any] | None:
+    def info(self, fetch_author: bool = True, *, timeout: float = 1, strict: bool = False) -> dict[str, Any] | None:
+        """Coverstore metadata, or None for an unknown image; `strict` raises instead of returning None when the coverstore can't answer."""
         url = f"{get_coverstore_url()}/{self.category}/id/{self.id}.json"
         if url.startswith("//"):
             url = "http:" + url
         try:
-            d = requests.get(url, timeout=1).json()
+            response = requests.get(url, timeout=timeout)
+            if response.status_code == 404:
+                return None
+            d = response.json()
             d["created"] = parse_datetime(d["created"])
             if fetch_author:
                 if d["author"] == "None":
@@ -83,6 +87,8 @@ class Image:
             return web.storage(d)
         except requests.exceptions.RequestException, OSError:
             # coverstore is down
+            if strict:
+                raise
             return None
 
     def get_aspect_ratio(self) -> float | None:

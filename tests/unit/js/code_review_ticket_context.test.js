@@ -386,7 +386,7 @@ function postGitHub() {
     return { github, calls };
 }
 
-test('post: the compliance section is collapsed, sits before the footer and does not change the verdict', () =>
+test('post: the compliance section is collapsed in the summary comment, before the history, and does not change the verdict', () =>
     withDir(async d => {
         writeFileSync(join(d, 'review.json'), JSON.stringify(gate.check(reviewWith([ticket()])).clean));
         writeFileSync(join(d, 'review.diff'), '');
@@ -397,10 +397,12 @@ test('post: the compliance section is collapsed, sits before the footer and does
         assert.equal(calls.createReview.length, 1);
         const { body, event } = calls.createReview[0];
         assert.equal(event, 'APPROVE', 'a not-compliant requirement is information, not a blocking finding');
-        const at = body.indexOf('<details>\n<summary>🎫 Linked issues 🔶: #123 🔶</summary>');
-        assert.ok(at > 0 && at < body.indexOf('<sub>'), body);
-        assert.ok(body.includes(`**[#123](${URL(123)}) - Partially compliant**`));
+        assert.ok(!body.includes('Linked issues'), 'the review itself carries only findings');
         assert.ok(body.includes('<!-- ol-pr-review-bot f=0 -->'), 'the findings marker is unchanged');
+        const comment = JSON.parse(readFileSync(join(d, 'summary-comment.json'), 'utf8')).body;
+        const at = comment.indexOf('<details>\n<summary>🎫 Linked issues 🔶: #123 🔶</summary>');
+        assert.ok(at > 0 && at < comment.indexOf('<!-- ol-pr-review-bot history-slot -->'), comment);
+        assert.ok(comment.includes(`**[#123](${URL(123)}) - Partially compliant**`));
     }));
 
 test('post: a review without ticket_compliance renders no compliance section', () =>
@@ -411,4 +413,5 @@ test('post: a review without ticket_compliance renders no compliance section', (
         const env = { PR: '1', HEAD_SHA: SHA('a'), BASE_SHA: SHA('b'), INCREMENTAL: 'false', GITHUB_WORKSPACE: d };
         await runScript(POST, { github, env, cwd: d });
         assert.ok(!calls.createReview[0].body.includes('Linked issues'));
+        assert.ok(!readFileSync(join(d, 'summary-comment.json'), 'utf8').includes('Linked issues'));
     }));

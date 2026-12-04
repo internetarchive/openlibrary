@@ -102,6 +102,22 @@ class TestBorrowRoute:
 
         assert mock_core.call_args.args[1].action == "return"
 
+    def test_get_tells_the_core_it_is_not_a_post(self, fastapi_client):
+        """The core gates its state-changing actions on is_post, so the route
+        must report the real HTTP method (GHSA-f6c7-fpxc-7r63)."""
+        outcome = BorrowRedirect("/some/target")
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=outcome) as mock_core:
+            fastapi_client.get("/books/OL1M/x/borrow", follow_redirects=False)
+
+        assert mock_core.call_args.kwargs["is_post"] is False
+
+    def test_post_tells_the_core_it_is_a_post(self, fastapi_client):
+        outcome = BorrowRedirect("/some/target")
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=outcome) as mock_core:
+            fastapi_client.post("/books/OL1M/x/borrow", data={"action": "return"}, follow_redirects=False)
+
+        assert mock_core.call_args.kwargs["is_post"] is True
+
 
 class TestCheckoutWithOcaidRoute:
     def test_get_unresolvable_ocaid_returns_404(self, fastapi_client):

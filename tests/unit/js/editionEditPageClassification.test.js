@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { initClassificationValidation } from '../../../openlibrary/plugins/openlibrary/js/edit.js';
 import * as testData from './html-test-data';

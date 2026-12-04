@@ -1,5 +1,6 @@
 import http.client
 import io
+import subprocess
 import urllib.error
 from email.message import Message
 
@@ -93,3 +94,19 @@ def test_fetch_status_returns_the_json_object(monkeypatch):
     monkeypatch.setattr(deploy_k8s.urllib.request, "urlopen", lambda request, timeout: Response(b'{"software_version": "abc"}'))
 
     assert deploy_k8s.fetch_status("https://example.test/status.json") == {"software_version": "abc"}
+
+
+def typed(text: str, monkeypatch) -> None:
+    """Make the next ask() read `text` as the answer, through the real bash `read`."""
+    real_run = subprocess.run
+    monkeypatch.setattr(deploy_k8s.subprocess, "run", lambda *args, **kwargs: real_run(*args, input=text, **kwargs))
+
+
+@pytest.mark.parametrize(
+    ("answer", "default", "expected"),
+    [("y\n", "n", True), ("Yes\n", "n", True), ("n\n", "y", False), ("\n", "y", True), ("\n", "n", False), ("", "y", True), ("", "n", False)],
+)
+def test_ask_reads_the_answer_and_falls_back_to_the_default(monkeypatch, answer, default, expected):
+    typed(answer, monkeypatch)
+
+    assert deploy_k8s.ask("Push? ", default) is expected
