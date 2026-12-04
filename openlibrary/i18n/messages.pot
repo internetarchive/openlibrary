@@ -165,14 +165,6 @@ msgid_plural "%(count)s items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py status.html.jinja type/author/edit.html type/language/view.html
-msgid "Name"
-msgstr ""
-
-#: PreviewSearchInside.html SubjectSearch.html.jinja authors/index.html.jinja batch_import_list.html lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
-msgid "Search"
-msgstr ""
-
 #: batch_import_list.html contribute/admin/parts.html.jinja
 msgid "Clear"
 msgstr ""
@@ -183,6 +175,10 @@ msgstr ""
 
 #: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja
 msgid "All"
+msgstr ""
+
+#: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py status.html.jinja type/author/edit.html type/language/view.html
+msgid "Name"
 msgstr ""
 
 #: batch_import_list.html batch_import_view.html merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html
@@ -2914,6 +2910,10 @@ msgstr ""
 
 #: authors/index.html.jinja
 msgid "Search for an Author"
+msgstr ""
+
+#: PreviewSearchInside.html SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
+msgid "Search"
 msgstr ""
 
 #: authors/index.html.jinja search/authors.html.jinja

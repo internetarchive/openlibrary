@@ -16,14 +16,12 @@ $def sort_link(field, label):
 <div id="contentBody" class="batchImportList">
   $:macros.BatchImportNavigation()
   $# A GET form starts from page 1 and keeps the other filters as hidden fields.
-  <form class="batch-name-search" method="get" action="/import/batch" role="search">
-    <input class="batch-name-search__input" type="search" name="name" value="$(name_query or '')"
-           placeholder="new-scans-*" aria-label="$_('Name')">
+  <form class="olform pagesearchbox batch-name-search" method="get" action="/import/batch" role="search">
+    $:render_template("search/searchbox", q=name_query or '', placeholder='new-scans-*', param='name')
     $if status:
       <input type="hidden" name="status" value="$status">
     $if '%s %s' % (sort_field, sort_order) != default_sort:
       <input type="hidden" name="sort" value="$sort_field $sort_order">
-    <ol-button type="submit">$_("Search")</ol-button>
     $if name_query:
       <a href="$changequery(page=None, name=None)">$_("Clear")</a>
   </form>

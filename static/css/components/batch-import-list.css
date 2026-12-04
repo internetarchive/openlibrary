@@ -13,47 +13,6 @@
   margin-block: var(--spacing-stack-md);
 }
 
-/* Mirrors .ol-input (components/ol-field.css), which isn't in the admin bundle. */
-.batch-name-search__input {
-  box-sizing: border-box;
-  width: 18rem;
-  max-width: 100%;
-  min-height: var(--control-height-medium);
-  padding: var(--spacing-inset-xs) var(--spacing-md);
-  border: var(--border-input);
-  border-color: var(--color-input-border);
-  border-radius: var(--border-radius-input);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  line-height: var(--line-height-snug);
-}
-
-.batch-name-search__input::placeholder {
-  color: var(--color-text-muted);
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .batch-name-search__input:hover {
-    border-color: var(--color-border);
-  }
-}
-
-.batch-name-search__input:focus-visible {
-  border-color: var(--color-border-focused);
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-
-/* Below 16px iOS zooms the page when the field takes focus. */
-/* --width-breakpoint-tablet */
-@media (max-width: 767px) {
-  .batch-name-search__input {
-    font-size: var(--font-size-body-large);
-  }
-}
-
 /* Each status's colour: the filter's legend swatch and its progress-bar segment. */
 .batch-status--staged {
   --batch-status-color: var(--color-import-staged);
