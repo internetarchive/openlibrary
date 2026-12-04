@@ -61,6 +61,8 @@ Headings take `--color-text-heading`, one step darker than the body's `--color-t
 
 Control labels are a role of their own: `--font-family-button` with `--font-weight-button` (`--font-weight-book`, 450), on buttons, chips, segments, pagination, the toggle's button variant and the rows inside a menu panel. The sans is a light 400 at 14px and sat under the 20px icons beside it, while its 500 reads as emphasis, so controls sit half a step up from body copy. The sans is a variable font, so 450 is a real cut; a static fallback face snaps it to whichever weight it has nearest. Annotations inside a control (a toggle's count, a row's description or count) go back to `--font-weight-regular`.
 
+To see what a page actually renders, open `/developers/design/text-styles`. It loads the pages listed in `AUDIT_PAGES` (`openlibrary/plugins/openlibrary/design.py`), or any paths you give it, and lists every distinct text style on them by size: which token each property comes from, which have none, which pages use it, and where. Styles one property apart are flagged as near-duplicates, the first candidates to merge onto a role.
+
 ### Actions wrap; passive text truncates
 
 A button label never ellipsizes. "Присоедин…" in a 140px carousel card hides the one thing the button does, so action labels wrap instead: give the control a `min-height` (not `height`), `text-wrap: balance`, and `hyphens: auto` with `overflow-wrap: anywhere` for single long words. In a flex row, the label or the button's half of a split control needs `min-width: 0`, or a long label sets its minimum width and pushes its neighbour out of the column. Ellipsis stays for passive text — titles, author names, subject chips — where the full value is one click away.

@@ -360,6 +360,11 @@ $(function () {
         import('./design-system').then(module => module.initDesignSystem(designSystem));
     }
 
+    const textStyles = document.querySelector('[data-ds-text-styles]');
+    if (textStyles) {
+        import('./design-system/text-styles').then(module => module.initTextStyles(textStyles));
+    }
+
     const cookbookBuilder = document.querySelector('[data-cookbook-builder]');
     if (cookbookBuilder) {
         import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));

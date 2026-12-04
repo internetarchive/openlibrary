@@ -1,9 +1,10 @@
 """The Open Library design system docs at /developers/design.
 
-Six sections share one shell: Principles (the design philosophy), Components
-(the landing section), Foundations (design tokens), Icons, Playground, and
-Cookbook. Each section is one long browsable page — the goal is density, so an
-engineer can scan everything available before picking something. The Cookbook's
+Seven sections share one shell: Principles (the design philosophy), Components
+(the landing section), Foundations (design tokens), Icons, Playground,
+Cookbook, and Text styles (a live audit of the type in use). Each section is
+one long browsable page — the goal is density, so an engineer can scan
+everything available before picking something. The Cookbook's
 recipes are the exception: each is a full page of its own, outside the shell,
 because a page layout can only be judged at page width.
 
@@ -59,6 +60,7 @@ SECTIONS = (
     Section("icons", "Icons", has_code=True),
     Section("playground", "Playground"),
     Section("cookbook", "Cookbook", has_nav=False),
+    Section("text-styles", "Text styles", has_nav=False),
 )
 
 
@@ -715,6 +717,28 @@ SAMPLE_BOOKS = (
 )
 
 
+@dataclass(frozen=True)
+class AuditPage:
+    """One page the Text styles section scans by default. Readers can change the list in the page itself."""
+
+    path: str
+    label: str
+
+
+# Pages built on the page primitives, whose type is being brought onto the
+# tokens. Paths that depend on local data (one task, one list) are left for
+# the reader to add.
+AUDIT_PAGES = (
+    AuditPage("/", "Home"),
+    AuditPage("/lists", "Lists"),
+    AuditPage("/tasks", "Tasks"),
+    AuditPage("/tasks/faq", "Tasks FAQ"),
+    AuditPage("/stats", "Stats"),
+    AuditPage("/stats/tasks", "Editing stats"),
+    AuditPage("/stats/lists", "List stats"),
+)
+
+
 @dataclass
 class DesignContext:
     """Everything the shell and one section's body need to render."""
@@ -736,6 +760,11 @@ class DesignContext:
     icons: list[str] = field(default_factory=list)
     page_rules: tuple[PageRule, ...] = PAGE_RULES
     recipes: tuple[Recipe, ...] = RECIPES
+
+    @property
+    def audit_pages_json(self) -> str:
+        """The default pages for the Text styles section, which loads and scans them client-side."""
+        return json.dumps([{"path": page.path, "label": page.label} for page in AUDIT_PAGES])
 
 
 @dataclass
@@ -795,7 +824,7 @@ class design(delegate.page):
 
 
 class design_section(delegate.page):
-    path = r"/developers/design/(principles|components|foundations|icons|playground|cookbook)"
+    path = r"/developers/design/(" + "|".join(section.id for section in SECTIONS) + ")"
 
     def GET(self, section_id):
         return render_template("design", build_context(section_id))

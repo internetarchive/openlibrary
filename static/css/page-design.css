@@ -2917,3 +2917,497 @@ fieldset.ds-demo-row {
 .ds-recipes li {
   list-style: disc;
 }
+
+/* -------------------------------------------------------------- text styles */
+
+/* A list beside a live page needs the room; the other sections read better capped. */
+.ds:has(.ds-type) {
+  --ds-max-width: 1760px;
+}
+
+.ds-type {
+  /* One hue per audited page, in page order: the chart series, then ramp steps
+     that stay apart from them. 0 is the site header and footer. */
+  --ds-type-page-0: var(--color-text-muted);
+  --ds-type-page-1: var(--color-chart-1);
+  --ds-type-page-2: var(--color-chart-3);
+  --ds-type-page-3: var(--color-chart-2);
+  --ds-type-page-4: var(--color-chart-bar-selected);
+  --ds-type-page-5: var(--blue-300);
+  --ds-type-page-6: var(--amber-700);
+  --ds-type-page-7: var(--color-chart-4);
+  --ds-type-page-8: var(--green-300);
+  --ds-type-page-9: var(--color-chart-bar);
+  --ds-type-page-10: var(--blue-800);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-stack-lg);
+  font-size: var(--font-size-body-medium);
+}
+
+.ds-type__controls {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+}
+
+.ds-type__control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm) var(--spacing-inline-md);
+  align-items: center;
+}
+
+.ds-type__label {
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-secondary);
+}
+
+.ds-type__pages-form {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  max-width: 78ch;
+}
+
+.ds-type__pages-form .ds-type__label {
+  text-transform: none;
+}
+
+.ds-type__textarea,
+.ds-type__search {
+  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
+  border: var(--border-input);
+  border-radius: var(--border-radius-input);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  /* 16px, or iOS Safari zooms the page on focus. */
+  font-size: var(--font-size-body-large);
+}
+
+.ds-type__textarea {
+  font-family: var(--font-family-mono);
+}
+
+.ds-type__search {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 360px;
+  min-height: var(--control-height-medium);
+  font-family: var(--font-family-body);
+}
+
+.ds-type-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: var(--spacing-inline-xs);
+  border-radius: var(--border-radius-xs);
+  background-color: var(--ds-type-page);
+}
+
+.ds-type__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-stack-sm) var(--spacing-inline-xl);
+  align-items: flex-start;
+  margin: 0;
+}
+
+.ds-type__facts div {
+  display: flex;
+  flex-direction: column-reverse;
+  max-width: 28ch;
+}
+
+.ds-type__facts dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.ds-type__facts dd {
+  margin: 0;
+  font-size: var(--font-size-title-large);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-heading);
+}
+
+.ds-type__ramp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-xs);
+}
+
+.ds a.ds-type__ramp-step {
+  padding: var(--spacing-3xs) var(--spacing-inset-xs);
+  border: var(--border-card);
+  border-radius: var(--border-radius-badge);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.ds-type__ramp-step b {
+  color: var(--color-text-heading);
+  font-weight: var(--font-weight-medium);
+}
+
+.ds a.ds-type__ramp-step--off {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-bg);
+}
+
+.ds-type__panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-stack-lg);
+}
+
+.ds-type__status {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.ds-type__empty {
+  margin: 0;
+  padding: var(--spacing-inset-xl);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+}
+
+.ds-type-size {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm) var(--spacing-inline-md);
+  align-items: baseline;
+  margin: var(--spacing-stack-xl) 0 var(--spacing-stack-sm);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-title-medium);
+  font-weight: var(--font-weight-medium);
+}
+
+.ds-type-size__ramp,
+.ds-type-size__count {
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-regular);
+}
+
+.ds-type-size__ramp {
+  color: var(--color-success-fg);
+}
+
+.ds-type-size__count {
+  font-family: var(--font-family-body);
+  color: var(--color-text-muted);
+}
+
+.ds-type-rows,
+.ds-type-near {
+  margin: 0;
+  padding: 0;
+}
+
+/* The stripe down a row's leading edge is its uses split by page, in the page colours. */
+.ds-type-row {
+  position: relative;
+  border-bottom: var(--border-width-thin) solid var(--color-border-extra-subtle);
+  background-color: var(--color-surface);
+}
+
+.ds-type-row::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 6px;
+  background: var(--ds-type-mix);
+}
+
+.ds-type-row--open {
+  background-color: var(--color-control-selected-bg);
+}
+
+.ds-type-row__button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--spacing-stack-xs) var(--spacing-inline-lg);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  padding-inline-start: var(--spacing-inset-lg);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ds-type-row:not(.ds-type-row--open) .ds-type-row__button:hover {
+    background-color: var(--color-hover-overlay);
+  }
+}
+
+.ds-type-row__specimen {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-type-row__specimen--inverse {
+  padding-inline: var(--spacing-inset-xs);
+  background-color: var(--color-surface-inverse);
+}
+
+.ds-type-row__uses {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ds-type-row__uses b {
+  color: var(--color-text-heading);
+  font-size: var(--font-size-title-medium);
+  font-weight: var(--font-weight-medium);
+}
+
+.ds-type-row__meta,
+.ds-type-row__tokens {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--spacing-inline-xs);
+  align-items: center;
+}
+
+.ds-type-row__spec {
+  margin-inline-end: var(--spacing-inline-sm);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-body-small);
+}
+
+.ds-type-row__spec b {
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.ds-type-row__warning {
+  color: var(--color-warning-fg);
+}
+
+.ds-type-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: var(--border-width-thin) solid var(--color-border-subtle);
+  border-radius: var(--border-radius-xs);
+}
+
+.ds-type-page {
+  padding: var(--spacing-3xs) var(--spacing-inset-xs);
+  border-inline-start: var(--border-width-thick) solid var(--ds-type-page);
+  border-radius: var(--border-radius-badge);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label-small);
+  white-space: nowrap;
+}
+
+.ds-type-row__near {
+  color: var(--color-link);
+  font-size: var(--font-size-label-small);
+  white-space: nowrap;
+}
+
+/* Where a property's value comes from: a token, a value derived from one, or neither. */
+.ds-type-token {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 100%;
+  padding: var(--spacing-3xs) var(--spacing-inset-xs);
+  border-radius: var(--border-radius-badge);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-label-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-type-token--token {
+  background-color: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+
+.ds-type-token--derived {
+  background-color: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+
+.ds-type-token--none {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+
+.ds-type-token__property {
+  margin-inline-end: var(--spacing-inline-xs);
+  font-family: var(--font-family-body);
+  opacity: 0.75;
+}
+
+.ds-type-token__more {
+  opacity: 0.75;
+}
+
+.ds-type-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-stack-sm);
+  padding: 0 var(--spacing-inset-md) var(--spacing-inset-md);
+  padding-inline-start: var(--spacing-inset-lg);
+}
+
+.ds-type-detail__table {
+  background-color: var(--color-surface);
+}
+
+.ds-type-detail__heading {
+  margin: var(--spacing-stack-sm) 0 0;
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-secondary);
+}
+
+.ds-type-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3xs) var(--spacing-inline-xs);
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.ds-type-source + .ds-type-source {
+  margin-top: var(--spacing-stack-xs);
+}
+
+.ds-type-near__button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--spacing-inline-md);
+  align-items: center;
+  width: 100%;
+  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
+  border: var(--border-card);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ds-type-near li + li {
+  margin-top: var(--spacing-stack-xs);
+}
+
+.ds-type-near__difference {
+  color: var(--color-link);
+  font-size: var(--font-size-body-small);
+}
+
+/* The live page stays in view while the list scrolls: pinned above it on a
+   narrow screen, beside it on a wide one. */
+.ds-type__preview {
+  position: sticky;
+  top: var(--ds-masthead-height);
+  z-index: var(--z-index-local-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-stack-sm);
+  order: -1;
+  min-width: 0;
+  height: 46dvh;
+  padding-block: var(--spacing-inset-sm);
+  background-color: var(--color-surface);
+}
+
+.ds-type__tabs,
+.ds-type__stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-xs) var(--spacing-inline-sm);
+  align-items: center;
+}
+
+.ds-type__position {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-type__where {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  font-size: var(--font-size-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-type__open {
+  margin-inline-start: auto;
+}
+
+/* Frames are sized to the audited viewport and scaled down to fit, from their
+   top left corner, so the stage keeps one direction whatever the page's. */
+.ds-type__stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+  border: var(--border-card);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-surface-sunken);
+  direction: ltr;
+}
+
+/* Every scanned page stays loaded and laid out, so a style's uses can be
+   outlined on it without a reload; only the one in view is painted. */
+.ds-type__frame {
+  position: absolute;
+  top: 0;
+  border: 0;
+  background-color: var(--color-surface);
+  transform-origin: 0 0;
+  visibility: hidden;
+}
+
+.ds-type__frame--shown {
+  visibility: visible;
+}
+
+/* --width-breakpoint-desktop */
+@media (min-width: 960px) {
+  .ds-type__panes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+    align-items: start;
+  }
+
+  .ds-type__preview {
+    top: calc(var(--ds-masthead-height) + var(--spacing-stack-md));
+    order: 0;
+    height: calc(
+      100dvh - var(--ds-masthead-height) - var(--spacing-stack-md) * 2
+    );
+    padding-block: 0;
+  }
+}

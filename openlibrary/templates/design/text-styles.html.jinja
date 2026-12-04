@@ -1,0 +1,16 @@
+{#
+  Text styles — a live audit of the type in use. The page itself is drawn by
+  js/design-system/text-styles/, which loads each page under audit in an
+  iframe and reads the text styles off it; `audit_pages_json` is the default
+  list of pages, from AUDIT_PAGES in design.py.
+#}
+{% macro body() %}
+    <p class="ds-section__blurb">
+        Every piece of visible text on the pages below, grouped into the distinct styles it is set in, largest first. The pages are loaded live, as you, so the list follows your session, your data and the CSS as built.
+    </p>
+    <div class="ds-type"
+         data-ds-text-styles
+         data-pages="{{ audit_pages_json or '[]' }}">
+        <p class="ds-type__empty">This audit reads the styles off live pages, so it needs JavaScript.</p>
+    </div>
+{% endmacro %}
