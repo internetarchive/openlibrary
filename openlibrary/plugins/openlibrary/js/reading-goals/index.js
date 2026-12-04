@@ -140,7 +140,17 @@ function addGoalSubmissionListener(submitButton) {
                             setGoalLink.classList.remove('hidden');
                         }
                     } else {
-                        updateProgressComponent(progressComponent, Number(formData.get('goal')));
+                        const sectionProgress = yearlyGoalSection.querySelector('.reading-goal-progress');
+
+                        if (sectionProgress) {
+                            updateProgressComponent(sectionProgress, Number(formData.get('goal')));
+                        }
+
+                        const sectionGoalInput = yearlyGoalSection.querySelector('input[name=goal]');
+
+                        if (sectionGoalInput) {
+                            sectionGoalInput.value = formData.get('goal');
+                        }
                     }
                 });
             } else {
