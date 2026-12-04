@@ -15,7 +15,7 @@ describe('initSolrEditionsToggle', () => {
     test('remembers the choice in the SOLR_EDITIONS cookie and reloads', () => {
         const toggle = render();
         const reload = vi.fn();
-        vi.stubGlobal('location', { reload });
+        vi.stubGlobal('window', { location: { reload } });
         initSolrEditionsToggle(toggle);
 
         const checkbox = toggle.querySelector('input');
@@ -28,7 +28,7 @@ describe('initSolrEditionsToggle', () => {
 
     test('records turning it off', () => {
         const toggle = render();
-        vi.stubGlobal('location', { reload: vi.fn() });
+        vi.stubGlobal('window', { location: { reload: vi.fn() } });
         initSolrEditionsToggle(toggle);
 
         const checkbox = toggle.querySelector('input');
@@ -40,7 +40,7 @@ describe('initSolrEditionsToggle', () => {
 
     test('ignores a toggle without a checkbox', () => {
         document.body.innerHTML = '<label data-solr-editions-toggle></label>';
-        vi.stubGlobal('location', { reload: vi.fn() });
+        vi.stubGlobal('window', { location: { reload: vi.fn() } });
 
         expect(() => initSolrEditionsToggle(document.querySelector('[data-solr-editions-toggle]'))).not.toThrow();
     });

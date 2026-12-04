@@ -107,13 +107,18 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
     # waits on async_bridge's loop thread and stalls this worker for the round trip.
     reading_states = await get_reading_states_async(user, works)
 
-    # The shell's user has no admin flag, and the page shows admin-only blocks; only a
-    # logged-in visitor pays for the second lookup.
-    full_user = await run_in_threadpool(get_current_user) if user else None
-    is_librarian = bool(full_user and full_user.is_librarian_or_higher())
+    # ShellUser.is_librarian is librarian-or-higher, the same check the dashboard, the
+    # Solr editions toggle and the row extras need. Only the admin-only blocks need the
+    # full user, and only super-librarians or admins can be admins, so others skip that
+    # second lookup.
+    is_librarian = bool(user and user.is_librarian)
+    full_user = await run_in_threadpool(get_current_user) if user and user.is_super_librarian else None
     is_admin = bool(full_user and full_user.is_admin())
 
-    body = render_work_search_body(
+    # Rendering is sync and reads record data (the row's loan state), so it runs in a
+    # worker thread rather than on the event loop.
+    body = await run_in_threadpool(
+        render_work_search_body,
         WorkSearchPageData(
             q=str(params.get("q") or ""),
             q_param=q_param,
@@ -131,10 +136,10 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
             quality_criteria=get_quality_criteria(path=request.url.path, query=request.url.query) if is_librarian else [],
             is_librarian=is_librarian,
             is_admin=is_admin,
-            show_librarian_extras=bool(full_user and (is_admin or full_user.is_librarian())),
+            show_librarian_extras=is_librarian,
             has_solr_editions_enabled=req_context.get().solr_editions,
             debug=bool(params.get("debug")),
             debug_fulltext=bool(params.get("debug_fulltext")),
-        )
+        ),
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))

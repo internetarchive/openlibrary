@@ -15,7 +15,9 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 from markupsafe import Markup
 
+from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.search import SortLinks
+from openlibrary.fastapi.shared.site_page import get_shell_user
 from openlibrary.fastapi.work_search import pages, search_page
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import (
@@ -30,6 +32,20 @@ from openlibrary.utils.request_context import site as site_context
 @pytest.fixture
 def client(site_page_app) -> TestClient:
     return TestClient(site_page_app(pages))
+
+
+def _client_as(site_page_app, *, is_librarian: bool = False, is_super_librarian: bool = False) -> TestClient:
+    """A client whose request is logged in at that level, as the shell would load the user."""
+    app = site_page_app(pages)
+    app.dependency_overrides[get_shell_user] = lambda: ShellUser(
+        key="/people/test",
+        created=None,
+        ia_id=None,
+        is_librarian=is_librarian,
+        is_super_librarian=is_super_librarian,
+        open_merges_count=0,
+    )
+    return TestClient(app)
 
 
 def _work(key: str = "/works/OL1W") -> web.storage:
@@ -177,29 +193,22 @@ def test_chip_links_keep_the_filters_and_drop_the_page(client):
     assert "page=2" not in chips
 
 
-def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(client):
-    user = MagicMock(spec=["key", "is_librarian", "is_admin", "is_librarian_or_higher"])
-    user.is_librarian.return_value = True
-    user.is_admin.return_value = False
-    user.is_librarian_or_higher.return_value = True
+def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
     with ExitStack() as stack:
-        stack.enter_context(patch("openlibrary.fastapi.work_search.get_current_user", return_value=user))
         patched_search(stack, _response())
-        html = client.get("/search", headers={"x-user": "librarian"}).text
+        html = _client_as(site_page_app, is_librarian=True).get("/search").text
 
     assert "Data quality table" in html
     assert "Solr Editions" in html
 
 
-def test_admin_debug_blocks(client):
-    user = MagicMock(spec=["key", "is_librarian", "is_admin", "is_librarian_or_higher"])
-    user.is_librarian.return_value = False
-    user.is_admin.return_value = True
-    user.is_librarian_or_higher.return_value = False
+def test_admin_debug_blocks(site_page_app):
+    admin = MagicMock()
+    admin.is_admin.return_value = True
     with ExitStack() as stack:
-        stack.enter_context(patch("openlibrary.fastapi.work_search.get_current_user", return_value=user))
+        stack.enter_context(patch("openlibrary.fastapi.work_search.get_current_user", return_value=admin))
         patched_search(stack, _response(_work(), num_found=1, time=1.25))
-        html = client.get("/search?q=tolkien&debug=1", headers={"x-user": "admin"}).text
+        html = _client_as(site_page_app, is_librarian=True, is_super_librarian=True).get("/search?q=tolkien&debug=1").text
 
     assert "adminTiming" in html
     assert "Searching solr took 1.25 seconds" in html
