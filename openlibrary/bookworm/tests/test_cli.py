@@ -15,7 +15,7 @@ progressed, and never silently ignoring config it cannot apply.
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import logging
 from typing import Final
 
@@ -307,6 +307,27 @@ class TestConnectorConfig:
         cli.register_command(ol_config="x.yml", provider="project_gutenberg")
         assert registered()["project_gutenberg"].local_id_is_ol_edition is False
 
+    def test_standard_ebooks_is_not_registered_by_default(self, registry_db):
+        """Authenticated feed: must be dry-run with the key provisioned first."""
+        cli.register_command(ol_config="x.yml")
+        assert "standard_ebooks" not in registered()
+
+    def test_standard_ebooks_registers_as_an_authenticated_full_crawl_feed(self, registry_db):
+        cli.register_command(ol_config="x.yml", provider="standard_ebooks")
+        feed = registered()["standard_ebooks"]
+        assert feed.id_strategy == "standard_ebooks"
+        assert feed.supports_modified_since is False  # cursor_style=client
+        assert feed.status == "pending"  # never auto-activated
+
+    def test_standard_ebooks_row_references_the_key_by_NAME_not_value(self, registry_db):
+        """The secret must never be written to the registry; only its config-key
+        name is stored, to be resolved from olsystem config at harvest time."""
+        cli.register_command(ol_config="x.yml", provider="standard_ebooks")
+        feed = registered()["standard_ebooks"]
+        # Only the config-key NAME is stored; registration never has (nor writes)
+        # the secret itself.
+        assert feed.data["auth"] == {"scheme": "http_basic", "username_from_config": "standard_ebooks_key"}
+
     def test_config_added_after_registration_warns_that_it_is_not_applied(self, registry_db, caplog):
         """register() returns an existing row without touching its data blob.
 
@@ -331,6 +352,25 @@ class TestConnectorConfig:
             cli.register_command(ol_config="x.yml", provider="lenny")
         assert "stale connector config" not in caplog.text
 
+    def test_changed_feed_type_warns_even_though_it_is_a_column_not_data(self, registry_db, caplog):
+        """feed_type lives in its own column, not the data blob.
+
+        A stale feed_type is the worst drift: the harvester keeps dispatching the
+        old adapter. So it must be caught like every other connector-config key,
+        even though it is not stored in ``data``.
+        """
+        FeedRegistry.register(
+            "bookdash",
+            cli.FEEDS["bookdash"]["url"],
+            feed_type="opds",  # wrong: the real adapter is "bookdash"
+            id_strategy=cli.FEEDS["bookdash"]["id_strategy"],
+            cursor_style=cli.FEEDS["bookdash"]["cursor_style"],
+        )
+        with caplog.at_level(logging.WARNING):
+            cli.register_command(ol_config="x.yml", provider="bookdash")
+        assert "stale connector config" in caplog.text
+        assert "feed_type" in caplog.text
+
 
 class TestIdempotence:
     def test_re_running_does_not_duplicate(self, registry_db):
@@ -342,7 +382,7 @@ class TestIdempotence:
         """The dangerous case: re-applying registration must not replay history."""
         cli.register_command(ol_config="x.yml", provider="lenny")
         feed = registered()["lenny"]
-        FeedRegistry.advance(feed.id, last_updated=datetime.datetime(2026, 9, 1))
+        FeedRegistry.advance(feed.id, last_updated=dt.datetime(2026, 9, 1))
 
         cli.register_command(ol_config="x.yml", provider="lenny", since="2020-01-01")
 
@@ -384,7 +424,7 @@ class TestReseed:
         """The recovery path for 'registered it, then realised the backfill is
         too large' -- without hand-written SQL."""
         cli.register_command(ol_config="x.yml", provider="project_gutenberg")
-        FeedRegistry.advance(registered()["project_gutenberg"].id, last_updated=datetime.datetime(2020, 1, 1))
+        FeedRegistry.advance(registered()["project_gutenberg"].id, last_updated=dt.datetime(2020, 1, 1))
 
         cli.register_command(ol_config="x.yml", provider="project_gutenberg", since="2026-08-28", reseed=True)
 
@@ -392,7 +432,7 @@ class TestReseed:
 
     def test_reseed_is_required_to_move_it(self, registry_db):
         cli.register_command(ol_config="x.yml", provider="project_gutenberg")
-        FeedRegistry.advance(registered()["project_gutenberg"].id, last_updated=datetime.datetime(2020, 1, 1))
+        FeedRegistry.advance(registered()["project_gutenberg"].id, last_updated=dt.datetime(2020, 1, 1))
 
         cli.register_command(ol_config="x.yml", provider="project_gutenberg", since="2026-08-28")
 
@@ -452,7 +492,7 @@ class TestActivation:
         """The two-step rollout: register, validate, then activate -- without
         rewinding whatever progress a validation run made."""
         cli.register_command(ol_config="x.yml", provider="lenny")
-        FeedRegistry.advance(registered()["lenny"].id, last_updated=datetime.datetime(2026, 9, 1))
+        FeedRegistry.advance(registered()["lenny"].id, last_updated=dt.datetime(2026, 9, 1))
 
         cli.register_command(ol_config="x.yml", provider="lenny", activate=True)
 

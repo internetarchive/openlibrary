@@ -254,9 +254,7 @@ async def get_available_async(
     archive.org advancedsearch which are available, in the inlibrary
     collection, and optionally apart of an `openlibrary_subject`.
 
-    Returns a list of editions (one available edition per work). Is
-    used in such things as 'Staff Picks' carousel to retrieve a list
-    of unique available books.
+    Returns a list of editions (one available edition per work).
     """
 
     url = url or compose_ia_url(
@@ -581,14 +579,17 @@ def get_items_and_add_availability(ocaids: list[str]) -> dict[str, Edition]:
 
     Returns a dict of the form: `{"ocaid1": edition1, "ocaid2": edition2, ...}`
     """
-    ocaid_availability = get_availability("identifier", ocaids)
-    editions = site.get().get_many([f"/books/{item.get('openlibrary_edition')}" for item in ocaid_availability.values() if item.get("openlibrary_edition")])
+    return editions_for_availability(get_availability("identifier", ocaids))
 
-    # Attach availability
+
+def editions_for_availability(ocaid_availability: dict) -> dict[str, Edition]:
+    """The Open Library editions of the items in an availability answer keyed by ocaid, each with its availability."""
+    # A failed request's answer also holds "error" and "details" strings beside the items.
+    found = {ocaid: availability for ocaid, availability in ocaid_availability.items() if isinstance(availability, dict)}
+    editions = site.get().get_many([f"/books/{item['openlibrary_edition']}" for item in found.values() if item.get("openlibrary_edition")])
     for edition in editions:
-        if edition.ocaid in ocaids:
-            edition.availability = ocaid_availability.get(edition.ocaid)
-
+        if edition.ocaid in found:
+            edition.availability = found[edition.ocaid]
     return {edition.ocaid: edition for edition in editions if edition.ocaid}
 
 
@@ -657,6 +658,7 @@ def get_user_waiting_loans(user_key: str) -> list[WaitingLoan]:
 
     if "site" not in web.ctx:
         delegate.fakeload()
+        set_context_from_legacy_web_py()
 
     try:
         account = OpenLibraryAccount.get_by_key(user_key)
@@ -895,7 +897,11 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 RESULTS_PER_PAGE: int = 25
 
 
-def get_loan_history_data(username: str, page: int) -> dict:
+class AccountNotFoundError(LookupError):
+    """No Open Library account exists for the requested username."""
+
+
+def get_loan_history_data(username: str, page: int, s3_cookie: str | None) -> dict:
     """Fetch loan history data for a user.
 
     This will use a patron's S3 keys to query the IA loan history API,
@@ -906,13 +912,16 @@ def get_loan_history_data(username: str, page: int) -> dict:
     includes items that are not in Open Library, and displaying only IA
     items creates pagination and navigation issues. For further discussion,
     see https://github.com/internetarchive/openlibrary/pull/8375.
+
+    `s3_cookie` is the patron's encrypted `s3` cookie. Callers pass it in
+    because FastAPI requests have no web.py context to read it from.
+
+    Raises AccountNotFoundError when `username` has no Open Library account.
     """
-    from infogami.utils.view import render
-
     if not OpenLibraryAccount.get_by_username(username):
-        raise render.notfound("Account not found for %s" % username, create=False)
+        raise AccountNotFoundError(f"Account not found for {username}")
 
-    s3_keys = parse_s3_cookie(web.cookies().get("s3"))
+    s3_keys = parse_s3_cookie(s3_cookie)
     limit = RESULTS_PER_PAGE
     offset = page * limit - limit
 

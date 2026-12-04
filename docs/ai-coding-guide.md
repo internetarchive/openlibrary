@@ -4,7 +4,7 @@ This is the canonical AI-agent reference for the Open Library codebase. Tool-spe
 
 ## Project Overview
 
-Open Library (openlibrary.org) is an open, editable library catalog by the Internet Archive. It's built on **Infogami**, a wiki framework using **web.py**, with a gradual migration to **FastAPI**. The frontend uses server-rendered templates (Templetor), jQuery, Vue 3 components, and Lit web components.
+Open Library (openlibrary.org) is an open, editable library catalog by the Internet Archive. It's built on **Infogami**, a wiki framework using **web.py**, with a gradual migration to **FastAPI**. The frontend uses server-rendered templates, native JavaScript, Vue 3 components, and Lit web components. Existing features still use jQuery.
 
 ## Development Setup
 
@@ -167,7 +167,7 @@ The app is loaded through Infogami's plugin system. `openlibrary/code.py` is the
 
 **Routes (web.py/Infogami):** Defined as classes extending `delegate.page` in plugin `code.py` files. The class attribute `path` is a regex pattern, and `GET`/`POST` methods handle requests.
 
-**Routes (FastAPI):** New endpoints go in `openlibrary/fastapi/`. The ASGI app in `openlibrary/asgi_app.py` mounts FastAPI alongside the legacy WSGI app. In local dev, FastAPI is the primary entry point on port 8080; requests it has no route for are proxied to web.py via `openlibrary/fastapi/proxy.py`.
+**Routes (FastAPI):** New endpoints go in `openlibrary/fastapi/`. The ASGI app in `openlibrary/asgi_app.py` mounts FastAPI alongside the legacy WSGI app. In local dev, FastAPI is the primary entry point on port 8080; requests it has no route for are proxied to web.py via `openlibrary/fastapi/proxy.py`. To move an HTML page to FastAPI, follow [Serving HTML pages from FastAPI](core/fastapi-pages.md).
 
 **Key plugins:**
 - `plugins/openlibrary/` — Main plugin: site routes, JS source files (`js/`), processors
@@ -204,7 +204,7 @@ Route handlers render templates via `render_template("path/name", args)` which m
 - **JavaScript:** Source in `openlibrary/plugins/openlibrary/js/`, bundled via `scripts/vite/build.mjs` (`--only js`) to `static/build/js/`.
 - **Vue components:** `openlibrary/components/*.vue`, built with `scripts/vite/build.mjs` (`--only components`) to `static/build/components/production/`.
 - **Lit web components:** `openlibrary/components/lit/`, built with `scripts/vite/build.mjs` (`--only components`) to `static/build/components/production/`.
-- **jQuery** is still widely used but new code should avoid it.
+- **DOM interactions:** Use native JavaScript or existing components. Some legacy features, including catalog autocomplete and editions tables, still depend on jQuery.
 
 ### Browser Support
 
@@ -254,7 +254,8 @@ These companion docs cover specific areas in depth:
 - [CSS](frontend/css.md) — BEM naming, selector rules, tokens in practice, bundle sizes, CSS-to-template wiring
 - [Design](frontend/design.md) — UI design patterns: typography, layout shift prevention, design tokens, animations, mobile
 - [Web Component Standards](frontend/web-components.md) — When to build a component, Lit conventions, accessibility, events, focus + shadow DOM, testing in jsdom vs browser mode
-- [Internationalization](i18n/i18n.md) — `$_()` in templates, the `data-i18n` bridge for client-rendered strings
+- [Serving HTML pages from FastAPI](core/fastapi-pages.md) — Porting a web.py page: typed query models, request-derived dependencies, the site shell, sync routes, tests to copy
+- [Internationalization](i18n/i18n.md) — `$_()` in templates, `_()` from `i18n.js` for strings Lit, Vue and plain JS render
 
 ## Domain Knowledge Bases
 

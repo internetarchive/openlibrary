@@ -1,109 +1,18 @@
 import {
-    AVAILABILITY_OPTIONS,
-    DEFAULT_SEARCH_MODAL_STRINGS,
     LS_RECENT_SEARCHES_KEY,
     RECENT_SEARCHES_MAX,
     SS_LANGUAGES_KEY,
     availabilityFromParams,
-    availabilityOptionsFromElement,
     languageNameFromOptions,
-    localizeAvailabilityOptions,
     readRecentSearches,
+    recentSearchUsedAllWords,
     readStoredLanguages,
     readableEditionLanguages,
     readableLanguageMismatch,
     removeRecentSearch,
     saveRecentSearch,
-    searchModalStringsFromElement,
     siteLanguageToMarc
 } from '../../../openlibrary/plugins/openlibrary/js/search-modal/constants';
-
-describe('localizeAvailabilityOptions', () => {
-    test('returns the English defaults when given no translations', () => {
-        expect(localizeAvailabilityOptions(null)).toBe(AVAILABILITY_OPTIONS);
-    });
-
-    test('overrides label by option value', () => {
-        const localized = localizeAvailabilityOptions({
-            readable: { label: 'Lire maintenant' }
-        });
-        const readable = localized.find(o => o.value === 'readable');
-        expect(readable.label).toBe('Lire maintenant');
-        // Untranslated values keep their English text...
-        expect(localized.find(o => o.value === 'all').label).toBe('All books');
-        // ...and the non-translatable `value` is preserved.
-        expect(readable.value).toBe('readable');
-    });
-
-    test('keeps the English label when a translation omits it', () => {
-        const localized = localizeAvailabilityOptions({
-            readable: {}
-        });
-        const readable = localized.find(o => o.value === 'readable');
-        expect(readable.label).toBe('Readable Only');
-    });
-
-    test('does not mutate the shared defaults', () => {
-        localizeAvailabilityOptions({ all: { label: 'Tout' } });
-        expect(AVAILABILITY_OPTIONS.find(o => o.value === 'all').label).toBe('All books');
-    });
-});
-
-describe('availabilityOptionsFromElement', () => {
-    const elWith = i18n => ({ dataset: i18n === undefined ? {} : { i18n } });
-
-    test('parses the data-i18n attribute and localizes', () => {
-        const el = elWith(JSON.stringify({ open: { label: 'Aperçu' } }));
-        expect(availabilityOptionsFromElement(el).find(o => o.value === 'open').label).toBe('Aperçu');
-    });
-
-    test('falls back to defaults when the attribute is absent', () => {
-        expect(availabilityOptionsFromElement(elWith())).toBe(AVAILABILITY_OPTIONS);
-    });
-
-    test('falls back to defaults on malformed JSON', () => {
-        expect(availabilityOptionsFromElement(elWith('{not json'))).toBe(AVAILABILITY_OPTIONS);
-    });
-
-    test('tolerates a null element', () => {
-        expect(availabilityOptionsFromElement(null)).toBe(AVAILABILITY_OPTIONS);
-    });
-});
-
-describe('searchModalStringsFromElement', () => {
-    const elWith = i18nUi => ({ dataset: i18nUi === undefined ? {} : { i18nUi } });
-
-    test('parses data-i18n-ui and merges over the English defaults', () => {
-        const el = elWith(JSON.stringify({ seeAll: 'Voir tout', noResults: 'Aucun résultat' }));
-        const s = searchModalStringsFromElement(el);
-        expect(s.seeAll).toBe('Voir tout');
-        expect(s.noResults).toBe('Aucun résultat');
-        // Untranslated keys keep their English text.
-        expect(s.clearAll).toBe('Clear all');
-    });
-
-    test('preserves the %s placeholder in removeRecent', () => {
-        const el = elWith(JSON.stringify({ removeRecent: 'Retirer « %s » des recherches récentes' }));
-        expect(searchModalStringsFromElement(el).removeRecent).toBe('Retirer « %s » des recherches récentes');
-    });
-
-    test('falls back to the full English set when the attribute is absent', () => {
-        expect(searchModalStringsFromElement(elWith())).toBe(DEFAULT_SEARCH_MODAL_STRINGS);
-    });
-
-    test('falls back to defaults on malformed JSON', () => {
-        expect(searchModalStringsFromElement(elWith('{nope'))).toBe(DEFAULT_SEARCH_MODAL_STRINGS);
-    });
-
-    test('tolerates a null element', () => {
-        expect(searchModalStringsFromElement(null)).toBe(DEFAULT_SEARCH_MODAL_STRINGS);
-    });
-
-    test('does not mutate the shared defaults', () => {
-        searchModalStringsFromElement(elWith(JSON.stringify({ seeAll: 'X' })));
-        expect(DEFAULT_SEARCH_MODAL_STRINGS.seeAll).toBe('See results');
-    });
-});
 
 describe('availabilityFromParams', () => {
     const fromObj = obj => availabilityFromParams(name => obj[name]);
@@ -129,10 +38,12 @@ describe('siteLanguageToMarc', () => {
         expect(siteLanguageToMarc('de')).toBe('ger'); // not deu
         expect(siteLanguageToMarc('zh')).toBe('chi'); // not zho
         expect(siteLanguageToMarc('cs')).toBe('cze'); // not ces
+        expect(siteLanguageToMarc('nl')).toBe('dut'); // not nld
+        expect(siteLanguageToMarc('sq')).toBe('alb'); // not sqi
     });
 
     test('returns "" for an unknown or empty code', () => {
-        expect(siteLanguageToMarc('ja')).toBe(''); // not a switcher UI language
+        expect(siteLanguageToMarc('xx')).toBe(''); // not a switcher UI language
         expect(siteLanguageToMarc('')).toBe('');
     });
 });
@@ -300,6 +211,44 @@ describe('recent searches (localStorage)', () => {
         test('is a no-op for a value that is not present', () => {
             saveRecentSearch('only');
             expect(removeRecentSearch('absent')).toEqual(['only']);
+        });
+    });
+
+    describe('per-tab lists', () => {
+        test('each tab reads only its own searches', () => {
+            saveRecentSearch('anni albers', 'books');
+            saveRecentSearch('it was the best of times', 'inside');
+            expect(readRecentSearches('books')).toEqual(['anni albers']);
+            expect(readRecentSearches('inside')).toEqual(['it was the best of times']);
+        });
+
+        test('entries saved before tabs were recorded read as Books searches', () => {
+            localStorage.setItem(LS_RECENT_SEARCHES_KEY, JSON.stringify(['dogs', { q: 'whale', mode: 'inside' }]));
+            expect(readRecentSearches('books')).toEqual(['dogs']);
+            expect(readRecentSearches('inside')).toEqual(['whale']);
+        });
+
+        test('the cap applies per tab, so one tab cannot push out the other', () => {
+            saveRecentSearch('kept', 'inside');
+            for (let i = 0; i < RECENT_SEARCHES_MAX + 2; i++) saveRecentSearch(`q${i}`, 'books');
+            expect(readRecentSearches('books')).toHaveLength(RECENT_SEARCHES_MAX);
+            expect(readRecentSearches('inside')).toEqual(['kept']);
+        });
+
+        test('remembers an all-words choice until the same text is run again', () => {
+            saveRecentSearch('argentina brazil', 'inside', { allWords: true });
+            expect(recentSearchUsedAllWords('argentina brazil', 'inside')).toBe(true);
+            expect(recentSearchUsedAllWords('argentina brazil', 'books')).toBe(false);
+
+            saveRecentSearch('argentina brazil', 'inside');
+            expect(recentSearchUsedAllWords('argentina brazil', 'inside')).toBe(false);
+        });
+
+        test('removing from one tab leaves the same text on the other', () => {
+            saveRecentSearch('whale', 'books');
+            saveRecentSearch('whale', 'inside');
+            expect(removeRecentSearch('whale', 'inside')).toEqual([]);
+            expect(readRecentSearches('books')).toEqual(['whale']);
         });
     });
 });

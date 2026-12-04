@@ -1,4 +1,5 @@
 // @ts-check
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import SelectionManager from './utils/SelectionManager/SelectionManager.js';
 import { renderBulkTagger } from '../bulk-tagger/index.js';
@@ -51,6 +52,8 @@ export class IntegratedLibrarianEnvironment {
     setStatusText(text) {
         this.$statusText.text(text);
         this.$toolbar.toggle(text.length > 0);
+        // Lets the bottom-center toast stack lift itself clear of the toolbar.
+        document.body.classList.toggle('ile-toolbar-open', text.length > 0);
     }
 
     /**

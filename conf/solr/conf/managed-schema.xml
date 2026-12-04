@@ -196,6 +196,20 @@
     <field name="author_name" type="text_international" multiValued="true"/>
     <field name="author_alternative_name" type="text_international" multiValued="true"/>
     <field name="author_facet" type="string" stored="false" multiValued="true"/>
+    <field name="genre_key" type="string" multiValued="true"/>
+    <field name="genre_name" type="text_en_splitting" multiValued="true"/>
+    <field name="subgenre_key" type="string" multiValued="true"/>
+    <field name="subgenre_name" type="text_en_splitting" multiValued="true"/>
+    <field name="audience_key" type="string" multiValued="true"/>
+    <field name="audience_name" type="text_en_splitting" multiValued="true"/>
+    <field name="content_warning_key" type="string" multiValued="true"/>
+    <field name="content_warning_name" type="text_en_splitting" multiValued="true"/>
+    <field name="content_format_key" type="string" multiValued="true"/>
+    <field name="content_format_name" type="text_en_splitting" multiValued="true"/>
+    <field name="literary_form_key" type="string" multiValued="true"/>
+    <field name="literary_form_name" type="text_en_splitting" multiValued="true"/>
+    <field name="award_key" type="string" multiValued="true"/>
+    <field name="award_name" type="text_en_splitting" multiValued="true"/>
     <field name="series_key" type="string" multiValued="true"/>
     <field name="series_name" type="text_en_splitting" multiValued="true"/>
     <field name="series_position" type="string" multiValued="true"/>
@@ -276,6 +290,9 @@
    <field name="alternate_names" type="text_international" indexed="true" stored="true" multiValued="true"/>
    <field name="birth_date" type="string" indexed="true" stored="true"/>
    <field name="death_date" type="string" indexed="true" stored="true"/>
+   <!-- birth_date/death_date parsed into dates for sorting; see parse_user_entered_date -->
+   <field name="birth_timestamp" type="pdate" indexed="true" stored="true" sortMissingLast="true"/>
+   <field name="death_timestamp" type="pdate" indexed="true" stored="true" sortMissingLast="true"/>
    <field name="date" type="string" indexed="true" stored="true"/>
    <field name="work_count" type="pint" indexed="true" stored="true"/>
    <field name="top_work" type="string" indexed="false" stored="true"/>

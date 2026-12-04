@@ -134,7 +134,7 @@ if [[ $MANUAL_NODE_EXPORTER == 'true' ]]; then
       -v /:/host:ro \
       --log-opt max-size=512m \
       --log-opt max-file=4 \
-      prom/node-exporter:v1.12.1 \
+      prom/node-exporter:v1.13.1 \
       --path.procfs=/host/proc \
       --path.sysfs=/host/sys \
       --path.rootfs=/host \
@@ -179,4 +179,4 @@ echo "To start everything up, run:"
 echo "SERVERS=ol-web3 ./scripts/deployment/deploy.sh images"
 echo "SERVERS=ol-web3 ./scripts/deployment/restart_servers.sh"
 
-# TODO: For ol-www0 and ol-home0, follow instructions in https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing#setting-up-trending-nginx-log-access
+# TODO: For ol-www1 and ol-home0, follow instructions in https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing#setting-up-trending-nginx-log-access

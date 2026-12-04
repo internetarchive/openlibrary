@@ -23,6 +23,7 @@ from infogami.infobase.client import Nothing
 # handy utility to parse ISO date strings
 from infogami.infobase.utils import parse_datetime
 from infogami.utils.view import safeint
+from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
     from babel.core import Locale
@@ -129,7 +130,7 @@ def datestr(
     relative: bool = True,
 ) -> str:
     """Internationalized version of web.datestr."""
-    lang = lang or web.ctx.lang
+    lang = lang or get_request_lang()
     if relative:
         if now is None:
             now = datetime.now()
@@ -143,10 +144,11 @@ def datetimestr_utc(then):
     return then.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def format_date(date: datetime | None, lang: str | None = None) -> str:
-    lang = lang or web.ctx.lang
+def format_date(date: datetime | None, lang: str | None = None, format: str = "long") -> str:
+    """``format`` is a Babel width: "long" is "November 3, 2026", "medium" "Nov 3, 2026" in English."""
+    lang = lang or get_request_lang()
     locale = _get_babel_locale(lang)
-    return babel.dates.format_date(date, format="long", locale=locale)
+    return babel.dates.format_date(date, format=format, locale=locale)
 
 
 def _get_babel_locale(lang: str) -> Locale:

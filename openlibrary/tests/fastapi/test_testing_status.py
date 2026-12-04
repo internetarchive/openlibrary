@@ -1,7 +1,7 @@
 """Tests for the testing-environment status API and its underlying helper."""
 
 import asyncio
-import datetime
+import datetime as dt
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -481,7 +481,6 @@ async def test_deploy_drops_staged_removals():
     state = _make_state(prs=[doomed, survivor])
 
     with (
-        patch("openlibrary.plugins.openlibrary.status._is_maintainer", return_value=True),
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=state),
         patch("openlibrary.plugins.openlibrary.status._get_drift_info", return_value={}),
         patch("openlibrary.plugins.openlibrary.status.trigger_rebuild", return_value="unconfigured"),
@@ -605,7 +604,7 @@ def test_payload_includes_dropped_prs_as_readonly_rows():
     [(60, True), (status_module._DEPLOY_WINDOW + 60, False)],
 )
 def test_is_deploying_is_a_window_not_a_result(age_seconds, expected):
-    started = datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=age_seconds)
+    started = dt.datetime.now(dt.UTC) - dt.timedelta(seconds=age_seconds)
     state = _make_state()
     state.deploy_started_at = started.isoformat()
 
@@ -630,15 +629,6 @@ def test_load_testing_state_accepts_legacy_bare_array(tmp_path, monkeypatch):
     assert state.prs[0].pr == 13269
     assert state.prs[0].added_at == ""  # field that postdates the legacy format
     assert state.prs[0].pull_latest_sha == ""
-
-
-def test_ensure_testing_state_file_creates_empty_state(tmp_path, monkeypatch):
-    state_file = tmp_path / "_testing-prs.json"
-    monkeypatch.setattr(status_module, "TESTING_STATE_FILE", state_file)
-
-    status_module._ensure_testing_state_file()
-
-    assert json.loads(state_file.read_text()) == {"last_deploy_at": "", "prs": []}
 
 
 def test_ensure_testing_state_file_does_not_overwrite_existing(tmp_path, monkeypatch):
@@ -769,7 +759,6 @@ async def test_pull_latest_stages_the_new_head_sha():
     info = _gh_info(pr.pr).model_copy(update={"head_sha": "f" * 40})
 
     with (
-        patch("openlibrary.plugins.openlibrary.status._is_maintainer", return_value=True),
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=state),
         patch("openlibrary.plugins.openlibrary.status.get_pr_info", new_callable=AsyncMock, return_value=info),
         patch("openlibrary.plugins.openlibrary.status._save_testing_state") as mock_save,
@@ -815,7 +804,6 @@ async def test_deploy_unconfigured_answers_error_but_advances_state():
     state = _make_state(prs=[_make_pr(added_at="2026-08-01T10:00:00+00:00")])
 
     with (
-        patch("openlibrary.plugins.openlibrary.status._is_maintainer", return_value=True),
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=state),
         patch("openlibrary.plugins.openlibrary.status._get_drift_info", return_value={}),
         patch("openlibrary.plugins.openlibrary.status.trigger_rebuild", return_value="unconfigured"),
@@ -862,7 +850,6 @@ async def test_deploy_failure_never_persists_staged_changes():
     state = _make_deploy_state()
 
     with (
-        patch("openlibrary.plugins.openlibrary.status._is_maintainer", return_value=True),
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=state),
         patch(
             "openlibrary.plugins.openlibrary.status._get_drift_info",
@@ -886,7 +873,6 @@ async def test_deploy_success_applies_staged_changes_then_saves_once():
     pinned, toggled = state.prs
 
     with (
-        patch("openlibrary.plugins.openlibrary.status._is_maintainer", return_value=True),
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=state),
         patch(
             "openlibrary.plugins.openlibrary.status._get_drift_info",
@@ -920,7 +906,6 @@ async def test_deploy_records_who_clicked_it():
     user.key = "/people/mecha-kraken"
 
     with (
-        patch("openlibrary.plugins.openlibrary.status._is_maintainer", return_value=True),
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=state),
         patch("openlibrary.plugins.openlibrary.status._get_drift_info", return_value={}),
         patch("openlibrary.plugins.openlibrary.status.trigger_rebuild", return_value="triggered"),

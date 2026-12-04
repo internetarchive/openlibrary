@@ -34,8 +34,9 @@ beforeAll(() => {
     };
 
     global.IntersectionObserver = class {
-        constructor(callback) {
+        constructor(callback, options = {}) {
             this.callback = callback;
+            this.options = options;
             this.elements = [];
             intersectionObservers.push(this);
         }
@@ -501,6 +502,23 @@ describe('near-end event', () => {
         expect(handler.mock.calls[1][0].detail.itemCount).toBe(22);
     });
 
+    it('resetNearEnd re-fires when replaced items leave the count unchanged', async () => {
+        const { el, scrollTo, settle } = await mountCarousel(18);
+        const handler = vi.fn();
+        el.addEventListener('ol-carousel-near-end', handler);
+
+        await scrollTo(el._pageOffsets[1]);
+        await settle();
+        expect(handler).toHaveBeenCalledTimes(1);
+
+        await settle(); // same count, so a plain settle stays quiet
+        expect(handler).toHaveBeenCalledTimes(1);
+
+        el.resetNearEnd();
+        expect(handler).toHaveBeenCalledTimes(2);
+        expect(handler.mock.calls[1][0].detail.itemCount).toBe(18);
+    });
+
     it('fires on first render when the rail is too short to fill the buffer', async () => {
         const handler = vi.fn();
         document.addEventListener('ol-carousel-near-end', handler);
@@ -511,10 +529,13 @@ describe('near-end event', () => {
     });
 });
 
+// The carousel also runs a page-ahead observer for deferred items; this is the in-view one.
+const inViewObserver = () => intersectionObservers.find(io => io.options.threshold !== undefined);
+
 describe('in-view tracking', () => {
     it('marks intersecting items with data-in-view and reports their indices', async () => {
         const { el } = await mountCarousel(18);
-        const io = intersectionObservers[intersectionObservers.length - 1];
+        const io = inViewObserver();
         io.trigger([el.children[0], el.children[1]]);
         expect(el.children[0].hasAttribute('data-in-view')).toBe(true);
         expect(el.children[2].hasAttribute('data-in-view')).toBe(false);
@@ -523,7 +544,7 @@ describe('in-view tracking', () => {
 
     it('clears the mark when an item leaves the viewport', async () => {
         const { el } = await mountCarousel(18);
-        const io = intersectionObservers[intersectionObservers.length - 1];
+        const io = inViewObserver();
         io.trigger([el.children[0]]);
         io.trigger([el.children[8]]);
         expect(el.children[0].hasAttribute('data-in-view')).toBe(false);
@@ -533,7 +554,7 @@ describe('in-view tracking', () => {
     it('observes items appended later', async () => {
         const { el, appendItems } = await mountCarousel(18);
         await appendItems(2);
-        const io = intersectionObservers[intersectionObservers.length - 1];
+        const io = inViewObserver();
         expect(io.elements).toHaveLength(20);
         expect(io.elements).toContain(el.children[19]);
     });
@@ -978,6 +999,17 @@ describe('translatable labels', () => {
         expect(el.shadowRoot.querySelectorAll('.indicator')[1].getAttribute('aria-label')).toBe('Go to page 2 of 3');
     });
 
+    it('translates the defaults from the page catalog', async () => {
+        window.OL_I18N = { 'Carousel pages': 'Pages du carrousel', 'Go to page {page} of {total}': 'Aller à la page {page} sur {total}' };
+        try {
+            const { el } = await mountCarousel(18, { showIndicators: true });
+            expect(el.shadowRoot.querySelector('.indicators').getAttribute('aria-label')).toBe('Pages du carrousel');
+            expect(el.shadowRoot.querySelectorAll('.indicator')[1].getAttribute('aria-label')).toBe('Aller à la page 2 sur 3');
+        } finally {
+            delete window.OL_I18N;
+        }
+    });
+
     it('takes translated labels from attributes', async () => {
         const { el } = await mountCarousel(18, { showIndicators: true });
         el.setAttribute('label-pages', 'Pages du carrousel');
@@ -1028,10 +1060,10 @@ describe('teardown', () => {
         expect(resizeObservers[0].elements).toHaveLength(0);
     });
 
-    it('disconnects the item observer when removed', async () => {
+    it('disconnects the item observers when removed', async () => {
         const { el } = await mountCarousel(18);
-        const io = intersectionObservers[intersectionObservers.length - 1];
         el.remove();
-        expect(io.elements).toHaveLength(0);
+        expect(intersectionObservers.length).toBeGreaterThan(0);
+        intersectionObservers.forEach(io => expect(io.elements).toHaveLength(0));
     });
 });

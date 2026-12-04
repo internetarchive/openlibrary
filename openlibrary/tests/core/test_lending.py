@@ -248,12 +248,11 @@ class TestGetLoanHistoryData:
         response.json.return_value = {"history": {"items": []}}
         with (
             patch.object(lending.OpenLibraryAccount, "get_by_username", return_value=Mock()),
-            patch("openlibrary.core.lending.web.cookies", return_value={"s3": "irrelevant"}),
             patch("openlibrary.core.lending.parse_s3_cookie", return_value=None),
             patch("openlibrary.core.lending.s3_loan_api", return_value=response) as mock_api,
             patch("openlibrary.core.lending.get_items_and_add_availability", return_value={}),
         ):
-            result = lending.get_loan_history_data("someuser", page=1)
+            result = lending.get_loan_history_data("someuser", page=1, s3_cookie="irrelevant")
 
         # Must short-circuit: calling the real s3_loan_api with None keys raises
         # TypeError on `s3_keys | kwargs`, which 500s /account/loans.
@@ -273,12 +272,36 @@ class TestGetLoanHistoryData:
         response.json.return_value = {"history": {"items": []}}
         with (
             patch.object(lending.OpenLibraryAccount, "get_by_username", return_value=Mock()),
-            patch("openlibrary.core.lending.web.cookies", return_value={"s3": "irrelevant"}),
             patch("openlibrary.core.lending.parse_s3_cookie", return_value={"access": "a", "secret": "s"}),
             patch("openlibrary.core.lending.s3_loan_api", return_value=response) as mock_api,
             patch("openlibrary.core.lending.get_items_and_add_availability", return_value={}),
         ):
-            result = lending.get_loan_history_data("someuser", page=1)
+            result = lending.get_loan_history_data("someuser", page=1, s3_cookie="irrelevant")
 
         mock_api.assert_called_once()
         assert result["docs"] == []
+
+    def test_unknown_account_raises_account_not_found(self):
+        with (
+            patch.object(lending.OpenLibraryAccount, "get_by_username", return_value=None),
+            patch("openlibrary.core.lending.s3_loan_api") as mock_api,
+            pytest.raises(lending.AccountNotFoundError),
+        ):
+            lending.get_loan_history_data("nobody", page=1, s3_cookie="irrelevant")
+
+        mock_api.assert_not_called()
+
+
+def test_editions_for_availability_skips_the_error_of_a_failed_request():
+    # A timed-out availability request answers with "error" and "details" strings beside the items.
+    answer = {
+        "ocaid1": {"status": "error", "openlibrary_edition": "OL1M"},
+        "ocaid2": {"status": "error"},
+        "error": "request_timeout",
+        "details": "timed out",
+    }
+    edition = SimpleNamespace(ocaid="ocaid1")
+    with patch.object(lending, "site", Mock(**{"get.return_value.get_many.return_value": [edition]})) as site:
+        assert lending.editions_for_availability(answer) == {"ocaid1": edition}
+    site.get.return_value.get_many.assert_called_once_with(["/books/OL1M"])
+    assert edition.availability == answer["ocaid1"]

@@ -1,20 +1,23 @@
-import datetime
+import datetime as dt
 import json
 import logging
 from pathlib import Path
 from typing import Final
 
 import pytest
+import requests
 import web
 
 from openlibrary.bookworm import harvest, opds
+from openlibrary.bookworm.adapters import bookdash as bookdash_adapter
+from openlibrary.bookworm.adapters.bookdash import BookdashAdapter
 from openlibrary.bookworm.harvest import _as_utc
 from openlibrary.bookworm.registry import CURSOR_MODIFIED_SINCE, FeedRegistry
 from openlibrary.core.acquisitions import Acquisition
 from openlibrary.core.db import get_db
 
 SAMPLES = Path(__file__).parent / "samples"
-NOW: Final = datetime.datetime(2026, 7, 30, tzinfo=datetime.UTC)
+NOW: Final = dt.datetime(2026, 7, 30, tzinfo=dt.UTC)
 
 FEED_REGISTRY_DDL: Final = """
 CREATE TABLE feed_registry (
@@ -117,10 +120,10 @@ def test_harvest_bwb_submits_import_items_carrying_acquisitions(bookworm_db):
 def test_harvest_gutenberg_injects_modified_since_and_open_access(bookworm_db):
     FeedRegistry.register("project_gutenberg", "https://g/opds/search?sort=fil", id_strategy="gutenberg", cursor_style=CURSOR_MODIFIED_SINCE)
     feed = FeedRegistry.find("project_gutenberg", "https://g/opds/search?sort=fil")
-    FeedRegistry.advance(feed.id, last_updated=datetime.datetime(2026, 7, 20))
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2026, 7, 20))
     feed = FeedRegistry.get_by_id(feed.id)
 
-    fetch_url = feed.request_url(datetime.datetime(2026, 7, 20, tzinfo=datetime.UTC))
+    fetch_url = feed.request_url(dt.datetime(2026, 7, 20, tzinfo=dt.UTC))
     assert "modified_since=2026-07-20" in fetch_url
     session = FakeSession({fetch_url: feed_page("gutenberg")})
 
@@ -193,9 +196,9 @@ def test_dry_run_on_a_modified_since_feed_leaves_the_cursor_alone(bookworm_db):
     """The native path advances to run time, so it needs its own guard."""
     FeedRegistry.register("project_gutenberg", "https://g/opds/search?sort=fil", id_strategy="gutenberg", cursor_style=CURSOR_MODIFIED_SINCE)
     feed = FeedRegistry.find("project_gutenberg", "https://g/opds/search?sort=fil")
-    FeedRegistry.advance(feed.id, last_updated=datetime.datetime(2026, 7, 20))
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2026, 7, 20))
     feed = FeedRegistry.get_by_id(feed.id)
-    session = FakeSession({feed.request_url(datetime.datetime(2026, 7, 20, tzinfo=datetime.UTC)): feed_page("gutenberg")})
+    session = FakeSession({feed.request_url(dt.datetime(2026, 7, 20, tzinfo=dt.UTC)): feed_page("gutenberg")})
 
     result = harvest.harvest_feed(feed, session=session, now=NOW, dry_run=True)
 
@@ -425,7 +428,7 @@ def test_a_changed_price_is_restaged_for_the_catalog(bookworm_db):
         pub["metadata"]["modified"] = "2126-01-01T00:00:00Z".replace("2126", "2026")
     # Only terminal rows are refreshable, so simulate ImportBot completing it.
     bookworm_db.query("UPDATE import_item SET status='created'")
-    FeedRegistry.advance(feed.id, last_updated=datetime.datetime(2020, 1, 1))
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
     feed = FeedRegistry.get_by_id(feed.id)
 
     harvest.harvest_feed(feed, session=FakeSession({"https://bwb/opds": changed}), now=NOW)
@@ -448,7 +451,7 @@ def test_an_unchanged_republish_does_not_requeue(bookworm_db):
 
     bookworm_db.query("UPDATE import_item SET status='created'")
 
-    FeedRegistry.advance(feed.id, last_updated=datetime.datetime(2020, 1, 1))
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
     result = harvest.harvest_feed(FeedRegistry.get_by_id(feed.id), session=FakeSession({"https://bwb/opds": feed_page("bwb")}), now=NOW)
 
     assert result.get("refreshed", 0) == 0
@@ -513,7 +516,7 @@ def test_gate_two_drops_an_unchanged_multi_link_publication(bookworm_db):
     )
     bookworm_db.query("UPDATE import_item SET status='created', data=NULL")
 
-    FeedRegistry.advance(feed.id, last_updated=datetime.datetime(2020, 1, 1))
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
     result = harvest.harvest_feed(
         FeedRegistry.get_by_id(feed.id),
         session=FakeSession({"https://g/opds": {"publications": [pub], "links": []}}),
@@ -563,7 +566,7 @@ def test_the_cursor_does_not_advance_past_a_rejected_publication(bookworm_db):
 
     assert result["records"] == 0
     cursor = _as_utc(FeedRegistry.get_by_id(feed.id).last_updated)
-    assert cursor > _as_utc(datetime.datetime(2026, 8, 15, tzinfo=datetime.UTC)) or cursor == _as_utc(NOW), (
+    assert cursor > _as_utc(dt.datetime(2026, 8, 15, tzinfo=dt.UTC)) or cursor == _as_utc(NOW), (
         "an empty run advances to now, but must not adopt the rejected record's own timestamp"
     )
 
@@ -795,3 +798,309 @@ class TestRetries:
         """The harvester only GETs; retrying anything else would be a footgun
         for a future caller that reuses this session."""
         assert set(self._adapter().max_retries.allowed_methods or ()) == {"GET"}
+
+
+# ---------------------------------------------------------------------------
+# feed_type dispatch to a source adapter (#14749)
+# ---------------------------------------------------------------------------
+
+SAMPLES_BD = SAMPLES / "bookdash"
+BOOKDASH_SITEMAP = "https://bookdash.org/books-sitemap.xml"
+BOOKDASH_BOOK_URLS = [
+    "https://bookdash.org/books/a-beautiful-day/",
+    "https://bookdash.org/books/usuku-oluhle/",
+    "https://bookdash.org/books/no-cover-book/",
+    "https://bookdash.org/books/no-lastmod-book/",
+]
+
+
+class _BytesResponse:
+    """A response carrying bytes (for the sitemap) or text (for a page)."""
+
+    def __init__(self, *, content: bytes = b"", text: str = ""):
+        self.content = content
+        self.text = text
+        self.status_code = 200
+
+    def raise_for_status(self):
+        pass
+
+
+class _BookdashSession:
+    def __init__(self):
+        real = (SAMPLES_BD / "a-beautiful-day.html").read_text()
+        self.responses = {BOOKDASH_SITEMAP: _BytesResponse(content=(SAMPLES_BD / "sitemap.xml").read_bytes())}
+        for url in BOOKDASH_BOOK_URLS:
+            self.responses[url] = _BytesResponse(text=real)
+        self.calls: list[str] = []
+
+    def get(self, url, **kwargs):
+        self.calls.append(url)
+        return self.responses[url]
+
+
+def test_get_adapter_dispatches_on_feed_type():
+    opds_feed = FeedRegistry(provider_name="lenny", url="https://lenny/opds", feed_type="opds", data={})
+    assert isinstance(harvest.get_adapter(opds_feed), harvest.OpdsAdapter)
+
+    bd_feed = FeedRegistry(provider_name="bookdash", url=BOOKDASH_SITEMAP, feed_type="bookdash", data={})
+    assert isinstance(harvest.get_adapter(bd_feed), BookdashAdapter)
+
+
+def test_get_adapter_treats_empty_feed_type_as_opds():
+    # Rows written before feed_type was a dispatch key carry no value.
+    feed = FeedRegistry(provider_name="x", url="u", feed_type="", data={})
+    assert isinstance(harvest.get_adapter(feed), harvest.OpdsAdapter)
+
+
+def test_get_adapter_unknown_feed_type_raises():
+    feed = FeedRegistry(provider_name="x", url="u", feed_type="mystery", data={})
+    with pytest.raises(ValueError, match="no adapter for feed_type"):
+        harvest.get_adapter(feed)
+
+
+def test_harvest_bookdash_full_crawl_stages_import_items(bookworm_db, monkeypatch):
+    """A non-OPDS feed harvests through the shared full-crawl staging path."""
+    monkeypatch.setattr(bookdash_adapter, "REQUEST_DELAY", 0)
+    feed = _register_active("bookdash", BOOKDASH_SITEMAP, feed_type="bookdash", id_strategy="slug", cursor_style="client")
+
+    result = harvest.harvest_feed(feed, session=_BookdashSession(), now=NOW)
+
+    assert result["records"] == 4
+    rows = list(bookworm_db.select("import_item"))
+    assert "bookdash:a-beautiful-day" in {r.ia_id for r in rows}
+    data = json.loads(next(r.data for r in rows if r.ia_id == "bookdash:a-beautiful-day"))
+    assert data["identifiers"] == {"bookdash": ["a-beautiful-day"]}
+    assert data["source_records"] == ["bookdash:a-beautiful-day"]
+
+    # A non-OPDS feed's batch is named *-feed, not the misleading *-opds.
+    assert {b.name for b in bookworm_db.select("import_batch")} == {"bookdash-feed"}
+
+    # Full crawl with clustered lastmods: the cursor advances, so a second pass
+    # over the same sitemap stages nothing new.
+    refreshed = FeedRegistry.get_by_id(feed.id)
+    assert refreshed is not None
+    assert refreshed.last_updated is not None
+
+
+def test_harvest_bookdash_advances_cursor_so_second_pass_is_idle(bookworm_db, monkeypatch):
+    monkeypatch.setattr(bookdash_adapter, "REQUEST_DELAY", 0)
+    feed = _register_active("bookdash", BOOKDASH_SITEMAP, feed_type="bookdash", id_strategy="slug", cursor_style="client")
+
+    # `now` must be after the fixture's lastmods (2026-11-27) or the full-crawl
+    # cursor clamps to `now` (its guard against a future-dated cursor) and never
+    # reaches max_modified. With a later `now` the cursor parks at 2026-11-27.
+    first_now = dt.datetime(2026, 11, 28, tzinfo=dt.UTC)
+    harvest.harvest_feed(feed, session=_BookdashSession(), now=first_now)
+    # Second pass from the advanced cursor: the 2026-11-27 books are now <= cursor.
+    later = dt.datetime(2026, 12, 1, tzinfo=dt.UTC)
+    second = harvest.harvest_feed(FeedRegistry.get_by_id(feed.id), session=_BookdashSession(), now=later)
+
+    # Only the book that carries no <lastmod> (modified=None) is reconsidered.
+    assert second["records"] == 1
+
+
+def test_harvest_bookdash_transient_failure_holds_the_cursor(bookworm_db, monkeypatch):
+    """A transient page failure must leave the cursor un-advanced so nothing is lost."""
+    monkeypatch.setattr(bookdash_adapter, "REQUEST_DELAY", 0)
+    feed = _register_active("bookdash", BOOKDASH_SITEMAP, feed_type="bookdash", id_strategy="slug", cursor_style="client")
+
+    class FailingSession(_BookdashSession):
+        def get(self, url, **kwargs):
+            if url == "https://bookdash.org/books/no-cover-book/":
+                resp = _BytesResponse()
+                resp.status_code = 503
+                resp.raise_for_status = lambda: (_ for _ in ()).throw(requests.HTTPError("503", response=resp))
+                self.calls.append(url)
+                return resp
+            return super().get(url, **kwargs)
+
+    # harvest_all isolates a failing feed: it reports error rather than raising.
+    results = {r["feed"]: r for r in harvest.harvest_all(session=FailingSession())}
+    assert results["bookdash"].get("error") is True
+
+    # The cursor must NOT have advanced, so the next run retries the whole window.
+    after = FeedRegistry.get_by_id(feed.id)
+    assert after is not None
+    assert after.last_updated is None
+
+
+# Standard Ebooks (#14748): the Feed Registry's first AUTHENTICATED source.
+#
+# Auth is HTTP Basic with username = API key, blank password. The key lives
+# only in olsystem config under the name `standard_ebooks_key`; the feed row
+# stores that NAME, never the secret, and the secret is never logged.
+# ---------------------------------------------------------------------------
+
+SE_URL: Final = "https://standardebooks.org/feeds/opds/all"
+SE_AUTH: Final = {"auth": {"scheme": "http_basic", "username_from_config": "standard_ebooks_key"}}
+
+
+def _se_feed(bookworm_db, *, active=True, **extra_data):
+    data = {**SE_AUTH, **extra_data}
+    feed = FeedRegistry.register("standard_ebooks", SE_URL, id_strategy="standard_ebooks", cursor_style="client", data=data)
+    assert feed is not None
+    if active:
+        FeedRegistry.set_status(feed.id, "active")
+    return FeedRegistry.get_by_id(feed.id)
+
+
+def _config(**values):
+    return web.storage(values)
+
+
+def test_auth_is_applied_to_the_session(bookworm_db, monkeypatch):
+    """The harvest session carries HTTP Basic auth: username = key, blank pw."""
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="SECRET-KEY"))
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    harvest.harvest_feed(feed, session=session, now=NOW)
+
+    assert isinstance(session.auth, tuple)
+    assert session.auth == ("SECRET-KEY", "")
+
+
+def test_auth_is_not_applied_to_a_feed_without_auth_config(bookworm_db, monkeypatch):
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="SECRET-KEY"))
+    FeedRegistry.register("betterworldbooks", "https://bwb/opds", id_strategy="isbn")
+    feed = FeedRegistry.find("betterworldbooks", "https://bwb/opds")
+    session = FakeSession({"https://bwb/opds": feed_page("bwb")})
+
+    harvest.harvest_feed(feed, session=session, now=NOW)
+
+    assert getattr(session, "auth", None) is None
+
+
+def test_auth_fails_closed_when_the_key_is_missing(bookworm_db, monkeypatch):
+    """A feed configured for auth whose config key is unset must FAIL, not fetch.
+
+    Fetching unauthenticated would 401 at best; the danger is a feed that serves
+    a degraded-but-200 response, whose cursor would then advance past records we
+    never really got. Failing leaves the cursor untouched for the next run.
+    """
+    monkeypatch.setattr(harvest, "config", _config())  # no standard_ebooks_key
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    # The error names the CONFIG KEY so ops can fix it, and contains no secret.
+    with pytest.raises(ValueError, match="standard_ebooks_key"):
+        harvest.harvest_feed(feed, session=session, now=NOW)
+
+    # cursor untouched
+    assert FeedRegistry.get_by_id(feed.id).last_updated is None
+    # nothing staged
+    assert list(bookworm_db.select("import_item")) == []
+
+
+def test_auth_falls_back_to_an_env_var_when_config_is_unset(bookworm_db, monkeypatch):
+    """Local runs without olsystem can supply the key as OL_<KEY_NAME>.
+
+    The env fallback exists so a developer (or Mek's keyed live test) can run the
+    harvester outside the cron container, where ``config`` has no
+    ``standard_ebooks_key``. Prod keeps using the config path; the env var is a
+    convenience, not a prod code path.
+    """
+    monkeypatch.setattr(harvest, "config", _config())  # no standard_ebooks_key
+    monkeypatch.setenv("OL_STANDARD_EBOOKS_KEY", "ENV-FAKE-KEY")
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    harvest.harvest_feed(feed, session=session, now=NOW)
+
+    assert session.auth == ("ENV-FAKE-KEY", "")
+
+
+def test_config_wins_over_the_env_var_when_both_are_set(bookworm_db, monkeypatch):
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="CONFIG-KEY"))
+    monkeypatch.setenv("OL_STANDARD_EBOOKS_KEY", "ENV-FAKE-KEY")
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    harvest.harvest_feed(feed, session=session, now=NOW)
+
+    assert session.auth == ("CONFIG-KEY", "")
+
+
+def test_auth_still_fails_closed_when_neither_config_nor_env_is_set(bookworm_db, monkeypatch):
+    monkeypatch.setattr(harvest, "config", _config())
+    monkeypatch.delenv("OL_STANDARD_EBOOKS_KEY", raising=False)
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    with pytest.raises(ValueError, match="standard_ebooks_key"):
+        harvest.harvest_feed(feed, session=session, now=NOW)
+
+
+def test_harvest_all_reports_a_missing_key_as_a_failed_feed(bookworm_db, monkeypatch):
+    """The fail-closed error must surface as a reported failure, not a crash."""
+    monkeypatch.setattr(harvest, "config", _config())
+    _se_feed(bookworm_db)
+
+    results = harvest.harvest_all(session=FakeSession({SE_URL: feed_page("standard_ebooks")}))
+
+    assert any(r.get("feed") == "standard_ebooks" and r.get("error") for r in results)
+
+
+def test_standard_ebooks_full_crawl_stages_items_with_identifiers(bookworm_db, monkeypatch):
+    """End to end: a full-crawl SE harvest stages import_items keyed by the SE id."""
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="SECRET-KEY"))
+    feed = _se_feed(bookworm_db)
+    session = FakeSession({SE_URL: feed_page("standard_ebooks")})
+
+    result = harvest.harvest_feed(feed, session=session, now=NOW)
+    assert result["records"] == 2
+
+    rows = list(bookworm_db.select("import_item"))
+    assert {r.ia_id for r in rows} == {
+        "standard_ebooks:jane-austen/pride-and-prejudice",
+        "standard_ebooks:leo-tolstoy/what-is-art/aylmer-maude",
+    }
+    data = json.loads(next(r.data for r in rows if r.ia_id.endswith("pride-and-prejudice")))
+    assert data["identifiers"] == {"standard_ebooks": ["jane-austen/pride-and-prejudice"]}
+    assert all(a["data"]["access"] == "open-access" for a in data["acquisitions"])
+
+
+def test_next_link_detected_when_rel_is_an_array():
+    """Standard Ebooks' pagination `next` rel is an array; following it must work.
+
+    `iter_pages` reads feed-level links straight from JSON, so a `rel: ["next"]`
+    would be missed by a bare `== "next"` check and the crawl would stop after
+    page one -- harvesting only the first page of the catalogue.
+    """
+    pub = {"metadata": {"title": "X"}}
+    page1 = {"publications": [pub], "links": [{"rel": ["next"], "href": "https://se/all?page=2"}]}
+    page2 = {"publications": [pub], "links": []}
+    session = FakeSession({"https://se/all": page1, "https://se/all?page=2": page2})
+    pages = list(harvest.iter_pages("https://se/all", session))
+    assert session.calls == ["https://se/all", "https://se/all?page=2"]
+    assert len(pages) == 2
+
+
+def test_a_shared_session_never_carries_one_feeds_key_to_another(bookworm_db, monkeypatch):
+    """`harvest_all(session=...)` hands ONE session to every feed in turn. If the
+    authenticated feed's `session.auth` were left set, the next feed's request
+    would send Standard Ebooks' API key to a THIRD-PARTY host (gutenberg.org,
+    archive.org, betterworldbooks). The session's auth must be scoped per feed.
+    """
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="SECRET-KEY"))
+    _se_feed(bookworm_db)  # id 1: authenticated, harvested first
+    FeedRegistry.register("betterworldbooks", "https://bwb/opds", id_strategy="isbn")
+    bwb = FeedRegistry.find("betterworldbooks", "https://bwb/opds")
+    FeedRegistry.set_status(bwb.id, "active")
+
+    class RecordingSession(FakeSession):
+        def __init__(self, pages):
+            super().__init__(pages)
+            self.auth = None
+            self.auth_by_url: dict[str, object] = {}
+
+        def get(self, url, **kwargs):
+            self.auth_by_url[url] = self.auth
+            return super().get(url, **kwargs)
+
+    shared = RecordingSession({SE_URL: feed_page("standard_ebooks"), "https://bwb/opds": feed_page("bwb")})
+    harvest.harvest_all(session=shared)
+
+    assert shared.auth_by_url[SE_URL] == ("SECRET-KEY", "")  # SE got its key
+    assert shared.auth_by_url["https://bwb/opds"] is None  # BWB did NOT inherit it
