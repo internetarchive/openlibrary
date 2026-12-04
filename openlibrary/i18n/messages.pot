@@ -165,16 +165,16 @@ msgid_plural "%(count)s items"
 msgstr[0] ""
 msgstr[1] ""
 
+#: batch_import_list.html contribute/admin/parts.html.jinja
+msgid "Clear"
+msgstr ""
+
 #: batch_import_list.html
 msgid "Status:"
 msgstr ""
 
 #: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja
 msgid "All"
-msgstr ""
-
-#: batch_import_list.html
-msgid "Default sort: date added, newest first."
 msgstr ""
 
 #: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py status.html.jinja type/author/edit.html type/language/view.html
@@ -4546,10 +4546,6 @@ msgstr ""
 
 #: contribute/admin/parts.html.jinja openlibrary/plugins/openlibrary/contribute.py stats/tasks.html.jinja
 msgid "Goal reached"
-msgstr ""
-
-#: contribute/admin/parts.html.jinja
-msgid "Clear"
 msgstr ""
 
 #: contribute/admin/project.html.jinja
