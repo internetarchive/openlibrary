@@ -6,7 +6,7 @@ $def sort_link(field, label):
     $# Clicking the active column flips its order; any other column starts newest/highest first.
     $ next_order = 'asc' if field == sort_field and sort_order == 'desc' else 'desc'
     $ is_default = '%s %s' % (field, next_order) == default_sort
-    <a href="$changequery(page=None, sort=None if is_default else '%s %s' % (field, next_order))">$label</a>
+    <a href="$changequery(page=None, sort=None if is_default else '%s %s' % (field, next_order))" $:cond(field == sort_field, 'class="batch-table__sorted"')>$label</a>
     $if field == sort_field:
         <span aria-hidden="true">$('▼' if sort_order == 'desc' else '▲')</span>
 
@@ -42,7 +42,6 @@ $def sort_link(field, label):
       $else:
         <a href="$changequery(page=None, status=s)">$s</a>
   </p>
-  <p>$_("Default sort: date added, newest first.")</p>
 
   <table class="changeHistory batch-table">
     <thead>

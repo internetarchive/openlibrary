@@ -185,10 +185,6 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: batch_import_list.html
-msgid "Default sort: date added, newest first."
-msgstr ""
-
 #: batch_import_list.html batch_import_view.html merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html
 msgid "Submitter"
 msgstr ""

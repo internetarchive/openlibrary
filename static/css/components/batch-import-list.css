@@ -206,6 +206,10 @@
   }
 }
 
+.batch-table__sorted {
+  font-weight: var(--font-weight-bold);
+}
+
 .batch-table__progress {
   width: 30%;
   min-width: 10rem;
