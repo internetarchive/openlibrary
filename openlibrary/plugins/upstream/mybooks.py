@@ -432,8 +432,9 @@ class MyBooksTemplate:
     # Keys that can be accessed when not logged in
     PUBLIC_KEYS = READING_LOG_KEYS | {"lists", "list"} | {"mybooks"}
 
-    # Pages offering a share button when the reading log is public
-    SHAREABLE_KEYS = READING_LOG_KEYS | {"lists", "list"}
+    # Pages offering a share button when the reading log is public. Lists are
+    # curated to be passed around; reading-log shelves are not.
+    SHAREABLE_KEYS = frozenset({"lists", "list"})
 
     # Keys that are only accessible when logged in
     # unioned with the public keys
