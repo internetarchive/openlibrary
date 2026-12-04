@@ -259,10 +259,71 @@
   color: var(--color-text-secondary);
 }
 
-/* Current page: color only, so nothing re-measures. The count stays secondary. */
+/* Current page, or the row just pressed (`is-pending`, set by
+   js/mybooks-sidebar.js) while its page loads. The count stays secondary. */
 .sb-row[aria-current="page"],
-.sb-row[aria-current="page"] .sb-row-icon {
+.sb-row.is-pending {
+  background-color: var(--color-control-selected-bg);
+}
+
+.sb-row[aria-current="page"],
+.sb-row[aria-current="page"] .sb-row-icon,
+.sb-row.is-pending,
+.sb-row.is-pending .sb-row-icon {
   color: var(--color-link);
+}
+
+.sb-row[aria-current="page"]:focus-visible,
+.sb-row[aria-current="page"]:active,
+.sb-row.is-pending:focus-visible,
+.sb-row.is-pending:active {
+  background-color: var(--color-control-selected-bg-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-row[aria-current="page"]:hover,
+  .sb-row.is-pending:hover {
+    background-color: var(--color-control-selected-bg-hover);
+  }
+}
+
+/* The selection moves to the pressed row as soon as it is pressed. */
+.is-navigating .sb-row[aria-current="page"]:not(.is-pending) {
+  background-color: transparent;
+  color: var(--color-text);
+}
+
+.is-navigating .sb-row[aria-current="page"]:not(.is-pending) .sb-row-icon {
+  color: var(--color-icon-muted);
+}
+
+/* The spinner takes the count's place at the trailing edge. */
+.sb-row.is-pending .sb-row-count {
+  display: none;
+}
+
+.sb-row.is-pending::after {
+  content: "";
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--border-radius-circle);
+  animation: sb-row-spin var(--duration-spin) linear infinite;
+}
+
+@keyframes sb-row-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-row.is-pending::after {
+    animation: none;
+  }
 }
 
 /* ── 5. Reading goal ────────────────────────────────────────────── */

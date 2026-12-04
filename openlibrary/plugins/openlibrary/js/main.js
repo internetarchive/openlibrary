@@ -459,6 +459,11 @@ $(function () {
         import('./hamburger-drawer').then(module => module.initHamburgerDrawer(hamburgerTrigger, hamburgerDrawer));
     }
 
+    const myBooksMenus = document.querySelectorAll('.mybooks-menu, .mobile-sidebar-panel');
+    if (myBooksMenus.length) {
+        import('./mybooks-sidebar').then(module => module.initMyBooksSidebar(myBooksMenus));
+    }
+
     // Browse menu: send one analytics event each time the popover opens
     // (pointer or keyboard), so we can measure open-rate and click-through.
     // Scoped to the browse popover on purpose rather than a global
