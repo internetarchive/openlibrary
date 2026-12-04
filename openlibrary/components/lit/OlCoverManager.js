@@ -33,8 +33,8 @@ const SHARED_STRINGS = {
     kindTitlePage: _('Title page'),
     kindPhoto: _('Photo'),
     uploadedBy: _('Uploaded by %(name)s'),
+    uploadedByShort: _('By %(name)s'),
     titleYou: _('Your upload'),
-    detailJustNow: _('Just now'),
     detailSize: _('%(width)s × %(height)s px'),
     detailId: _('Image %(id)s'),
     remove: _('Remove'),
@@ -222,13 +222,6 @@ export class OlCoverManager extends LitElement {
                 align-items: start;
             }
 
-            /* On a phone the slots stay small, so the list is in view under them. */
-            @media (max-width: 767px) {
-                .pair {
-                    grid-template-columns: repeat(2, minmax(0, 128px));
-                }
-            }
-
             .slot {
                 min-width: 0;
             }
@@ -294,6 +287,20 @@ export class OlCoverManager extends LitElement {
                 margin-top: var(--spacing-sm);
                 font-size: var(--font-size-body-small);
                 line-height: var(--line-height-meta);
+            }
+
+            .title-short {
+                display: none;
+            }
+
+            @media (max-width: 767px) {
+                .title-long {
+                    display: none;
+                }
+
+                .title-short {
+                    display: inline;
+                }
             }
 
             .caption .title {
@@ -398,13 +405,6 @@ export class OlCoverManager extends LitElement {
                 min-width: 0;
             }
 
-            .title-line {
-                display: flex;
-                align-items: center;
-                gap: var(--spacing-xs);
-                min-width: 0;
-            }
-
             .option .title {
                 min-width: 0;
                 overflow: hidden;
@@ -431,8 +431,9 @@ export class OlCoverManager extends LitElement {
             }
 
             /* Marks the record's current image in the list. */
+            /* Above the title, so a long uploader name keeps the row's full width. */
             .tag {
-                flex: none;
+                align-self: flex-start;
                 padding: 0 var(--spacing-xs);
                 border: var(--border-width-thin) solid var(--color-info-border);
                 border-radius: var(--border-radius-badge);
@@ -897,7 +898,11 @@ export class OlCoverManager extends LitElement {
                 new Promise(resolve => {
                     const img = new Image();
                     // Amazon answers a 1x1 GIF when it has no cover for the ISBN.
-                    img.onload = () => resolve(img.naturalWidth >= 10);
+                    img.onload = () => {
+                        // Amazon's thumbnail is the file a save copies in, so its size is the cover's.
+                        if (item.kind === 'amazon') Object.assign(item, { width: img.naturalWidth, height: img.naturalHeight });
+                        resolve(img.naturalWidth >= 10);
+                    };
                     img.onerror = () => resolve(false);
                     img.src = item.thumb;
                 }).then(ok => {
@@ -1213,27 +1218,35 @@ export class OlCoverManager extends LitElement {
                 return { title: this._t('sourceArchive'), kind: this._t('kindCover'), details: [], row: [this._t('kindCover')] };
             case 'archive_title':
                 return { title: this._t('sourceArchive'), kind: this._t('kindTitlePage'), details: [], row: [this._t('kindTitlePage')] };
-            case 'amazon':
-                return { title: this._t('sourceAmazon'), details: [], row: [] };
+            case 'amazon': {
+                const size = this._size(item);
+                return { title: this._t('sourceAmazon'), details: [size].filter(Boolean), row: [size].filter(Boolean) };
+            }
             case 'wikidata':
                 return { title: this._t('sourceWikidata'), kind: this._t('kindPhoto'), details: [], row: [] };
             case 'edition':
                 return { title: this._t('sourceEdition'), details: item.details ?? [], row: item.details ?? [] };
             default: {
-                const lang = document.documentElement.lang || 'en';
-                const number = new Intl.NumberFormat(lang);
-                const size = item.width && item.height ? this._t('detailSize', { width: number.format(item.width), height: number.format(item.height) }) : '';
-                const justNow = this._t('detailJustNow');
-                if (item.session) return { title: this._t('titleYou'), details: [justNow, size].filter(Boolean), row: [justNow] };
+                const size = this._size(item);
+                if (item.session) return { title: this._t('titleYou'), details: [size].filter(Boolean), row: [size].filter(Boolean) };
                 const uploader = item.added_by?.name;
-                const date = item.created ? new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(new Date(item.created)) : '';
-                const details = [date, size].filter(Boolean);
-                // With no uploader, date or size on file, the id still tells two images apart.
-                const id = !details.length && !uploader ? this._t('detailId', { id: item.image_id }) : '';
-                if (id) details.push(id);
-                return { title: uploader ? this._t('uploadedBy', { name: uploader }) : this._t('titleUpload'), details, row: [date || id].filter(Boolean) };
+                // With no uploader or size on file, the id still tells two images apart.
+                const details = [size || (uploader ? '' : this._t('detailId', { id: item.image_id }))].filter(Boolean);
+                return {
+                    title: uploader ? this._t('uploadedBy', { name: uploader }) : this._t('titleUpload'),
+                    shortTitle: uploader ? this._t('uploadedByShort', { name: uploader }) : '',
+                    details,
+                    row: details
+                };
             }
         }
+    }
+
+    /** "1,080 × 1,645 px", or '' when the size isn't known. */
+    _size(item) {
+        if (!item.width || !item.height) return '';
+        const number = new Intl.NumberFormat(document.documentElement.lang || 'en');
+        return this._t('detailSize', { width: number.format(item.width), height: number.format(item.height) });
     }
 
     _name({ title, kind, details }) {
@@ -1253,7 +1266,13 @@ export class OlCoverManager extends LitElement {
 
     _renderCaption(item) {
         const description = this._describe(item);
-        return html`<div class="caption"><span class="title">${description.title}</span>${this._renderMeta(description)}</div>`;
+        return html`<div class="caption"><span class="title">${this._renderTitle(description)}</span>${this._renderMeta(description)}</div>`;
+    }
+
+    /** The title, with a shorter wording swapped in on a phone when there is one. */
+    _renderTitle({ title, shortTitle }) {
+        if (!shortTitle) return title;
+        return html`<span class="title-long">${title}</span><span class="title-short">${shortTitle}</span>`;
     }
 
     /** Current and New at one size. The New slot is empty, and the way to upload, until something is picked. */
@@ -1358,10 +1377,8 @@ export class OlCoverManager extends LitElement {
                     <img src=${item.thumb} alt="" loading="lazy" @error=${() => this._hide(item)} />
                 </span>
                 <span class="text" aria-hidden="true">
-                    <span class="title-line">
-                        <span class="title" title=${description.title}>${description.title}</span>
-                        ${isCurrent ? html`<span class="tag">${this._t('current')}</span>` : nothing}
-                    </span>
+                    ${isCurrent ? html`<span class="tag">${this._t('current')}</span>` : nothing}
+                    <span class="title" title=${description.title}>${this._renderTitle(description)}</span>
                     ${this._renderMeta({ details: description.row })}
                 </span>
             </label>

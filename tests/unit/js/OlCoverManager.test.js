@@ -119,15 +119,23 @@ describe('ol-cover-manager listing', () => {
         expect(labels).toEqual([
             'Internet Archive, Cover',
             'Internet Archive, Title page',
-            'Uploaded by Ada, March 2024, 1,200 × 1,800 px (current cover)',
+            'Uploaded by Ada, 1,200 × 1,800 px (current cover)',
             'Uploaded cover, Image 11'
         ]);
     });
 
-    test('Amazon’s cover is named by its source alone', async () => {
+    test('Amazon’s cover is named by its source, with the size of the image it loaded', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: NO_COVER } });
         const el = await mount();
-        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon']);
+        expect(picks(el).map(b => b.getAttribute('aria-label'))).toEqual(['Amazon, 300 × 450 px']);
+        expect([...rows(el)[0].querySelectorAll('.meta .detail')].map(d => d.textContent)).toEqual(['300 × 450 px']);
+    });
+
+    test('an upload’s row shows its size, not its date', async () => {
+        stubFetch();
+        const el = await mount();
+        const row = rows(el).find(r => r.textContent.includes('Uploaded by Ada'));
+        expect([...row.querySelectorAll('.meta .detail')].map(d => d.textContent)).toEqual(['1,200 × 1,800 px']);
     });
 
     test('a suggestion whose image doesn’t exist is never listed, not even briefly', async () => {
@@ -252,7 +260,7 @@ describe('ol-cover-manager choosing and removing', () => {
         const el = await mount();
         const removable = rows(el).filter(row => row.querySelector('.text-action.danger'));
         expect(removable.map(row => row.querySelector('input').getAttribute('aria-label'))).toEqual([
-            'Uploaded by Ada, March 2024, 1,200 × 1,800 px (current cover)',
+            'Uploaded by Ada, 1,200 × 1,800 px (current cover)',
             'Uploaded cover, Image 11'
         ]);
     });
@@ -437,7 +445,7 @@ describe('ol-cover-manager adding', () => {
         expect(el._selected).toBe('local:1');
         await vi.waitFor(() => expect(el._added[0].width).toBe(300));
         await el.updateComplete;
-        expect(picks(el)[2].getAttribute('aria-label')).toBe('Your upload, Just now, 300 × 450 px');
+        expect(picks(el)[2].getAttribute('aria-label')).toBe('Your upload, 300 × 450 px');
         expect(slotImage(el, 'new')).toBe('blob:preview');
         expect(calls).toHaveLength(1);
     });

@@ -5229,7 +5229,7 @@ msgid_plural "%(count)d Books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lists/home.html.jinja
+#: lists/home.html.jinja lit/OlCoverManager.js
 #, python-format
 msgid "By %(name)s"
 msgstr ""
@@ -9224,10 +9224,6 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "Your upload"
-msgstr ""
-
-#: lit/OlCoverManager.js
-msgid "Just now"
 msgstr ""
 
 #: lit/OlCoverManager.js
