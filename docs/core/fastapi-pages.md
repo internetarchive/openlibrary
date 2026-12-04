@@ -110,7 +110,7 @@ Each argument has one job:
 The three tests:
 
 - **Isolation.** Run interleaved requests with `webpy_leftovers` set, and check each page shows only its own query and never `LEFTOVER`. This proves the page body reads nothing from the thread-locals. Don't stub any part of the page body here, or the test can't see what it reads. The shell's own isolation (user, flash messages, language) is tested once, in `openlibrary/tests/fastapi/test_site_page.py`.
-- **Parity.** While the web.py handler exists, the web.py and FastAPI bodies for the same query are identical.
+- **Parity.** While the web.py handler exists and renders the same page body as FastAPI, the two bodies for the same query are identical (`test_webpy_handler_renders_the_fastapi_body` in `test_advancedsearch.py`). Skip this test when the pull request deletes the web.py handler, or when the handler keeps rendering its own template, so the two bodies can't be compared by calling it. Say in the Testing section how you compared the page with web.py instead.
 - **Inputs.** Escaping, fallbacks, repeated and unknown params.
 
 ## Pull requests
