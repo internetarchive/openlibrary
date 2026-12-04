@@ -10113,15 +10113,15 @@ msgid "Delete this note?"
 msgstr ""
 
 #: modals/index.js
-msgid "Update successful!"
-msgstr ""
-
-#: modals/index.js
 msgid "Really delete this book note?"
 msgstr ""
 
 #: modals/index.js
 msgid "Note deleted."
+msgstr ""
+
+#: modals/index.js
+msgid "Update successful!"
 msgstr ""
 
 #: modals/index.js

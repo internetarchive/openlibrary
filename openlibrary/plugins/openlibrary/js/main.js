@@ -253,8 +253,8 @@ $(function () {
 
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
-    const notesPageButtons = document.querySelector('.note-page-buttons');
-    if (observationModalLinks.length || notesModalLinks.length || notesPageButtons) {
+    const notesList = document.querySelector('.note-page-buttons')?.closest('.list-container');
+    if (observationModalLinks.length || notesModalLinks.length || notesList) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -262,8 +262,8 @@ $(function () {
             if (notesModalLinks.length) {
                 module.initNotesModal(notesModalLinks);
             }
-            if (notesPageButtons) {
-                module.addNotesPageButtonListeners();
+            if (notesList) {
+                module.addNotesPageButtonListeners(notesList);
             }
         });
     }
