@@ -105,13 +105,18 @@
                 <ol-popover class="site-footer__language" placement="top-end" aria-label="{{ _('Change Website Language') }}">
                     <button type="button"
                             slot="trigger"
-                            class="ol-button-static ol-button-static--small site-footer__language-trigger">
+                            class="ol-button-static ol-button-static--small site-footer__language-trigger"
+                            data-ol-link-track="Footer|LanguageMenu">
                         {{ icon("globe", size="sm", extra_class="ol-button-static__icon") }}
                         <span lang="{{ layout.active_ui_lang['code'] }}">{{ layout.active_ui_lang['native'] }}</span>
                         {# detect-missing-i18n-skip-line #}
                         {{ icon("chevron-down", size="sm") }}
                     </button>
-                    <div class="site-footer__language-panel">{% include "shell/language_list.html.jinja" %}</div>
+                    <div class="site-footer__language-panel">
+                        {% with track_prefix="Footer" %}
+                            {% include "shell/language_list.html.jinja" %}
+                        {% endwith %}
+                    </div>
                 </ol-popover>
             </div>
         </div>
