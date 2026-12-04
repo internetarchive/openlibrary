@@ -6,12 +6,18 @@
            href="{{ card.url }}"
            data-ol-link-track="TasksDashboard|Initiative|{{ card.slug }}"
            {% if card.on %}aria-current="page"{% endif %}>
-            <span class="contrib-projects__name">{{ card.title }}</span>
+            <span class="contrib-projects__name">
+                {#- Decorative: the meta line below already says it is finished or reached. -#}
+                {%- if card.completed -%}
+                    {{ icon("circle-check-filled", size="sm", extra_class="contrib-projects__done") }}
+                {%- endif -%}
+                {{ card.title }}
+            </span>
             <span class="contrib-projects__meta">
-                {% if card.finished %}
+                {% if card.reached %}
+                    <span>{{ card.reached_label }}</span>
+                {% elif card.finished %}
                     <span>{{ card.finished_label }}</span>
-                {% elif card.reached %}
-                    <span>{{ card.goal_label }}</span>
                 {% elif card.percent is not none %}
                     <span>{{ card.tasks_left }}</span>
                     {% if card.people %}
@@ -84,7 +90,12 @@
             {#- The open project: its name and pitch, with how far along it is as one ring beside them. -#}
             <header class="contrib-project">
                 <div class="contrib-project__intro">
-                    <h2 class="contrib-project__title">{{ data.project.title }}</h2>
+                    <h2 class="contrib-project__title">
+                        {%- if data.project.completed -%}
+                            {{ icon("circle-check-filled", size="lg", label=_("Completed"), extra_class="contrib-project__done") }}
+                        {%- endif -%}
+                        {{ data.project.title }}
+                    </h2>
                     <p class="contrib-project__description">{{ data.project.description }}</p>
                     <p class="contrib-project__meta">{{ data.fine_print }}</p>
                 </div>
@@ -100,7 +111,8 @@
                                 {#- The goal as a hairline across the ring's band (r 35.5–44.5), turned from twelve o'clock. -#}
                                 <line class="contrib-ring__goal" x1="52" y1="7.5" x2="52" y2="16.5" transform="rotate({{ data.project.goal_angle }} 52 52)" />
                             </svg>
-                            <span class="contrib-ring__figure" aria-hidden="true">{{ data.project.figure }}</span>
+                            <span class="contrib-ring__figure{{ ' is-full' if data.project.percent >= 100 else '' }}"
+                                  aria-hidden="true">{{ data.project.figure }}</span>
                         </div>
                         <p class="contrib-ring__goal-label">{{ data.project.goal_label }}</p>
                         <p class="contrib-ring__caption">{{ data.project.tasks_done }}</p>
@@ -119,24 +131,28 @@
                     {% endif %}
                 </section>
             {% else %}
-                <nav class="contrib-rail" aria-label="{{ _('Filter tasks') }}">
-                    <a class="contrib-rail__item{{ ' is-on' if data.rail.all.on else '' }}"
-                       href="{{ data.rail.all.url }}"
-                       data-ol-link-track="TasksDashboard|Filter|{{ data.rail.all.track }}"
-                       {% if data.rail.all.on %}aria-current="page"{% endif %}>
-                        {{ data.rail.all.label }}
-                        {% if data.rail.all.count %}<span class="contrib-rail__count">{{ data.rail.all.count }}</span>{% endif %}
-                    </a>
-                    {% for item in data.rail.filters %}
-                        <a class="contrib-rail__item{{ ' is-on' if item.on else '' }}"
-                           href="{{ item.url }}"
-                           data-ol-link-track="TasksDashboard|Filter|{{ item.track }}"
-                           {% if item.on %}aria-current="true"{% endif %}>
-                            {{ item.label }}
-                            {% if item.count %}<span class="contrib-rail__count">{{ item.count }}</span>{% endif %}
-                        </a>
-                    {% endfor %}
-                </nav>
+                {% if data.rail.shown %}
+                    <nav class="contrib-rail" aria-label="{{ _('Filter tasks') }}">
+                        {% if data.rail.all %}
+                            <a class="contrib-rail__item{{ ' is-on' if data.rail.all.on else '' }}"
+                               href="{{ data.rail.all.url }}"
+                               data-ol-link-track="TasksDashboard|Filter|{{ data.rail.all.track }}"
+                               {% if data.rail.all.on %}aria-current="page"{% endif %}>
+                                {{ data.rail.all.label }}
+                                {% if data.rail.all.count %}<span class="contrib-rail__count">{{ data.rail.all.count }}</span>{% endif %}
+                            </a>
+                        {% endif %}
+                        {% for item in data.rail.filters %}
+                            <a class="contrib-rail__item{{ ' is-on' if item.on else '' }}"
+                               href="{{ item.url }}"
+                               data-ol-link-track="TasksDashboard|Filter|{{ item.track }}"
+                               {% if item.on %}aria-current="true"{% endif %}>
+                                {{ item.label }}
+                                {% if item.count %}<span class="contrib-rail__count">{{ item.count }}</span>{% endif %}
+                            </a>
+                        {% endfor %}
+                    </nav>
+                {% endif %}
                 <h3 class="contrib-visually-hidden">{{ data.heading }}</h3>
                 {#- While a cold cache builds the list in the background, placeholders stand in and contribute.js fetches the rows from data-rows-url. -#}
                 <ol class="contrib-rows"

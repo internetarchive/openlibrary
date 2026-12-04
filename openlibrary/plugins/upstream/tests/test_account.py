@@ -8,6 +8,7 @@ import pytest
 import web
 
 from openlibrary.accounts.model import create_link_doc
+from openlibrary.core.env import get_ol_env
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 from .. import account
@@ -354,6 +355,29 @@ class TestAccountLoginRedirect:
         for call in mock_web.setcookie.call_args_list:
             assert call[0][0] != "pending_action"
         mock_web.seeother.assert_called_with("/account/books")
+
+
+class TestAccountLoginJson:
+    """JSON logins without S3 keys fall back to infogami's native login only in local dev."""
+
+    @mock.patch("infogami.plugins.api.code.login")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_username_password_falls_back_in_local_dev(self, mock_web, mock_infogami_login, monkeypatch):
+        monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", True)
+        mock_web.data.return_value = json.dumps({"username": "openlibrary", "password": "secret"})
+        account.account_login_json().POST()
+        mock_infogami_login.return_value.POST.assert_called_once_with()
+
+    @mock.patch("infogami.plugins.api.code.login")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_username_password_refused_outside_local_dev(self, mock_web, mock_infogami_login, monkeypatch):
+        monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", False)
+        mock_web.data.return_value = json.dumps({"username": "openlibrary", "password": "secret"})
+        with pytest.raises(web.HTTPError) as exc_info:
+            account.account_login_json().POST()
+        assert exc_info.value.args[0] == "400 Bad Request"
+        assert json.loads(exc_info.value.data)["error"] == "undefined_error"
+        mock_infogami_login.assert_not_called()
 
 
 class TestAccountLoginOtpRedeemRedirect:

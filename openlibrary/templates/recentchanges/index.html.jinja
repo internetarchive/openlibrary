@@ -1,0 +1,30 @@
+{# The change log: the kind navigation and a table per tab, or the one table an IP query asks for. #}
+<div id="contentHead">
+    <h1>{{ _("Recent Changes") }}</h1>
+    <div class="subNav">
+        <ul class="collapse">
+            <li><a href="/recentchanges/edit-book">{{ _("Books Edited") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/merge-authors">{{ _("Author Merges") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/merge-works">{{ _("Work Merges") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/add-book">{{ _("Books Added") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/add-cover">{{ _("Covers Added") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/lists">{{ _("Lists") }}</a></li>
+        </ul>
+    </div>
+</div>
+<div id="contentBody">
+    {% if ip %}
+        {% set changes = tables[""] %}
+        {% set hash = "" %}
+        {% include "recentchanges/render.html.jinja" %}
+    {% else %}
+        <ol-tabs sync-hash>
+            <a slot="tab" href="#humans">{{ _("By Humans") }}</a>
+            <a slot="tab" href="#bots">{{ _("By Bots") }}</a>
+            <a slot="tab" href="#all">{{ _("Everything") }}</a>
+            {% for hash, changes in tables.items() %}
+                <div id="{{ hash[1:] }}">{% include "recentchanges/render.html.jinja" %}</div>
+            {% endfor %}
+        </ol-tabs>
+    {% endif %}
+</div>

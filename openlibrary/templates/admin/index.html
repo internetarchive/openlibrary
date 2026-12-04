@@ -3,29 +3,33 @@ $def with (counts)
 $ _x = ctx.setdefault('cssfile', 'admin')
 $ _x = ctx.setdefault('usergroup', 'admin')
 
-$ i18n_strings = {
-$   "uniqueLoginsCopy": _('<span class="login-counts">0</span> patrons have logged in at least once over the past 30 days.')
-$ }
-
 
 <div id="contentHead">
     $if ctx.user and ctx.user.is_admin():
       $:render_template("admin/menu")
       <div class="clearfix"></div>
 
-    <div class="stats-head">
-      <h1>$_("Stats")</h1>
-      <nav class="stats-head__links" aria-label="$_('Related stats pages')">
-        <ol-button variant="ghost" href="/stats/tasks">$:macros.icon("pencil", slot="icon-start")$_("Tasks")</ol-button>
-        $if ctx.user and ctx.user.is_librarian_or_higher():
-          <ol-button variant="ghost" href="/stats/merges">$:macros.icon("copy", slot="icon-start")$_("Merge requests")</ol-button>
-        $if ctx.user and ctx.user.is_admin():
-          <ol-button variant="ghost" href="/admin/new-accounts">$:macros.icon("ban", slot="icon-start")$_("Spam review")</ol-button>
-      </nav>
-    </div>
+    <h1>$_("Stats")</h1>
 </div>
 
 <div id="contentBody">
+  $def stats_card(href, icon, title, body):
+    <li class="ol-card stats-links__card">
+      <span class="stats-links__title">$:macros.icon(icon)<a class="ol-card__link" href="$href">$title</a></span>
+      <span class="ol-card__body">$body</span>
+    </li>
+  <nav aria-label="$_('Related stats pages')">
+    <ul class="ol-card-grid stats-links">
+      $:stats_card("/stats/tasks", "pencil", _("Editing"), _("Edits, editors and Tasks"))
+      $:stats_card("/stats/lists", "list", _("Lists"), _("Lists created and what's added to them"))
+      $:stats_card("/stats/series", "library-big", _("Series"), _("Series created and the works in them"))
+      $:stats_card("/stats/readinglog", "bookmark", _("Reading log"), _("Books logged and the most-read books"))
+      $if ctx.user and ctx.user.is_librarian_or_higher():
+        $:stats_card("/stats/merges", "copy", _("Merge requests"), _("Reviewers and submitters"))
+      $if ctx.user and ctx.user.is_admin():
+        $:stats_card("/admin/new-accounts", "ban", _("Spam review"), _("New accounts to check"))
+    </ul>
+  </nav>
 
   <div class="contentLeft">
     <div class="head rel"> <span class="caption"><a href="/recentchanges/">$_("Edits Per Day")</a></span>
@@ -249,7 +253,7 @@ $ }
 
   <div class="contentSpacer"></div>
   <h2>$_("Unique Logins")</h2>
-  <div class="monthly-login-counts" data-i18n="$json_encode(i18n_strings)">
+  <div class="monthly-login-counts">
       $:macros.LoadingIndicator(_("Gathering login statistics..."), hidden=False)
   </div>
 </div>

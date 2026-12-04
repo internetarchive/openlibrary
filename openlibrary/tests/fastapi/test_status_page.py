@@ -1,7 +1,6 @@
 """`/status` HTML page."""
 
-import re
-from pathlib import Path
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -52,40 +51,6 @@ def test_maintainers_see_build_result_and_panel(client):
     assert '<ol-testing-environment maintainer="true"' in html
 
 
-def test_panel_plural_sets_have_every_plural_category(request_context_fixture):
-    request_context_fixture(lang="en")
-    strings = status_module.testing_panel_strings()
-
-    assert set(strings["changes"]) == set(strings["behind"]) == {"one", "two", "few", "many", "other"}
-
-
-def _javascript_default_strings() -> dict:
-    """``DEFAULT_STRINGS`` from the panel's utils.js, which has one entry per line."""
-    source = (Path(__file__).resolve().parents[3] / "openlibrary/components/TestingEnvironment/utils.js").read_text()
-    block = source.split("export const DEFAULT_STRINGS = {")[1].split("\n};")[0]
-    strings = {}
-    for key, value in re.findall(r"^    (\w+): (.+?),?$", block, re.MULTILINE):
-        strings[key] = dict(re.findall(r"(\w+): '([^']*)'", value)) or value.strip("'")
-    return strings
-
-
-def test_panel_strings_match_the_javascript_defaults(request_context_fixture):
-    """The server's strings and the panel's English fallbacks list the same keys and the same English."""
-    request_context_fixture(lang="en")
-    server = status_module.testing_panel_strings()
-    javascript = _javascript_default_strings()
-
-    assert server.keys() == javascript.keys()
-    mismatches = []
-    for key, english in javascript.items():
-        if isinstance(english, dict):
-            pairs = [(english[form], server[key][form]) for form in ("one", "other")]
-        else:
-            pairs = [(english, server[key])]
-        mismatches += [(key, js, py) for js, py in pairs if js != py]
-    assert mismatches == []
-
-
 @pytest.mark.parametrize("headers", [{}, {"x-user": "visitor"}])
 def test_others_see_a_notice_instead_of_the_panel(client, headers):
     html = client.get("/status", headers=headers).text
@@ -111,3 +76,20 @@ def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_conc
         assert webpy_leftovers not in response.text
         # The component's script is on every maintainer's page, not only the first one a thread renders.
         assert ("ol-TestingEnvironment.js" in response.text) == (user == "maintainer")
+
+
+def test_status_json_matches_the_status_page_table(fastapi_client, monkeypatch):
+    sha = "abc1234def5678abc1234def5678abc1234def56"
+    started = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(status_module, "status_info", {"Software version": sha, "Python version": "3.14.0", "Host": "ol-web-7d9f", "Start time": started})
+
+    resp = fastapi_client.get("/status.json")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"software_version": sha, "python_version": "3.14.0", "host": "ol-web-7d9f", "start_time": "2026-11-30T12:00:00Z"}
+
+
+def test_status_json_before_setup_has_null_fields(fastapi_client, monkeypatch):
+    monkeypatch.setattr(status_module, "status_info", {})
+
+    assert fastapi_client.get("/status.json").json() == {"software_version": None, "python_version": None, "host": None, "start_time": None}

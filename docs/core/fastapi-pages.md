@@ -56,6 +56,7 @@ Each argument has one job:
 1. **Convert the template to Jinja.** Put a comment at the top naming the values it takes (`{# Takes `form` (AdvancedSearchForm) and `nav` (SearchNav) #}`). Shared partials take one object, like `SearchNavigation.html.jinja` takes `nav`. A Templetor page that still includes the partial passes a dict with the same keys.
    - **Convert what the template includes, too.** Templetor subtemplates and macros (`render_template(...)`, `macros.X`) read request state through `web.ctx` and `ctx`. For example, `lists/preview.html` reads `ctx.user`, and `datestr` reads `web.ctx.lang`. Under FastAPI those values belong to another request, or don't exist. Convert each one to Jinja first, in its own commit, or compute its values in the route. Don't call `render_templetor_template` or a Templetor macro from a FastAPI page, and don't patch `web.ctx` or legacy helpers to make one work.
    - **Convert a shared macro once, and have the old one call the new one.** Don't pass Templetor macros into a Jinja template as values. Write the Jinja version next to the old one (`macros/OlPagination.html.jinja`), and turn the Templetor macro's body into one call to it: `$:render_jinja_template("OlPagination.html.jinja", page=page, total_pages=total_pages, size=size)`. Every existing Templetor caller keeps working, and you don't have to update them all in the same PR.
+   - **While both versions exist, the `.html.jinja` one is the template.** `macros/EditButtons.html` and `macros/EditButtons.html.jinja` coexist only while Templetor callers are being phased out: the Jinja file holds the markup, and the Templetor file is a one-call adapter that maps its old arguments. So change the Jinja file and never the wrapper, or the next conversion silently drops your change; for example a Jinja page includes `EditButtons.html.jinja` directly, not the wrapper. Don't add a third copy. When the last Templetor caller converts, delete the Templetor file in the same change, so the pair can't drift and the eventual cleanup is a plain delete.
 
 2. **Declare query params as a Pydantic model**: `Annotated[Model, Query()]`. Defaults, normalisation and fallbacks (like `subject_facet` filling `subject`) go in the model's validators. Don't hand-parse `request.query_params`. Unknown params are ignored, and a repeated scalar param keeps its last value, as `web.input()` does (declare `list[str]` for params that repeat on purpose, like `author_key`). If the page has a JSON twin (`/search` and `/search.json`), share the fields and their normalisation with the JSON endpoint through a base model, but keep that base lenient, and let the JSON model narrow it in a subclass.
    - The JSON models reject requests the HTML page has to render: `/search.json?q=x` and `/search.json?q=tolkien&has_fulltext=yes` are 422s, but web.py's `/search` renders both.
@@ -79,7 +80,7 @@ Each argument has one job:
    - **Every URL shape.** Work, edition and author pages redirect to a slug URL (`/works/OL1W` → `/works/OL1W/Title`), so the route must take `{id}/{slug}` too, and keep the redirects. The same applies to a trailing slash (`/advancedsearch/` redirects today).
    - **Every processor exemption.** Some web.py processors skip some paths. For example, web.py doesn't run the human-cookie check on `/verify_human`. `SitePageRoute` must skip the same paths. If web.py has a helper for a check (such as `is_safe_redirect`), call that helper instead of writing a second one.
 
-8. **Keep the web.py handler as a thin wrapper, then delete it.** Production still sends a path to web.py until the proxy config (in the ops repo) routes it to FastAPI. Until then, the web.py handler builds the same inputs and renders the same template, with the same title:
+8. **The web.py handler: delete it now if you're sure, or leave it for a later sweep.** Production takes the path from the generated route list, which ships with the app (`conf/k8s/fastapi-routes.yaml`, `conf/haproxy/fastapi-routes-*.txt`; see #14384), so FastAPI serves it in the same deploy. You can delete the handler and the Templetor template in this change if you're confident the path can take the few minutes of a rolling deploy that may still send it to the old code. Leaving them is equally valid: they're small, they keep the page served through that window, and they can be swept up in one go later, once the path has run on FastAPI for a while. Until then, the web.py handler builds the same inputs and renders the same template, with the same title:
 
    ```python
    def GET(self):
@@ -96,7 +97,7 @@ Each argument has one job:
        return web.template.TemplateResult(__body__=body, title=escape(_("Advanced Search")))
    ```
 
-   A dependency that web.py also needs gets a second constructor taking plain values (`SearchNav.from_query(path, params)`), which `from_request` calls. Once production routes the path to FastAPI, delete the handler and the Templetor template. Check what else web.py answered under that handler first: it serves `/advancedsearch.json` (the HTML page) and redirects `/advancedsearch/`. Those 404 once it's gone, unless the haproxy entry matches the path as a prefix or the FastAPI route answers them.
+   A dependency that web.py also needs gets a second constructor taking plain values (`SearchNav.from_query(path, params)`), which `from_request` calls. When you delete the handler, delete the Templetor template with it. Check what else web.py answered under that handler first: it serves `/advancedsearch.json` (the HTML page) and redirects `/advancedsearch/`. Those 404 once it's gone, unless the haproxy entry matches the path as a prefix or the FastAPI route answers them.
 
 ## Tests to copy
 
@@ -109,13 +110,13 @@ Each argument has one job:
 The three tests:
 
 - **Isolation.** Run interleaved requests with `webpy_leftovers` set, and check each page shows only its own query and never `LEFTOVER`. This proves the page body reads nothing from the thread-locals. Don't stub any part of the page body here, or the test can't see what it reads. The shell's own isolation (user, flash messages, language) is tested once, in `openlibrary/tests/fastapi/test_site_page.py`.
-- **Parity.** While the web.py handler exists, the web.py and FastAPI bodies for the same query are identical.
+- **Parity.** While the web.py handler exists and renders the same page body as FastAPI, the two bodies for the same query are identical (`test_webpy_handler_renders_the_fastapi_body` in `test_advancedsearch.py`). Skip this test when the pull request deletes the web.py handler, or when the handler keeps rendering its own template, so the two bodies can't be compared by calling it. Say in the Testing section how you compared the page with web.py instead.
 - **Inputs.** Escaping, fallbacks, repeated and unknown params.
 
 ## Pull requests
 
 - Port one path per pull request. Name it "Serve /path from FastAPI".
-- Write "Part of #N", not "Closes #N". The issue stays open until production routes the path to FastAPI and the web.py handler is deleted.
+- Write "Closes #N" when the pull request moves the whole path, and "Part of #N" when the issue covers several paths. A later sweep that deletes leftover web.py handlers doesn't reopen anything.
 - In the Testing section, say how you compared your page with web.py, and list any differences you found.
 - Put each fix in its own commit, and explain it in the description (see [A port changes nothing the user can see](#a-port-changes-nothing-the-user-can-see)).
 - Keep it in draft until it's ready for review.
