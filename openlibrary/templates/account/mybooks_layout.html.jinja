@@ -20,23 +20,6 @@
             <ol-banner dismissible id="pending-action-container" class="pending-action-container">
                 <span>{{ pending_action_msg|safe }}</span>
             </ol-banner>
-            <script>
-                document.addEventListener("DOMContentLoaded", function() {
-                    var container = document.getElementById('pending-action-container');
-                    if (container) {
-                        var link = container.querySelector('.pending-action-link');
-                        if (link) {
-                            link.setAttribute('data-ol-link-track', 'PreserveIntent|Continue');
-                            link.addEventListener('click', function() {
-                                document.cookie = 'pending_action=; path=/; max-age=0; samesite=lax';
-                            });
-                        }
-                        container.addEventListener('ol-banner-dismiss', (e) => {
-                          document.cookie = 'pending_action=; path=/; max-age=0; samesite=lax';
-                        })
-                    }
-                });
-            </script>
         {% endif %}
         <header>
             <div class="breadcrumb-wrapper">
