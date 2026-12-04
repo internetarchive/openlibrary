@@ -643,7 +643,8 @@ class BatchImportApprove(delegate.page):
 
 class BatchImportList(delegate.page):
     """
-    Lists batch imports, optionally only those with items of a given `status`.
+    Lists batch imports, optionally only those with items of a given `status`
+    and those whose name matches `name` (see `Batch.list_summaries`).
     """
 
     path = r"/import/batch"
@@ -655,10 +656,11 @@ class BatchImportList(delegate.page):
         # Lists batches across all submitters, with their names -- admins only.
         _require_admin()
 
-        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="")
+        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="", name="")
         page = max(1, safeint(i.page, 1))
         limit = min(max(1, safeint(i.limit, 10)), self.MAX_LIMIT)
         status = i.status if i.status in IMPORT_ITEM_STATUSES else None
+        name = i.name.strip() or None
 
         sort_field, sort_order = i.sort.partition(" ")[::2]
         if sort_field not in BATCH_SORT_COLUMNS or sort_order not in ("asc", "desc"):
@@ -666,6 +668,7 @@ class BatchImportList(delegate.page):
 
         total, rows = Batch.list_summaries(
             status=status,
+            name=name,
             sort=sort_field,
             order=sort_order,
             limit=limit,
@@ -678,6 +681,7 @@ class BatchImportList(delegate.page):
             page=page,
             total_pages=math.ceil(total / limit),
             status=status,
+            name_query=name,
             statuses=IMPORT_ITEM_STATUSES,
             sort_field=sort_field,
             sort_order=sort_order,

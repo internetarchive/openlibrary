@@ -71,8 +71,10 @@ fastapiRoutes:
     - GET /authors/OL{author_id}A/lists.json
     - GET /authors/OL{author_id}A/works.json
     - POST /authors/merge.json
+    - GET POST /authors/{olid}/photos.json
     - GET POST /availability/v2
     - GET /books/OL{edition_id}M/lists.json
+    - GET POST /books/{olid}/covers.json
     - GET POST /books/{olid}/{slug}/borrow
     - GET POST /borrow/ia/{ocaid}
     - GET /browse.json
@@ -140,6 +142,7 @@ fastapiRoutes:
     - GET /works/OL{work_id}W/editions.json
     - GET /works/OL{work_id}W/lists.json
     - POST /works/OL{work_id}W/ratings.json
+    - GET POST /works/{olid}/covers.json
   nonblocking:
     # JSON / API
     - POST /account/logout
