@@ -1,7 +1,8 @@
-"""/stats/lists and /stats/series: their numbers, who sees people's names, and the series behind the charts."""
+"""/stats/lists and /stats/series: their numbers and the series behind the charts."""
 
 import datetime as dt
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,10 +12,6 @@ from openlibrary.fastapi import list_stats
 from openlibrary.fastapi.list_stats import pages
 
 TODAY = dt.date.today()
-LIST_ROWS = [
-    {"key": "/people/alice/lists/OL1L", "name": "Cats <3", "count": 12, "people": 1, "size": 40},
-    {"key": "/lists/OL2L", "name": "Shared", "count": 5, "people": 2, "size": 9},
-]
 
 
 def count_docs(days: int, **values) -> list[dict]:
@@ -24,11 +21,25 @@ def count_docs(days: int, **values) -> list[dict]:
 def list_docs(days: int = 28) -> list[dict]:
     return count_docs(
         days,
-        list_activity={"created": 10, "deleted": 1, "added": {"edition": 90, "author": 10}, "removed": {"edition": 5}},
+        list_activity={"created": 10, "deleted": 1, "added": {"edition": 90, "author": 10}, "removed": {"edition": 5}, "people": 120},
+        total_lists=279128,
         list_editors_28d=500,
-        new_list_editors_28d=200,
         list_sizes={"total": 1000, "empty": 100, "one": 550, "to_5": 350, "to_20": 0, "to_100": 0, "over_100": 0, "median": 1},
+        most_active_lists=[["/people/alice/lists/OL1L", 12], ["/lists/OL2L", 5], ["/lists/OL9L", 4]],
+        series_sizes={"total": 3, "works": 8, "median": 1, "largest": [["/series/OL3L", 8]]},
     )
+
+
+class FakeSite:
+    things: ClassVar = {
+        "/people/alice/lists/OL1L": ("Cats <3", "/type/list"),
+        "/lists/OL2L": ("Shared", "/type/list"),
+        "/lists/OL9L": (None, "/type/delete"),
+        "/series/OL3L": ("Dune", "/type/series"),
+    }
+
+    def get_many(self, keys):
+        return [SimpleNamespace(key=k, name=self.things[k][0], type=SimpleNamespace(key=self.things[k][1])) for k in keys]
 
 
 def shell_user(is_librarian: bool) -> ShellUser:
@@ -38,8 +49,7 @@ def shell_user(is_librarian: bool) -> ShellUser:
 @pytest.fixture
 def client_as(site_page_app, monkeypatch):
     monkeypatch.setattr(list_stats, "get_count_docs", lambda days: list_docs())
-    monkeypatch.setattr(list_stats, "get_most_active_lists", AsyncMock(return_value=LIST_ROWS))
-    monkeypatch.setattr(list_stats, "get_largest_series", AsyncMock(return_value=[{"key": "/series/OL3L", "name": "Dune", "count": 8}]))
+    monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=FakeSite))
 
     def build(user: ShellUser | None) -> TestClient:
         monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: user)
@@ -48,30 +58,53 @@ def client_as(site_page_app, monkeypatch):
     return build
 
 
+@pytest.fixture
+def client(client_as):
+    return client_as(None)
+
+
 @pytest.mark.parametrize("user", [None, shell_user(False)])
-def test_only_librarians_see_whose_list_it_is(client_as, user):
+def test_only_librarians_see_the_most_active_lists(client_as, user):
     text = client_as(user).get("/stats/lists").text
-    assert "Cats &lt;3" in text
     assert "alice" not in text
-    assert 'href="/lists/OL2L"' in text
+    assert "Cats" not in text
+    assert "Most active lists" not in text
 
 
-def test_librarians_see_owners(client_as):
+def test_librarians_see_lists_and_owners_but_not_deleted_lists(client_as):
     text = client_as(shell_user(True)).get("/stats/lists").text
+    assert "Cats &lt;3" in text
     assert 'href="/people/alice/lists/OL1L"' in text
     assert 'href="/people/alice"' in text
+    assert "/lists/OL9L" not in text
 
 
-def test_series_page_renders(client_as):
-    response = client_as(None).get("/stats/series")
+def test_the_page_renders_when_names_cant_be_read(client_as, monkeypatch):
+    def fail():
+        raise RuntimeError
+
+    monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=fail))
+    response = client_as(shell_user(True)).get("/stats/lists")
     assert response.status_code == 200
-    assert 'href="/series/OL3L"' in response.text
+    assert "279,128" in response.text
 
 
-def test_list_numbers(client_as):
-    text = client_as(None).get("/stats/lists").text
-    for figure in ("280", "2,800", "140", "300 returning · 200 first-time", "55.0%", "90.0%"):
+def test_pages_are_kept_out_of_search_engines(client):
+    for path in ("/stats/lists", "/stats/series"):
+        assert "noindex" in client.get(path).text
+
+
+def test_list_numbers(client):
+    text = client.get("/stats/lists").text
+    for figure in ("280", "2,800", "140", "500", "90.0%", "55.0%", "279,128"):
         assert figure in text
+
+
+def test_series_page_shows_dashes_until_counts_exist(client):
+    response = client.get("/stats/series")
+    assert response.status_code == 200
+    assert "\u2014" in response.text
+    assert 'href="/series/OL3L"' in response.text
 
 
 def test_a_total_needs_every_day_of_the_window():
@@ -90,6 +123,7 @@ def test_json_series(fastapi_client, monkeypatch):
     monkeypatch.setattr(list_stats, "_count_docs_by_day", lambda: docs)
     body = fastapi_client.get("/stats/lists.json", params={"days": 2}).json()
     assert body["series"]["added"] == [None, 100]
-    assert body["series"]["new_editors_28d"] == [None, 200]
+    assert body["series"]["people"] == [None, 120]
+    assert body["series"]["people_28d"] == [None, 500]
     assert fastapi_client.get("/stats/series.json", params={"days": 2}).json()["series"]["created"] == [None, None]
     assert fastapi_client.get("/stats/lists.json", params={"days": 401}).status_code == 422

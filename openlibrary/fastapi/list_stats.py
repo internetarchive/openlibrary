@@ -3,29 +3,29 @@
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass, replace
+import logging
+from dataclasses import dataclass, field
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from openlibrary.admin.numbers import LIST_GROWTH_DAYS
-from openlibrary.core import cache
+from openlibrary.admin.numbers import LARGEST_SERIES, LIST_GROWTH_DAYS, MOST_ACTIVE_LISTS
 from openlibrary.core.admin import get_count_docs
-from openlibrary.core.async_db import fetch_all
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.stats import MAX_DAYS, _count_docs_by_day
 from openlibrary.i18n import gettext as _
-from openlibrary.utils.dateutil import HOUR_SECS
+from openlibrary.utils.request_context import site
+
+logger = logging.getLogger("openlibrary.stats")
 
 router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
 
 WINDOW_DAYS = 28
-TOP_ROWS = 10
 Counts = list[int | None]
 
 
@@ -49,12 +49,10 @@ def activity_count(doc: dict, kind: str, name: str) -> int | None:
 
 def daily_series(docs: dict[str, dict], dates: list[str], kind: str) -> dict[str, Counts]:
     day_docs = [docs.get(day, {}) for day in dates]
-    result = {name: [activity_count(doc, kind, name) for doc in day_docs] for name in ("created", "added", "removed")}
-    for window in ("1d", "7d", "28d"):
-        result[f"editors_{window}"] = [doc.get(f"{kind}_editors_{window}") for doc in day_docs]
-        if kind == "list":
-            result[f"new_editors_{window}"] = [doc.get(f"new_list_editors_{window}") for doc in day_docs]
-    return result
+    series = {name: [activity_count(doc, kind, name) for doc in day_docs] for name in ("created", "added", "removed", "people")}
+    if kind == "list":
+        series |= {f"people_{window}": [doc.get(f"list_editors_{window}") for doc in day_docs] for window in ("7d", "28d")}
+    return series
 
 
 def growth_series(docs: dict[str, dict], dates: list[str]) -> dict[str, Counts]:
@@ -91,7 +89,6 @@ class Card:
     label: str
     note: str
     value: str
-    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -103,26 +100,23 @@ class Bar:
 
 
 @dataclass(frozen=True)
-class TopRow:
-    """A row of the most active lists or largest series. `url` and `owner` are None when they'd name a person to someone
-    who isn't a librarian: a member's list URL has their username in it."""
-
-    name: str
-    url: str | None
-    owner: str | None
-    count: int
-    size: int | None = None
-    people: int | None = None
-
-
-@dataclass(frozen=True)
 class StatsPage:
     cards: list[Card]
-    kinds: list[Bar]
     sizes: list[Bar]
     median: str
     total: str
-    works: str = "—"
+    kinds: list[Bar] = field(default_factory=list)
+    works: str = "\u2014"
+
+
+@dataclass(frozen=True)
+class TopRow:
+    "A row of the most active lists or largest series."
+
+    name: str
+    url: str
+    count: int
+    owner: str | None = None
 
 
 def format_count(value: int | None) -> str:
@@ -161,8 +155,31 @@ def size_bars(sizes: dict) -> list[Bar]:
     return build_bars([(label, sizes.get(key) or 0) for key, label in labels])
 
 
+def top_rows(counts: list, type_key: str, limit: int) -> list[TopRow]:
+    """`[key, count]` pairs as rows with today's names, leaving out any record deleted since. No rows if the names can't be
+    read: the table is an extra, and the rest of the page doesn't need them."""
+    try:
+        things = {thing.key: thing for thing in site.get().get_many([key for key, _count in counts])} if counts else {}
+    except Exception:
+        logger.exception("Couldn't read the names for a stats table")
+        return []
+    rows = []
+    for key, count in counts:
+        if (thing := things.get(key)) and thing.type.key == type_key:
+            owner = key.split("/")[2] if key.startswith("/people/") else None
+            rows.append(TopRow(str(thing.name or "") or _("Untitled"), key, count, owner))
+    return rows[:limit]
+
+
+def per_day(total: int | None) -> str:
+    return "\u2014" if total is None else f"{total / WINDOW_DAYS:,.1f}"
+
+
+def people_card(docs: list[dict], kind: str, today: dt.date, note: str) -> Card:
+    return Card("people", _("People per day"), note, per_day(window_total(docs, kind, "people", today)))
+
+
 def build_lists_page(docs: list[dict], today: dt.date) -> StatsPage:
-    editors, first_time = latest(docs, "list_editors_28d"), latest(docs, "new_list_editors_28d")
     created, added, removed = (window_total(docs, "list", name, today) for name in ("created", "added", "removed"))
     kinds: dict[str, int] = {}
     for doc in docs:
@@ -173,27 +190,19 @@ def build_lists_page(docs: list[dict], today: dt.date) -> StatsPage:
     return StatsPage(
         cards=[
             Card("created", _("Lists created"), _("New lists, including any deleted since."), format_count(created)),
-            Card(
-                "added",
-                _("Items added"),
-                _("Books, authors and subjects put on a list, including the ones a list starts with."),
-                format_count(added),
-            ),
+            Card("added", _("Items added"), _("Books, authors and subjects put on a list, including the ones a list starts with."), format_count(added)),
             Card("removed", _("Items removed"), _("Items taken off a list. Deleting a whole list isn't counted."), format_count(removed)),
             Card(
-                "editors",
+                "people",
                 _("People"),
-                _("People who made or changed a list, and those doing it for the first time. Week and month views count each person once."),
-                format_count(editors),
-                detail=_("%(returning)s returning · %(first_time)s first-time", returning=commify(editors - first_time), first_time=commify(first_time))
-                if editors is not None and first_time is not None
-                else "",
+                _("People who made or changed a list. Week and month views count each person once."),
+                format_count(latest(docs, "list_editors_28d")),
             ),
         ],
-        kinds=build_bars([(label, kinds.get(kind, 0)) for kind, label in kind_labels]),
         sizes=size_bars(sizes),
         median=format_count(sizes.get("median")),
-        total=format_count(sizes.get("total")),
+        total=format_count(latest(docs, "total_lists")),
+        kinds=build_bars([(label, kinds.get(kind, 0)) for kind, label in kind_labels]),
     )
 
 
@@ -205,87 +214,30 @@ def build_series_page(docs: list[dict], today: dt.date) -> StatsPage:
             Card("created", _("Series created"), _("New series, including any deleted since."), format_count(created)),
             Card("added", _("Works added"), _("Works put in a series."), format_count(added)),
             Card("removed", _("Works removed"), _("Works taken out of a series. Deleting or merging a work isn't counted."), format_count(removed)),
-            Card(
-                "editors",
-                _("People"),
-                _("People who changed a series, or which works are in one. Week and month views count each person once."),
-                format_count(latest(docs, "series_editors_28d")),
-            ),
+            people_card(docs, "series", today, _("People who changed a series, or which works are in one. Week and month views show the daily average.")),
         ],
-        kinds=[],
         sizes=size_bars(sizes),
         median=format_count(sizes.get("median")),
-        total=format_count(sizes.get("total")),
+        total=format_count(latest(docs, "total_series")),
         works=format_count(sizes.get("works")),
     )
 
 
-MOST_ACTIVE_LISTS = """
-    WITH changes AS (
-        SELECT c->>'key' AS key, count(*) AS count, count(DISTINCT t.author_id) AS people
-        FROM transaction t
-        CROSS JOIN jsonb_array_elements(t.changes::jsonb) c
-        WHERE t.created >= %(since)s AND t.action IN ('create-list', 'edit-list-seeds') AND c->>'key' ~ %(list_key)s
-        GROUP BY 1
-    )
-    SELECT changes.key, changes.count, changes.people, d.data::jsonb->>'name' AS name,
-           CASE WHEN jsonb_typeof(d.data::jsonb->'seeds') = 'array' THEN jsonb_array_length(d.data::jsonb->'seeds') ELSE 0 END AS size
-    FROM changes
-    JOIN thing th ON th.key = changes.key AND th.type = (SELECT id FROM thing WHERE key = '/type/list')
-    JOIN data d ON d.thing_id = th.id AND d.revision = th.latest_revision
-    ORDER BY changes.count DESC, changes.key LIMIT %(limit)s
-"""
-
-LARGEST_SERIES = """
-    SELECT th.key, count(DISTINCT r.thing_id) AS count, d.data::jsonb->>'name' AS name
-    FROM work_ref r
-    JOIN thing th ON th.id = r.value AND th.type = (SELECT id FROM thing WHERE key = '/type/series')
-    JOIN data d ON d.thing_id = th.id AND d.revision = th.latest_revision
-    WHERE r.key_id = (SELECT p.id FROM property p JOIN thing ty ON ty.id = p.type WHERE ty.key = '/type/work' AND p.name = 'series.series')
-    GROUP BY th.key, d.data ORDER BY count(DISTINCT r.thing_id) DESC, th.key LIMIT %(limit)s
-"""
-
-
-@cache.memoize(engine="memcache", key="stats.most_active_lists", expires=HOUR_SECS)
-async def get_most_active_lists() -> list[dict]:
-    since = dt.datetime.now(dt.UTC).replace(tzinfo=None) - dt.timedelta(days=WINDOW_DAYS)
-    return await fetch_all(MOST_ACTIVE_LISTS, {"since": since, "list_key": "^(/people/[^/]+)?/lists/OL[0-9]+L$", "limit": TOP_ROWS})
-
-
-@cache.memoize(engine="memcache", key="stats.largest_series", expires=HOUR_SECS)
-async def get_largest_series() -> list[dict]:
-    return await fetch_all(LARGEST_SERIES, {"limit": TOP_ROWS})
-
-
-def list_rows(rows: list[dict], *, show_people: bool) -> list[TopRow]:
-    result = []
-    for row in rows:
-        username = row["key"].split("/")[2] if row["key"].startswith("/people/") else None
-        top = TopRow(row["name"] or _("Untitled"), row["key"], username, row["count"], row["size"], row["people"])
-        result.append(top if show_people or not username else replace(top, url=None, owner=None))
-    return result
-
-
-def _docs() -> list[dict]:
-    return get_count_docs(WINDOW_DAYS)
-
-
-# A plain def, so FastAPI reads the docs in a worker thread.
-DocsDep = Annotated[list[dict], Depends(_docs)]
-
-
+# Plain defs: the count docs are read with blocking I/O, so these routes run in the threadpool.
 @pages.get("/stats/lists")
-async def list_stats(docs: DocsDep, user: CurrentUserDep) -> SitePage:
-    show_people = bool(user and user.is_librarian)
-    rows = list_rows(await get_most_active_lists(), show_people=show_people)
-    body = render_jinja_template(
-        "stats/lists.html.jinja", page=build_lists_page(docs, dt.date.today()), rows=rows, show_people=show_people, growth_days=LIST_GROWTH_DAYS
-    )
-    return SitePage(body, page=PageMeta(title=_("List Stats"), cssfile="admin"))
+def list_stats(user: CurrentUserDep) -> SitePage:
+    docs = get_count_docs(WINDOW_DAYS)
+    # Librarians only: list titles are written by members, and a member's list URL holds their username.
+    show_lists = bool(user and user.is_librarian)
+    rows = top_rows(latest(docs, "most_active_lists") or [], "/type/list", MOST_ACTIVE_LISTS) if show_lists else []
+    page = build_lists_page(docs, dt.date.today())
+    body = render_jinja_template("stats/lists.html.jinja", page=page, rows=rows, show_lists=show_lists, growth_days=LIST_GROWTH_DAYS)
+    return SitePage(body, page=PageMeta(title=_("List Stats"), cssfile="admin", robots="noindex"))
 
 
 @pages.get("/stats/series")
-async def series_stats(docs: DocsDep) -> SitePage:
-    rows = [TopRow(row["name"] or _("Untitled"), row["key"], None, row["count"]) for row in await get_largest_series()]
+def series_stats() -> SitePage:
+    docs = get_count_docs(WINDOW_DAYS)
+    rows = top_rows((latest(docs, "series_sizes") or {}).get("largest") or [], "/type/series", LARGEST_SERIES)
     body = render_jinja_template("stats/series.html.jinja", page=build_series_page(docs, dt.date.today()), rows=rows)
-    return SitePage(body, page=PageMeta(title=_("Series Stats"), cssfile="admin"))
+    return SitePage(body, page=PageMeta(title=_("Series Stats"), cssfile="admin", robots="noindex"))

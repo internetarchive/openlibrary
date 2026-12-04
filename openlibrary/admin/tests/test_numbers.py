@@ -315,87 +315,133 @@ def test_the_28_day_saves_by_initiative_pair_each_count_with_its_undone():
     assert len(db.queries) == 2
 
 
-def rev(type_, revision=1, **fields):
-    return json.dumps({"type": {"key": type_}, "revision": revision, **fields})
+class RecordsDB:
+    """Answers the changesets query with `saves` (author, key, revision), and the records query from `records`."""
+
+    def __init__(self, saves, records):
+        self.saves, self.records, self.queries = saves, records, []
+
+    def query(self, q, vars=None):
+        self.queries.append((q, vars))
+        if "FROM transaction" in q:
+            return [web.storage(author=a, changes=json.dumps([{"key": k, "revision": r}])) for a, k, r in self.saves]
+        return [web.storage(key=k, revision=r, data=json.dumps(d)) for (k, r), d in self.records.items() if k in vars["keys"]]
 
 
-def list_row(revision, seeds, before=None, type_="/type/list", before_type="/type/list"):
-    return web.storage(revision=revision, data=rev(type_, seeds=seeds), before=None if before is None else rev(before_type, seeds=before))
+def doc(type_, **fields):
+    return {"type": {"key": type_}, **fields}
 
 
 def test_list_activity_compares_each_revision_with_the_one_before():
-    rows = [
-        list_row(1, [{"key": "/books/OL1M"}, "subject:cats"]),
-        # An annotated item, with a note edited on another: one added, one removed, the note change isn't either.
-        list_row(
-            3,
-            [{"thing": {"key": "/works/OL2W"}, "notes": "new"}, {"key": "/authors/OL3A"}],
-            before=[{"key": "/works/OL2W"}, {"key": "/books/OL9M"}],
-        ),
-        list_row(4, [], before=[{"key": "/books/OL1M"}], type_="/type/delete"),
-        list_row(5, [{"key": "/books/OL1M"}], before=[], before_type="/type/delete"),
-    ]
-    assert run(numbers.admin_range__list_activity, FakeDB(rows=rows)) == {
+    new, edited, gone, back = (f"/people/u/lists/OL{n}L" for n in range(4))
+    records = {
+        (new, 1): doc("/type/list", seeds=[{"key": "/books/OL1M"}, "subject:cats"]),
+        (edited, 1): doc("/type/list", seeds=[{"key": "/works/OL2W"}, {"key": "/books/OL9M"}]),
+        # A note on an item it already had, so only one is added and one removed.
+        (edited, 2): doc("/type/list", seeds=[{"thing": {"key": "/works/OL2W"}, "notes": "new"}, {"key": "/authors/OL3A"}]),
+        (gone, 1): doc("/type/list", seeds=[{"key": "/books/OL1M"}]),
+        (gone, 2): doc("/type/delete"),
+        (back, 2): doc("/type/delete"),
+        (back, 3): doc("/type/list", seeds=[{"key": "/books/OL1M"}]),
+    }
+    db = RecordsDB([(1, new, 1), (1, edited, 2), (2, gone, 2), (3, back, 3)], records)
+    assert run(numbers.admin_range__list_activity, db) == {
         "created": 1,
         "deleted": 1,
         "added": {"edition": 1, "subject": 1, "author": 1},
         "removed": {"edition": 1},
+        "people": 2,
     }
 
 
-def test_list_editors_count_list_changes_not_book_changes():
-    db = FakeDB()
-    assert run(numbers.admin_range__new_list_editors_28d, db) == 7
-    [(q, vars)] = db.queries
-    assert vars["change"] == numbers.LIST_CHANGE
-    assert q.count("~ $change") == 2
+def test_odd_records_are_counted_without_failing():
+    key = "/lists/OL1L"
+    records = {
+        (key, 1): doc("/type/list", seeds=[None, {"thing": None}, {"key": "/works/OL1W"}, "subject:a\x00b"]),
+        ("/lists/OL2L", 1): {"type": "/type/list", "seeds": "x"},
+        ("/lists/OL3L", 1): doc("/type/list", seeds="x"),
+    }
+    db = RecordsDB([(1, k, r) for k, r in records], records)
+    assert run(numbers.admin_range__list_activity, db)["added"] == {"work": 1, "subject": 1}
 
 
-def test_list_growth_looks_at_lists_with_a_full_week_behind_them():
-    db = FakeDB(rows=[web.storage(created=10, two=3, five=1)])
-    assert run(numbers.admin_range__list_growth, db) == {"created": 10, "two": 3, "five": 1}
-    [(_q, vars)] = db.queries
-    assert vars == {"since": "2026-10-07", "before": "2026-10-08", "until": "2026-10-15"}
+def test_records_are_read_in_batches_and_a_huge_day_is_skipped(monkeypatch):
+    saves = [(1, f"/lists/OL{n}L", 1) for n in range(450)]
+    db = RecordsDB(saves, {(k, r): doc("/type/list") for _a, k, r in saves})
+    assert run(numbers.admin_range__list_activity, db)["created"] == 450
+    assert len(db.queries) == 4
+    monkeypatch.setattr(numbers, "MAX_CHANGED_RECORDS", 449)
+    db.queries.clear()
+    with pytest.raises(numbers.NoStats):
+        run(numbers.admin_range__list_activity, db)
+    assert len(db.queries) == 1
 
 
-def test_size_snapshots_are_for_today_only():
-    for fn in (numbers.admin_range__list_sizes, numbers.admin_range__series_sizes):
-        with pytest.raises(numbers.NoStats):
-            fn(thingdb=FakeDB(), start=datetime(2026, 10, 14), end=datetime(2026, 10, 15))
+def test_list_growth_is_worked_out_once_a_day():
+    rows = {"FROM version": [web.storage(data=json.dumps(doc("/type/list", seeds=["subject:a", "subject:b"])))]}
 
+    class GrowthDB(FakeDB):
+        def query(self, q, vars=None):
+            self.queries.append((q, vars))
+            return rows["FROM version"] if "FROM version" in q else [web.storage(id=1, key="/people/u/lists/OL1L"), web.storage(id=2, key="/works/OL1W")]
 
-def test_list_sizes_are_counted_once_a_day():
-    db = FakeDB(rows=[web.storage(total=3, median=1)])
-    store = FakeStore()
+    db, store = GrowthDB(), FakeStore()
     token = site_context.set(SimpleNamespace(store=store))
     try:
-        assert run(numbers.admin_range__list_sizes, db) == {"total": 3, "median": 1}
-        store["counts-2026-10-15"] = {"list_sizes": {}}
+        assert run(numbers.admin_range__list_growth, db) == {"created": 1, "two": 1, "five": 0}
+        assert db.queries[0][1] == {"since": "2026-10-07", "before": "2026-10-08"}
+        assert db.queries[1][1] == {"ids": [1], "until": "2026-10-15"}
+        store["counts-2026-10-15"] = {"list_growth": {}}
         with pytest.raises(numbers.NoStats):
-            run(numbers.admin_range__list_sizes, db)
+            run(numbers.admin_range__list_growth, db)
     finally:
         site_context.reset(token)
 
 
-def series_row(author, created, data, before=None, revision=2):
-    return web.storage(author=author, created=created, revision=revision, data=data, before=before)
-
-
-def test_series_counts_come_from_one_query(monkeypatch):
-    monkeypatch.setattr(numbers, "_cached_series_changes", {})
-    today, earlier = datetime(2026, 10, 15, 9), datetime(2026, 10, 1, 9)
+def test_series_activity_ignores_edits_that_leave_series_alone():
     edge = {"series": {"key": "/series/OL1L"}, "position": "1"}
+    records = {
+        ("/series/OL1L", 1): doc("/type/series"),
+        ("/works/OL1W", 1): doc("/type/work"),
+        ("/works/OL1W", 2): doc("/type/work", series=[edge]),
+        ("/works/OL2W", 1): doc("/type/work", series=[edge]),
+        ("/works/OL2W", 2): doc("/type/work"),
+        ("/works/OL3W", 1): doc("/type/work", series=[edge], title="a"),
+        ("/works/OL3W", 2): doc("/type/work", series=[edge], title="b"),
+        ("/works/OL4W", 1): doc("/type/work", series=[edge]),
+        ("/works/OL4W", 2): doc("/type/redirect"),
+        ("/works/OL5W", 1): doc("/type/work", series=["Old style"]),
+        ("/works/OL5W", 2): doc("/type/work", series=[{"series": "/series/OL1L"}]),
+    }
+    saves = [(1, "/series/OL1L", 1), (1, "/works/OL1W", 2), (2, "/works/OL2W", 2), (3, "/works/OL3W", 2), (4, "/works/OL4W", 2), (5, "/works/OL5W", 2)]
+    assert run(numbers.admin_range__series_activity, RecordsDB(saves, records)) == {"created": 1, "deleted": 0, "added": 1, "removed": 1, "people": 2}
+
+
+def test_list_windows_and_most_active_lists_share_one_query(monkeypatch):
+    monkeypatch.setattr(numbers, "_cached_list_saves", {})
+
+    def save(author, created, key):
+        return web.storage(author=author, created=created, changes=json.dumps([{"key": key, "revision": 2}]))
+
     rows = [
-        series_row(1, today, rev("/type/series"), revision=1),
-        series_row(1, today, rev("/type/work", series=[edge]), rev("/type/work")),
-        series_row(2, earlier, rev("/type/work"), rev("/type/work", series=[edge])),
-        # A title edit to a work in a series, and a merged work: neither changes a series.
-        series_row(3, today, rev("/type/work", series=[edge], title="b"), rev("/type/work", series=[edge], title="a")),
-        series_row(4, today, rev("/type/redirect"), rev("/type/work", series=[edge])),
+        save(1, datetime(2026, 10, 15, 9), "/people/a/lists/OL1L"),
+        save(1, datetime(2026, 10, 14, 9), "/people/a/lists/OL1L"),
+        save(2, datetime(2026, 9, 25, 9), "/lists/OL2L"),
     ]
     db = FakeDB(rows=rows)
-    assert run(numbers.admin_range__series_activity, db) == {"created": 1, "deleted": 0, "added": 1, "removed": 0}
-    assert run(numbers.admin_range__series_editors_1d, db) == 1
-    assert run(numbers.admin_range__series_editors_7d, db) == 1
-    assert run(numbers.admin_range__series_editors_28d, db) == 2
+    assert run(numbers.admin_range__list_editors_7d, db) == 1
+    assert run(numbers.admin_range__list_editors_28d, db) == 2
+    assert run(numbers.admin_range__most_active_lists, db) == [["/people/a/lists/OL1L", 2], ["/lists/OL2L", 1]]
     assert len(db.queries) == 1
+
+
+def test_snapshots_are_for_today_only():
+    for fn in (numbers.admin_range__list_sizes, numbers.admin_range__series_sizes, numbers.admin_range__most_active_lists):
+        with pytest.raises(numbers.NoStats):
+            fn(thingdb=FakeDB(), start=datetime(2026, 10, 14), end=datetime(2026, 10, 15))
+
+
+def test_sizes_are_ranged_with_the_middle_one_as_the_median():
+    sizes = numbers.summarize_sizes({0: 2, 1: 5, 4: 1, 150: 2})
+    assert sizes == {"empty": 2, "one": 5, "to_5": 1, "to_20": 0, "to_100": 0, "over_100": 2, "total": 10, "median": 1}
+    assert numbers.summarize_sizes({})["median"] == 0

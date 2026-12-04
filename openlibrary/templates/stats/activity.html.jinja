@@ -14,7 +14,6 @@
                 <span class="tasks-stats__card-label">{{ card.label }}</span>
                 <span class="tasks-stats__card-note" hidden>{{ card.note }}</span>
                 <span class="tasks-stats__card-value">{{ card.value }}</span>
-                <span class="tasks-stats__card-detail">{{ card.detail }}</span>
             </button>
         {% endfor %}
     </div>
@@ -22,7 +21,6 @@
         <div class="tasks-stats__chart-head">
             <h2 class="tasks-stats__chart-title">{{ cards[0].label }}</h2>
             <span class="tasks-stats__chart-unit">{{ _("Per day") }}</span>
-            <span class="tasks-stats__legend tasks-stats__parts"></span>
         </div>
         <div class="tasks-stats__controls">
             <ol-segmented-control class="tasks-stats__range" size="small" value="90" accessible-label="{{ _('Date range') }}">
@@ -87,4 +85,30 @@
     {% else %}
         <p>{{ _("No counts yet.") }}</p>
     {% endif %}
+{% endmacro %}
+{% macro top_table(rows, name_heading, count_heading, owner_heading=None) %}
+    <table class="tasks-stats__fields tasks-stats__fields--top no-table-collapse">
+        <thead>
+            <tr>
+                <th scope="col">{{ name_heading }}</th>
+                {% if owner_heading %}
+                    <th scope="col">{{ owner_heading }}</th>
+                {% endif %}
+                <th scope="col" class="tasks-stats__fields-count">{{ count_heading }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+                <tr>
+                    <td><a href="{{ row.url }}">{{ row.name }}</a></td>
+                    {% if owner_heading %}
+                        <td>
+                            {% if row.owner %}<a href="/people/{{ row.owner }}">{{ row.owner }}</a>{% endif %}
+                        </td>
+                    {% endif %}
+                    <td class="tasks-stats__fields-count">{{ row.count }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 {% endmacro %}

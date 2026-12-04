@@ -11,15 +11,13 @@
   gap: var(--spacing-md);
 }
 
-.tasks-stats,
-.activity-stats {
+.tasks-stats {
   display: grid;
   gap: var(--spacing-xl);
   font-variant-numeric: tabular-nums;
 }
 
-.tasks-stats h2,
-.activity-stats h2 {
+.tasks-stats h2 {
   margin: 0;
   font-size: var(--font-size-title-medium);
   line-height: var(--line-height-heading);
@@ -352,12 +350,12 @@
   width: 50%;
 }
 
-/* openlibrary/templates/stats/lists.html.jinja, series.html.jinja: the name takes the slack instead */
-.activity-stats__top td:last-child {
+/* openlibrary/templates/stats/activity.html.jinja: the name takes the slack instead */
+.tasks-stats__fields--top td:last-child {
   width: auto;
 }
 
-.activity-stats__top td:first-child {
+.tasks-stats__fields--top td:first-child {
   width: 50%;
   overflow-wrap: anywhere;
 }

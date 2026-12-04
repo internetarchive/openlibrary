@@ -363,7 +363,7 @@ msgstr ""
 msgid "View revision %s"
 msgstr ""
 
-#: history.html stats/lists.html.jinja
+#: history.html
 msgid "Changes"
 msgstr ""
 
@@ -6644,11 +6644,19 @@ msgid "Most active lists, last 28 days"
 msgstr ""
 
 #: stats/lists.html.jinja
-msgid "Owner"
+msgid "Only librarians see this section. A save that adds several items counts once."
+msgstr ""
+
+#: stats/lists.html.jinja stats/tasks.html.jinja
+msgid "Saves"
 msgstr ""
 
 #: stats/lists.html.jinja
-msgid "No lists changed in the last 28 days."
+msgid "Owner"
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+msgid "Changes by bots aren't counted."
 msgstr ""
 
 #: stats/lists.html.jinja
@@ -6749,18 +6757,14 @@ msgid "Largest series"
 msgstr ""
 
 #: stats/series.html.jinja
-msgid "No series have works yet."
-msgstr ""
-
-#: stats/series.html.jinja stats/tasks.html.jinja
-msgid "Counts are gathered every hour, so today's figures fill in as the day goes on."
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. Series sizes are counted once a day."
 msgstr ""
 
 #: stats/tasks.html stats/tasks.html.jinja
 msgid "Editing Stats"
 msgstr ""
 
-#: openlibrary/fastapi/list_stats.py stats/tasks.html.jinja tasks_stats.js
+#: stats/tasks.html.jinja tasks_stats.js
 #, python-format
 msgid "%(returning)s returning · %(first_time)s first-time"
 msgstr ""
@@ -6828,10 +6832,6 @@ msgid "Field"
 msgstr ""
 
 #: stats/tasks.html.jinja
-msgid "Saves"
-msgstr ""
-
-#: stats/tasks.html.jinja
 msgid "No Tasks saves in the last 28 days."
 msgstr ""
 
@@ -6866,6 +6866,10 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Share of Tasks saves undone, and of fills outside Tasks, by day"
+msgstr ""
+
+#: stats/tasks.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on."
 msgstr ""
 
 #: stats/tasks.html.jinja
@@ -9609,14 +9613,6 @@ msgid "The charts couldn't load. Reload the page to try again."
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
-msgid "Returning"
-msgstr ""
-
-#: activity_stats.js
-msgid "First list change ever"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
 msgid "No counts for this range yet."
 msgstr ""
 
@@ -9626,11 +9622,6 @@ msgstr ""
 
 #: activity_stats.js tasks_stats.js
 msgid "Per 4 weeks"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
-#, python-format
-msgid "Total: %(count)s"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
@@ -9981,11 +9972,20 @@ msgid "Show %(count)s more"
 msgstr ""
 
 #: tasks_stats.js
+msgid "Returning"
+msgstr ""
+
+#: tasks_stats.js
 msgid "First edit ever"
 msgstr ""
 
 #: tasks_stats.js
 msgid "Outside Tasks"
+msgstr ""
+
+#: tasks_stats.js
+#, python-format
+msgid "Total: %(count)s"
 msgstr ""
 
 #: tasks_stats.js
@@ -11535,6 +11535,10 @@ msgstr ""
 msgid "More than 100"
 msgstr ""
 
+#: openlibrary/fastapi/list_stats.py
+msgid "People per day"
+msgstr ""
+
 #: openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Editions"
 msgstr ""
@@ -11564,7 +11568,7 @@ msgid "Items taken off a list. Deleting a whole list isn't counted."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py
-msgid "People who made or changed a list, and those doing it for the first time. Week and month views count each person once."
+msgid "People who made or changed a list. Week and month views count each person once."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py
@@ -11592,7 +11596,7 @@ msgid "Works taken out of a series. Deleting or merging a work isn't counted."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py
-msgid "People who changed a series, or which works are in one. Week and month views count each person once."
+msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
 msgstr ""
 
 #: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py

@@ -101,6 +101,9 @@ export function pointRadii(values) {
  * @param {HTMLElement} root the page's `.tasks-stats` element
  */
 export async function init(root) {
+    // The list and series stats share this page's markup. Chosen here, not in main.js, which every page loads.
+    if (root.dataset.activityUrl) return (await import('./activity_stats')).init(root);
+
     const style = getComputedStyle(root);
     const token = (/** @type {string} */ name) => style.getPropertyValue(name).trim();
     const bar = resolveColor(root, 'var(--color-stats-chart-bar)');

@@ -235,11 +235,6 @@ $(function () {
         import('./tasks_stats').then(module => module.init(tasksStats));
     }
 
-    const activityStats = document.querySelector('.activity-stats');
-    if (activityStats) {
-        import('./activity_stats').then(module => module.init(activityStats));
-    }
-
     const readingLogCharts = document.querySelector('.readinglog-charts');
     if (readingLogCharts) {
         const readingLogConfig = JSON.parse(readingLogCharts.dataset.config);

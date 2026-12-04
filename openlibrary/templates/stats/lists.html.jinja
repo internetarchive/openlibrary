@@ -1,13 +1,12 @@
-{#- /stats/lists. Takes `page` (StatsPage), `rows` (TopRow, the most active lists), `show_people` and `growth_days`.
+{#- /stats/lists. Takes `page` (StatsPage), `rows` (TopRow, the most active lists), `show_lists` and `growth_days`.
     Built in openlibrary/fastapi/list_stats.py. -#}
-{% from "stats/activity.html.jinja" import bars_table, cards_and_chart with context %}
+{% from "stats/activity.html.jinja" import bars_table, cards_and_chart, top_table with context %}
 <div id="contentHead" class="tasks-stats__head">
     <h1>{{ _("List Stats") }}</h1>
 </div>
 <div id="contentBody"
-     class="activity-stats"
-     data-url="/stats/lists.json"
-     data-kind="lists">
+     class="tasks-stats"
+     data-activity-url="/stats/lists.json">
     {{ cards_and_chart(page.cards) }}
     <div class="tasks-stats__panels">
         <section class="tasks-stats__panel tasks-stats__panel--wide">
@@ -37,41 +36,16 @@
             </p>
             {{ bars_table(page.sizes, _("Items"), _("Lists")) }}
         </section>
-        <section class="tasks-stats__panel tasks-stats__panel--wide">
-            <h2>{{ _("Most active lists, last 28 days") }}</h2>
-            {% if rows %}
-                <table class="tasks-stats__fields activity-stats__top no-table-collapse">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ _("List") }}</th>
-                            {% if show_people %}<th scope="col">{{ _("Owner") }}</th>{% endif %}
-                            <th scope="col" class="tasks-stats__fields-count">{{ _("Changes") }}</th>
-                            <th scope="col" class="tasks-stats__fields-count">{{ _("Items") }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in rows %}
-                            <tr>
-                                <td>
-                                    {% if row.url %}<a href="{{ row.url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}
-                                </td>
-                                {% if show_people %}
-                                    <td>
-                                        {% if row.owner %}<a href="/people/{{ row.owner }}">{{ row.owner }}</a>{% endif %}
-                                    </td>
-                                {% endif %}
-                                <td class="tasks-stats__fields-count">{{ row.count }}</td>
-                                <td class="tasks-stats__fields-count">{{ row.size }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>{{ _("No lists changed in the last 28 days.") }}</p>
-            {% endif %}
-        </section>
+        {% if show_lists and rows %}
+            <section class="tasks-stats__panel tasks-stats__panel--wide">
+                <h2>{{ _("Most active lists, last 28 days") }}</h2>
+                <p class="tasks-stats__note">{{ _("Only librarians see this section. A save that adds several items counts once.") }}</p>
+                {{ top_table(rows, _("List"), _("Saves"), owner_heading=_("Owner")) }}
+            </section>
+        {% endif %}
     </div>
     <ul class="tasks-stats__note tasks-stats__fine-print">
+        <li>{{ _("Changes by bots aren't counted.") }}</li>
         <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day.") }}</li>
         <li>{{ _("Counts start on the day they were first gathered, so longer ranges may begin partway through.") }}</li>
     </ul>

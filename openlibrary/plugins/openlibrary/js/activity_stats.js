@@ -1,7 +1,7 @@
 // @ts-check
 import { Chart } from 'chart.js';
-import { _, fmt } from './i18n.js';
-import { bucketize, pointRadii, ratio, resolveColor, subtract, withAlpha } from './tasks_stats.js';
+import { _ } from './i18n.js';
+import { bucketize, pointRadii, ratio, resolveColor, withAlpha } from './tasks_stats.js';
 
 // Enough for a 12-month range; matches MAX_DAYS in openlibrary/fastapi/stats.py.
 const FETCH_DAYS = 400;
@@ -9,12 +9,42 @@ const BUCKET_DAYS = { day: 1, week: 7, month: 28 };
 
 /**
  * @typedef {import('./tasks_stats.js').Bucket} Bucket
- * @typedef {{label: string, color: string, buckets: Bucket[]}} Part
  */
 
 /**
+ * A metric's bars. People can't be added up across days, so week and month views of them take the rolling window ending
+ * on the period's last day where one is kept, and the daily average where it isn't.
+ * @param {Record<string, (number | null)[]>} series
+ * @param {string} metric
+ * @param {number} size days per bar
+ * @returns {Bucket[]}
+ */
+export function metricBuckets(series, metric, size) {
+    const daily = series[metric] || [];
+    if (metric !== 'people' || size === 1) return bucketize(daily, size);
+    const rolling = series[size === 7 ? 'people_7d' : 'people_28d'];
+    if (rolling) return bucketize(daily, size, rolling);
+    const counted = daily.map(v => (v === null ? null : 1));
+    return ratio(bucketize(daily, size), bucketize(counted, size), 1);
+}
+
+/**
+ * The share of new lists that reached a size, by week. Lists too new to have had their days end the figures early, so the
+ * weeks count back from the last day with one.
+ * @param {Record<string, (number | null)[]>} series
+ * @param {'growth_two' | 'growth_five'} key
+ * @returns {Bucket[]}
+ */
+export function weeklyGrowth(series, key) {
+    const created = series.growth_created || [];
+    const end = created.findLastIndex(v => v !== null) + 1;
+    const weekly = (/** @type {string} */ name) => bucketize((series[name] || []).slice(0, end), 7);
+    return ratio(weekly(key), weekly('growth_created'), 100);
+}
+
+/**
  * Draws the charts on /stats/lists and /stats/series.
- * @param {HTMLElement} root the page's `.activity-stats` element
+ * @param {HTMLElement} root the page's element, which names its data in `data-activity-url`
  */
 export async function init(root) {
     const token = (/** @type {string} */ name) => getComputedStyle(root).getPropertyValue(name).trim();
@@ -34,7 +64,7 @@ export async function init(root) {
     /** @type {{dates: string[], series: Record<string, (number | null)[]>}} */
     let data;
     try {
-        const response = await fetch(`${root.dataset.url}?days=${FETCH_DAYS}`);
+        const response = await fetch(`${root.dataset.activityUrl}?days=${FETCH_DAYS}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         data = await response.json();
     } catch {
@@ -48,11 +78,10 @@ export async function init(root) {
     const lang = document.documentElement.lang || undefined;
     const dayFormat = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' });
     const fullFormat = new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
-    const numberFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 });
+    const numberFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     const percentFormat = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 });
     const dates = data.dates.map(d => new Date(`${d}T00:00:00Z`));
     const lastDay = dates.length - 1;
-    const series = (/** @type {string} */ key) => data.series[key] || dates.map(() => null);
 
     const state = { days: 90, granularity: /** @type {keyof typeof BUCKET_DAYS} */ ('day'), metric: '' };
 
@@ -62,24 +91,6 @@ export async function init(root) {
      */
     const label = (bucket, format) =>
         bucket.start === bucket.end ? format.format(dates[bucket.end]) : `${format.format(dates[bucket.start])} – ${format.format(dates[bucket.end])}`;
-
-    /**
-     * The stacked parts of a metric. People can't be added up across days, so week and month views of them take the
-     * 7- or 28-day window ending on the period's last day.
-     * @param {string} metric
-     * @param {number} size days per bar
-     * @returns {Part[]}
-     */
-    function partsOf(metric, size) {
-        if (metric !== 'editors') return [{ label: '', color: colors.bar, buckets: bucketize(series(metric), size) }];
-        const people = (/** @type {string} */ prefix) => (size === 1 ? series(`${prefix}_1d`) : series(`${prefix}_${size === 7 ? 7 : 28}d`));
-        const buckets = (/** @type {(number | null)[]} */ values) => bucketize(values, size, values);
-        if (!data.series.new_editors_1d) return [{ label: '', color: colors.bar, buckets: buckets(people('editors')) }];
-        return [
-            { label: _('Returning'), color: colors.bar, buckets: buckets(subtract(people('editors'), people('new_editors'))) },
-            { label: _('First list change ever'), color: colors.accent, buckets: buckets(people('new_editors')) }
-        ];
-    }
 
     /**
      * @param {string} name a `data-chart` name
@@ -108,16 +119,15 @@ export async function init(root) {
 
     /**
      * @param {Partial<import('chart.js').TooltipCallbacks<any>>} tooltip
-     * @param {{stacked?: boolean, percent?: boolean}} [settings]
+     * @param {{percent?: boolean}} [settings]
      */
-    const options = (tooltip, { stacked = false, percent = false } = {}) => ({
+    const options = (tooltip, { percent = false } = {}) => ({
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode: /** @type {const} */ ('index'), intersect: false },
         scales: {
-            x: { stacked, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+            x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
             y: {
-                stacked,
                 beginAtZero: true,
                 suggestedMax: percent ? 10 : undefined,
                 border: { display: false },
@@ -142,7 +152,6 @@ export async function init(root) {
 
     const title = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__chart-title'));
     const unit = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__chart-unit'));
-    const legend = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__parts'));
     const note = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__chart-note'));
     const cards = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll('.tasks-stats__card'));
     const units = { day: _('Per day'), week: _('Per week'), month: _('Per 4 weeks') };
@@ -151,60 +160,41 @@ export async function init(root) {
         const size = BUCKET_DAYS[state.granularity];
         // Rounded down, so the chart never reaches back further than the chosen range.
         const count = Math.max(1, Math.floor(state.days / size));
-        const parts = partsOf(state.metric, size).map(part => ({ label: part.label, color: part.color, buckets: part.buckets.slice(-count) }));
-        const buckets = parts[0].buckets;
-        const stacked = parts.length > 1;
+        const buckets = metricBuckets(data.series, state.metric, size).slice(-count);
         draw('main', {
             type: 'bar',
             data: {
                 labels: buckets.map(b => label(b, dayFormat)),
-                datasets: parts.map(part => ({
-                    label: part.label,
-                    data: part.buckets.map(b => b.value),
-                    // The day or period still being counted is paler
-                    backgroundColor: part.buckets.map(b => (b.end === lastDay ? withAlpha(part.color, 0.45) : part.color)),
-                    borderRadius: stacked ? 0 : 2,
-                    barPercentage: buckets.length > 120 ? 1 : 0.8,
-                    categoryPercentage: 0.9
-                }))
-            },
-            options: options(
-                {
-                    title: items => label(buckets[items[0].dataIndex], fullFormat),
-                    label: item => (stacked ? `${item.dataset.label}: ` : '') + numberFormat.format(item.raw),
-                    footer: items => {
-                        const lines = [];
-                        if (stacked) lines.push(fmt(_('Total: %(count)s'), { count: numberFormat.format(items.reduce((sum, item) => sum + item.raw, 0)) }));
-                        if (buckets[items[0].dataIndex].end === lastDay) lines.push(size === 1 ? _('Today so far, updated hourly') : _('Still in progress'));
-                        return lines;
+                datasets: [
+                    {
+                        data: buckets.map(b => b.value),
+                        // The day or period still being counted is paler
+                        backgroundColor: buckets.map(b => (b.end === lastDay ? withAlpha(colors.bar, 0.45) : colors.bar)),
+                        borderRadius: 2,
+                        barPercentage: buckets.length > 120 ? 1 : 0.8,
+                        categoryPercentage: 0.9
                     }
-                },
-                { stacked }
-            )
-        });
-        unit.textContent = units[state.granularity];
-        legend.replaceChildren(
-            ...(stacked ? parts : []).map(part => {
-                const item = document.createElement('span');
-                item.className = 'tasks-stats__part';
-                item.style.setProperty('--swatch', part.color);
-                item.textContent = part.label;
-                return item;
+                ]
+            },
+            options: options({
+                title: items => label(buckets[items[0].dataIndex], fullFormat),
+                label: item => numberFormat.format(item.raw),
+                footer: items => {
+                    if (buckets[items[0].dataIndex].end !== lastDay) return '';
+                    return size === 1 ? _('Today so far, updated hourly') : _('Still in progress');
+                }
             })
-        );
+        });
+        // Averaged people are per day whatever the grouping, as the metric's name says.
+        unit.textContent = state.metric === 'people' && !data.series.people_7d ? '' : units[state.granularity];
     }
 
     function drawGrowth() {
         if (!root.querySelector('canvas[data-chart="growth"]')) return;
         const weeks = Math.max(1, Math.floor(state.days / 7));
-        // Lists too new to have had their week end the series early, so the weeks count back from the last day with a figure.
-        const created = series('growth_created');
-        const end = created.findLastIndex(v => v !== null) + 1;
-        const weekly = (/** @type {string} */ key) => bucketize(series(key).slice(0, end), 7);
-        const made = weekly('growth_created');
         const lines = [
-            { label: _('2 or more items'), color: colors.accent, dash: [], values: ratio(weekly('growth_two'), made, 100).slice(-weeks) },
-            { label: _('5 or more items'), color: colors.secondary, dash: [4, 4], values: ratio(weekly('growth_five'), made, 100).slice(-weeks) }
+            { label: _('2 or more items'), color: colors.accent, dash: [], values: weeklyGrowth(data.series, 'growth_two').slice(-weeks) },
+            { label: _('5 or more items'), color: colors.secondary, dash: [4, 4], values: weeklyGrowth(data.series, 'growth_five').slice(-weeks) }
         ];
         const buckets = lines[0].values;
         draw('growth', {
