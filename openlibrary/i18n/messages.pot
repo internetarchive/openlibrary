@@ -512,7 +512,7 @@ msgstr ""
 msgid "In %(time)s seconds, you will be automatically redirected to: %(url)s"
 msgstr ""
 
-#: EditButtons.html.jinja PreviewSearchInside.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
+#: EditButtons.html.jinja PreviewSearchInside.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
 msgid "Cancel"
 msgstr ""
 
@@ -1451,7 +1451,7 @@ msgstr ""
 msgid "Yes! Please!"
 msgstr ""
 
-#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/parts.html.jinja covers/manage.html lit/OlShelfActions.js
+#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/parts.html.jinja lit/OlCoverManager.js lit/OlShelfActions.js
 msgid "Save"
 msgstr ""
 
@@ -1947,7 +1947,7 @@ msgstr ""
 msgid "Imports"
 msgstr ""
 
-#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html covers/change.html type/tag/form.html.jinja
+#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html type/tag/form.html.jinja
 msgid "Add"
 msgstr ""
 
@@ -3278,7 +3278,7 @@ msgstr ""
 msgid "Select"
 msgstr ""
 
-#: books/add.html covers/add.html openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+#: books/add.html lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
 msgid "Internet Archive"
 msgstr ""
 
@@ -4770,84 +4770,6 @@ msgstr ""
 msgid "No changes have been made here yet."
 msgstr ""
 
-#: covers/add.html
-msgid "There are two ways to put an author's image on Open Library."
-msgstr ""
-
-#: covers/add.html
-msgid "Image Guidelines"
-msgstr ""
-
-#: covers/add.html
-msgid "There are a few ways to put a cover image on Open Library."
-msgstr ""
-
-#: covers/add.html
-msgid "Cover Guidelines"
-msgstr ""
-
-#: covers/add.html
-msgid "Please provide a valid image."
-msgstr ""
-
-#: covers/add.html
-msgid "Please provide an image URL."
-msgstr ""
-
-#: covers/add.html
-#, python-format
-msgid "Learn more by reading our <a href=\"/help/faq/editing#picture\" target=\"blank\">%(guidelines)s</a>."
-msgstr ""
-
-#: covers/add.html
-msgid "<strong>Pick one</strong> from the existing covers"
-msgstr ""
-
-#: covers/add.html
-#, python-format
-msgid "Cover %(index)d of %(total)d"
-msgstr ""
-
-#: covers/add.html
-msgid "Use this image"
-msgstr ""
-
-#: covers/add.html
-msgid "Choose a JPG, GIF, PNG or WebP on your computer"
-msgstr ""
-
-#: covers/add.html
-msgid "Upload"
-msgstr ""
-
-#: covers/add.html
-msgid "Or, paste an image from your clipboard"
-msgstr ""
-
-#: covers/add.html
-msgid "Paste image from clipboard"
-msgstr ""
-
-#: covers/add.html
-msgid "Paste Image"
-msgstr ""
-
-#: covers/add.html
-msgid "Upload image"
-msgstr ""
-
-#: covers/add.html covers/external_image.html
-msgid "Upload Image"
-msgstr ""
-
-#: covers/add.html
-msgid "Uploading..."
-msgstr ""
-
-#: covers/add.html
-msgid "Wikidata"
-msgstr ""
-
 #: covers/author_photo.html
 msgid "Pull up a larger author photo"
 msgstr ""
@@ -4881,61 +4803,40 @@ msgstr ""
 msgid "We need a book cover for: %(title)s"
 msgstr ""
 
-#: covers/change.html
-msgid "Author Photos"
+#: covers/change.html lit/OlCoverManager.js
+msgid "Change the photo"
 msgstr ""
 
 #: covers/change.html
 msgid "Manage Author Photos"
 msgstr ""
 
+#: covers/change.html lit/OlCoverManager.js
+msgid "Add a photo"
+msgstr ""
+
 #: covers/change.html
 msgid "Add Author Photo"
 msgstr ""
 
-#: covers/change.html
-msgid "Book Covers"
+#: covers/change.html lit/OlCoverManager.js
+msgid "Change the cover"
 msgstr ""
 
 #: covers/change.html
 msgid "Manage Covers"
 msgstr ""
 
+#: covers/change.html lit/OlCoverManager.js openlibrary/contribute/field_guides.py
+msgid "Add a cover"
+msgstr ""
+
 #: covers/change.html
 msgid "Add Cover Image"
 msgstr ""
 
-#: covers/change.html lists/home.html.jinja
-msgid "Manage"
-msgstr ""
-
-#: covers/external_image.html
-#, python-format
-msgid "Or, use an image from %s"
-msgstr ""
-
-#: covers/manage.html
-msgid "You can drag and drop thumbnails to reorder, or into the trash to delete them."
-msgstr ""
-
-#: covers/saved.html
-msgid "New book cover"
-msgstr ""
-
 #: covers/saved.html
 msgid "Saved!"
-msgstr ""
-
-#: covers/saved.html
-msgid "Notes:"
-msgstr ""
-
-#: covers/saved.html
-msgid "Add another image"
-msgstr ""
-
-#: covers/saved.html openlibrary/plugins/openlibrary/contribute.py stats/tasks.html.jinja
-msgid "Finished"
 msgstr ""
 
 #: email/account/pd_request.html
@@ -5350,7 +5251,7 @@ msgid_plural "%(count)d Books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lists/home.html.jinja
+#: lists/home.html.jinja lit/OlCoverManager.js
 #, python-format
 msgid "By %(name)s"
 msgstr ""
@@ -5365,6 +5266,10 @@ msgstr ""
 
 #: lists/home.html.jinja
 msgid "Your lists"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Manage"
 msgstr ""
 
 #: lists/home.html.jinja
@@ -6787,6 +6692,10 @@ msgstr ""
 msgid "Share of edits and of editors through Tasks, by day"
 msgstr ""
 
+#: openlibrary/plugins/openlibrary/contribute.py stats/tasks.html.jinja
+msgid "Finished"
+msgstr ""
+
 #: stats/tasks.html.jinja
 #, python-format
 msgid "Details still open on %(project)s, by day"
@@ -7226,7 +7135,7 @@ msgstr ""
 msgid "Code"
 msgstr ""
 
-#: team.js type/language/view.html
+#: lit/OlCoverManager.js team.js type/language/view.html
 msgid "Current"
 msgstr ""
 
@@ -7269,7 +7178,7 @@ msgstr ""
 msgid "Move..."
 msgstr ""
 
-#: IdentifiersInput.vue TestingEnvironment/utils.js lists/ListViewBody.js type/list/edit.html type/series/edit.html
+#: IdentifiersInput.vue TestingEnvironment/utils.js lists/ListViewBody.js lit/OlCoverManager.js type/list/edit.html type/series/edit.html
 msgid "Remove"
 msgstr ""
 
@@ -9003,7 +8912,7 @@ msgstr ""
 msgid "Could not load the testing environment."
 msgstr ""
 
-#: TestingEnvironment/utils.js
+#: TestingEnvironment/utils.js lit/OlCoverManager.js
 msgid "Try again"
 msgstr ""
 
@@ -9262,7 +9171,7 @@ msgstr ""
 msgid "View source"
 msgstr ""
 
-#: book-state.js lit/OLMarkdownEditor.js
+#: book-state.js lit/OLMarkdownEditor.js lit/OlCoverManager.js
 msgid "Undo"
 msgstr ""
 
@@ -9356,6 +9265,245 @@ msgstr ""
 #: lit/OlCarousel.js
 #, python-brace-format
 msgid "Page {page} of {total}"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Why are you replacing it?"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Wrong cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Better image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Not the front cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Something else"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "What’s wrong with the current cover?"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Choose a reason"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Images"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Upload"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Upload an image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop an image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Paste image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "or paste with %(shortcut)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "No image found on your clipboard."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop to upload"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Wikimedia Commons"
+msgstr ""
+
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/partials.py
+msgid "Amazon"
+msgstr ""
+
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Title page"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Uploaded by %(name)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your upload"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(width)s × %(height)s px"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Image %(id)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Remove %(name)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Keep %(name)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "You can add up to %(max)s images at a time."
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(count)s new image will be added."
+msgid_plural "%(count)s new images will be added."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(count)s image will be removed."
+msgid_plural "%(count)s images will be removed."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lit/OlCoverManager.js
+msgid "Loading images…"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The images couldn’t be loaded."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Choose a JPG, GIF, PNG or WebP image."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Images must be 10 MB or smaller."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "New images can add up to 40 MB per save. Save these first, then add more."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "One of the images you added isn’t a JPG, GIF, PNG or WebP file."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your changes couldn’t be saved. Try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Current cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "New cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(name)s (current cover)"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Uploaded cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover of an edition"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop a cover image here"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "A photo or scan of the front cover."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This image is small and may look blurry. Covers look best at least 500 px tall."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The book will have no cover."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover guidelines"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover updated"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Current photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "New photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(name)s (current photo)"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Uploaded photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop a photo here"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This image is small and may look blurry. Photos look best at least 500 px tall."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The author will have no photo."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Image guidelines"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Photo updated"
 msgstr ""
 
 #: lit/OlDialog.js
@@ -9769,18 +9917,6 @@ msgstr[1] ""
 
 #: contribute.js
 msgid "None yet"
-msgstr ""
-
-#: covers.js
-msgid "Searching for covers"
-msgstr ""
-
-#: covers.js
-msgid "No image found in clipboard"
-msgstr ""
-
-#: covers.js
-msgid "Change Image"
 msgstr ""
 
 #: edit.js
@@ -10543,20 +10679,8 @@ msgstr ""
 msgid "Google Books"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/partials.py
-msgid "Amazon"
-msgstr ""
-
 #: openlibrary/contribute/field_guides.py
 msgid "Library of Congress"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
-msgid "Cover"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Add a cover"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
