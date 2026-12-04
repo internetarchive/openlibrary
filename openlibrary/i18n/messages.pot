@@ -53,7 +53,7 @@ msgstr ""
 msgid "Import your data"
 msgstr ""
 
-#: account.html openlibrary/plugins/upstream/account.py
+#: account.html account/sidebar.html openlibrary/plugins/upstream/account.py
 msgid "Export your data"
 msgstr ""
 
@@ -1381,6 +1381,11 @@ msgstr ""
 msgid "No books are on this shelf"
 msgstr ""
 
+#: account/mybooks.html
+#, python-format
+msgid "Bring your books with you: %(import_start)simport from Goodreads%(link_end)s or %(scan_start)sscan barcodes%(link_end)s."
+msgstr ""
+
 #: account/mybooks.html type/user/view.html
 msgid "This reader has chosen to make their Reading Log private."
 msgstr ""
@@ -1455,7 +1460,7 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: EditionNavBar.html account/observations.html account/sidebar.html openlibrary/plugins/upstream/mybooks.py
+#: EditionNavBar.html account/observations.html
 msgid "Reviews"
 msgstr ""
 
@@ -1609,7 +1614,7 @@ msgstr ""
 msgid "My %(shelf_name)s Stats"
 msgstr ""
 
-#: account/readinglog_stats.html account/sidebar.html openlibrary/core/shell/header.py shell/header.html.jinja
+#: account/readinglog_stats.html account/sidebar.html openlibrary/core/shell/header.py openlibrary/plugins/upstream/mybooks.py shell/header.html.jinja
 msgid "My Books"
 msgstr ""
 
@@ -1692,27 +1697,26 @@ msgid "Private profile"
 msgstr ""
 
 #: account/sidebar.html
-msgid "Following"
+#, python-format
+msgid "%(count)d Following"
+msgid_plural "%(count)d Following"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html
+#, python-format
+msgid "%(count)d Follower"
+msgid_plural "%(count)d Followers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html
+msgid "Bookshelves"
 msgstr ""
 
 #: account/sidebar.html
-msgid "Followers"
-msgstr ""
-
-#: account/sidebar.html
-msgid "Share profile"
-msgstr ""
-
-#: ShareModal.html account/sidebar.html stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
-msgid "Share"
-msgstr ""
-
-#: NotesModalDialog.html account/sidebar.html openlibrary/plugins/upstream/mybooks.py type/edition/modal_links.html
-msgid "Notes"
-msgstr ""
-
-#: account/sidebar.html
-msgid "Reading Goal"
+#, python-format
+msgid "%(year)d Reading Goal"
 msgstr ""
 
 #: account/sidebar.html
@@ -1729,8 +1733,12 @@ msgstr ""
 msgid "Set goal for %(year)d"
 msgstr ""
 
-#: account/sidebar.html
-msgid "Bookshelves"
+#: account/sidebar.html openlibrary/plugins/upstream/mybooks.py
+msgid "My Notes"
+msgstr ""
+
+#: account/sidebar.html openlibrary/plugins/upstream/mybooks.py
+msgid "My Reviews"
 msgstr ""
 
 #: account/sidebar.html
@@ -1745,12 +1753,19 @@ msgstr ""
 msgid "Create a new list"
 msgstr ""
 
-#: account/sidebar.html
-msgid "All lists"
+#: account/sidebar.html account/view.html
+msgid "Untitled list"
 msgstr ""
 
 #: account/sidebar.html
-msgid "Untitled list"
+#, python-format
+msgid "All %(count)d list"
+msgid_plural "All %(count)d lists"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html
+msgid "All lists"
 msgstr ""
 
 #: account/sidebar.html openlibrary/plugins/upstream/mybooks.py
@@ -1770,19 +1785,12 @@ msgid "Books menu"
 msgstr ""
 
 #: account/sidebar.html
-msgid "Open My Books menu"
+msgid "My Books menu"
 msgstr ""
 
 #: account/sidebar.html
-msgid "Open books menu"
-msgstr ""
-
-#: account/sidebar.html
-msgid "My Notes"
-msgstr ""
-
-#: account/sidebar.html
-msgid "My Reviews"
+#, python-format
+msgid "%(username)s's books"
 msgstr ""
 
 #: account/verify.html
@@ -1801,6 +1809,10 @@ msgstr ""
 
 #: account/verify.html
 msgid "Then, come back to Open Library and find some great books!"
+msgstr ""
+
+#: ShareModal.html account/view.html stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
+msgid "Share"
 msgstr ""
 
 #: account/view.html
@@ -3561,11 +3573,6 @@ msgstr ""
 #: books/edition-sort.html
 #, python-format
 msgid "translated by %(translator)s"
-msgstr ""
-
-#: books/mobile_carousel.html openlibrary/plugins/openlibrary/partials.py
-#, python-format
-msgid "%(title)s by %(name)s"
 msgstr ""
 
 #: books/series-autocomplete.html
@@ -6924,6 +6931,10 @@ msgstr ""
 
 #: type/edition/modal_links.html
 msgid "reviewing"
+msgstr ""
+
+#: NotesModalDialog.html type/edition/modal_links.html
+msgid "Notes"
 msgstr ""
 
 #: type/edition/modal_links.html
@@ -12278,6 +12289,11 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/lists.py
 #, python-format
 msgid "Lists (%(count)d)"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/partials.py
+#, python-format
+msgid "%(title)s by %(name)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/partials.py

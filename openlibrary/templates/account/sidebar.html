@@ -1,4 +1,4 @@
-$def with (username, key=None, owners_page=False, public=False, counts=None, lists=None, component_times={}, user=None)
+$def with (username, key=None, owners_page=False, public=False, counts=None, lists=None, component_times={}, current_goal=None)
 
   $ component_times['Sidebar'] = time()
 
@@ -37,28 +37,21 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
               $username
           </h3>
           $if owners_page:
-            $# Quiet status + settings link; the share control sits with the gear.
+            $# Quiet status that links to the privacy settings.
             <a
               href="/account/privacy"
               class="sb-privacy-link"
               data-ol-link-track="MyBooksSidebar|ProfilePrivacy"
             >$(_('Public profile') if public else _('Private profile'))</a>
-          $ following = counts.get('following', 0) if counts else 0
-          $ followers = counts.get('followers', 0) if counts else 0
-          $if following or followers:
+          $if 'followers' in counts:
             <div class="sb-social-info">
-              $if following:
-                <a href="/people/$username/following" class="sb-social-link">
-                  <strong>$following</strong>
-                  $_("Following")
-                </a>
-              $if following and followers:
-                <span class="sb-social-separator" aria-hidden="true">·</span>
-              $if followers:
-                <a href="/people/$username/followers" class="sb-social-link">
-                  <strong>$followers</strong>
-                  $_("Followers")
-                </a>
+              <a href="/people/$username/following" class="sb-social-link">
+                $ungettext('%(count)d Following', '%(count)d Following', counts['following'], count=counts['following'])
+              </a>
+              <span class="sb-social-separator" aria-hidden="true">·</span>
+              <a href="/people/$username/followers" class="sb-social-link">
+                $ungettext('%(count)d Follower', '%(count)d Followers', counts['followers'], count=counts['followers'])
+              </a>
             </div>
         </div>
         $if owners_page:
@@ -71,37 +64,35 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
                 aria-label="$_('Settings & Privacy')"
               >$:macros.icon("settings", size="sm", slot="icon-start")</ol-button>
             </ol-tooltip>
-            $if public:
-              $set_share_links(url=request.canonical_url, title=username, view_context=ctx)
-              $ share_content = '<ol-button variant="ghost" shape="icon" no-chevron slot="trigger" aria-label="%s" data-ol-link-track="MyBooksModalLinkClick|ShareIcon"><ol-icon name="share-2" size="sm" slot="icon-start"></ol-icon></ol-button>' % _('Share profile')
-              $:macros.ShareModal(ctx.get('share_links') or [], request.home, share_content, "share-modal-wrapper", show_embed=False)
           </div>
       </div>
-      $if not owners_page:
-        $# Visitors never see privacy settings; share-only row.
-        <div class="sb-profile-actions">
-          $set_share_links(url=request.canonical_url, title=username, view_context=ctx)
-          $ share_content = '<ol-button full-width no-chevron slot="trigger" aria-label="%s" data-ol-link-track="MyBooksModalLinkClick|ShareIcon"><ol-icon name="share-2" slot="icon-start"></ol-icon>%s</ol-button>' % (_('Share profile'), _('Share'))
-          $:macros.ShareModal(ctx.get('share_links') or [], request.home, share_content, "share-modal-wrapper", show_embed=False, block=True)
-        </div>
     </div>
 
-    $# ── Primary nav: the books and what the reader did with them ────
+    $# ── Primary nav ─────────────────────────────────────────────────
     <ul class="sb-section">
       $:nav_row("/people/%s/books" % username, "MyBooksSidebar|MyBooks", "book", _('My Books') if owners_page else _('Books'), key == 'mybooks')
       $if owners_page:
-        $:nav_row("/people/%s/books/notes" % username, "MyBooksSidebar|MyNotes", "sticky-note", _('Notes'), key == 'notes', counts['notes'])
-        $:nav_row("/people/%s/books/observations" % username, "MyBooksSidebar|MyReviews", "message-square-text", _('Reviews'), key == 'observations', counts['observations'])
         $:nav_row("/account/loans", "MyBooksSidebar|Loans", "clock", _('Loans & History'), key == 'loans')
     </ul>
+
+    $# ── Bookshelves ─────────────────────────────────────────────────
+    $if public or owners_page:
+      <div class="sb-section">
+        <div class="sb-heading"><h3>$_('Bookshelves')</h3></div>
+        <ul>
+          $:nav_row("/people/%s/books/currently-reading" % username, "MyBooksSidebar|CurrentlyReading", "book-open", _('Currently Reading'), key == 'currently-reading', counts['currently-reading'], shelf_ids()['currently-reading'])
+          $:nav_row("/people/%s/books/want-to-read" % username, "MyBooksSidebar|WantToRead", "bookmark", _('Want to Read'), key == 'want-to-read', counts['want-to-read'], shelf_ids()['want-to-read'])
+          $:nav_row("/people/%s/books/already-read" % username, "MyBooksSidebar|AlreadyRead", "circle-check", _('Already Read'), key == 'already-read', counts['already-read'], shelf_ids()['already-read'])
+          $:nav_row("/people/%s/books/stopped-reading" % username, "MyBooksSidebar|StoppedReading", "circle-pause", _('Stopped Reading'), key == 'stopped-reading', counts['stopped-reading'], shelf_ids()['stopped-reading'])
+        </ul>
+      </div>
 
     $# ── Reading goal ────────────────────────────────────────────────
     $if owners_page:
       $ year = current_year()
-      $ current_goal = get_reading_goals(year=year)
       <div class="sb-section sb-goal-card">
         <div class="sb-heading">
-          <h3>$_('Reading Goal')</h3>
+          <h3>$_('%(year)d Reading Goal', year=year)</h3>
           $if current_goal and current_goal.goal:
             <ol-tooltip class="sb-heading-action" content="$_('Update your reading goal')">
               <ol-button
@@ -127,7 +118,12 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
           >
             <span class="sb-goal-bar-fill" style="--progress-width: $(pct)%"></span>
           </div>
-          <p class="sb-goal-sub">$:_('%(read)d of %(goal)d books read', read=read, goal=target)</p>
+          <p class="sb-goal-sub">
+            <a
+              href="/people/$username/books/already-read/year/$year"
+              data-ol-link-track="ReadingGoalProgress|AnnualSummaryLink"
+            >$_('%(read)d of %(goal)d books read', read=read, goal=target)</a>
+          </p>
         $else:
           <ol-button
             variant="secondary"
@@ -138,17 +134,12 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
           >$:_('Set goal for %(year)d', year=year)</ol-button>
       </div>
 
-    $# ── Bookshelves ─────────────────────────────────────────────────
-    $if public or owners_page:
-      <div class="sb-section">
-        <div class="sb-heading"><h3>$_('Bookshelves')</h3></div>
-        <ul>
-          $:nav_row("/people/%s/books/currently-reading" % username, "MyBooksSidebar|CurrentlyReading", "book-open", _('Currently Reading'), key == 'currently-reading', counts['currently-reading'], shelf_ids()['currently-reading'])
-          $:nav_row("/people/%s/books/want-to-read" % username, "MyBooksSidebar|WantToRead", "bookmark", _('Want to Read'), key == 'want-to-read', counts['want-to-read'], shelf_ids()['want-to-read'])
-          $:nav_row("/people/%s/books/already-read" % username, "MyBooksSidebar|AlreadyRead", "circle-check", _('Already Read'), key == 'already-read', counts['already-read'], shelf_ids()['already-read'])
-          $:nav_row("/people/%s/books/stopped-reading" % username, "MyBooksSidebar|StoppedReading", "circle-pause", _('Stopped Reading'), key == 'stopped-reading', counts['stopped-reading'], shelf_ids()['stopped-reading'])
-        </ul>
-      </div>
+    $# ── What the reader wrote about their books ─────────────────────
+    $if owners_page:
+      <ul class="sb-section">
+        $:nav_row("/people/%s/books/notes" % username, "MyBooksSidebar|MyNotes", "sticky-note", _('My Notes'), key == 'notes', counts['notes'])
+        $:nav_row("/people/%s/books/observations" % username, "MyBooksSidebar|MyReviews", "message-square-text", _('My Reviews'), key == 'observations', counts['observations'])
+      </ul>
 
     $# ── Lists (always rendered, like upstream: even visitors of
     $# private logs see the lists index) ───────────────────────────────
@@ -167,15 +158,17 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
           </ol-tooltip>
       </div>
       <ul>
-        $:nav_row("/people/%s/lists" % username, "MyBooksSidebar|AllLists", "library-big", _('All lists'), key == 'lists')
         $ placeholder_name = _('Untitled list')
-        $for lst in lists:
+        $# `lists` is sorted most recently modified first
+        $for lst in lists[:5]:
           $ list_id = lst.key.split('/')[-1]
           $ name = lst['name'] if lst['name'] else '[%s]' % placeholder_name
           $ is_current = False
           $if key == 'list':
             $ is_current = list_id == ctx.path.split('/')[4]
           $:nav_row("/people/%s/lists/%s" % (username, list_id), "MyBooksSidebar|PatronList", "list", name, is_current, len(lst.seeds))
+        $ all_lists_label = ungettext('All %(count)d list', 'All %(count)d lists', len(lists), count=len(lists)) if len(lists) > 1 else _('All lists')
+        $:nav_row("/people/%s/lists" % username, "MyBooksSidebar|AllLists", "library-big", all_lists_label, key == 'lists')
       </ul>
     </div>
 
@@ -185,6 +178,7 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
         $:nav_row("/people/%s/books/feed" % username, "MyBooksSidebar|MyFeed", "rss", _('My Feed'), key == 'feed')
         $:nav_row("/account/books/already-read/stats", "MyBooksSidebar|ReadingStats", "chart-column", _('My Reading Stats'), key == 'stats')
         $:nav_row("/account/import", "MyBooksSidebar|Import", "download", _('Import your data'), key == 'imports')
+        $:nav_row("/account/export", "MyBooksSidebar|Export", "upload", _('Export your data'), key == 'exports')
       </ul>
 
   $# ── SIDEBAR WRAPPER ──────────────────────────────────────────────
@@ -194,44 +188,27 @@ $def with (username, key=None, owners_page=False, public=False, counts=None, lis
     </div>
   </div>
 
-  $# ── MOBILE POPOVER (shown on mobile ≤768px via CSS; owners and
-  $# visitors of public logs — otherwise visitors could not switch tabs)
-  $if owners_page or public:
-    <div class="mybooks-menu-mobile">
-      <ol-popover
-        aria-label="$(_('My Books Menu') if owners_page else _('Books menu'))"
-        placement="bottom-start"
-        class="mobile-sidebar-popover"
+  $# ── MOBILE POPOVER (replaces the sidebar below 960px via CSS) ────────
+  <div class="mybooks-menu-mobile">
+    <ol-popover
+      aria-label="$(_('My Books Menu') if owners_page else _('Books menu'))"
+      placement="bottom-start"
+      class="mobile-sidebar-popover"
+    >
+      <button
+        slot="trigger"
+        class="mobile-sidebar-trigger"
       >
-        <button
-          slot="trigger"
-          class="mobile-sidebar-trigger"
-          aria-label="$(_('Open My Books menu') if owners_page else _('Open books menu'))"
-        >
-          <img src="/people/$username/avatar" class="mobile-avatar" alt="$username">
-          <span class="mobile-current-page">
-            $if key == 'mybooks': $(_('My Books') if owners_page else _('Books'))
-            $elif key == 'currently-reading': $_('Currently Reading')
-            $elif key == 'want-to-read': $_('Want to Read')
-            $elif key == 'already-read': $_('Already Read')
-            $elif key == 'stopped-reading': $_('Stopped Reading')
-            $elif key == 'notes': $_('My Notes')
-            $elif key == 'observations': $_('My Reviews')
-            $elif key == 'loans': $_('Loans & History')
-            $elif key == 'feed': $_('My Feed')
-            $elif key == 'stats': $_('My Reading Stats')
-            $elif key == 'imports': $_('Import your data')
-            $elif key == 'lists': $_('All lists')
-            $else: $(_('My Books') if owners_page else _('Books'))
-          </span>
-          <ol-icon name="chevron-down" size="sm" class="mobile-popover-chevron"></ol-icon>
-        </button>
-        <div class="mobile-sidebar-panel">
-          <div class="mybooks-menu-content">
-            $:sidebar_content(username, key, owners_page, public, counts, lists)
-          </div>
+        <img src="/people/$username/avatar" class="mobile-avatar" alt="">
+        <span class="mobile-trigger-label">$(_('My Books menu') if owners_page else _("%(username)s's books", username=username))</span>
+        <ol-icon name="chevron-down" size="sm" class="mobile-popover-chevron"></ol-icon>
+      </button>
+      <div class="mobile-sidebar-panel">
+        <div class="mybooks-menu-content">
+          $:sidebar_content(username, key, owners_page, public, counts, lists)
         </div>
-      </ol-popover>
-    </div>
+      </div>
+    </ol-popover>
+  </div>
 
   $ component_times['Sidebar'] = time() - component_times['Sidebar']

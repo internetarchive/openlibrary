@@ -6,6 +6,7 @@ $ username = ctx.user.key.split('/')[-1]
 $ mb = MyBooksTemplate(username, 'Settings')
 
 <div class="mybooks">
+  $:render_jinja_template("reading_goals/yearly_goal_dialog.html.jinja", year=current_year(), goal=mb.current_goal.goal if mb.current_goal else None)
   $:mb.render_sidebar()
   <div class="mybooks-details">
     <h1>$_('Settings & Privacy')</h1>

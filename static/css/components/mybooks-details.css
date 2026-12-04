@@ -25,15 +25,6 @@
   white-space: nowrap;
 }
 
-.social-wrapper {
-  display: flex;
-  align-items: center;
-}
-
-.social-wrapper .ol-button-static__icon {
-  color: var(--color-icon-muted);
-}
-
 .follow-row {
   display: flex;
   align-items: center;
@@ -82,7 +73,8 @@
 
 .mybooks-details {
   /* Same inset as .mybooks-menu, so both panes share one content line */
-  padding: var(--spacing-inset-md);
+  --mybooks-details-inset: var(--spacing-inset-md);
+  padding: var(--mybooks-details-inset);
   display: flex;
   flex-direction: column;
   margin: 0 auto;
@@ -91,17 +83,48 @@
 }
 
 /* Bleed to this pane's edge, not the page gutter, which would cross the sidebar border */
-/* --width-breakpoint-tablet */
-@media (min-width: 768px) {
-  .mybooks-details .carousel-container {
-    margin-inline: calc(-1 * var(--spacing-inset-md));
-  }
+.mybooks-details .carousel-container {
+  margin-inline: calc(-1 * var(--mybooks-details-inset));
 }
 
-.mybooks-details .details-databar {
-  position: absolute;
-  top: var(--spacing-inset-md);
-  inset-inline-end: var(--spacing-inset-md);
+.details-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-stack-sm) var(--spacing-inline-md);
+  margin-block-end: var(--spacing-stack-md);
+}
+
+.details-header__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-headline-small);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.details-header__year .breadcrumb-title {
+  white-space: nowrap;
+  font-size: var(--font-size-body-medium);
+}
+
+.details-header__actions {
+  display: flex;
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+}
+
+/* stylelint-disable-next-line selector-max-specificity */
+.details-header__actions div#editTools {
+  padding: 0;
+}
+
+.import-callout {
+  margin-block-end: var(--spacing-stack-md);
 }
 
 .carousel-section:nth-child(2) h2 {
@@ -130,6 +153,7 @@
 
 .mybooks-details .details-title {
   display: inline;
+  font-size: var(--font-size-title-large);
 }
 
 /* Stacked under the sidebar's mobile trigger (see mybooks-menu.css) */
@@ -145,13 +169,8 @@
     align-items: self-end;
   }
 
-  .social-wrapper {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .mybooks-details {
-    padding: 10px;
+    --mybooks-details-inset: 10px;
   }
 
   .mybooks-details .page-banner-mybooks {
@@ -162,53 +181,12 @@
     padding: 0;
   }
 
-  .no-padding {
-    padding: 0;
-  }
-
-  .mybooks-details-specific {
-    display: none;
-    padding: 0;
-  }
-
   .carousel-container {
     margin: 0 -18px;
   }
 
   .carousel-section-header {
     border-top: 1px solid var(--light-mid-grey);
-  }
-
-  .showcase {
-    display: flex;
-    background-color: var(--lightest-grey);
-    gap: 15px;
-    padding: 0 15px;
-    padding-top: 20px;
-    height: 25vw;
-    margin-bottom: -10px;
-  }
-
-  .showcase__item {
-    margin: 0;
-  }
-
-  .nopadding {
-    padding: 0;
-  }
-
-  .last-book {
-    -webkit-mask-image: linear-gradient(
-      to left,
-      rgba(0, 0, 0, 0),
-      rgba(0, 0, 0, 1)
-    );
-    mask-image: linear-gradient(to left, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1));
-  }
-
-  .book .book-cover.mobile {
-    height: auto;
-    width: calc(20vw - 15px);
   }
 }
 

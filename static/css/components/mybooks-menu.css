@@ -118,23 +118,26 @@
 }
 
 .sb-profile-info {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-stack-xs);
   min-width: 0;
 }
 
 .sb-welcome {
-  margin: 0 0 var(--spacing-2xs);
+  margin: 0;
   font-size: var(--font-size-title-medium);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-snug);
   overflow-wrap: anywhere;
 }
 
-/* Reads as status until hovered; the padding keeps it tappable */
+/* Reads as status until hovered */
 .sb-privacy-link {
-  display: inline-block;
-  padding-block: var(--spacing-2xs);
   font-size: var(--font-size-label-medium);
+  line-height: var(--line-height-snug);
 }
 
 .sb-privacy-link:link,
@@ -155,6 +158,7 @@
   flex-wrap: wrap;
   gap: var(--spacing-inline-sm);
   font-size: var(--font-size-label-medium);
+  line-height: var(--line-height-snug);
   color: var(--color-text-secondary);
 }
 
@@ -169,16 +173,12 @@
   }
 }
 
-.sb-social-link strong {
-  color: var(--color-text);
-}
-
 .sb-social-separator {
   color: var(--color-border-muted);
 }
 
-/* Settings and share, stacked beside the avatar. The end margin lets the fills
-   overhang, so the glyphs line up with the heading actions below. */
+/* Settings, beside the avatar. The end margin lets the fill overhang, so the
+   glyph lines up with the heading actions below. */
 .sb-profile-tools {
   display: flex;
   flex-direction: column;
@@ -197,25 +197,6 @@
   .sb-profile-tools ol-button:hover :is(svg, ol-icon) {
     color: var(--color-text);
   }
-}
-
-/* Visitors' share row */
-.sb-profile-actions {
-  display: flex;
-}
-
-/* Visitor row holds only the share control: stretch the wrapper and the
-   popover host full-width; the popover's `block` trigger slot carries the
-   button the rest of the way to the row's edges. */
-.sb-profile-actions > .share-popover-component:only-child {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-
-.sb-profile-actions > :only-child > .share-popover {
-  flex: 1;
-  min-width: 0;
 }
 
 /* ── 4. Rows (nav, bookshelves, lists) ─────────────────────────── */
@@ -238,6 +219,7 @@
   padding: var(--spacing-2xs) var(--menu-row-padding-inline);
   border-radius: var(--border-radius-menu-row);
   font-size: var(--font-size-body-medium);
+  font-weight: var(--font-weight-button);
   line-height: var(--line-height-control);
 }
 
@@ -273,6 +255,7 @@
 .sb-row-count {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-regular);
   color: var(--color-text-secondary);
 }
 
@@ -306,6 +289,18 @@
   font-size: var(--font-size-body-small);
   line-height: var(--line-height-meta);
   color: var(--color-text-secondary);
+}
+
+.sb-goal-sub a:link,
+.sb-goal-sub a:visited {
+  color: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-goal-sub a:hover {
+    color: var(--color-text);
+    text-decoration: underline;
+  }
 }
 
 /* ── 6. Responsive ─────────────────────────────────────────────── */
@@ -384,7 +379,7 @@
     flex-shrink: 0;
   }
 
-  .mobile-current-page {
+  .mobile-trigger-label {
     flex: 1;
     min-width: 0;
     overflow: hidden;

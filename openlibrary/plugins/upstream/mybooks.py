@@ -80,7 +80,7 @@ class mybooks_home(delegate.page):
         """
         mb = MyBooksTemplate(username, key="mybooks")
         template = self.render_template(mb)
-        return mb.render(header_title=_("Books"), template=template)
+        return mb.render(header_title=_("My Books") if mb.is_my_page else _("Books"), template=template)
 
     def render_template(self, mb: MyBooksTemplate) -> TemplateResult:
         # Marshal loans into homogeneous data that carousel can render
@@ -215,7 +215,7 @@ class mybooks_notes(delegate.page):
         if mb.is_my_page:
             docs = PatronBooknotes(mb.user).get_notes(page=int(i.page))
             template = render["account/notes"](docs, mb.user, mb.counts["notes"], page=int(i.page))
-            return mb.render(header_title=_("Notes"), template=template)
+            return mb.render(header_title=_("My Notes"), template=template)
         raise web.seeother(mb.user.key)
 
 
@@ -228,7 +228,7 @@ class mybooks_reviews(delegate.page):
         if mb.is_my_page:
             docs = PatronBooknotes(mb.user).get_observations(page=int(i.page))
             template = render["account/observations"](docs, mb.user, mb.counts["observations"], page=int(i.page))
-            return mb.render(header_title=_("Reviews"), template=template)
+            return mb.render(header_title=_("My Reviews"), template=template)
         raise web.seeother(mb.user.key)
 
 
@@ -437,6 +437,9 @@ class MyBooksTemplate:
 
     # Keys that can be accessed when not logged in
     PUBLIC_KEYS = READING_LOG_KEYS | {"lists", "list"} | {"mybooks"}
+
+    # Pages offering a share button when the reading log is public
+    SHAREABLE_KEYS = READING_LOG_KEYS | {"lists", "list"}
 
     # Keys that are only accessible when logged in
     # unioned with the public keys

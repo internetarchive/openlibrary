@@ -39,26 +39,33 @@ $var title: $header_title
         </script>
 
     $ mb.component_times['Details header'] = time()
-    <header>
-      <!-- Todo: figure out what the year_breadcrumb-select does -->
-      <!-- <div class="breadcrumb-wrapper">
-        <div class="sansserif grey account-settings-menu navigation-breadcrumbs">
+    <header class="details-header">
+      $# A visitor's view of a list renders its own title and edit bar (type/list/view_body)
+      $ own_list = mb.key == 'list' and mb.is_my_page
+      $if mb.key != 'list' or own_list:
+        $ shelf_id = shelf_ids().get(mb.key)
+        <h1
+          class="details-header__title"
+          $if shelf_id and not mb.selected_year: data-shelf-count-for="$shelf_id"
+        >$(page.name or _('Untitled list') if own_list else header_title)</h1>
 
-          $if mb.key == 'already-read' and mb.yearly_reads:
-            $ url_prefix = "/people/%s/books/already-read" % mb.username
-            $:render_template("books/year_breadcrumb_select", mb.yearly_reads, url_prefix, url_prefix + "/year/%d", selected=mb.selected_year)
-
+      $if mb.key == 'already-read' and mb.yearly_reads:
+        $ shelf_url = "/people/%s/books/already-read" % mb.username
+        <div class="details-header__year">
+          $:render_template("books/year_breadcrumb_select", mb.yearly_reads, shelf_url, shelf_url + "/year/%d", selected=mb.selected_year)
         </div>
-      </div>
- -->
-      $if not mb.is_my_page and mb.is_subscribed != -1:
-        $:render_template('follow/follow', mb.username, following=mb.is_subscribed, link_track='MyBooksPageHeader|Follow')
-    </header>
 
-    <div class="details-databar">
-      $if page and mb.is_my_page:
-        $:macros.databarView(page)
-    </div>
+      <div class="details-header__actions">
+        $if mb.is_public and mb.key in mb.SHAREABLE_KEYS:
+          $set_share_links(url=request.canonical_url, title=(page and page.name) or header_title, view_context=ctx)
+          $ share_content = '<ol-button variant="ghost" no-chevron slot="trigger" data-ol-link-track="MyBooksModalLinkClick|ShareIcon"><ol-icon name="share-2" size="sm" slot="icon-start"></ol-icon>%s</ol-button>' % _('Share')
+          $:macros.ShareModal(ctx.get('share_links') or [], request.home, share_content, "share-modal-wrapper", show_embed=False)
+        $if not mb.is_my_page and mb.is_subscribed != -1:
+          $:render_template('follow/follow', mb.username, following=mb.is_subscribed, link_track='MyBooksPageHeader|Follow')
+        $if page and mb.is_my_page:
+          $:macros.databarView(page)
+      </div>
+    </header>
 
     $ mb.component_times['Details header'] = time() - mb.component_times['Details header']
     $ mb.component_times['Details content'] = time()
