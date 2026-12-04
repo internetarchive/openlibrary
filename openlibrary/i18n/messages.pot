@@ -258,6 +258,10 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
+#: booktalks.html openlibrary/core/shell/nav.py
+msgid "Book Talks"
+msgstr ""
+
 #: diff.html
 #, python-format
 msgid "Diff on %s"
@@ -601,18 +605,8 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: BookTalkWatch.html LibraryExplorer/components/LibraryToolbar.vue
-#: ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js
-#: modals/index.js native_dialog.html.jinja
+#: BookTalkWatch.html LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
 msgid "Close"
-msgstr ""
-
-#: BookTalkWatch.html
-msgid "Watch"
-msgstr ""
-
-#: BookTalkWatch.html
-msgid "Watch Book Talk"
 msgstr ""
 
 #: notfound.html openlibrary/fastapi/account.py
@@ -7838,6 +7832,14 @@ msgstr ""
 msgid "See more about this book on Archive.org"
 msgstr ""
 
+#: BookTalkWatch.html
+msgid "Watch"
+msgstr ""
+
+#: BookTalkWatch.html
+msgid "Watch Book Talk"
+msgstr ""
+
 #: CarouselSkeleton.html.jinja
 msgid "Loading carousel"
 msgstr ""
@@ -11184,10 +11186,6 @@ msgstr ""
 msgid "K-12 Student Library"
 msgstr ""
 
-#: booktalks.html openlibrary/core/shell/nav.py
-msgid "Book Talks"
-msgstr ""
-
 #: openlibrary/core/shell/nav.py
 msgid "Random Book"
 msgstr ""
@@ -12898,3 +12896,4 @@ msgid "<b>%(count)s</b> person has helped"
 msgid_plural "<b>%(count)s</b> people have helped"
 msgstr[0] ""
 msgstr[1] ""
+
