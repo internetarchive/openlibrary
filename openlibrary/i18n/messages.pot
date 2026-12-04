@@ -11535,10 +11535,6 @@ msgstr ""
 msgid "More than 100"
 msgstr ""
 
-#: openlibrary/fastapi/list_stats.py
-msgid "People per day"
-msgstr ""
-
 #: openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Editions"
 msgstr ""
@@ -11593,6 +11589,10 @@ msgstr ""
 
 #: openlibrary/fastapi/list_stats.py
 msgid "Works taken out of a series. Deleting or merging a work isn't counted."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People per day"
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py

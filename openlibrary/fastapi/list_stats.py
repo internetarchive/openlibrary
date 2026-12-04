@@ -171,14 +171,6 @@ def top_rows(counts: list, type_key: str, limit: int) -> list[TopRow]:
     return rows[:limit]
 
 
-def per_day(total: int | None) -> str:
-    return "\u2014" if total is None else f"{total / WINDOW_DAYS:,.1f}"
-
-
-def people_card(docs: list[dict], kind: str, today: dt.date, note: str) -> Card:
-    return Card("people", _("People per day"), note, per_day(window_total(docs, kind, "people", today)))
-
-
 def build_lists_page(docs: list[dict], today: dt.date) -> StatsPage:
     created, added, removed = (window_total(docs, "list", name, today) for name in ("created", "added", "removed"))
     kinds: dict[str, int] = {}
@@ -208,13 +200,19 @@ def build_lists_page(docs: list[dict], today: dt.date) -> StatsPage:
 
 def build_series_page(docs: list[dict], today: dt.date) -> StatsPage:
     created, added, removed = (window_total(docs, "series", name, today) for name in ("created", "added", "removed"))
+    people = window_total(docs, "series", "people", today)
     sizes = latest(docs, "series_sizes") or {}
     return StatsPage(
         cards=[
             Card("created", _("Series created"), _("New series, including any deleted since."), format_count(created)),
             Card("added", _("Works added"), _("Works put in a series."), format_count(added)),
             Card("removed", _("Works removed"), _("Works taken out of a series. Deleting or merging a work isn't counted."), format_count(removed)),
-            people_card(docs, "series", today, _("People who changed a series, or which works are in one. Week and month views show the daily average.")),
+            Card(
+                "people",
+                _("People per day"),
+                _("People who changed a series, or which works are in one. Week and month views show the daily average."),
+                "\u2014" if people is None else f"{people / WINDOW_DAYS:,.1f}",
+            ),
         ],
         sizes=size_bars(sizes),
         median=format_count(sizes.get("median")),
