@@ -4,8 +4,9 @@
             {% if title %}
                 <h2>{{ title }}</h2>
             {% endif %}
-            {# detect-missing-i18n-skip-line #}
-            <button type="button" class="native-dialog--close">×<span class="shift">{{ _("Close") }}</span></button>
+            <ol-button class="native-dialog--close" variant="ghost" shape="icon" aria-label="{{ _('Close') }}">
+                {{ icon("x") }}
+            </ol-button>
         </div>
         {{ content | safe }}
     </dialog>
