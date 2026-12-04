@@ -235,10 +235,11 @@ export function initSignupForm() {
     validatePDSelection();
 }
 
-export function initLoginForm() {
-    const loginForm = $('form[name=login]');
-
-    loginForm.on('submit', () => {
-        $('button[type=submit]').prop('disabled', true).text(_('Loading...'));
+export function initLoginForm(form) {
+    form.addEventListener('submit', () => {
+        for (const button of form.querySelectorAll('button[type="submit"]')) {
+            button.disabled = true;
+            button.textContent = _('Loading...');
+        }
     });
 }

@@ -177,8 +177,9 @@ $(function () {
     }
 
     // conditionally load submission js for login form
-    if (document.querySelector('form[name=login]')) {
-        import('./signup.js').then(module => module.initLoginForm());
+    const loginForm = document.querySelector('form[name=login]');
+    if (loginForm) {
+        import('./signup.js').then(module => module.initLoginForm(loginForm));
     }
 
     // Book page subject rows collapse to one line with a "+N" chip
