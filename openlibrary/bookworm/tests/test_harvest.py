@@ -947,11 +947,15 @@ BD_BOOK_URL = "https://bookdash.org/books/sample/"
 
 
 def test_bookdash_unchanged_content_is_not_restaged(bookworm_db, monkeypatch):
-    """A re-harvest whose content is byte-identical stages no new row.
+    """A completed row whose content is byte-identical is not re-queued.
 
-    Even with a bumped ``lastmod`` (so the cheap cursor pre-filter lets it
-    through), identical content hashes to the same ``ia_id`` and dedupes --
-    uniqueness is preserved (#14923).
+    Book Dash carries no acquisitions, so ``_drop_unchanged`` does not filter it
+    and dedup rests entirely on the content-addressed ia_id. The row is driven to
+    the real post-completion state -- a terminal status with ``data`` NULLed, as
+    :meth:`ImportItem.set_status` leaves it -- and the lastmod is bumped so the
+    cursor pre-filter lets the record through. Identical content still hashes to
+    the same ia_id, which proves it is unchanged, so the row is left terminal
+    rather than reset to ``pending`` by the NULL-is-changed rule (#14923).
     """
     monkeypatch.setattr(bookdash_adapter, "REQUEST_DELAY", 0)
     feed = _register_active("bookdash", BOOKDASH_SITEMAP, feed_type="bookdash", id_strategy="slug", cursor_style="client")
@@ -960,8 +964,9 @@ def test_bookdash_unchanged_content_is_not_restaged(bookworm_db, monkeypatch):
     before = list(bookworm_db.select("import_item"))
     assert len(before) == 1
 
-    # Terminal status so a refresh is even possible; bump lastmod past the cursor.
-    bookworm_db.query("UPDATE import_item SET status='created'")
+    # The real completed row: terminal status AND data cleared, as set_status
+    # leaves it. Bump lastmod past the cursor so the record is offered again.
+    bookworm_db.query("UPDATE import_item SET status='created', data=NULL")
     FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
 
     result = harvest.harvest_feed(
@@ -973,7 +978,9 @@ def test_bookdash_unchanged_content_is_not_restaged(bookworm_db, monkeypatch):
     after = list(bookworm_db.select("import_item"))
     assert len(after) == 1, "identical content must not create a second row"
     assert result.get("added", 0) == 0
+    assert result.get("refreshed", 0) == 0, "a completed, unchanged row must not be re-queued"
     assert after[0].ia_id == before[0].ia_id
+    assert after[0].status == "created", "the completed row stays terminal, not reset to pending"
 
 
 def test_bookdash_changed_content_restages_as_a_new_version(bookworm_db, monkeypatch):

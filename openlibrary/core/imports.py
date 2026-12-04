@@ -142,7 +142,7 @@ class Batch(web.storage):
     excluded too -- it is written only by the on-demand staged path.
     """
 
-    def add_or_refresh_items(self, items: list[dict]) -> dict[str, int]:
+    def add_or_refresh_items(self, items: list[dict], *, content_addressed: bool = False) -> dict[str, int]:
         """Insert new items, and refresh CHANGED ones in place instead of skipping.
 
         ``add_items`` skips anything whose ``ia_id`` already exists, anywhere, at
@@ -162,6 +162,14 @@ class Batch(web.storage):
         flagged as modified. Callers with durable prior state should filter
         first -- :mod:`openlibrary.bookworm.harvest` compares against the
         acquisitions table.
+
+        ``content_addressed`` is for a caller whose ``ia_id`` already encodes a
+        content hash (the feed registry, #14923): a matching ia_id then *proves*
+        the content is identical, so an existing row is always unchanged -- never
+        refreshed -- regardless of whether its ``data`` was cleared on completion.
+        Without this, a completed row (``data`` NULL) would be re-queued by the
+        NULL-is-changed rule even though its content never changed; a genuine
+        change arrives under a *different* ia_id and inserts as a new row.
 
         Rows claimed by manage-imports (``status='processing'``) are left alone
         rather than yanked mid-flight.
@@ -206,7 +214,9 @@ class Batch(web.storage):
                 # be holding it.
                 counts["skipped_in_flight"] += 1
                 continue
-            if not _record_changed(row.data, item.get("data")):
+            if content_addressed or not _record_changed(row.data, item.get("data")):
+                # A content-addressed ia_id that already exists is the same
+                # content version; there is nothing to refresh.
                 counts["unchanged"] += 1
                 continue
             # Status predicate closes the window between the SELECT above and

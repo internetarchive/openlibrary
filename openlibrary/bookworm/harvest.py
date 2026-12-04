@@ -491,11 +491,12 @@ def _submit(feed: FeedRegistry, records: list[dict[str, Any]]) -> dict[str, int]
         return dropped
     name = batch_name(feed)
     batch = Batch.find(name) or Batch.new(name)
-    # The dedup key carries a content sha (#14923): an unchanged record keeps its
-    # ia_id and dedupes; a changed one gets a new ia_id and stages as a new
-    # content-version row. The record's own source_records stays the clean
-    # provider:local_id (see openlibrary.bookworm.identity).
-    counts = batch.add_or_refresh_items([{"ia_id": content_addressed_ia_id(rec), "data": rec} for rec in kept])
+    # content_addressed: the ia_id encodes a content sha, so a matching ia_id is
+    # the same version (never a refresh) and a change arrives as a new ia_id.
+    counts = batch.add_or_refresh_items(
+        [{"ia_id": content_addressed_ia_id(rec), "data": rec} for rec in kept],
+        content_addressed=True,
+    )
     counts["unchanged"] = counts.get("unchanged", 0) + dropped["unchanged"]
     return counts
 
