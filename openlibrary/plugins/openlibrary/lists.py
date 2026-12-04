@@ -180,15 +180,8 @@ class ListRecord:
             # Otherwise read from the query string
             i = utils.unflatten(web.input(**DEFAULTS))
 
-        normalized_seeds = [
-            ListRecord.normalize_input_seed(seed)
-            for seed in ListRecord._flatten_seeds(i["seeds"])
-        ]
-        normalized_seeds = [
-            seed
-            for seed in normalized_seeds
-            if seed and (isinstance(seed, str) or seed.get("key") or seed.get("thing"))
-        ]
+        normalized_seeds = [ListRecord.normalize_input_seed(seed) for seed in ListRecord._flatten_seeds(i["seeds"])]
+        normalized_seeds = [seed for seed in normalized_seeds if seed and (isinstance(seed, str) or seed.get("key") or seed.get("thing"))]
         normalized_seeds = [seed for seed in normalized_seeds if seed and (isinstance(seed, str) or seed.get("key") or seed.get("thing"))]
         return ListRecord(
             key=i["key"],
@@ -308,11 +301,7 @@ def _seed_identifier(seed: Seed) -> str | None:
 
 def _list_record_with_added_seeds(lst: List, seeds: SeedInput) -> ListRecord:
     existing_seed_json = [seed.to_json() for seed in lst.get_seeds()]
-    existing_identifiers = {
-        ident
-        for seed in existing_seed_json
-        if (ident := _seed_identifier(seed))
-    }
+    existing_identifiers = {ident for seed in existing_seed_json if (ident := _seed_identifier(seed))}
 
     combined_seeds: list[Seed] = list(existing_seed_json)
     for seed in ListRecord._flatten_seeds(seeds):
