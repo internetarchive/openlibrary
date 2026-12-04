@@ -2,8 +2,8 @@
  * Batch imports: the listing table and a batch's card, each with a progress bar
  * segmented by import_item status.
  * See openlibrary/templates/batch_import_list.html, batch_import_card.html and
- * batch_import_progress.html.jinja. The import feeds pages (templates/import_feeds/)
- * reuse the table and the bar.
+ * batch_import_progress.html.jinja. The import feeds page (templates/import_feeds/)
+ * reuses the table and the bar.
  */
 
 .batch-name-search {
@@ -199,20 +199,6 @@
 /* Feed URLs have no spaces to wrap at. */
 .feed-table__url {
   overflow-wrap: anywhere;
-}
-
-.feed-form {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 32rem);
-  gap: var(--spacing-stack-sm) var(--spacing-inline-md);
-  align-items: center;
-  margin-block: var(--spacing-stack-md);
-}
-
-.feed-form__actions {
-  display: flex;
-  grid-column: 2;
-  gap: var(--spacing-inline-sm);
 }
 
 /* --width-breakpoint-tablet */

@@ -17,7 +17,6 @@
 ^GET /cdn/archive\.org/[^/]+$
 ^GET /cdn/graphite/[^/]+$
 ^GET /cdn/snippets/[^/]+$
-^GET /import/feeds/[^/]+$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/seeds\.json$
 ^GET /lists/[^/]+/subjects\.json$
@@ -58,8 +57,6 @@
 ^POST /books/[^/]+/[^/]+/borrow$
 ^POST /books/[^/]+/covers\.json$
 ^POST /borrow/ia/[^/]+$
-^POST /import/feeds/[^/]+$
-^POST /import/feeds/[^/]+/delete$
 ^POST /lists/[^/]+/delete\.json$
 ^POST /lists/[^/]+/seeds\.json$
 ^POST /people/[^/]+/follows\.json$
