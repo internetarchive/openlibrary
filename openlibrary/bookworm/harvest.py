@@ -31,6 +31,7 @@ from urllib3.util import Retry
 from infogami import config
 from openlibrary.bookworm import opds
 from openlibrary.bookworm.adapters.bookdash import BookdashAdapter
+from openlibrary.bookworm.identity import content_addressed_ia_id
 from openlibrary.bookworm.registry import FEED_TYPE_OPDS, FeedRegistry
 from openlibrary.core.acquisitions import Acquisition
 from openlibrary.core.imports import Batch
@@ -433,7 +434,7 @@ def _drop_unchanged(feed: FeedRegistry, records: list[dict[str, Any]]) -> list[d
 
 
 def _warn_on_duplicate_ids(feed: FeedRegistry, records: list[dict[str, Any]]) -> None:
-    """Surface two publications in one harvest claiming the same id.
+    """Surface two publications in one harvest claiming the same ``provider:local_id``.
 
     A provider can mis-assign ids: Lenny derives ``lenny_id`` positionally by
     zipping two separately-filtered queries, so if those lists ever diverge every
@@ -442,25 +443,27 @@ def _warn_on_duplicate_ids(feed: FeedRegistry, records: list[dict[str, Any]]) ->
     invariant we cannot check, and the consequence is a patron borrowing the
     wrong book.
 
-    We cannot detect a shift (the ids stay unique, they are just attached to the
-    wrong publications), but a collision is detectable and would otherwise be
-    silent: ``import_item`` is UNIQUE on ``(batch_id, ia_id)``, so the second
-    record is dropped by the insert's conflict fallback while the run still
-    reports it as added.
+    Keyed on the clean ``source_records`` id (``provider:local_id``), not the
+    content-addressed ia_id: two *different* books sharing a local id now differ
+    only in their content sha, so the ia_id no longer collides and they no longer
+    silently drop against ``UNIQUE(batch_id, ia_id)`` -- but the id reuse is still
+    a provider bug worth surfacing. We cannot detect a shift (the ids stay unique,
+    just attached to the wrong publications); a reused id in one harvest is what we
+    can see.
     """
     seen: dict[str, str] = {}
     for rec in records:
-        ia_id = rec["source_records"][0]
+        local_ident = rec["source_records"][0]
         title = rec.get("title") or "?"
-        if (previous := seen.get(ia_id)) is not None:
+        if (previous := seen.get(local_ident)) is not None:
             logger.error(
-                "%s: two publications claim id %s (%r and %r) -- the provider may be mis-assigning ids; one will be dropped",
+                "%s: two publications claim id %s (%r and %r) -- the provider may be mis-assigning ids",
                 feed.provider_name,
-                ia_id,
+                local_ident,
                 previous,
                 title,
             )
-        seen[ia_id] = title
+        seen[local_ident] = title
 
 
 def _submit(feed: FeedRegistry, records: list[dict[str, Any]]) -> dict[str, int]:
@@ -488,7 +491,11 @@ def _submit(feed: FeedRegistry, records: list[dict[str, Any]]) -> dict[str, int]
         return dropped
     name = batch_name(feed)
     batch = Batch.find(name) or Batch.new(name)
-    counts = batch.add_or_refresh_items([{"ia_id": rec["source_records"][0], "data": rec} for rec in kept])
+    # The dedup key carries a content sha (#14923): an unchanged record keeps its
+    # ia_id and dedupes; a changed one gets a new ia_id and stages as a new
+    # content-version row. The record's own source_records stays the clean
+    # provider:local_id (see openlibrary.bookworm.identity).
+    counts = batch.add_or_refresh_items([{"ia_id": content_addressed_ia_id(rec), "data": rec} for rec in kept])
     counts["unchanged"] = counts.get("unchanged", 0) + dropped["unchanged"]
     return counts
 
