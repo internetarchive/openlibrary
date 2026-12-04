@@ -177,6 +177,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.tasks import pages as tasks_pages
     from openlibrary.fastapi.tasks import public_pages as tasks_public_pages
     from openlibrary.fastapi.tasks import router as tasks_router
+    from openlibrary.fastapi.trending import pages as trending_pages
     from openlibrary.fastapi.yearly_reading_goals import (
         router as yearly_reading_goals_router,
     )
@@ -225,6 +226,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(tags_pages)
     app.include_router(tasks_pages)
     app.include_router(tasks_public_pages)
+    app.include_router(trending_pages)
 
 
 @asynccontextmanager

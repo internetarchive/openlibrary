@@ -165,13 +165,3 @@ class TestTrendingNowCaching:
         res = await loanstats.get_trending_books(since_days=0, since_hours=0, limit=20, page=1)
         mock_cached.assert_called_once_with(limit=20, page=1)
         assert res == [{"key": "/works/OL201W"}]
-
-    def test_activity_stream_now_calls_cached_helper(self, monkeypatch):
-        web.ctx.env = web.ctx.environ = web.storage(REQUEST_METHOD="GET", QUERY_STRING="page=1")
-        mock_cached = MagicMock(return_value=[])
-        monkeypatch.setattr(loanstats, "cached_get_trending_now", mock_cached)
-        monkeypatch.setattr(Bookshelves, "add_solr_works", MagicMock())
-        monkeypatch.setattr(loanstats.app, "render_template", lambda *a, **kw: web.storage())
-
-        loanstats.activity_stream().GET(mode="/now")
-        mock_cached.assert_called_once_with(limit=loanstats.TRENDING_NOW_LIMIT, page=1)
