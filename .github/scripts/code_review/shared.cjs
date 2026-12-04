@@ -29,6 +29,11 @@ const heldBackBlocking = body => {
 // so `post` can point at it.
 const heldBackReview = reviews => reviews.find(r => r.state !== 'DISMISSED' && heldBackBlocking(r.body)) || null;
 const heldBackOpen = reviews => heldBackReview(reviews) !== null;
+// Whether a maintainer has cleared a held-back part on this PR: dismissed one of these reviews. Only
+// people with write access can dismiss a review, and the bot never does. After that, a later held-back
+// part is still kept for staff but doesn't block, since the bot can't tell whether it is the concern
+// already cleared.
+const heldBackCleared = reviews => reviews.some(r => r.state === 'DISMISSED' && heldBackBlocking(r.body));
 // The findings a review's marker counts toward the verdict: its own, plus the held-back part unless
 // a maintainer dismissed the review. For a later commit added to the review (see rereviewedMarker),
 // which by then found nothing new and held nothing back, 0.
@@ -172,6 +177,7 @@ module.exports = {
     heldBackBlocking,
     heldBackOpen,
     heldBackReview,
+    heldBackCleared,
     verdictFindings,
     unresolvedThreadCount,
     SUGGESTION_MARKER,

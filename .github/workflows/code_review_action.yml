@@ -24,7 +24,7 @@ name: Code Review Action
 # is held back, along with anything else whose text reads as security-related, and the rest of the
 # review is posted. gate.cjs decides: `analyze` runs it before uploading the analysis and `post`
 # runs it again before posting. What is held back is never logged, because logs and artifacts on a
-# public repo are public.
+# public repo are public. It is uploaded only encrypted, for staff (held_back.cjs).
 #
 # Forks: the status is required, so fork PRs must be able to earn it, and posting it needs secrets.
 # So the trigger is pull_request_target, which runs this file as it is on the base branch, with
@@ -135,6 +135,8 @@ jobs:
       # whether what wasn't published blocks. One bit each, never a count or content.
       withheld: ${{ steps['analyze-gate'].outputs.withheld }}
       held_back: ${{ steps['analyze-gate'].outputs.held_back }}
+      # Whether the held-back part was kept, encrypted, for staff to read.
+      held_back_kept: ${{ steps['analyze-gate'].outputs.held_back_kept }}
       withheld_blocking: ${{ steps['analyze-gate'].outputs.withheld_blocking }}
       # Blocking findings in the published review. Bracket form because `-` would parse as minus.
       public_findings_count: ${{ steps['analyze-gate'].outputs.public_findings_count }}
@@ -286,6 +288,8 @@ jobs:
         env:
           OFF_DIMENSIONS: ${{ steps.range.outputs.off_dimensions }}
           INLINE_KEY_ISSUES: ${{ steps.range.outputs.inline_key_issues }}
+          PR: ${{ steps.range.outputs.pr }}
+          HEAD_SHA: ${{ steps.range.outputs.head_sha }}
         with:
           script: |
             const { gateAnalysis } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/analyze_gate.cjs`);
@@ -301,6 +305,18 @@ jobs:
           path: review.json
           if-no-files-found: error
           retention-days: 7
+
+      # What the gate held back, encrypted with the staff public key (held_back.cjs). Anyone can
+      # download it; only staff can read it, with scripts/show_held_back_findings.mjs.
+      - name: Upload the encrypted held-back part
+        if: steps['analyze-gate'].outputs.held_back_kept == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: code-review-held-back-${{ steps.range.outputs.pr }}
+          path: held-back/held-back.json
+          if-no-files-found: ignore
+          retention-days: 90
 
   post:
     needs: analyze
@@ -348,6 +364,7 @@ jobs:
           INLINE_KEY_ISSUES: ${{ needs.analyze.outputs.inline_key_issues }}
           PUSH_REVIEW_MINUTES: ${{ needs.analyze.outputs.push_review_minutes }}
           HELD_BACK: ${{ needs.analyze.outputs.held_back }}
+          HELD_BACK_KEPT: ${{ needs.analyze.outputs.held_back_kept }}
           WITHHELD_BLOCKING: ${{ needs.analyze.outputs.withheld_blocking }}
         with:
           # Fine-grained PAT with only Pull requests: read and write, on this repo.

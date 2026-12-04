@@ -14,7 +14,9 @@ const {
     rereviewedShas,
     reviewMarker,
     heldBackReview,
+    heldBackCleared,
     heldBackBlocking,
+    botReviews,
     diffAnchors,
     threadKind,
     SUGGESTION_MARKER,
@@ -281,9 +283,10 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     }
     // Everything below renders from the allowlisted copy only.
     review = verdict.clean;
-    // From analyze's gate: whether part of the review was held back, and whether that part blocks.
+    // From analyze's gate: whether part of the review was held back, and whether that part blocks. It
+    // doesn't once a maintainer has cleared a held-back part on this PR (see heldBackCleared below).
     const heldBack = process.env.HELD_BACK === 'true';
-    const heldBackBlocks = heldBack && process.env.WITHHELD_BLOCKING === 'true';
+    let heldBackBlocks = heldBack && process.env.WITHHELD_BLOCKING === 'true';
 
     // Where comments can go: the whole PR's diff, so a re-review can still put a finding on a file
     // changed before the last review. GitHub rejects an anchor outside the PR's diff.
@@ -392,10 +395,12 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         return `${counts.filter(Boolean).join(' · ')} on \`${short}\``;
     };
     // Fixed text only: no count, and nothing about what was held back or why.
+    // Staff can read the held-back part only if `analyze` kept an encrypted copy (held_back.cjs).
+    const howToRead = process.env.HELD_BACK_KEPT === 'true' ? `\n> Staff can read it with \`scripts/show_held_back_findings.mjs ${prNumber}\`.` : '';
     const heldBackNote = () =>
-        heldBackBlocks
+        (heldBackBlocks
             ? '> [!IMPORTANT]\n> Part of this review was held back because it may be security-sensitive. A maintainer needs to look at this PR before it can merge.'
-            : '> [!NOTE]\n> Part of this review was held back because it may be security-sensitive. None of it blocks this PR.';
+            : '> [!NOTE]\n> Part of this review was held back because it may be security-sensitive. None of it blocks this PR.') + howToRead;
     // The next step, the same in the review's footer and the summary comment's. Open threads from
     // earlier reviews count as feedback too.
     const hasFeedback = () => Boolean(blockingCount() || suggestions.length || suggestionFindings.length || notes.length || unresolvedOwnThreads);
@@ -581,15 +586,17 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     // the verdict, is what merging requires.
     // Never approve while a blocking part is held back, from this review or an earlier one a
     // maintainer hasn't dismissed: count it as one more finding.
-    let blocked = heldBackBlocks;
     // The PR's reviews so far, for the earlier hold and for the quiet path below.
     let earlier = null;
     if (!superseded) {
         earlier = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 });
-        if (!blocked) {
-            earlierHold = heldBackReview(earlier.filter(r => r.user && r.user.login === 'openlibrary-bot' && r.body && !supersededCommit(r.body)));
-            blocked = earlierHold !== null;
-        }
+        // A maintainer already cleared a held-back part on this PR (see heldBackCleared).
+        if (heldBackCleared(botReviews(earlier))) heldBackBlocks = false;
+    }
+    let blocked = heldBackBlocks;
+    if (!superseded && !blocked) {
+        earlierHold = heldBackReview(botReviews(earlier));
+        blocked = earlierHold !== null;
     }
     let event = superseded ? 'COMMENT' : selectReviewEvent({ selfAuthored, findingCount: findingCount + (blocked ? 1 : 0), unresolvedOwnThreads });
     let summary = renderSummary();
