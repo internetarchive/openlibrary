@@ -31,6 +31,7 @@ from openlibrary.core import (
     vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -388,6 +389,8 @@ class borrow_status(delegate.page):
     def GET(self, key):
 
         i = web.input(callback=None)
+        if i.callback and not JS_CALLBACK_RE.match(i.callback):
+            raise web.badrequest("Invalid callback")
 
         edition = site.get().get(key)
 
@@ -416,6 +419,7 @@ class borrow_status(delegate.page):
         if i.callback:
             content_type = "text/javascript"
             output_text = f"{i.callback} ( {output_text} );"
+            web.header("X-Content-Type-Options", "nosniff")
 
         return delegate.RawText(output_text, content_type=content_type)
 

@@ -32,6 +32,7 @@ from openlibrary.coverstore.utils import (
     safe_redirect_target,
     safeint,
 )
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.plugins.upstream.utils import setup_requests
 from openlibrary.utils.request_context import site
 
@@ -441,6 +442,8 @@ def query(
     details: Annotated[str, Query()] = "false",
     cmd: Annotated[str | None, Query()] = None,
 ) -> Response:
+    if callback and not JS_CALLBACK_RE.match(callback):
+        return Response(content="Invalid callback", status_code=400, media_type="text/plain")
     olids: str | list[str] | None = olid
     if olid and "," in olid:
         olids = olid.split(",")
@@ -468,7 +471,7 @@ def query(
 
     json_data = json.dumps(payload)
     content = f"{callback}({json_data});" if callback else json_data
-    return Response(content=content, media_type="text/javascript")
+    return Response(content=content, media_type="text/javascript", headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/{category}/touch", include_in_schema=False)

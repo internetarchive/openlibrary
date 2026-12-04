@@ -401,3 +401,26 @@ class TestBorrowPostAdapter:
             self._post()
 
         assert mock_core.call_args.kwargs["is_post"] is True
+
+
+class TestBorrowStatusCallback:
+    def _get(self, callback, monkeypatch):
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        edition = _mock_edition(works=[])
+        edition.get_available_loans.return_value = []
+        edition.get = lambda name, default=None: default
+        with (
+            patch("openlibrary.plugins.upstream.borrow.web.input", return_value=web.storage(callback=callback)),
+            patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
+        ):
+            mock_site.get.return_value.get.return_value = edition
+            return borrow.borrow_status().GET("/books/OL1M")
+
+    def test_valid_callback_wraps_the_json(self, monkeypatch):
+        result = self._get("handle_status", monkeypatch)
+        assert result.rawtext.startswith("handle_status ( {")
+        assert ("X-Content-Type-Options", "nosniff") in web.ctx.headers
+
+    def test_invalid_callback_is_rejected(self, monkeypatch):
+        with pytest.raises(web.badrequest):
+            self._get("alert(1)//", monkeypatch)

@@ -578,3 +578,21 @@ class TestWebappWithDB(WebTestCase):
             assert "tar:" in d["filename"]
             with open(f.path) as file:
                 assert b.open("/b/id/%d.jpg" % f.id).read() == file.read()
+
+
+class TestQueryCallback:
+    @pytest.fixture
+    def client(self, monkeypatch):
+        monkeypatch.setattr(code, "db", type("db", (), {"query": staticmethod(lambda *a, **kw: [])}))
+        return TestClient(make_app())
+
+    def test_valid_callback_wraps_the_json(self, client):
+        response = client.get("/b/query", params={"callback": "handle_covers"})
+        assert response.status_code == 200
+        assert response.text == "handle_covers([]);"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+    def test_invalid_callback_is_rejected(self, client):
+        response = client.get("/b/query", params={"callback": "alert(1)//"})
+        assert response.status_code == 400
+        assert "alert" not in response.text
