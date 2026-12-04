@@ -37,9 +37,9 @@ function searchFacetsMarkup({ total = 5, initial = 2, increment = 2, visible = i
             <div class="facet test">
                 ${entries}
                 <div class="facetMoreLess">
-                    <span class="header_more" data-header="test"><a id="test_more" href="#more">More</a></span>
+                    <span class="header_more" data-header="test"><button type="button" id="test_more" class="text-button">More</button></span>
                     <span id="test_bull" class="header_bull">&bull;</span>
-                    <span class="header_less" data-header="test"><a id="test_less" class="ui-helper-hidden" href="#less">Less</a></span>
+                    <span class="header_less" data-header="test"><button type="button" id="test_less" class="text-button ui-helper-hidden">Less</button></span>
                 </div>
             </div>
         </div>

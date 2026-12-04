@@ -205,9 +205,9 @@ $(function () {
         import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
     }
 
-    // conditionally load list seed item deletion dialog functionality based on id on lists pages
-    if (document.getElementById('listResults')) {
-        import('./lists/ListViewBody.js');
+    const listResults = document.getElementById('listResults');
+    if (listResults) {
+        import('./lists/ListViewBody.js').then(module => module.initListDeletion(listResults));
     }
 
     const userLists = document.querySelector('.user-lists');
@@ -258,8 +258,8 @@ $(function () {
 
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
-    const notesPageButtons = document.querySelector('.note-page-buttons');
-    if (observationModalLinks.length || notesModalLinks.length || notesPageButtons) {
+    const notesList = document.querySelector('.note-page-buttons')?.closest('.list-container');
+    if (observationModalLinks.length || notesModalLinks.length || notesList) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -267,8 +267,8 @@ $(function () {
             if (notesModalLinks.length) {
                 module.initNotesModal(notesModalLinks);
             }
-            if (notesPageButtons) {
-                module.addNotesPageButtonListeners();
+            if (notesList) {
+                module.addNotesPageButtonListeners(notesList);
             }
         });
     }
@@ -563,6 +563,11 @@ $(function () {
     const crumbs = document.querySelectorAll('.crumb select');
     if (crumbs.length) {
         import('./breadcrumb_select').then(module => module.initBreadcrumbSelect(crumbs));
+    }
+
+    const verifyHumanButton = document.getElementById('verify-human-btn');
+    if (verifyHumanButton) {
+        import('./verify-human').then(module => module.initVerifyHuman(verifyHumanButton, document.getElementById('verify-human-error')));
     }
 
     const interstitial = document.querySelector('.interstitial');

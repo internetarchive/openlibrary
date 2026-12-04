@@ -32,15 +32,18 @@ $set_share_links(url=request.canonical_url, title=title, view_context=ctx)
 $jsdef render_seed_count(seed_count):
     $ungettext("%(count)d item", "%(count)d items", seed_count, count=seed_count)
 
+$def list_count():
+    <p class="collapse sansserif">
+        $ component_times['render_seed_count'] = time()
+        <span class="darkgreen" id="list-items-count" data-seed-count="$len(list.seeds)"><strong>$:render_seed_count(len(list.seeds))</strong></span>
+        $ component_times['render_seed_count'] = time() - component_times['render_seed_count']
+    </p>
+
 $if not is_owner:
     <div id="contentHead" style="margin-bottom:0;">
         $:macros.databarView(list, edit=not list.key.startswith('/people/'))
         <h1>$list.name</h1>
-        <p class="collapse sansserif">
-            $ component_times['render_seed_count'] = time()
-            <span class="darkgreen" id="list-items-count"><strong>$:render_seed_count(len(list.seeds))</strong></span>
-            $ component_times['render_seed_count'] = time() - component_times['render_seed_count']
-        </p>
+        $:list_count()
     </div>
 
 $def remove_item_link():
@@ -77,6 +80,8 @@ $def seed_attrs(seed):
                 <a href="$a.url()" class="results">$a.name</a>$cond(loop.last, "", ", ")
 
     <div class="mybooks-list">
+        $if is_owner:
+            $:list_count()
 
         $if list.description:
             $:format(list.description)

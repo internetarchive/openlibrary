@@ -280,7 +280,7 @@ msgstr ""
 msgid "history"
 msgstr ""
 
-#: diff.html
+#: diff.html stats/lists.html.jinja
 msgid "Added"
 msgstr ""
 
@@ -841,10 +841,6 @@ msgstr ""
 msgid "Verification failed. Please try again."
 msgstr ""
 
-#: verify_human.html.jinja
-msgid "Verifying..."
-msgstr ""
-
 #: viewpage.html
 msgid "Revert to this revision?"
 msgstr ""
@@ -968,7 +964,7 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja type/list/page.html.jinja work_search.html
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja type/list/page.html.jinja work_search.html
 msgid "Authors"
 msgstr ""
 
@@ -1733,7 +1729,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -1772,7 +1768,7 @@ msgstr ""
 msgid "Then, come back to Open Library and find some great books!"
 msgstr ""
 
-#: ShareModal.html account/view.html stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html type/list/page.html
+#: ShareModal.html account/view.html stats/activity.html.jinja stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html type/list/page.html
 msgid "Share"
 msgstr ""
 
@@ -2011,7 +2007,7 @@ msgstr ""
 msgid "Pending"
 msgstr ""
 
-#: admin/imports_by_date.html
+#: admin/imports_by_date.html stats/lists.html.jinja
 msgid "Items"
 msgstr ""
 
@@ -2023,16 +2019,48 @@ msgstr ""
 msgid "Related stats pages"
 msgstr ""
 
-#: admin/index.html contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py tasks_stats.js
-msgid "Tasks"
+#: admin/index.html
+msgid "Editing"
+msgstr ""
+
+#: admin/index.html
+msgid "Edits, editors and Tasks"
+msgstr ""
+
+#: admin/index.html
+msgid "Lists created and what's added to them"
+msgstr ""
+
+#: admin/index.html openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
+msgid "Series"
+msgstr ""
+
+#: admin/index.html
+msgid "Series created and the works in them"
+msgstr ""
+
+#: admin/index.html lit/OlShelfActions.js
+msgid "Reading log"
+msgstr ""
+
+#: admin/index.html
+msgid "Books logged and the most-read books"
 msgstr ""
 
 #: admin/index.html
 msgid "Merge requests"
 msgstr ""
 
+#: admin/index.html
+msgid "Reviewers and submitters"
+msgstr ""
+
 #: admin/index.html admin/menu.html admin/new_accounts.html.jinja
 msgid "Spam review"
+msgstr ""
+
+#: admin/index.html
+msgid "New accounts to check"
 msgstr ""
 
 #: admin/index.html
@@ -2051,7 +2079,7 @@ msgstr ""
 msgid "Last 7 days"
 msgstr ""
 
-#: admin/index.html stats/tasks.html.jinja
+#: admin/index.html stats/activity.html.jinja stats/tasks.html.jinja
 msgid "Last 28 days"
 msgstr ""
 
@@ -2225,7 +2253,7 @@ msgstr ""
 msgid "Admin Center"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "People"
 msgstr ""
 
@@ -2649,7 +2677,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: admin/inspect/store.html search/lists.html.jinja
+#: admin/inspect/store.html search/lists.html.jinja stats/lists.html.jinja
 msgid "Type"
 msgstr ""
 
@@ -4125,6 +4153,10 @@ msgstr ""
 
 #: contribute/admin/parts.html.jinja contribute/dashboard.html.jinja
 msgid "Getting the list ready…"
+msgstr ""
+
+#: contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py tasks_stats.js
+msgid "Tasks"
 msgstr ""
 
 #: contribute/dashboard.html.jinja
@@ -6146,7 +6178,7 @@ msgstr ""
 msgid "View as"
 msgstr ""
 
-#: search/layout_options.html type/list/page.html.jinja
+#: search/layout_options.html stats/lists.html.jinja type/list/page.html.jinja
 msgid "List"
 msgstr ""
 
@@ -6334,7 +6366,7 @@ msgstr ""
 msgid "Explore subjects"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/page.html.jinja type/list/view_body.html
+#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/page.html.jinja type/list/view_body.html
 msgid "Subjects"
 msgstr ""
 
@@ -6527,6 +6559,129 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Metrics. Choose one to chart it."
+msgstr ""
+
+#: activity_stats.js stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
+msgid "Per day"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Date range"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "28 days"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "90 days"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "6 months"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "12 months"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Group by"
+msgstr ""
+
+#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Day"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Week"
+msgstr ""
+
+#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Month"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Chart of the chosen metric over the chosen range"
+msgstr ""
+
+#: stats/activity.html.jinja
+msgid "No counts yet."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py stats/lists.html.jinja
+msgid "List Stats"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "New lists that grow"
+msgstr ""
+
+#: stats/lists.html.jinja
+#, python-format
+msgid "The share of lists holding at least 2 and at least 5 items %(days)s days after they were made, by the week they were made. Deleted lists are left out."
+msgstr ""
+
+#: activity_stats.js stats/lists.html.jinja
+msgid "2 or more items"
+msgstr ""
+
+#: activity_stats.js stats/lists.html.jinja
+msgid "5 or more items"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Share of new lists that grew to 2 or more and 5 or more items, by week"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Items added, last 28 days"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "All lists by size"
+msgstr ""
+
+#: stats/lists.html.jinja
+#, python-format
+msgid "<b>%(count)s</b> lists"
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+#, python-format
+msgid "Median size: <b>%(count)s</b>"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Most active lists, last 28 days"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Only librarians see this section. A save that adds several items counts once."
+msgstr ""
+
+#: stats/lists.html.jinja stats/tasks.html.jinja
+msgid "Saves"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Owner"
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+msgid "Changes by bots aren't counted."
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day."
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+msgid "Counts start on the day they were first gathered, so longer ranges may begin partway through."
+msgstr ""
+
 #: stats/readinglog.html
 msgid "Reading Log Stats"
 msgstr ""
@@ -6590,12 +6745,38 @@ msgstr ""
 msgid "Most Rated Books (All Time)"
 msgstr ""
 
-#: stats/tasks.html stats/tasks.html.jinja
-msgid "Editing Stats"
+#: openlibrary/fastapi/list_stats.py stats/series.html.jinja
+msgid "Series Stats"
 msgstr ""
 
-#: stats/tasks.html.jinja
-msgid "Metrics. Choose one to chart it."
+#: stats/series.html.jinja
+msgid "All series by size"
+msgstr ""
+
+#: stats/series.html.jinja
+#, python-format
+msgid "<b>%(count)s</b> series"
+msgstr ""
+
+#: stats/series.html.jinja
+#, python-format
+msgid "<b>%(count)s</b> works in a series"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py stats/series.html.jinja
+msgid "Works"
+msgstr ""
+
+#: stats/series.html.jinja
+msgid "Largest series"
+msgstr ""
+
+#: stats/series.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. Series sizes are counted once a day."
+msgstr ""
+
+#: stats/tasks.html stats/tasks.html.jinja
+msgid "Editing Stats"
 msgstr ""
 
 #: stats/tasks.html.jinja tasks_stats.js
@@ -6617,50 +6798,6 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Period"
-msgstr ""
-
-#: stats/tasks.html.jinja tasks_stats.js
-msgid "Per day"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Date range"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "28 days"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "90 days"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "6 months"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "12 months"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Group by"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/tasks.html.jinja
-msgid "Day"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Week"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/tasks.html.jinja
-msgid "Month"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Chart of the chosen metric over the chosen range"
 msgstr ""
 
 #: stats/tasks.html.jinja
@@ -6707,10 +6844,6 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Field"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Saves"
 msgstr ""
 
 #: stats/tasks.html.jinja
@@ -7029,10 +7162,6 @@ msgstr ""
 
 #: type/edition/view.html type/work/view.html
 msgid "Published in"
-msgstr ""
-
-#: openlibrary/plugins/worksearch/sort_menu.py type/edition/view.html type/work/view.html
-msgid "Series"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
@@ -9268,7 +9397,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lit/OlBookLists.js lit/OlShelfActions.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -9375,10 +9504,6 @@ msgstr ""
 #: lit/OlShelfActions.js
 #, python-format
 msgid "Actions for %(title)s"
-msgstr ""
-
-#: lit/OlShelfActions.js
-msgid "Reading log"
 msgstr ""
 
 #: lit/OlShelfActions.js
@@ -9534,7 +9659,7 @@ msgstr ""
 msgid "Add %(title)s to a list"
 msgstr ""
 
-#: lit/OlSnippetCard.js openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
+#: lit/OlSnippetCard.js openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
 msgid "Untitled"
 msgstr ""
 
@@ -9548,6 +9673,30 @@ msgstr ""
 
 #: lit/alert-dialog.js
 msgid "Confirm"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "The charts couldn't load. Reload the page to try again."
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "No counts for this range yet."
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Per week"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Per 4 weeks"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Today so far, updated hourly"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Still in progress"
 msgstr ""
 
 #: add-book.js
@@ -9890,10 +10039,6 @@ msgid "Show %(count)s more"
 msgstr ""
 
 #: tasks_stats.js
-msgid "The charts couldn't load. Reload the page to try again."
-msgstr ""
-
-#: tasks_stats.js
 msgid "Returning"
 msgstr ""
 
@@ -9903,18 +10048,6 @@ msgstr ""
 
 #: tasks_stats.js
 msgid "Outside Tasks"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Today so far, updated hourly"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Still in progress"
-msgstr ""
-
-#: tasks_stats.js
-msgid "No counts for this range yet."
 msgstr ""
 
 #: tasks_stats.js
@@ -9935,14 +10068,6 @@ msgstr ""
 #: tasks_stats.js
 #, python-format
 msgid "Outside Tasks: %(share)s undone, %(undone)s of %(total)s fills"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Per week"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Per 4 weeks"
 msgstr ""
 
 #: openlibrary/views/loanstats.py tasks_stats.js
@@ -9990,6 +10115,10 @@ msgstr ""
 
 #: team.js
 msgid "Past"
+msgstr ""
+
+#: verify-human.js
+msgid "Verifying..."
 msgstr ""
 
 #: bulk-tagger/BulkTagger.js
@@ -10151,12 +10280,12 @@ msgstr ""
 msgid "Reload"
 msgstr ""
 
-#: lists/ListViewBody.js
-msgid "Remove from this list?"
-msgstr ""
-
 #: lists/ListViewBody.js lists/user_lists.js
 msgid "Delete this list?"
+msgstr ""
+
+#: lists/ListViewBody.js
+msgid "Remove from this list?"
 msgstr ""
 
 #: lists/ListViewBody.js lists/user_lists.js
@@ -10197,15 +10326,15 @@ msgid "This cannot be undone."
 msgstr ""
 
 #: modals/index.js
-msgid "Update successful!"
-msgstr ""
-
-#: modals/index.js
 msgid "Really delete this book note?"
 msgstr ""
 
 #: modals/index.js
 msgid "Note deleted."
+msgstr ""
+
+#: modals/index.js
+msgid "Update successful!"
 msgstr ""
 
 #: modals/index.js
@@ -11478,6 +11607,78 @@ msgstr ""
 msgid "Barcode Scanner (Beta)"
 msgstr ""
 
+#: openlibrary/fastapi/list_stats.py
+msgid "Empty"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "More than 100"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Editions"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Lists created"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "New lists, including any deleted since."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Items added"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Books, authors and subjects put on a list, including the ones a list starts with."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Items removed"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Items taken off a list. Deleting a whole list isn't counted."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People who made or changed a list. Week and month views count each person once."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Series created"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "New series, including any deleted since."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works added"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works put in a series."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works removed"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works taken out of a series. Deleting or merging a work isn't counted."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People per day"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
+msgstr ""
+
 #: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
 #, python-format
 msgid "Publisher: %(name)s"
@@ -11890,10 +12091,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py
 msgid "First published"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
-msgid "Editions"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py

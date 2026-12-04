@@ -984,10 +984,6 @@ div.facetMoreLess {
   padding-left: 8px;
 }
 
-div.facetMoreLess a {
-  text-decoration: none !important;
-}
-
 /* RESULTS */
 
 /* openlibrary/templates/lists/widget.html */

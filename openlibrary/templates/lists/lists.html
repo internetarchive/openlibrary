@@ -13,10 +13,11 @@ $if doc.key.startswith("/subjects/"):
 $else:
     $ seed_key = doc.key
 
-$# The link below is a placeholder that gets inserted into the correct place in the DOM on page load via ListViewBody.js
-<span class="listDelete sansserif smaller seedDelete--myLists hidden">
-    <a href="javascript:;"><span></span>$_('Remove this seed?')</a>
-</span>
+<template id="remove-seed-control">
+    <span class="listDelete sansserif smaller">
+        <a href="javascript:;"><span></span>$_('Remove this seed?')</a>
+    </span>
+</template>
 $# Confirmation message for ListViewBody.js; see confirm-template.js
 <template id="remove-seed-dialog">
     $:_('<strong>%(title)s</strong> will be removed from this list.', title=header.title)
