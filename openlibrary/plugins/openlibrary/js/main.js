@@ -560,6 +560,11 @@ $(function () {
         import('./breadcrumb_select').then(module => module.initBreadcrumbSelect(crumbs));
     }
 
+    const verifyHumanButton = document.getElementById('verify-human-btn');
+    if (verifyHumanButton) {
+        import('./verify-human').then(module => module.initVerifyHuman(verifyHumanButton, document.getElementById('verify-human-error')));
+    }
+
     const interstitial = document.querySelector('.interstitial');
     if (interstitial) {
         import('./interstitial').then(module => module.initInterstitial(interstitial));

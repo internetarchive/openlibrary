@@ -841,10 +841,6 @@ msgstr ""
 msgid "Verification failed. Please try again."
 msgstr ""
 
-#: verify_human.html.jinja
-msgid "Verifying..."
-msgstr ""
-
 #: viewpage.html
 msgid "Revert to this revision?"
 msgstr ""
@@ -10048,6 +10044,10 @@ msgstr ""
 
 #: team.js
 msgid "Past"
+msgstr ""
+
+#: verify-human.js
+msgid "Verifying..."
 msgstr ""
 
 #: bulk-tagger/BulkTagger.js
