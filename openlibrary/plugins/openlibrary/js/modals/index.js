@@ -248,7 +248,9 @@ function initObservationLists(id, lists) {
         }
 
         try {
-            const response = await fetch(endpoint, { method, headers: { Accept: 'application/json' } });
+            const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+            if (deleting) headers['Content-Type'] = 'application/json';
+            const response = await fetch(endpoint, { method, headers });
             if (!response.ok) throw new Error(`Reviews request failed: ${response.status}`);
             const data = await response.json();
             const observations = deleting ? {} : data;
