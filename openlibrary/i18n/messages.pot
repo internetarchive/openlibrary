@@ -9233,7 +9233,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js signup.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -10064,6 +10064,10 @@ msgstr ""
 msgid "Copy embed code to clipboard:"
 msgstr ""
 
+#: signup.js
+msgid "A qualifying program must be selected"
+msgstr ""
+
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
 msgstr ""
@@ -10074,10 +10078,6 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be a valid email address"
-msgstr ""
-
-#: signup.js
-msgid "A qualifying program must be selected"
 msgstr ""
 
 #: snippets.js
