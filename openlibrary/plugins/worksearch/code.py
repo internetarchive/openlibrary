@@ -1059,7 +1059,8 @@ class search(delegate.page):
             raise web.seeother(redirect)
 
         param = search_param(params)
-        page = int(param.get("page", 1))
+        # web.py 500s on ?page=abc; the page renders its first page instead.
+        page = max(safeint(param.get("page", 1), 1), 1)
         sort = param.get("sort")
         rows = SEARCH_ROWS
 

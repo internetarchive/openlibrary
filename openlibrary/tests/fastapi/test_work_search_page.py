@@ -205,6 +205,14 @@ def test_admin_debug_blocks(client):
     assert "Searching solr took 1.25 seconds" in html
 
 
+def test_page_number_falls_back_to_the_first_page(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        response = client.get("/search?q=tolkien&page=abc")
+    assert response.status_code == 200
+    assert solr.call_args.kwargs["page"] == 1
+
+
 def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
     n = 8
     with patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(), [], None)):
