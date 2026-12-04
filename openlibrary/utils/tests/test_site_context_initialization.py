@@ -11,7 +11,7 @@ import web
 
 from infogami.utils import delegate
 from openlibrary.core import lending
-from openlibrary.plugins.openlibrary import code, home, lists
+from openlibrary.plugins.openlibrary import code, home
 from openlibrary.plugins.upstream import utils
 from openlibrary.plugins.worksearch import code as worksearch
 from openlibrary.plugins.worksearch import subjects
@@ -84,8 +84,6 @@ def test_context_precedes_ol_processors_and_survives_layout(monkeypatch, first_r
 @pytest.mark.parametrize(
     "fetch",
     [
-        lambda: lists._get_recently_modified_lists(1),
-        lambda: lists._get_active_lists_in_random(limit=0),
         lambda: worksearch.rewrite_list_query("/lists/OL1L", 1, 0, 1, {}),
         lambda: subjects._compute_notable_authors("unknown", "/subjects/example"),
         lambda: utils._get_changes_v1_raw({}),
@@ -97,8 +95,6 @@ def test_context_precedes_ol_processors_and_survives_layout(monkeypatch, first_r
         lambda: loanstats.reading_log_leaderboard(1),
     ],
     ids=[
-        "recent-lists",
-        "active-lists",
         "list-query",
         "notable-authors",
         "changes-v1",

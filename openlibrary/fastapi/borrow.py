@@ -63,7 +63,16 @@ async def borrow(
     stylesheet/JS bundle loaded) rather than for the web.py request cycle.
     """
     key = f"/books/{olid}"
-    result = await handle_borrow_async(key, params, s3_cookie=request.cookies.get("s3"), fastapi=True)
+    # is_post gates the state-changing actions off GET (CSRF,
+    # GHSA-f6c7-fpxc-7r63); checkout_with_ocaid_post reaches here with a POST
+    # request, so its forwarded borrows are POSTs too.
+    result = await handle_borrow_async(
+        key,
+        params,
+        s3_cookie=request.cookies.get("s3"),
+        is_post=request.method == "POST",
+        fastapi=True,
+    )
 
     match result:
         case BorrowNotFound():

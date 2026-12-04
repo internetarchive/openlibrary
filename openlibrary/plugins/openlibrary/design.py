@@ -453,6 +453,14 @@ COMPONENTS = (
         group="Books",
         tag="ol-book-lists",
     ),
+    Component(
+        "snippet-card",
+        "Snippet Card",
+        "design/components/snippet-card.html.jinja",
+        group="Books",
+        tag="ol-snippet-card",
+        avoid="Only for a page shared from a book. A book on its own is a Book Cover.",
+    ),
 )
 
 # Icon sources, one SVG per icon, grouped into folders by provenance. The file

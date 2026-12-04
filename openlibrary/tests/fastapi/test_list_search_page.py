@@ -7,6 +7,7 @@ JSON API in `test_search.py`; these test the page's own body.
 """
 
 from contextlib import ExitStack
+from html import unescape
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from infogami.utils import macro
 from openlibrary.core.lists.model import ListPreview
+from openlibrary.fastapi import search
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
 
@@ -81,10 +83,30 @@ def test_lists_page_without_query(client):
     assert 'action="/search/lists"' in html
     # The search tabs
     assert 'data-ol-link-track="SearchNav|SearchLists"' in html
-    # Without a query there are no results, stats or pagination
-    assert "search-results-stats" not in html
+    # Without a query only the type menu shows: no results, sort or pagination
+    assert html.count('class="sort-options"') == 1
+    assert 'label="Type"' in html
     assert "listResults" not in html
     assert "ol-pagination-wrapper" not in html
+
+
+def test_lists_page_browses_a_type_without_query(client):
+    with ExitStack() as stack:
+        patched_search(
+            stack,
+            _solr_response("/series/OL1L", "/series/OL2L", num_found=2),
+            lists=[FakeList("/series/OL1L", "Oz"), FakeList("/series/OL2L", "Narnia")],
+        )
+        solr_mock = search.run_solr_query_async
+        response = client.get("/search/lists?type=series")
+
+    assert response.status_code == 200
+    assert solr_mock.call_args.args[1] == {"q": "*:*", "type": "series"}
+    html = response.text
+    assert html.count('class="searchResultItem"') == 2
+    assert html.count('class="sort-options"') == 2
+    # The search box stays empty rather than showing the match-all query
+    assert "*:*" not in html
 
 
 def test_lists_page_title_leads_with_the_query(client):
@@ -182,3 +204,60 @@ def test_lists_page_escapes_query(client):
     # The query is escaped inside the attribute (the shell's own <script> tags are unrelated)
     assert 'data-query="&#34;&gt;&lt;script&gt;"' in response.text
     assert 'data-query="\\"><' not in response.text
+
+
+def test_lists_page_menus_default_to_relevance_and_all_types(client):
+    with ExitStack() as stack:
+        patched_search(stack, _solr_response(num_found=45))
+        solr_mock = search.run_solr_query_async
+        response = client.get("/search/lists?q=dogs")
+
+    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "all"}
+    assert solr_mock.call_args.kwargs["sort"] == ""
+    html = unescape(response.text)
+    assert html.count('class="sort-options"') == 2
+    assert 'label="Type"' in html
+    assert 'value="all"' in html
+    assert 'value="relevance"' in html
+    assert '"url": "/search/lists?q=dogs&sort=last_modified"' in html
+    assert '"url": "/search/lists?q=dogs&type=series"' in html
+    # Nothing non-default for the search form to carry over
+    assert 'type="hidden"' not in html
+
+
+def test_lists_page_forwards_sort_and_type(client):
+    with ExitStack() as stack:
+        patched_search(stack, _solr_response(num_found=45))
+        solr_mock = search.run_solr_query_async
+        response = client.get("/search/lists?q=dogs&sort=last_modified&type=series")
+
+    assert response.status_code == 200
+    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "series"}
+    assert solr_mock.call_args.kwargs["sort"] == "last_modified"
+    html = unescape(response.text)
+    assert 'value="series"' in html
+    assert 'value="last_modified"' in html
+    # Switching type keeps the sort
+    assert '"url": "/search/lists?q=dogs&sort=last_modified&type=community_list"' in html
+    # A new query from the search form keeps both
+    assert '<input type="hidden" name="type" value="series">' in html
+    assert '<input type="hidden" name="sort" value="last_modified">' in html
+
+
+def test_lists_page_offers_type_menu_without_hits(client):
+    with ExitStack() as stack:
+        patched_search(stack, _solr_response())
+        response = client.get("/search/lists?q=dogs&type=series")
+
+    html = response.text
+    assert "No <strong>lists</strong> directly matched your search" in html
+    # The type can still be changed back, but there's nothing to sort
+    assert html.count('class="sort-options"') == 1
+    assert 'label="Type"' in html
+
+
+@pytest.mark.parametrize("query", ["type=bogus", "sort=bogus"])
+def test_lists_page_rejects_unknown_type_or_sort(client, query):
+    response = client.get(f"/search/lists?q=dogs&{query}")
+
+    assert response.status_code == 422
