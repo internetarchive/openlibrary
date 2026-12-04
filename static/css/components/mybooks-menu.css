@@ -31,17 +31,14 @@
   text-decoration: underline;
 }
 
-.mybooks-menu a,
-.mybooks-menu .text-button,
-.mybooks-menu .native-dialog--close {
+.mybooks-menu a {
   display: block;
   color: var(--color-link);
 }
 
 .mybooks-menu a:link,
 .mybooks-menu a:hover,
-.mybooks-menu a:visited,
-.mybooks-menu .text-button {
+.mybooks-menu a:visited {
   text-decoration: none;
 }
 
@@ -72,16 +69,12 @@
   font-weight: var(--font-weight-bold);
 }
 
-.mybooks-menu ul li:not(.section-header) a,
-.mybooks-menu .text-button,
-.mybooks-menu .native-dialog--close {
+.mybooks-menu ul li:not(.section-header) a {
   padding: 4px 15px;
 }
 
 @media (pointer: coarse) {
-  .mybooks-menu ul li:not(.section-header) a,
-  .mybooks-menu .text-button,
-  .mybooks-menu .native-dialog--close {
+  .mybooks-menu ul li:not(.section-header) a {
     padding: 8px 15px;
   }
 }

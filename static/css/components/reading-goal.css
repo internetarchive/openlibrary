@@ -146,3 +146,19 @@
     margin: auto;
   }
 }
+
+/* In the My Books sidebar these two buttons take the look .mybooks-menu gives its links. */
+.mybooks-menu .edit-reading-goal-link,
+.mybooks-menu .native-dialog--close {
+  display: block;
+  padding: 4px 15px;
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+@media (pointer: coarse) {
+  .mybooks-menu .edit-reading-goal-link,
+  .mybooks-menu .native-dialog--close {
+    padding: 8px 15px;
+  }
+}
