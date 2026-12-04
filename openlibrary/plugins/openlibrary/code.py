@@ -1256,6 +1256,7 @@ def setup_template_globals():
         get_cover_url,
     )
     from openlibrary.core.source_records import get_source_html, get_source_record
+    from openlibrary.plugins.upstream.loan_status import build_loan_status
 
     web.template.Template.globals.update(
         {
@@ -1273,6 +1274,7 @@ def setup_template_globals():
             "get_best_edition": get_best_edition,
             "get_book_provider": get_book_provider,
             "get_book_provider_by_name": get_book_provider_by_name,
+            "build_loan_status": build_loan_status,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
             "get_source_record": get_source_record,

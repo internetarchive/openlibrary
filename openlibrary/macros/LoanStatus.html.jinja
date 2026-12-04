@@ -1,0 +1,177 @@
+{# Renders a book's read/borrow call to action. Takes `status` (LoanStatusData) and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`. #}
+{%- if status is defined -%}
+    {% set analytics_override = status.analytics_override %}
+    {% macro analytics_attr(action) %}data-ol-link-track="{{ analytics_override.replace('{action}', action) if analytics_override else 'CTAClick|' ~ action }}"{% endmacro %}
+        {% macro learn_more(work_key, doc_key, cta_size) %}
+            <div class="cta-button-group">
+                <ol-button variant="secondary" size="{{ cta_size }}" full-width href="{{ work_key or doc_key }}" {{ analytics_attr("LearnMore") }}>{{ _("Learn More") }}
+                </ol-button>
+            </div>
+        {% endmacro %}
+        {% if status.lending_state == 'borrowed' %}
+            {% if status.is_book_page %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+            {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
+                {% include "ReadButton.html.jinja" %}
+            {% endwith %}
+            {% if status.is_book_page %}
+                {% with action_url=status.borrow_link, expiry=status.user_loan['expiry'], analytics_track="LoanStatus|ReturnClick", redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+                    {% include "ReturnForm.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+        {% elif status.lending_state == 'partner' and status.read_button %}
+            {% with edition_key=status.edition_key, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+                {% include "book_providers/read_button.html.jinja" %}
+            {% endwith %}
+        {% elif status.lending_state == 'open' %}
+            {% if status.is_book_page %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+            {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
+                {% include "ReadButton.html.jinja" %}
+            {% endwith %}
+        {% elif status.lending_state == 'printdisabled' %}
+            {% if status.is_book_page and (status.availability.get('is_printdisabled') or status.availability.get('is_lendable')) %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+            {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
+                {% include "ReadButton.html.jinja" %}
+            {% endwith %}
+        {% elif status.lending_state == 'borrowable' %}
+            {% if status.is_book_page %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+            {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
+                {% include "ReadButton.html.jinja" %}
+            {% endwith %}
+        {% elif status.lending_state == 'waitlist' %}
+            {% if status.is_book_page %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+            {# On the book page the waitlist button gets a menu with a library lookup. #}
+            {% set show_menu = status.is_book_page and status.edition_key %}
+            {% if status.waiting_loan %}
+                {% if status.is_book_page %}
+                    <p class="waitinglist-message">
+                        {% set spot = status.waiting_loan['position'] %}
+                        {% set wlsize = status.waiting_loan['wl_size'] %}
+                        {% if spot == 1 %}
+                            {{ _("You are <strong>next</strong> on the waiting list") | safe }}
+                        {% else %}
+                            {{ _('You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list.', spot=spot, wlsize=wlsize) }}
+                        {% endif %}
+                    </p>
+                {% endif %}
+                <form method="post"
+                      action="{{ status.borrow_link }}"
+                      class="leave-waitlist waitinglist-form">
+                    <input type="hidden" name="action" value="leave-waitinglist" />
+                    <div class="cta-button-group {{ 'cta-dropper' if show_menu else '' }}">
+                        <button type="submit" class="cta-btn" {{ analytics_attr("LeaveWaitlist") }}>{{ _("Leave waiting list") }}</button>
+                        {% if show_menu %}
+                            {% with edition_key=status.edition_key, primary=false %}
+                                {% include "ReadingOptionsMenu.html.jinja" %}
+                            {% endwith %}
+                        {% endif %}
+                    </div>
+                </form>
+            {% else %}
+                {% set wlsize = status.availability.get('users_on_waitlist') or status.availability.get('num_waitlist') %}
+                {% set data_attr = get_preserve_intent_attrs(_('Join Waitlist'), status.book_title, "book") %}
+                {% set login_class = "js-login-intent" if not status.user else "" %}
+                <form method="post"
+                      action="{{ status.borrow_link }}"
+                      class="join-waitlist waitinglist-form">
+                    <input type="hidden" name="action" value="join-waitinglist" />
+                    <div class="cta-button-group {{ 'cta-dropper' if show_menu else '' }}">
+                        <button type="submit"
+                                class="cta-btn cta-btn--unavailable {{ login_class }}"
+                                {{ analytics_attr("JoinWaitlist") }}
+                                {{ data_attr | safe }}>{{ _("Join Waitlist") }}</button>
+                        {% if show_menu %}
+                            {% with edition_key=status.edition_key %}
+                                {% include "ReadingOptionsMenu.html.jinja" %}
+                            {% endwith %}
+                        {% endif %}
+                    </div>
+                </form>
+                {% if status.is_book_page %}
+                    <p class="waitinglist-message">
+                        {% if wlsize %}
+                            {{ _("Readers in line: %(count)s", count=wlsize) }}
+                        {% else %}
+                            {{ _("You'll be next in line.") }}
+                        {% endif %}
+                    </p>
+                {% endif %}
+            {% endif %}
+        {% elif status.lending_state == 'checkedout' %}
+            {% if status.is_book_page %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+            {% endif %}
+            {% if status.is_book_page and status.edition_key %}
+                {# Book page: nothing to borrow, so the library lookup takes the button. #}
+                {% with edition_key=status.edition_key %}
+                    {% include "CheckWorldcat.html.jinja" %}
+                {% endwith %}
+                <p class="waitinglist-message">{{ _("All copies are checked out.") }}</p>
+            {% elif status.is_book_page %}
+                {# Nothing to act on until a copy comes back, so this is a status line, not a button. #}
+                <div class="cta-button-group">
+                    <p class="waitinglist-message"><span>{{ _("Checked Out") }}</span></p>
+                </div>
+            {% else %}
+                {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+            {% endif %}
+        {% elif status.lending_state == 'preview_only' %}
+            {% if status.is_book_page %}
+                {% with ocaid=status.ocaid %}
+                    {% include "PreviewSearchInside.html.jinja" %}
+                {% endwith %}
+                {% if status.edition_key %}
+                    {% with edition_key=status.edition_key %}
+                        {% include "CheckWorldcat.html.jinja" %}
+                    {% endwith %}
+                {% endif %}
+            {% else %}
+                {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+            {% endif %}
+        {% elif status.edition_key %}
+            {# An edition with nothing to offer here: the book page takes the library lookup, anywhere else goes to the page. #}
+            {% if status.is_book_page %}
+                {% with edition_key=status.edition_key %}
+                    {% include "CheckWorldcat.html.jinja" %}
+                {% endwith %}
+            {% else %}
+                {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+            {% endif %}
+        {% elif status.is_book_page %}
+            {% with link=none, analytics_attribute=analytics_attr('NotInLibrary') %}
+                {% include "NotInLibrary.html.jinja" %}
+            {% endwith %}
+        {% else %}
+            {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+        {% endif %}
+        {% if status.debug %}
+            <p>get_waiting_loan_for(ocaid) took {{ "%.2f"|format(status.waiting_loan_secs) }} seconds</p>
+            {# detect-missing-i18n-skip-line #}
+            <p>get_loan_for(ocaid) took {{ "%.2f"|format(status.get_loan_secs) }} seconds</p>
+            {# detect-missing-i18n-skip-line #}
+            <p>LoanStatus took {{ "%.2f"|format(status.total_secs) }} seconds</p>
+            {# detect-missing-i18n-skip-line #}
+            <p>{{ status.availability }}</p>
+        {% endif %}
+    {%- endif -%}
