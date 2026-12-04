@@ -759,71 +759,17 @@ msgstr ""
 msgid "Disambiguations"
 msgstr ""
 
-#: trending.html
-msgid "Now"
-msgstr ""
-
-#: admin/graphs.html admin/index.html lit/OlShelfActions.js trending.html
-msgid "Today"
-msgstr ""
-
-#: admin/graphs.html trending.html
-msgid "This Week"
-msgstr ""
-
-#: admin/graphs.html stats/readinglog.html trending.html
-msgid "This Month"
-msgstr ""
-
-#: trending.html
-msgid "This Year"
-msgstr ""
-
-#: admin/index.html books/year_breadcrumb_select.html trending.html
-msgid "All Time"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/api.py trending.html
+#: openlibrary/plugins/openlibrary/api.py trending.html.jinja
 msgid "Trending Books"
 msgstr ""
 
-#: trending.html
+#: trending.html.jinja
 msgid "See what readers from the community are adding to their bookshelves"
 msgstr ""
 
-#: trending.html
+#: trending.html.jinja
 msgid "Earliest trending data is from October 2017"
 msgstr ""
-
-#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
-msgid "Want to Read"
-msgstr ""
-
-#. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
-msgid "Currently Reading"
-msgstr ""
-
-#: LoanReadForm.html ReadButton.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html books/edit/edition.html openlibrary/plugins/openlibrary/home_member.py trending.html type/list/embed.html widget.html
-msgid "Read"
-msgstr ""
-
-#. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
-msgid "Stopped Reading"
-msgstr ""
-
-#: trending.html
-#, python-format
-msgid "Someone marked as %(shelf)s %(k_hours_ago)s"
-msgstr ""
-
-#: trending.html
-#, python-format
-msgid "Logged %(count)i time %(time_unit)s"
-msgid_plural "Logged %(count)i times %(time_unit)s"
-msgstr[0] ""
-msgstr[1] ""
 
 #: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py verify_human.html.jinja
 msgid "Human Verification"
@@ -852,6 +798,10 @@ msgstr ""
 #: widget.html
 #, python-format
 msgid "Read \"%(title)s\""
+msgstr ""
+
+#: LoanReadForm.html ReadButton.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html books/edit/edition.html openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+msgid "Read"
 msgstr ""
 
 #: widget.html
@@ -1372,9 +1322,23 @@ msgstr ""
 msgid "Loans & History"
 msgstr ""
 
+#. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/worksearch/sort_menu.py
+msgid "Currently Reading"
+msgstr ""
+
+#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/worksearch/sort_menu.py
+msgid "Want to Read"
+msgstr ""
+
 #. Display name for the "already-read" reading log shelf used in page headings and breadcrumbs.
 #: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Already Read"
+msgstr ""
+
+#. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/worksearch/sort_menu.py
+msgid "Stopped Reading"
 msgstr ""
 
 #: account/mybooks.html type/user/view.html
@@ -1898,6 +1862,18 @@ msgstr ""
 msgid "Infobase Mean"
 msgstr ""
 
+#: admin/graphs.html admin/index.html lit/OlShelfActions.js openlibrary/fastapi/trending.py
+msgid "Today"
+msgstr ""
+
+#: admin/graphs.html openlibrary/fastapi/trending.py
+msgid "This Week"
+msgstr ""
+
+#: admin/graphs.html openlibrary/fastapi/trending.py stats/readinglog.html
+msgid "This Month"
+msgstr ""
+
 #: admin/history.html admin/imports.html authors/infobox.html type/author/edit.html
 msgid "Date"
 msgstr ""
@@ -2097,6 +2073,10 @@ msgstr ""
 
 #: admin/index.html
 msgid "Members"
+msgstr ""
+
+#: admin/index.html books/year_breadcrumb_select.html openlibrary/fastapi/trending.py
+msgid "All Time"
 msgstr ""
 
 #: admin/index.html
@@ -11736,6 +11716,26 @@ msgstr ""
 #: openlibrary/fastapi/tasks.py
 msgid "The project is deleted."
 msgstr ""
+
+#: openlibrary/fastapi/trending.py
+msgid "Now"
+msgstr ""
+
+#: openlibrary/fastapi/trending.py
+msgid "This Year"
+msgstr ""
+
+#: openlibrary/fastapi/trending.py
+#, python-format
+msgid "Someone marked as %(shelf)s %(k_hours_ago)s"
+msgstr ""
+
+#: openlibrary/fastapi/trending.py
+#, python-format
+msgid "Logged %(count)i time %(time_unit)s"
+msgid_plural "Logged %(count)i times %(time_unit)s"
+msgstr[0] ""
+msgstr[1] ""
 
 #: openlibrary/plugins/admin/code.py
 msgid "[Admin Center] Spam review"
