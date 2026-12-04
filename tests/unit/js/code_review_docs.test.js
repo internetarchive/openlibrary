@@ -88,7 +88,8 @@ const DESCRIBED = [
         'linked_issues',
         'shared',
         'reply',
-        'summary_comment'
+        'summary_comment',
+        'held_back'
     ].map(n => `${SCRIPTS}/${n}.cjs`)
 ];
 test('every file the doc describes starts with a note to update the doc', () => {

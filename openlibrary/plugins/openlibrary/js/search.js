@@ -64,8 +64,8 @@ function hydrateFacets(facetsElem) {
 
     for (const controls of facetsElem.querySelectorAll('.facetMoreLess')) {
         const entries = Array.from(controls.closest('.facet').querySelectorAll('.facetEntry'));
-        const more = controls.querySelector('.header_more a');
-        const less = controls.querySelector('.header_less a');
+        const more = controls.querySelector('.header_more button');
+        const less = controls.querySelector('.header_less button');
         const separator = controls.querySelector('.header_bull');
         let visibleCount;
 
@@ -82,13 +82,11 @@ function hydrateFacets(facetsElem) {
 
         showEntries(entries.filter(entry => !entry.classList.contains(HIDDEN_CLASS)).length);
 
-        more.addEventListener('click', event => {
-            event.preventDefault();
+        more.addEventListener('click', () => {
             showEntries(Math.min(entries.length, visibleCount + increment));
         });
 
-        less.addEventListener('click', event => {
-            event.preventDefault();
+        less.addEventListener('click', () => {
             // Collapse only the remainder when More showed a partial final batch.
             const remainder = (visibleCount - initialCount) % increment;
             showEntries(Math.max(initialCount, visibleCount - (remainder || increment)));

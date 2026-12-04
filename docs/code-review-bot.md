@@ -196,11 +196,15 @@ When part of a review is held back, the rest is still posted, with a note saying
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
 with "Feedback withheld for maintainer review." It stays failed through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
-refresh the check. Until then, the bot keeps requesting changes, even when a later review finds
+refresh the check (`scripts/show_held_back_findings.mjs <PR number> --dismiss "<why>"` does both).
+Until then, the bot keeps requesting changes, even when a later review finds
 nothing new. Such a review isn't posted (see "Re-reviews with nothing new" under [What you'll see](#what-youll-see)),
 and the summary comment says that changes are still requested because of the held-back review, with a
-link to it.
-The held-back text isn't sent anywhere: the bot keeps nothing that it can't post publicly.
+link to it. After a maintainer has cleared a held-back part, a later one on the same PR is still noted
+and kept for staff, but doesn't block.
+The held-back text is never posted or logged. The bot keeps it only encrypted, as an artifact of the
+review run that staff can read with `scripts/show_held_back_findings.mjs <PR number>`; the note on the
+review says so. See [Reading held-back findings](code-review-held-back-findings.md).
 
 The full instructions the bot follows are in
 [`.github/workflows/code_review.md`](../.github/workflows/code_review.md).
@@ -394,6 +398,8 @@ flowchart LR
   read them and write `review.json`. It has no shell, no web access and no write access to the
   repository, so instructions hidden in a PR can change what the review says, but not what the
   workflow does.
+  Before uploading `review.json`, it removes what it holds back, and uploads that part only
+  encrypted, for staff.
 - **`post`** re-checks `review.json` before posting: it posts nothing from a malformed review,
   and nothing security-related except a concern on lines the PR adds. It then updates the summary
   comment from the same checked copy.
@@ -413,3 +419,4 @@ needs attention, and always writes its numbers to the workflow run's summary.
 | [`.github/workflows/code_review_report.yml`](../.github/workflows/code_review_report.yml) | The weekly report |
 | [`.github/scripts/code_review/`](../.github/scripts/code_review/) | The scripts the workflows run |
 | [`.pr_agent.toml`](../.pr_agent.toml) | Settings |
+| [`scripts/show_held_back_findings.mjs`](../scripts/show_held_back_findings.mjs) | Shows staff what a review held back |
