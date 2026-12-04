@@ -19,12 +19,10 @@ const SHARED_STRINGS = {
     reasonChoose: _('Choose a reason'),
     images: _('Images'),
     upload: _('Upload'),
-    slotHint: _('Pick an image, or drop one here'),
-    slotHintTouch: _('Pick an image, or add your own'),
-    fileTypes: _('JPG, GIF, PNG or WebP, up to 10 MB.'),
+    uploadImage: _('Upload an image'),
+    dropImage: _('Drop an image'),
     paste: _('Paste image'),
-    chooseFile: _('Choose a file'),
-    pasteShortcut: _('or press %(shortcut)s'),
+    pasteShortcut: _('or paste with %(shortcut)s'),
     errorClipboard: _('No image found on your clipboard.'),
     dropHere: _('Drop to upload'),
     current: _('Current'),
@@ -70,7 +68,7 @@ export const COVER_STRINGS = {
     titleUpload: _('Uploaded cover'),
     sourceEdition: _('Cover of an edition'),
     emptyHeading: _('Drop a cover image here'),
-    emptyHint: _('A photo or scan of the front cover. JPG, GIF, PNG or WebP, up to 10 MB.'),
+    emptyHint: _('A photo or scan of the front cover.'),
     smallImage: _('This image is small and may look blurry. Covers look best at least 500 px tall.'),
     statusNoCover: _('The book will have no cover.'),
     guidelines: _('Cover guidelines'),
@@ -86,7 +84,7 @@ export const PHOTO_STRINGS = {
     pickLabelCurrent: _('%(name)s (current photo)'),
     titleUpload: _('Uploaded photo'),
     emptyHeading: _('Drop a photo here'),
-    emptyHint: _('JPG, GIF, PNG or WebP, up to 10 MB.'),
+    emptyHint: '',
     smallImage: _('This image is small and may look blurry. Photos look best at least 500 px tall.'),
     statusNoCover: _('The author will have no photo.'),
     guidelines: _('Image guidelines'),
@@ -248,30 +246,27 @@ export class OlCoverManager extends LitElement {
                 box-shadow: var(--box-shadow-cover);
             }
 
-            /* The empty New slot opens the file picker and marks where a drop lands. */
+            /* The empty New slot marks where a drop lands and holds the Upload button. */
             .slot-empty {
-                display: grid;
-                place-items: center;
-                align-content: center;
-                gap: var(--spacing-xs);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: var(--spacing-sm);
                 width: 100%;
                 aspect-ratio: 2 / 3;
                 padding: var(--spacing-sm);
                 border: var(--border-width-thick) dashed var(--color-border);
                 border-radius: var(--border-radius-card);
-                background: none;
                 color: var(--color-text-secondary);
-                font: inherit;
                 font-size: var(--font-size-body-small);
                 line-height: var(--line-height-meta);
                 text-align: center;
-                cursor: pointer;
                 box-sizing: border-box;
             }
 
-            .slot-empty:focus-visible {
-                outline: var(--focus-width) solid var(--color-focus-ring);
-                outline-offset: 2px;
+            .slot-empty p {
+                margin: 0;
             }
 
             /* Shown over the New slot while a file is dragged anywhere over the dialog. */
@@ -313,21 +308,13 @@ export class OlCoverManager extends LitElement {
                 gap: var(--spacing-3xs);
             }
 
-            /* The list side: a heading with Upload, then one row per image. */
+            /* The list side: a heading, then one row per image. */
             .list-head {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: var(--spacing-md);
                 margin-bottom: var(--spacing-xs);
             }
 
             .list-head .overline {
                 margin: 0;
-            }
-
-            .list-head .buttons {
-                gap: var(--spacing-xs);
             }
 
             .options {
@@ -510,12 +497,6 @@ export class OlCoverManager extends LitElement {
 
                 .hint-pointer {
                     display: revert;
-                }
-
-                .slot-empty:hover {
-                    border-color: var(--color-primary);
-                    background: var(--color-primary-subtle);
-                    color: var(--color-primary);
                 }
 
                 .option:has(:disabled):hover {
@@ -1294,11 +1275,13 @@ export class OlCoverManager extends LitElement {
                         ${
                             picked
                                 ? html`<img src=${picked.preview ?? picked.thumb} alt="" />`
-                                : html`<button class="slot-empty" type="button" @click=${this._openPicker}>
-                                      <ol-icon name="upload"></ol-icon>
-                                      <span class="hint-touch">${this._t('slotHintTouch')}</span>
-                                      <span class="hint-pointer">${this._t('slotHint')}</span>
-                                  </button>`
+                                : html`<div class="slot-empty">
+                                      <p class="hint-pointer">${this._t('dropImage')}<br />${this._t('pasteShortcut', { shortcut: PASTE_SHORTCUT })}</p>
+                                      <ol-button variant="secondary" size="small" @click=${this._openPicker}>
+                                          <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
+                                      </ol-button>
+                                      ${this._renderPasteButton('small')}
+                                  </div>`
                         }
                         ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
                     </div>
@@ -1308,16 +1291,22 @@ export class OlCoverManager extends LitElement {
                             ? html`<p class="small-image"><ol-icon name="triangle-alert" size="sm"></ol-icon><span>${this._t('smallImage')}</span></p>`
                             : nothing
                     }
-                    ${this._renderSlotNote(picked)}
+                    ${this._renderSlotNote()}
                 </div>
             </div>
         </section>`;
     }
 
-    /** Under the New slot: what a file must be until one is in, or why the last one was turned away. */
-    _renderSlotNote(picked) {
-        if (this._fileError) return html`<p class="slot-note error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._fileError}</p>`;
-        return picked ? nothing : html`<p class="slot-note">${this._t('fileTypes')}</p>`;
+    /** Under the New slot: why the last file was turned away. The size and format limits show only then. */
+    _renderSlotNote() {
+        if (!this._fileError) return nothing;
+        return html`<p class="slot-note error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._fileError}</p>`;
+    }
+
+    /** Touch has no paste shortcut, so it gets a button that reads the clipboard. */
+    _renderPasteButton(size) {
+        if (!CAN_READ_CLIPBOARD) return nothing;
+        return html`<ol-button class="paste" variant="secondary" size=${size ?? 'medium'} @click=${this._pasteFromClipboard}>${this._t('paste')}</ol-button>`;
     }
 
     /** Why the book's own cover is being replaced: a select in the footer, beside Save. "Something else" opens a short note. */
@@ -1389,19 +1378,7 @@ export class OlCoverManager extends LitElement {
 
     _renderList() {
         return html`<div class="panel">
-            <div class="list-head">
-                <h3 class="overline" id="images-heading">${this._t('images')}</h3>
-                <div class="buttons">
-                    ${
-                        CAN_READ_CLIPBOARD
-                            ? html`<ol-button class="paste" variant="secondary" size="small" @click=${this._pasteFromClipboard}>${this._t('paste')}</ol-button>`
-                            : nothing
-                    }
-                    <ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
-                        <ol-icon slot="icon-start" name="upload" size="sm"></ol-icon>${this._t('upload')}
-                    </ol-button>
-                </div>
-            </div>
+            <div class="list-head"><h3 class="overline" id="images-heading">${this._t('images')}</h3></div>
             <div role="radiogroup" aria-labelledby="images-heading">
                 <ul class="options">
                     ${repeat(
@@ -1459,11 +1436,11 @@ export class OlCoverManager extends LitElement {
             ${
                 this._fileError
                     ? html`<p class="empty-hint error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._fileError}</p>`
-                    : html`<p class="empty-hint">${this._t('emptyHint')}</p>`
+                    : this._t('emptyHint') && html`<p class="empty-hint">${this._t('emptyHint')}</p>`
             }
             <div class="buttons">
-                <ol-button variant="primary" @click=${this._openPicker}>${this._t('chooseFile')}</ol-button>
-                ${CAN_READ_CLIPBOARD ? html`<ol-button variant="secondary" @click=${this._pasteFromClipboard}>${this._t('paste')}</ol-button>` : nothing}
+                <ol-button variant="primary" @click=${this._openPicker}><ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('uploadImage')}</ol-button>
+                ${this._renderPasteButton()}
             </div>
             <p class="empty-shortcut hint-pointer">${this._t('pasteShortcut', { shortcut: PASTE_SHORTCUT })}</p>
         </div>`;

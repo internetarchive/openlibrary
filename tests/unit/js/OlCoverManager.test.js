@@ -111,11 +111,10 @@ afterEach(() => {
 });
 
 describe('ol-cover-manager listing', () => {
-    test('loads the covers endpoint and lists suggestions before uploads, under an Upload button', async () => {
+    test('loads the covers endpoint and lists suggestions before uploads', async () => {
         stubFetch();
         const el = await mount();
         expect(calls[0].url).toBe('/books/OL1M/covers.json');
-        expect(q(el, '.list-head ol-button.upload').textContent.trim()).toBe('Upload');
         const labels = picks(el).map(b => b.getAttribute('aria-label'));
         expect(labels).toEqual([
             'Internet Archive, Cover',
@@ -169,10 +168,10 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.slot.current .overline').textContent).toBe('Current cover');
         expect(slotImage(el, 'current')).toBe('10-M.jpg');
         expect(q(el, '.slot.new .overline').textContent).toBe('New cover');
-        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(q(el, '.slot.new .slot-empty ol-button').textContent.trim()).toBe('Upload');
         expect(q(el, '.panel .overline').textContent).toBe('Images');
         expect(q(el, '.reason')).toBeNull();
-        expect(q(el, '.slot.new .slot-note').textContent).toBe('JPG, GIF, PNG or WebP, up to 10 MB.');
+        expect(q(el, '.slot.new .slot-note')).toBeNull();
         expect(status(el)).toBe('');
         expect(saveButton(el).disabled).toBe(true);
     });
@@ -182,7 +181,7 @@ describe('ol-cover-manager listing', () => {
         const el = await mount();
         expect(q(el, '.empty')).not.toBeNull();
         expect(q(el, '.slot')).toBeNull();
-        expect(q(el, '.empty ol-button[variant="primary"]').textContent.trim()).toBe('Choose a file');
+        expect(q(el, '.empty ol-button[variant="primary"]').textContent.trim()).toBe('Upload an image');
         expect(q(el, '.footer ol-button[variant="primary"]')).toBeNull();
 
         el._addFiles([file('cover.png', 'image/png')]);

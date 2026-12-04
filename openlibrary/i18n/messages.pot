@@ -8158,7 +8158,7 @@ msgstr ""
 msgid "Drop a file here, paste, or browse"
 msgstr ""
 
-#: contribute/parts.html.jinja lit/OlCoverManager.js
+#: contribute/parts.html.jinja
 msgid "JPG, GIF, PNG or WebP, up to 10 MB."
 msgstr ""
 
@@ -9173,11 +9173,11 @@ msgid "Upload"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "Pick an image, or drop one here"
+msgid "Upload an image"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "Pick an image, or add your own"
+msgid "Drop an image"
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9185,12 +9185,8 @@ msgid "Paste image"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "Choose a file"
-msgstr ""
-
-#: lit/OlCoverManager.js
 #, python-format
-msgid "or press %(shortcut)s"
+msgid "or paste with %(shortcut)s"
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9327,7 +9323,7 @@ msgid "Drop a cover image here"
 msgstr ""
 
 #: lit/OlCoverManager.js
-msgid "A photo or scan of the front cover. JPG, GIF, PNG or WebP, up to 10 MB."
+msgid "A photo or scan of the front cover."
 msgstr ""
 
 #: lit/OlCoverManager.js
