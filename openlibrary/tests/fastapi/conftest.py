@@ -282,6 +282,10 @@ class FakeSite:
     def get_user(self):
         return FakeUser(self.username) if self.username else None
 
+    def get(self, key: str):
+        """The user document a page loads by key; nothing else is in this site."""
+        return FakeUser(self.username) if self.username and key == f"/people/{self.username}" else None
+
 
 @pytest.fixture
 def site_page_app(monkeypatch) -> Callable[..., FastAPI]:

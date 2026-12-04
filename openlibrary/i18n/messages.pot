@@ -21,67 +21,67 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: account.html
+#: account.html account/sidebar.html.jinja
 msgid "Settings & Privacy"
 msgstr ""
 
-#: account.html databarDiff.html
+#: account.html.jinja databarDiff.html
 msgid "View"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "or"
 msgstr ""
 
-#: account.html databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
+#: account.html.jinja databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
 msgid "Edit"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Your Profile Page"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "View or Edit your Reading Log"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "View or Edit your Lists"
 msgstr ""
 
-#: account.html account/mybooks.html account/sidebar.html account/topmenu.html books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/account.py
+#: account.html.jinja account/sidebar.html.jinja openlibrary/plugins/upstream/account.py
 msgid "Import your data"
 msgstr ""
 
-#: account.html books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/account.py
+#: account.html.jinja account/sidebar.html.jinja openlibrary/plugins/upstream/account.py
 msgid "Export your data"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Manage Privacy & Content Moderation Settings"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Manage Notifications Settings"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Manage Mailing List Subscriptions"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Change Password"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Update Email Address"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Deactivate Account"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Please contact us if you need help with anything else."
 msgstr ""
 
@@ -169,7 +169,7 @@ msgstr[1] ""
 msgid "Status:"
 msgstr ""
 
-#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js type/tag/index.html.jinja
+#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja
 msgid "All"
 msgstr ""
 
@@ -280,7 +280,7 @@ msgstr ""
 msgid "history"
 msgstr ""
 
-#: diff.html
+#: diff.html stats/lists.html.jinja
 msgid "Added"
 msgstr ""
 
@@ -332,15 +332,15 @@ msgstr ""
 msgid "Rev"
 msgstr ""
 
-#: RecentChanges.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/updated_records.html
+#: RecentChanges.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "When"
 msgstr ""
 
-#: RecentChanges.html admin/history.html admin/ip/view.html admin/loans_table.html admin/people/edits.html history.html recentchanges/render.html
+#: RecentChanges.html admin/history.html admin/ip/view.html admin/loans_table.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja
 msgid "Who"
 msgstr ""
 
-#: RecentChanges.html admin/history.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/updated_records.html
+#: RecentChanges.html admin/history.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "Comment"
 msgstr ""
 
@@ -512,7 +512,7 @@ msgstr ""
 msgid "In %(time)s seconds, you will be automatically redirected to: %(url)s"
 msgstr ""
 
-#: EditButtons.html.jinja PreviewSearchInside.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
+#: EditButtons.html.jinja PreviewSearchInside.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
 msgid "Cancel"
 msgstr ""
 
@@ -565,7 +565,7 @@ msgstr ""
 msgid "Forgot your Internet Archive email?"
 msgstr ""
 
-#: account/email/forgot-ia.html login.html openlibrary/plugins/upstream/forms.py
+#: account/email/forgot-ia.html.jinja login.html openlibrary/plugins/upstream/forms.py
 msgid "Password"
 msgstr ""
 
@@ -601,20 +601,20 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
-#: notfound.html
+#: notfound.html openlibrary/fastapi/account.py
 #, python-format
 msgid "%(path)s is not found"
 msgstr ""
 
-#: notfound.html
+#: account/follows_notfound.html.jinja notfound.html
 msgid "404 - Page Not Found"
 msgstr ""
 
-#: notfound.html
+#: account/follows_notfound.html.jinja notfound.html
 #, python-format
 msgid "%(path)s does not exist."
 msgstr ""
@@ -675,48 +675,40 @@ msgstr ""
 msgid "Incorrect. Please try again."
 msgstr ""
 
-#: showamazon.html showbwb.html showgoogle_books.html
-msgid "Record details of"
-msgstr ""
-
-#: showamazon.html showbwb.html showgoogle_books.html
+#: showexternal.html.jinja
 msgid "This record came from"
 msgstr ""
 
-#: showia.html showmarc.html
-msgid "Record ID"
-msgstr ""
-
-#: showia.html showmarc.html
-msgid "Source"
-msgstr ""
-
-#: books/add.html covers/add.html showia.html type/edition/view.html type/work/view.html
-msgid "Internet Archive"
-msgstr ""
-
-#: showia.html
-msgid "Download MARC XML"
-msgstr ""
-
-#: showia.html
-msgid "Download MARC binary"
-msgstr ""
-
-#: showia.html showmarc.html
+#: showmarc.html.jinja
 msgid "Invalid MARC record."
 msgstr ""
 
-#: showia.html showmarc.html
+#: showmarc.html.jinja
 msgid "LEADER:"
 msgstr ""
 
-#: showmarc.html
-msgid "Download Link"
+#: showmarc.html.jinja type/tag/index.html.jinja
+msgid "Next"
 msgstr ""
 
-#: showmarc.html type/tag/index.html.jinja
-msgid "Next"
+#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+msgid "Snippets"
+msgstr ""
+
+#: snippets.html.jinja
+msgid "Recently shared highlights from Internet Archive books."
+msgstr ""
+
+#: snippets.html.jinja
+msgid "Loading snippets…"
+msgstr ""
+
+#: solr_unavailable.html.jinja
+msgid "Temporarily unavailable"
+msgstr ""
+
+#: solr_unavailable.html.jinja
+msgid "Search is temporarily unavailable. Please try again in a few minutes."
 msgstr ""
 
 #: status.html.jinja
@@ -783,7 +775,7 @@ msgstr ""
 msgid "This Year"
 msgstr ""
 
-#: admin/index.html books/year_breadcrumb_select.html trending.html
+#: admin/index.html books/year_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py trending.html
 msgid "All Time"
 msgstr ""
 
@@ -886,21 +878,21 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: account/mybooks.html account/sidebar.html book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Want to Read"
 msgstr ""
 
 #. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Currently Reading"
 msgstr ""
 
-#: LoanReadForm.html ReadButton.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html books/edit/edition.html trending.html type/list/embed.html widget.html
+#: LoanReadForm.html ReadButton.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html books/edit/edition.html openlibrary/plugins/openlibrary/home_member.py trending.html type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
 #. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Stopped Reading"
 msgstr ""
 
@@ -927,10 +919,6 @@ msgstr ""
 
 #: verify_human.html.jinja
 msgid "Verification failed. Please try again."
-msgstr ""
-
-#: verify_human.html.jinja
-msgid "Verifying..."
 msgstr ""
 
 #: viewpage.html
@@ -1014,7 +1002,7 @@ msgstr ""
 msgid "Search languages…"
 msgstr ""
 
-#: books/edit/edition.html contribute/parts.html.jinja languages/index.html search-modal/constants.js work_search.html
+#: books/edit/edition.html contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py openlibrary/plugins/worksearch/languages.py search-modal/constants.js work_search.html
 msgid "Languages"
 msgstr ""
 
@@ -1056,11 +1044,11 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja books/custom_carousel.html.jinja books/mybooks_breadcrumb_select.html contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html
 msgid "Books"
 msgstr ""
 
@@ -1231,7 +1219,7 @@ msgstr ""
 msgid "Download a copy of your %(link_start)sstar ratings%(link_end)s."
 msgstr ""
 
-#: account/follows.html
+#: account/follows.html.jinja
 msgid "There is nothing to see here yet."
 msgstr ""
 
@@ -1239,7 +1227,7 @@ msgstr ""
 msgid "Sign in with a third-party account"
 msgstr ""
 
-#: account/import.html
+#: account/import.html account/mybooks.html.jinja
 msgid "Import from Goodreads"
 msgstr ""
 
@@ -1263,7 +1251,7 @@ msgstr ""
 msgid "Load Books"
 msgstr ""
 
-#: account/import.html
+#: account/import.html account/mybooks.html.jinja
 msgid "Scan barcodes"
 msgstr ""
 
@@ -1456,46 +1444,25 @@ msgstr ""
 msgid "<a href=\"/search\">Search for a book</a> to borrow."
 msgstr ""
 
-#: account/mybooks.html
-msgid "No books are on this shelf"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/account.py
-msgid "Loans & History"
-msgstr ""
-
 #. Display name for the "already-read" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Already Read"
 msgstr ""
 
-#: account/mybooks.html type/user/view.html
+#: account/mybooks.html account/sidebar.html.jinja openlibrary/plugins/upstream/account.py
+msgid "Loans & History"
+msgstr ""
+
+#: account/mybooks.html.jinja
+msgid "Bring your books with you…"
+msgstr ""
+
+#: account/mybooks.html.jinja
+msgid "No books are on this shelf"
+msgstr ""
+
+#: account/mybooks.html.jinja type/user/view.html
 msgid "This reader has chosen to make their Reading Log private."
-msgstr ""
-
-#: account/mybooks.html
-#, python-format
-msgid "%(year_span)s reading goal"
-msgstr ""
-
-#: account/mybooks.html
-msgid "View All Lists"
-msgstr ""
-
-#: account/mybooks.html
-msgid "My Stats"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html account/topmenu.html
-msgid "My Reading Stats"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html
-msgid "My Notes"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html
-msgid "My Reviews"
 msgstr ""
 
 #: BookByline.html SearchResultsWork.html account/notes.html account/observations.html lists/preview.html.jinja
@@ -1564,11 +1531,11 @@ msgstr ""
 msgid "Yes! Please!"
 msgstr ""
 
-#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/parts.html.jinja covers/manage.html lit/OlShelfActions.js
+#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/parts.html.jinja lit/OlCoverManager.js lit/OlShelfActions.js
 msgid "Save"
 msgstr ""
 
-#: EditionNavBar.html account/observations.html books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py
+#: EditionNavBar.html account/observations.html
 msgid "Reviews"
 msgstr ""
 
@@ -1722,7 +1689,7 @@ msgstr ""
 msgid "My %(shelf_name)s Stats"
 msgstr ""
 
-#: account/readinglog_stats.html openlibrary/core/shell/header.py shell/header.html.jinja
+#: account/readinglog_stats.html account/sidebar.html.jinja openlibrary/core/shell/header.py openlibrary/plugins/upstream/mybooks.py shell/header.html.jinja
 msgid "My Books"
 msgstr ""
 
@@ -1791,47 +1758,109 @@ msgstr ""
 msgid "Matching works"
 msgstr ""
 
-#: account/sidebar.html books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py
-msgid "My Feed"
+#: account/sidebar.html.jinja
+#, python-format
+msgid "Hi, <span>%(name)s</span>!"
 msgstr ""
 
-#: account/sidebar.html
+#: account/sidebar.html.jinja
+msgid "Public profile"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "Private profile"
+msgstr ""
+
+#: account/sidebar.html.jinja
+#, python-format
+msgid "%(count)d Following"
+msgid_plural "%(count)d Following"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html.jinja
+#, python-format
+msgid "%(count)d Follower"
+msgid_plural "%(count)d Followers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html.jinja
+msgid "Bookshelves"
+msgstr ""
+
+#: account/sidebar.html.jinja
 #, python-format
 msgid "%(year)d Reading Goal"
 msgstr ""
 
-#: account/sidebar.html
+#: account/sidebar.html.jinja
+msgid "Update your reading goal"
+msgstr ""
+
+#: account/sidebar.html.jinja
 #, python-format
-msgid "Set %(year_span)s reading goal"
+msgid "%(read)d of %(goal)d books read"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue account/sidebar.html openlibrary/plugins/worksearch/sort_menu.py type/user/view.html
-msgid "Reading Log"
+#: account/sidebar.html.jinja
+#, python-format
+msgid "Set goal for %(year)d"
 msgstr ""
 
-#: account/sidebar.html
+#: account/sidebar.html.jinja openlibrary/plugins/upstream/mybooks.py
+msgid "My Notes"
+msgstr ""
+
+#: account/sidebar.html.jinja openlibrary/plugins/upstream/mybooks.py
+msgid "My Reviews"
+msgstr ""
+
+#: account/sidebar.html.jinja
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html SearchNavigation.html.jinja account/sidebar.html lists/home.html openlibrary/core/shell/nav.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
-#: account/sidebar.html type/user/view.html
-msgid "See All"
+#: account/sidebar.html.jinja
+msgid "Create a new list"
 msgstr ""
 
-#: account/sidebar.html lit/OlShelfActions.js type/list/edit.html type/series/edit.html
-msgid "Create a list"
-msgstr ""
-
-#: account/sidebar.html
+#: account/sidebar.html.jinja account/view.html.jinja
 msgid "Untitled list"
 msgstr ""
 
-#: account/topmenu.html
+#: account/sidebar.html.jinja
 #, python-format
-msgid "Privacy settings: %(public)s"
+msgid "All %(count)d list"
+msgid_plural "All %(count)d lists"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html.jinja
+msgid "All lists"
+msgstr ""
+
+#: account/sidebar.html.jinja openlibrary/plugins/upstream/mybooks.py
+msgid "My Feed"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "My Reading Stats"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "My Books Menu"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "Books menu"
+msgstr ""
+
+#: account/sidebar.html.jinja shell/header.html.jinja shell/header_dropdown.html.jinja
+msgid "Menu"
 msgstr ""
 
 #: account/verify.html
@@ -1852,51 +1881,47 @@ msgstr ""
 msgid "Then, come back to Open Library and find some great books!"
 msgstr ""
 
-#: account/view.html books/mybooks_breadcrumb_select.html
-msgid "Following"
-msgstr ""
-
-#: account/view.html books/mybooks_breadcrumb_select.html
-msgid "Followers"
-msgstr ""
-
-#: ShareModal.html account/view.html stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
+#: ShareModal.html account/view.html stats/activity.html.jinja stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
 msgid "Share"
 msgstr ""
 
-#: account/view.html
+#: account/view.html.jinja lit/OlShelfActions.js
+msgid "Year"
+msgstr ""
+
+#: account/view.html.jinja
 msgid "Your book notes are private and cannot be viewed by other patrons."
 msgstr ""
 
-#: account/view.html
+#: account/view.html.jinja
 msgid "Your book reviews will be shared anonymously with other patrons."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot Your Internet Archive Email?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Please enter your Open Library email and password, and we’ll retrieve your Archive.org email."
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Your email is:"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Return to Log In?"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Open Library Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Retrieve Archive.org Email"
 msgstr ""
 
-#: account/email/forgot-ia.html
+#: account/email/forgot-ia.html.jinja
 msgid "Forgot your Archive.org Password?"
 msgstr ""
 
@@ -2002,7 +2027,7 @@ msgstr ""
 msgid "Imports"
 msgstr ""
 
-#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html covers/change.html type/tag/form.html.jinja
+#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html type/tag/form.html.jinja
 msgid "Add"
 msgstr ""
 
@@ -2099,7 +2124,7 @@ msgstr ""
 msgid "Pending"
 msgstr ""
 
-#: admin/imports_by_date.html
+#: admin/imports_by_date.html stats/lists.html.jinja
 msgid "Items"
 msgstr ""
 
@@ -2111,16 +2136,48 @@ msgstr ""
 msgid "Related stats pages"
 msgstr ""
 
-#: admin/index.html contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py tasks_stats.js
-msgid "Tasks"
+#: admin/index.html
+msgid "Editing"
+msgstr ""
+
+#: admin/index.html
+msgid "Edits, editors and Tasks"
+msgstr ""
+
+#: admin/index.html
+msgid "Lists created and what's added to them"
+msgstr ""
+
+#: admin/index.html openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
+msgid "Series"
+msgstr ""
+
+#: admin/index.html
+msgid "Series created and the works in them"
+msgstr ""
+
+#: admin/index.html lit/OlShelfActions.js
+msgid "Reading log"
+msgstr ""
+
+#: admin/index.html
+msgid "Books logged and the most-read books"
 msgstr ""
 
 #: admin/index.html
 msgid "Merge requests"
 msgstr ""
 
+#: admin/index.html
+msgid "Reviewers and submitters"
+msgstr ""
+
 #: admin/index.html admin/menu.html admin/new_accounts.html.jinja
 msgid "Spam review"
+msgstr ""
+
+#: admin/index.html
+msgid "New accounts to check"
 msgstr ""
 
 #: admin/index.html
@@ -2139,7 +2196,7 @@ msgstr ""
 msgid "Last 7 days"
 msgstr ""
 
-#: admin/index.html stats/tasks.html.jinja
+#: admin/index.html stats/activity.html.jinja stats/tasks.html.jinja
 msgid "Last 28 days"
 msgstr ""
 
@@ -2179,7 +2236,7 @@ msgstr ""
 msgid "Authors Added"
 msgstr ""
 
-#: admin/index.html recentchanges/index.html
+#: admin/index.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Covers Added"
 msgstr ""
 
@@ -2290,7 +2347,7 @@ msgstr[1] ""
 msgid "Loan Expires"
 msgstr ""
 
-#: RecentChanges.html admin/ip/view.html admin/loans_table.html admin/people/edits.html recentchanges/render.html recentchanges/updated_records.html
+#: RecentChanges.html admin/ip/view.html admin/loans_table.html admin/people/edits.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "What"
 msgstr ""
 
@@ -2313,7 +2370,7 @@ msgstr ""
 msgid "Admin Center"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "People"
 msgstr ""
 
@@ -2492,7 +2549,7 @@ msgstr ""
 msgid "Blocked, edits reverted"
 msgstr ""
 
-#: admin/new_accounts.html.jinja
+#: admin/new_accounts.html.jinja type/user/view.html
 msgid "Blocked"
 msgstr ""
 
@@ -2737,7 +2794,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: admin/inspect/store.html
+#: admin/inspect/store.html search/lists.html.jinja stats/lists.html.jinja
 msgid "Type"
 msgstr ""
 
@@ -2779,7 +2836,7 @@ msgstr ""
 msgid "Please select the changesets to revert."
 msgstr ""
 
-#: RecentChanges.html admin/ip/view.html admin/people/edits.html recentchanges/render.html
+#: RecentChanges.html admin/ip/view.html admin/people/edits.html recentchanges/render.html recentchanges/render.html.jinja
 msgid "When you see numbers here, that's the IP address of the anonymous editor"
 msgstr ""
 
@@ -2972,7 +3029,7 @@ msgstr ""
 msgid "Search for an Author"
 msgstr ""
 
-#: PreviewSearchInside.html SubjectSearch.html.jinja authors/index.html.jinja lists/home.html publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
+#: PreviewSearchInside.html SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
 msgid "Search"
 msgstr ""
 
@@ -3301,6 +3358,10 @@ msgstr ""
 msgid "Select"
 msgstr ""
 
+#: books/add.html lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+msgid "Internet Archive"
+msgstr ""
+
 #: books/add.html
 msgid "ISBN 10"
 msgstr ""
@@ -3408,7 +3469,7 @@ msgstr ""
 msgid "See all %(title)s"
 msgstr ""
 
-#: CarouselSkeleton.html.jinja books/custom_carousel.html.jinja lists/carousel.html.jinja lists/home.html lists/showcase.html
+#: CarouselSkeleton.html.jinja books/custom_carousel.html.jinja lists/carousel.html.jinja lists/home.html.jinja lists/showcase.html
 msgid "See all"
 msgstr ""
 
@@ -3461,7 +3522,7 @@ msgstr ""
 msgid "There are two types of DAISYs on Open Library: <i>open</i> and <i>protected</i>. Open DAISYs can be read by anyone in the world on many different devices. Protected DAISYs can only be opened using a key issued by the <a href=\"http://www.loc.gov/nls/\">Library of Congress NLS program</a>."
 msgstr ""
 
-#: books/daisy.html lists/home.html
+#: books/daisy.html
 msgid "Enjoy!"
 msgstr ""
 
@@ -3568,7 +3629,7 @@ msgid "Work Series"
 msgstr ""
 
 #: books/edit.html
-msgid "Series are currently in beta, and this section is only visible to super librarians and admins, like you! Any series you set will be visible by everyone, however. Please report any issues you have on Slack or GitHub."
+msgid "New: librarians can now add works to series! Series are still new, so please report any issues you run into on Slack or GitHub."
 msgstr ""
 
 #: books/edit.html
@@ -3577,6 +3638,10 @@ msgstr ""
 
 #: books/edit.html
 msgid "E.g. Harry Potter, The Sword of Truth"
+msgstr ""
+
+#: books/edit.html books/edit/edition.html shell/footer.html.jinja
+msgid "Help"
 msgstr ""
 
 #: books/edit.html type/edition/view.html type/work/view.html
@@ -3614,48 +3679,6 @@ msgstr ""
 #: books/edition-sort.html
 #, python-format
 msgid "translated by %(translator)s"
-msgstr ""
-
-#: books/mobile_carousel.html openlibrary/plugins/openlibrary/partials.py
-#, python-format
-msgid "%(title)s by %(name)s"
-msgstr ""
-
-#. Page title for the "Want to Read" shelf page.
-#. Example: "Want to Read (17)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Want to Read (%(count)d)"
-msgstr ""
-
-#. Page title for the "Currently Reading" shelf page.
-#. Example: "Currently Reading (42)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Currently Reading (%(count)d)"
-msgstr ""
-
-#. Page title for the "Already Read" shelf page.
-#. Example: "Already Read (203)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Already Read (%(count)d)"
-msgstr ""
-
-#. Page title for the "Stopped Reading" shelf page.
-#. Example: "Stopped Reading (8)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Stopped Reading (%(count)d)"
-msgstr ""
-
-#: books/mybooks_breadcrumb_select.html openlibrary/plugins/openlibrary/lists.py
-#, python-format
-msgid "Lists (%(count)d)"
-msgstr ""
-
-#: NotesModalDialog.html books/mybooks_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py type/edition/modal_links.html
-msgid "Notes"
 msgstr ""
 
 #: books/series-autocomplete.html
@@ -3696,6 +3719,14 @@ msgstr ""
 
 #: books/edit/about.html openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Not sure"
+msgstr ""
+
+#: books/edit/about.html openlibrary/contribute/field_guides.py
+msgid "Genres"
+msgstr ""
+
+#: books/edit/about.html
+msgid "Pick any that fit. Genres are only specified for fiction books at this time."
 msgstr ""
 
 #: books/edit/about.html
@@ -3768,6 +3799,22 @@ msgstr ""
 
 #: books/edit/edition.html
 msgid "For example: <i>envisioning the next 50 years</i>"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Genre:"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Not set"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Applies to all editions"
+msgstr ""
+
+#: books/edit/edition.html
+msgid "Edit in Work Details"
 msgstr ""
 
 #: books/edit/edition.html
@@ -3998,10 +4045,6 @@ msgstr ""
 msgid "Note the highest number in each pagination pattern."
 msgstr ""
 
-#: books/edit/edition.html shell/footer.html.jinja
-msgid "Help"
-msgstr ""
-
 #: books/edit/edition.html
 msgid "For example: <em>xii, 346p.</em>"
 msgstr ""
@@ -4185,6 +4228,10 @@ msgstr ""
 
 #: contribute/admin/parts.html.jinja contribute/dashboard.html.jinja
 msgid "Getting the list ready…"
+msgstr ""
+
+#: contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py tasks_stats.js
+msgid "Tasks"
 msgstr ""
 
 #: contribute/dashboard.html.jinja
@@ -4803,84 +4850,6 @@ msgstr ""
 msgid "No changes have been made here yet."
 msgstr ""
 
-#: covers/add.html
-msgid "There are two ways to put an author's image on Open Library."
-msgstr ""
-
-#: covers/add.html
-msgid "Image Guidelines"
-msgstr ""
-
-#: covers/add.html
-msgid "There are a few ways to put a cover image on Open Library."
-msgstr ""
-
-#: covers/add.html
-msgid "Cover Guidelines"
-msgstr ""
-
-#: covers/add.html
-msgid "Please provide a valid image."
-msgstr ""
-
-#: covers/add.html
-msgid "Please provide an image URL."
-msgstr ""
-
-#: covers/add.html
-#, python-format
-msgid "Learn more by reading our <a href=\"/help/faq/editing#picture\" target=\"blank\">%(guidelines)s</a>."
-msgstr ""
-
-#: covers/add.html
-msgid "<strong>Pick one</strong> from the existing covers"
-msgstr ""
-
-#: covers/add.html
-#, python-format
-msgid "Cover %(index)d of %(total)d"
-msgstr ""
-
-#: covers/add.html
-msgid "Use this image"
-msgstr ""
-
-#: covers/add.html
-msgid "Choose a JPG, GIF, PNG or WebP on your computer"
-msgstr ""
-
-#: covers/add.html
-msgid "Upload"
-msgstr ""
-
-#: covers/add.html
-msgid "Or, paste an image from your clipboard"
-msgstr ""
-
-#: covers/add.html
-msgid "Paste image from clipboard"
-msgstr ""
-
-#: covers/add.html
-msgid "Paste Image"
-msgstr ""
-
-#: covers/add.html
-msgid "Upload image"
-msgstr ""
-
-#: covers/add.html covers/external_image.html
-msgid "Upload Image"
-msgstr ""
-
-#: covers/add.html
-msgid "Uploading..."
-msgstr ""
-
-#: covers/add.html
-msgid "Wikidata"
-msgstr ""
-
 #: covers/author_photo.html
 msgid "Pull up a larger author photo"
 msgstr ""
@@ -4914,77 +4883,60 @@ msgstr ""
 msgid "We need a book cover for: %(title)s"
 msgstr ""
 
-#: covers/change.html
-msgid "Author Photos"
+#: covers/change.html lit/OlCoverManager.js
+msgid "Change the photo"
 msgstr ""
 
 #: covers/change.html
 msgid "Manage Author Photos"
 msgstr ""
 
+#: covers/change.html lit/OlCoverManager.js
+msgid "Add a photo"
+msgstr ""
+
 #: covers/change.html
 msgid "Add Author Photo"
 msgstr ""
 
-#: covers/change.html
-msgid "Book Covers"
+#: covers/change.html lit/OlCoverManager.js
+msgid "Change the cover"
 msgstr ""
 
 #: covers/change.html
 msgid "Manage Covers"
 msgstr ""
 
+#: covers/change.html lit/OlCoverManager.js openlibrary/contribute/field_guides.py
+msgid "Add a cover"
+msgstr ""
+
 #: covers/change.html
 msgid "Add Cover Image"
-msgstr ""
-
-#: covers/change.html
-msgid "Manage"
-msgstr ""
-
-#: covers/external_image.html
-#, python-format
-msgid "Or, use an image from %s"
-msgstr ""
-
-#: covers/manage.html
-msgid "You can drag and drop thumbnails to reorder, or into the trash to delete them."
-msgstr ""
-
-#: covers/saved.html
-msgid "New book cover"
 msgstr ""
 
 #: covers/saved.html
 msgid "Saved!"
 msgstr ""
 
-#: covers/saved.html
-msgid "Notes:"
-msgstr ""
-
-#: covers/saved.html
-msgid "Add another image"
-msgstr ""
-
-#: covers/saved.html openlibrary/plugins/openlibrary/contribute.py stats/tasks.html.jinja
-msgid "Finished"
-msgstr ""
-
 #: email/account/pd_request.html
 msgid "Qualifying for Print Disability Special Access"
 msgstr ""
 
-#: follow/follow.html following.js lists/list_follow.html.jinja
+#: follow/follow.html.jinja following.js lists/list_follow.html.jinja
 msgid "Follow"
 msgstr ""
 
-#: follow/follow.html following.js
+#: follow/follow.html.jinja following.js
 msgid "Unfollow"
 msgstr ""
 
-#: history/sources.html
-msgid "record"
+#: forms/tag_chips.html.jinja
+msgid "Other genres"
+msgstr ""
+
+#: forms/tag_chips.html.jinja
+msgid "Suggested by the subjects"
 msgstr ""
 
 #: home/about.html
@@ -5095,20 +5047,19 @@ msgid "Up %(percent)d%% over the month"
 msgstr ""
 
 #: home/member.html.jinja
-#, python-format
-msgid "Welcome back, %(name)s"
-msgstr ""
-
-#: home/member.html.jinja
-msgid "Welcome back"
-msgstr ""
-
-#: home/member.html.jinja
 msgid "Ready to Borrow"
 msgstr ""
 
 #: home/member.html.jinja
+msgid "Recently Borrowed"
+msgstr ""
+
+#: home/member.html.jinja
 msgid "Loans and Holds"
+msgstr ""
+
+#: home/member.html.jinja
+msgid "Your Loans"
 msgstr ""
 
 #: LoanStatus.html home/member.html.jinja
@@ -5138,6 +5089,10 @@ msgstr ""
 
 #: home/member.html.jinja
 msgid "Your shelves"
+msgstr ""
+
+#: home/member_skeleton.html.jinja
+msgid "Welcome back"
 msgstr ""
 
 #: home/member_skeleton.html.jinja
@@ -5212,17 +5167,17 @@ msgstr ""
 msgid "editions"
 msgstr ""
 
-#: languages/index.html
+#: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
 #, python-format
-msgid "%s work"
-msgid_plural "%s works"
+msgid "%(count)s work"
+msgid_plural "%(count)s works"
 msgstr[0] ""
 msgstr[1] ""
 
-#: languages/index.html
+#: languages/index.html.jinja
 #, python-format
-msgid "%s ebook edition"
-msgid_plural "%s ebook editions"
+msgid "%(count)s ebook edition"
+msgid_plural "%(count)s ebook editions"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5369,50 +5324,65 @@ msgstr[1] ""
 msgid "Hm. Can't find it."
 msgstr ""
 
-#: lists/home.html
-msgid "Create a list of any Subjects, Authors, Works or specific Editions."
-msgstr ""
-
-#: lists/home.html
-msgid "Once you've made a list, you can <strong>watch for updates</strong> or <strong>export</strong> all the editions in a list as HTML, BibTeX or JSON. See all your lists and any activity using the \"Lists\" link on your Account page."
-msgstr ""
-
-#: lists/home.html
+#: lists/home.html.jinja
 #, python-format
-msgid "For the top 2000+ most requested eBooks in California for the print disabled <a href=\"%(url)s\">click here</a>."
-msgstr ""
-
-#: lists/home.html
-msgid "Find a list by name"
-msgstr ""
-
-#: lists/home.html
-msgid "Active Lists"
-msgstr ""
-
-#: lists/home.html
-#, python-format
-msgid "from <a href=\"%(key)s\">%(owner)s</a>"
-msgstr ""
-
-#: lists/home.html lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
-#, python-format
-msgid "%(count)d item"
-msgid_plural "%(count)d items"
+msgid "%(count)d Book"
+msgid_plural "%(count)d Books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lists/home.html lists/preview.html.jinja lists/snippet.html
+#: lists/home.html.jinja lit/OlCoverManager.js
 #, python-format
-msgid "Last modified %(date)s"
+msgid "By %(name)s"
 msgstr ""
 
-#: lists/home.html lists/snippet.html
-msgid "No description."
+#: lists/home.html.jinja
+msgid "Search lists from all readers"
 msgstr ""
 
-#: lists/home.html lists/lists.html type/user/view.html
-msgid "Recent Activity"
+#: lists/home.html.jinja
+msgid "A list can be anything: the books that shaped you, a course reading list, ten mysteries for a long flight."
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Your lists"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Manage"
+msgstr ""
+
+#: lists/home.html.jinja
+#, python-format
+msgid "See all %(count)d"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "You haven't made a list yet."
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Keep your own lists here, and share them with anyone."
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "New list"
+msgstr ""
+
+#: lists/home.html.jinja lit/OlShelfActions.js
+msgid "Create your first list"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Featured lists from readers"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "More from the community"
+msgstr ""
+
+#: lists/home.html.jinja
+msgid "Looking for something else?"
 msgstr ""
 
 #: lists/list_follow.html.jinja
@@ -5477,6 +5447,10 @@ msgstr ""
 msgid "Learn how to create your first list."
 msgstr ""
 
+#: lists/lists.html type/user/view.html
+msgid "Recent Activity"
+msgstr ""
+
 #: lists/preview.html.jinja
 #, python-format
 msgid "by <a href=\"%(key)s\">You</a>"
@@ -5487,6 +5461,18 @@ msgstr ""
 msgid "by %(name)s"
 msgstr ""
 
+#: lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
+#, python-format
+msgid "%(count)d item"
+msgid_plural "%(count)d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lists/preview.html.jinja lists/snippet.html
+#, python-format
+msgid "Last modified %(date)s"
+msgstr ""
+
 #: lists/showcase.html
 #, python-format
 msgid "My Lists (%(count)d)"
@@ -5494,6 +5480,10 @@ msgstr ""
 
 #: lists/showcase.html
 msgid "You have no lists."
+msgstr ""
+
+#: lists/snippet.html
+msgid "No description."
 msgstr ""
 
 #: merge/authors.html
@@ -5906,47 +5896,47 @@ msgstr ""
 msgid "Undo All"
 msgstr ""
 
-#: recentchanges/header.html recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py recentchanges/header.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Recent Changes"
 msgstr ""
 
-#: recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Books Edited"
 msgstr ""
 
-#: recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Author Merges"
 msgstr ""
 
-#: recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Work Merges"
 msgstr ""
 
-#: recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Books Added"
 msgstr ""
 
-#: RecentChanges.html recentchanges/index.html
+#: RecentChanges.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "By Humans"
 msgstr ""
 
-#: RecentChanges.html recentchanges/index.html
+#: RecentChanges.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "By Bots"
 msgstr ""
 
-#: RecentChanges.html recentchanges/index.html
+#: RecentChanges.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Everything"
 msgstr ""
 
-#: recentchanges/render.html
+#: recentchanges/render.html recentchanges/render.html.jinja
 msgid "Admin view"
 msgstr ""
 
-#: RecentChanges.html recentchanges/render.html
+#: RecentChanges.html recentchanges/render.html recentchanges/render.html.jinja
 msgid "Older"
 msgstr ""
 
-#: RecentChanges.html recentchanges/render.html
+#: RecentChanges.html recentchanges/render.html recentchanges/render.html.jinja
 msgid "Newer"
 msgstr ""
 
@@ -5954,11 +5944,11 @@ msgstr ""
 msgid "Review what's changed in from the previous revision"
 msgstr ""
 
-#: RecentChanges.html recentchanges/default/path.html recentchanges/updated_records.html
+#: RecentChanges.html recentchanges/default/path.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
 msgid "diff"
 msgstr ""
 
-#: recentchanges/add-book/path.html recentchanges/default/path.html recentchanges/edit-book/path.html recentchanges/merge/path.html
+#: recentchanges/add-book/path.html recentchanges/add-book/path.html.jinja recentchanges/default/path.html recentchanges/default/path.html.jinja recentchanges/edit-book/path.html recentchanges/edit-book/path.html.jinja recentchanges/merge/path.html recentchanges/merge/path.html.jinja
 msgid "expand"
 msgstr ""
 
@@ -5966,7 +5956,7 @@ msgstr ""
 msgid "opened a new Open Library account!"
 msgstr ""
 
-#: RecentChanges.html recentchanges/default/path.html
+#: RecentChanges.html recentchanges/default/path.html recentchanges/default/path.html.jinja
 msgid "Review what's changed from the previous revision"
 msgstr ""
 
@@ -5974,7 +5964,7 @@ msgstr ""
 msgid "Updated Records"
 msgstr ""
 
-#: recentchanges/merge/comment.html
+#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
 #, python-format
 msgid "Merged duplicate %(record_type)s records."
 msgstr ""
@@ -6144,7 +6134,7 @@ msgstr ""
 msgid "View as"
 msgstr ""
 
-#: search/layout_options.html
+#: search/layout_options.html stats/lists.html.jinja
 msgid "List"
 msgstr ""
 
@@ -6153,7 +6143,7 @@ msgid "Grid"
 msgstr ""
 
 #: search/lists.html.jinja
-msgid "Search Lists"
+msgid "Search Lists & Series"
 msgstr ""
 
 #: search/lists.html.jinja
@@ -6332,7 +6322,7 @@ msgstr ""
 msgid "Explore subjects"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/view_body.html
 msgid "Subjects"
 msgstr ""
 
@@ -6465,10 +6455,6 @@ msgstr ""
 msgid "Search by barcode"
 msgstr ""
 
-#: shell/header.html.jinja shell/header_dropdown.html.jinja
-msgid "Menu"
-msgstr ""
-
 #: shell/header.html.jinja
 msgid "My account"
 msgstr ""
@@ -6523,6 +6509,129 @@ msgstr ""
 
 #: EditionNavBar.html shell/stats.html.jinja
 msgid "Details"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Metrics. Choose one to chart it."
+msgstr ""
+
+#: activity_stats.js stats/activity.html.jinja stats/tasks.html.jinja tasks_stats.js
+msgid "Per day"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Date range"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "28 days"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "90 days"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "6 months"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "12 months"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Group by"
+msgstr ""
+
+#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Day"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Week"
+msgstr ""
+
+#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Month"
+msgstr ""
+
+#: stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Chart of the chosen metric over the chosen range"
+msgstr ""
+
+#: stats/activity.html.jinja
+msgid "No counts yet."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py stats/lists.html.jinja
+msgid "List Stats"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "New lists that grow"
+msgstr ""
+
+#: stats/lists.html.jinja
+#, python-format
+msgid "The share of lists holding at least 2 and at least 5 items %(days)s days after they were made, by the week they were made. Deleted lists are left out."
+msgstr ""
+
+#: activity_stats.js stats/lists.html.jinja
+msgid "2 or more items"
+msgstr ""
+
+#: activity_stats.js stats/lists.html.jinja
+msgid "5 or more items"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Share of new lists that grew to 2 or more and 5 or more items, by week"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Items added, last 28 days"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "All lists by size"
+msgstr ""
+
+#: stats/lists.html.jinja
+#, python-format
+msgid "<b>%(count)s</b> lists"
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+#, python-format
+msgid "Median size: <b>%(count)s</b>"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Most active lists, last 28 days"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Only librarians see this section. A save that adds several items counts once."
+msgstr ""
+
+#: stats/lists.html.jinja stats/tasks.html.jinja
+msgid "Saves"
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Owner"
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+msgid "Changes by bots aren't counted."
+msgstr ""
+
+#: stats/lists.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day."
+msgstr ""
+
+#: stats/lists.html.jinja stats/series.html.jinja
+msgid "Counts start on the day they were first gathered, so longer ranges may begin partway through."
 msgstr ""
 
 #: stats/readinglog.html
@@ -6588,12 +6697,38 @@ msgstr ""
 msgid "Most Rated Books (All Time)"
 msgstr ""
 
-#: stats/tasks.html stats/tasks.html.jinja
-msgid "Editing Stats"
+#: openlibrary/fastapi/list_stats.py stats/series.html.jinja
+msgid "Series Stats"
 msgstr ""
 
-#: stats/tasks.html.jinja
-msgid "Metrics. Choose one to chart it."
+#: stats/series.html.jinja
+msgid "All series by size"
+msgstr ""
+
+#: stats/series.html.jinja
+#, python-format
+msgid "<b>%(count)s</b> series"
+msgstr ""
+
+#: stats/series.html.jinja
+#, python-format
+msgid "<b>%(count)s</b> works in a series"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py stats/series.html.jinja
+msgid "Works"
+msgstr ""
+
+#: stats/series.html.jinja
+msgid "Largest series"
+msgstr ""
+
+#: stats/series.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. Series sizes are counted once a day."
+msgstr ""
+
+#: stats/tasks.html stats/tasks.html.jinja
+msgid "Editing Stats"
 msgstr ""
 
 #: stats/tasks.html.jinja tasks_stats.js
@@ -6611,50 +6746,6 @@ msgstr ""
 
 #: openlibrary/views/loanstats.py stats/tasks.html.jinja
 msgid "Through Tasks"
-msgstr ""
-
-#: stats/tasks.html.jinja tasks_stats.js
-msgid "Per day"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Date range"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "28 days"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "90 days"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "6 months"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "12 months"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Group by"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/tasks.html.jinja
-msgid "Day"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Week"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/tasks.html.jinja
-msgid "Month"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Chart of the chosen metric over the chosen range"
 msgstr ""
 
 #: stats/tasks.html.jinja
@@ -6675,6 +6766,10 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Share of edits and of editors through Tasks, by day"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py stats/tasks.html.jinja
+msgid "Finished"
 msgstr ""
 
 #: stats/tasks.html.jinja
@@ -6701,10 +6796,6 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Field"
-msgstr ""
-
-#: stats/tasks.html.jinja
-msgid "Saves"
 msgstr ""
 
 #: stats/tasks.html.jinja
@@ -6949,6 +7040,10 @@ msgstr ""
 msgid "reviewing"
 msgstr ""
 
+#: NotesModalDialog.html type/edition/modal_links.html
+msgid "Notes"
+msgstr ""
+
 #: type/edition/modal_links.html
 msgid "adding notes to"
 msgstr ""
@@ -7023,10 +7118,6 @@ msgstr ""
 
 #: type/edition/view.html type/work/view.html
 msgid "Published in"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Series"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
@@ -7120,7 +7211,7 @@ msgstr ""
 msgid "Code"
 msgstr ""
 
-#: team.js type/language/view.html
+#: lit/OlCoverManager.js team.js type/language/view.html
 msgid "Current"
 msgstr ""
 
@@ -7144,6 +7235,14 @@ msgid "Editing list: %(list_name)s"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
+msgid "Create a community list"
+msgstr ""
+
+#: lit/OlShelfActions.js type/list/edit.html type/series/edit.html
+msgid "Create a list"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
 msgid "Edit Series"
 msgstr ""
 
@@ -7155,7 +7254,7 @@ msgstr ""
 msgid "Move..."
 msgstr ""
 
-#: IdentifiersInput.vue TestingEnvironment/utils.js lists/ListViewBody.js type/list/edit.html type/series/edit.html
+#: IdentifiersInput.vue TestingEnvironment/utils.js lists/ListViewBody.js lit/OlCoverManager.js type/list/edit.html type/series/edit.html
 msgid "Remove"
 msgstr ""
 
@@ -7181,6 +7280,10 @@ msgstr ""
 
 #: type/list/edit.html type/series/edit.html
 msgid "Description (optional)"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "Enumerate 1, 2, 3, ..."
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
@@ -7517,6 +7620,10 @@ msgstr ""
 msgid "admin page"
 msgstr ""
 
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py type/user/view.html
+msgid "Reading Log"
+msgstr ""
+
 #: type/user/view.html
 #, python-format
 msgid "You are publicly sharing the books you are <a href=\"%(username)s/books/currently-reading\">currently reading</a>, <a href=\"%(username)s/books/already-read\">have already read</a>, <a href=\"%(username)s/books/want-to-read\">want to read</a>, and have <a href=\"%(username)s/books/stopped-reading\">stopped reading</a>!"
@@ -7541,6 +7648,10 @@ msgstr ""
 
 #: type/user/view.html
 msgid "My Lists"
+msgstr ""
+
+#: type/user/view.html
+msgid "See All"
 msgstr ""
 
 #: type/user/view.html
@@ -7887,12 +7998,12 @@ msgstr ""
 msgid "More reading options"
 msgstr ""
 
-#: RecentChanges.html
-msgid "View MARC"
-msgstr ""
-
 #: RelatedSubjects.html.jinja
 msgid "Related..."
+msgstr ""
+
+#: SearchNavigation.html.jinja
+msgid "Lists & Series"
 msgstr ""
 
 #: SearchResultsWork.html
@@ -8228,14 +8339,6 @@ msgstr ""
 #: contribute/parts.html.jinja
 #, python-format
 msgid "And %(count)s more."
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Suggested by the subjects"
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Other genres"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -8886,7 +8989,7 @@ msgstr ""
 msgid "Could not load the testing environment."
 msgstr ""
 
-#: TestingEnvironment/utils.js
+#: TestingEnvironment/utils.js lit/OlCoverManager.js
 msgid "Try again"
 msgstr ""
 
@@ -9145,7 +9248,7 @@ msgstr ""
 msgid "View source"
 msgstr ""
 
-#: book-state.js lit/OLMarkdownEditor.js
+#: book-state.js lit/OLMarkdownEditor.js lit/OlCoverManager.js
 msgid "Undo"
 msgstr ""
 
@@ -9211,7 +9314,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lit/OlBookLists.js lit/OlShelfActions.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -9239,6 +9342,245 @@ msgstr ""
 #: lit/OlCarousel.js
 #, python-brace-format
 msgid "Page {page} of {total}"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Why are you replacing it?"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Wrong cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Better image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Not the front cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Something else"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "What’s wrong with the current cover?"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Choose a reason"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Images"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Upload"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Upload an image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop an image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Paste image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "or paste with %(shortcut)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "No image found on your clipboard."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop to upload"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Wikimedia Commons"
+msgstr ""
+
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/partials.py
+msgid "Amazon"
+msgstr ""
+
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Title page"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Uploaded by %(name)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your upload"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(width)s × %(height)s px"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Image %(id)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Remove %(name)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "Keep %(name)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "You can add up to %(max)s images at a time."
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(count)s new image will be added."
+msgid_plural "%(count)s new images will be added."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(count)s image will be removed."
+msgid_plural "%(count)s images will be removed."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lit/OlCoverManager.js
+msgid "Loading images…"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The images couldn’t be loaded."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Choose a JPG, GIF, PNG or WebP image."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Images must be 10 MB or smaller."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "New images can add up to 40 MB per save. Save these first, then add more."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "One of the images you added isn’t a JPG, GIF, PNG or WebP file."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your changes couldn’t be saved. Try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Current cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "New cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(name)s (current cover)"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Uploaded cover"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover of an edition"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop a cover image here"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "A photo or scan of the front cover."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This image is small and may look blurry. Covers look best at least 500 px tall."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The book will have no cover."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover guidelines"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Cover updated"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Current photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "New photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+#, python-format
+msgid "%(name)s (current photo)"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Uploaded photo"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Drop a photo here"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This image is small and may look blurry. Photos look best at least 500 px tall."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The author will have no photo."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Image guidelines"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Photo updated"
 msgstr ""
 
 #: lit/OlDialog.js
@@ -9321,10 +9663,6 @@ msgid "Actions for %(title)s"
 msgstr ""
 
 #: lit/OlShelfActions.js
-msgid "Reading log"
-msgstr ""
-
-#: lit/OlShelfActions.js
 #, python-format
 msgid "Added to %(shelf)s"
 msgstr ""
@@ -9396,10 +9734,6 @@ msgid "Filter lists…"
 msgstr ""
 
 #: lit/OlShelfActions.js
-msgid "Create your first list"
-msgstr ""
-
-#: lit/OlShelfActions.js
 msgid "No lists match."
 msgstr ""
 
@@ -9414,7 +9748,7 @@ msgid_plural "On %(count)s lists"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lit/OlShelfActions.js
+#: autocomplete.js lit/OlShelfActions.js
 msgid "Recently used"
 msgstr ""
 
@@ -9449,10 +9783,6 @@ msgid "Other date"
 msgstr ""
 
 #: lit/OlShelfActions.js
-msgid "Year"
-msgstr ""
-
-#: lit/OlShelfActions.js
 msgid "Remove date"
 msgstr ""
 
@@ -9481,8 +9811,44 @@ msgstr ""
 msgid "Add %(title)s to a list"
 msgstr ""
 
+#: lit/OlSnippetCard.js openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
+msgid "Untitled"
+msgstr ""
+
+#: lit/OlSnippetCard.js
+msgid "A highlighted snippet from a book"
+msgstr ""
+
+#: lit/OlSnippetCard.js
+msgid "Delete snippet"
+msgstr ""
+
 #: lit/alert-dialog.js
 msgid "Confirm"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "The charts couldn't load. Reload the page to try again."
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "No counts for this range yet."
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Per week"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Per 4 weeks"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Today so far, updated hourly"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
+msgid "Still in progress"
 msgstr ""
 
 #: add-book.js
@@ -9630,18 +9996,6 @@ msgstr[1] ""
 msgid "None yet"
 msgstr ""
 
-#: covers.js
-msgid "Searching for covers"
-msgstr ""
-
-#: covers.js
-msgid "No image found in clipboard"
-msgstr ""
-
-#: covers.js
-msgid "Change Image"
-msgstr ""
-
 #: edit.js
 msgid "Please select a role."
 msgstr ""
@@ -9658,6 +10012,14 @@ msgstr ""
 #: edit.js
 #, python-format
 msgid "You need to give a value to %(name)s."
+msgstr ""
+
+#: edit.js
+msgid "Please choose an author from the suggestions, or choose \"Create a new record for\" to add it."
+msgstr ""
+
+#: edit.js
+msgid "Please choose a series from the suggestions, or choose \"Create a new record for\" to add it."
 msgstr ""
 
 #: edit.js
@@ -9768,6 +10130,21 @@ msgstr ""
 msgid "Published between %(first)s & %(last)s."
 msgstr ""
 
+#: series-enumerate.js
+#, python-format
+msgid "This will replace %(count)s existing position. Continue?"
+msgid_plural "This will replace %(count)s existing positions. Continue?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: share-popover.js
+msgid "URL copied to clipboard"
+msgstr ""
+
+#: share-popover.js
+msgid "Copy embed code to clipboard:"
+msgstr ""
+
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
 msgstr ""
@@ -9784,13 +10161,21 @@ msgstr ""
 msgid "A qualifying program must be selected"
 msgstr ""
 
+#: snippets.js
+msgid "Sorry, snippets could not be loaded right now."
+msgstr ""
+
+#: snippets.js
+msgid "No snippets have been shared recently."
+msgstr ""
+
+#: snippets.js
+msgid "Delete this snippet? This cannot be undone."
+msgstr ""
+
 #: subject-rows.js
 #, python-format
 msgid "Show %(count)s more"
-msgstr ""
-
-#: tasks_stats.js
-msgid "The charts couldn't load. Reload the page to try again."
 msgstr ""
 
 #: tasks_stats.js
@@ -9803,18 +10188,6 @@ msgstr ""
 
 #: tasks_stats.js
 msgid "Outside Tasks"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Today so far, updated hourly"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Still in progress"
-msgstr ""
-
-#: tasks_stats.js
-msgid "No counts for this range yet."
 msgstr ""
 
 #: tasks_stats.js
@@ -9835,14 +10208,6 @@ msgstr ""
 #: tasks_stats.js
 #, python-format
 msgid "Outside Tasks: %(share)s undone, %(undone)s of %(total)s fills"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Per week"
-msgstr ""
-
-#: tasks_stats.js
-msgid "Per 4 weeks"
 msgstr ""
 
 #: openlibrary/views/loanstats.py tasks_stats.js
@@ -9890,6 +10255,10 @@ msgstr ""
 
 #: team.js
 msgid "Past"
+msgstr ""
+
+#: verify-human.js
+msgid "Verifying..."
 msgstr ""
 
 #: bulk-tagger/BulkTagger.js
@@ -10008,13 +10377,6 @@ msgstr ""
 msgid "Move to this work"
 msgstr ""
 
-#: ile/utils/SelectionManager/SelectionManager.js openlibrary/contribute/manage.py
-#, python-format
-msgid "%(count)s work"
-msgid_plural "%(count)s works"
-msgstr[0] ""
-msgstr[1] ""
-
 #: ile/utils/SelectionManager/SelectionManager.js
 #, python-format
 msgid "%(count)s author"
@@ -10027,7 +10389,19 @@ msgid "Tag Works"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
-msgid "Create list..."
+msgid "Add to..."
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New user list"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New community list"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+msgid "New series"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
@@ -10047,11 +10421,11 @@ msgid "Reload"
 msgstr ""
 
 #: lists/ListViewBody.js
-msgid "Remove from this list?"
+msgid "Delete this list?"
 msgstr ""
 
 #: lists/ListViewBody.js
-msgid "Delete this list?"
+msgid "Remove from this list?"
 msgstr ""
 
 #: lists/ListViewBody.js
@@ -10067,14 +10441,6 @@ msgid "Failed to submit comment. Please try again in a few moments."
 msgstr ""
 
 #: modals/index.js
-msgid "URL copied to clipboard"
-msgstr ""
-
-#: modals/index.js
-msgid "Copy embed code to clipboard:"
-msgstr ""
-
-#: modals/index.js
 msgid "Could not save your note. Please try again."
 msgstr ""
 
@@ -10087,15 +10453,15 @@ msgid "Delete this note?"
 msgstr ""
 
 #: modals/index.js
-msgid "Update successful!"
-msgstr ""
-
-#: modals/index.js
 msgid "Really delete this book note?"
 msgstr ""
 
 #: modals/index.js
 msgid "Note deleted."
+msgstr ""
+
+#: modals/index.js
+msgid "Update successful!"
 msgstr ""
 
 #: modals/index.js
@@ -10200,10 +10566,6 @@ msgstr ""
 msgid "Showing %(shown)s of %(total)s results"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js
-msgid "Untitled"
-msgstr ""
-
 #: search-modal/constants.js
 msgid "Readable"
 msgstr ""
@@ -10286,7 +10648,7 @@ msgstr ""
 msgid "Italian"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Russian"
 msgstr ""
 
@@ -10294,7 +10656,7 @@ msgstr ""
 msgid "Chinese"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Japanese"
 msgstr ""
 
@@ -10302,19 +10664,19 @@ msgstr ""
 msgid "Arabic"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Dutch"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Polish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Swedish"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Turkish"
 msgstr ""
 
@@ -10338,7 +10700,7 @@ msgstr ""
 msgid "Hebrew"
 msgstr ""
 
-#: search-modal/constants.js
+#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Bengali"
 msgstr ""
 
@@ -10394,20 +10756,8 @@ msgstr ""
 msgid "Google Books"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/partials.py
-msgid "Amazon"
-msgstr ""
-
 #: openlibrary/contribute/field_guides.py
 msgid "Library of Congress"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
-msgid "Cover"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Add a cover"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -10515,10 +10865,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Anthologies and collections take the form of what's inside. A book of essays about novels is nonfiction."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Genres"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -11031,6 +11377,18 @@ msgstr ""
 msgid "Random Book"
 msgstr ""
 
+#: openlibrary/core/source_records.py
+msgid "record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "MARC record"
+msgstr ""
+
+#: openlibrary/core/source_records.py
+msgid "item record"
+msgstr ""
+
 #: openlibrary/core/tags.py
 msgid "Novels, stories, plays and poems."
 msgstr ""
@@ -11041,6 +11399,11 @@ msgstr ""
 
 #: openlibrary/core/tags.py
 msgid "Hard to call, like a book based on a true story or a collection that mixes fiction and nonfiction."
+msgstr ""
+
+#: openlibrary/core/tags.py
+#, python-format
+msgid "Subjects mention %(subjects)s"
 msgstr ""
 
 #: openlibrary/edition_scorecard.py
@@ -11351,8 +11714,84 @@ msgstr ""
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
 
+#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
+msgid "Forgot Your Email?"
+msgstr ""
+
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Empty"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "More than 100"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Editions"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Lists created"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "New lists, including any deleted since."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Items added"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Books, authors and subjects put on a list, including the ones a list starts with."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Items removed"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Items taken off a list. Deleting a whole list isn't counted."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People who made or changed a list. Week and month views count each person once."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Series created"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "New series, including any deleted since."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works added"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works put in a series."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works removed"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "Works taken out of a series. Deleting or merging a work isn't counted."
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People per day"
+msgstr ""
+
+#: openlibrary/fastapi/list_stats.py
+msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
 msgstr ""
 
 #: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
@@ -11403,6 +11842,30 @@ msgstr ""
 
 #: openlibrary/fastapi/search.py
 msgid "Author search"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record ID"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Source"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download Link"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC XML"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Download MARC binary"
+msgstr ""
+
+#: openlibrary/fastapi/show_records.py
+msgid "Record details of"
 msgstr ""
 
 #: openlibrary/fastapi/status.py
@@ -11623,7 +12086,15 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Assamese"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Azerbaijani"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Catalan"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -11635,11 +12106,31 @@ msgid "Croatian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Indonesian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Kannada"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Marathi"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Romanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
 msgid "Sardinian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Slovenian"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Albanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -11718,15 +12209,6 @@ msgid "First published"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
-msgid "Editions"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
-#, python-format
-msgid "Subjects mention %(subjects)s"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
 msgid "Your answer applies to every edition of this book, not just this one."
 msgstr ""
 
@@ -11747,6 +12229,11 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/contribute.py
 #, python-format
 msgid "%(percent)s%% done, goal %(goal)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "Goal reached · %(date)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
@@ -11881,6 +12368,11 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Lists Created"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home.py
+#, python-format
+msgid "Welcome back, %(name)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
@@ -12079,6 +12571,15 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: openlibrary/plugins/openlibrary/home_member.py
+msgid "Borrowed before"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+#, python-format
+msgid "Borrowed %(when)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
 msgid "Borrow it soon, or it goes to the next reader."
 msgstr ""
 
@@ -12103,6 +12604,18 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/home_member.py
 #, python-format
 msgid "You're number %(position)d of %(size)d in line"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+msgid "Borrow again"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+msgid "Join waitlist"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home_member.py
+msgid "View book"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_member.py
@@ -12155,6 +12668,16 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/librarian_dashboard.py
 msgid "Has number of pages"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/lists.py
+#, python-format
+msgid "Lists (%(count)d)"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/partials.py
+#, python-format
+msgid "%(title)s by %(name)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/partials.py
@@ -12300,6 +12823,10 @@ msgstr ""
 msgid "You are not allowed to add a Book URL."
 msgstr ""
 
+#: openlibrary/plugins/upstream/addbook.py
+msgid "Choose genres from the list."
+msgstr ""
+
 #: openlibrary/plugins/upstream/borrow.py
 msgid "this book"
 msgstr ""
@@ -12400,6 +12927,11 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/mybooks.py
 #, python-format
+msgid "Already Read in %(year)d"
+msgstr ""
+
+#: openlibrary/plugins/upstream/mybooks.py
+#, python-format
 msgid "Continue %(link_start)s%(action)s%(link_mid)s%(name)s%(link_end)s"
 msgstr ""
 
@@ -12451,6 +12983,18 @@ msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py
 msgid "Birth Date (youngest) (beta: Librarian only)"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "Recently Modified"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "User Lists"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/sort_menu.py
+msgid "Community Lists"
 msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py

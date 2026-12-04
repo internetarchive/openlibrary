@@ -1,54 +1,19 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { olConfirm } from '../../../../components/lit/alert-dialog.js';
 import { showToast } from '../../../../components/lit/toast.js';
 import { _ } from '../i18n.js';
 import '../../../../../static/css/components/metadata-form.css';
 
-/**
- * Initializes share popover button listeners.
- *
- * <ol-popover> manages its own open/close lifecycle on trigger click.
- */
-export function initShareModal() {
-    addShareModalButtonListeners();
-}
-
-/**
- * Adds click listeners to action buttons inside share popovers.
- */
-function addShareModalButtonListeners() {
-    $(document).on('click', '.share-popover .copy-url-btn', async function (event) {
-        event.preventDefault();
-        try {
-            await navigator.clipboard.writeText(window.location.href);
-            showToast(_('URL copied to clipboard'), { type: 'success' });
-        } catch {
-            // Fallback for non-secure contexts or permission denied
-        }
-        const popover = this.closest('ol-popover');
-        if (popover) {
-            popover.open = false;
-        }
+async function postNote(workOlid, formData) {
+    const response = await fetch(`/works/${workOlid}/notes.json`, {
+        method: 'POST',
+        body: formData,
+        redirect: 'error'
     });
-
-    $(document).on('click', '.share-popover .embed-work-btn', function (event) {
-        event.preventDefault();
-        const embedCode = this.dataset.embedCode;
-        if (embedCode) {
-            prompt(_('Copy embed code to clipboard:'), embedCode);
-        }
-        const popover = this.closest('ol-popover');
-        if (popover) {
-            popover.open = false;
-        }
-    });
-
-    $(document).on('click', '.share-popover .share-popover__link:not(.embed-work-btn):not(.copy-url-btn)', function () {
-        const popover = this.closest('ol-popover');
-        if (popover) {
-            popover.open = false;
-        }
-    });
+    if (!response.ok) {
+        throw new Error(`Notes request failed: ${response.status}`);
+    }
 }
 
 /**
@@ -99,18 +64,10 @@ export function initNotesModal(modalLinks) {
         deleteButton.disabled = pending === 'save';
     }
 
-    // work_id travels in the URL, not the body, so it is dropped from the form
-    // data before posting.
-    async function postNote(formData) {
+    function postModalNote(formData) {
         const workOlid = formData.get('work_id');
         formData.delete('work_id');
-        const response = await fetch(`/works/${workOlid}/notes.json`, {
-            method: 'POST',
-            body: formData
-        });
-        if (!response.ok) {
-            throw new Error(`Notes request failed: ${response.status}`);
-        }
+        return postNote(workOlid, formData);
     }
 
     async function saveNote() {
@@ -123,7 +80,7 @@ export function initNotesModal(modalLinks) {
         pending = 'save';
         syncButtons();
         try {
-            await postNote(new FormData(form));
+            await postModalNote(new FormData(form));
             dialog.open = false;
             deleteButton.classList.remove('hidden');
             setNoteIndicator(true);
@@ -146,7 +103,7 @@ export function initNotesModal(modalLinks) {
         pending = 'delete';
         syncButtons();
         try {
-            await postNote(formData);
+            await postModalNote(formData);
             // Close like a save does: the note this was opened to edit is gone.
             // The reset still happens, for the next time it opens.
             dialog.open = false;
@@ -188,76 +145,50 @@ export function initNotesModal(modalLinks) {
     });
 }
 
-function appendEditionId(formData, editionId) {
-    // Work-level notes (edition -1) are saved without an edition_id
-    if (editionId !== '-1') {
-        formData.append('edition_id', `OL${editionId}M`);
-    }
-}
+export function addNotesPageButtonListeners(list) {
+    list.addEventListener('click', async event => {
+        const button = event.target.closest('.update-note-link-button, .delete-note-button');
+        if (!button || button.disabled) return;
 
-/**
- * Add listeners to update and delete buttons on the notes page.
- *
- * On successful delete, list elements related to the note are removedd
- * from the view.
- */
-export function addNotesPageButtonListeners() {
-    $('.update-note-link-button').on('click', function (event) {
         event.preventDefault();
-        const workId = $(this).parent().siblings('input')[0].value;
-        const editionId = $(this).parent().attr('id').replace('-note-form-buttons', '');
-        const note = $(this).parent().siblings('textarea')[0].value;
+        const deleting = button.classList.contains('delete-note-button');
+        if (deleting && !window.confirm(_('Really delete this book note?'))) return;
 
+        const note = button.closest('.book-note');
+        const { workId, editionId } = note.dataset;
         const formData = new FormData();
-        formData.append('notes', note);
-        appendEditionId(formData, editionId);
+        if (editionId !== '-1') {
+            formData.append('edition_id', `OL${editionId}M`);
+        }
+        if (!deleting) {
+            formData.append('notes', note.querySelector('textarea').value);
+        }
 
-        $.ajax({
-            url: `/works/OL${workId}W/notes.json`,
-            data: formData,
-            type: 'POST',
-            contentType: false,
-            processData: false,
-            success: function () {
+        const buttons = note.querySelectorAll('.note-page-buttons button');
+        buttons.forEach(action => {
+            action.disabled = true;
+        });
+        try {
+            await postNote(`OL${workId}W`, formData);
+            if (deleting) {
+                const row = note.closest('.notes-list-item');
+                const group = row.closest('.main-list-item');
+                row.remove();
+                if (!group.querySelector('.notes-list-item')) {
+                    group.remove();
+                }
+                if (!list.querySelector('.main-list-item')) {
+                    list.textContent = _('No notes found.');
+                }
+                showToast(_('Note deleted.'), { type: 'success' });
+            } else {
                 showToast(_('Update successful!'), { type: 'success' });
             }
-        });
-    });
-
-    $('.delete-note-button').on('click', function () {
-        if (confirm(_('Really delete this book note?'))) {
-            const $parent = $(this).parent();
-
-            const workId = $(this).parent().siblings('input')[0].value;
-            const editionId = $(this).parent().attr('id').replace('-note-form-buttons', '');
-
-            const formData = new FormData();
-            appendEditionId(formData, editionId);
-
-            $.ajax({
-                url: `/works/OL${workId}W/notes.json`,
-                data: formData,
-                type: 'POST',
-                contentType: false,
-                processData: false,
-                success: function () {
-                    showToast(_('Note deleted.'), { type: 'success' });
-
-                    // Remove list element from UI:
-                    if ($parent.closest('.notes-list').children().length === 1) {
-                        // This is the last edition for a set of notes on a work.
-                        // Remove the work element:
-                        $parent.closest('.main-list-item').remove();
-
-                        if (!$('.main-list-item').length) {
-                            $('.list-container')[0].innerText = _('No notes found.');
-                        }
-                    } else {
-                        // Notes for other editions of the work exist
-                        // Remove the edition's notes list item:
-                        $parent.closest('.notes-list-item').remove();
-                    }
-                }
+        } catch {
+            showToast(deleting ? _('Could not delete your note. Please try again.') : _('Could not save your note. Please try again.'), { type: 'error' });
+        } finally {
+            buttons.forEach(action => {
+                action.disabled = false;
             });
         }
     });

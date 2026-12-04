@@ -1,5 +1,13 @@
 import { initAddBookImport, isValidWebBookUrl } from '../../../openlibrary/plugins/openlibrary/js/add-book.js';
 
+// Clear the shared test setup's jQuery globals before Add a Book is imported.
+vi.hoisted(() => {
+    vi.stubGlobal('$', undefined);
+    vi.stubGlobal('jQuery', undefined);
+});
+
+afterAll(() => vi.unstubAllGlobals());
+
 describe('isValidWebBookUrl', () => {
     it('returns true for a blank value (field is optional)', () => {
         expect(isValidWebBookUrl('')).toBe(true);

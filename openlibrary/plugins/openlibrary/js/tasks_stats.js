@@ -101,6 +101,9 @@ export function pointRadii(values) {
  * @param {HTMLElement} root the page's `.tasks-stats` element
  */
 export async function init(root) {
+    // The list and series stats share this page's markup. Chosen here, not in main.js, which every page loads.
+    if (root.dataset.activityUrl) return (await import('./activity_stats')).init(root);
+
     const style = getComputedStyle(root);
     const token = (/** @type {string} */ name) => style.getPropertyValue(name).trim();
     const bar = resolveColor(root, 'var(--color-stats-chart-bar)');
@@ -660,7 +663,7 @@ export async function init(root) {
  * @param {HTMLElement} root
  * @param {string} value
  */
-function resolveColor(root, value) {
+export function resolveColor(root, value) {
     const probe = document.createElement('span');
     probe.style.color = value;
     probe.hidden = true;
@@ -674,7 +677,7 @@ function resolveColor(root, value) {
  * @param {string} rgb an `rgb(r, g, b)` string
  * @param {number} alpha
  */
-function withAlpha(rgb, alpha) {
+export function withAlpha(rgb, alpha) {
     const [r, g, b] = rgb.match(/[\d.]+/g) || [];
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
