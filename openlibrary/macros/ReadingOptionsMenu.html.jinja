@@ -1,5 +1,9 @@
 {# Takes `edition_key`, `listen_url`, `listen_title`, `listen_track` (trusted attribute markup), and `primary`. #}
 {%- if listen_url is defined or edition_key is defined -%}
+    {% set listen_url = listen_url if listen_url is defined else none %}
+    {% set listen_title = listen_title if listen_title is defined else '' %}
+    {% set listen_track = listen_track if listen_track is defined else '' %}
+    {% set primary = primary if primary is defined else true %}
     <ol-popover class="cta-dropper__menu" anchor=".cta-dropper" aria-label="{{ _('More reading options') }}">
         <button slot="trigger"
                 type="button"
