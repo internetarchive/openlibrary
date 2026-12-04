@@ -42,7 +42,7 @@ test('a dialog close refreshes duplicate lists for its work and renders values a
     const lists = [...document.querySelectorAll('.observations-list')];
     await vi.waitFor(() => expect(lists.map(list => list.textContent)).toEqual(['Mood: <img src=x>', 'Mood: <img src=x>', 'Original review']));
     expect(document.querySelector('img')).toBeNull();
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/works/OL123W/observations', { method: 'GET', redirect: 'error' });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/works/OL123W/observations', { method: 'GET', headers: { Accept: 'application/json' } });
 });
 
 test('delete-all empties those lists and an older refresh cannot restore deleted reviews', async () => {
@@ -55,7 +55,7 @@ test('delete-all empties those lists and an older refresh cannot restore deleted
     expect(lists[1].textContent).toBe('No observations for this work.');
     expect(lists[2].textContent).toBe('Original review');
     expect(document.querySelectorAll('.delete-observations-button.hidden')).toHaveLength(2);
-    expect(fetchMock).toHaveBeenNthCalledWith(2, '/works/OL123W/observations', { method: 'DELETE', redirect: 'error' });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/works/OL123W/observations', { method: 'DELETE', headers: { Accept: 'application/json' } });
     stale.resolve(new Response(JSON.stringify({ mood: ['stale'] })));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(lists[0].textContent).toBe('No observations for this work.');

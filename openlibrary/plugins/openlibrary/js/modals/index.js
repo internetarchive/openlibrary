@@ -224,7 +224,7 @@ export function initObservationsModal(modalLinks) {
         dialog.addEventListener('ol-after-close', event => {
             // Ignore closes bubbling up from dialogs nested inside this one.
             if (event.target !== dialog) return;
-            listsById.get(reloadId)?.[0].dispatchEvent(new CustomEvent('contentReload'));
+            document.getElementById(reloadId)?.dispatchEvent(new CustomEvent('contentReload'));
         });
     }
 }
@@ -248,9 +248,10 @@ function initObservationLists(id, lists) {
         }
 
         try {
-            const response = await fetch(endpoint, { method, redirect: 'error' });
+            const response = await fetch(endpoint, { method, headers: { Accept: 'application/json' } });
             if (!response.ok) throw new Error(`Reviews request failed: ${response.status}`);
-            const observations = deleting ? {} : await response.json();
+            const data = await response.json();
+            const observations = deleting ? {} : data;
             if (request !== revision) return;
             for (const { list, button } of views) {
                 renderObservations(list, button, observations);
