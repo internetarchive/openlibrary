@@ -5,11 +5,6 @@
 </div>
 <div id="contentBody" class="batchImportList">
     {% include "BatchImportNavigation.html.jinja" %}
-    <p>
-        <ol-button href="/import/feeds/new" size="small">
-            {{ _("Add Feed") }}
-        </ol-button>
-    </p>
     <table class="changeHistory batch-table">
         <thead>
             <tr>
@@ -27,12 +22,8 @@
             {% for feed in feeds %}
                 {% set batch = batches.get(feed.id) %}
                 <tr>
-                    <td>
-                        <a href="/import/feeds/{{ feed.id }}">{{ feed.id }}</a>
-                    </td>
-                    <td>
-                        <a href="/import/feeds/{{ feed.id }}">{{ feed.provider_name }}</a>
-                    </td>
+                    <td>{{ feed.id }}</td>
+                    <td>{{ feed.provider_name }}</td>
                     <td>{{ feed.feed_type }}</td>
                     <td class="feed-table__url">{{ feed.url }}</td>
                     <td>{{ feed.status }}</td>
@@ -41,7 +32,7 @@
                     <td class="batch-table__progress">
                         {% if batch %}
                             {% set total = batch.status_counts.values() | sum %}
-                            <a href="/import/batch/{{ batch.batch_id }}">{{ batch.name }}</a>
+                            <a href="/import/batch/{{ batch.batch_id }}">{{ _("Batch #%(id)s", id=batch.batch_id) }}</a>
                             <div class="batch-table__bar" style="--batch-item-count: {{ total }};">
                                 {% include "batch_import_progress.html.jinja" %}
                                 <span class="batch-table__count">{{ commify(total) }}</span>
