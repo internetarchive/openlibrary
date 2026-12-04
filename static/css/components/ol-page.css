@@ -95,6 +95,8 @@ a.ol-page-header__back:any-link {
 
 .ol-page-header__text {
   display: grid;
+  /* An implicit column grows to its widest child; a fixed-width child would push it past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-stack-xs);
   min-width: 0;
   /* A lede past about 60 characters stops being read as one thought. */

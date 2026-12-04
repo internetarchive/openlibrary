@@ -1,7 +1,10 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { _, fmt } from './i18n.js';
 import { init as initAutocomplete } from './autocomplete';
+import { RecentValueStore } from './recent-values.js';
 import { init as initJqueryRepeat } from './jquery.repeat';
+import { isValidURL } from './nonjquery_utils.js';
 import { trimInputValues } from './utils.js';
 
 // render_* globals are provided by the edit edition, author-autocomplete and
@@ -111,7 +114,8 @@ export function initLanguageMultiInputAutocomplete() {
                 render_language_field,
                 {
                     endpoint: '/languages/_autocomplete',
-                    sortable: true
+                    sortable: true,
+                    recent_store: new RecentValueStore('languages')
                 },
                 {
                     max: 6,
@@ -189,6 +193,7 @@ export function initAuthorMultiInputAutocomplete() {
                 endpoint: '/authors/_autocomplete',
                 // Don't render "Create new author" if searching by key
                 addnew: query => !/OL\d+A/i.test(query),
+                require_pick_message: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
                 sortable: true
             },
             {
@@ -213,7 +218,9 @@ export function initSeriesMultiInputAutocomplete() {
                 endpoint: '/series/_autocomplete',
                 // Don't render "Create new series" if searching by key
                 addnew: query => !/OL\d+L/i.test(query),
-                sortable: true
+                require_pick_message: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
+                sortable: true,
+                recent_store: new RecentValueStore('series')
             },
             {
                 minChars: 2,
@@ -293,6 +300,11 @@ export function initEditExcerpts() {
         }
     });
 
+    const addExcerpt = document.getElementById('repeat-exc');
+    document.querySelectorAll('#excerpts-pages, #excerpts-excerpt').forEach(input => {
+        input.addEventListener('blur', () => addExcerpt?.classList.add('darkgreen'));
+    });
+
     // update length on every keystroke
     $('#excerpts-excerpt').on('keyup', function () {
         limitChars('excerpts-excerpt', 2000);
@@ -362,6 +374,21 @@ export function initEditLinks() {
 export async function initEdit() {
     trimInputValues('.olform input');
 
+    const translation = document.getElementById('translated-from');
+    if (translation) {
+        const blocks = translation.querySelectorAll('.transYes');
+        const syncTranslation = () => {
+            const selected = translation.querySelector('input[name="edition--translation"]:checked');
+            blocks.forEach(block => {
+                block.hidden = selected?.value !== 'yes';
+            });
+        };
+        translation.addEventListener('change', event => {
+            if (event.target.name === 'edition--translation') syncTranslation();
+        });
+        syncTranslation();
+    }
+
     const [tab, field] = document.location.hash.slice(1).split('/');
     const input = field && document.getElementById(`${tab}-${field}`);
     if (!input) return;
@@ -370,19 +397,6 @@ export async function initEdit() {
     input.focus();
     // scroll such that top of the content is visible
     document.getElementById('contentHead')?.scrollIntoView();
-}
-
-/**
- * Assesses URL validity using built-in URL object.
- * @param string url
- */
-export function isValidURL(url) {
-    try {
-        new URL(url);
-        return true;
-    } catch (e) {
-        return false;
-    }
 }
 
 /**

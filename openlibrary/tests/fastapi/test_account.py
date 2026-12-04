@@ -11,6 +11,7 @@ import web
 
 from infogami import config
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
+from openlibrary.core.env import get_ol_env
 from openlibrary.fastapi.account import _audit_accounts_sync
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
@@ -340,8 +341,9 @@ def test_login_json_bad_s3_keys_returns_400(fastapi_client):
         mock_gen_code.assert_not_called()
 
 
-def test_login_json_falls_back_to_infogami_login(fastapi_client):
-    """JSON username/password falls back to infogami's login, same as web.py."""
+def test_login_json_falls_back_to_infogami_login(fastapi_client, monkeypatch):
+    """In local dev, JSON username/password falls back to infogami's login, same as web.py."""
+    monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", True)
     mock_site_instance = MagicMock()
     mock_site_instance._conn.get_auth_token.return_value = "auth_token"
     mock_site = MagicMock()
@@ -357,6 +359,23 @@ def test_login_json_falls_back_to_infogami_login(fastapi_client):
     mock_site_instance.login.assert_called_once_with("openlibrary", "secret")
     set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
     assert any(header.startswith(f"{config.login_cookie_name}=auth_token") for header in set_cookies)
+
+
+def test_login_json_username_password_refused_outside_local_dev(fastapi_client, monkeypatch):
+    """Outside local dev, JSON logins without S3 keys never reach infogami's login."""
+    monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", False)
+    mock_site = MagicMock()
+
+    with patch("openlibrary.fastapi.account.site", mock_site):
+        response = fastapi_client.post(
+            "/account/login",
+            json={"username": "openlibrary", "password": "secret"},
+            follow_redirects=False,
+        )
+    assert response.status_code == 400
+    assert response.json()["error"] == "undefined_error"
+    mock_site.get.return_value.login.assert_not_called()
+    assert not any(c.startswith(f"{config.login_cookie_name}=") for c in response.headers.get_list("set-cookie"))
 
 
 def test_login_missing_username_redirects_to_login_not_422(fastapi_client):
