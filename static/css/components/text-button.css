@@ -1,0 +1,16 @@
+/* A button dressed as the links beside it, for an action that has no URL, such as Cancel. */
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .text-button:hover {
+    color: var(--color-link-hover);
+  }
+}
