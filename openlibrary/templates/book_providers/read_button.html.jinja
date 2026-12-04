@@ -1,0 +1,72 @@
+{# Takes `edition_key`, `acquisition` (a book provider acquisition), `provider_name`, `analytics_attr` (a callable rendering the tracking attribute), `show_locate`, `provider_loan`, and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, plus `redirect_to` for the return form. #}
+{%- if acquisition is defined -%}
+    {% set show_locate = show_locate and edition_key %}
+    {% set group_class = "cta-button-group cta-dropper" if show_locate else "cta-button-group" %}
+    {% if provider_loan %}
+        <div class="{{ group_class }}">
+            <a href="{{ provider_loan['read_url'] }}"
+               title="{{ _('Read your loan from %(provider)s', provider=provider_name) }}"
+               class="cta-btn cta-btn--available cta-btn--read cta-btn--external"
+               target="_blank"
+               rel="noopener noreferrer"
+               {{ analytics_attr("Read") | safe }}>{{ _("Read") }}</a>
+            {% if show_locate %}
+                {% include "ReadingOptionsMenu.html.jinja" %}
+            {% endif %}
+        </div>
+        {% if provider_loan.get('return_url') %}
+            {% with action_url=provider_loan['return_url'], expiry=provider_loan.get('expiry'), analytics_track="LoanStatus|ReturnClick", redirect_to=redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+                {% include "ReturnForm.html.jinja" %}
+            {% endwith %}
+        {% endif %}
+    {% elif acquisition.access == 'open-access' %}
+        <div class="{{ group_class }}">
+            {% if acquisition.format == 'audio' %}
+                <a href="/books/{{ edition_key }}/-/borrow?action=read"
+                   title="{{ _('Listen to a reading from %(provider)s', provider=provider_name) }}"
+                   class="cta-btn cta-btn--available cta-btn--read"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   {{ analytics_attr("Listen") | safe }}>
+                    {{ icon("headphones", size="sm") }}
+                    <span class="cta-btn__label">{{ _("Listen") }}</span>
+                </a>
+            {% else %}
+                <a href="/books/{{ edition_key }}/-/borrow?action=read"
+                   title="{{ _('Read free online from %(provider)s', provider=provider_name) }}"
+                   class="cta-btn cta-btn--available cta-btn--read"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   {{ analytics_attr("Read") | safe }}><span class="cta-btn__label">{{ _("Read") }}</span></a>
+            {% endif %}
+            {% if show_locate %}
+                {% include "ReadingOptionsMenu.html.jinja" %}
+            {% endif %}
+        </div>
+    {% elif acquisition.access == 'borrow' %}
+        <div class="{{ group_class }}">
+            <a href="/books/{{ edition_key }}/-/borrow?action=borrow"
+               title="{{ _('Borrow ebook from %(provider)s', provider=provider_name) }}"
+               class="cta-btn cta-btn--available cta-btn--borrow cta-btn--external"
+               target="_blank"
+               rel="noopener noreferrer"
+               data-ol-provider="{{ acquisition.provider_name or '' }}"
+               {{ analytics_attr("Borrow") | safe }}>{{ _("Borrow") }}</a>
+            {% if show_locate %}
+                {% include "ReadingOptionsMenu.html.jinja" %}
+            {% endif %}
+        </div>
+    {% elif acquisition.access == 'sample' %}
+        <div class="{{ group_class }}">
+            <a href="/books/{{ edition_key }}/-/borrow?action=read"
+               class="cta-btn cta-btn--shell"
+               data-ol-link-track="CTAClick|Preview"
+               target="_blank"
+               rel="noopener noreferrer"
+               {{ analytics_attr("Preview") | safe }}><span class="cta-btn__label">{{ _("Preview") }}</span></a>
+            {% if show_locate %}
+                {% include "ReadingOptionsMenu.html.jinja" %}
+            {% endif %}
+        </div>
+    {% endif %}
+{%- endif -%}
