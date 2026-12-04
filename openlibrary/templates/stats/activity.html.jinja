@@ -1,0 +1,90 @@
+{#- The parts /stats/lists and /stats/series share. The charts are drawn by openlibrary/plugins/openlibrary/js/activity_stats.js. -#}
+{% macro cards_and_chart(cards) %}
+    <div class="tasks-stats__controls">
+        <span class="tasks-stats__note">{{ _("Last 28 days") }}</span>
+    </div>
+    <div class="tasks-stats__cards"
+         role="group"
+         aria-label="{{ _('Metrics. Choose one to chart it.') }}">
+        {% for card in cards %}
+            <button type="button"
+                    class="tasks-stats__card"
+                    data-metric="{{ card.metric }}"
+                    aria-pressed="{{ 'true' if loop.first else 'false' }}">
+                <span class="tasks-stats__card-label">{{ card.label }}</span>
+                <span class="tasks-stats__card-note" hidden>{{ card.note }}</span>
+                <span class="tasks-stats__card-value">{{ card.value }}</span>
+                <span class="tasks-stats__card-detail">{{ card.detail }}</span>
+            </button>
+        {% endfor %}
+    </div>
+    <section class="tasks-stats__main">
+        <div class="tasks-stats__chart-head">
+            <h2 class="tasks-stats__chart-title">{{ cards[0].label }}</h2>
+            <span class="tasks-stats__chart-unit">{{ _("Per day") }}</span>
+            <span class="tasks-stats__legend tasks-stats__parts"></span>
+        </div>
+        <div class="tasks-stats__controls">
+            <ol-segmented-control class="tasks-stats__range" size="small" value="90" accessible-label="{{ _('Date range') }}">
+                <ol-segment value="28">
+                    {{ _("28 days") }}
+                </ol-segment>
+                <ol-segment value="90">
+                    {{ _("90 days") }}
+                </ol-segment>
+                <ol-segment value="182">
+                    {{ _("6 months") }}
+                </ol-segment>
+                <ol-segment value="365">
+                    {{ _("12 months") }}
+                </ol-segment>
+            </ol-segmented-control>
+            <ol-segmented-control class="tasks-stats__granularity" size="small" value="day" accessible-label="{{ _('Group by') }}">
+                <ol-segment value="day">
+                    {{ _("Day") }}
+                </ol-segment>
+                <ol-segment value="week">
+                    {{ _("Week") }}
+                </ol-segment>
+                <ol-segment value="month">
+                    {{ _("Month") }}
+                </ol-segment>
+            </ol-segmented-control>
+        </div>
+        <div class="tasks-stats__canvas tasks-stats__canvas--main">
+            <canvas data-chart="main"
+                    role="img"
+                    aria-label="{{ _('Chart of the chosen metric over the chosen range') }}"></canvas>
+        </div>
+        <p class="tasks-stats__note tasks-stats__chart-note">{{ cards[0].note }}</p>
+    </section>
+{% endmacro %}
+{% macro bars_table(bars, label_heading, count_heading) %}
+    {% if bars %}
+        <table class="tasks-stats__fields no-table-collapse">
+            <thead>
+                <tr>
+                    <th scope="col">{{ label_heading }}</th>
+                    <th scope="col" class="tasks-stats__fields-count">{{ count_heading }}</th>
+                    <th scope="col">{{ _("Share") }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for bar in bars %}
+                    <tr>
+                        <td>{{ bar.label }}</td>
+                        <td class="tasks-stats__fields-count">{{ bar.count }}</td>
+                        <td>
+                            <span class="tasks-stats__fields-share">
+                                <span class="tasks-stats__fields-bar" style="width: {{ bar.width }}%"></span>
+                                {{ bar.share }}
+                            </span>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>{{ _("No counts yet.") }}</p>
+    {% endif %}
+{% endmacro %}

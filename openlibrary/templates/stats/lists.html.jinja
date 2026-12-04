@@ -1,0 +1,78 @@
+{#- /stats/lists. Takes `page` (StatsPage), `rows` (TopRow, the most active lists), `show_people` and `growth_days`.
+    Built in openlibrary/fastapi/list_stats.py. -#}
+{% from "stats/activity.html.jinja" import bars_table, cards_and_chart with context %}
+<div id="contentHead" class="tasks-stats__head">
+    <h1>{{ _("List Stats") }}</h1>
+</div>
+<div id="contentBody"
+     class="activity-stats"
+     data-url="/stats/lists.json"
+     data-kind="lists">
+    {{ cards_and_chart(page.cards) }}
+    <div class="tasks-stats__panels">
+        <section class="tasks-stats__panel tasks-stats__panel--wide">
+            <h2>{{ _("New lists that grow") }}</h2>
+            <p class="tasks-stats__note">
+                {{ _("The share of lists holding at least 2 and at least 5 items %(days)s days after they were made, by the week they were made. Deleted lists are left out.", days=growth_days) }}
+            </p>
+            <p class="tasks-stats__figures">
+                <span class="tasks-stats__legend-accent">{{ _("2 or more items") }}</span>
+                <span class="tasks-stats__legend-previous">{{ _("5 or more items") }}</span>
+            </p>
+            <div class="tasks-stats__canvas">
+                <canvas data-chart="growth"
+                        role="img"
+                        aria-label="{{ _('Share of new lists that grew to 2 or more and 5 or more items, by week') }}"></canvas>
+            </div>
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("Items added, last 28 days") }}</h2>
+            {{ bars_table(page.kinds, _("Type"), _("Added")) }}
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("All lists by size") }}</h2>
+            <p class="tasks-stats__figures">
+                <span>{{ _("<b>%(count)s</b> lists", count=page.total) | safe }}</span>
+                <span>{{ _("Median size: <b>%(count)s</b>", count=page.median) | safe }}</span>
+            </p>
+            {{ bars_table(page.sizes, _("Items"), _("Lists")) }}
+        </section>
+        <section class="tasks-stats__panel tasks-stats__panel--wide">
+            <h2>{{ _("Most active lists, last 28 days") }}</h2>
+            {% if rows %}
+                <table class="tasks-stats__fields activity-stats__top no-table-collapse">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ _("List") }}</th>
+                            {% if show_people %}<th scope="col">{{ _("Owner") }}</th>{% endif %}
+                            <th scope="col" class="tasks-stats__fields-count">{{ _("Changes") }}</th>
+                            <th scope="col" class="tasks-stats__fields-count">{{ _("Items") }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <td>
+                                    {% if row.url %}<a href="{{ row.url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}
+                                </td>
+                                {% if show_people %}
+                                    <td>
+                                        {% if row.owner %}<a href="/people/{{ row.owner }}">{{ row.owner }}</a>{% endif %}
+                                    </td>
+                                {% endif %}
+                                <td class="tasks-stats__fields-count">{{ row.count }}</td>
+                                <td class="tasks-stats__fields-count">{{ row.size }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p>{{ _("No lists changed in the last 28 days.") }}</p>
+            {% endif %}
+        </section>
+    </div>
+    <ul class="tasks-stats__note tasks-stats__fine-print">
+        <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day.") }}</li>
+        <li>{{ _("Counts start on the day they were first gathered, so longer ranges may begin partway through.") }}</li>
+    </ul>
+</div>

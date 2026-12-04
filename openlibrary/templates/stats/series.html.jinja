@@ -1,0 +1,49 @@
+{#- /stats/series. Takes `page` (StatsPage) and `rows` (TopRow, the largest series). Built in openlibrary/fastapi/list_stats.py. -#}
+{% from "stats/activity.html.jinja" import bars_table, cards_and_chart with context %}
+<div id="contentHead" class="tasks-stats__head">
+    <h1>{{ _("Series Stats") }}</h1>
+</div>
+<div id="contentBody"
+     class="activity-stats"
+     data-url="/stats/series.json"
+     data-kind="series">
+    {{ cards_and_chart(page.cards) }}
+    <div class="tasks-stats__panels">
+        <section class="tasks-stats__panel">
+            <h2>{{ _("All series by size") }}</h2>
+            <p class="tasks-stats__figures">
+                <span>{{ _("<b>%(count)s</b> series", count=page.total) | safe }}</span>
+                <span>{{ _("<b>%(count)s</b> works in a series", count=page.works) | safe }}</span>
+                <span>{{ _("Median size: <b>%(count)s</b>", count=page.median) | safe }}</span>
+            </p>
+            {{ bars_table(page.sizes, _("Works"), _("Series")) }}
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("Largest series") }}</h2>
+            {% if rows %}
+                <table class="tasks-stats__fields activity-stats__top no-table-collapse">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ _("Series") }}</th>
+                            <th scope="col" class="tasks-stats__fields-count">{{ _("Works") }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <td><a href="{{ row.url }}">{{ row.name }}</a></td>
+                                <td class="tasks-stats__fields-count">{{ row.count }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p>{{ _("No series have works yet.") }}</p>
+            {% endif %}
+        </section>
+    </div>
+    <ul class="tasks-stats__note tasks-stats__fine-print">
+        <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on.") }}</li>
+        <li>{{ _("Counts start on the day they were first gathered, so longer ranges may begin partway through.") }}</li>
+    </ul>
+</div>

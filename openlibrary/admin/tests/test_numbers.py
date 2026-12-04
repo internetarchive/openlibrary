@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import datetime
 from types import SimpleNamespace
@@ -312,3 +313,89 @@ def test_the_28_day_saves_by_initiative_pair_each_count_with_its_undone():
     db = TwoQueries()
     assert run(numbers.admin_range__tasks_saves_by_initiative_28d, db) == {"most-read-2026-11": {"saves": 40, "undone": 2}}
     assert len(db.queries) == 2
+
+
+def rev(type_, revision=1, **fields):
+    return json.dumps({"type": {"key": type_}, "revision": revision, **fields})
+
+
+def list_row(revision, seeds, before=None, type_="/type/list", before_type="/type/list"):
+    return web.storage(revision=revision, data=rev(type_, seeds=seeds), before=None if before is None else rev(before_type, seeds=before))
+
+
+def test_list_activity_compares_each_revision_with_the_one_before():
+    rows = [
+        list_row(1, [{"key": "/books/OL1M"}, "subject:cats"]),
+        # An annotated item, with a note edited on another: one added, one removed, the note change isn't either.
+        list_row(
+            3,
+            [{"thing": {"key": "/works/OL2W"}, "notes": "new"}, {"key": "/authors/OL3A"}],
+            before=[{"key": "/works/OL2W"}, {"key": "/books/OL9M"}],
+        ),
+        list_row(4, [], before=[{"key": "/books/OL1M"}], type_="/type/delete"),
+        list_row(5, [{"key": "/books/OL1M"}], before=[], before_type="/type/delete"),
+    ]
+    assert run(numbers.admin_range__list_activity, FakeDB(rows=rows)) == {
+        "created": 1,
+        "deleted": 1,
+        "added": {"edition": 1, "subject": 1, "author": 1},
+        "removed": {"edition": 1},
+    }
+
+
+def test_list_editors_count_list_changes_not_book_changes():
+    db = FakeDB()
+    assert run(numbers.admin_range__new_list_editors_28d, db) == 7
+    [(q, vars)] = db.queries
+    assert vars["change"] == numbers.LIST_CHANGE
+    assert q.count("~ $change") == 2
+
+
+def test_list_growth_looks_at_lists_with_a_full_week_behind_them():
+    db = FakeDB(rows=[web.storage(created=10, two=3, five=1)])
+    assert run(numbers.admin_range__list_growth, db) == {"created": 10, "two": 3, "five": 1}
+    [(_q, vars)] = db.queries
+    assert vars == {"since": "2026-10-07", "before": "2026-10-08", "until": "2026-10-15"}
+
+
+def test_size_snapshots_are_for_today_only():
+    for fn in (numbers.admin_range__list_sizes, numbers.admin_range__series_sizes):
+        with pytest.raises(numbers.NoStats):
+            fn(thingdb=FakeDB(), start=datetime(2026, 10, 14), end=datetime(2026, 10, 15))
+
+
+def test_list_sizes_are_counted_once_a_day():
+    db = FakeDB(rows=[web.storage(total=3, median=1)])
+    store = FakeStore()
+    token = site_context.set(SimpleNamespace(store=store))
+    try:
+        assert run(numbers.admin_range__list_sizes, db) == {"total": 3, "median": 1}
+        store["counts-2026-10-15"] = {"list_sizes": {}}
+        with pytest.raises(numbers.NoStats):
+            run(numbers.admin_range__list_sizes, db)
+    finally:
+        site_context.reset(token)
+
+
+def series_row(author, created, data, before=None, revision=2):
+    return web.storage(author=author, created=created, revision=revision, data=data, before=before)
+
+
+def test_series_counts_come_from_one_query(monkeypatch):
+    monkeypatch.setattr(numbers, "_cached_series_changes", {})
+    today, earlier = datetime(2026, 10, 15, 9), datetime(2026, 10, 1, 9)
+    edge = {"series": {"key": "/series/OL1L"}, "position": "1"}
+    rows = [
+        series_row(1, today, rev("/type/series"), revision=1),
+        series_row(1, today, rev("/type/work", series=[edge]), rev("/type/work")),
+        series_row(2, earlier, rev("/type/work"), rev("/type/work", series=[edge])),
+        # A title edit to a work in a series, and a merged work: neither changes a series.
+        series_row(3, today, rev("/type/work", series=[edge], title="b"), rev("/type/work", series=[edge], title="a")),
+        series_row(4, today, rev("/type/redirect"), rev("/type/work", series=[edge])),
+    ]
+    db = FakeDB(rows=rows)
+    assert run(numbers.admin_range__series_activity, db) == {"created": 1, "deleted": 0, "added": 1, "removed": 0}
+    assert run(numbers.admin_range__series_editors_1d, db) == 1
+    assert run(numbers.admin_range__series_editors_7d, db) == 1
+    assert run(numbers.admin_range__series_editors_28d, db) == 2
+    assert len(db.queries) == 1
