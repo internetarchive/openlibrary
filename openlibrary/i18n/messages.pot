@@ -6046,15 +6046,15 @@ msgstr ""
 msgid "No more results. Try an earlier page."
 msgstr ""
 
-#: search/layout_options.html
+#: search/layout_options.html.jinja
 msgid "View as"
 msgstr ""
 
-#: search/layout_options.html stats/lists.html.jinja
+#: search/layout_options.html.jinja stats/lists.html.jinja
 msgid "List"
 msgstr ""
 
-#: search/layout_options.html
+#: search/layout_options.html.jinja
 msgid "Grid"
 msgstr ""
 
