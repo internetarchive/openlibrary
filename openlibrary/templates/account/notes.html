@@ -25,42 +25,46 @@ $def with (notes, user, num_found, page=1, results_per_page=25)
             <ul class="notes-list">
               $for k in sorted(i['notes']):
                 <li class="notes-list-item">
-                  $ edition = i['editions'][k]
-                  <div class="book-info">
-                    <div class="title">
-                      $_('My notes for an edition of ')
-                      $if edition.title:
-                        <a href="$edition.url()">$edition.title</a><br>
-                      $else:
-                        <a href="$edition.url()"><em>$_('Title Missing')</em></a>
-                      <div class="published">
-                        $if edition.publishers and edition.publish_date:
-                          $edition.publish_date, $(', '.join(edition.publishers))
-                        $elif edition.publish_date:
-                          $edition.publish_date
-                        $elif edition.publishers:
-                          <em>$_('Publish date unknown')</em>, $(', '.join(edition.publishers))
+                  $if k not in i['editions']:
+                    <div class="book-info">
+                      <div class="title">$_('My notes for this work')</div>
+                    </div>
+                  $else:
+                    $ edition = i['editions'][k]
+                    <div class="book-info">
+                      <div class="title">
+                        $if edition.title:
+                          $ edition_link = '<a href="%s">%s</a>' % (websafe(edition.url()), websafe(edition.title))
                         $else:
-                          <em>$_('Publisher unknown')</em>
-                      </div>
-                      <div>
-                        $edition.physical_format.replace('[', '').replace(']','')
-                        $if edition.languages:
-                          $_('in %(language)s', language=', '.join(l.name for l in edition.languages))
-                        $if edition.edition_name:
-                          -
-                          $edition.edition_name
+                          $ edition_link = '<a href="%s"><em>%s</em></a>' % (websafe(edition.url()), websafe(_('Title Missing')))
+                        $:_('My notes for an edition of %(title)s', title=edition_link)
+                        $if edition.title:
+                          <br>
+                        <div class="published">
+                          $if edition.publishers and edition.publish_date:
+                            $edition.publish_date, $(', '.join(edition.publishers))
+                          $elif edition.publish_date:
+                            $edition.publish_date
+                          $elif edition.publishers:
+                            <em>$_('Publish date unknown')</em>, $(', '.join(edition.publishers))
+                          $else:
+                            <em>$_('Publisher unknown')</em>
+                        </div>
+                        <div>
+                          $edition.physical_format.replace('[', '').replace(']','')
+                          $if edition.languages:
+                            $_('in %(language)s', language=', '.join(l.name for l in edition.languages))
+                          $if edition.edition_name:
+                            -
+                            $edition.edition_name
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div class="book-note">
-                    $ textarea_id = str(k) + "-notes-textarea"
-                    $ button_div_id = str(k) + "-note-form-buttons"
-                    <textarea class="notes-textarea" id="$textarea_id" rows="10">$i['notes'][k]</textarea>
-                    <input type="hidden" name="workId" value="$work_id" />
-                    <div class="note-page-buttons" id="$button_div_id">
+                  <div class="book-note" data-work-id="$work_id" data-edition-id="$k">
+                    <textarea class="notes-textarea" rows="10">$i['notes'][k]</textarea>
+                    <div class="note-page-buttons">
                       <button class="delete-note-button cta-btn cta-btn--delete" type="button">$_("Delete Note")</button>
-                      <button class="update-note-link-button cta-btn cta-btn--shell">$_("Save Note")</button>
+                      <button class="update-note-link-button cta-btn cta-btn--shell" type="button">$_("Save Note")</button>
                     </div>
                   </div>
                 </li>
@@ -70,7 +74,5 @@ $def with (notes, user, num_found, page=1, results_per_page=25)
     $else:
       $_("No notes found.")<br>
   </div>
-  <div class="pager">
-    $:macros.Pager(page, num_found, results_per_page)
-  </div>
+  $:macros.OlPagination(page, ceil(num_found / results_per_page))
 </div>

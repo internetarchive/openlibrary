@@ -1,0 +1,83 @@
+/* A standard list of helpers */
+.hidden {
+  display: none !important;
+}
+.inline {
+  display: inline;
+}
+
+/* All inline elements following an inline element
+   e.g. heading should be a little smaller
+   See /subjects "Try a keyword" */
+.inline + span {
+  font-size: var(--font-size-label-small);
+}
+
+.desktop-only {
+  display: none !important;
+}
+
+/* Desktop: min-width: 960px */
+@media only screen and (min-width: 960px) {
+  .desktop-only {
+    display: block !important;
+  }
+  .mobile-only {
+    display: none !important;
+  }
+}
+
+.offline-banner {
+  text-align: center;
+  background-color: var(--grey);
+  color: var(--color-text-inverse);
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    height var(--duration-base) var(--ease-exit),
+    opacity var(--duration-base) var(--ease-exit),
+    visibility var(--duration-base);
+}
+
+.offline-banner.is-visible {
+  height: var(--offline-banner-height, 0);
+  opacity: 1;
+  visibility: visible;
+  transition-timing-function: var(--ease-enter);
+}
+
+.offline-banner__text {
+  margin: 0;
+  color: inherit;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offline-banner {
+    transition: none;
+  }
+}
+.clearfix {
+  width: 100%;
+  clear: both;
+  padding: var(--spacing-inset-xs);
+}
+/* To be used for shifting content so its accessible to screen readers
+   but not visible to anyone else. */
+.shift {
+  position: absolute !important;
+  left: -10000px !important;
+}
+
+a.hoverlink {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
+
+.local-date-time {
+  color: var(--color-success-fg);
+  font-size: var(--font-size-label-small);
+  text-align: center;
+}

@@ -9,18 +9,6 @@ import os
 import sys
 
 import infogami
-from infogami.utils import delegate, i18n, macro, template
-
-old_plugins = [
-    "openlibrary",
-    "worksearch",
-    "inside",
-    "books",
-    "admin",
-    "upstream",
-    "importapi",
-    "recaptcha",
-]
 
 
 def setup():
@@ -29,21 +17,15 @@ def setup():
     logger = logging.getLogger("openlibrary")
     logger.info("Application init")
 
-    for p in old_plugins:
-        logger.info("loading plugin %s", p)
-        modname = f"openlibrary.plugins.{p}.code"
-        path = "openlibrary/plugins/" + p
-        template.load_templates(path, lazy=True)
-        macro.load_macros(path, lazy=True)
-        i18n.load_strings(path)
-        __import__(modname, globals(), locals(), ['plugins'])
-
-    delegate.plugins += [
-        delegate._make_plugin_module('openlibrary.plugins.' + name)
-        for name in old_plugins
-    ]
-
-    load_views()
+    # In infogami, importing a module has the side effect of registering any endpoints
+    # defined in that module, so we just need to import all the modules that define
+    # endpoints to register them.
+    import openlibrary.plugins.openlibrary.code  # noqa: I001 registers endpoints
+    import openlibrary.plugins.worksearch.code
+    import openlibrary.plugins.inside.code
+    import openlibrary.plugins.admin.code
+    import openlibrary.plugins.upstream.code
+    import openlibrary.plugins.importapi.code  # noqa: F401 registers endpoints
 
     # load actions
     from . import actions  # noqa: F401 side effects may be needed
@@ -60,11 +42,6 @@ def setup_logging():
     except Exception as e:
         print("Unable to set logging configuration:", str(e), file=sys.stderr)
         raise
-
-
-def load_views():
-    """Registers all views by loading all view modules."""
-    from .views import showmarc  # noqa: F401 side effects may be needed
 
 
 setup()

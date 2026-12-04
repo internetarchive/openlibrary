@@ -1,16 +1,21 @@
 <template>
-  <div class="noBookCard">
-    <p> No Books Found</p>
-  </div>
+    <div class="noBookCard">
+        <p>{{ strings.noBooksFound }}</p>
+    </div>
 </template>
 
 <script>
+import { _ } from '../../../plugins/openlibrary/js/i18n.js';
+
 export default {
-}
+    data() {
+        return { strings: { noBooksFound: _('No Books Found') } };
+    }
+};
 </script>
 
-<style lang="less">
-.noBookCard{
+<style>
+.noBookCard {
     flex-shrink: 0;
     margin-right: 6px;
     width: 80vw;
@@ -25,8 +30,8 @@ export default {
     position: relative;
     align-items: center;
     justify-content: center;
-    &:first-child {
-        animation: slideUp .8s;
-      }
+}
+.noBookCard:first-child {
+    animation: slideUp 0.8s;
 }
 </style>

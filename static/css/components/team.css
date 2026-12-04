@@ -1,0 +1,148 @@
+.teamPage__top {
+  margin-bottom: 0;
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
+.teamPage__selectElements {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.selectElement {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.teamPage__bottom {
+  margin-bottom: 0;
+  padding-left: 2rem;
+}
+.teamCards_container {
+  --team-card-width: 280px;
+  --team-photo-size: 160px;
+  --team-photo-overlap: 75px;
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(var(--team-card-width), 100%), var(--team-card-width))
+  );
+  justify-content: space-evenly;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  min-height: 50vh;
+}
+.noResults {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+.sectionSeparator {
+  grid-column: 1 / -1;
+  margin: 0;
+  margin-top: 30px;
+  font-size: var(--font-size-headline-large);
+  font-weight: var(--font-weight-semibold);
+}
+.subsectionSeparator {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--font-size-title-large);
+  font-weight: var(--font-weight-semibold);
+  color: var(--mid-grey);
+}
+.hidden {
+  display: none;
+}
+.teamCard {
+  background: var(--beige);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  position: relative;
+  border-radius: var(--border-radius-card);
+}
+.teamCard__container {
+  display: flex;
+  box-sizing: border-box;
+  padding-top: var(--team-photo-overlap);
+  scroll-margin-top: 120px;
+}
+.teamCard__container--highlighted .teamCard {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.teamCard__photoContainer {
+  position: absolute;
+  top: calc(-1 * var(--team-photo-overlap));
+  height: var(--team-photo-size);
+  width: var(--team-photo-size);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--border-radius-avatar);
+  overflow: hidden;
+}
+.teamCard__photo {
+  width: 150px;
+  height: 150px;
+  border-radius: var(--border-radius-avatar);
+  background: var(--beige);
+  object-fit: cover;
+}
+.teamCard__description {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  flex: 1;
+}
+.description__name--length-long {
+  text-decoration: underline;
+  padding-top: 80px;
+  font-size: var(--font-size-body-xlarge);
+  margin-bottom: 0;
+}
+.description__name--length-short {
+  text-decoration: underline;
+  padding-top: 68px;
+  margin-bottom: 0;
+}
+.description__title {
+  font-weight: var(--font-weight-regular);
+  min-height: 40px;
+  font-size: var(--font-size-body-xlarge);
+  margin-top: 10px;
+  text-align: center;
+}
+.description__project {
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-body-medium);
+  margin: 2px 0 0;
+  padding-left: 15px;
+  padding-right: 15px;
+  text-align: center;
+  color: var(--mid-grey);
+}
+.description__tenure {
+  font-size: var(--font-size-body-small);
+  margin: 2px 0 0;
+  text-align: center;
+  color: var(--mid-grey);
+}
+.description__links {
+  display: flex;
+  height: 60px;
+  width: 100%;
+  margin-top: auto;
+  justify-content: space-evenly;
+  align-items: center;
+}
+.links__site,
+.links__book {
+  height: 35px;
+}
+.links__site {
+  filter: invert(32%) sepia(89%) saturate(5319%) hue-rotate(186deg)
+    brightness(96%) contrast(97%);
+}

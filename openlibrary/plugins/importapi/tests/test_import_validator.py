@@ -34,9 +34,7 @@ def test_validate_both_complete_and_strong():
     assert validator.validate(valid_record) is True
 
 
-@pytest.mark.parametrize(
-    'field', ["title", "source_records", "authors", "publishers", "publish_date"]
-)
+@pytest.mark.parametrize("field", ["title", "source_records", "authors", "publishers", "publish_date"])
 def test_validate_record_with_missing_required_fields(field):
     """Ensure a record will not validate as complete without each required field."""
     invalid_values = complete_values.copy()
@@ -45,7 +43,7 @@ def test_validate_record_with_missing_required_fields(field):
         validator.validate(invalid_values)
 
 
-@pytest.mark.parametrize('field', ['title', 'publish_date'])
+@pytest.mark.parametrize("field", ["title", "publish_date"])
 def test_cannot_validate_with_empty_string_values(field):
     """Ensure the title and publish_date are not mere empty strings."""
     invalid_values = complete_values.copy()
@@ -54,7 +52,7 @@ def test_cannot_validate_with_empty_string_values(field):
         validator.validate(invalid_values)
 
 
-@pytest.mark.parametrize('field', ['source_records', 'authors'])
+@pytest.mark.parametrize("field", ["source_records", "authors"])
 def test_cannot_validate_with_with_empty_lists(field):
     """Ensure list values will not validate if they are empty."""
     invalid_values = complete_values.copy()
@@ -63,7 +61,7 @@ def test_cannot_validate_with_with_empty_lists(field):
         validator.validate(invalid_values)
 
 
-@pytest.mark.parametrize('field', ['source_records'])
+@pytest.mark.parametrize("field", ["source_records"])
 def test_cannot_validate_list_with_an_empty_string(field):
     """Ensure lists will not validate with empty string values."""
     invalid_values = complete_values.copy()
@@ -72,7 +70,7 @@ def test_cannot_validate_list_with_an_empty_string(field):
         validator.validate(invalid_values)
 
 
-@pytest.mark.parametrize('field', ['isbn_10', 'lccn'])
+@pytest.mark.parametrize("field", ["isbn_10", "lccn"])
 def test_validate_multiple_strong_identifiers(field):
     """Records with more than one strong identifier should still validate."""
     multiple_valid_values = valid_values_strong_identifier.copy()
@@ -80,7 +78,7 @@ def test_validate_multiple_strong_identifiers(field):
     assert validator.validate(multiple_valid_values) is True
 
 
-@pytest.mark.parametrize('field', ['isbn_13'])
+@pytest.mark.parametrize("field", ["isbn_13"])
 def test_validate_not_complete_no_strong_identifier(field):
     """
     Ensure a record cannot validate if it lacks both (1) complete and (2) a title
@@ -177,6 +175,62 @@ class TestMinimalDifferentiableStrongIdRecord:
         else:
             with pytest.raises(ValidationError):
                 validator.validate(record)
+
+
+# A record from a registered provider feed: title + authors + a stable provider
+# identifier, but no ISBN/LCCN and no publisher.
+feed_sourced_record = {
+    "title": "The Blue Castle",
+    "source_records": ["project_gutenberg:67979"],
+    "authors": [{"name": "Montgomery, L. M."}],
+    "identifiers": {"project_gutenberg": ["67979"]},
+}
+
+
+class TestFeedRegistrySourcedRecord:
+    """
+    Records from a *registered* provider feed (e.g. Project Gutenberg, Lenny) may
+    import on a stable provider identifier alone — no ISBN/LCCN and no publisher
+    required — because such feeds are often open-access/public-domain. The public
+    import path does not get this exemption: the source must name a registered
+    feed. See #12844.
+    """
+
+    def test_registered_feed_source_validates_on_identifier(self, monkeypatch) -> None:
+        monkeypatch.setattr(import_validator, "_registered_feed_providers", staticmethod(lambda: {"project_gutenberg", "lenny"}))
+        assert import_validator().validate(dict(feed_sourced_record)) is True
+
+    def test_bookdash_record_without_isbn_validates_on_provider_identifier(self, monkeypatch) -> None:
+        """A Book Dash book without an ISBN imports on identifiers.bookdash (#14749)."""
+        monkeypatch.setattr(import_validator, "_registered_feed_providers", staticmethod(lambda: {"bookdash"}))
+        record = {
+            "title": "Usuku Oluhle",
+            "source_records": ["bookdash:usuku-oluhle"],
+            "authors": [{"name": "Raeesah Vawda"}],
+            "identifiers": {"bookdash": ["usuku-oluhle"]},
+        }
+        assert import_validator().validate(record) is True
+
+    def test_unregistered_source_is_still_rejected(self, monkeypatch) -> None:
+        monkeypatch.setattr(import_validator, "_registered_feed_providers", staticmethod(lambda: {"project_gutenberg"}))
+        record = dict(feed_sourced_record, source_records=["randomvendor:67979"])
+        with pytest.raises(ValidationError):
+            import_validator().validate(record)
+
+    def test_registered_feed_source_still_needs_an_identifier(self, monkeypatch) -> None:
+        monkeypatch.setattr(import_validator, "_registered_feed_providers", staticmethod(lambda: {"project_gutenberg"}))
+        record = dict(feed_sourced_record)
+        del record["identifiers"]
+        with pytest.raises(ValidationError):
+            import_validator().validate(record)
+
+    def test_spoofed_source_prefix_without_matching_identifier_is_rejected(self, monkeypatch) -> None:
+        """A registered source prefix is not a free pass: the identifiers must corroborate it."""
+        monkeypatch.setattr(import_validator, "_registered_feed_providers", staticmethod(lambda: {"project_gutenberg"}))
+        # Claims a gutenberg source but the identifier is keyed by something else.
+        record = dict(feed_sourced_record, identifiers={"madeup": ["x"]})
+        with pytest.raises(ValidationError):
+            import_validator().validate(record)
 
 
 def test_minimal_complete_record() -> None:
@@ -299,9 +353,7 @@ def test_records_with_substantively_bad_dates_should_not_validate(
         ({"authors": [{"name": "n/a"}]}, True),
     ],
 )
-def test_records_with_substantively_bad_authors_should_not_validate(
-    authors: dict, should_error: bool
-) -> None:
+def test_records_with_substantively_bad_authors_should_not_validate(authors: dict, should_error: bool) -> None:
     """
     Certain author names are known to be bad and should be removed prior to
     validation. If all author names are removed the record will not validate

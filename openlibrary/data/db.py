@@ -20,7 +20,8 @@ How to use:
 Each doc is a storage object with "id", "key", "revision" and "data".
 """
 
-import datetime
+import datetime as dt
+import functools
 import json
 import sys
 import time
@@ -45,8 +46,8 @@ mc = None
 def setup_database(**db_params):
     """Setup the database. This must be called before using any other functions in this module."""
     global db, db_parameters
-    db_params.setdefault('dbn', 'postgres')
-    db = web.database(**db_params)
+    db_params.setdefault("dbn", "postgres")
+    db = web.database(**db_params)  # noqa: TID251
     db.printing = False
     db_parameters = db_params
 
@@ -63,11 +64,11 @@ def iterdocs(type=None):
     """Returns an iterator over all docs in the database.
     If type is specified, then only docs of that type will be returned.
     """
-    q = 'SELECT id, key, latest_revision as revision FROM thing'
+    q = "SELECT id, key, latest_revision as revision FROM thing"
     if type:
         type_id = get_thing_id(type)
-        q += ' WHERE type=$type_id'
-    q += ' ORDER BY id'
+        q += " WHERE type=$type_id"
+    q += " ORDER BY id"
 
     for chunk in longquery(q, locals()):
         docs = chunk
@@ -86,16 +87,14 @@ def longquery(query, vars, chunk_size=10000):
     """
     # DB cursor is valid only in the transaction
     # Create a new database to avoid this transaction interfere with the application code
-    db = web.database(**db_parameters)
+    db = web.database(**db_parameters)  # noqa: TID251
     db.printing = False
 
     tx = db.transaction()
     try:
         db.query("DECLARE longquery NO SCROLL CURSOR FOR " + query, vars=vars)
         while True:
-            chunk = db.query(
-                "FETCH FORWARD $chunk_size FROM longquery", vars=locals()
-            ).list()
+            chunk = db.query("FETCH FORWARD $chunk_size FROM longquery", vars=locals()).list()
             if chunk:
                 yield chunk
             else:
@@ -154,7 +153,7 @@ def update_docs(docs, comment, author, ip="127.0.0.1"):
 
     This doesn't update the index tables. Avoid this function if you have any change that requires updating the index tables.
     """
-    now = datetime.datetime.utcnow()
+    now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
     author_id = get_thing_id(author)
     t = db.transaction()
     try:
@@ -171,9 +170,9 @@ def update_docs(docs, comment, author, ip="127.0.0.1"):
         for row in rows:
             doc = docdict[row.id]
             doc.revision = row.latest_revision + 1
-            doc.data['revision'] = doc.revision
-            doc.data['latest_revision'] = doc.revision
-            doc.data['last_modified']['value'] = now.isoformat()
+            doc.data["revision"] = doc.revision
+            doc.data["latest_revision"] = doc.revision
+            doc.data["last_modified"]["value"] = now.isoformat()
 
         tx_id = db.insert(
             "transaction",
@@ -186,20 +185,12 @@ def update_docs(docs, comment, author, ip="127.0.0.1"):
         debug("INSERT version")
         db.multiple_insert(
             "version",
-            [
-                {"thing_id": doc.id, "transaction_id": tx_id, "revision": doc.revision}
-                for doc in docs
-            ],
+            [{"thing_id": doc.id, "transaction_id": tx_id, "revision": doc.revision} for doc in docs],
             seqname=False,
         )
 
         debug("INSERT data")
-        data = [
-            web.storage(
-                thing_id=doc.id, revision=doc.revision, data=json.dumps(doc.data)
-            )
-            for doc in docs
-        ]
+        data = [web.storage(thing_id=doc.id, revision=doc.revision, data=json.dumps(doc.data)) for doc in docs]
         db.multiple_insert("data", data, seqname=False)
 
         debug("UPDATE thing")
@@ -224,6 +215,6 @@ def debug(*a):
     print(time.asctime(), a, file=sys.stderr)
 
 
-@web.memoize
+@functools.cache
 def get_thing_id(key):
     return db.query("SELECT * FROM thing WHERE key=$key", vars=locals())[0].id

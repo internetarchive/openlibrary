@@ -1,49 +1,115 @@
 """Python library for accessing Solr"""
 
-import functools
 import logging
 import re
 from collections.abc import Callable, Iterable
-from typing import Literal, TypeVar
+from typing import Any, Literal, TypeVar
 from urllib.parse import urlencode, urlsplit
 
 import httpx
 import web
 
-from openlibrary.utils.async_utils import async_bridge
+from openlibrary.utils import server_timing
+from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.logger")
 
 
-T = TypeVar('T')
+T = TypeVar("T")
 
 DEFAULT_SOLR_TIMEOUT_SECONDS = 10
 DEFAULT_PASS_TIME_ALLOWED = True
 
 
 SolrRequestLabel = Literal[
-    'UNLABELLED',
-    'BOOK_SEARCH',
-    'BOOK_SEARCH_API',
-    'BOOK_SEARCH_FACETS',
-    'BOOK_CAROUSEL',
-    'AUTHOR_BOOKS_PAGE',
+    "UNLABELLED",
+    "BOOK_SEARCH",
+    "BOOK_SEARCH_API",
+    "BOOK_SEARCH_FACETS",
+    "BOOK_SEARCH_READABLE_COUNT",
+    "BOOK_CAROUSEL",
+    "AUTHOR_BOOKS_PAGE",
+    "AUTHOR_BOOKS_READABLE_COUNT",
+    "AUTHOR_BOOKS_PAGE_COUNT",
     # /get endpoint
-    'GET_WORK_SOLR_DATA',
+    "GET_WORK_SOLR_DATA",
     # Subject, publisher pages
-    'SUBJECT_ENGINE_PAGE',
-    'SUBJECT_ENGINE_API',
+    "SUBJECT_ENGINE_PAGE",
+    "SUBJECT_ENGINE_API",
+    # Cached "Notable authors" widget on subject pages
+    "SUBJECT_NOTABLE_AUTHORS",
+    # Async-loaded publishing-history chart on subject pages
+    "SUBJECT_PUBLISHING_HISTORY",
+    # Async-loaded related-subjects/places/people/times widget on subject pages
+    "SUBJECT_RELATED",
     # Used for the internal request made by solr to choose the best edition
     # during a normal book search
-    'EDITION_MATCH',
-    'LIST_SEARCH',
-    'LIST_SEARCH_API',
-    'LIST_CAROUSEL',
-    'SUBJECT_SEARCH',
-    'SUBJECT_SEARCH_API',
-    'AUTHOR_SEARCH',
-    'AUTHOR_SEARCH_API',
+    "EDITION_MATCH",
+    "LIST_SEARCH",
+    "LIST_SEARCH_API",
+    "LIST_CAROUSEL",
+    "LIST_HOME",
+    "SUBJECT_SEARCH",
+    "SUBJECT_SEARCH_API",
+    "AUTHOR_SEARCH",
+    "AUTHOR_SEARCH_API",
+    "EDITION_SEARCH",
+    "EDITION_SEARCH_API",
+    # /works/_autocomplete (work pickers on edit pages)
+    "WORK_AUTOCOMPLETE",
+    # Picking the editions of a Tasks initiative, once per initiative
+    "CONTRIBUTE_INITIATIVE",
+    "READING_LOG_SORT",
+    "READING_LOG_SEARCH",
+    "READING_LOG_EDITIONS",
+    "READING_LOG_DOCS",
+    "READING_LOG_REDIRECTS",
+    # Works behind the most-logged books carousels
+    "MOST_LOGGED_WORKS",
+    # Book page "On the Same Shelf" carousel: the work's own ddc_sort, then its neighbours
+    "NEARBY_BOOKS_ANCHOR",
+    "NEARBY_BOOKS",
+    "CAROUSEL_LOAD_MORE",
+    "WORK_EDITION_KEYS",
+    "LIST_SEEDS",
+    "LIST_SUBJECT_FACETS",
+    "LIST_SEED_SUBJECT",
+    "SUBJECT_LISTS",
+    "FEATURED_SUBJECTS",
+    "RANDOM_BOOK",
+    "RANDOM_AUTHORS",
+    "HOME_MEMBER_EDITIONS",
+    "LANGUAGE_COUNTS",
+    "PUBLISHER_SEARCH",
+    "ADD_BOOK_MATCH",
+    "AUTOCOMPLETE",
+    "AUTHOR_AUTOCOMPLETE",
+    "SERIES_AUTOCOMPLETE",
+    "SUBJECT_AUTOCOMPLETE",
+    "AUTHOR_WORK_COUNT",
+    "MERGE_AUTHORS_TOP_BOOKS",
+    "LOAN_STATS",
+    # /api/books
+    "BOOKS_API",
+    # /api/volumes (the Read API)
+    "READ_API",
+    # /export calls from the trending score cron jobs
+    "TRENDING_UPDATER",
 ]
+
+
+class SolrUnavailableError(Exception):
+    """A Solr query failed (timeout, connection error or an error response), so there is no answer to render.
+
+    FastAPI answers these with a 503 rather than a page built from missing data.
+
+    ``solr_select`` is the URL and query Solr was asked, which the 503 handler logs:
+    that log line is the record of the failure, not a Sentry issue.
+    """
+
+    def __init__(self, message: str, *, solr_select: str | None = None) -> None:
+        super().__init__(message)
+        self.solr_select = solr_select
 
 
 class Solr:
@@ -53,77 +119,80 @@ class Solr:
         """
         self.base_url = base_url
         self.host = urlsplit(self.base_url)[1]
-        self.session = httpx.Client()
-        self.async_session = httpx.AsyncClient()
+        self.get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("solr")))
 
-    def escape(self, query):
+    @staticmethod
+    def escape(query):
         r"""Escape special characters in the query string
 
-        >>> solr = Solr("")
-        >>> solr.escape("a[b]c")
+        >>> Solr.escape("a[b]c")
         'a\\[b\\]c'
         """
         chars = r'+-!(){}[]^"~*?:\\'
         pattern = re.compile("([%s])" % re.escape(chars))
-        return pattern.sub(r'\\\1', query)
+        return pattern.sub(r"\\\1", query)
 
-    def get(
+    async def get_async(
         self,
         key: str,
         fields: list[str] | None = None,
         doc_wrapper: Callable[[dict], T] = web.storage,
-        request_label: SolrRequestLabel = 'UNLABELLED',
+        request_label: SolrRequestLabel = "UNLABELLED",
     ) -> T | None:
         """Get a specific item from solr"""
-        logger.info(f"solr /get: {key}, {fields}")
-        resp = self.session.get(
-            f"{self.base_url}/get",
-            # It's unclear how field=None is getting in here; a better fix would be at the source.
-            params={
-                'id': key,
-                **(
-                    {'fl': ','.join([field for field in fields if field])}
-                    if fields
-                    else {}
-                ),
-                'ol.label': request_label,
-            },
-            timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
+        logger.debug(f"solr /get: {key}, {fields}")
+        resp = (
+            await self.get_async_session().get(
+                f"{self.base_url}/get",
+                # It's unclear how field=None is getting in here; a better fix would be at the source.
+                params={
+                    "id": key,
+                    **({"fl": ",".join([field for field in fields if field])} if fields else {}),
+                    "ol.label": request_label,
+                },
+                timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
+            )
         ).json()
 
         # Solr returns {doc: null} if the record isn't there
-        return doc_wrapper(resp['doc']) if resp['doc'] else None
+        return doc_wrapper(resp["doc"]) if resp["doc"] else None
 
-    def get_many(
+    async def get_many_async(
         self,
         keys: Iterable[str],
         fields: Iterable[str] | None = None,
         doc_wrapper: Callable[[dict], T] = web.storage,
+        request_label: SolrRequestLabel = "UNLABELLED",
     ) -> list[T]:
         ids = list(keys)
         if not ids:
             return []
-        logger.info(f"solr /get: {ids}, {fields}")
-        resp = self.session.post(
-            f"{self.base_url}/get",
-            data={
-                'ids': ','.join(ids),
-                **({'fl': ','.join(fields)} if fields else {}),
-            },
-            timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
+        logger.debug(f"solr /get: {ids}, {fields}")
+        resp = (
+            await self.get_async_session().post(
+                f"{self.base_url}/get",
+                data={
+                    "ids": ",".join(ids),
+                    **({"fl": ",".join(fields)} if fields else {}),
+                    "ol.label": request_label,
+                },
+                timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
+            )
         ).json()
-        return [doc_wrapper(doc) for doc in resp['response']['docs']]
+        return [doc_wrapper(doc) for doc in resp["response"]["docs"]]
 
-    def update_in_place(
+    async def update_in_place_async(
         self,
         request,
         commit: bool = False,
         _timeout: int | None = DEFAULT_SOLR_TIMEOUT_SECONDS,
     ):
-        resp = self.session.post(
-            f'{self.base_url}/update?update.partial.requireInPlace=true&commit={commit}',
-            json=request,
-            timeout=_timeout,
+        resp = (
+            await self.get_async_session().post(
+                f"{self.base_url}/update?update.partial.requireInPlace=true&commit={commit}",
+                json=request,
+                timeout=_timeout,
+            )
         ).json()
         return resp
 
@@ -138,6 +207,7 @@ class Solr:
         facet_wrapper=None,
         _timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
         _pass_time_allowed=DEFAULT_PASS_TIME_ALLOWED,
+        request_label: SolrRequestLabel = "UNLABELLED",
         **kw,
     ):
         """Asynchronously execute a solr query.
@@ -145,24 +215,24 @@ class Solr:
         query can be a string or a dictionary. If query is a dictionary, query
         is constructed by concatenating all the key-value pairs with AND condition.
         """
-        params = {'wt': 'json'}
+        params: dict[str, Any] = {"wt": "json", "ol.label": request_label}
 
         for k, v in kw.items():
             # convert keys like facet_field to facet.field
-            params[k.replace('_', '.')] = v
+            params[k.replace("_", ".")] = v
 
-        params['q'] = self._prepare_select(query)
+        params["q"] = self._prepare_select(query)
 
         if rows is not None:
-            params['rows'] = rows
-        params['start'] = start or 0
+            params["rows"] = rows
+        params["start"] = start or 0
 
         if fields:
-            params['fl'] = ",".join(fields)
+            params["fl"] = ",".join(fields)
 
         if facets:
-            params['facet'] = "true"
-            params['facet.field'] = []
+            params["facet"] = "true"
+            params["facet.field"] = []
 
             for f in facets:
                 if isinstance(f, dict):
@@ -171,30 +241,24 @@ class Solr:
                         params[f"f.{name}.facet.{k}"] = v
                 else:
                     name = f
-                params['facet.field'].append(name)
+                params["facet.field"].append(name)
 
         json_data = (
             await self.raw_request(
-                'select',
+                "select",
                 urlencode(params, doseq=True),
                 _timeout=_timeout,
                 _pass_time_allowed=_pass_time_allowed,
             )
         ).json()
 
-        return self._parse_solr_result(
-            json_data, doc_wrapper=doc_wrapper, facet_wrapper=facet_wrapper
-        )
+        return self._parse_solr_result(json_data, doc_wrapper=doc_wrapper, facet_wrapper=facet_wrapper)
 
-    @functools.wraps(select_async)
-    def select(self, *args, **kwargs):
-        """
-        Synchronously execute a solr query.
-
-        This is a wrapper around the async `select_async` method.
-        All parameters are passed directly to the async version.
-        """
-        return async_bridge.run(self.select_async(*args, **kwargs))
+    # Non-async versions for backwards compatibility
+    get = async_bridge.wrap(get_async)
+    get_many = async_bridge.wrap(get_many_async)
+    update_in_place = async_bridge.wrap(update_in_place_async)
+    select = async_bridge.wrap(select_async)
 
     async def raw_request(
         self,
@@ -212,64 +276,57 @@ class Solr:
         """
         if path_or_url.startswith("http"):
             # TODO: Should this only take a path, not a full url? Would need to
-            # update worksearch.code.execute_solr_query accordingly.
+            # update worksearch.search.execute_solr_query accordingly.
             url = path_or_url
         else:
-            url = f'{self.base_url}/{path_or_url.lstrip("/")}'
+            url = f"{self.base_url}/{path_or_url.lstrip('/')}"
 
         if _timeout is not None and _pass_time_allowed:
-            if '?' in url:
-                url += f'&timeAllowed={_timeout * 1000}'
+            if "?" in url:
+                url += f"&timeAllowed={_timeout * 1000}"
             else:
-                url += f'?timeAllowed={_timeout * 1000}'
+                url += f"?timeAllowed={_timeout * 1000}"
 
         # switch to POST request when the payload is too big.
         # XXX: would it be a good idea to switch to POST always?
         if len(payload) < 500:
-            sep = '&' if '?' in url else '?'
+            sep = "&" if "?" in url else "?"
             url = url + sep + payload
-            logger.info("solr request: %s", url)
-            return await self.async_session.get(url, timeout=_timeout)
+            logger.debug("solr request: %s", url)
+            return await self.get_async_session().get(url, timeout=_timeout)
         else:
-            logger.info("solr request: %s ...", url)
-            headers = {
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
-            }
-            return await self.async_session.post(
-                url, data=payload, headers=headers, timeout=_timeout
-            )
+            logger.debug("solr request: %s ...", url)
+            headers = {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}
+            return await self.get_async_session().post(url, data=payload, headers=headers, timeout=_timeout)
 
     def _parse_solr_result(self, result, doc_wrapper, facet_wrapper):
-        response = result['response']
+        response = result["response"]
 
         doc_wrapper = doc_wrapper or web.storage
-        facet_wrapper = facet_wrapper or (
-            lambda name, value, count: web.storage(locals())
-        )
+        facet_wrapper = facet_wrapper or (lambda name, value, count: web.storage(locals()))
 
         d = web.storage()
-        d.num_found = response['numFound']
-        d.docs = [doc_wrapper(doc) for doc in response['docs']]
+        d.num_found = response["numFound"]
+        d.partial = bool(result.get("responseHeader", {}).get("partialResults"))
+        d.docs = [doc_wrapper(doc) for doc in response["docs"]]
 
-        if 'facet_counts' in result:
+        if "facet_counts" in result:
             d.facets = {}
-            for k, v in result['facet_counts']['facet_fields'].items():
-                d.facets[k] = [
-                    facet_wrapper(k, value, count) for value, count in web.group(v, 2)
-                ]
+            for k, v in result["facet_counts"]["facet_fields"].items():
+                d.facets[k] = [facet_wrapper(k, value, count) for value, count in web.group(v, 2)]
 
-        if 'highlighting' in result:
-            d.highlighting = result['highlighting']
+        if "highlighting" in result:
+            d.highlighting = result["highlighting"]
 
-        if 'spellcheck' in result:
-            d.spellcheck = result['spellcheck']
+        if "spellcheck" in result:
+            d.spellcheck = result["spellcheck"]
 
         return d
 
     def _prepare_select(self, query):
         def escape(v):
             # TODO: improve this
-            return v.replace('"', r'\"').replace("(", "\\(").replace(")", "\\)")
+            return v.replace('"', r"\"").replace("(", "\\(").replace(")", "\\)")
 
         def escape_value(v):
             if isinstance(v, tuple):  # hack for supporting range
@@ -285,13 +342,13 @@ class Solr:
                 op = "AND"
             op = " " + op + " "
 
-            q = op.join(f'{k}:{escape_value(v)}' for k, v in query.items())
+            q = op.join(f"{k}:{escape_value(v)}" for k, v in query.items())
         else:
             q = query
         return q
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     import doctest
 
     doctest.testmod()

@@ -8,6 +8,7 @@ USAGE:
     $ PYTHONPATH=. scripts/openlibrary-server conf/openlibrary.yml $GUNICORN_OPTS --bind :8080
 
 """
+
 import os
 import sys
 
@@ -18,12 +19,12 @@ from gunicorn.app.base import Application
 
 def setup_env():
     # make sure PYTHON_EGG_CACHE is writable
-    os.environ['PYTHON_EGG_CACHE'] = "/tmp/.python-eggs"
+    os.environ["PYTHON_EGG_CACHE"] = "/tmp/.python-eggs"
 
     # required when run as fastcgi
-    os.environ['REAL_SCRIPT_NAME'] = ""
+    os.environ["REAL_SCRIPT_NAME"] = ""
 
-    sys.path.append('conf')
+    sys.path.append("conf")
 
 
 def load_infogami(config_file):
@@ -31,10 +32,13 @@ def load_infogami(config_file):
     from infogami import config
     from infogami.utils import delegate  # noqa: F401 side effects may be needed
 
-    config.plugin_path += ['openlibrary.plugins']
+    config.plugin_path += ["openlibrary.plugins"]
     config.site = "openlibrary.org"
 
+    from openlibrary.config import apply_env_overrides
+
     infogami.load_config(config_file)
+    apply_env_overrides()
     setup_infobase_config(config_file)
     config.middleware.append(https_middleware)
 
@@ -66,7 +70,10 @@ class OLWSGIServer(Application):
         import infogami
 
         infogami._setup()
-        wsgi_app = self.get_wsgi_app()
+        from infogami.utils import delegate
+        from openlibrary.utils.prometheus import instrument_webpy
+
+        wsgi_app = instrument_webpy(delegate.app, self.get_wsgi_app())
         # setup middleware for handling /static
         wsgi_app = web.httpserver.StaticMiddleware(wsgi_app)
         return wsgi_app
@@ -92,8 +99,8 @@ def https_middleware(app):
     """
 
     def wrapper(environ, start_response):
-        if environ.get('HTTP_X_SCHEME') == 'https':
-            environ['wsgi.url_scheme'] = 'https'
+        if environ.get("HTTP_X_SCHEME") == "https":
+            environ["wsgi.url_scheme"] = "https"
         return app(environ, start_response)
 
     return wrapper

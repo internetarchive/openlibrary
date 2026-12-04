@@ -1,13 +1,14 @@
 /**
- * Maps tag display types to BEM suffixes.
+ * Maps tag types to their badge modifier classes.
+ * Full class names (not suffixes) so a search finds them before they're pruned from tagging-menu.css.
  */
-const classTypeSuffixes = {
-    subjects: '--subject',
-    subject_people: '--person',
-    subject_places: '--place',
-    subject_times: '--time',
-    collections: '--collection'
-}
+const typeBadgeClasses = {
+    subjects: 'selected-tag__type--subject',
+    subject_people: 'selected-tag__type--person',
+    subject_places: 'selected-tag__type--place',
+    subject_times: 'selected-tag__type--time',
+    collections: 'selected-tag__type--collection'
+};
 
 /**
  * @typedef OptionState
@@ -24,11 +25,10 @@ const classTypeSuffixes = {
 export const MenuOptionState = {
     NONE_TAGGED: 0,
     SOME_TAGGED: 1,
-    ALL_TAGGED: 2,
-}
+    ALL_TAGGED: 2
+};
 
 export class MenuOption {
-
     /**
      * Creates a new MenuOption that represents the given tag.
      *
@@ -46,7 +46,7 @@ export class MenuOption {
          * @member {HTMLElement}
          * @see {initialize}
          */
-        this.rootElement
+        this.rootElement;
 
         /**
          * Copy of the tag which is represented by this menu option.
@@ -54,7 +54,7 @@ export class MenuOption {
          * @member {Tag}
          * @readonly
          */
-        this.tag = tag
+        this.tag = tag;
 
         /**
          * Represents the amount of selected works that share this tag.
@@ -64,14 +64,14 @@ export class MenuOption {
          *
          * @member {OptionState}
          */
-        this.optionState = optionState
+        this.optionState = optionState;
 
         /**
          * Tracks number of selected works which have this tag.
          *
          * @member {Number}
          */
-        this.taggedWorksCount = taggedWorksCount
+        this.taggedWorksCount = taggedWorksCount;
     }
 
     /**
@@ -81,7 +81,7 @@ export class MenuOption {
      * this menu option
      */
     initialize() {
-        this.createMenuOption()
+        this.createMenuOption();
     }
 
     /**
@@ -91,37 +91,49 @@ export class MenuOption {
      * attached to the DOM, and does not yet have any attached event handlers.
      */
     createMenuOption() {
-        const parentElem = document.createElement('div')
-        parentElem.classList.add('selected-tag')
+        const parentElem = document.createElement('div');
+        parentElem.classList.add('selected-tag');
 
-        let bemSuffix = ''
+        let bemSuffix = '';
         switch (this.optionState) {
-        case MenuOptionState.NONE_TAGGED:
-            bemSuffix = 'none-tagged'
-            break
-        case MenuOptionState.SOME_TAGGED:
-            bemSuffix = 'some-tagged'
-            break
-        case MenuOptionState.ALL_TAGGED:
-            bemSuffix = 'all-tagged'
-            break
+            case MenuOptionState.NONE_TAGGED:
+                bemSuffix = 'none-tagged';
+                break;
+            case MenuOptionState.SOME_TAGGED:
+                bemSuffix = 'some-tagged';
+                break;
+            case MenuOptionState.ALL_TAGGED:
+                bemSuffix = 'all-tagged';
+                break;
         }
 
-        const markup = `<span class="selected-tag__status selected-tag__status--${bemSuffix}"></span>
-            <span class="selected-tag__name">${this.tag.tagName}</span>
-            <span class="selected-tag__type-container">
-                <span class="selected-tag__type selected-tag__type${classTypeSuffixes[this.tag.tagType]}">${this.tag.displayType}</span>
-            </span>`
+        // Build with safe DOM construction. `tag.tagName` and `tag.displayType`
+        // are user-controlled tag data and must never be parsed as HTML
+        // (GHSA-6xcf): render them as text, not markup.
+        const statusSpan = document.createElement('span');
+        statusSpan.className = `selected-tag__status selected-tag__status--${bemSuffix}`;
 
-        parentElem.innerHTML = markup
-        this.rootElement = parentElem
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'selected-tag__name';
+        nameSpan.textContent = this.tag.tagName;
+
+        const typeContainer = document.createElement('span');
+        typeContainer.className = 'selected-tag__type-container';
+        const typeSpan = document.createElement('span');
+        const badgeClass = typeBadgeClasses[this.tag.tagType];
+        typeSpan.className = badgeClass ? `selected-tag__type ${badgeClass}` : 'selected-tag__type';
+        typeSpan.textContent = this.tag.displayType;
+        typeContainer.appendChild(typeSpan);
+
+        parentElem.replaceChildren(statusSpan, nameSpan, typeContainer);
+        this.rootElement = parentElem;
     }
 
     /**
      * Removes this MenuOption from the DOM.
      */
     remove() {
-        this.rootElement.remove()
+        this.rootElement.remove();
     }
 
     /**
@@ -135,28 +147,29 @@ export class MenuOption {
      * @see {initialize}
      */
     updateMenuOptionState(menuOptionState) {
-        if (this.rootElement) {  // `rootElement` not set until `initialize` is called
-            this.optionState = menuOptionState
-            const statusIndicator = this.rootElement.querySelector('.selected-tag__status')
+        if (this.rootElement) {
+            // `rootElement` not set until `initialize` is called
+            this.optionState = menuOptionState;
+            const statusIndicator = this.rootElement.querySelector('.selected-tag__status');
             switch (menuOptionState) {
-            case MenuOptionState.NONE_TAGGED:
-                statusIndicator.classList.remove('selected-tag__status--all-tagged', 'selected-tag__status--some-tagged')
-                statusIndicator.classList.add('selected-tag__status--none-tagged')
-                break;
-            case MenuOptionState.SOME_TAGGED:
-                statusIndicator.classList.remove('selected-tag__status--all-tagged', 'selected-tag__status--none-tagged')
-                statusIndicator.classList.add('selected-tag__status--some-tagged')
-                break;
-            case MenuOptionState.ALL_TAGGED:
-                statusIndicator.classList.remove('selected-tag__status--none-tagged', 'selected-tag__status--some-tagged')
-                statusIndicator.classList.add('selected-tag__status--all-tagged')
-                break;
-            default:
-                // XXX : `optionState` is now incorrect
-                throw new Error('Unexpected value passed for menu option state.')
+                case MenuOptionState.NONE_TAGGED:
+                    statusIndicator.classList.remove('selected-tag__status--all-tagged', 'selected-tag__status--some-tagged');
+                    statusIndicator.classList.add('selected-tag__status--none-tagged');
+                    break;
+                case MenuOptionState.SOME_TAGGED:
+                    statusIndicator.classList.remove('selected-tag__status--all-tagged', 'selected-tag__status--none-tagged');
+                    statusIndicator.classList.add('selected-tag__status--some-tagged');
+                    break;
+                case MenuOptionState.ALL_TAGGED:
+                    statusIndicator.classList.remove('selected-tag__status--none-tagged', 'selected-tag__status--some-tagged');
+                    statusIndicator.classList.add('selected-tag__status--all-tagged');
+                    break;
+                default:
+                    // XXX : `optionState` is now incorrect
+                    throw new Error('Unexpected value passed for menu option state.');
             }
         } else {
-            throw new Error('MenuOption must be initialized before state can be updated.')
+            throw new Error('MenuOption must be initialized before state can be updated.');
         }
     }
 
@@ -166,15 +179,15 @@ export class MenuOption {
      * Fires an `option-hidden` event when this is called.
      */
     hide() {
-        this.rootElement.classList.add('hidden')
-        this.rootElement.dispatchEvent(new CustomEvent('option-hidden'))
+        this.rootElement.classList.add('hidden');
+        this.rootElement.dispatchEvent(new CustomEvent('option-hidden'));
     }
 
     /**
      * Shows this menu option.
      */
     show() {
-        this.rootElement.classList.remove('hidden')
+        this.rootElement.classList.remove('hidden');
     }
 
     /**

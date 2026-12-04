@@ -1,26 +1,23 @@
-import { defineCustomElement as VueDefineCustomElement, h, createApp, getCurrentInstance } from 'vue';
-import { createWebComponent } from 'vue-web-component-wrapper';
+import { defineCustomElement } from 'vue';
 import AsyncComputed from 'vue-async-computed';
-import { kebabCase } from 'lodash';
-
 
 export const createWebComponentSimple = (rootComponent, name) => {
     // This is the name we use in the DOM like: <ol-barcode-scanner></ol-barcode-scanner>
-    const elementName = `ol-${kebabCase(name)}`;
+    const kebabName = name
+        .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+        .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
+        .toLowerCase();
+    const elementName = `ol-${kebabName}`;
 
-    createWebComponent({
-        rootComponent,
-        elementName,
-        VueDefineCustomElement,
-        h,
-        createApp,
-        getCurrentInstance,
-        plugins: {
-            install(GivenVue) {
-                if (elementName === 'ol-merge-ui') {
-                    GivenVue.use(AsyncComputed);
-                }
-            },
+    const WebComponent = defineCustomElement(rootComponent, {
+        configureApp(app) {
+            if (elementName === 'ol-merge-ui') {
+                app.use(AsyncComputed);
+            }
         }
     });
+
+    if (!customElements.get(elementName)) {
+        customElements.define(elementName, WebComponent);
+    }
 };

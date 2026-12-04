@@ -1,15 +1,10 @@
 import asyncio
+import contextvars
+import functools
 import threading
+import weakref
 from collections.abc import Callable, Coroutine
-from contextvars import ContextVar
-from dataclasses import dataclass
 from typing import Any, ParamSpec, TypeVar
-
-import web
-from fastapi import Request
-
-from infogami.infobase.client import Site
-from infogami.utils.delegate import create_site
 
 # Start a persistent event loop in a background thread.
 # This avoids creating/destroying a loop on every call to select().
@@ -32,62 +27,75 @@ class AsyncBridge:
         self._thread.start()
 
     def run[T](self, coro: Coroutine[Any, Any, T]) -> T:
-        return asyncio.run_coroutine_threadsafe(coro, self._loop).result()
+        if threading.current_thread() is self._thread:
+            coro.close()
+            raise RuntimeError("AsyncBridge.run() cannot be called from its own event loop")
+        ctx = contextvars.copy_context()
 
-    def wrap(self, func: Callable[P, Coroutine[Any, Any, T]]) -> Callable[P, T]:
-        """Wrap an async function so it can be called from sync code, preserving type hints."""
+        async def _in_ctx() -> T:
+            return await asyncio.get_running_loop().create_task(coro, context=ctx)
+
+        return asyncio.run_coroutine_threadsafe(_in_ctx(), self._loop).result()
+
+    def wrap(
+        self,
+        func: Callable[P, Coroutine[Any, Any, T]],
+        name: str | None = None,
+    ) -> Callable[P, T]:
+        """Wrap an async function so it can be called from sync code, preserving type hints.
+
+        Args:
+            func: The async function to wrap
+            name: Optional custom name for the wrapper. Defaults to func.__name__.
+                  Use this when registering with @public to ensure correct template globals.
+        """
 
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
             return self.run(func(*args, **kwargs))
 
+        wrapper.__name__ = name if name is not None else func.__name__
+        wrapper.__doc__ = func.__doc__
+        # Stack samplers (py-spy, used by scripts/monitoring/olspy.sh) read the code object's
+        # name, not __name__. Without this every bridged call shows up as `wrapper`, so a worker
+        # blocked on e.g. a Solr query is indistinguishable from one blocked on anything else.
+        wrapper.__code__ = wrapper.__code__.replace(co_name=func.__name__, co_qualname=func.__qualname__)
         return wrapper
 
 
 async_bridge = AsyncBridge()
 
-################### ContextVariables ###################
 
+def cache_per_event_loop[T](factory: Callable[[], T]) -> Callable[[], T]:
+    """Cache a zero-arg factory's result once per running event loop.
 
-@dataclass(frozen=True)
-class RequestContextVars:
+    Some resources (notably `httpx.AsyncClient`) lazily bind internal
+    `asyncio.Lock`/`asyncio.Event` primitives to whichever event loop is
+    running the first time a pooled connection is genuinely contended for,
+    and can't be safely reused from a different loop afterwards. `AsyncBridge`
+    above runs a persistent event loop on its own thread, separate from
+    whatever loop the caller is on (e.g. FastAPI's), so a single process-wide
+    client eventually raises `RuntimeError: ... is bound to a different event
+    loop` once a connection created on one loop gets reused on the other.
+
+    Caching per-loop preserves connection pooling/keep-alive/DNS-caching
+    *within* a loop while keeping different loops fully isolated.
+    `WeakKeyDictionary` lets cached values for short-lived loops (e.g. a
+    `pytest-asyncio` per-test loop) get garbage collected instead of piling
+    up for the life of the process.
+
+    Each call to this function returns an independent cache, same as
+    `functools.lru_cache` -- wrapping the same factory twice gives you two
+    unrelated per-loop registries, not a shared one.
     """
-    These are scoped to a specific request and should be derived directly from the request.
-    Use sparingly.
-    """
+    cached: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, T] = weakref.WeakKeyDictionary()
 
-    x_forwarded_for: str | None
-    user_agent: str | None
+    @functools.wraps(factory)
+    def get() -> T:
+        loop = asyncio.get_running_loop()
+        value = cached.get(loop)
+        if value is None:
+            value = factory()
+            cached[loop] = value
+        return value
 
-
-req_context: ContextVar[RequestContextVars] = ContextVar("req_context")
-
-# TODO: Create an async and stateless version of site so we don't have to do this
-site: ContextVar[Site] = ContextVar("site")
-
-
-def set_context_from_legacy_web_py() -> None:
-    """
-    Extracts context from the global web.ctx (sync) and populates ContextVars.
-    """
-    site.set(create_site())
-    req_context.set(
-        RequestContextVars(
-            x_forwarded_for=web.ctx.env.get("HTTP_X_FORWARDED_FOR"),
-            user_agent=web.ctx.env.get("HTTP_USER_AGENT"),
-        )
-    )
-
-
-def set_context_from_fastapi(request: Request) -> None:
-    """
-    Extracts context from a FastAPI request (async) and populates ContextVars.
-    Should be called within the middleware stack.
-    """
-    # NOTE: Avoid adding new fields here if they can be passed as function arguments instead.
-    site.set(create_site())
-    req_context.set(
-        RequestContextVars(
-            x_forwarded_for=request.headers.get("X-Forwarded-For"),
-            user_agent=request.headers.get("User-Agent"),
-        )
-    )
+    return get

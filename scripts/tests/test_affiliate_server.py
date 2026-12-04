@@ -4,13 +4,14 @@
 
 import json
 import sys
-from typing import Any
-from unittest.mock import MagicMock
+from typing import Any, ClassVar
+from unittest.mock import MagicMock, patch
 
 import pytest
+import web
 
 # TODO: Can we remove _init_path someday :(
-sys.modules['_init_path'] = MagicMock()
+sys.modules["_init_path"] = MagicMock()
 from openlibrary.mocks.mock_infobase import mock_site  # noqa: F401
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
@@ -19,6 +20,7 @@ from scripts.affiliate_server import (
     get_isbns_from_book,
     get_isbns_from_books,
     get_pending_books,
+    load_config,
     make_cache_key,
     process_google_book,
 )
@@ -51,7 +53,7 @@ amz_books = {
         "isbn_13": [f"12345678901{i}"],
         "cover": [int(f"1234567{i}")],
         "title": f"Book {i}",
-        "authors": [{'name': f"Last_{i}a, First"}, {'name': f"Last_{i}b, First"}],
+        "authors": [{"name": f"Last_{i}a, First"}, {"name": f"Last_{i}b, First"}],
         "publishers": [f"Publisher {i}"],
         "publish_date": f"Aug 0{i}, 2023",
         "number_of_pages": int(f"{i}00"),
@@ -69,13 +71,11 @@ def test_get_editions_for_books(mock_site):  # noqa: F811
     Attempting to save many ol editions and then get them back...
     """
     start = len(mock_site.docs)
-    mock_site.save_many(ol_editions.values())
+    mock_site.save_many(list(ol_editions.values()))
     assert len(mock_site.docs) - start == len(ol_editions)
     editions = get_editions_for_books(amz_books.values())
     assert len(editions) == len(ol_editions)
-    assert sorted(edition.key for edition in editions) == [
-        f"/books/OL{i}M" for i in range(8)
-    ]
+    assert sorted(edition.key for edition in editions) == [f"/books/OL{i}M" for i in range(8)]
 
 
 def test_get_pending_books(mock_site):  # noqa: F811
@@ -86,7 +86,7 @@ def test_get_pending_books(mock_site):  # noqa: F811
     assert len(get_pending_books(amz_books.values())) == len(amz_books)
     # Save corresponding ol editions into the mock site
     start = len(mock_site.docs)
-    mock_site.save_many(ol_editions.values())  # Save the ol editions
+    mock_site.save_many(list(ol_editions.values()))  # Save the ol editions
     assert len(mock_site.docs) - start == len(ol_editions)
     books = get_pending_books(amz_books.values())
     assert len(books) == 6  # Only 6 books are missing covers, titles, authors, etc.
@@ -118,10 +118,10 @@ def test_get_isbns_from_books():
         },
     ]
     assert get_isbns_from_books(books) == [
-        '1234567890',
-        '1234567890123',
-        '1234567890124',
-        '1234567891',
+        "1234567890",
+        "1234567890123",
+        "1234567890124",
+        "1234567891",
     ]
 
 
@@ -147,9 +147,7 @@ def test_prioritized_identifier_serialize_to_json() -> None:
     `PrioritizedIdentifier` needs to be be serializable to JSON because it is sometimes
     called in, e.g. `json.dumps()`.
     """
-    p_identifier = PrioritizedIdentifier(
-        identifier="1111111111", priority=Priority.HIGH
-    )
+    p_identifier = PrioritizedIdentifier(identifier="1111111111", priority=Priority.HIGH)
     dumped_identifier = json.dumps(p_identifier.to_dict())
     dict_identifier = json.loads(dumped_identifier)
 
@@ -158,7 +156,7 @@ def test_prioritized_identifier_serialize_to_json() -> None:
 
 
 @pytest.mark.parametrize(
-    ('isbn_or_asin', 'expected_key'),
+    ("isbn_or_asin", "expected_key"),
     [
         ({"isbn_10": [], "isbn_13": ["9780747532699"]}, "9780747532699"),  # Use 13.
         (
@@ -231,7 +229,7 @@ expected_output_complete = {
 
 # Parametrized tests for different missing fields
 @pytest.mark.parametrize(
-    ('input_data', 'expected_output'),
+    ("input_data", "expected_output"),
     [
         (complete_book_data, expected_output_complete),
         # Missing ISBN_13
@@ -245,9 +243,7 @@ expected_output_complete = {
                             "title": "Бал моей мечты",
                             "authors": ["Светлана Лубенец"],
                             "publishedDate": "2009",
-                            "industryIdentifiers": [
-                                {"type": "ISBN_10", "identifier": "5699350136"}
-                            ],
+                            "industryIdentifiers": [{"type": "ISBN_10", "identifier": "5699350136"}],
                             "pageCount": 153,
                             "publisher": "Some Publisher",
                         }
@@ -309,9 +305,7 @@ expected_output_complete = {
                     {
                         "volumeInfo": {
                             "title": "Бал моей мечты",
-                            "industryIdentifiers": [
-                                {"type": "ISBN_13", "identifier": "9785699350131"}
-                            ],
+                            "industryIdentifiers": [{"type": "ISBN_13", "identifier": "9785699350131"}],
                         }
                     }
                 ],
@@ -358,3 +352,49 @@ def test_process_google_book_multiple_items():
         ],
     }
     assert process_google_book(input_data) is None
+
+
+class TestLoadConfigRequiresCreatorsAPI:
+    """
+    The Creators API is the only supported Amazon client as of #13277; the legacy
+    PA-API fallback was removed once Creators was confirmed live in production.
+
+    Before that, `load_config` silently downgraded to legacy whenever Creators
+    credentials were incomplete -- which is why the outage post-mortem could not tell
+    from the code which client was serving traffic. These pin that a downgrade can no
+    longer happen quietly.
+    """
+
+    CREATORS: ClassVar[dict[str, str]] = {"key": "ck", "secret": "cs", "id": "ci", "version": "3.1"}
+    LEGACY: ClassVar[dict[str, str]] = {"key": "lk", "secret": "ls", "id": "li"}
+
+    def _load(self, creators: dict | None, legacy: dict | None):
+        """Run load_config against a synthetic config; return the patched Creators class."""
+        cfg: dict[str, Any] = {"http_proxy": "http://user:pass@squid:3128"}
+        if creators is not None:
+            cfg["amazon_creators_api"] = creators
+        if legacy is not None:
+            cfg["amazon_api"] = legacy
+
+        with (
+            patch("scripts.affiliate_server.setup_for_script"),
+            patch("scripts.affiliate_server.stats"),
+            patch("scripts.affiliate_server.config", new=cfg),
+            patch("scripts.affiliate_server.AmazonCreatorsAPI") as creators_cls,
+            patch.object(web, "amazon_api", None, create=True),  # load_config() sets it
+        ):
+            load_config("openlibrary.yml")
+            return creators_cls
+
+    def test_creators_credentials_build_the_client(self):
+        assert self._load(self.CREATORS, None).called
+
+    def test_only_legacy_credentials_raises(self):
+        """Legacy creds no longer buy a working affiliate server -- fail, don't downgrade."""
+        with pytest.raises(RuntimeError, match="missing required amazon_creators_api"):
+            self._load(None, self.LEGACY)
+
+    def test_partial_creators_credentials_raises(self):
+        """One missing key must fail loudly, not half-configure or revert to legacy."""
+        with pytest.raises(RuntimeError, match="missing required amazon_creators_api"):
+            self._load({"key": "ck", "secret": None, "id": "ci"}, self.LEGACY)

@@ -1,4 +1,4 @@
-collect_ignore = ['test_listapi.py', 'test_ratingsapi.py']
+collect_ignore = ["test_listapi.py", "test_ratingsapi.py"]
 
 
 def pytest_addoption(parser):
@@ -8,7 +8,6 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
-    print("pytest_configure", config.getvalue("server"))
 
     if config.getvalue("server"):
         collect_ignore[:] = []

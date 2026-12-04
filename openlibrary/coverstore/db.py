@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 
 import web
 
@@ -19,7 +19,7 @@ def get_category_id(category):
     global _categories
     if _categories is None:
         _categories = {}
-        for c in getdb().select('category'):
+        for c in getdb().select("category"):
             _categories[c.name] = c.id
     return _categories.get(category)
 
@@ -38,14 +38,14 @@ def new(
     height,
 ):
     category_id = get_category_id(category)
-    now = datetime.datetime.utcnow()
+    now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
 
     db = getdb()
 
     t = db.transaction()
     try:
         cover_id = db.insert(
-            'cover',
+            "cover",
             category_id=category_id,
             filename=filename,
             filename_s=filename_s,
@@ -80,30 +80,51 @@ def query(category, olid, offset=0, limit=10):
         if len(olid) == 0:
             olid = [-1]
         where = web.reparam(
-            'deleted=$deleted AND category_id = $category_id AND olid IN $olid',
+            "deleted=$deleted AND category_id = $category_id AND olid IN $olid",
             locals(),
         )
     elif olid is None:
-        where = web.reparam('deleted=$deleted AND category_id=$category_id', locals())
+        where = web.reparam("deleted=$deleted AND category_id=$category_id", locals())
     else:
-        where = web.reparam(
-            'deleted=$deleted AND category_id=$category_id AND olid=$olid', locals()
-        )
+        where = web.reparam("deleted=$deleted AND category_id=$category_id AND olid=$olid", locals())
 
     result = getdb().select(
-        'cover',
-        what='*',
+        "cover",
+        what="*",
         where=where,
-        order='last_modified desc',
+        order="last_modified desc",
         offset=offset,
         limit=limit,
     )
     return result.list()
 
 
-def details(id):
+class CoverDbDetails(web.storage):
+    id: int
+    category_id: int
+    olid: str
+    filename: str
+    filename_s: str
+    filename_m: str
+    filename_l: str
+    author: str
+    ip: str
+    source_url: str
+    source: str
+    isbn: str
+    width: int
+    height: int
+    failed: bool
+    archived: bool
+    uploaded: bool
+    deleted: bool
+    created: dt.datetime
+    last_modified: dt.datetime
+
+
+def details(id: int) -> CoverDbDetails | None:
     try:
-        return getdb().select('cover', what='*', where="id=$id", vars=locals())[0]
+        return getdb().select("cover", what="*", where="id=$id", vars=locals())[0]
     except IndexError:
         return None
 
@@ -112,7 +133,7 @@ def touch(id):
     """Sets the last_modified of the specified cover to the current timestamp.
     By doing so, this cover become comes in the top in query because the results are ordered by last_modified.
     """
-    now = datetime.datetime.utcnow()
+    now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
     db = getdb()
     t = db.transaction()
     try:
@@ -127,13 +148,13 @@ def touch(id):
 
 def delete(id):
     true = True
-    now = datetime.datetime.utcnow()
+    now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
 
     db = getdb()
     t = db.transaction()
     try:
         db.query(
-            'UPDATE cover set deleted=$true AND last_modified=$now WHERE id=$id',
+            "UPDATE cover set deleted=$true AND last_modified=$now WHERE id=$id",
             vars=locals(),
         )
         db.insert("log", action="delete", timestamp=now, cover_id=id)
@@ -145,5 +166,5 @@ def delete(id):
 
 
 def get_filename(id):
-    d = getdb().select('cover', what='filename', where='id=$id', vars=locals())
+    d = getdb().select("cover", what="filename", where="id=$id", vars=locals())
     return (d and d[0].filename) or None

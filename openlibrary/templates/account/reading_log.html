@@ -1,9 +1,8 @@
-$def with (docs, key, shelf_count, doc_count, owners_page, current_page, sort_order='desc', user=None, include_ratings=False, q=None, results_per_page=25, ratings=[], checkin_year=None)
+$def with (docs, key, shelf_count, doc_count, owners_page, current_page, sort_order='desc', user=None, include_ratings=False, q=None, results_per_page=25, ratings=[], checkin_year=None, mode='everything', meta_photo_url=None, unavailable_sorts=None)
 
 $ username = user.key.split('/')[-1]
-$ meta_photo_url = "https://archive.org/services/img/%s" % get_internet_archive_id(user.key)
 $ userDisplayName = user.displayname or ctx.user.displayname
-$ readlog_keys = ['want-to-read', 'already-read', 'currently-reading']
+$ readlog_keys = ['want-to-read', 'already-read', 'currently-reading', 'stopped-reading']
 
 $if key == 'currently-reading':
   $ og_title = _("Books %(username)s is reading", username=userDisplayName)
@@ -11,6 +10,9 @@ $if key == 'currently-reading':
 $elif key == 'want-to-read':
   $ og_title = _("Books %(username)s wants to read", username=userDisplayName)
   $ og_description = _("%(username)s wants to read %(total)d books. Join %(username)s on OpenLibrary.org and share the books that you'll soon be reading!", username=userDisplayName, total=shelf_count)
+$elif key == 'stopped-reading':
+  $ og_title = _("Books %(username)s stopped reading", username=userDisplayName)
+  $ og_description = _("%(username)s stopped reading %(total)d books. Join %(username)s on OpenLibrary.org to share your own reading updates!", username=userDisplayName, total=shelf_count)
 $elif key == 'already-read':
   $if checkin_year:
     $ og_title = _("Books %(username)s has read in %(year)d", username=userDisplayName, year=checkin_year)
@@ -36,35 +38,54 @@ $add_metatag(property="og:image", content=meta_photo_url)
   $if len(docs) > 0:
     $if key in readlog_keys:
       <form method="GET" class="olform pagesearchbox">
+        $if mode != 'everything':
+          <input type="hidden" name="mode" value="$mode"/>
         $:render_template("search/searchbox", q=query_param('q'), placeholder=_('Search your reading log'))
       </form>
 
+    $# Scoped to this shelf: results-filter-toggle.js only rewrites `mode` in the
+    $# URL and stores nothing, so the search page's filters stay out of it.
+    $ ebooks_only = mode == "ebooks"
+    $ is_filtered = bool(q) or mode != 'everything'
     <div class="search-results-stats">
-      $if q:
-        $ungettext('%(count)s hit', '%(count)s hits', doc_count, count=commify(doc_count))
-      $else:
-        <span class="mybooks-tools"><img src="/images/icons/icon_sort.png" alt="$_('Sorting by')" style="margin-right:10px;" width="9" height="11">
-          $if sort_order == 'desc':
-            <strong class="lightgreen">$_("Date Added (newest)")</strong>
-            |
-            <a href="$changequery(sort='asc')">$_("Date Added (oldest)")</a>
-          $else:
-            <a href="$changequery(sort='desc')">$_("Date Added (newest)")</a>
-            |
-            <strong class="lightgreen">$_("Date Added (oldest)")</strong>
-        </span>
+      $# Shown while filtered even with no results, so it's always possible to
+      $# switch back off. No sublabel count: unlike the author page, counting a
+      $# shelf's readable books means querying Solr with every logged work id.
+      $if doc_count > 1 or ebooks_only:
+        <ol-toggle
+          class="results-filter-toggle"
+          variant="button"
+          label="$_('Readable Only')"
+          accessible-label="$_('Filter by availability')"
+          data-filter-param="mode"
+          data-filter-value="ebooks"
+          $cond(ebooks_only, 'checked')
+        ></ol-toggle>
 
-      $ layout = get_remembered_layout()
-      $:render_template("search/layout_options.html", selected_layout=layout)
+      $if is_filtered:
+        $ungettext('%(count)s hit', '%(count)s hits', doc_count, count=commify(doc_count))
+
+      $# Sort and layout shape the results rather than filter them, so they sit
+      $# at the far end of the row — same split as the search page.
+      <div class="search-results-stats__tools">
+        $# Year pages always list by check-in date, so sorting would do nothing.
+        $if sort_order and not checkin_year:
+          $:render_jinja_template("search/sort_options.html.jinja", menu=sort_menu(sort_order, exclude=unavailable_sorts, default_sort='desc', scheme='reading_log'))
+
+        $ layout = get_remembered_layout()
+        $:render_template("search/layout_options.html", selected_layout=layout)
+      </div>
     </div>
 
     $if not checkin_year:
-      $:macros.Pager(int(current_page), doc_count, results_per_page=results_per_page)
-    <ul class="list-books $cond(layout == 'grid', 'list-books--grid')">
+      $:macros.OlPagination(int(current_page), ceil(doc_count / results_per_page))
+    $ bookshelf_id = {'want-to-read': 1, 'currently-reading': 2, 'already-read': 3, 'stopped-reading': 4}.get(key, None)
+    $# data-shelf lets book-state.js mark a row whose book has left this shelf.
+    <ul class="list-books $cond(layout == 'grid', 'list-books--grid')" $:cond(bookshelf_id and owners_page, 'data-shelf="%d"' % (bookshelf_id or 0), '')>
       $if docs:
-        $ bookshelf_id = {'want-to-read': 1, 'currently-reading': 2, 'already-read': 3}.get(key, None)
         $ doc_number = 1
-        $ shelves = ['want to read', 'currently reading', 'already read']
+        $ shelves = ['want to read', 'currently reading', 'already read', 'stopped reading']
+        $ reading_states = get_reading_states(ctx.user, [doc.get('work') or doc for doc in docs])
         $# enumerate because using zip() will result in empty iterator when no ratings are passed, and ratings are only used on already-read.
         $for idx, doc in enumerate(docs):
           $if doc.get('work', {}):
@@ -73,23 +94,24 @@ $add_metatag(property="og:image", content=meta_photo_url)
             $ work['log']['shelf'] = shelves[doc['bookshelf_id'] - 1]
           $else:
             $ work = doc
-          $ star_rating = macros.StarRatings(work, redir_url='/account/books/already-read', id=doc_number, rating=ratings[idx]) if include_ratings else None
-          $:macros.SearchResultsWork(work, availability=doc.get('availability'), rating=star_rating, include_dropper=(bookshelf_id and owners_page), seq_index=loop.index0)
+          $ star_rating = macros.StarRatings(work, id=doc_number, rating=ratings[idx]) if include_ratings else None
+          $:macros.SearchResultsWork(work, availability=doc.get('availability'), rating=star_rating, include_dropper=(bookshelf_id and owners_page), reading_states=reading_states, layout=layout, seq_index=loop.index0)
           $ doc_number = doc_number + 1
     </ul>
     $if not checkin_year:
-      $:macros.Pager(int(current_page), doc_count, results_per_page=results_per_page)
+      $:macros.OlPagination(int(current_page), ceil(doc_count / results_per_page))
   $else:
     <ul class="list-books">
-      $if q:
+      $if q or mode != 'everything':
         $ query = query_param('q')
         <div class="center">
           <hr>
           <div class="red">$_("No results found in this shelf") </div>
           <hr>
-          <div>
-            <a href="/search?$urlencode(dict(q=query))">$_('Search all of Open Library for "%s"?' % query)</a>
-          </div>
+          $if q:
+            <div>
+              <a href="/search?$urlencode(dict(q=query))">$_('Search all of Open Library for "%s"?' % query)</a>
+            </div>
         </div>
       $elif checkin_year:
         <p>$_("You haven't marked any books as read for this year.")</p>
