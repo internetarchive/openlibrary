@@ -1,0 +1,61 @@
+{#- /import/feeds. Takes `nav` (for the batch import tabs), `feeds` (FeedRegistry rows), `batches` (each feed's import
+    batch by feed id, from registry_admin.find_batches), `statuses` (import_item statuses, in order), `commify` and `datestr`. -#}
+<div id="contentHead">
+    <h1>{{ _("Import Feeds") }}</h1>
+</div>
+<div id="contentBody" class="batchImportList">
+    {% include "BatchImportNavigation.html.jinja" %}
+    <p>
+        <ol-button href="/import/feeds/new" size="small">
+            {{ _("Add Feed") }}
+        </ol-button>
+    </p>
+    <table class="changeHistory batch-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>{{ _("Provider") }}</th>
+                <th>{{ _("Type") }}</th>
+                <th>{{ _("URL") }}</th>
+                <th>{{ _("Status") }}</th>
+                <th>{{ _("Connector") }}</th>
+                <th>{{ _("Harvested up to") }}</th>
+                <th class="batch-table__progress">{{ _("Batch") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for feed in feeds %}
+                {% set batch = batches.get(feed.id) %}
+                <tr>
+                    <td>
+                        <a href="/import/feeds/{{ feed.id }}">{{ feed.id }}</a>
+                    </td>
+                    <td>
+                        <a href="/import/feeds/{{ feed.id }}">{{ feed.provider_name }}</a>
+                    </td>
+                    <td>{{ feed.feed_type }}</td>
+                    <td class="feed-table__url">{{ feed.url }}</td>
+                    <td>{{ feed.status }}</td>
+                    <td>{{ feed.id_strategy }}, {{ feed.cursor_style }}</td>
+                    <td>{{ datestr(feed.last_updated) if feed.last_updated else "—" }}</td>
+                    <td class="batch-table__progress">
+                        {% if batch %}
+                            {% set total = batch.status_counts.values() | sum %}
+                            <a href="/import/batch/{{ batch.batch_id }}">{{ batch.name }}</a>
+                            <div class="batch-table__bar" style="--batch-item-count: {{ total }};">
+                                {% include "batch_import_progress.html.jinja" %}
+                                <span class="batch-table__count">{{ commify(total) }}</span>
+                            </div>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="8">{{ _("No feeds are registered.") }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

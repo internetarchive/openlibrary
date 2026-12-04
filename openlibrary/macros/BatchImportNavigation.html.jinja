@@ -1,0 +1,14 @@
+{# The batch import tabs. Takes `nav`: a dict with the request's `path` and whether the user `is_admin`. #}
+<ul class="nav-bar">
+    <li class="{{ 'selected' if nav.path == '/import/batch/new' else '' }}">
+        <a data-ol-link-track="BatchImportNav|NewBatch" href="/import/batch/new">{{ _("New Batch Import") }}</a>
+    </li>
+    {% if nav.is_admin %}
+        <li class="{{ 'selected' if nav.path == '/import/batch' else '' }}">
+            <a data-ol-link-track="BatchImportNav|All" href="/import/batch">{{ _("All Batches") }}</a>
+        </li>
+        <li class="{{ 'selected' if nav.path == '/import/feeds' else '' }}">
+            <a data-ol-link-track="BatchImportNav|Feeds" href="/import/feeds">{{ _("Feeds") }}</a>
+        </li>
+    {% endif %}
+</ul>
