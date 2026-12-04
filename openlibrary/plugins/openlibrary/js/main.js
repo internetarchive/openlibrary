@@ -205,9 +205,9 @@ $(function () {
         import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
     }
 
-    // conditionally load list seed item deletion dialog functionality based on id on lists pages
-    if (document.getElementById('listResults')) {
-        import('./lists/ListViewBody.js');
+    const listResults = document.getElementById('listResults');
+    if (listResults) {
+        import('./lists/ListViewBody.js').then(module => module.initListDeletion(listResults));
     }
 
     // Snippets feed page (/snippets)
