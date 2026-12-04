@@ -2,7 +2,8 @@
  * Batch imports: the listing table and a batch's card, each with a progress bar
  * segmented by import_item status.
  * See openlibrary/templates/batch_import_list.html, batch_import_card.html and
- * batch_import_progress.html
+ * batch_import_progress.html.jinja. The import feeds page (templates/import_feeds/)
+ * reuses the table and the bar.
  */
 
 .batch-name-search {
@@ -193,6 +194,28 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+/* Feed URLs have no spaces to wrap at. */
+.feed-table__url {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A feed's status. Pending, and any unknown status, stay grey. */
+.feed-status {
+  display: inline-block;
+  padding-inline: var(--spacing-inset-xs);
+  border-radius: var(--border-radius-badge);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  white-space: nowrap;
+}
+
+.feed-status--active {
+  background-color: var(--color-success-bg);
+  color: var(--color-success-fg);
 }
 
 /* --width-breakpoint-tablet */

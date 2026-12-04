@@ -76,6 +76,15 @@ def test_advance_moves_cursor(registry_db):
     assert str(FeedRegistry.get_by_id(row.id).last_updated).startswith("2026-07-20 12:00:00")
 
 
+def test_advance_can_clear_the_force_full_reimport_flag_alone(registry_db):
+    row = FeedRegistry.register("lenny", "https://lenny/opds", id_strategy="self_link", data={"force_full_reimport": True, "local_id_is_ol_edition": True})
+    assert FeedRegistry.get_by_id(row.id).force_full_reimport is True
+    FeedRegistry.advance(row.id, last_updated=dt.datetime(2026, 7, 20), clear_force_full_reimport=True)
+    feed = FeedRegistry.get_by_id(row.id)
+    assert feed.force_full_reimport is False
+    assert feed.data == {"id_strategy": "self_link", "cursor_style": "client", "status": "pending", "local_id_is_ol_edition": True}
+
+
 def test_all_lists_in_order(registry_db):
     FeedRegistry.register("a", "https://a/opds")
     FeedRegistry.register("b", "https://b/opds")

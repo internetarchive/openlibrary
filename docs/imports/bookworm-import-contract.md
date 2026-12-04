@@ -336,13 +336,13 @@ into `bookworm/`, so a literal path search returns false negatives):
 | `core/bookworm.py` | *none* | **not carried forward** |
 | `core/feeds.py` | *none* | **not carried forward** |
 | `docker/staging-db/schema.sql` | *none* | **not carried forward** |
-| `templates/admin/imports_registry.html` | *none* | **not carried forward** |
+| `templates/admin/imports_registry.html` | `fastapi/import_feeds.py` (`/import/feeds`) | **superseded** — a read-only feed list plus "Force full re-import", not the prototype's CRUD |
 
 **The pattern is exact and consistent with everything else on this page: the
 harvest-side landed, the staging-and-service side did not.** Registry and
 OPDS parsing are on master under new names. The staging database, the
-`staged_record` buffer, the service module and the operator UI are all still
-only on a 343-behind draft.
+`staged_record` buffer and the service module are still only on a 343-behind
+draft; the operator UI has since landed as `/import/feeds`.
 
 So an implementer should **revive** `core/staged.py`, `docker/staging-db/schema.sql`
 and the admin template as starting points — they are prior art for exactly

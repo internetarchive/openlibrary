@@ -66,6 +66,12 @@ adding this cannot silently stop an already-running feed.
 """
 
 
+FORCE_FULL_REIMPORT = "force_full_reimport"
+"""``data`` key set by the /import/feeds "Force full re-import" action: the next
+successful harvest re-stages every record, skipping the unchanged-acquisitions
+gate, then clears it."""
+
+
 def _utcnow() -> dt.datetime:
     return dt.datetime.now(dt.UTC).replace(tzinfo=None)
 
@@ -161,9 +167,15 @@ class FeedRegistry(web.storage):
         return db.update("feed_registry", where="id=$id", vars={"id": id}, data=json.dumps(blob), updated=_utcnow())
 
     @staticmethod
-    def advance(id: int, last_updated: dt.datetime, data: dict | None = None) -> int:
-        """Move the processing cursor (``last_updated``) forward."""
+    def advance(id: int, last_updated: dt.datetime, data: dict | None = None, clear_force_full_reimport: bool = False) -> int:
+        """Move the processing cursor (``last_updated``) forward.
+
+        ``clear_force_full_reimport`` drops the one-shot flag from the row's
+        current ``data``, re-read here so config changed during the run is kept.
+        """
         fields: dict[str, Any] = {"last_updated": last_updated, "updated": _utcnow()}
+        if data is None and clear_force_full_reimport and (current := FeedRegistry.get_by_id(id)):
+            data = {key: value for key, value in (current.data or {}).items() if key != FORCE_FULL_REIMPORT}
         if data is not None:
             fields["data"] = json.dumps(data)
         return db.update("feed_registry", where="id=$id", vars={"id": id}, **fields)
@@ -186,6 +198,11 @@ class FeedRegistry(web.storage):
     @property
     def status(self) -> str:
         return (self.data or {}).get("status", STATUS_ACTIVE)
+
+    @property
+    def force_full_reimport(self) -> bool:
+        """Whether the next harvest must re-stage every record. See :data:`FORCE_FULL_REIMPORT`."""
+        return bool((self.data or {}).get(FORCE_FULL_REIMPORT, False))
 
     @property
     def is_active(self) -> bool:
