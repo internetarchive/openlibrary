@@ -3,6 +3,7 @@ $def with (mb, template=None, header_title="", page=None, header_count=None)
 $ header_title = header_title or mb.key
 $var title: $header_title
 
+$ mb.component_times['TotalTime'] = time()
 $def share_menu():
   $set_share_links(url=request.canonical_url, title=(page and page.name) or header_title, view_context=ctx)
   $ share_content = '<ol-button variant="ghost" no-chevron slot="trigger" data-ol-link-track="MyBooksModalLinkClick|ShareIcon"><ol-icon name="share-2" size="sm" slot="icon-start"></ol-icon>%s</ol-button>' % _('Share')
@@ -11,7 +12,6 @@ $def share_menu():
 $ share = str(share_menu()) if mb.is_public and mb.key in mb.SHAREABLE_KEYS else ''
 $ databar = str(macros.databarView(page)) if page and mb.is_my_page else ''
 $ pending_action_msg = mb.get_pending_action_banner() if mb.me else ''
-$ mb.component_times['TotalTime'] = time()
 $:render_jinja_template("account/view.html.jinja", mb=mb, content=str(template or ''), header_title=header_title, page=page, header_count=header_count, share=share, databar=databar, request_path=request.fullpath, shelf_ids=shelf_ids(), year=current_year(), pending_action_msg=pending_action_msg)
 $ mb.component_times['TotalTime'] = time() - mb.component_times['TotalTime']
 
