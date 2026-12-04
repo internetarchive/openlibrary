@@ -4,7 +4,7 @@ Dropdown menu or singleton link component. Imported as a macro by
 shell/header.html.jinja -- macros take explicit arguments, unlike
 {% with %}{% include %} (see docs/wiki/developers/frontend/jinja.md).
 #}
-{% macro header_dropdown(props, track_prefix, current=False) %}
+{% macro header_dropdown(props, track_prefix) %}
     {% set singleton = props.links | length == 1 %}
     <div class="{{ props.name }}-component header-dropdown">
         {% if singleton %}
@@ -12,8 +12,7 @@ shell/header.html.jinja -- macros take explicit arguments, unlike
             {% set tracker_value = (track_prefix ~ '|' ~ link.track) if (track_prefix and link.get('track')) else '' %}
             <a href="{{ link.href }}"
                {%- if props.get('link-class') %} class="{{ props.get('link-class') }}"{% endif %}
-               {%- if tracker_value %} data-ol-link-track="{{ tracker_value }}"{% endif %}
-               {%- if current %} aria-current="page"{% endif -%}>
+               {%- if tracker_value %} data-ol-link-track="{{ tracker_value }}"{% endif -%}>
                 {% if props.get('icon') %}
                     {{ icon(props.icon, size="sm", extra_class="ol-button-static__icon") }}
                 {% endif %}

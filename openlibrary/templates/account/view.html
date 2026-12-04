@@ -1,7 +1,6 @@
 $def with (mb, template=None, header_title="", page=None, header_count=None)
 
 $ header_title = header_title or mb.key
-$ _x = ctx.setdefault('bodyclass', []).append('mybooks-own') if mb.is_my_page else None
 $var title: $header_title
 
 $def share_menu():

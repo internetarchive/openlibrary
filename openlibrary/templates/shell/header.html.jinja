@@ -1,8 +1,6 @@
 {# djlint:off H021 #}
 {% from "shell/header_dropdown.html.jinja" import header_dropdown %}
 {% from "shell/browse_popover.html.jinja" import browse_popover %}
-{# The viewer's own My Books pages, where the My Books tab is current. #}
-{% set on_own_my_books = "mybooks-own" in layout.body_classes %}
 <header id="header-bar" class="header-bar">
     <div class="logo-component">
         <a href="/"
@@ -26,7 +24,7 @@
         {% endif %}
     </div>
     <ul class="navigation-component">
-        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav", current=on_own_my_books) }}</li>
+        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav") }}</li>
         <li>{{ browse_popover(layout.header.browse_links, layout.header.browse_featured_count, "MainNav") }}</li>
     </ul>
     <div class="search-component">
@@ -182,7 +180,7 @@
 </ol-drawer>
 <header class="header-bar mobile">
     <ul class="navigation-component mobile">
-        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav", current=on_own_my_books) }}</li>
+        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav") }}</li>
         {# Distinct prefix so browse analytics separate the mobile tray from the
         desktop popover (see the tracking note in browse_popover.html.jinja). #}
         <li>{{ browse_popover(layout.header.browse_links, layout.header.browse_featured_count, "MainNavMobile") }}</li>

@@ -125,7 +125,7 @@ def _follows_page(username: str, key: str, page: str, request: Request) -> SiteP
         year=current_year(),
         pending_action_msg=pending_action_msg,
     )
-    return SitePage(body, page=PageMeta(title=title, bodyclass=("mybooks-own",) if mb.is_my_page else ()))
+    return SitePage(body, page=PageMeta(title=title))
 
 
 @pages.get("/people/{username}/followers")

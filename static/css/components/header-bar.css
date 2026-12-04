@@ -501,30 +501,6 @@
   }
 }
 
-/* The My Books tab on the viewer's own My Books pages takes the selected look.
-   These outrank the nav's link colours above, ghost hover included. */
-/* stylelint-disable selector-max-specificity */
-.header-bar .navigation-component li a[aria-current="page"],
-.header-bar .navigation-component li a[aria-current="page"]:visited {
-  background-color: var(--color-control-selected-bg);
-  color: var(--color-link);
-}
-
-.header-bar
-  .navigation-component
-  li
-  a[aria-current="page"]
-  .ol-button-static__icon {
-  color: inherit;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .header-bar .navigation-component li a[aria-current="page"]:hover {
-    background-color: var(--color-control-selected-bg-hover);
-  }
-}
-/* stylelint-enable selector-max-specificity */
-
 /* The 4px padding is the menu-row gutter: rows carry the rest of their 16px
  * label offset as their own padding, so the hover fill reads as a pill inside
  * the panel rather than a band running to its edges. It has to be the same on
