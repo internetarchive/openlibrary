@@ -169,14 +169,11 @@ def test_goal_shows_progress_and_year():
 
 
 def test_mobile_menu_is_labelled_for_every_viewer():
-    owner_html = render_sidebar(owners_page=True, counts=FULL_COUNTS)
-    assert 'aria-label="My Books Menu"' in owner_html
-    # The header's My Books tab opens the owner's menu.
-    assert "mobile-sidebar-trigger" not in owner_html
-    for public, counts in [(True, FULL_COUNTS), (False, {})]:
-        html = render_sidebar(public=public, counts=counts)
+    assert 'aria-label="My Books Menu"' in render_sidebar(owners_page=True, counts=FULL_COUNTS)
+    for owners_page, public, counts in [(True, True, FULL_COUNTS), (False, True, FULL_COUNTS), (False, False, {})]:
+        html = render_sidebar(owners_page=owners_page, public=public, counts=counts)
         assert "mobile-sidebar-trigger" in html
-        assert "someuser's books" in html or "someuser&#39;s books" in html
+        assert '<span class="mobile-trigger-label">someuser</span>' in html
 
 
 def test_current_list_is_marked():

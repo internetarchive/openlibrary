@@ -391,8 +391,8 @@
   /* Mobile sidebar popover */
   .mobile-sidebar-popover {
     width: 100%;
-    /* Opened from the header's My Books tab, the menu is taller than the room
-       under it on a tablet; capped, it opens below the tab and scrolls. */
+    /* The menu is taller than the room under its trigger on a tablet; capped,
+       it opens below the trigger and scrolls. */
     --ol-popover-content-max-height: min(70vh, 560px);
   }
 
@@ -407,8 +407,9 @@
     padding-block-start: var(--spacing-inset-md);
   }
 
-  /* Trigger: the same look as a secondary ol-button (fill, border, radius,
-     hover, press) so it reads as a control, not a grey banner. */
+  /* Trigger: a profile strip (avatar, name, "Menu") across the top of the
+     content. It is a row, not a raised button, so it takes the row fill on
+     hover and press and doesn't squeeze. */
   .mobile-sidebar-trigger {
     display: flex;
     align-items: center;
@@ -417,42 +418,32 @@
     width: calc(100% - 2 * var(--spacing-sm));
     min-height: var(--control-height-large);
     margin: var(--spacing-sm);
-    padding: 0 var(--spacing-md);
-    border: 1px solid var(--color-control-border);
-    border-radius: var(--border-radius-button);
-    background-color: var(--color-control-bg);
+    padding: 0 var(--spacing-sm);
+    border: 0;
+    border-radius: var(--border-radius-menu-row);
+    background: none;
     color: var(--color-text);
     font-family: var(--font-family-button);
     font-size: var(--font-size-body-medium);
-    font-weight: var(--font-weight-button);
+    font-weight: var(--font-weight-medium);
     line-height: var(--line-height-control);
     text-align: start;
     cursor: pointer;
-    transition: transform var(--duration-press);
   }
 
-  /* Hover is instant; the border moves with the fill (see design.md). */
+  .mobile-sidebar-trigger:active {
+    background-color: var(--color-hover-overlay);
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .mobile-sidebar-trigger:hover {
-      border-color: var(--color-border-muted);
-      background-color: var(--color-control-hover);
-    }
-  }
-
-  /* Full-width control: the wide press tier. */
-  .mobile-sidebar-trigger:active {
-    transform: scale(var(--press-scale-wide));
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .mobile-sidebar-trigger {
-      transition: none;
+      background-color: var(--color-hover-overlay);
     }
   }
 
   .mobile-avatar {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border-radius: var(--border-radius-avatar);
     object-fit: cover;
     flex-shrink: 0;
@@ -464,6 +455,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .mobile-trigger-action {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--spacing-2xs);
+    font-weight: var(--font-weight-button);
+    color: var(--color-text-secondary);
   }
 
   .mobile-popover-chevron {

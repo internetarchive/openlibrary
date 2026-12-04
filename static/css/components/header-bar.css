@@ -482,8 +482,7 @@
 
 /* Stroked chevron matching the web-component popovers (OlSelectPopover etc.),
  * rotated when the popover opens. */
-.navigation-component .browse-popover__trigger .down-arrow,
-.navigation-component .mybooks-nav-trigger .down-arrow {
+.navigation-component .browse-popover__trigger .down-arrow {
   width: 16px;
   height: 16px;
   /* Tucks against the label like ol-button's own chevron: the static button's
@@ -492,14 +491,12 @@
   transition: transform var(--duration-fast) var(--ease-enter);
 }
 
-.browse-popover[open] .down-arrow,
-.mybooks-nav-trigger[aria-expanded="true"] .down-arrow {
+.browse-popover[open] .down-arrow {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .navigation-component .browse-popover__trigger .down-arrow,
-  .navigation-component .mybooks-nav-trigger .down-arrow {
+  .navigation-component .browse-popover__trigger .down-arrow {
     transition: none;
   }
 }
@@ -508,8 +505,7 @@
    These outrank the nav's link colours above, ghost hover included. */
 /* stylelint-disable selector-max-specificity */
 .header-bar .navigation-component li a[aria-current="page"],
-.header-bar .navigation-component li a[aria-current="page"]:visited,
-.header-bar .navigation-component li .mybooks-nav-trigger {
+.header-bar .navigation-component li a[aria-current="page"]:visited {
   background-color: var(--color-control-selected-bg);
   color: var(--color-link);
 }
@@ -518,18 +514,12 @@
   .navigation-component
   li
   a[aria-current="page"]
-  .ol-button-static__icon,
-.header-bar
-  .navigation-component
-  li
-  .mybooks-nav-trigger
   .ol-button-static__icon {
   color: inherit;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .header-bar .navigation-component li a[aria-current="page"]:hover,
-  .header-bar .navigation-component li .mybooks-nav-trigger:hover {
+  .header-bar .navigation-component li a[aria-current="page"]:hover {
     background-color: var(--color-control-selected-bg-hover);
   }
 }

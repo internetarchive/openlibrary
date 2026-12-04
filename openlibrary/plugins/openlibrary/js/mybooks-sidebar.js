@@ -35,30 +35,3 @@ function clearPending(menus) {
     });
 }
 
-/**
- * Lets the header's My Books tab open and close the page's mobile menu.
- *
- * @param {HTMLButtonElement} trigger The header's `.mybooks-nav-trigger`.
- * @param {HTMLElement} popover The page's `.mobile-sidebar-popover` (`<ol-popover>`).
- */
-export function initMyBooksNavTrigger(trigger, popover) {
-    popover.anchorElement = trigger;
-
-    // The popover closes itself on any click outside it, the trigger included,
-    // before the trigger's own click runs; read its state ahead of that.
-    let wasOpen = false;
-    document.addEventListener(
-        'click',
-        function (e) {
-            if (trigger.contains(e.target)) wasOpen = popover.open;
-        },
-        true
-    );
-    trigger.addEventListener('click', function () {
-        popover.open = !wasOpen;
-    });
-
-    new MutationObserver(function () {
-        trigger.setAttribute('aria-expanded', String(popover.open));
-    }).observe(popover, { attributes: true, attributeFilter: ['open'] });
-}
