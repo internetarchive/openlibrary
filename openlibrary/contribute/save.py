@@ -13,9 +13,11 @@ from datetime import UTC, datetime
 import web
 from isbnlib import canonical
 
+from openlibrary.contribute import tag_checks
 from openlibrary.contribute.field_guides import AMAZON_COVER
 from openlibrary.core.tags import MANY, find_tag
 from openlibrary.i18n import gettext as _
+from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream.covers import add_cover
 from openlibrary.plugins.upstream.utils import get_coverstore_public_url, get_languages
 from openlibrary.utils.isbn import check_digit_10, check_digit_13, isbn_10_to_isbn_13, isbn_13_to_isbn_10
@@ -213,6 +215,27 @@ def save_work_answers(work, answers: dict[str, list[str]], label: str, note: str
     fields = list(answers)
     comment = note.strip() or _("Filled in %(field)s from Open Library Tasks", field=label)
     site.get().save(doc, comment=comment, action=ACTION, data=change_data(fields[0], initiative, fields=fields))
+
+
+def save_tag_removal(work, fld: str, note: str = "", initiative: str = "") -> None:
+    """Take the tag ``fld`` checks off the work, with the subjects that say the same thing, as one normal edit.
+
+    ``data.removed_subjects`` lists those subjects, so the edit can be found and the rule that chose them reviewed.
+    """
+    check = tag_checks.CHECKS[fld]
+    doc = work.dict()
+    removed = tag_checks.without_tag(doc, check)
+    if removed:
+        comment = ungettext(
+            "Removed the %(tag)s tag and the subject %(subjects)s from Open Library Tasks",
+            "Removed the %(tag)s tag and the subjects %(subjects)s from Open Library Tasks",
+            len(removed),
+            tag=check.tag_name,
+            subjects=", ".join(f"“{s}”" for s in removed),
+        )
+    else:
+        comment = _("Removed the %(tag)s tag from Open Library Tasks", tag=check.tag_name)
+    site.get().save(doc, comment=note.strip() or comment, action=ACTION, data=change_data(fld, initiative, removed_subjects=removed))
 
 
 def save_cover(edition, file, from_amazon: bool = False, initiative: str = "") -> None:
