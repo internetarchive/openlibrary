@@ -654,6 +654,12 @@ $(function () {
         import('./sort_options').then(module => sortOptions.forEach(menu => module.initSortOptions(menu)));
     }
 
+    // Import feeds admin page: row action menus
+    const feedActions = document.querySelectorAll('.feed-actions');
+    if (feedActions.length) {
+        import('./import-feeds').then(module => module.initImportFeeds(feedActions, document.getElementById('feed-reimport-confirm')));
+    }
+
     // Stats page login counts
     const monthlyLoginStats = document.querySelector('.monthly-login-counts');
     if (monthlyLoginStats) {

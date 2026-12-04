@@ -468,7 +468,7 @@ msgstr ""
 msgid "Format"
 msgstr ""
 
-#: books/edit/web.html import_feeds/index.html.jinja import_preview.html
+#: books/edit/web.html import_preview.html
 msgid "URL"
 msgstr ""
 
@@ -1311,7 +1311,7 @@ msgid_plural "%(count)d books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: TestingEnvironment/utils.js account/loans.html admin/loans_table.html
+#: TestingEnvironment/utils.js account/loans.html admin/loans_table.html import_feeds/index.html.jinja
 msgid "Actions"
 msgstr ""
 
@@ -2003,7 +2003,7 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
-#: admin/imports_by_date.html openlibrary/core/edits.py
+#: admin/imports_by_date.html import_feeds/index.html.jinja openlibrary/core/edits.py
 msgid "Pending"
 msgstr ""
 
@@ -5080,16 +5080,47 @@ msgstr ""
 msgid "Your feedback will help us improve these cards"
 msgstr ""
 
+#: import_feeds/index.html.jinja
+msgid "Active"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Force full re-import"
+msgstr ""
+
 #: import_feeds/index.html.jinja openlibrary/fastapi/import_feeds.py
 msgid "Import Feeds"
 msgstr ""
 
 #: import_feeds/index.html.jinja
-msgid "Connector"
+#, python-format
+msgid "Every 6 hours at :17 UTC. Last: %(last)s UTC; next: %(next)s UTC."
 msgstr ""
 
 #: import_feeds/index.html.jinja
-msgid "Harvested up to"
+#, python-format
+msgid "Last harvest %(when)s"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+#, python-format
+msgid "Next harvest %(when)s"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Changes up to this date have been harvested; the next run asks only for newer ones."
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Last modified cursor"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "When this row last changed: a harvest, or a change to its status or cursor"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Row updated"
 msgstr ""
 
 #: import_feeds/index.html.jinja
@@ -5097,7 +5128,16 @@ msgid "Batch"
 msgstr ""
 
 #: import_feeds/index.html.jinja
+#, python-format
+msgid "Actions for %(provider)s"
+msgstr ""
+
+#: import_feeds/index.html.jinja
 msgid "No feeds are registered."
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "This will clear the records from this feed's batch and reset its harvest cursor, so every book in the feed is re-imported on the next harvest. Are you sure?"
 msgstr ""
 
 #: jsdef/LazyWorkPreview.html
@@ -10038,6 +10078,14 @@ msgstr ""
 msgid "Compare revisions %(a)s and %(b)s"
 msgstr ""
 
+#: import-feeds.js
+msgid "Force full re-import?"
+msgstr ""
+
+#: import-feeds.js
+msgid "Re-import"
+msgstr ""
+
 #: merge.js
 msgid "Keep"
 msgstr ""
@@ -11669,6 +11717,13 @@ msgstr ""
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
+
+#: openlibrary/fastapi/import_feeds.py
+#, python-format
+msgid "Cleared %(count)s record. %(provider)s will be fully re-imported on its next harvest."
+msgid_plural "Cleared %(count)s records. %(provider)s will be fully re-imported on its next harvest."
+msgstr[0] ""
+msgstr[1] ""
 
 #: openlibrary/fastapi/list_stats.py
 msgid "Empty"

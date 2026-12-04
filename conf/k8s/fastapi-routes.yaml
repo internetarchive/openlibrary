@@ -10,6 +10,7 @@ fastapiRoutes:
     - GET /barcodescanner
     - GET /explore
     - GET /import/feeds
+    - POST /import/feeds/{feed_id}/reimport
     - GET /languages
     - GET /lists
     - GET /people/{username}/followers
