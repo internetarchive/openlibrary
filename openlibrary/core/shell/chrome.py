@@ -69,7 +69,8 @@ def _extract_body_classes(page: PageMeta, path: str, user: ShellUser | None) -> 
 
 def _extract_body_attrs(page: PageMeta, user: ShellUser | None) -> list[str]:
     bodyattrs = list(page.bodyattrs)
-    # For book-state.js: carousel shelf buttons are rendered without a reader.
+    # For book-state.js (carousel shelf buttons are rendered without a reader)
+    # and recent-values-boot.js.
     if user:
         bodyattrs.append(Markup('data-user-key="{}"').format(user.key))
     return bodyattrs

@@ -1,7 +1,6 @@
 import itertools
 import json
 from collections.abc import Iterable
-from typing import TYPE_CHECKING
 
 import web
 
@@ -13,11 +12,9 @@ from openlibrary.utils import (
     find_olid_in_string,
     olid_to_key,
 )
+from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import site
-from openlibrary.utils.solr import Solr
-
-if TYPE_CHECKING:
-    from openlibrary.core.models import Thing
+from openlibrary.utils.solr import Solr, SolrRequestLabel
 
 
 def to_json(d):
@@ -31,9 +28,10 @@ class autocomplete(delegate.page):
     fl = "key,type,name,title,score"
     olid_suffix: str | None = None
     sort: str | None = None
+    request_label: SolrRequestLabel = "AUTOCOMPLETE"
     query = 'title:"{q}"^2 OR title:({q}*) OR name:"{q}"^2 OR name:({q}*)'
 
-    def db_fetch(self, key: str) -> Thing | None:
+    def db_fetch(self, key: str) -> dict | None:
         if thing := site.get().get(key):
             return thing.as_fake_solr_record()
         else:
@@ -77,6 +75,7 @@ class autocomplete(delegate.page):
             # limit the fields returned for better performance
             "fl": self.fl,
             **({"sort": self.sort} if self.sort else {}),
+            "request_label": self.request_label,
         }
 
         data = get_solr().select(solr_q, **params)
@@ -112,7 +111,7 @@ class works_autocomplete(autocomplete):
     fq = ("type:work",)
     fl = "key,title,subtitle,cover_i,first_publish_year,author_name,edition_count"
     olid_suffix = "W"
-    query = 'title:"{q}"^2 OR title:({q}*)'
+    request_label = "WORK_AUTOCOMPLETE"
 
     def doc_filter(self, doc: dict) -> bool:
         # Exclude orphaned editions from autocomplete results
@@ -126,12 +125,39 @@ class works_autocomplete(autocomplete):
             doc["full_title"] += ": " + doc["subtitle"]
         doc["name"] = doc.get("title")
 
+    def direct_get(self, fq: Iterable[str] | None = None):
+        i = web.input(q="", limit=5)
+        if not i.q.strip():
+            return to_json([])
+        if find_olid_in_string(i.q, self.olid_suffix):
+            return super().direct_get(fq)
+
+        # Ranked like the main book search (/search.json).
+        # Deferred: code.py imports this module during its setup()
+        from openlibrary.plugins.worksearch.code import work_search_async
+
+        resp = async_bridge.run(
+            work_search_async(
+                {"q": i.q},
+                limit=safeint(i.limit, 5),
+                fields=self.fl,
+                facet=False,
+                spellcheck_count=0,
+                request_label="WORK_AUTOCOMPLETE",
+            )
+        )
+        docs = [d for d in resp["docs"] if self.doc_filter(d)]
+        for d in docs:
+            self.doc_wrap(d)
+        return to_json(docs)
+
 
 class authors_autocomplete(autocomplete):
     path = "/authors/_autocomplete"
     fq = ("type:author",)
     fl = "key,name,alternate_names,birth_date,death_date,work_count,top_work,top_subjects"
     olid_suffix = "A"
+    request_label = "AUTHOR_AUTOCOMPLETE"
     query = 'name:({q}*) OR alternate_names:({q}*) OR name:"{q}"^2 OR alternate_names:"{q}"^2'
 
     def doc_wrap(self, doc: dict):
@@ -147,6 +173,7 @@ class series_autocomplete(autocomplete):
     fq = ("type:series",)
     fl = "key,name"
     olid_suffix = "L"
+    request_label = "SERIES_AUTOCOMPLETE"
     query = 'name:({q}*) OR name:"{q}"^2'
 
     def olid_to_key(self, olid: str) -> str:
@@ -165,6 +192,7 @@ class subjects_autocomplete(autocomplete):
     fl = "key,name,work_count"
     query = "name:({q}*)"
     sort = "work_count desc"
+    request_label = "SUBJECT_AUTOCOMPLETE"
 
     def GET(self):
         i = web.input(type="")

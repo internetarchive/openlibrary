@@ -46,10 +46,11 @@ def fail(message: str) -> NoReturn:
 
 
 def ask(prompt: str, default: str) -> bool:
-    try:
-        return (input(color(BOLD, prompt)).strip() or default).lower() in ("y", "yes")
-    except EOFError:
-        return default == "y"
+    """Ask through bash's `read`, like every other prompt in deploy.sh; Python's input() hangs in some Git Bash terminals."""
+    answer = subprocess.run(
+        ["bash", "-c", 'read -r -p "$1" a; echo "$a"', "ask", color(BOLD, prompt)], stdout=subprocess.PIPE, text=True, check=False
+    ).stdout.strip()
+    return (answer or default).lower() in ("y", "yes")
 
 
 def run(*cmd, cwd=None, check=True) -> int:

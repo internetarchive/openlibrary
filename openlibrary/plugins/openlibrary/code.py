@@ -274,6 +274,26 @@ class team(delegate.page):
         return web.template.TemplateResult(__body__=body, title=escape(_("The Open Library Team")))
 
 
+class snippets(delegate.page):
+    path = "/snippets"
+
+    def GET(self):
+        # Local imports: this handler is temporary; FastAPI serves the same page.
+        from markupsafe import escape
+
+        from infogami.utils.context import context
+
+        context.setdefault("cssfile", "snippets")
+        user = get_current_user()
+        body = render_jinja_template(
+            "snippets.html.jinja",
+            can_delete=bool(user and user.is_super_librarian_or_higher()),
+            covers_host=get_coverstore_public_url(),
+        )
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Snippets")))
+
+
 class addbook(delegate.page):
     path = "/addbook"
 
@@ -1168,9 +1188,17 @@ class memory(delegate.page):
 
 
 def get_supported_languages() -> dict[str, dict[str, str]]:
+    """Languages offered in the site's language menu.
+
+    openlibrary/i18n/test_language_menu.py fails when a translated language is missing here;
+    add it, or list it in that test's NOT_IN_MENU with a reason.
+    """
     return {
         "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
+        "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
         "az": {"code": "az", "localized": _("Azerbaijani"), "native": "Azərbaycanca"},
+        "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
+        "ca": {"code": "ca", "localized": _("Catalan"), "native": "Català"},
         "cs": {"code": "cs", "localized": _("Czech"), "native": "Čeština"},
         "de": {"code": "de", "localized": _("German"), "native": "Deutsch"},
         "en": {"code": "en", "localized": _("English"), "native": "English"},
@@ -1178,12 +1206,23 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "fr": {"code": "fr", "localized": _("French"), "native": "Français"},
         "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "hr": {"code": "hr", "localized": _("Croatian"), "native": "Hrvatski"},
+        "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
         "it": {"code": "it", "localized": _("Italian"), "native": "Italiano"},
+        "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
+        "kn": {"code": "kn", "localized": _("Kannada"), "native": "ಕನ್ನಡ"},
         "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
+        "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
+        "nl": {"code": "nl", "localized": _("Dutch"), "native": "Nederlands"},
+        "pl": {"code": "pl", "localized": _("Polish"), "native": "Polski"},
         "pt": {"code": "pt", "localized": _("Portuguese"), "native": "Português"},
         "ro": {"code": "ro", "localized": _("Romanian"), "native": "Română"},
+        "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "sc": {"code": "sc", "localized": _("Sardinian"), "native": "Sardu"},
+        "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
+        "sq": {"code": "sq", "localized": _("Albanian"), "native": "Shqip"},
+        "sv": {"code": "sv", "localized": _("Swedish"), "native": "Svenska"},
         "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
+        "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
         "zh": {"code": "zh", "localized": _("Chinese"), "native": "中文"},
         "tl": {"code": "tl", "localized": _("Filipino"), "native": "Filipino"},
@@ -1212,6 +1251,7 @@ def setup_template_globals():
         get_book_provider_by_name,
         get_cover_url,
     )
+    from openlibrary.core.source_records import get_source_html, get_source_record
 
     web.template.Template.globals.update(
         {
@@ -1231,6 +1271,8 @@ def setup_template_globals():
             "get_book_provider_by_name": get_book_provider_by_name,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
+            "get_source_record": get_source_record,
+            "get_source_html": get_source_html,
             "get_sentry": get_sentry,
             "get_ol_env": get_ol_env,
             "get_deployment_name": get_deployment_name,
