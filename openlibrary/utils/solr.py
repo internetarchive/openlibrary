@@ -60,6 +60,8 @@ SolrRequestLabel = Literal[
     # Picking the editions of a Tasks initiative, once per initiative
     "CONTRIBUTE_INITIATIVE",
     "READING_LOG_SORT",
+    # The Rising tab of /trending: the whole index by trending_z_score
+    "TRENDING_PAGE",
     "READING_LOG_SEARCH",
     "READING_LOG_EDITIONS",
     "READING_LOG_DOCS",
