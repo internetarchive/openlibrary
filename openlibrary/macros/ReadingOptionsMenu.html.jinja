@@ -1,0 +1,32 @@
+{# Takes `edition_key`, `listen_url`, `listen_title`, `listen_track` (trusted attribute markup), and `primary`. #}
+{%- if listen_url is defined or edition_key is defined -%}
+    <ol-popover class="cta-dropper__menu" anchor=".cta-dropper" aria-label="{{ _('More reading options') }}">
+        <button slot="trigger"
+                type="button"
+                class="cta-dropper__toggle{% if primary is not defined or primary %} cta-dropper__toggle--primary{% endif %}"
+                aria-label="{{ _('More reading options') }}">
+            {{ icon("chevron-down", size="sm", extra_class="cta-dropper__chevron") }}
+        </button>
+        <div class="popover-menu">
+            {% if listen_url %}
+                <a class="popover-menu__item"
+                   href="{{ listen_url }}"
+                   title="{{ listen_title }}"
+                   {{ listen_track | default('', true) | safe }}>
+                    {{ icon("headphones", size="sm") }}
+                    <span>{{ _("Listen") }}</span>
+                </a>
+            {% endif %}
+            {% if edition_key %}
+                <a class="popover-menu__item"
+                   href="/books/{{ edition_key }}/-/borrow?action=locate"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   data-ol-link-track="CTAClick|Locate">
+                    {{ icon("map-pin", size="sm") }}
+                    <span>{{ _("Nearby Libraries") }}</span>
+                </a>
+            {% endif %}
+        </div>
+    </ol-popover>
+{%- endif -%}
