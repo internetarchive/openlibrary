@@ -21,8 +21,8 @@ function render(rows, count = '') {
     return results;
 }
 
-function item(seedKey) {
-    return `<li data-list-key="${listKey}" data-seed-key="${seedKey}">
+function item(seedKey, key = listKey) {
+    return `<li data-list-key="${key}" data-seed-key="${seedKey}">
         <span class="listDelete"><a href="#"><span></span>Remove</a></span>
     </li>`;
 }
@@ -48,7 +48,15 @@ test.each([
             <p id="unrelated">CHANGED</p>`)
     );
     const results = render(item(seedKey), '<span id="list-items-count" data-seed-count="3"><strong>3 items</strong></span>');
-    results.insertAdjacentHTML('afterend', '<p id="unrelated">ORIGINAL</p>');
+    results.insertAdjacentHTML(
+        'afterend',
+        `
+        <p id="unrelated">ORIGINAL</p>
+        <div class="list-overflow">
+            <a href="${listKey}"><span class="li-count">3</span></a>
+            <a href="/people/infolib/lists/OL2L"><span class="li-count">4</span></a>
+        </div>`
+    );
     results.querySelector('.listDelete a span').click();
 
     await vi.waitFor(() => expect(document.getElementById('list-items-count').textContent).toBe('2 localized items'));
@@ -62,24 +70,41 @@ test.each([
     expect(document.getElementById('list-items-count').dataset.seedCount).toBe('2');
     expect(document.querySelectorAll('#list-items-count')).toHaveLength(1);
     expect(document.getElementById('unrelated').textContent).toBe('ORIGINAL');
+    expect([...document.querySelectorAll('.li-count')].map(count => count.textContent)).toEqual(['2', '4']);
     expect(results.children).toHaveLength(0);
 });
 
 test.each([
-    ['last seed', item('/books/OL1M'), '<span id="list-items-count" data-seed-count="1"><strong>1 item</strong></span>'],
-    ['My Lists delete control', `<li class="deleteList" data-list-key="${listKey}"><span class="resultTitle"></span></li>`, '']
-])('uses the whole-list confirmation for the %s', async (_, row, count) => {
+    ['last seed', item('/books/OL1M'), '<span id="list-items-count" data-seed-count="1"><strong>1 item</strong></span>', listKey],
+    [
+        'last seed for a patron named series',
+        item('/books/OL1M', '/people/series/lists/OL1L'),
+        '<span id="list-items-count" data-seed-count="1"><strong>1 item</strong></span>',
+        '/people/series/lists/OL1L'
+    ],
+    ['My Lists delete control', `<li class="deleteList" data-list-key="${listKey}"><span class="resultTitle"></span></li>`, '', listKey]
+])('uses the whole-list confirmation for the %s', async (_, row, count, key) => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
     const results = render(row, count);
     results.querySelector('.listDelete a').click();
 
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
     expect(confirmFromTemplate.mock.calls[0][0].id).toBe('delete-list-dialog');
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${listKey}/delete.json`, {
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${key}/delete.json`, {
         method: 'POST',
         headers: { Accept: 'application/json' }
     });
     expect(results.children).toHaveLength(1);
+});
+
+test.each(['/series/OL1L', '/people/openlibrary/series/OL1L'])('removing the last item in %s uses seed removal', async key => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    const results = render(item('/books/OL1M', key), '<span id="list-items-count" data-seed-count="1"><strong>1 item</strong></span>');
+    results.querySelector('.listDelete a').click();
+
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
+    expect(confirmFromTemplate.mock.calls[0][0].id).toBe('remove-seed-dialog');
+    expect(fetchMock.mock.calls[0][0]).toBe(`${key}/seeds.json`);
 });
 
 test('a failed seed POST preserves the row and the count', async () => {

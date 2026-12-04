@@ -2,7 +2,7 @@ import { showToast } from '../../../../components/lit/toast.js';
 import { confirmFromTemplate } from '../confirm-template.js';
 import { _ } from '../i18n.js';
 
-async function refreshCount(count) {
+async function refreshCount(count, listKey) {
     const response = await fetch(window.location.href, { cache: 'no-store' });
     if (!response.ok) throw new Error('Could not refresh list count.');
 
@@ -14,6 +14,12 @@ async function refreshCount(count) {
 
     count.querySelector('strong').textContent = label.textContent;
     count.dataset.seedCount = updated.dataset.seedCount;
+
+    for (const sidebarLink of document.querySelectorAll('.list-overflow a')) {
+        if (sidebarLink.getAttribute('href') !== listKey) continue;
+        const sidebarCount = sidebarLink.querySelector('.li-count');
+        if (sidebarCount) sidebarCount.textContent = updated.dataset.seedCount;
+    }
 }
 
 export function initListDeletion(results) {
@@ -38,7 +44,8 @@ export function initListDeletion(results) {
         if (!row || pending) return;
 
         const { listKey, seedKey } = row.dataset;
-        const deleteList = link.closest('.listDelete--myLists') || (count?.dataset.seedCount === '1' && !listKey.includes('/series/'));
+        const isSeries = listKey.split('/').at(-2) === 'series';
+        const deleteList = link.closest('.listDelete--myLists') || (count?.dataset.seedCount === '1' && !isSeries);
         const template = document.getElementById(deleteList ? 'delete-list-dialog' : 'remove-seed-dialog');
         if (!template || (!deleteList && !seedKey)) return;
 
@@ -69,7 +76,7 @@ export function initListDeletion(results) {
             row.remove();
             if (count) {
                 try {
-                    await refreshCount(count);
+                    await refreshCount(count, listKey);
                 } catch {
                     window.location.reload();
                 }
