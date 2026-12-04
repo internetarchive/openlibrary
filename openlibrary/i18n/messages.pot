@@ -886,93 +886,93 @@ msgstr ""
 msgid "on <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"%(link)s\">openlibrary.org</a>"
 msgstr ""
 
-#: search/authors.html.jinja search/lists.html.jinja search/subjects.html.jinja work_search.html
+#: search/authors.html.jinja search/lists.html.jinja search/subjects.html.jinja work_search.html.jinja
 msgid "Checking Search Inside matches"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Search Books"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Keywords"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "This is only visible to super librarians."
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Solr Editions"
 msgstr ""
 
-#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html work_search.html
+#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html work_search.html.jinja
 msgid "Readable Only"
 msgstr ""
 
-#: account/reading_log.html search/inside.html.jinja type/author/view.html work_search.html
+#: account/reading_log.html search/inside.html.jinja type/author/view.html work_search.html.jinja
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
-#: search-modal/constants.js search/inside.html.jinja work_search.html
+#: search-modal/constants.js search/inside.html.jinja work_search.html.jinja
 msgid "Search languages…"
 msgstr ""
 
-#: books/edit/edition.html contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py openlibrary/plugins/worksearch/languages.py search-modal/constants.js work_search.html
+#: books/edit/edition.html contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py openlibrary/plugins/worksearch/languages.py search-modal/constants.js work_search.html.jinja
 msgid "Languages"
 msgstr ""
 
-#: search/inside.html.jinja work_search.html
+#: search/inside.html.jinja work_search.html.jinja
 msgid "Filter by language"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 #, python-format
 msgid "%(start)s - %(end)s of %(total)s result"
 msgid_plural "%(start)s - %(end)s of %(total)s results"
 msgstr[0] ""
 msgstr[1] ""
 
-#: work_search.html
+#: work_search.html.jinja
 #, python-format
 msgid "%(start)s - %(end)s of over %(total)s result"
 msgid_plural "%(start)s - %(end)s of over %(total)s results"
 msgstr[0] ""
 msgstr[1] ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "The search engine returned an error."
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Solr Debugging:"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Full URL:"
 msgstr ""
 
-#: search-modal/constants.js work_search.html
+#: search-modal/constants.js work_search.html.jinja
 msgid "No matching books or authors"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html.jinja
 msgid "Books"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 #, python-format
 msgid "Searching solr took %(count)s seconds"
 msgstr ""

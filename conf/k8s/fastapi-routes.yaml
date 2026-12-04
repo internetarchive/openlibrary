@@ -16,6 +16,8 @@ fastapiRoutes:
     - GET /publishers
     - GET /publishers/{name}
     - GET /recentchanges
+    - GET /search
+    - GET /search/
     - GET /search/authors
     - GET /search/bulk
     - GET /search/inside
