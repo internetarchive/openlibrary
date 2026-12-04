@@ -76,6 +76,7 @@ Seed = ThingReferenceDict | SeedSubjectString | AnnotatedSeedDict
 The JSON-friendly seed representation (as opposed to `openlibrary.core.lists.model.Seed`).
 Can either a thing reference, a subject key, or an annotated seed.
 """
+SeedInput = ThingReferenceDict | AnnotatedSeedDict | str | list[Seed] | tuple[Seed, ...] | None
 
 
 @dataclass
@@ -84,6 +85,25 @@ class ListRecord:
     name: str = ""
     description: str = ""
     seeds: list[Seed] = field(default_factory=list)
+    comment_: str = ""
+
+    @staticmethod
+    def _flatten_seeds(
+        seeds: SeedInput,
+    ):
+        if seeds is None:
+            return
+        if isinstance(seeds, (list, tuple)):
+            for seed in seeds:
+                yield from ListRecord._flatten_seeds(seed)
+            return
+        if isinstance(seeds, str):
+            for seed in seeds.split(","):
+                stripped = seed.strip()
+                if stripped:
+                    yield stripped
+            return
+        yield seeds
 
     @staticmethod
     def normalize_input_seed(
@@ -147,7 +167,7 @@ class ListRecord:
         }
         if data := web.data():
             # If the requests has data, parse it and use it to populate the list
-            if web.ctx.env.get("CONTENT_TYPE") == "application/json":
+            if getattr(web.ctx, "env", {}).get("CONTENT_TYPE") == "application/json":
                 i = {} | DEFAULTS | json.loads(data)
             else:
                 form_data = {
@@ -160,13 +180,8 @@ class ListRecord:
             # Otherwise read from the query string
             i = utils.unflatten(web.input(**DEFAULTS))
 
-        normalized_seeds = [
-            ListRecord.normalize_input_seed(seed)
-            # Seeds can be a list of seeds or a CSV string of seeds.
-            for seed_list in (i["seeds"] if isinstance(i["seeds"], list) else [i["seeds"]])
-            # Each element of seeds can be a CSV string of seeds
-            for seed in (seed_list.split(",") if isinstance(seed_list, str) else [seed_list])
-        ]
+        normalized_seeds = [ListRecord.normalize_input_seed(seed) for seed in ListRecord._flatten_seeds(i["seeds"])]
+        normalized_seeds = [seed for seed in normalized_seeds if seed and (isinstance(seed, str) or seed.get("key") or seed.get("thing"))]
         normalized_seeds = [seed for seed in normalized_seeds if seed and (isinstance(seed, str) or seed.get("key") or seed.get("thing"))]
         return ListRecord(
             key=i["key"],
@@ -234,6 +249,8 @@ def get_list_data(list, seed, include_cover_url=True):
         {
             "name": list.name or "",
             "key": list.key,
+            "url": list.url(),
+            "add_url": list.url("/add"),
             "active": list.has_seed(seed) if seed else False,
             "list_items": list_items,
         }
@@ -268,6 +285,64 @@ def get_user_lists(seed_info):
     user_lists = user.get_lists(sort=True)
     seed = seed_info["seed"] if seed_info else None
     return [get_list_data(user_list, seed, include_cover_url=False) for user_list in user_lists]
+
+
+def _seed_identifier(seed: Seed) -> str | None:
+    if isinstance(seed, str):
+        return seed
+    if isinstance(seed, dict):
+        if "thing" in seed:
+            annotated_seed = cast(AnnotatedSeedDict, seed)
+            return annotated_seed["thing"]["key"]
+        thing_ref = cast(ThingReferenceDict, seed)
+        return thing_ref["key"]
+    return None
+
+
+def _list_record_with_added_seeds(lst: List, seeds: SeedInput) -> ListRecord:
+    existing_seed_json = [seed.to_json() for seed in lst.get_seeds()]
+    existing_identifiers = {ident for seed in existing_seed_json if (ident := _seed_identifier(seed))}
+
+    combined_seeds: list[Seed] = list(existing_seed_json)
+    for seed in ListRecord._flatten_seeds(seeds):
+        normalized_seed = ListRecord.normalize_input_seed(seed)
+        identifier = _seed_identifier(normalized_seed)
+        if identifier and identifier not in existing_identifiers:
+            combined_seeds.append(normalized_seed)
+            existing_identifiers.add(identifier)
+
+    return ListRecord(
+        key=lst.key,
+        name=lst.name or "",
+        description=lst.description or "",
+        seeds=combined_seeds,
+        comment_=getattr(lst, "comment_", ""),
+    )
+
+
+class account_user_lists(delegate.page):
+    path = r"/account/lists/user_lists"
+    encoding = "json"
+    content_type = "application/json"
+
+    def GET(self):
+        if not get_current_user():
+            raise web.HTTPError(
+                "401 Unauthorized",
+                data=json.dumps({"message": "Authentication required."}),
+                headers={"Content-Type": self.content_type},
+            )
+
+        user_lists = get_user_lists(None)
+        serializable_lists = []
+        for user_list in user_lists:
+            entry = dict(user_list)
+            if owner := entry.get("owner"):
+                entry["owner"] = dict(owner)
+            serializable_lists.append(entry)
+
+        web.header("Content-Type", self.content_type)
+        return delegate.RawText(json.dumps({"lists": serializable_lists}))
 
 
 @public
@@ -336,6 +411,13 @@ class lists_edit(delegate.page):
         lst = cast(List | None, site.get().get(key))
         if lst is None:
             raise web.notfound()
+
+        if list_type == "list":
+            i = web.input(seeds=None)
+            if seeds_param := i.get("seeds"):
+                list_record = _list_record_with_added_seeds(lst, seeds_param)
+                return render_template("type/list/edit", list_record, list_type=list_type, new=False)
+
         return render_template("type/list/edit", lst, list_type=list_type, new=False)
 
     def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"], list_id: str | None):  # type: ignore[override]
@@ -416,7 +498,7 @@ class lists_edit(delegate.page):
         )
 
         # If content type json, return json response
-        if web.ctx.env.get("CONTENT_TYPE") == "application/json":
+        if getattr(web.ctx, "env", {}).get("CONTENT_TYPE") == "application/json":
             return delegate.RawText(json.dumps({"key": list_key}))
         else:
             return safe_seeother(list_key)
@@ -441,10 +523,42 @@ class lists_add_account(delegate.page):
 
 
 class lists_add(delegate.page):
-    path = r"(/people/[^/]+)?/(lists|series)/add"
+    path = r"(/people/[^/]+)?/(lists|series)(?:/(OL\d+L)(?:/[^/]+)?)?/add"
 
-    def GET(self, user_key: str | None, list_type_plural: Literal["lists", "series"]):  # type: ignore[override]
+    def _get_list_or_permission_error(self, user_key: str | None, list_type_plural: Literal["lists", "series"], list_id: str):
+        if list_type_plural != "lists":
+            return None, web.badrequest("Invalid URL.")
+
+        list_key = (user_key or "") + f"/{list_type_plural}/{list_id}"
+        lst = cast(List | None, site.get().get(list_key))
+        if lst is None or lst.type.key != "/type/list":
+            raise web.notfound()
+
+        if not site.get().can_write(list_key):
+            return None, render_template(
+                "permission_denied",
+                web.ctx.fullpath,
+                f"Permission denied to edit {list_key}.",
+            )
+
+        return lst, None
+
+    def GET(self, user_key: str | None, list_type_plural: Literal["lists", "series"], list_id: str | None = None):  # type: ignore[override]
         list_type = "list" if list_type_plural == "lists" else "series"
+
+        if list_id:
+            i = web.input(seeds=None)
+            lst, permission_error = self._get_list_or_permission_error(user_key, list_type_plural, list_id)
+            if permission_error:
+                return permission_error
+
+            return render_template(
+                "type/list/edit",
+                _list_record_with_added_seeds(lst, i.get("seeds")),
+                list_type=list_type,
+                new=False,
+                action=lst.url("/edit"),
+            )
 
         if list_type == "series" and user_key:
             # Not allowed to have user-specific series
@@ -456,6 +570,7 @@ class lists_add(delegate.page):
                 web.ctx.fullpath,
                 f"Permission denied to edit {user_key}.",
             )
+
         list_record = ListRecord.from_input()
         return render_template(
             "type/list/edit",
@@ -465,7 +580,21 @@ class lists_add(delegate.page):
             community=list_type == "list" and not user_key,
         )
 
-    def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"]):  # type: ignore[override]
+    def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"], list_id: str | None = None):  # type: ignore[override]
+        list_type = "list" if list_type_plural == "lists" else "series"
+        if list_id:
+            lst, permission_error = self._get_list_or_permission_error(user_key, list_type_plural, list_id)
+            if permission_error:
+                return permission_error
+
+            return render_template(
+                "type/list/edit",
+                _list_record_with_added_seeds(lst, ListRecord.from_input().seeds),
+                list_type=list_type,
+                new=False,
+                action=lst.url("/edit"),
+            )
+
         return lists_edit().POST(user_key, list_type_plural, None)
 
 

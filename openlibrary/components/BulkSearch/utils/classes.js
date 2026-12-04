@@ -224,12 +224,18 @@ export class BulkSearchState {
     get activeExtractor() {
         return this.extractors[this._activeExtractorIndex];
     }
+    /**@type {string[]} */
+    get seedKeys() {
+        return this.matchedBooks.map(bm => bm.solrDocs?.docs?.[0]?.key.split('/')[2]).filter(key => key);
+    }
+
     /**@type {String} */
     get listUrl() {
-        return BASE_LIST_URL + this.matchedBooks.map(bm => bm.solrDocs?.docs?.[0]?.key.split('/')[2]).filter(key => key);
+        return `${BASE_LIST_URL}${this.seedKeys.join(',')}`;
     }
+
     /**@type {String} */
     get listString() {
-        return `${this.matchedBooks.map(bm => bm.solrDocs?.docs?.[0]?.key.split('/')[2]).filter(key => key)}`;
+        return this.seedKeys.join(',');
     }
 }

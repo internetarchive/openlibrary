@@ -1741,7 +1741,7 @@ msgstr ""
 msgid "Create a list"
 msgstr ""
 
-#: account/sidebar.html.jinja
+#: BulkSearch/components/BulkSearchControls.vue account/sidebar.html.jinja
 msgid "Untitled list"
 msgstr ""
 
@@ -5486,7 +5486,7 @@ msgstr ""
 msgid "by %(name)s"
 msgstr ""
 
-#: lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
+#: BulkSearch/components/BulkSearchControls.vue lists/preview.html.jinja lists/snippet.html type/list/embed.html type/list/view_body.html
 #, python-format
 msgid "%(count)d item"
 msgid_plural "%(count)d items"
@@ -8490,7 +8490,7 @@ msgstr ""
 msgid "Do Merge"
 msgstr ""
 
-#: MergeUI.vue
+#: BulkSearch/components/BulkSearchControls.vue MergeUI.vue
 msgid "Saving..."
 msgstr ""
 
@@ -8572,6 +8572,10 @@ msgid "OpenAI API key here...."
 msgstr ""
 
 #: BulkSearch/components/BulkSearchControls.vue
+msgid "Loading your lists..."
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
 msgid "Match Books"
 msgstr ""
 
@@ -8595,8 +8599,33 @@ msgstr ""
 msgid "Now that you've found your books, why not save them to your reading log? Or a list?"
 msgstr ""
 
-#: BulkSearch/components/BulkSearchControls.vue lit/OlShelfActions.js
-msgid "Add to list"
+#: BulkSearch/components/BulkSearchControls.vue
+msgid "Save to"
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
+msgid "Create a new list"
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
+msgid "Create List"
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
+msgid "Add to List"
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
+msgid "Sign in to add books to an existing list."
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
+msgid "Unable to load your lists."
+msgstr ""
+
+#: BulkSearch/components/BulkSearchControls.vue
+#, python-format
+msgid "Owner: %(owner)s"
 msgstr ""
 
 #: BulkSearch/components/MatchRow.vue
@@ -9477,6 +9506,10 @@ msgstr ""
 
 #: lit/OlShelfActions.js
 msgid "Clear rating"
+msgstr ""
+
+#: lit/OlShelfActions.js
+msgid "Add to list"
 msgstr ""
 
 #: lit/OlShelfActions.js

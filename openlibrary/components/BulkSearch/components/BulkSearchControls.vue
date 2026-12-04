@@ -21,9 +21,9 @@
                                 <i>{{ strings.extractDescription }}</i>
                             </p>
                         </div>
-                        <label
+                        <label for="extractor-select"
                             ><strong>{{ strings.extractor }}</strong> <br />
-                            <select v-model="bulkSearchState._activeExtractorIndex">
+                            <select id="extractor-select" v-model="bulkSearchState._activeExtractorIndex" class="extractor-select">
                                 <option v-for="(extractor, index) in bulkSearchState.extractors" :key="index" :value="index">
                                     {{ extractor.label }}
                                 </option>
@@ -74,15 +74,31 @@
                                 <i>{{ strings.saveDescription }}</i>
                             </p>
                         </div>
-                        <div v-if="bulkSearchState?.matchedBooks.length < 50">
-                            <a id="listMakerLink" :href="bulkSearchState.listUrl" target="_blank"
-                                ><button :disabled="createListDisabled">{{ strings.addToList }}</button></a
-                            >
+
+                        <div class="list-actions">
+                            <label for="save-to-list"
+                                ><strong>{{ strings.saveTo }}</strong> <br />
+                                <select id="save-to-list" v-model="selectedListTarget" class="list-select" :disabled="createListDisabled">
+                                    <option value="create">
+                                        {{ strings.createNewList }}
+                                    </option>
+                                    <option v-for="list in formattedUserLists" :key="list.key" :value="list.value" :title="list.tooltip">
+                                        {{ list.label }}
+                                    </option>
+                                </select>
+                            </label>
+
+                            <p v-if="listOptionsLoading" class="list-message" role="status" aria-live="polite">
+                                {{ strings.loadingLists }}
+                            </p>
+                            <p v-else-if="listOptionsError" class="list-message list-message-error" role="alert">
+                                {{ listOptionsError }}
+                            </p>
+
+                            <button :disabled="saveButtonDisabled" @click.prevent="saveMatches">
+                                {{ saveButtonText }}
+                            </button>
                         </div>
-                        <form v-else method="POST" action="/account/lists/add" target="_blank">
-                            <input type="hidden" name="seeds" :value="bulkSearchState?.listString" />
-                            <button type="submit">{{ strings.addToList }}</button>
-                        </form>
                     </div>
                 </div>
             </div>
@@ -96,10 +112,12 @@
 </template>
 
 <script>
-import { _, fmt } from '../../../plugins/openlibrary/js/i18n.js';
+import { _, fmt, ngettext } from '../../../plugins/openlibrary/js/i18n.js';
 import { sampleData } from '../utils/samples.js';
 import { BulkSearchState } from '../utils/classes.js';
+import { getListSaveAction } from '../utils/listSave.js';
 import { buildSearchUrl } from '../utils/searchUtils.js';
+
 export default {
     props: {
         bulkSearchState: BulkSearchState
@@ -118,13 +136,23 @@ export default {
                 apiKey: _('OpenAI API Key'),
                 apiKeyPlaceholder: _('OpenAI API key here....'),
                 loading: _('Loading...'),
+                loadingLists: _('Loading your lists...'),
                 matchBooks: _('Match Books'),
                 matchDescription: _("Once structured data has been found, it's time to match it to a book in OpenLibrary!"),
                 options: _('Options'),
                 useAuthor: _('Use author in search query'),
                 saveMatches: _('Save your Matches'),
                 saveDescription: _("Now that you've found your books, why not save them to your reading log? Or a list?"),
-                addToList: _('Add to list')
+                saveTo: _('Save to'),
+                createNewList: _('Create a new list'),
+                createList: _('Create List'),
+                addToList: _('Add to List'),
+                saving: _('Saving...'),
+                signInToAddToExistingList: _('Sign in to add books to an existing list.'),
+                unableToLoadLists: _('Unable to load your lists.'),
+                untitledList: _('Untitled list'),
+                itemCount: count => ngettext('%(count)d item', '%(count)d items', count),
+                owner: _('Owner: %(owner)s')
             },
             selectedValue: '',
             showPassword: true,
@@ -132,7 +160,12 @@ export default {
             loadingExtractedBooks: false,
             loadingMatchedBooks: false,
             matchBooksDisabled: true,
-            createListDisabled: true
+            createListDisabled: true,
+            userLists: [],
+            listOptionsLoading: false,
+            listOptionsError: '',
+            savingMatches: false,
+            selectedListTarget: 'create'
         };
     },
     computed: {
@@ -155,6 +188,37 @@ export default {
         matchBooksText() {
             return this.loadingMatchedBooks ? this.strings.loading : this.strings.matchBooks;
         },
+        saveButtonDisabled() {
+            if (this.savingMatches) return true;
+            if (this.createListDisabled) return true;
+            if (this.selectedListTarget === 'create') return false;
+            return !this.selectedListTarget;
+        },
+        saveButtonText() {
+            if (this.savingMatches) return this.strings.saving;
+            return this.selectedListTarget === 'create' ? this.strings.createList : this.strings.addToList;
+        },
+        formattedUserLists() {
+            return this.userLists
+                .map(list => {
+                    const name = (list.name || '').trim() || this.strings.untitledList;
+                    const count = Array.isArray(list.list_items) ? list.list_items.length : null;
+                    const owner = list.owner?.displayname;
+                    const countLabel = typeof count === 'number' ? fmt(this.strings.itemCount(count), { count }) : null;
+                    const tooltipParts = [name];
+
+                    if (countLabel) tooltipParts.push(countLabel);
+                    if (owner) tooltipParts.push(fmt(this.strings.owner, { owner }));
+
+                    return {
+                        key: list.key,
+                        value: list.add_url || `${list.key}/add`,
+                        label: name,
+                        tooltip: tooltipParts.join(' | ')
+                    };
+                })
+                .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+        },
         showColumnHint() {
             if (this.bulkSearchState.activeExtractor) return this.bulkSearchState.activeExtractor.name === 'table_extractor';
             return false;
@@ -171,6 +235,9 @@ export default {
                 this.$refs[`step${newValue}`]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
             });
         }
+    },
+    mounted() {
+        this.loadUserLists();
     },
     methods: {
         togglePasswordVisibility() {
@@ -199,6 +266,87 @@ export default {
             }
             this.loadingMatchedBooks = false;
             this.createListDisabled = false;
+        },
+        async loadUserLists() {
+            this.listOptionsLoading = true;
+            this.listOptionsError = '';
+
+            try {
+                const response = await fetch('/account/lists/user_lists', {
+                    headers: { Accept: 'application/json' }
+                });
+
+                if (!response.ok) {
+                    if (response.status === 401 || response.status === 403) {
+                        this.listOptionsError = this.strings.signInToAddToExistingList;
+                    } else {
+                        this.listOptionsError = this.strings.unableToLoadLists;
+                    }
+                    this.userLists = [];
+                    return;
+                }
+
+                const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    this.listOptionsError =
+                        response.redirected || response.url.includes('/account/login')
+                            ? this.strings.signInToAddToExistingList
+                            : this.strings.unableToLoadLists;
+                    this.userLists = [];
+                    return;
+                }
+
+                const data = await response.json();
+                this.userLists = data.lists || [];
+            } catch (error) {
+                this.listOptionsError = this.strings.unableToLoadLists;
+                this.userLists = [];
+            } finally {
+                this.listOptionsLoading = false;
+            }
+        },
+        async saveMatches() {
+            if (this.savingMatches || this.createListDisabled) return;
+
+            this.savingMatches = true;
+            try {
+                const saveAction = getListSaveAction(
+                    this.selectedListTarget,
+                    this.bulkSearchState.listString,
+                    this.bulkSearchState.matchedBooks.length,
+                    this.bulkSearchState.listUrl
+                );
+
+                if (saveAction.error) {
+                    this.listOptionsError = saveAction.error;
+                    return;
+                }
+
+                this.listOptionsError = '';
+                if (saveAction.method === 'GET') {
+                    window.open(saveAction.url, '_blank');
+                } else {
+                    this.submitSeedsForm(saveAction.action, saveAction.seeds);
+                }
+            } finally {
+                this.savingMatches = false;
+            }
+        },
+        submitSeedsForm(action, seeds) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = action;
+            form.target = '_blank';
+
+            const seedsInput = document.createElement('input');
+            seedsInput.type = 'hidden';
+            seedsInput.name = 'seeds';
+            seedsInput.value = seeds;
+            form.appendChild(seedsInput);
+
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
         }
     }
 };
@@ -307,5 +455,27 @@ textarea {
 .api-key-bar {
     width: 100%;
     box-sizing: border-box;
+}
+
+.extractor-select,
+.list-select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.list-actions {
+    display: flex;
+    flex-direction: column;
+    row-gap: 12px;
+    position: relative;
+}
+
+.list-message {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.list-message-error {
+    color: #c0392b;
 }
 </style>
