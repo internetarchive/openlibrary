@@ -1,6 +1,7 @@
 """`/trending/{period}`: the page body, and the web.py handler that renders it."""
 
 import datetime as dt
+from unittest.mock import MagicMock
 
 import pytest
 import web
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from openlibrary.fastapi import trending as trending_module
 from openlibrary.fastapi.trending import pages
 from openlibrary.utils.request_context import RequestContextVars, req_context
-from openlibrary.views.loanstats import SINCE_DAYS, activity_stream
+from openlibrary.views.loanstats import SINCE_DAYS, TRENDING_NOW_LIMIT, activity_stream
 
 NOW_ENTRY = {
     "work_id": 1,
@@ -129,6 +130,17 @@ def test_webpy_handler_renders_the_same_body(row_macro, trending_data, webpy_con
     result = activity_stream().GET("/now")
 
     assert str(result) == trending_module.render_trending("now", 1, None)
+
+
+@pytest.mark.parametrize(("query", "page"), [("", 1), ("page=3", 3)])
+def test_webpy_handler_asks_for_the_requested_page(trending_data, webpy_context, monkeypatch, query, page):
+    web.ctx.env = web.ctx.environ = web.storage(REQUEST_METHOD="GET", QUERY_STRING=query)
+    mock_cached = MagicMock(return_value=[])
+    monkeypatch.setattr(trending_module, "cached_get_trending_now", mock_cached)
+
+    activity_stream().GET("/now")
+
+    mock_cached.assert_called_once_with(limit=TRENDING_NOW_LIMIT, page=page)
 
 
 def test_webpy_handler_redirects_a_bare_path(webpy_context):
