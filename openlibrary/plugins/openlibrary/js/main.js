@@ -430,35 +430,14 @@ $(function () {
     const dialogTriggers = document.querySelectorAll('[data-dialog-trigger]');
     if (nativeDialogs.length || dialogTriggers.length) {
         import('./native-dialog').then(module => {
-            if (nativeDialogs.length) {
-                module.initDialogs(nativeDialogs);
-            }
-            if (dialogTriggers.length) {
-                module.initDialogTriggers(dialogTriggers);
-            }
+            module.initDialogs(nativeDialogs);
+            module.initDialogTriggers(dialogTriggers);
         });
     }
 
-    // Yearly reading goal functionality
-    const setGoalLinks = document.querySelectorAll('.set-reading-goal-link');
-    const goalEditLinks = document.querySelectorAll('.edit-reading-goal-link');
     const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
-    const yearElements = document.querySelectorAll('.use-local-year');
-    if (setGoalLinks.length || goalEditLinks.length || goalSubmitButtons.length || yearElements.length) {
-        import('./reading-goals').then(module => {
-            if (setGoalLinks.length) {
-                module.initYearlyGoalPrompt(setGoalLinks);
-            }
-            if (goalEditLinks.length) {
-                module.initGoalEditLinks(goalEditLinks);
-            }
-            if (goalSubmitButtons.length) {
-                module.initGoalSubmitButtons(goalSubmitButtons);
-            }
-            if (yearElements.length) {
-                module.displayLocalYear(yearElements);
-            }
-        });
+    if (goalSubmitButtons.length) {
+        import('./reading-goals').then(module => module.initGoalSubmitButtons(goalSubmitButtons));
     }
 
     document.querySelectorAll('.type-help-toggle').forEach(toggle => {
