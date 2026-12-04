@@ -280,6 +280,21 @@ describe('ol-cover-manager choosing and removing', () => {
         expect(saveButton(el).disabled).toBe(true);
     });
 
+    test('Remove and Undo are one button, so keyboard focus stays on it', async () => {
+        stubFetch();
+        const el = await mount();
+        const button = rows(el)[3].querySelector('.text-action');
+        button.focus();
+        button.click();
+        await el.updateComplete;
+        expect(el.renderRoot.activeElement).toBe(button);
+        expect(button.textContent.trim()).toBe('Undo');
+        button.click();
+        await el.updateComplete;
+        expect(el.renderRoot.activeElement).toBe(button);
+        expect(button.textContent.trim()).toBe('Remove');
+    });
+
     test('removing the current cover picks the next image the book has', async () => {
         stubFetch();
         const el = await mount();

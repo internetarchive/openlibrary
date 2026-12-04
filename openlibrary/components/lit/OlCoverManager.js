@@ -1384,13 +1384,18 @@ export class OlCoverManager extends LitElement {
                 </span>
             </label>
             ${
-                canRemove && !removed
-                    ? html`<button type="button" class="text-action danger" aria-label=${this._t('removeLabel', { name })} @click=${() => this._remove(item)}>
-                          ${this._t('remove')}
+                // One button for both, so the focused node survives the swap.
+                canRemove || removed
+                    ? html`<button
+                          type="button"
+                          class="text-action ${removed ? '' : 'danger'}"
+                          aria-label=${this._t(removed ? 'undoLabel' : 'removeLabel', { name })}
+                          @click=${() => (removed ? this._undoRemove(item) : this._remove(item))}
+                      >
+                          ${this._t(removed ? 'undo' : 'remove')}
                       </button>`
                     : nothing
             }
-            ${removed ? html`<button type="button" class="text-action" aria-label=${this._t('undoLabel', { name })} @click=${() => this._undoRemove(item)}>${this._t('undo')}</button>` : nothing}
         </li>`;
     }
 
