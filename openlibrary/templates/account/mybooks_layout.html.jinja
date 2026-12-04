@@ -1,6 +1,7 @@
 {# The My Books page layout: sidebar, header, follow button, counters and top
    menu around a page's own `mybooks_content` block. A narrowed port of the
-   Templetor account/view.html, which still serves the other My Books pages.
+   Templetor account/view.html, which still serves the other My Books pages:
+   change both until those pages extend this layout and view.html is deleted.
    Takes `mb` (the MyBooksTemplate), `header_title`, `request_path` (path plus
    query string), `shelf_ids`, `year`, and `pending_action_msg`. #}
 {% set css = 'no-padding' if mb.key == 'mybooks' else '' %}

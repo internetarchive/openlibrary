@@ -1,4 +1,7 @@
 $def with (mb, template=None, header_title="", page=None)
+$# TODO: account/mybooks_layout.html.jinja is a Jinja copy of this layout, used by the followers and following pages.
+$# Change both until the other My Books pages move to Jinja. Then they should extend that layout (adding the share
+$# modal, year breadcrumbs and notes blurb it lacks), and this file should be deleted.
 
 $ mb.component_times['TotalTime'] = time()
 
