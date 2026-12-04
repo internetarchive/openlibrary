@@ -73,6 +73,7 @@ class TestSearchFacetsPartial:
         title = response.json()["title"]
         assert "No language" in title
         assert "/languages/none" not in title
+
     def test_solr_failure_is_a_503(self, fastapi_client, mock_solr, caplog):
         """Also covers the app registering the handler that turns SolrUnavailableError into a JSON 503."""
         mock_solr.return_value = SearchResponse.from_solr_result(None, sort="", solr_select="/select?q=tolkien", time=0.1)
