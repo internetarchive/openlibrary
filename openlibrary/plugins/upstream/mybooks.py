@@ -482,18 +482,6 @@ class MyBooksTemplate:
         # can render without blocking I/O in templates; avoids duplicate DB queries per request.
         self.current_goal = get_reading_goals(year=current_year()) if self.is_my_page else None
 
-    def render_sidebar(self) -> TemplateResult:
-        return render["account/sidebar"](
-            self.username,
-            self.key,
-            self.is_my_page,
-            self.is_public,
-            self.counts,
-            self.lists,
-            self.component_times,
-            self.current_goal,
-        )
-
     def render(self, template: TemplateResult, header_title: str, page: List | None = None, header_count: int | None = None) -> TemplateResult:
         """
         Gather the data necessary to render the My Books template, and then
