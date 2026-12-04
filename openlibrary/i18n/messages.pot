@@ -1784,10 +1784,6 @@ msgid "Books menu"
 msgstr ""
 
 #: account/sidebar.html.jinja
-msgid "My Books menu"
-msgstr ""
-
-#: account/sidebar.html.jinja
 #, python-format
 msgid "%(username)s's books"
 msgstr ""

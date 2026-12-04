@@ -514,8 +514,16 @@
   color: var(--color-link);
 }
 
-.header-bar .navigation-component li a[aria-current="page"] .ol-button-static__icon,
-.header-bar .navigation-component li .mybooks-nav-trigger .ol-button-static__icon {
+.header-bar
+  .navigation-component
+  li
+  a[aria-current="page"]
+  .ol-button-static__icon,
+.header-bar
+  .navigation-component
+  li
+  .mybooks-nav-trigger
+  .ol-button-static__icon {
   color: inherit;
 }
 

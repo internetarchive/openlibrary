@@ -52,7 +52,7 @@ export function initMyBooksNavTrigger(trigger, popover) {
         function (e) {
             if (trigger.contains(e.target)) wasOpen = popover.open;
         },
-        true,
+        true
     );
     trigger.addEventListener('click', function () {
         popover.open = !wasOpen;
