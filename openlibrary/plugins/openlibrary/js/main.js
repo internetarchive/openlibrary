@@ -6,6 +6,7 @@ import initAnalytics from './ol.analytics';
 import { initHeaderDropdowns } from './header-dropdowns.js';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
+import initPWAInstallPrompt from './pwa-install-prompt.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { initPendingActionBanner, queueAction } from './utils';
@@ -46,6 +47,7 @@ initSentry();
 
 // Init the service worker first since it does caching
 initServiceWorker();
+initPWAInstallPrompt();
 
 // This to the best of our knowledge needs to be run synchronously,
 // because it sends the initial pageview to analytics.
