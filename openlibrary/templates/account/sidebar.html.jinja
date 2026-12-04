@@ -151,8 +151,8 @@
             <ul class="sb-section">
                 {{ nav_row(user_url ~ "/books/feed", "MyFeed", "rss", _("My Feed"), key == "feed") }}
                 {{ nav_row("/account/books/already-read/stats", "ReadingStats", "chart-column", _("My Reading Stats"), key == "stats") }}
-                {{ nav_row("/account/import", "Import", "upload", _("Import your data"), key == "imports") }}
-                {{ nav_row("/account/export", "Export", "download", _("Export your data"), key == "exports") }}
+                {{ nav_row("/account/import", "Import", "download", _("Import your data"), key == "imports") }}
+                {{ nav_row("/account/export", "Export", "upload", _("Export your data"), key == "exports") }}
             </ul>
         {% endif %}
     </div>
