@@ -1,8 +1,9 @@
 """Shared navigation destinations for the site header.
 
-Three surfaces render the same set of Browse destinations, each with its own
+Four surfaces render the same set of Browse destinations, each with its own
 markup: the desktop Browse popover, the mobile Browse tray (both
-``shell/browse_popover.html.jinja``) and the hamburger drawer (``shell/header.html.jinja``).
+``shell/browse_popover.html.jinja``), the hamburger drawer (``shell/header.html.jinja``)
+and the footer's Discover group (``shell/footer.html.jinja``).
 
 Only the destination *table* is shared — what exists, where it points, and its
 analytics slug. How a surface presents a destination stays in that surface's

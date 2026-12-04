@@ -1,97 +1,119 @@
-<footer>
-    <div id="footer-content">
-        <div id="footer-links">
-            <div>
-                <h2>{{ _("Open Library") }}</h2>
-                <ul>
-                    <li><a href="/about/vision">{{ _("Vision") }}</a></li>
-                    <li><a href="/volunteer">{{ _("Volunteer") }}</a></li>
-                    <li><a href="/partner-with-us">{{ _("Partner With Us") }}</a></li>
-                    <li><a href="https://archive.org/about/jobs.php" title="{{ _('Jobs') }}">{{ _("Careers") }}</a></li>
-                    <li><a href="https://blog.openlibrary.org/">{{ _("Blog") }}</a></li>
-                    <li><a href="https://archive.org/about/terms.php">{{ _("Terms of Service") }}</a></li>
-                    <li><a href="https://archive.org/donate/?platform=ol&origin=olwww-TopNavDonateButton">{{ _("Donate") }}</a></li>
+{# Link groups follow the header's sections. Discover is the Browse menu's list (openlibrary/core/shell/nav.py). #}
+{% macro footer_link(href, text, track) %}
+    <li>
+        <a class="site-footer__link"
+           href="{{ href }}"
+           data-ol-link-track="Footer|{{ track }}">{{ text }}</a>
+    </li>
+{% endmacro %}
+{# Icon-only: the icon carries the link's name; the tooltip names the network. #}
+{% macro social_link(href, icon_name, text, tooltip, track) %}
+    <li>
+        <ol-tooltip content="{{ tooltip }}">
+            <a class="site-footer__social-link"
+               href="{{ href }}"
+               data-ol-link-track="Footer|{{ track }}">{{ icon(icon_name, size="md", label=text) }}</a>
+        </ol-tooltip>
+    </li>
+{% endmacro %}
+<footer class="site-footer">
+    <div class="site-footer__inner">
+        <div class="site-footer__top">
+            <div class="site-footer__brand">
+                <p class="site-footer__name">{{ _("Open Library") }}</p>
+                <p class="site-footer__about">{{ _("One web page for every book ever published, built by the people who use it.") }}</p>
+                <a class="ol-button-static ol-button-static--small site-footer__donate"
+                   href="https://archive.org/donate/?platform=ol&origin=olwww-FooterDonateButton"
+                   data-ol-link-track="Footer|Donate">
+                    {{ icon("heart", size="sm", extra_class="ol-button-static__icon") }}
+                    {{ _("Donate") }}
+                </a>
+                <ul class="site-footer__social">
+                    {{ social_link("https://bsky.app/profile/openlibrary.org", "brand-bluesky", _("Open Library on Bluesky"), _("Bluesky"), "Bluesky") }}
+                    {{ social_link("https://twitter.com/OpenLibrary", "brand-x", _("Open Library on X"), _("X (Twitter)"), "Twitter") }}
+                    {{ social_link("https://github.com/internetarchive/openlibrary", "brand-github", _("Open Library on GitHub"), _("GitHub"), "GitHub") }}
                 </ul>
             </div>
-            <div>
-                <h2>{{ _("Discover") }}</h2>
-                <ul>
-                    <li><a href="/" title="{{ _('Go home') }}">{{ _("Home") }}</a></li>
-                    <li><a href="/search" title="{{ _('Explore Books') }}">{{ _("Books") }}</a></li>
-                    <li><a href="/search/authors" title="{{ _('Explore authors') }}">{{ _("Authors") }}</a></li>
-                    <li><a href="/subjects" title="{{ _('Explore subjects') }}">{{ _("Subjects") }}</a></li>
-                    <li><a href="/collections" title="{{ _('Explore collections') }}">{{ _("Collections") }}</a></li>
-                    <li><a href="/advancedsearch" title="{{ _('Advanced Search') }}">{{ _("Advanced Search") }}</a></li>
-                    <li><a href="#top" title="{{ _('Navigate to top of this page') }}">{{ _("Return to Top") }}</a></li>
-                </ul>
-            </div>
-            <div>
-                <h2>{{ _("Develop") }}</h2>
-                <ul>
-                    <li><a href="/developers"
-   title="{{ _('Explore Open Library Developer Center') }}">{{ _("Developer Center") }}</a></li>
-                    <li><a href="/developers/api" title="{{ _('Explore Open Library APIs') }}">{{ _("API Documentation") }}</a></li>
-                    <li><a href="/developers/dumps" title="{{ _('Bulk Open Library data') }}">{{ _("Bulk Data Dumps") }}</a></li>
-                    <li><a href="https://docs.openlibrary.org/developers/backend/writing-bots.html"
-   title="{{ _('Write a bot') }}">{{ _("Writing Bots") }}</a></li>
-                </ul>
-            </div>
-            <div>
-                <h2>{{ _("Help") }}</h2>
-                <ul>
-                    <li><a href="/help">{{ _("Help Center") }}</a></li>
-                    <li><a href="mailto:openlibrary@archive.org?subject=Support%20Case"
-   title="{{ _('Contact') }}"
-   data-contact-link
-   data-contact-username="{{ layout.header.user.username if layout.header.user else '' }}">{{ _("Contact Us") }}</a></li>
-                    <li><a href="/help/faq/editing" title="{{ _('Suggest Edits') }}">{{ _("Suggesting Edits") }}</a></li>
-                    <li><a href="/books/add" title="{{ _('Add a new book to Open Library') }}">{{ _("Add a Book") }}</a></li>
-                    <li><a href="https://github.com/internetarchive/openlibrary/releases"
-   title="{{ _('Release Notes') }}">{{ _("Release Notes") }}</a></li>
-                </ul>
-                <aside>
-                    <a class="footer-icon"
-                       title="{{ _('Bluesky') }}"
-                       href="https://bsky.app/profile/openlibrary.org">
-                        <img src="{{ static_url('images/bsky.svg') }}"
-                             alt="{{ _('Open Library on Bluesky') }}"
-                             loading="lazy">
-                    </a>
-                    <a class="footer-icon"
-                       title="{{ _('Twitter') }}"
-                       href="https://twitter.com/OpenLibrary">
-                        <img src="{{ static_url('images/tweet.svg') }}"
-                             alt="{{ _('Open Library on Twitter') }}"
-                             loading="lazy">
-                    </a>
-                    <a class="footer-icon"
-                       title="{{ _('GitHub') }}"
-                       href="https://github.com/internetarchive/openlibrary">
-                        <img src="{{ static_url('images/github.svg') }}"
-                             alt="{{ _('Open Library on GitHub') }}"
-                             loading="lazy">
-                    </a>
-                </aside>
-            </div>
-            <div>
-                <h2>{{ _("Change Website Language") }}</h2>
-                {% include "shell/language_list.html.jinja" %}
-            </div>
-        </div>
-        <hr>
-        <div id="footer-details">
-            <img id="archive-logo"
-                 src="{{ static_url('images/pantheon.png') }}"
-                 alt="{{ _('Open Library logo') }}"
-                 loading="lazy">
-            <div id="legal-details">
-                <span>{{ _("Open Library is an initiative of the <a href=\"//archive.org/\">Internet Archive</a>, a 501(c)(3) non-profit, building a digital library of Internet sites and other cultural artifacts in  digital form. Other <a href=\"//archive.org/projects/\">projects</a> include the <a href=\"//archive.org/web/\">Wayback Machine</a>, <a href=\"//archive.org/\">archive.org</a> and <a href=\"//archive-it.org\">archive-it.org</a>") | safe }}</span>
-            </div>
-            {% if layout.git_rev_hash %}
-                <div id="version-details">
-                    <span class="version">{{ _('version <a href="https://github.com/internetarchive/openlibrary/commit/%(git_rev_hash)s">%(git_rev_hash)s</a>', git_rev_hash=layout.git_rev_hash) | safe }}</span>
+            <nav class="site-footer__groups" aria-label="{{ _('Footer') }}">
+                <div>
+                    <h2 class="site-footer__heading">{{ _("Discover") }}</h2>
+                    <ul class="site-footer__list">
+                        {% for link in layout.header.browse_links %}
+                            {{ footer_link(link.href, link.text, link.track) }}
+                        {% endfor %}
+                    </ul>
                 </div>
-            {% endif %}
+                <div>
+                    <h2 class="site-footer__heading">{{ _("Contribute") }}</h2>
+                    <ul class="site-footer__list">
+                        {{ footer_link("/tasks", _("Tasks"), "Tasks") }}
+                        {{ footer_link("/books/add", _("Add a Book"), "AddBook") }}
+                        {{ footer_link("/recentchanges", _("Recent Edits"), "RecentEdits") }}
+                        {{ footer_link("/librarians", _("Librarians Portal"), "LibrariansPortal") }}
+                        {{ footer_link("/volunteer", _("Volunteer"), "Volunteer") }}
+                    </ul>
+                </div>
+                <div>
+                    <h2 class="site-footer__heading">{{ _("Develop") }}</h2>
+                    <ul class="site-footer__list">
+                        {{ footer_link("/developers", _("Developer Center"), "DeveloperCenter") }}
+                        {{ footer_link("/developers/api", _("API Documentation"), "API") }}
+                        {{ footer_link("/developers/dumps", _("Bulk Data Dumps"), "Dumps") }}
+                        {{ footer_link("https://docs.openlibrary.org/developers/backend/writing-bots.html", _("Writing Bots"), "WritingBots") }}
+                        {{ footer_link("https://github.com/internetarchive/openlibrary/releases", _("Release Notes"), "ReleaseNotes") }}
+                    </ul>
+                </div>
+                <div>
+                    <h2 class="site-footer__heading">{{ _("Help") }}</h2>
+                    <ul class="site-footer__list">
+                        {{ footer_link("/help", _("Help Center"), "HelpCenter") }}
+                        {{ footer_link("/help/faq/editing", _("Editing Guide"), "EditingGuide") }}
+                        <li>
+                            <a class="site-footer__link"
+                               href="mailto:openlibrary@archive.org?subject=Support%20Case"
+                               data-ol-link-track="Footer|Contact"
+                               data-contact-link
+                               data-contact-username="{{ layout.header.user.username if layout.header.user else '' }}">{{ _("Contact Us") }}</a>
+                        </li>
+                    </ul>
+                </div>
+                <div>
+                    <h2 class="site-footer__heading">{{ _("About") }}</h2>
+                    <ul class="site-footer__list">
+                        {{ footer_link("/about/vision", _("Vision"), "Vision") }}
+                        {{ footer_link("/partner-with-us", _("Partner With Us"), "Partner") }}
+                        {{ footer_link("https://archive.org/about/jobs.php", _("Careers"), "Careers") }}
+                        {{ footer_link("https://blog.openlibrary.org/", _("Blog"), "Blog") }}
+                    </ul>
+                </div>
+            </nav>
+        </div>
+        <div class="site-footer__base">
+            <div class="site-footer__legal">
+                <p>{{ _("An initiative of the <a href=\"https://archive.org/\">Internet Archive</a>, a 501(c)(3) non-profit.") | safe }}</p>
+                <p>
+                    <a href="https://archive.org/about/terms.php"
+                       data-ol-link-track="Footer|Terms">{{ _("Terms of Service") }}</a>
+                </p>
+            </div>
+            <div class="site-footer__settings">
+                {% if layout.git_rev_hash %}
+                    <p>
+                        {{ _('version <a href="https://github.com/internetarchive/openlibrary/commit/%(git_rev_hash)s">%(git_rev_hash)s</a>', git_rev_hash=layout.git_rev_hash) | safe }}
+                    </p>
+                {% endif %}
+                <ol-popover class="site-footer__language" placement="top-end" aria-label="{{ _('Change Website Language') }}">
+                    <button type="button"
+                            slot="trigger"
+                            class="ol-button-static ol-button-static--small site-footer__language-trigger">
+                        {{ icon("globe", size="sm", extra_class="ol-button-static__icon") }}
+                        <span lang="{{ layout.active_ui_lang['code'] }}">{{ layout.active_ui_lang['native'] }}</span>
+                        {# detect-missing-i18n-skip-line #}
+                        {{ icon("chevron-down", size="sm") }}
+                    </button>
+                    <div class="site-footer__language-panel">{% include "shell/language_list.html.jinja" %}</div>
+                </ol-popover>
+            </div>
         </div>
     </div>
 </footer>
