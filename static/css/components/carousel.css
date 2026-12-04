@@ -18,6 +18,13 @@
   margin-top: 1.75em;
 }
 
+/* The number of books on a shelf, after its title */
+.shelf-count {
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
 /* The page's lead heading (home/welcome.html). */
 .home-h2--lead {
   font-size: var(--font-size-headline-small);
@@ -155,7 +162,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-label-large);
+  font-size: var(--font-size-label-medium);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
 }
@@ -415,6 +422,23 @@ ol-book-cover > .loan-overlay-badge {
   flex: 0 0 39px;
 }
 
+/* On a card too narrow for both, Return wraps under Read. The lopsided grow keeps
+   Return at its own width until then. */
+.carousel--native .ol-action-row:has(> .ol-return-wrapper) {
+  flex-wrap: wrap;
+}
+
+.carousel--native
+  :where(.ol-action-row:has(> .ol-return-wrapper))
+  > .ol-macro-wrapper {
+  flex: 999 0 auto;
+  max-width: 100%;
+}
+
+.carousel--native .ol-action-row > .ol-return-wrapper {
+  flex-grow: 1;
+}
+
 /* Stretch the return button to whatever height the Read/Borrow button beside it
    works out to, rather than pinning a number that drifts out of step with it. */
 .ol-return-wrapper .return-form {
@@ -492,21 +516,21 @@ ol-book-cover > .loan-overlay-badge {
 @container (max-width: 768px) {
   .carousel-skeleton__row.carousel--native,
   :where(.carousel-container-decorated) > .carousel--native:not(:defined) {
-    --skeleton-columns: 4;
+    --skeleton-columns: 5;
   }
 }
 
 @container (max-width: 600px) {
   .carousel-skeleton__row.carousel--native,
   :where(.carousel-container-decorated) > .carousel--native:not(:defined) {
-    --skeleton-columns: 3;
+    --skeleton-columns: 4;
   }
 }
 
 @container (max-width: 480px) {
   .carousel-skeleton__row.carousel--native,
   :where(.carousel-container-decorated) > .carousel--native:not(:defined) {
-    --skeleton-columns: 2;
+    --skeleton-columns: 3;
   }
 }
 

@@ -21,67 +21,67 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: account.html
+#: account.html account/sidebar.html.jinja
 msgid "Settings & Privacy"
 msgstr ""
 
-#: account.html databarDiff.html
+#: account.html.jinja databarDiff.html
 msgid "View"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "or"
 msgstr ""
 
-#: account.html databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
+#: account.html.jinja databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
 msgid "Edit"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Your Profile Page"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "View or Edit your Reading Log"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "View or Edit your Lists"
 msgstr ""
 
-#: account.html account/mybooks.html account/sidebar.html.jinja account/topmenu.html.jinja books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/account.py
+#: account.html.jinja account/sidebar.html.jinja openlibrary/plugins/upstream/account.py
 msgid "Import your data"
 msgstr ""
 
-#: account.html books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/account.py
+#: account.html.jinja account/sidebar.html.jinja openlibrary/plugins/upstream/account.py
 msgid "Export your data"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Manage Privacy & Content Moderation Settings"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Manage Notifications Settings"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Manage Mailing List Subscriptions"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Change Password"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Update Email Address"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Deactivate Account"
 msgstr ""
 
-#: account.html
+#: account.html.jinja
 msgid "Please contact us if you need help with anything else."
 msgstr ""
 
@@ -601,7 +601,7 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
@@ -779,7 +779,7 @@ msgstr ""
 msgid "This Year"
 msgstr ""
 
-#: admin/index.html books/year_breadcrumb_select.html trending.html
+#: admin/index.html books/year_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py trending.html
 msgid "All Time"
 msgstr ""
 
@@ -795,12 +795,12 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Want to Read"
 msgstr ""
 
 #. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Currently Reading"
 msgstr ""
 
@@ -809,7 +809,7 @@ msgid "Read"
 msgstr ""
 
 #. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Stopped Reading"
 msgstr ""
 
@@ -968,7 +968,7 @@ msgstr ""
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja books/custom_carousel.html.jinja books/mybooks_breadcrumb_select.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html
 msgid "Books"
 msgstr ""
 
@@ -1147,7 +1147,7 @@ msgstr ""
 msgid "Sign in with a third-party account"
 msgstr ""
 
-#: account/import.html
+#: account/import.html account/mybooks.html.jinja
 msgid "Import from Goodreads"
 msgstr ""
 
@@ -1171,7 +1171,7 @@ msgstr ""
 msgid "Load Books"
 msgstr ""
 
-#: account/import.html
+#: account/import.html account/mybooks.html.jinja
 msgid "Scan barcodes"
 msgstr ""
 
@@ -1364,54 +1364,25 @@ msgstr ""
 msgid "<a href=\"/search\">Search for a book</a> to borrow."
 msgstr ""
 
-#: account/mybooks.html
-msgid "No books are on this shelf"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html.jinja books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/account.py
-msgid "Loans & History"
-msgstr ""
-
 #. Display name for the "already-read" reading log shelf used in page headings and breadcrumbs.
 #: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Already Read"
 msgstr ""
 
-#: account/mybooks.html type/user/view.html
+#: account/mybooks.html account/sidebar.html.jinja openlibrary/plugins/upstream/account.py
+msgid "Loans & History"
+msgstr ""
+
+#: account/mybooks.html.jinja
+msgid "Bring your books with you…"
+msgstr ""
+
+#: account/mybooks.html.jinja
+msgid "No books are on this shelf"
+msgstr ""
+
+#: account/mybooks.html.jinja type/user/view.html
 msgid "This reader has chosen to make their Reading Log private."
-msgstr ""
-
-#: account/mybooks.html
-#, python-format
-msgid "%(year_span)s reading goal"
-msgstr ""
-
-#: account/mybooks.html
-msgid "View All Lists"
-msgstr ""
-
-#: account/mybooks.html
-msgid "My Stats"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html.jinja account/topmenu.html.jinja
-msgid "My Reading Stats"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html.jinja
-msgid "My Notes"
-msgstr ""
-
-#: account/mybooks.html account/sidebar.html.jinja
-msgid "My Reviews"
-msgstr ""
-
-#: account/mybooks_layout.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
-msgid "Following"
-msgstr ""
-
-#: account/mybooks_layout.html.jinja account/view.html books/mybooks_breadcrumb_select.html.jinja
-msgid "Followers"
 msgstr ""
 
 #: BookByline.html SearchResultsWork.html account/notes.html account/observations.html lists/preview.html.jinja
@@ -1484,7 +1455,7 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: EditionNavBar.html account/observations.html books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py
+#: EditionNavBar.html account/observations.html
 msgid "Reviews"
 msgstr ""
 
@@ -1638,7 +1609,7 @@ msgstr ""
 msgid "My %(shelf_name)s Stats"
 msgstr ""
 
-#: account/readinglog_stats.html openlibrary/core/shell/header.py shell/header.html.jinja
+#: account/readinglog_stats.html account/sidebar.html.jinja openlibrary/core/shell/header.py openlibrary/plugins/upstream/mybooks.py shell/header.html.jinja
 msgid "My Books"
 msgstr ""
 
@@ -1707,8 +1678,35 @@ msgstr ""
 msgid "Matching works"
 msgstr ""
 
-#: account/sidebar.html.jinja books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py
-msgid "My Feed"
+#: account/sidebar.html.jinja
+#, python-format
+msgid "Hi, <span>%(name)s</span>!"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "Public profile"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "Private profile"
+msgstr ""
+
+#: account/sidebar.html.jinja
+#, python-format
+msgid "%(count)d Following"
+msgid_plural "%(count)d Following"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html.jinja
+#, python-format
+msgid "%(count)d Follower"
+msgid_plural "%(count)d Followers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html.jinja
+msgid "Bookshelves"
 msgstr ""
 
 #: account/sidebar.html.jinja
@@ -1717,12 +1715,25 @@ msgid "%(year)d Reading Goal"
 msgstr ""
 
 #: account/sidebar.html.jinja
-#, python-format
-msgid "Set %(year_span)s reading goal"
+msgid "Update your reading goal"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue account/sidebar.html.jinja openlibrary/plugins/worksearch/sort_menu.py type/user/view.html
-msgid "Reading Log"
+#: account/sidebar.html.jinja
+#, python-format
+msgid "%(read)d of %(goal)d books read"
+msgstr ""
+
+#: account/sidebar.html.jinja
+#, python-format
+msgid "Set goal for %(year)d"
+msgstr ""
+
+#: account/sidebar.html.jinja openlibrary/plugins/upstream/mybooks.py
+msgid "My Notes"
+msgstr ""
+
+#: account/sidebar.html.jinja openlibrary/plugins/upstream/mybooks.py
+msgid "My Reviews"
 msgstr ""
 
 #: account/sidebar.html.jinja
@@ -1733,21 +1744,43 @@ msgstr ""
 msgid "Lists"
 msgstr ""
 
-#: account/sidebar.html.jinja type/user/view.html
-msgid "See All"
-msgstr ""
-
-#: account/sidebar.html.jinja lit/OlShelfActions.js type/list/edit.html type/series/edit.html
-msgid "Create a list"
-msgstr ""
-
 #: account/sidebar.html.jinja
+msgid "Create a new list"
+msgstr ""
+
+#: account/sidebar.html.jinja account/view.html.jinja
 msgid "Untitled list"
 msgstr ""
 
-#: account/topmenu.html.jinja
+#: account/sidebar.html.jinja
 #, python-format
-msgid "Privacy settings: %(public)s"
+msgid "All %(count)d list"
+msgid_plural "All %(count)d lists"
+msgstr[0] ""
+msgstr[1] ""
+
+#: account/sidebar.html.jinja
+msgid "All lists"
+msgstr ""
+
+#: account/sidebar.html.jinja openlibrary/plugins/upstream/mybooks.py
+msgid "My Feed"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "My Reading Stats"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "My Books Menu"
+msgstr ""
+
+#: account/sidebar.html.jinja
+msgid "Books menu"
+msgstr ""
+
+#: account/sidebar.html.jinja shell/header.html.jinja shell/header_dropdown.html.jinja
+msgid "Menu"
 msgstr ""
 
 #: account/verify.html
@@ -1772,11 +1805,15 @@ msgstr ""
 msgid "Share"
 msgstr ""
 
-#: account/view.html
+#: account/view.html.jinja lit/OlShelfActions.js
+msgid "Year"
+msgstr ""
+
+#: account/view.html.jinja
 msgid "Your book notes are private and cannot be viewed by other patrons."
 msgstr ""
 
-#: account/view.html
+#: account/view.html.jinja
 msgid "Your book reviews will be shared anonymously with other patrons."
 msgstr ""
 
@@ -3562,48 +3599,6 @@ msgstr ""
 #: books/edition-sort.html
 #, python-format
 msgid "translated by %(translator)s"
-msgstr ""
-
-#: books/mobile_carousel.html openlibrary/plugins/openlibrary/partials.py
-#, python-format
-msgid "%(title)s by %(name)s"
-msgstr ""
-
-#. Page title for the "Want to Read" shelf page.
-#. Example: "Want to Read (17)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Want to Read (%(count)d)"
-msgstr ""
-
-#. Page title for the "Currently Reading" shelf page.
-#. Example: "Currently Reading (42)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Currently Reading (%(count)d)"
-msgstr ""
-
-#. Page title for the "Already Read" shelf page.
-#. Example: "Already Read (203)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Already Read (%(count)d)"
-msgstr ""
-
-#. Page title for the "Stopped Reading" shelf page.
-#. Example: "Stopped Reading (8)". %(count)d is the number of books on this shelf.
-#: books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Stopped Reading (%(count)d)"
-msgstr ""
-
-#: books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/openlibrary/lists.py
-#, python-format
-msgid "Lists (%(count)d)"
-msgstr ""
-
-#: NotesModalDialog.html books/mybooks_breadcrumb_select.html.jinja openlibrary/plugins/upstream/mybooks.py type/edition/modal_links.html
-msgid "Notes"
 msgstr ""
 
 #: books/series-autocomplete.html
@@ -6380,10 +6375,6 @@ msgstr ""
 msgid "Search by barcode"
 msgstr ""
 
-#: shell/header.html.jinja shell/header_dropdown.html.jinja
-msgid "Menu"
-msgstr ""
-
 #: shell/header.html.jinja
 msgid "My account"
 msgstr ""
@@ -6973,6 +6964,10 @@ msgstr ""
 msgid "reviewing"
 msgstr ""
 
+#: NotesModalDialog.html type/edition/modal_links.html
+msgid "Notes"
+msgstr ""
+
 #: type/edition/modal_links.html
 msgid "adding notes to"
 msgstr ""
@@ -7165,6 +7160,10 @@ msgstr ""
 
 #: type/list/edit.html type/series/edit.html
 msgid "Create a community list"
+msgstr ""
+
+#: lit/OlShelfActions.js type/list/edit.html type/series/edit.html
+msgid "Create a list"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
@@ -7545,6 +7544,10 @@ msgstr ""
 msgid "admin page"
 msgstr ""
 
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py type/user/view.html
+msgid "Reading Log"
+msgstr ""
+
 #: type/user/view.html
 #, python-format
 msgid "You are publicly sharing the books you are <a href=\"%(username)s/books/currently-reading\">currently reading</a>, <a href=\"%(username)s/books/already-read\">have already read</a>, <a href=\"%(username)s/books/want-to-read\">want to read</a>, and have <a href=\"%(username)s/books/stopped-reading\">stopped reading</a>!"
@@ -7569,6 +7572,10 @@ msgstr ""
 
 #: type/user/view.html
 msgid "My Lists"
+msgstr ""
+
+#: type/user/view.html
+msgid "See All"
 msgstr ""
 
 #: type/user/view.html
@@ -9696,10 +9703,6 @@ msgstr ""
 
 #: lit/OlShelfActions.js
 msgid "Other date"
-msgstr ""
-
-#: lit/OlShelfActions.js
-msgid "Year"
 msgstr ""
 
 #: lit/OlShelfActions.js
@@ -12594,6 +12597,16 @@ msgstr ""
 msgid "Has number of pages"
 msgstr ""
 
+#: openlibrary/plugins/openlibrary/lists.py
+#, python-format
+msgid "Lists (%(count)d)"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/partials.py
+#, python-format
+msgid "%(title)s by %(name)s"
+msgstr ""
+
 #: openlibrary/plugins/openlibrary/partials.py
 msgid "Bookshop.org"
 msgstr ""
@@ -12837,6 +12850,11 @@ msgstr ""
 #: openlibrary/plugins/upstream/models.py
 #, python-format
 msgid "This merge cannot be undone automatically because %(record)s references %(reference)s, which has since been merged into another record."
+msgstr ""
+
+#: openlibrary/plugins/upstream/mybooks.py
+#, python-format
+msgid "Already Read in %(year)d"
 msgstr ""
 
 #: openlibrary/plugins/upstream/mybooks.py

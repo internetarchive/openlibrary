@@ -1,0 +1,31 @@
+{# A My Books page whose content is still rendered by Templetor. Takes the layout's values plus
+   `content`, `share` and `databar` (rendered HTML, or ''), `page` (the list being shown, if any)
+   and `header_count` (the number of books on the shelf, or none). #}
+{% extends "account/mybooks_layout.html.jinja" %}
+{% block header_heading %}
+    {# A visitor's view of a list renders its own title and edit bar (type/list/view_body). #}
+    {% if mb.key != 'list' or mb.is_my_page %}
+        <h1 class="details-header__title">
+            {{ (page.name or _("Untitled list") ) if mb.key == 'list' else header_title }}
+            {% if header_count is not none %}
+                <span class="shelf-count" data-shelf-count-for="{{ shelf_ids[mb.key] }}">{{ header_count }}</span>
+            {% endif %}
+        </h1>
+    {% endif %}
+{% endblock %}
+{% block header_menu %}
+    {% if mb.key == 'already-read' and mb.yearly_reads %}
+        {% from "search/sort_options.html.jinja" import sort_options with context %}
+        {{ sort_options(mb.get_year_menu(), label=_("Year")) }}
+    {% endif %}
+{% endblock %}
+{% block header_actions %}{{ share|safe }}{% endblock %}
+{% block header_tools %}{{ databar|safe }}{% endblock %}
+{% block mybooks_content %}
+    {% if mb.is_my_page and mb.key == 'notes' %}
+        <p>{{ _("Your book notes are private and cannot be viewed by other patrons.") }}</p>
+    {% elif mb.is_my_page and mb.key == 'observations' %}
+        <p>{{ _("Your book reviews will be shared anonymously with other patrons.") }}</p>
+    {% endif %}
+    {{ content|safe }}
+{% endblock %}
