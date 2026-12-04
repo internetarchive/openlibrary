@@ -207,6 +207,7 @@ def get_random_borrowable_ebook_keys(count: int, language: str | None = None) ->
         fields=["key"],
         rows=count,
         sort=f"random_{random.random()} desc",
+        request_label="RANDOM_BOOK",
     )["docs"]
     return [doc["key"] for doc in docs]
 
@@ -312,7 +313,7 @@ def get_featured_subjects():
             "emoji": "🔬",
         },
     ]
-    return [{**subject, **(subjects.get_subject(subject["key"], limit=0) or {})} for subject in FEATURED_SUBJECTS]
+    return [{**subject, **(subjects.get_subject(subject["key"], limit=0, request_label="FEATURED_SUBJECTS") or {})} for subject in FEATURED_SUBJECTS]
 
 
 def get_cached_featured_subjects():

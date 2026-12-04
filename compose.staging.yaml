@@ -62,7 +62,7 @@ services:
     restart: unless-stopped
 
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     hostname: "$HOSTNAME"
     # Needed to see the host's network/PIDs instead of the container's

@@ -478,7 +478,7 @@ class TestGatherNearbyBooksAsync:
             docs = await _gather_nearby_books("/works/OL1W", language=None, limit=20)
 
         assert docs == []
-        mock_solr.select_async.assert_awaited_once_with('key:"/works/OL1W"', fields=["ddc_sort"], rows=1)
+        mock_solr.select_async.assert_awaited_once_with('key:"/works/OL1W"', fields=["ddc_sort"], rows=1, request_label="NEARBY_BOOKS_ANCHOR")
 
     @pytest.mark.asyncio
     async def test_returns_empty_for_non_numeric_ddc_sort(self):

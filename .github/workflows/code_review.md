@@ -186,11 +186,9 @@ tests that earn their keep, not more tests, so report only these:
 - **A missing test that matters.** A bug fix with no test that would have failed before the fix,
   or new logic that is easy to get wrong. Name the bug the test would catch. "Consider adding a
   test" alone is not a finding, and neither is a missing test for simple or glue code.
-- **A test that cannot fail**: one that would pass with the change reverted.
-- **Tests that aren't worth keeping.** Say so when the PR adds tests that check nothing
-  valuable: they restate the implementation line by line, test a mock, the framework or the
-  language instead of our code, repeat an existing test, or pin details that will break on a
-  harmless change. Name the tests that could be dropped or merged.
+- **Tests that check little and would break on harmless changes.** Name the tests that could be
+  merged. A test the PR adds that catches no nameable bug is a Styleguide finding (Step 5), not
+  a test-coverage one: file it there, and only there.
 
 ### 5. Styleguide — `styleguide`
 
@@ -201,8 +199,30 @@ Only material violations — confusing, error-prone, or tech debt. Open Library'
 - New Python uses `X | None` rather than `Optional`, f-strings rather than `.format()`/`%`, and
   catches specific exceptions — never a bare `except:`. Do not flag these in untouched existing
   code.
-- No speculative abstractions (a helper called once), and no error handling for states the
-  framework already rules out; validate at system boundaries only.
+- No error handling for states the framework already rules out; validate at system boundaries
+  only.
+- **Inline single-use trivial helpers (`medium`).** A function or method the PR adds must be
+  inlined at its caller when all three hold:
+  1. **One caller.** It has exactly one call site in production code, across the whole repo
+     including templates. Calls from tests don't count.
+  2. **Short.** Its body is at most 5 lines.
+  3. **Simple.** A reader would understand it as quickly inline as behind a name. Forwarding
+     arguments to another call, returning one expression, or a few plain assignments are the
+     usual cases.
+
+  File it as `medium`. The fix touches both the definition and the call, so follow Step 6's rule
+  for `suggestion`: when the two sit in one contiguous range of the same file (the helper right
+  above its only caller), anchor on that range and suggest it rewritten with the helper inlined.
+  Otherwise anchor on the definition, leave `suggestion` out, and say in the body where to inline
+  it. Don't flag it when one of these is true, and the code or the PR description says so:
+  - the framework calls it by name (a route, a hook, a `@public` template helper, a registered
+    callback);
+  - the PR's tests patch it as a seam;
+  - a stacked PR named in the description adds a second caller;
+  - its name captures a domain rule that a one-line comment at the call site couldn't.
+
+  Helpers that already exist on master are never findings. A thin wrapper around
+  `render_jinja_template` is always this finding.
 - The docs in Step 2's table, for the areas they cover.
 - Lint suppressions are scoped to the one line that needs them: a `# noqa: <CODE>` on that line,
   not a new file or code under `[tool.ruff.lint.per-file-ignores]` in `pyproject.toml`.
@@ -213,6 +233,19 @@ Only material violations — confusing, error-prone, or tech debt. Open Library'
   a `suggestion` that deletes it (an empty string) or shortens it to the line worth keeping, and
   at most five per PR: past that, one `low` finding without a `suggestion` that names the rest.
   Don't flag missing comments, doc comments (JSDoc, docstrings), or comments the PR didn't add.
+- **Every test the PR adds must catch a nameable bug (`medium`).** For each new test, name the
+  realistic bug in our code that would make it fail. Flag the test if you can't, or if one of
+  these holds:
+  1. **Its expected value comes from the code under test.** For example, it compares a handler's
+     output with a call to the same template or function, so it passes whatever that code does.
+  2. **It tests a library, not our code.** FastAPI's 405s and 422s, Pydantic, Jinja, or a mock's
+     own return value.
+  3. **It repeats a test that already exists,** or covers code the diff doesn't change.
+
+  One finding per test file, listing the tests to delete and the bug each one fails to catch,
+  with a `suggestion` that deletes them when they're contiguous. A test whose name or docstring
+  states the bug, and which would fail if that bug happened, is never flagged. Tests that
+  already exist on master are never findings.
 
 Not findings: formatting a linter already enforces, subjective naming, or missing type
 annotations in a file that has none.

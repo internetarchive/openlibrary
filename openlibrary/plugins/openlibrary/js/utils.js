@@ -224,3 +224,17 @@ export function queueAction(actionName, itemName, targetUrl, itemType) {
     const cookieValue = encodeURIComponent(JSON.stringify(data));
     document.cookie = `pending_action=${cookieValue}; path=/; max-age=129600; samesite=lax`;
 }
+
+export function clearPendingAction() {
+    document.cookie = 'pending_action=; path=/; max-age=0; samesite=lax';
+}
+
+/**
+ * Forget the queued action once the patron follows the banner's link or dismisses the banner.
+ *
+ * @param {HTMLElement} banner the pending-action <ol-banner>
+ */
+export function initPendingActionBanner(banner) {
+    banner.addEventListener('ol-banner-dismiss', clearPendingAction);
+    banner.querySelector('.pending-action-link')?.addEventListener('click', clearPendingAction);
+}
