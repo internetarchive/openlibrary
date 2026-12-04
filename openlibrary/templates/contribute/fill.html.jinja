@@ -1,22 +1,40 @@
 {#- One empty field of an edition, asked in the drawer on the edition's own page (book-fill.js loads it from /tasks/fill/OL…M/<field>).
     Takes `data` from build_fill_context in openlibrary/plugins/openlibrary/contribute.py. Styled by static/css/components/book-fill.css.
+    After a save the drawer moves on to the next open field, so this form can arrive under a receipt for the one before.
     The task page's question, answer and lookups, without the record around them: the page beside the drawer is the record. -#}
+{% import "contribute/parts.html.jinja" as parts %}
 {% set guide = data.field_guide %}
-<div class="book-fill" data-book-fill-panel data-field="{{ data.field }}">
-    <header class="book-fill__head">
+<div class="book-fill"
+     data-book-fill-panel
+     data-field="{{ data.field }}"
+     data-trail="{{ data.trail }}"
+     {% if data.undone %}data-book-fill-undone="{{ data.undone }}"{% endif %}>
+    {% if data.steps %}
+        <header class="book-fill__head">
+            {{ parts.fill_steps(data.steps) }}
+            {{ parts.fill_close() }}
+        </header>
+        {% if data.receipt %}{{ parts.fill_receipt(data.receipt) }}{% endif %}
         <div class="book-fill__heading">
-            <h2 class="book-fill__question" id="book-fill-question">{{ guide.question }}</h2>
+            <h2 class="book-fill__question" id="book-fill-question" tabindex="-1">{{ guide.question }}</h2>
             {#- Which edition the answer is for, before anything is asked: the usual mistake is answering for another one. -#}
             <p class="book-fill__scope">{{ data.scope }}</p>
         </div>
-        <ol-button class="book-fill__close" variant="ghost" shape="icon" type="button" aria-label="{{ _('Close') }}" data-book-fill-close>
-            {{ icon("x") }}
-        </ol-button>
-    </header>
+    {% else %}
+        <header class="book-fill__head">
+            <div class="book-fill__heading">
+                <h2 class="book-fill__question" id="book-fill-question" tabindex="-1">{{ guide.question }}</h2>
+                <p class="book-fill__scope">{{ data.scope }}</p>
+            </div>
+            {{ parts.fill_close() }}
+        </header>
+        {% if data.receipt %}{{ parts.fill_receipt(data.receipt) }}{% endif %}
+    {% endif %}
     <form class="book-fill__form"
           method="post"
           action="{{ data.url }}"
           data-book-fill-form>
+        <input type="hidden" name="trail" value="{{ data.trail }}" />
         {% if data.error %}<p class="ol-message ol-message--error" role="alert">{{ data.error }}</p>{% endif %}
         <div class="book-fill__field">
             {% if data.languages %}
@@ -68,6 +86,12 @@
             <ol-button variant="ghost" type="submit" name="then" value="notfound" formnovalidate data-ol-link-track="BookFill|NotFound|{{ data.field }}">
                 {{ data.not_found_label }}
             </ol-button>
+            {#- Moves on without recording anything; the field keeps its "Add" on the page. -#}
+            {% if data.skip_to %}
+                <ol-button class="book-fill__skip" variant="ghost" type="button" data-book-fill="{{ data.skip_to }}" data-book-fill-skip="{{ data.field }}" data-ol-link-track="BookFill|Skip|{{ data.field }}">
+                    {{ _("Skip") }}
+                </ol-button>
+            {% endif %}
         </div>
     </form>
     <section class="book-fill__help">

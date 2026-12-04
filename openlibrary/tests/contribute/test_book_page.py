@@ -108,3 +108,55 @@ def test_a_save_is_credited_to_the_running_project_that_lists_the_book(monkeypat
     assert initiatives.listing("/books/OL9M", "publishers") is lead
     assert initiatives.listing("/books/OL9M", "languages") is None
     assert initiatives.listing("/books/OL404M", "publishers") is None
+
+
+def test_a_trail_keeps_only_book_page_fields_and_outcomes():
+    trail = book_page.parse_trail("publishers.saved, isbn.saved,languages.maybe,number_of_pages.skipped,junk")
+    assert trail == {"publishers": "saved", "number_of_pages": "skipped"}
+    assert book_page.format_trail(trail) == "publishers.saved,number_of_pages.skipped"
+
+
+def test_the_next_field_is_the_first_open_one_the_run_has_not_touched():
+    open_now = ["publish_date", "publishers", "languages"]
+    assert book_page.next_field(open_now, {"publish_date": "skipped"}, "publishers") == "languages"
+    assert book_page.next_field(open_now, {"languages": "notfound"}, "publish_date") == "publishers"
+    assert book_page.next_field(["publishers"], {}, "publishers") == ""
+
+
+class FakeVersions(FakeSite):
+    def __init__(self, author):
+        super().__init__()
+        self.author = author
+
+    def versions(self, query):
+        return [web.storage(author=web.storage(key=self.author) if self.author else None)]
+
+
+def test_undo_empties_the_field_the_member_just_filled(monkeypatch):
+    site = FakeVersions(ME)
+    monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda: site))
+    edition = FakeEdition(publishers=["Penguin"], publish_date="2001")
+    assert save.undo_answer(edition, "publishers", "Penguin", "Publisher", ME)
+    assert "publishers" not in site.saved[0].doc
+    assert site.saved[0].doc["publish_date"] == "2001"
+    assert "source" not in site.saved[0].data
+
+
+def test_undo_leaves_a_record_someone_else_edited_since(monkeypatch):
+    for author, value in (("/people/other", "Penguin"), (ME, "Puffin")):
+        site = FakeVersions(author)
+        monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda site=site: site))
+        assert not save.undo_answer(FakeEdition(publishers=["Penguin"]), "publishers", value, "Publisher", ME)
+        assert site.saved == []
+
+
+def test_the_drawer_reads_the_newest_revision_past_the_cache():
+    class Revisions:
+        def versions(self, query):
+            return [web.storage(revision=7)] if query["key"] == EDITION_KEY else []
+
+        def get(self, key, revision=None):
+            return (key, revision)
+
+    assert book_page.latest(Revisions(), EDITION_KEY) == (EDITION_KEY, 7)
+    assert book_page.latest(Revisions(), "/books/OL2M") is None

@@ -5,7 +5,9 @@
  * modeless drawer beside the record and loads that field's form into it from
  * `/tasks/fill/OL…M/<field>`; the form posts back to the same address, and the
  * answer saves as a normal edit. The slot then shows the new value, so the page
- * matches the record without a reload.
+ * matches the record without a reload, and the drawer moves on to the edition's
+ * next open field under a receipt for the last one. Each panel carries the run's
+ * `trail` (`field.outcome,…`), which the next request sends back.
  */
 import { trackEvent } from './ol.analytics.js';
 
@@ -14,13 +16,16 @@ const PHONE = '(max-width: 767px)';
 
 /**
  * Put focus on the answer once a form is in the drawer, so a keyboard user can type straight away.
+ * On a phone it goes to the question instead, keeping focus in the drawer without raising the keyboard.
  * @param {HTMLElement} body - the drawer's content
  * @returns {void}
  */
 function focusAnswer(body) {
-    if (window.matchMedia(PHONE).matches) return;
     const answer = body.querySelector('[data-book-fill-answer]');
-    if (!answer) return;
+    if (!answer || window.matchMedia(PHONE).matches) {
+        body.querySelector('#book-fill-question')?.focus({ preventScroll: true });
+        return;
+    }
     // A Lit control (the language picker) renders its focusable after the markup lands; a frame later it's there.
     if (answer.localName.includes('-')) requestAnimationFrame(() => answer.focus({ preventScroll: true }));
     else answer.focus({ preventScroll: true });
@@ -64,9 +69,12 @@ function initSuggestions(body) {
     sync();
 }
 
+/** Each settled slot as it was, so an Undo can put its "Add" back. */
+const settled = new Map();
+
 /**
  * Show a dealt-with field on the page: its new value in the slot, or the slot gone when the reader couldn't find one.
- * @param {HTMLElement} done - the drawer's `[data-book-fill-done]` panel
+ * @param {HTMLElement} done - the drawer's `[data-book-fill-done]` receipt
  * @returns {void}
  */
 function settleSlot(done) {
@@ -76,11 +84,25 @@ function settleSlot(done) {
         slot.remove();
         return;
     }
+    const before = slot.cloneNode(true);
+    settled.set(done.dataset.field, { before, after: slot });
     const value = document.createElement('span');
     value.textContent = done.dataset.value;
     slot.querySelector('ol-button').replaceWith(value);
     slot.classList.remove('edition-omniline-item--empty');
     slot.removeAttribute('data-book-fill-slot');
+}
+
+/**
+ * Put back a slot's "Add" after its save was undone.
+ * @param {string} field
+ * @returns {void}
+ */
+function unsettleSlot(field) {
+    const slot = settled.get(field);
+    if (!slot) return;
+    slot.after.replaceWith(slot.before);
+    settled.delete(field);
 }
 
 /**
@@ -93,6 +115,8 @@ function initDrawer(drawer) {
     document.body.appendChild(drawer);
     /** Bumped per request, so a slow response can't overwrite the field opened after it. */
     let request = 0;
+    /** What this run of the drawer has done, as the last panel reported it; a closed drawer starts a new run. */
+    let trail = '';
 
     const showMessage = text => {
         const message = document.createElement('p');
@@ -121,9 +145,12 @@ function initDrawer(drawer) {
         if (mine !== request) return false;
         // Server-rendered and escaped by Jinja; the same origin's own markup.
         body.innerHTML = html;
+        const panel = body.querySelector('[data-book-fill-panel]');
+        trail = panel?.dataset.trail ?? trail;
         const done = body.querySelector('[data-book-fill-done]');
         if (done) settleSlot(done);
-        else initSuggestions(body);
+        if (panel?.dataset.bookFillUndone) unsettleSlot(panel.dataset.bookFillUndone);
+        initSuggestions(body);
         return true;
     };
 
@@ -133,7 +160,8 @@ function initDrawer(drawer) {
         drawer.setAttribute('aria-busy', 'true');
         drawer.open = true;
         try {
-            const response = await fetch(`${drawer.dataset.url}/${field}`, { headers: { Accept: 'text/html' } });
+            const query = trail ? `?${new URLSearchParams({ trail })}` : '';
+            const response = await fetch(`${drawer.dataset.url}/${field}${query}`, { headers: { Accept: 'text/html' } });
             if (await show(response, mine)) focusAnswer(body);
         } catch {
             if (mine === request) showMessage(drawer.dataset.msgError);
@@ -142,9 +170,43 @@ function initDrawer(drawer) {
         }
     };
 
+    /**
+     * Take back the answer on the receipt and ask for that field again.
+     * @param {HTMLElement} receipt - the `[data-book-fill-done]` receipt holding Undo
+     */
+    const undo = async receipt => {
+        const mine = ++request;
+        const data = new URLSearchParams({ value: receipt.dataset.value, trail });
+        try {
+            const response = await fetch(`${drawer.dataset.url}/${receipt.dataset.field}/undo`, {
+                method: 'POST',
+                body: data,
+                headers: { Accept: 'text/html' }
+            });
+            if (response.status === 409) {
+                if (mine !== request) return;
+                const message = document.createElement('p');
+                message.className = 'ol-message ol-message--error';
+                message.setAttribute('role', 'alert');
+                message.textContent = drawer.dataset.msgUndo;
+                receipt.querySelector('[data-book-fill-undo]')?.remove();
+                receipt.after(message);
+                return;
+            }
+            if (await show(response, mine)) focusAnswer(body);
+        } catch {
+            if (mine === request) showMessage(drawer.dataset.msgError);
+        }
+    };
+
     document.addEventListener('click', event => {
         const trigger = event.target.closest('[data-book-fill]');
-        if (trigger) open(trigger.dataset.bookFill);
+        if (trigger) {
+            if (!drawer.open) trail = '';
+            const skipped = trigger.dataset.bookFillSkip;
+            if (skipped) trail = [trail, `${skipped}.skipped`].filter(Boolean).join(',');
+            open(trigger.dataset.bookFill);
+        } else if (event.target.closest('[data-book-fill-undo]')) undo(event.target.closest('[data-book-fill-done]'));
         else if (event.target.closest('[data-book-fill-close]')) drawer.open = false;
         else if (event.target.closest('[data-note-disclosure] > summary')) focusNoteOnOpen(event.target.closest('details'));
     });
@@ -168,10 +230,9 @@ function initDrawer(drawer) {
             const shown = await show(response, mine);
             const done = body.querySelector('[data-book-fill-done]');
             if (shown && done?.dataset.bookFillDone === 'saved') trackEvent('BookFill', 'Save', field);
-            if (shown)
-                (done ? body.querySelector('.book-fill__actions [data-book-fill-close]') : body.querySelector('[data-book-fill-answer]'))?.focus({
-                    preventScroll: true
-                });
+            if (!shown) return;
+            if (body.querySelector('[data-book-fill-form]')) focusAnswer(body);
+            else body.querySelector('.book-fill__actions ol-button')?.focus({ preventScroll: true });
         } catch {
             if (mine === request) showMessage(drawer.dataset.msgError);
         } finally {

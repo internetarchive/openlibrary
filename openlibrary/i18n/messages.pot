@@ -601,7 +601,7 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js contribute/fill.html.jinja contribute/fill_done.html.jinja lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js contribute/fill_done.html.jinja contribute/parts.html.jinja lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
@@ -4125,6 +4125,10 @@ msgstr ""
 msgid "Please log in again to continue."
 msgstr ""
 
+#: books/fill/drawer.html.jinja
+msgid "This can no longer be undone here. The edition’s history can still revert it."
+msgstr ""
+
 #: borrow/provider_popup_result.html.jinja
 msgid "Borrowed"
 msgstr ""
@@ -4392,6 +4396,10 @@ msgstr ""
 msgid "Where you found it"
 msgstr ""
 
+#: contribute/fill.html.jinja contribute/parts.html.jinja lit/OlShelfActions.js
+msgid "Skip"
+msgstr ""
+
 #: contribute/fill.html.jinja
 msgid "Otherwise, look it up on"
 msgstr ""
@@ -4413,36 +4421,40 @@ msgid "Guideline"
 msgstr ""
 
 #: contribute/fill_done.html.jinja
-msgid "Saved. Thank you!"
+msgid "This edition is done. Thank you!"
 msgstr ""
 
 #: contribute/fill_done.html.jinja
-msgid "Thanks for looking"
+msgid "Thank you!"
 msgstr ""
 
 #: contribute/fill_done.html.jinja
-msgid "Already filled in"
-msgstr ""
-
-#: contribute/fill_done.html.jinja contribute/parts.html.jinja
 #, python-format
-msgid "%(field)s added: %(value)s"
+msgid "Undo: %(field)s"
+msgstr ""
+
+#: book-state.js contribute/fill_done.html.jinja contribute/parts.html.jinja lit/OLMarkdownEditor.js lit/OlCoverManager.js
+msgid "Undo"
 msgstr ""
 
 #: contribute/fill_done.html.jinja
-msgid "We've noted that you couldn't find it. Nothing on the record changed."
+#, python-format
+msgid "You added: %(fields)s."
 msgstr ""
 
 #: contribute/fill_done.html.jinja
-msgid "Someone filled this in while you had the page open. Reload the page to see it."
+#, python-format
+msgid "You looked for %(fields)s and couldn't find it. That helps too, and we won't ask you again."
+msgid_plural "You looked for %(fields)s and couldn't find them. That helps too, and we won't ask you again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: contribute/fill_done.html.jinja
+msgid "You skipped some fields. They're still open above and on the page."
 msgstr ""
 
 #: contribute/fill_done.html.jinja
-msgid "Also missing on this edition"
-msgstr ""
-
-#: MergeUI.vue contribute/fill_done.html.jinja
-msgid "Done"
+msgid "Find another book to help"
 msgstr ""
 
 #: contribute/landing.html.jinja
@@ -8318,6 +8330,11 @@ msgstr ""
 
 #: contribute/parts.html.jinja
 #, python-format
+msgid "%(field)s added: %(value)s"
+msgstr ""
+
+#: contribute/parts.html.jinja
+#, python-format
 msgid "%(field)s added"
 msgstr ""
 
@@ -8404,8 +8421,38 @@ msgstr ""
 msgid "Save and next"
 msgstr ""
 
-#: contribute/parts.html.jinja lit/OlShelfActions.js
-msgid "Skip"
+#: contribute/parts.html.jinja
+msgid "Missing on this edition"
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "added"
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "not found"
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "Saved. Thank you!"
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "Thanks for looking"
+msgstr ""
+
+#: contribute/parts.html.jinja
+#, python-format
+msgid "%(field)s: we've noted that you couldn't find it."
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "Already filled in"
+msgstr ""
+
+#: contribute/parts.html.jinja
+#, python-format
+msgid "%(field)s: someone added it while you had the page open. Reload the page to see it."
 msgstr ""
 
 #: BarcodeScanner.vue
@@ -8460,6 +8507,10 @@ msgstr ""
 
 #: MergeUI.vue
 msgid "Saving..."
+msgstr ""
+
+#: MergeUI.vue
+msgid "Done"
 msgstr ""
 
 #. Followed by an example of the URL parameter that lists the records to merge.
@@ -9222,10 +9273,6 @@ msgstr ""
 
 #: lit/OLMarkdownEditor.js
 msgid "View source"
-msgstr ""
-
-#: book-state.js lit/OLMarkdownEditor.js lit/OlCoverManager.js
-msgid "Undo"
 msgstr ""
 
 #: lit/OLMarkdownEditor.js
@@ -11357,6 +11404,11 @@ msgstr ""
 #: openlibrary/contribute/save.py
 #, python-format
 msgid "Filled in %(field)s from Open Library Tasks"
+msgstr ""
+
+#: openlibrary/contribute/save.py
+#, python-format
+msgid "Undid filling in %(field)s"
 msgstr ""
 
 #: openlibrary/contribute/save.py

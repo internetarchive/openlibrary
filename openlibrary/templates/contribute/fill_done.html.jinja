@@ -1,52 +1,54 @@
-{#- The book page's drawer once a field is dealt with: saved, not found, or filled in by someone else in the meantime.
-    Takes `data` from build_fill_done in openlibrary/plugins/openlibrary/contribute.py. book-fill.js reads the outcome
-    and value off the root to update the page beside the drawer. -#}
+{#- The book page's drawer once its run has nothing left to ask: the last field's receipt, then what the run added.
+    Takes `data` from build_fill_done in openlibrary/plugins/openlibrary/contribute.py. -#}
+{% import "contribute/parts.html.jinja" as parts %}
 <div class="book-fill book-fill--done"
      data-book-fill-panel
-     data-book-fill-done="{{ data.outcome }}"
      data-field="{{ data.field }}"
-     data-value="{{ data.value }}">
+     data-trail="{{ data.trail }}">
     <header class="book-fill__head">
-        <h2 class="book-fill__question" role="status">
-            {% if data.outcome == "saved" %}
-                {{ icon("circle-check", size="md") }}{{ _("Saved. Thank you!") }}
-            {% elif data.outcome == "notfound" %}
-                {{ _("Thanks for looking") }}
-            {% else %}
-                {{ _("Already filled in") }}
-            {% endif %}
-        </h2>
-        <ol-button class="book-fill__close" variant="ghost" shape="icon" type="button" aria-label="{{ _('Close') }}" data-book-fill-close>
-            {{ icon("x") }}
-        </ol-button>
+        {% if data.steps %}{{ parts.fill_steps(data.steps) }}{% endif %}
+        {{ parts.fill_close() }}
     </header>
-    <p class="book-fill__result">
-        {% if data.outcome == "saved" %}
-            {{ _("%(field)s added: %(value)s", field=data.label, value=data.value) }}
-        {% elif data.outcome == "notfound" %}
-            {{ _("We've noted that you couldn't find it. Nothing on the record changed.") }}
-        {% else %}
-            {{ _("Someone filled this in while you had the page open. Reload the page to see it.") }}
-        {% endif %}
-    </p>
-    {% if data.others %}
-        <section class="book-fill__help">
-            <h3 class="book-fill__overline">{{ _("Also missing on this edition") }}</h3>
-            <ul class="book-fill__others">
-                {% for other in data.others %}
-                    <li>
-                        <ol-button variant="secondary" size="small" type="button" data-book-fill="{{ other.field }}" data-ol-link-track="BookFill|Next|{{ other.field }}">
-                            {{ icon("plus", size="sm", slot="icon-start") }}
-                            {{ other.action }}
-                        </ol-button>
-                    </li>
-                {% endfor %}
-            </ul>
-        </section>
+    {#- Only the save of a whole run earns the large card; a lone answer gets the receipt it would get mid-run. -#}
+    {% if data.saved or data.not_found | length > 1 %}
+        <div class="book-fill__receipt book-fill__receipt--large"
+             role="status"
+             data-book-fill-done="{{ data.outcome }}"
+             data-field="{{ data.field }}"
+             data-value="{{ data.value }}">
+            <div class="book-fill__receipt-row">
+                <span class="book-fill__receipt-status">
+                    {{ icon("circle-check", size="md") }}
+                    {% if data.complete %}
+                        {{ _("This edition is done. Thank you!") }}
+                    {% else %}
+                        {{ _("Thank you!") }}
+                    {% endif %}
+                </span>
+                {% if data.outcome == "saved" %}
+                    <button class="book-fill__undo"
+                            type="button"
+                            aria-label="{{ _('Undo: %(field)s', field=data.receipt.label) }}"
+                            data-book-fill-undo
+                            data-ol-link-track="BookFill|Undo|{{ data.field }}">{{ _("Undo") }}</button>
+                {% endif %}
+            </div>
+            {% if data.saved %}<p>{{ _("You added: %(fields)s.", fields=data.saved | join(", ")) }}</p>{% endif %}
+            {% if data.not_found %}
+                <p>{{ ngettext("You looked for %(fields)s and couldn't find it. That helps too, and we won't ask you again.", "You looked for %(fields)s and couldn't find them. That helps too, and we won't ask you again.", data.not_found | length, fields=data.not_found | join(", ")) }}</p>
+            {% endif %}
+            {% if not data.complete %}<p>{{ _("You skipped some fields. They're still open above and on the page.") }}</p>{% endif %}
+        </div>
+    {% else %}
+        {{ parts.fill_receipt(data.receipt, large=True) }}
     {% endif %}
     <div class="book-fill__actions">
-        <ol-button variant="{{ 'secondary' if data.others else 'primary' }}" type="button" data-book-fill-close>
-            {{ _("Done") }}
+        <ol-button variant="primary" href="/tasks" data-ol-link-track="BookFill|MoreTasks">
+            {{ _("Find another book to help") }}
+            {{ icon("arrow-right", size="sm", slot="icon-end") }}
+        </ol-button>
+        <ol-button variant="secondary" type="button" data-book-fill-close>
+            {{ _("Close") }}
         </ol-button>
     </div>
 </div>

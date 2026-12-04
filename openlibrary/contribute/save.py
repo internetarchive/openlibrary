@@ -192,6 +192,24 @@ def save_answer(edition, fld: str, raw: str, label: str, note: str = "", initiat
     site.get().save(doc, comment=comment, action=ACTION, data=data)
 
 
+def undo_answer(edition, fld: str, raw: str, label: str, user_key: str) -> bool:
+    """Take back ``raw``, the answer ``user_key`` just gave for ``fld``, by emptying the field again. Only while that save
+    is still the edition's latest revision and the field still holds the answer; False otherwise, and nothing changes.
+    The undo carries no ``source``, so Tasks counts leave it out."""
+    latest = site.get().versions({"key": edition.key, "sort": "-created", "limit": 1})
+    if not latest or not latest[0].author or latest[0].author.key != user_key:
+        return False
+    doc = edition.dict()
+    try:
+        if doc.get(fld) != answer_value(edition, fld, raw):
+            return False
+    except InvalidAnswer:
+        return False
+    del doc[fld]
+    site.get().save(doc, comment=_("Undid filling in %(field)s", field=label), action=ACTION, data={"field": fld, "undo": True})
+    return True
+
+
 def tag_answers(fld: str, raws: list[str]) -> list[dict]:
     """The references to store for the chosen tags, in the order picked and without repeats; each must be one of the field's tags."""
     keys = list(dict.fromkeys(r.strip() for r in raws if r.strip()))

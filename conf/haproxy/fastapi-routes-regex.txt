@@ -72,6 +72,7 @@
 ^POST /tasks/admin/[^/]+/stop$
 ^POST /tasks/admin/[^/]+/unhide$
 ^POST /tasks/fill/[^/]+/[^/]+$
+^POST /tasks/fill/[^/]+/[^/]+/undo$
 ^POST /works/OL[^/]+W/awards\.json$
 ^POST /works/OL[^/]+W/bookshelves\.json$
 ^POST /works/OL[^/]+W/check-ins$

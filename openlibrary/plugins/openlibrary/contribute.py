@@ -855,9 +855,35 @@ def build_task_context(
     }
 
 
-def build_fill_context(edition, fld: str, error: str = "", value: str = "", note: str = "") -> dict:
+def build_fill_steps(current: str, open_now: Sequence[str], trail: dict[str, str]) -> list[dict]:
+    """The drawer's checklist, in page order: each field this run dealt with or can still ask for. None for a single field."""
+    shown = [f for f in book_page.FIELDS if f == current or f in trail or f in open_now]
+    if len(shown) < 2:
+        return []
+    labels = get_field_guides()
+    return [{"field": f, "label": labels[f].label, "state": "current" if f == current else trail.get(f, "todo")} for f in shown]
+
+
+def build_fill_receipt(fld: str, outcome: str, value: str = "") -> dict:
+    """What the drawer just did with ``fld``, shown above the next question."""
+    return {"field": fld, "label": get_field_guides()[fld].label, "outcome": outcome, "value": value}
+
+
+def build_fill_context(
+    edition,
+    fld: str,
+    error: str = "",
+    value: str = "",
+    note: str = "",
+    steps: Sequence[dict] = (),
+    trail: str = "",
+    receipt: dict | None = None,
+    skip_to: str = "",
+    undone: str = "",
+) -> dict:
     """What the book page's drawer shows for one empty field: the task page's question, answer and lookups, without the
-    record around them, since the page beside the drawer is the record."""
+    record around them, since the page beside the drawer is the record. ``trail`` is the run so far (``book_page.parse_trail``),
+    ``receipt`` the field just dealt with, ``skip_to`` the field "Skip" opens, and ``undone`` a field whose save was just taken back."""
     field_guide = get_field_guides()[fld]
     book = build_book_header(edition)
     others = get_sibling_editions(edition) if field_guide.suggest_from_siblings else []
@@ -885,6 +911,11 @@ def build_fill_context(edition, fld: str, error: str = "", value: str = "", note
         "value": value,
         "note": note,
         "note_max": initiatives.NOTE_MAX,
+        "steps": steps,
+        "trail": trail,
+        "receipt": receipt,
+        "skip_to": skip_to,
+        "undone": undone,
     }
 
 
@@ -896,16 +927,20 @@ def format_answer(fld: str, raw: str) -> str:
     return " ".join(raw.split())
 
 
-def build_fill_done(edition, fld: str, outcome: str, value: str = "", others: Sequence[str] = ()) -> dict:
-    """What the drawer shows once a field is dealt with. ``outcome`` is "saved", "notfound", or "filled" when someone
-    else got there first; ``others`` are the fields this edition still leaves open, offered as the next thing to do."""
-    field_guides = get_field_guides()
+def build_fill_done(fld: str, outcome: str, value: str, trail: dict[str, str], steps: Sequence[dict] = ()) -> dict:
+    """The drawer once nothing is left to ask in this run: what the run added and couldn't find. ``fld`` and ``outcome``
+    are the last field dealt with, so the page can show it; ``steps`` hold any skipped field still left open."""
+    labels = get_field_guides()
     return {
         "field": fld,
-        "label": field_guides[fld].label,
         "outcome": outcome,
         "value": value,
-        "others": [{"field": f, "action": field_guides[f].action} for f in others if f != fld],
+        "receipt": build_fill_receipt(fld, outcome, value),
+        "saved": [labels[f].label for f, o in trail.items() if o == "saved"],
+        "not_found": [labels[f].label for f, o in trail.items() if o == "notfound"],
+        "complete": not any(step["state"] == "skipped" for step in steps),
+        "steps": steps,
+        "trail": book_page.format_trail(trail),
     }
 
 

@@ -45,16 +45,16 @@
   text-wrap: balance;
 }
 
-.book-fill--done .book-fill__question svg {
-  flex: none;
-  color: var(--color-success-fg);
+/* On a phone it takes focus in place of the answer, so the keyboard stays down; it is not a control, so no ring. */
+.book-fill__question:focus {
+  outline: none;
 }
 
 /* The close button's own padding would push it past the panel's inset. */
 .book-fill__close {
   flex: none;
+  margin-inline: auto calc(-1 * var(--spacing-inset-xs));
   margin-block-start: calc(-1 * var(--spacing-inset-xs));
-  margin-inline-end: calc(-1 * var(--spacing-inset-xs));
 }
 
 .book-fill__heading {
@@ -163,34 +163,11 @@ textarea.book-fill__input {
   gap: var(--spacing-inline-md);
 }
 
-.book-fill--done .book-fill__actions {
-  flex-direction: row;
-  justify-content: flex-end;
-}
-
 /* Help for the form above, so it sits a step down from it. */
 .book-fill__help {
   padding-block-start: var(--spacing-stack-lg);
   border-block-start: var(--border-width) solid var(--color-border-subtle);
   font-size: var(--font-size-body-small);
-}
-
-.book-fill__overline {
-  margin: 0;
-  font-size: var(--font-size-overline);
-  font-weight: var(--font-weight-overline);
-  letter-spacing: var(--letter-spacing-overline);
-  text-transform: var(--text-transform-overline);
-  color: var(--color-text-secondary);
-}
-
-.book-fill__others {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-inline-sm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .book-fill__disclosure summary {
@@ -226,4 +203,122 @@ textarea.book-fill__input {
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+
+/* The run's checklist: one pill per field, in the head beside Close. */
+.book-fill__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book-fill__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: var(--control-height-small);
+  padding: 0 var(--spacing-sm);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--border-radius-pill);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: var(--font-size-label-medium);
+  color: var(--color-text);
+}
+
+button.book-fill__step {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.book-fill__step:hover {
+    border-color: var(--color-border-muted);
+  }
+}
+
+/* The selected look shared with ol-button[selected] and the current pagination page. */
+.book-fill__step--current {
+  border-color: var(--color-control-selected-border);
+  background: var(--color-control-selected-surface);
+  color: var(--color-link);
+}
+
+/* A leading icon sits closer to the edge than text does, as in a button. */
+.book-fill__step--done {
+  padding-inline-start: var(--spacing-2xs);
+}
+
+.book-fill__step-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-success-object);
+}
+
+.book-fill__step--notfound {
+  color: var(--color-text-secondary);
+}
+
+/* What was just dealt with, in the Tasks "Just saved" green; a field not found or filled by someone else stays neutral. */
+.book-fill__receipt {
+  display: grid;
+  gap: var(--spacing-stack-xs);
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  border: var(--border-width) solid var(--color-success-border);
+  border-radius: var(--border-radius-card);
+  background: var(--color-success-bg);
+  font-size: var(--font-size-body-medium);
+}
+
+.book-fill__receipt--neutral {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-sunken);
+}
+
+.book-fill__receipt--large {
+  gap: var(--spacing-stack-sm);
+  padding: var(--spacing-inset-md);
+}
+
+.book-fill__receipt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-inline-md);
+}
+
+.book-fill__receipt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-success-fg);
+}
+
+.book-fill__receipt--neutral .book-fill__receipt-status {
+  color: var(--color-text-secondary);
+}
+
+.book-fill__receipt--large .book-fill__receipt-status {
+  font-size: var(--font-size-title-medium);
+}
+
+.book-fill__undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Skip takes the far end, away from the two answers. */
+.book-fill__skip {
+  margin-inline-end: auto;
 }
