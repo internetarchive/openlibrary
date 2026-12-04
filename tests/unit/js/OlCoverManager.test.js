@@ -674,15 +674,29 @@ describe('ol-cover-manager analytics', () => {
         expect(events()).toEqual(['Open|change', 'Save|archive_title', 'Reason|skipped']);
     });
 
-    test('a fresh upload saves as upload, with no reason when adding a first cover', async () => {
+    test.each(['picker', 'drop', 'paste', 'paste-button'])(
+        'a fresh upload saves with how it was added (%s), with no reason when adding a first cover',
+        async via => {
+            stubFetch({
+                'GET /books/OL1M/covers.json': { body: NO_COVER },
+                'POST /books/OL1M/covers.json': { body: { cover_id: 99 } }
+            });
+            const el = await mount();
+            el._addFiles([file('c.jpg', 'image/jpeg')], via);
+            await el._save();
+            expect(events()).toEqual(['Open|add', `Save|upload-${via}`]);
+        }
+    );
+
+    test('a pasted image is reported as pasted', async () => {
         stubFetch({
             'GET /books/OL1M/covers.json': { body: NO_COVER },
             'POST /books/OL1M/covers.json': { body: { cover_id: 99 } }
         });
         const el = await mount();
-        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        el._handlePaste({ clipboardData: { files: [file('c.png', 'image/png')] }, preventDefault() {} });
         await el._save();
-        expect(events()).toEqual(['Open|add', 'Save|upload']);
+        expect(events()).toEqual(['Open|add', 'Save|upload-paste']);
     });
 
     test('closing unsaved says where it stopped', async () => {

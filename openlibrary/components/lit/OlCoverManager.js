@@ -919,11 +919,11 @@ export class OlCoverManager extends LitElement {
         return this._isFallback ? 'fallback' : 'add';
     }
 
-    /** Where the saved cover came from: a suggestion's kind, a fresh upload, another attached image, no change of cover, or none left. */
+    /** Where the saved cover came from: a suggestion's kind, a fresh upload and how it was added, another attached image, no change of cover, or none left. */
     _saveSource(selected) {
         if (!selected) return 'none';
         if (selected.kind !== 'upload') return selected.kind;
-        if (selected.session) return 'upload';
+        if (selected.session) return `upload-${selected.via}`;
         return selected.id === this._data.current ? 'unchanged' : 'existing';
     }
 
@@ -1010,7 +1010,7 @@ export class OlCoverManager extends LitElement {
     }
 
     _onFileInput(e) {
-        this._addFiles([...e.target.files]);
+        this._addFiles([...e.target.files], 'picker');
         e.target.value = '';
     }
 
@@ -1026,7 +1026,7 @@ export class OlCoverManager extends LitElement {
         } catch {
             // Permission denied or nothing readable: same message as an empty clipboard.
         }
-        if (files.length) this._addFiles(files);
+        if (files.length) this._addFiles(files, 'paste-button');
         else this._fileError = this._t('errorClipboard');
     }
 
@@ -1035,7 +1035,7 @@ export class OlCoverManager extends LitElement {
         const files = [...(e.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
         if (!files.length) return;
         e.preventDefault();
-        this._addFiles(files);
+        this._addFiles(files, 'paste');
     }
 
     _hasFiles(e) {
@@ -1066,10 +1066,11 @@ export class OlCoverManager extends LitElement {
         e.preventDefault();
         this._dragDepth = 0;
         this._dragging = false;
-        this._addFiles([...e.dataTransfer.files]);
+        this._addFiles([...e.dataTransfer.files], 'drop');
     }
 
-    _addFiles(files) {
+    /** @param {'picker' | 'drop' | 'paste' | 'paste-button'} via - How the files arrived; a save reports it. */
+    _addFiles(files, via = 'picker') {
         this._fileError = '';
         for (const file of files) {
             if (!IMAGE_TYPES.has(file.type)) {
@@ -1088,15 +1089,15 @@ export class OlCoverManager extends LitElement {
                 this._fileError = this._t('errorTotalSize');
                 break;
             }
-            this._addLocal(file);
+            this._addLocal(file, via);
         }
     }
 
     /** A new file stays in the browser until Save sends it, so closing the dialog leaves nothing in the coverstore. */
-    _addLocal(file) {
+    _addLocal(file, via) {
         this._localCount += 1;
         const objectUrl = URL.createObjectURL(file);
-        const item = { id: `local:${this._localCount}`, kind: 'upload', session: true, file, thumb: objectUrl, preview: objectUrl, objectUrl };
+        const item = { id: `local:${this._localCount}`, kind: 'upload', session: true, via, file, thumb: objectUrl, preview: objectUrl, objectUrl };
         const selectedBefore = this._selected;
         this._added = [item, ...this._added];
         this._selected = item.id;
