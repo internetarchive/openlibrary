@@ -61,11 +61,6 @@ URL_IGNORED_CHARACTERS = re.compile(r"^[\x00-\x20]+|[\t\n\r]")
 JINJA_SPAN = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{.*?\}\}", re.DOTALL)
 
 
-def _blank(match: re.Match) -> str:
-    """Replace a span with spaces, keeping newlines so line and column numbers survive."""
-    return re.sub(r"[^\n]", " ", match.group())
-
-
 class _Finder(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -91,7 +86,8 @@ class _Finder(HTMLParser):
 def find_inline_js(source: str) -> list[tuple[int, int, str]]:
     """Return (line, column, reason) for each piece of inline JavaScript in a Jinja template."""
     finder = _Finder()
-    finder.feed(JINJA_SPAN.sub(_blank, source))
+    # Blank the spans with spaces but keep their newlines, so reported line and column numbers stay right.
+    finder.feed(JINJA_SPAN.sub(lambda match: re.sub(r"[^\n]", " ", match.group()), source))
     finder.close()
     return finder.violations
 
