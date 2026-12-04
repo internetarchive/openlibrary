@@ -27,23 +27,42 @@
   }
 }
 
-#offline-info {
+.offline-banner {
   text-align: center;
-  padding: 10px 5px;
-  display: none;
   background-color: var(--grey);
-  color: var(--white);
+  color: var(--color-text-inverse);
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    height var(--duration-base) var(--ease-exit),
+    opacity var(--duration-base) var(--ease-exit),
+    visibility var(--duration-base);
 }
-.hidden--nojs {
-  display: none;
+
+.offline-banner.is-visible {
+  height: var(--offline-banner-height, 0);
+  opacity: 1;
+  visibility: visible;
+  transition-timing-function: var(--ease-enter);
 }
-.client-js .hidden--nojs {
-  display: block;
+
+.offline-banner__text {
+  margin: 0;
+  color: inherit;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offline-banner {
+    transition: none;
+  }
 }
 .clearfix {
   width: 100%;
   clear: both;
-  padding: 5px;
+  padding: var(--spacing-inset-xs);
 }
 /* To be used for shifting content so its accessible to screen readers
    but not visible to anyone else. */
@@ -58,8 +77,7 @@ a.hoverlink {
 }
 
 .local-date-time {
-  color: var(--dark-green);
+  color: var(--color-success-fg);
   font-size: var(--font-size-label-small);
   text-align: center;
-  padding: 5px 0 0;
 }

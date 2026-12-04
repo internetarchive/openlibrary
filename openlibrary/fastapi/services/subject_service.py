@@ -62,7 +62,7 @@ async def fetch_subject_data(
     full_key = f"{path_prefix}/{key}"
 
     # Build filters from request parameters
-    filters = {}
+    filters: dict[str, Any] = {}
     if params.has_fulltext:
         filters["has_fulltext"] = "true"
     if publish_year_filter := date_range_to_publish_year_filter(params.published_in or ""):
@@ -75,6 +75,7 @@ async def fetch_subject_data(
         sort=params.sort,
         details=params.details,
         request_label="SUBJECT_ENGINE_API",
+        facet_fields=None,
         **filters,
     )
 

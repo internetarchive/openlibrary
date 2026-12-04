@@ -1,13 +1,19 @@
 """Tests for request context parsing and management."""
 
+import re
 from unittest.mock import Mock, patch
 
 import pytest
+import web
 from fastapi import Request
 
+from openlibrary.accounts.model import generate_hash
 from openlibrary.utils.request_context import (
+    USER_AGENT_BOTS,
+    Visitor,
     _parse_solr_editions_from_fastapi,
     _parse_solr_editions_from_web,
+    _visitor,
 )
 
 
@@ -84,8 +90,6 @@ def test_parse_solr_editions_from_fastapi(query_param, cookie_value, expected, d
 )
 def test_parse_solr_editions_from_web(query_param, cookie_value, http_cookie, expected, description):
     """Test _parse_solr_editions_from_web with various inputs."""
-    import web
-
     web.ctx.env = {"HTTP_COOKIE": http_cookie}
     with (
         patch.object(web, "input") as mock_input,
@@ -114,8 +118,6 @@ def test_parse_solr_editions_parity(query_param, cookie_value, expected, descrip
     Test that both implementations handle common cases the same way.
     Documents any behavioral differences between the two versions.
     """
-    import web
-
     # Test FastAPI version
     query_params = {"editions": query_param} if query_param is not None else {}
     cookies = {"SOLR_EDITIONS": cookie_value} if cookie_value is not None else {}
@@ -137,3 +139,38 @@ def test_parse_solr_editions_parity(query_param, cookie_value, expected, descrip
     assert fastapi_result == expected, f"FastAPI version failed: {description}"
     assert web_result == expected, f"web.py version failed: {description}"
     assert fastapi_result == web_result, f"Mismatch between FastAPI and web.py: {description}"
+
+
+def signed_cookie(user_key, secret="secret"):
+    text = f"{user_key},2026-10-28T00:00:00"
+    return f"{text},{generate_hash(secret, text)}"
+
+
+# Cookie parsing and signature checks are tested in openlibrary/tests/fastapi/test_auth.py
+@pytest.mark.parametrize(
+    ("cookie", "user_key"),
+    [(signed_cookie("/people/alice"), "/people/alice"), (signed_cookie("/people/alice", secret="wrong"), None)],
+    # The cookies have a random salt, so they can't be the test ids: every xdist worker must collect the same ids.
+    ids=["valid-signature", "wrong-secret"],
+)
+def test_visitor_from_session_cookie(monkeypatch, cookie, user_key):
+    monkeypatch.setattr("openlibrary.fastapi.auth.get_secret_key", lambda: "secret")
+    assert _visitor(cookie, is_bot=True) == Visitor(user_key=user_key, is_bot=True)
+
+
+@pytest.mark.parametrize(
+    ("visitor", "label"),
+    [
+        (Visitor(user_key=None, is_bot=True), "bot"),
+        (Visitor(user_key="/people/alice", is_bot=True), "logged_in"),  # a logged-in bot account is still logged in
+    ],
+)
+def test_visitor_label(visitor, label):
+    assert visitor.label == label
+
+
+def test_user_agent_bots_format():
+    # Only the User-Agent is lowercased before matching, and scripts/obfi.sh uses each
+    # name as a regex with only dots escaped.
+    assert sorted(set(USER_AGENT_BOTS)) == USER_AGENT_BOTS
+    assert all(re.fullmatch(r"[a-z0-9./-]+", bot) for bot in USER_AGENT_BOTS)

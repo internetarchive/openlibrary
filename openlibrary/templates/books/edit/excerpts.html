@@ -1,11 +1,6 @@
 $def with (work)
 
-$ i18n_strings = {
-    $ "empty_excerpt": _("Please provide an excerpt."),
-    $ "over_wordcount": _("That excerpt is too long.")
-    $ }
-
-<div id="excerpts-errors" class="note" style="display: none" data-i18n="$json_encode(i18n_strings)">
+<div id="excerpts-errors" class="note" style="display: none">
 </div>
 
 <fieldset class="major" id="addexcerpts">
@@ -20,7 +15,7 @@ $ i18n_strings = {
                 <span class="tip">$:_("For example: <i>23, xi or 433-434</i>")</span>
             </div>
             <div class="input">
-                <input type="text" name="pages" id="excerpts-pages" value="" tabindex="0" onblur="\$('#repeat-exc').addClass('darkgreen');" style="width:60px!important;"/>
+                <input type="text" name="pages" id="excerpts-pages" value="" tabindex="0" style="width:60px!important;"/>
                 <span class="tip fixthis"><input type="checkbox" name="first--sentence" id="first--sentence" tabindex="0"/> $_('This excerpt is the first sentence of the book.')</span>
             </div>
 
@@ -33,7 +28,7 @@ $ i18n_strings = {
                 <span id="excerpts-excerpt-len" style="float: right; font-weight: bold; margin-right: 30px;">2000</span>
             </div>
             <div class="input">
-                <textarea name="excerpt" id="excerpts-excerpt" rows="5" cols="50" tabindex="0" onblur="\$('#repeat-exc').addClass('darkgreen');"></textarea>
+                <textarea name="excerpt" id="excerpts-excerpt" rows="5" cols="50" tabindex="0"></textarea>
             </div>
         </div>
 
@@ -43,7 +38,8 @@ $ i18n_strings = {
                 <span class="tip">$_("Add an optional note.")</span>
             </div>
             <div class="input">
-                <textarea name="comment" id="excerpts-comment" class="markdown" rows="2" cols="50" tabindex="0" onblur="\$('#repeat-exc').addClass('darkgreen');"></textarea>
+                <textarea name="comment" id="excerpts-comment"></textarea>
+                <ol-markdown-editor target-id="excerpts-comment"></ol-markdown-editor>
             </div>
         </div>
         <div class="formElement">

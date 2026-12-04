@@ -1,8 +1,12 @@
 """Tests for the /trending/{period}.json FastAPI endpoint (internal API)."""
 
+from typing import get_args
 from unittest.mock import patch
 
 import pytest
+
+from openlibrary.fastapi.internal.api import TrendingPeriod
+from openlibrary.views.loanstats import SINCE_DAYS, TRENDING_NOW_LIMIT
 
 MOCK_WORKS = [
     {"key": "/works/OL1W", "title": "Popular Book 1", "author_name": ["Author A"]},
@@ -108,12 +112,17 @@ class TestTrendingBooksEndpoint:
         response.raise_for_status()
         assert mock_get_trending_books.call_args.kwargs["limit"] == 100
 
+    def test_limit_defaults_to_20_for_now(self, fastapi_client, mock_get_trending_books):
+        response = fastapi_client.get("/trending/now.json")
+        response.raise_for_status()
+        assert mock_get_trending_books.call_args.kwargs["limit"] == TRENDING_NOW_LIMIT
+
+    def test_explicit_limit_for_now(self, fastapi_client, mock_get_trending_books):
+        response = fastapi_client.get("/trending/now.json?limit=50")
+        response.raise_for_status()
+        assert mock_get_trending_books.call_args.kwargs["limit"] == 50
+
     def test_trending_period_literal_matches_since_days(self):
-        from typing import get_args
-
-        from openlibrary.fastapi.internal.api import TrendingPeriod
-        from openlibrary.views.loanstats import SINCE_DAYS
-
         literal_keys = set(get_args(TrendingPeriod))
         since_days_keys = set(SINCE_DAYS.keys())
 
