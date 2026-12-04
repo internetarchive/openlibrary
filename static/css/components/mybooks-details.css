@@ -118,8 +118,55 @@
   padding: 0;
 }
 
-.import-callout {
+/* A dismissible ol-banner, drawn as a plain card */
+ol-banner.import-callout {
+  position: relative;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: 100%;
   margin-block-end: var(--spacing-stack-md);
+  padding: var(--spacing-inset-md);
+  padding-block-end: var(--spacing-inset-sm);
+  background-color: var(--color-surface);
+  border-color: var(--color-border-subtle);
+  border-radius: var(--border-radius-card);
+}
+
+ol-banner.import-callout::before,
+ol-banner.import-callout::after,
+ol-banner.import-callout > .ol-banner__icon {
+  display: none;
+}
+
+/* Out of flow, so the rows run the full width of the card */
+ol-banner.import-callout > .ol-banner__close {
+  position: absolute;
+  inset-block-start: var(--spacing-inset-sm);
+  inset-inline-end: var(--spacing-inset-sm);
+}
+
+.import-callout__body {
+  flex: 1;
+}
+
+.import-callout__body ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Line the icons up with the title */
+.import-callout__body .sb-row {
+  margin-inline: calc(-1 * var(--menu-row-padding-inline));
+  text-decoration: none;
+}
+
+.import-callout__title {
+  margin: 0;
+  margin-block-end: var(--spacing-stack-xs);
+  padding-inline-end: var(--spacing-inset-lg);
+  font-size: var(--font-size-body-medium);
+  font-weight: var(--font-weight-semibold);
 }
 
 .carousel-section:nth-child(2) h2 {

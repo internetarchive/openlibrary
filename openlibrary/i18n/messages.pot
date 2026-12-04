@@ -1151,7 +1151,7 @@ msgstr ""
 msgid "Sign in with a third-party account"
 msgstr ""
 
-#: account/import.html
+#: account/import.html account/mybooks.html.jinja
 msgid "Import from Goodreads"
 msgstr ""
 
@@ -1175,7 +1175,7 @@ msgstr ""
 msgid "Load Books"
 msgstr ""
 
-#: account/import.html
+#: account/import.html account/mybooks.html.jinja
 msgid "Scan barcodes"
 msgstr ""
 
@@ -1378,8 +1378,7 @@ msgid "Loans & History"
 msgstr ""
 
 #: account/mybooks.html.jinja
-#, python-format
-msgid "Bring your books with you: %(import_start)simport from Goodreads%(link_end)s or %(scan_start)sscan barcodes%(link_end)s."
+msgid "Bring your books with you…"
 msgstr ""
 
 #: account/mybooks.html.jinja

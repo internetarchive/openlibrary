@@ -4,10 +4,27 @@
 {% from "books/custom_carousel.html.jinja" import book_carousel with context %}
 {% if show_import_callout %}
     <ol-banner class="import-callout" dismissible dismiss-id="mb_import" data-cookie-duration-days="365">
-        {{ icon("download", size="sm", slot="icon") }}
-        {% set import_start = '<a href="/account/import" data-ol-link-track="MyBooksLandingPage|ImportCallout">'|safe %}
-        {% set scan_start = '<a href="/barcodescanner?returnTo=/account/books" data-ol-link-track="MyBooksLandingPage|ScanCallout">'|safe %}
-        <span>{{ _("Bring your books with you: %(import_start)simport from Goodreads%(link_end)s or %(scan_start)sscan barcodes%(link_end)s.", import_start=import_start, scan_start=scan_start, link_end="</a>"|safe) }}</span>
+        <div class="import-callout__body">
+            <h2 class="import-callout__title">{{ _("Bring your books with you…") }}</h2>
+            <ul>
+                <li>
+                    <a href="/account/import"
+                       class="sb-row"
+                       data-ol-link-track="MyBooksLandingPage|ImportCallout">
+                        {{ icon("download", size="sm", extra_class="sb-row-icon") }}
+                        <span class="sb-row-label">{{ _("Import from Goodreads") }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="/barcodescanner?returnTo=/account/books"
+                       class="sb-row"
+                       data-ol-link-track="MyBooksLandingPage|ScanCallout">
+                        {{ icon("scan-barcode", size="sm", extra_class="sb-row-icon") }}
+                        <span class="sb-row-label">{{ _("Scan barcodes") }}</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
     </ol-banner>
 {% endif %}
 {% if owners_page or public %}
