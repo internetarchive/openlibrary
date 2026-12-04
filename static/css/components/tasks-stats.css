@@ -1,5 +1,5 @@
 /**
- * Editing Stats (/stats/tasks)
+ * Editing Stats (/stats/tasks), and the list and series stats, which share its cards, charts and tables
  * openlibrary/templates/stats/tasks.html.jinja; charts drawn by tasks_stats.js, which reads the
  * --color-stats-chart-* tokens so the page matches the other stats charts.
  */
@@ -348,6 +348,16 @@
 /* The share column takes the slack, so its bar has room at phone width */
 .tasks-stats__fields td:last-child {
   width: 50%;
+}
+
+/* openlibrary/templates/stats/activity.html.jinja: the name takes the slack instead */
+.tasks-stats__fields--top td:last-child {
+  width: auto;
+}
+
+.tasks-stats__fields--top td:first-child {
+  width: 50%;
+  overflow-wrap: anywhere;
 }
 
 .tasks-stats__fields-share {
