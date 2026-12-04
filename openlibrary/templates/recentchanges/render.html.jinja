@@ -1,8 +1,4 @@
-{# Renders a `ChangeTable`: its `changes`, and the `older_url`/`newer_url` page links shown under them. #}
-{% set changes = table.changes %}
-{% set older_url = table.older_url %}
-{% set newer_url = table.newer_url %}
-{% set hash = table.hash %}
+{# One table of changes and the page links under it. Takes `changes` and `hash`, the tab it sits in. #}
 {% if ip and is_admin %}
     <div class="adminOnly">
         <a href="/admin/ip/{{ ip }}">{{ _("Admin view") }}</a>
@@ -20,7 +16,6 @@
     <tbody>
         {% for change in changes %}
             {% set kind = "merge" if change.kind.startswith("merge-") else change.kind %}
-            {% set page = none %}
             {% if not change.get_changes()[0].key.endswith("/preferences") and change.kind != "new-account" %}
                 <tr>
                     <td class="time">{{ datestr(change.timestamp) }}</td>
@@ -37,7 +32,7 @@
    title="{{ _('When you see numbers here, that\'s the IP address of the anonymous editor') }}">{{ change.ip }}</a></td>
                         {% else %}
                             <td class="history"><a rel="nofollow"
-   href="{{ ip_url(change.ip) }}"
+   href="{{ url_with(ip=change.ip) }}"
    title="{{ _('When you see numbers here, that\'s the IP address of the anonymous editor') }}">{{ change.ip }}</a></td>
                         {% endif %}
                     {% else %}
@@ -59,9 +54,10 @@
             </table>
         {# TODO: Migrate to OlPaginationArrows once ol-pagination supports hash fragments,
    or update this page to follow the same URL convention as other pagination (#12159). #}
-        {% if older_url or newer_url %}
+        {% set has_older = changes | length == page_size %}
+        {% if has_older or page_number > 1 %}
             <div class="historyPager small sansserif gray">
-                {% if older_url %}<a href="{{ older_url }}{{ hash }}" rel="nofollow">← {{ _("Older") }}</a>{% endif %}
-                {% if newer_url %}&nbsp;|&nbsp;<a href="{{ newer_url }}{{ hash }}" rel="nofollow">{{ _("Newer") }} →</a>{% endif %}
+                {% if has_older %}<a href="{{ url_with(page=page_number + 1) }}{{ hash }}" rel="nofollow">← {{ _("Older") }}</a>{% endif %}
+                {% if page_number > 1 %}&nbsp;|&nbsp;<a href="{{ url_with(page=page_number - 1) }}{{ hash }}" rel="nofollow">{{ _("Newer") }} →</a>{% endif %}
             </div>
         {% endif %}

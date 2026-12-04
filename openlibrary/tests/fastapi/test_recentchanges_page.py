@@ -5,12 +5,10 @@ the real one.
 """
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import recentchanges as recentchanges_module
-from openlibrary.fastapi.recentchanges import pages, render_listing
-from openlibrary.utils.request_context import RequestContextVars, req_context
+from openlibrary.fastapi.recentchanges import pages
 
 
 class FixedSite:
@@ -83,37 +81,6 @@ def test_page_two_links_back_to_the_newer_page(client, changes):
     assert 'href="/recentchanges?page=1#humans"' in response.text
 
 
-def test_webpy_handler_renders_the_fastapi_body(client, changes, mock_site):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    # Imported here, not at collection: importing this module before `upstream.code` would leave
-    # `upstream.code.history` registered over its `history` mode.
-    from openlibrary.plugins.upstream import recentchanges as webpy_recentchanges  # noqa: PLC0415
-
-    web.ctx.path = "/recentchanges"
-    web.ctx.homepath = ""
-    web.ctx.encoding = None
-    web.ctx.env = web.ctx.environ = web.storage()
-    # web.py's middleware sets this per request; the handler is called directly here.
-    req_context.set(RequestContextVars(None, "test", "en", True, False))
-
-    result = webpy_recentchanges.index().render()
-
-    assert result.title == "Recent Changes"
-    assert str(result) == render_listing({}, "/recentchanges", {})
-
-
-def test_a_change_without_a_comment_shows_no_comment(client, mock_site):
-    mock_site.changesets.clear()
-    mock_site.save_many([{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "A Book"}], action="edit-book")
-
-    assert "None" not in client.get("/recentchanges").text
-
-
-def test_ip_query_links_admins_to_the_ip_page(client, changes, monkeypatch):
-    assert "Admin view" not in client.get("/recentchanges", params={"ip": "127.0.0.1"}).text
-
-    admin = web.storage(is_admin=lambda: True)
-    monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: admin)
-    monkeypatch.setattr(recentchanges_module, "get_blocked_ips", list)
-
-    assert 'href="/admin/ip/127.0.0.1"' in client.get("/recentchanges", params={"ip": "127.0.0.1"}).text
+def test_page_must_be_a_positive_number(client, changes):
+    assert client.get("/recentchanges", params={"page": "0"}).status_code == 422
+    assert client.get("/recentchanges", params={"page": "many"}).status_code == 422

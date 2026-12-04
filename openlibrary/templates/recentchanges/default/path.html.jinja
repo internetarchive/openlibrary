@@ -15,12 +15,10 @@
         {% else %}
             {% set name = doc.key %}
         {% endif %}
-        <a href="{{ homepath }}{{ doc.key }}"
-           class="datalink"
-           title="{{ doc.key }}">{{ name }}</a>
+        <a href="{{ doc.key }}" class="datalink" title="{{ doc.key }}">{{ name }}</a>
         {% if doc.revision != 1 %}
             <span class="smallest sansserif"> - <a style="text-decoration: none"
-    href="{{ homepath }}{{ doc.key }}?m=diff&amp;b={{ doc.revision }}"
+    href="{{ doc.key }}?m=diff&amp;b={{ doc.revision }}"
     title="{{ _('Review what\'s changed from the previous revision') }}">{{ _("diff") }}</a></span>
         {% endif %}
     {% else %}

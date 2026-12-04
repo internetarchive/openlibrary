@@ -1,32 +1,29 @@
-{# Renders the change log: breadcrumbs, the kind navigation, and one table per tab, or the single table an IP query asks for. Takes `breadcrumbs`, `nav_items`, `selected_path`, `tables`, `ip`, plus the helpers `render` passes on. #}
+{# The change log: the kind navigation and a table per tab, or the one table an IP query asks for. #}
 <div id="contentHead">
-    <h1>{% for label, href in breadcrumbs %}{% if href %}<a href="{{ href }}">{{ label }}</a> / {% else %}{{ label }}{% endif %}{% endfor %}</h1>
+    <h1>{{ _("Recent Changes") }}</h1>
     <div class="subNav">
         <ul class="collapse">
-            {% for key, title in nav_items %}
-                <li>
-                    {% if selected_path == key %}
-                        <strong>{{ title }}</strong>
-                    {% else %}
-                        <a href="{{ key }}">{{ title }}</a>
-                    {% endif %}
-                    {% if not loop.last %}<span>|</span>{% endif %}
-                </li>
-            {% endfor %}
+            <li><a href="/recentchanges/edit-book">{{ _("Books Edited") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/merge-authors">{{ _("Author Merges") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/merge-works">{{ _("Work Merges") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/add-book">{{ _("Books Added") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/add-cover">{{ _("Covers Added") }}</a><span>|</span></li>
+            <li><a href="/recentchanges/lists">{{ _("Lists") }}</a></li>
         </ul>
     </div>
 </div>
 <div id="contentBody">
     {% if ip %}
-        {% set table = tables[0] %}
+        {% set changes = tables[""] %}
+        {% set hash = "" %}
         {% include "recentchanges/render.html.jinja" %}
     {% else %}
         <ol-tabs sync-hash>
             <a slot="tab" href="#humans">{{ _("By Humans") }}</a>
             <a slot="tab" href="#bots">{{ _("By Bots") }}</a>
             <a slot="tab" href="#all">{{ _("Everything") }}</a>
-            {% for table in tables %}
-                <div id="{{ table.hash | replace('#', '') }}">{% include "recentchanges/render.html.jinja" %}</div>
+            {% for hash, changes in tables.items() %}
+                <div id="{{ hash[1:] }}">{% include "recentchanges/render.html.jinja" %}</div>
             {% endfor %}
         </ol-tabs>
     {% endif %}

@@ -9,7 +9,6 @@ import math
 
 import web
 import yaml
-from markupsafe import escape
 
 from infogami.infobase import client
 from infogami.utils import delegate
@@ -59,12 +58,7 @@ class index(delegate.page):
         if web.ctx.encoding in ["json", "yml"]:
             return self.handle_encoding(query, web.ctx.encoding)
 
-        # Local import: the FastAPI module builds the same body from the same data.
-        from openlibrary.fastapi.recentchanges import render_listing
-
-        body = render_listing(query, web.ctx.path, web.input(_method="get"), homepath=web.ctx.homepath)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Recent Changes")))
+        return render_template("recentchanges/index", query)
 
     def handle_encoding(self, query, encoding):
         i = web.input(bot="", limit=100, offset=0, text="false", author="")

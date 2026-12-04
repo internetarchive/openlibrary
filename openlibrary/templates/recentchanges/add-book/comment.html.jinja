@@ -1,4 +1,4 @@
-{# Renders the comment for an added book, from the record (`page`) whose history shows it, if any. #}
+{# Renders the comment for an added book. #}
 {% set work = change.get_work() %}
 {% set edition = change.get_edition() %}
 {% set author = change.get_author() %}
@@ -9,13 +9,7 @@
 {% if edition.publish_date %}
     {% set ns.edition_name = edition.publish_date ~ " " ~ truncate(ns.edition_name, 20) %}
 {% endif %}
-{% if page and page.type.key == "/type/edition" %}
-    Added new edition.
-{% elif page and page.type.key == "/type/work" %}
-    Added new work.
-{% elif page and page.type.key == "/type/author" %}
-    Added new author.
-{% elif author %}
+{% if author %}
     Added <a href="{{ edition.url() }}">{{ ns.edition_name }}</a> edition of <a href="{{ work.url() }}">{{ work.title }}</a>, and added a new author <a href="{{ author.url() }}">{{ author.name }}</a>.
 {% else %}
     Added <a href="{{ edition.url() }}">{{ ns.edition_name }}</a> edition of <a href="{{ work.url() }}">{{ work.title }}</a>.

@@ -1725,7 +1725,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/fastapi/recentchanges.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -2091,7 +2091,7 @@ msgstr ""
 msgid "Authors Added"
 msgstr ""
 
-#: admin/index.html openlibrary/fastapi/recentchanges.py recentchanges/index.html
+#: admin/index.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Covers Added"
 msgstr ""
 
@@ -5889,23 +5889,23 @@ msgstr ""
 msgid "Undo All"
 msgstr ""
 
-#: openlibrary/fastapi/recentchanges.py openlibrary/plugins/upstream/recentchanges.py recentchanges/header.html recentchanges/index.html
+#: openlibrary/fastapi/recentchanges.py recentchanges/header.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Recent Changes"
 msgstr ""
 
-#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Books Edited"
 msgstr ""
 
-#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Author Merges"
 msgstr ""
 
-#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Work Merges"
 msgstr ""
 
-#: openlibrary/fastapi/recentchanges.py recentchanges/index.html
+#: recentchanges/index.html recentchanges/index.html.jinja
 msgid "Books Added"
 msgstr ""
 
@@ -5962,23 +5962,23 @@ msgstr ""
 msgid "Merged duplicate %(record_type)s records."
 msgstr ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html
 #, python-format
 msgid "See <a href=\"%s\">details</a>."
 msgstr ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html
 #, python-format
 msgid "Merged %(count)d duplicate %(type)s record into this primary."
 msgid_plural "Merged %(count)d duplicate %(type)s records into this primary."
 msgstr[0] ""
 msgstr[1] ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html
 msgid "Marked as duplicate."
 msgstr ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html
 #, python-format
 msgid "Merged %(page_type)s into primary %(record_type)s record."
 msgstr ""
