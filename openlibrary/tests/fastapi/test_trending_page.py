@@ -4,10 +4,12 @@ import datetime as dt
 
 import pytest
 import web
+from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import trending as trending_module
+from openlibrary.fastapi.trending import pages
 from openlibrary.utils.request_context import RequestContextVars, req_context
-from openlibrary.views.loanstats import activity_stream
+from openlibrary.views.loanstats import SINCE_DAYS, activity_stream
 
 NOW_ENTRY = {
     "work_id": 1,
@@ -142,3 +144,56 @@ def test_webpy_handler_answers_an_unknown_period_with_a_404(webpy_context):
         activity_stream().GET("/sometimes")
 
     assert web.ctx.status == "404 Not Found"
+
+
+@pytest.fixture
+def client(site_page_app):
+    return TestClient(site_page_app(pages), follow_redirects=False)
+
+
+@pytest.mark.parametrize(
+    ("period", "label"),
+    [("now", "Now"), ("daily", "Today"), ("weekly", "This Week"), ("monthly", "This Month"), ("yearly", "This Year"), ("forever", "All Time")],
+)
+def test_each_period_is_served(client, row_macro, trending_data, period, label):
+    response = client.get(f"/trending/{period}")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert f"<title>trending/{period} | Open Library</title>" in response.text
+    assert f"<h1>Trending Books: {label}</h1>" in response.text
+    assert f'<a href="/trending/{period}">{label}</a>' in response.text
+
+
+def test_bare_path_redirects_to_now(client):
+    for path in ("/trending", "/trending/"):
+        response = client.get(path)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/trending/now"
+
+
+@pytest.mark.parametrize(("query", "expected"), [("?page=2", 2), ("?page=abc", 1), ("?page=0", 1)])
+def test_unusable_page_numbers_fall_back_to_the_first(client, row_macro, trending_data, monkeypatch, query, expected):
+    requested = []
+    monkeypatch.setattr(trending_module, "cached_get_most_logged_books", lambda **kwargs: requested.append(kwargs["page"]) or [])
+
+    response = client.get("/trending/daily" + query)
+
+    assert response.status_code == 200
+    assert requested == [expected]
+
+
+def test_unknown_period_is_not_a_page(client):
+    assert client.get("/trending/sometimes").status_code == 404
+
+
+def test_page_reads_nothing_from_webpy(client, row_macro, trending_data, webpy_leftovers):
+    response = client.get("/trending/daily")
+
+    assert response.status_code == 200
+    assert webpy_leftovers not in response.text
+
+
+def test_period_labels_stay_in_sync_with_the_periods():
+    assert trending_module.period_labels().keys() == SINCE_DAYS.keys()

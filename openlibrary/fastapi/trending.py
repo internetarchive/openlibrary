@@ -6,13 +6,18 @@ same page while both servers serve the path.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Annotated, Any
 
+from fastapi import APIRouter, Query, status
+from fastapi.responses import RedirectResponse
 from markupsafe import Markup
+from pydantic import BaseModel, field_validator
 
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.helpers import datestr
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream.mybooks import get_reading_states
@@ -28,6 +33,41 @@ from openlibrary.views.loanstats import (
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
     from openlibrary.core.shell.user import ShellUser
+
+pages = APIRouter(route_class=SitePageRoute)
+
+
+class TrendingQuery(BaseModel):
+    """The page's query params. A page number the page can't use falls back to the first."""
+
+    page: int = 1
+
+    @field_validator("page", mode="before")
+    @classmethod
+    def first_page(cls, value: Any) -> int:
+        try:
+            return max(int(value), 1)
+        except ValueError, TypeError:
+            return 1
+
+
+@pages.get("/trending")
+@pages.get("/trending/")
+def trending_index() -> RedirectResponse:
+    return RedirectResponse("/trending/now", status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _trending_page(period: str) -> Callable[..., SitePage]:
+    def page(form: Annotated[TrendingQuery, Query()], user: CurrentUserDep) -> SitePage:
+        return SitePage(render_trending(period, form.page, user))
+
+    page.__name__ = f"trending_{period}"
+    return page
+
+
+# A route per period, so an unknown one keeps falling through to web.py's notfound page.
+for _period in SINCE_DAYS:
+    pages.add_api_route(f"/trending/{_period}", _trending_page(_period), methods=["GET"])
 
 
 def period_labels() -> dict[str, str]:
