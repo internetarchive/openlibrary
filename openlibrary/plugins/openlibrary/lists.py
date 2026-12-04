@@ -37,12 +37,13 @@ from openlibrary.core.models import (
 )
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary.lists_landing import landing_context
+from openlibrary.plugins.openlibrary.list_page import LAYOUT_COOKIE, build_list_page
+from openlibrary.plugins.openlibrary.lists_landing import build_user_cards, landing_context
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
 from openlibrary.plugins.worksearch import subjects
-from openlibrary.plugins.worksearch.code import get_solr_works
+from openlibrary.plugins.worksearch.code import get_remembered_layout, get_solr_works
 from openlibrary.utils import olid_to_key
 from openlibrary.utils.request_context import site
 
@@ -53,6 +54,9 @@ SEED_LISTS_PATH = r"(/(?:people|books|works|authors|subjects)/[^/]+)/lists"
 
 def subject_key_to_seed(key: subjects.SubjectPseudoKey) -> SeedSubjectString:
     name_part = key.split("/")[-1].replace(",", "_").replace("__", "_")
+    # The list edit form posts a seed as "/subjects/subject:foo". Looping repairs seeds stored with the prefix repeated.
+    while name_part.startswith("subject:"):
+        name_part = name_part.removeprefix("subject:")
     if name_part.split(":")[0] in ("place", "person", "time"):
         return name_part
     else:
@@ -292,7 +296,13 @@ class lists(delegate.page):
             if not mb.user:
                 raise web.notfound()
 
-            template = render_template("lists/lists.html", mb.user, mb.user.get_lists(), show_header=False)
+            delegate.context.setdefault("cssfile", "user-lists")
+            template = render_jinja_template(
+                "lists/user_lists.html.jinja",
+                cards=build_user_cards(mb.user.get_lists()),
+                is_owner=bool(mb.is_my_page),
+                activity_html=str(render_template("lists/activity", mb.user)),
+            )
             return mb.render(
                 template=template,
                 header_title=_("Lists (%(count)d)", count=len(mb.lists)),
@@ -303,7 +313,7 @@ class lists(delegate.page):
                 raise web.notfound()
 
             lists = doc.get_lists()
-            return render_template("lists/lists.html", doc, lists, show_header=True)
+            return render_template("lists/lists.html", doc, lists)
 
     def get_doc(self, key):
         if key.startswith("/subjects/"):
@@ -665,6 +675,8 @@ class ResolvedListItem:
     seed: ListSeed
     doc: dict | Thing | None
     availability: dict | None
+    # For an edition seed: the Solr edition of its work a reader would be offered, when that is another edition.
+    other_edition: dict | None = None
 
 
 def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
@@ -678,13 +690,21 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
     if not seeds:
         return []
 
-    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True, request_label="LIST_SEEDS")
+    work_of_edition = {s.key: s.document["works"][0].key for s in seeds if s.type == "edition" and s.document and s.document.get("works")}
+    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"} | set(work_of_edition.values()), editions=True, request_label="LIST_SEEDS")
     first_edition = {key: work_doc["editions"]["docs"][0] for key, work_doc in solr_works.items() if work_doc and work_doc.get("editions", {}).get("docs")}
+    other_edition = {
+        key: first_edition[work_key] for key, work_key in work_of_edition.items() if work_key in first_edition and first_edition[work_key]["key"] != key
+    }
 
     def doc_for(seed: ListSeed) -> dict | Thing | None:
         return solr_works.get(seed.key) or seed.document
 
-    availabilities = get_availabilities([d for d in (first_edition.get(s.key) or doc_for(s) for s in seeds if s.type in ("edition", "work")) if d])
+    availabilities = get_availabilities(
+        [*(d for d in (first_edition.get(s.key) or doc_for(s) for s in seeds if s.type in ("edition", "work")) if d), *other_edition.values()]
+    )
+    for edition in other_edition.values():
+        edition["availability"] = edition.get("availability") or availabilities.get(edition["key"]) or {}
 
     items = []
     for seed in seeds:
@@ -694,7 +714,7 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
         doc = doc_for(seed)
         av_doc = first_edition.get(seed.key) or doc
         availability = availabilities.get(av_doc["key"]) if av_doc else None
-        items.append(ResolvedListItem(seed=seed, doc=doc, availability=availability))
+        items.append(ResolvedListItem(seed=seed, doc=doc, availability=availability, other_edition=other_edition.get(seed.key)))
     return items
 
 
@@ -707,8 +727,6 @@ def sort_list_seeds(seeds: list[ListSeed], sort: str | None) -> list[ListSeed]:
         others = [seed for seed in seeds if seed.type not in ("work", "edition")]
         # str(): legacy records can hold a non-string title.
         return sorted(books, key=lambda seed: utils.strip_accents(str(seed.title)).casefold()) + others
-    if sort == "last_modified":
-        return h.safesort(seeds, reverse=True, key=lambda seed: seed.last_update)
     return seeds
 
 
@@ -752,6 +770,16 @@ class list_view(delegate.page):
             web.redirect(lst.location)
 
         page = safeint(query_param("page"), 1) - 1
+        if lst.type.key != "/type/series":
+            view = build_list_page(
+                lst,
+                sort=query_param("sort", None),
+                page=max(page, 0),
+                layout=get_remembered_layout(cookie=LAYOUT_COOKIE, default=None),
+                readable_only=query_param("readable", None) == "true",
+            )
+            return render_template("type/list/page", lst, view)
+
         # A series always stays in volume order.
         sort = None if lst.type.key == "/type/series" else query_param("sort", None)
         page_size = LIST_VIEW_PAGE_SIZE

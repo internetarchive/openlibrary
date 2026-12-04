@@ -210,6 +210,11 @@ $(function () {
         import('./lists/ListViewBody.js').then(module => module.initListDeletion(listResults));
     }
 
+    const userLists = document.querySelector('.user-lists');
+    if (userLists) {
+        import('./lists/user_lists.js').then(module => module.initUserLists(userLists));
+    }
+
     // Snippets feed page (/snippets)
     const snippetsGrid = document.querySelector('.js-snippets');
     if (snippetsGrid) {
@@ -638,6 +643,12 @@ $(function () {
     // List books
     if (document.querySelector('.list-books')) {
         import('./list_books').then(module => module.ListBooks.init());
+    }
+
+    // List page toolbar
+    const listPage = document.querySelector('.list-page');
+    if (listPage) {
+        import('./list_page').then(module => module.initListPage(listPage));
     }
 
     // Sort options popovers (results toolbars); a page can have more than one, e.g. a filter beside the sort

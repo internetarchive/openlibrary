@@ -1,4 +1,4 @@
-$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, lending_state=None, cta_size='medium')
+$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, lending_state=None, cta_size='medium', show_learn_more=True)
 $# Takes following parameters:
 $# * doc - Can be a Work, Edition, or solr dict.
 $# * listen - whether to display listen button
@@ -9,10 +9,12 @@ $# * lending_state - pass in when already resolved (e.g. /works and /books
 $#     pages, via prepare_book_page()) to avoid recomputing it below
 $# * cta_size - ol-button size for the buttons; ol-carousel cards pass 'small'
 $#     (the legacy .cta-btn is sized to match in buttonCta.css)
+$# * show_learn_more - pass False where the row already links to the book's
+$#     page, to leave unreadable books without a button
 $#
 $# Off the book page (carousels, search results, lists, the reading log) a book
 $# always ends in a button: one that can't be read here gets one secondary
-$# "Learn More" to its page instead of a preview, a library lookup, or a status
+$# "Learn More" (see show_learn_more) to its page instead of a preview, a library lookup, or a status
 $# line. The book page keeps those.
 
 $ loanstatus_start_time = time()
@@ -170,7 +172,7 @@ $elif lending_state == 'checkedout':
     <div class="cta-button-group">
       <p class="waitinglist-message"><span>$_("Checked Out")</span></p>
     </div>
-  $else:
+  $elif show_learn_more:
     $:learn_more()
 
 $elif lending_state == 'preview_only':
@@ -181,7 +183,7 @@ $elif lending_state == 'preview_only':
     $:macros.PreviewSearchInside(ocaid)
     $if edition_key:
       $:macros.CheckWorldcat(edition_key)
-  $else:
+  $elif show_learn_more:
     $:learn_more()
 
 $elif is_edition:
@@ -189,12 +191,12 @@ $elif is_edition:
   $# action is to go to the book page and see what it offers.
   $if is_book_page:
       $:macros.CheckWorldcat(edition_key)
-  $else:
+  $elif show_learn_more:
       $:learn_more()
 
 $elif is_book_page:
   $:macros.NotInLibrary(None, analytics_attr)
-$else:
+$elif show_learn_more:
   $:learn_more()
 
 $if query_param('debug'):

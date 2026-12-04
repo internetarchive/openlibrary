@@ -1,0 +1,374 @@
+/**
+ * Stylesheet entry point for the page of one list
+ * (/people/<user>/lists/OL…L), built from the page primitives.
+ */
+@import "base/common.css";
+@import "base/headings.css";
+@import "base/helpers-common.css";
+@import "layout/index.css";
+@import "components/header-bar.css";
+@import "components/skip-link.css";
+@import "components/iaBar.css";
+@import "components/buttonGhost.css";
+@import "components/buttonBtn.css";
+@import "components/buttonCta.css";
+@import "components/generic-dropper.css";
+@import "components/page-banner.css";
+@import "components/header.css";
+@import "components/footer.css";
+@import "components/language.css";
+@import "components/flash-messages.css";
+@import "components/share-popover.css";
+@import "components/sort-dropper.css";
+@import "components/pagination.css";
+@import "components/carousel-caption.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
+
+/* ol-page first: the others refine its link colours at equal specificity. */
+@import "components/ol-page.css";
+@import "components/ol-card.css";
+@import "components/ol-list.css";
+@import "components/ol-message.css";
+@import "components/list-rows.css";
+
+/* One width for the header, rows and covers: rows keep their buttons within
+   reach of their titles, and switching views moves nothing else. */
+.list-page {
+  --ol-page-width: 840px;
+}
+
+/* Header: the list's own words, held to a readable measure. */
+.list-page__text {
+  display: grid;
+  gap: var(--spacing-stack-xs);
+  flex: 1 1 20rem;
+  min-width: 0;
+  max-width: 60ch;
+}
+
+/* Looser past the line under the title: the description and the progress are their own thoughts. */
+.list-page__text > h1 + * ~ * {
+  margin-block-start: var(--spacing-stack-xs);
+}
+
+.list-page__count {
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+.list-page__description {
+  min-width: 0;
+  font-size: var(--font-size-body-large);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.list-page__description::part(toggle-btn) {
+  padding-inline: 0;
+  text-align: start;
+}
+
+/* Clip instead of reserving the default block, which would jump shut under a
+   one-line description. The height is six lines plus the toggle. */
+ol-read-more.list-page__description:not(:defined) {
+  min-height: 0;
+  max-height: 172px;
+  visibility: visible;
+}
+
+/* The header is several lines tall, so its actions sit level with the top line, not the last. */
+.list-page__header-row {
+  align-items: flex-start;
+}
+
+.list-page__byline-owner {
+  font-weight: var(--font-weight-medium);
+}
+
+/* Quiet until hovered, when .ol-page's link rule underlines it. */
+.list-page a.list-page__quiet-link:any-link {
+  color: inherit;
+}
+
+/* Phones have the browser's own share sheet. The installed app has no browser
+   controls, so it keeps the button. */
+@media (max-width: 767px) and (hover: none) and (pointer: coarse) and (not (display-mode: standalone)) {
+  .ol-page .list-page__share {
+    display: none;
+  }
+}
+
+.list-page__all-readable {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+  color: var(--color-text-secondary);
+}
+
+/* A book is the row's subject, so its cover is larger than the recipe's thumbnail. */
+.list-page .ol-item__media {
+  width: 48px;
+}
+
+.list-page__row .ol-item__title {
+  font-size: var(--font-size-body-large);
+}
+
+/* A circle says "person" where a book has its cover. */
+.list-page__photo {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-surface-sunken);
+  color: var(--color-icon-muted);
+}
+
+.list-page__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Portraits have the face above the middle. */
+  object-position: 50% 25%;
+}
+
+/* The name's link covers the row, so the photo and the facts open the author too. */
+.list-page__author-row {
+  position: relative;
+}
+
+.list-page__author-row .ol-item__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* Above that link: the note's own links and text selection, and the list button. */
+.list-page__author-row :is(.list-page__note, .list-page__shelf) {
+  position: relative;
+  z-index: var(--z-index-local-1);
+}
+
+.list-page__author:any-link {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  color: var(--color-text);
+}
+
+.list-page__author-name {
+  font-size: var(--font-size-label-medium);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-meta);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.list-page__more-authors > summary {
+  padding-block: var(--spacing-stack-sm);
+  color: var(--color-link);
+  cursor: pointer;
+}
+
+.list-page__subjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-stack-xs) var(--spacing-inline-lg);
+  padding: 0;
+  list-style: none;
+}
+
+:is(.ol-item-list, .list-page__covers, .list-page__more-authors)
+  + .list-page__subjects {
+  margin-block-start: var(--spacing-stack-md);
+}
+
+.list-page__book-count {
+  margin-inline: var(--spacing-inline-sm) var(--spacing-inline-md);
+  font-weight: var(--font-weight-regular);
+}
+
+/* The curator's note reads as their words about the book, under its facts. */
+.list-page__note {
+  max-width: 65ch;
+  margin-block-start: var(--spacing-stack-xs);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+/* base/common.css gives paragraphs and list items their own ink, and paragraphs their own leading. */
+.list-page__note :is(p, li) {
+  line-height: inherit;
+  color: inherit;
+}
+
+.list-page__note > :first-child {
+  margin-block-start: 0;
+}
+
+.list-page__note > :last-child {
+  margin-block-end: 0;
+}
+
+/* One width for every row's button, so the column reads as a column. */
+.list-page__cta {
+  width: 9rem;
+}
+
+/* Top-aligned so a note under the button doesn't lift it off the bookmark's line. */
+.list-page__row-actions {
+  align-items: start;
+}
+
+/* Which copy the button opens, when it isn't the one the row names. */
+.list-page__cta-note {
+  margin-block-start: var(--spacing-stack-xs);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* --width-breakpoint-tablet */
+@media (max-width: 767px) {
+  .list-page__row {
+    align-items: start;
+  }
+
+  /* The bookmark sits beside the title, and the button under it. */
+  .list-page__row-actions {
+    display: contents;
+  }
+
+  .list-page__shelf {
+    grid-area: 1 / 3;
+  }
+
+  .list-page__cta {
+    grid-area: 2 / 2;
+  }
+
+  /* Only a row with a button has a second line to run beside. */
+  .list-page__row:has(.list-page__cta) > .ol-item__media,
+  .list-page__row:has(.list-page__cta) .list-page__shelf {
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Covers sit as they do in a carousel: the same number across at each width
+   (OlCarousel's breakpoints) and the same gap, so a cover is one size
+   wherever it is met. */
+.list-page__books,
+.list-page__others {
+  container-type: inline-size;
+}
+
+/* The section is its wrapper's last child, which takes its own bottom margin away. */
+.list-page__others:has(.ol-section) {
+  margin-block-end: var(--spacing-section-gap-desktop);
+}
+
+/* Rows end on a rule of their own; circles and subjects need one before the books. */
+.list-page__others:has(.ol-section):not(
+    :has(section > .ol-item-list:last-child)
+  ) {
+  padding-block-end: var(--spacing-section-gap-desktop);
+  border-block-end: 1px solid var(--color-border-extra-subtle);
+}
+
+/* Phones: filter, sort and view in one row, with sort down to its icon. */
+@container (max-width: 480px) {
+  .list-page__books .ol-toolbar,
+  .list-page__books .ol-toolbar__group {
+    column-gap: var(--spacing-inline-sm);
+  }
+}
+
+.list-page__covers {
+  --list-cover-columns: 8;
+
+  display: grid;
+  grid-template-columns: repeat(var(--list-cover-columns), minmax(0, 1fr));
+  gap: var(--spacing-carousel-gap);
+  padding: 0;
+  list-style: none;
+}
+
+@container (max-width: 1024px) {
+  .list-page__covers {
+    --list-cover-columns: 7;
+  }
+}
+
+@container (max-width: 768px) {
+  .list-page__covers {
+    --list-cover-columns: 5;
+  }
+}
+
+@container (max-width: 600px) {
+  .list-page__covers {
+    --list-cover-columns: 4;
+  }
+}
+
+@container (max-width: 480px) {
+  .list-page__covers {
+    --list-cover-columns: 3;
+  }
+}
+
+/* Three to a row on a phone leaves little room for a title. */
+.list-page__covers .carousel-caption__title {
+  font-size: var(--font-size-label-medium);
+}
+
+/* As on a carousel card: on a fine pointer the bookmark waits for hover,
+   focus, or its popover being open, and a shelved book keeps its mark as
+   status. Touch has nothing to hover, so it is always shown. */
+@media (hover: hover) and (pointer: fine) {
+  .list-page__covers ol-book-cover > ol-shelf-button:not([shelf]) {
+    opacity: 0;
+  }
+
+  .list-page__covers ol-book-cover:hover > ol-shelf-button,
+  .list-page__covers ol-book-cover[link-focus] > ol-shelf-button,
+  .list-page__covers ol-book-cover > ol-shelf-button:focus-within,
+  .list-page__covers ol-book-cover > ol-shelf-button[open] {
+    opacity: 1;
+  }
+}
+
+/* The owner's name in a heading: a link that reads as the heading until hovered. */
+a.list-page__owner:any-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.list-page__owner:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Covers end without a rule, so the section brings the one book rows have. */
+.list-page__more {
+  padding-block-start: var(--spacing-section-gap-desktop);
+  border-block-start: 1px solid var(--color-border-extra-subtle);
+}
+
+/* Straight after book rows, the last row's own rule does that. */
+.list-page__books:has(.ol-item-list:last-child) + .list-page__more {
+  border-block-start: 0;
+}
+
+.list-page__books:has(.ol-item-list:last-child):has(+ .list-page__more) {
+  margin-block-end: 0;
+}
+
+.list-page__footer {
+  color: var(--color-text-secondary);
+}

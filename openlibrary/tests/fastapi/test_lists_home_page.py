@@ -30,7 +30,7 @@ def card(key, **overrides):
         "blurb": BLURB,
         "owner_key": "/people/ada",
         "owner_name": "Ada",
-        "item_count": 12,
+        "counts": {"books": 12, "authors": 0, "subjects": 0, "other": 0},
         "covers": [{"url": "/cover.jpg", "title": "A book", "author": "Ann Author", "href": "/works/OL1W"}],
     } | overrides
 

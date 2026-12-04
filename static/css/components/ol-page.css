@@ -41,14 +41,16 @@
 
 /* Links are blue and plain; the underline arrives on hover. Running prose
    (.ol-prose) keeps its underlines, where a link has to be found mid-sentence.
-   A tab is a control, not a link, and keeps the colours ol-tabs.css gives it. */
-.ol-page a:any-link:where(:not([slot="tab"])) {
+   A tab is a control, not a link, and keeps the colours ol-tabs.css gives it.
+   :where() holds these at the specificity of `a:link` in base/common.css, so a
+   component that styles its own links (a menu row, a CTA) still wins here. */
+.ol-page a:where(:any-link:not([slot="tab"])) {
   color: var(--color-link);
   text-decoration: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .ol-page a:hover:where(:not([slot="tab"])) {
+  .ol-page a:where(:hover:not([slot="tab"])) {
     color: var(--color-link-hover);
     text-decoration: underline;
   }

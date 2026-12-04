@@ -339,13 +339,13 @@ public(is_passage_query)
 
 
 @public
-def get_remembered_layout():
+def get_remembered_layout(cookie: str = "LBL", default: str | None = "details") -> str | None:
     def read_query_string():
         return web.input(layout=None).get("layout")
 
     def read_cookie():
-        if "LBL" in web.ctx.env.get("HTTP_COOKIE", ""):
-            return web.cookies().get("LBL")
+        if cookie in web.ctx.env.get("HTTP_COOKIE", ""):
+            return web.cookies().get(cookie)
 
     if (qs_value := read_query_string()) is not None:
         return qs_value
@@ -353,7 +353,7 @@ def get_remembered_layout():
     if (cookie_value := read_cookie()) is not None:
         return cookie_value
 
-    return "details"
+    return default
 
 
 def _prepare_solr_query_params(  # noqa: PLR0912
