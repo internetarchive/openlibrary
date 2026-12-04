@@ -14,7 +14,7 @@ from openlibrary.accounts import get_current_user
 from openlibrary.core.helpers import datestr, truncate
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
-from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.admin.code import get_blocked_ips
 from openlibrary.utils.request_context import site
@@ -25,7 +25,7 @@ pages = APIRouter(route_class=SitePageRoute)
 
 
 @pages.get("/recentchanges")
-def recentchanges_index(request: Request, page: Annotated[int, Query(ge=1)] = 1, ip: str | None = None) -> SitePage:
+def recentchanges_index(request: Request, user: CurrentUserDep, page: Annotated[int, Query(ge=1)] = 1, ip: str | None = None) -> SitePage:
     def url_with(**params: str | int) -> str:
         url = request.url.include_query_params(**params)
         return f"{url.path}?{url.query}"
@@ -37,8 +37,9 @@ def recentchanges_index(request: Request, page: Annotated[int, Query(ge=1)] = 1,
     # An IP's changes are one table; otherwise the humans', bots' and everyone's changes get a tab each.
     tables = {"": changes(None)} if ip else {"#humans": changes(False), "#bots": changes(True), "#all": changes(None)}
 
-    user = get_current_user()
-    is_admin = bool(user and user.is_admin())
+    # The shell's user has no admin flag, so only logged-in visitors pay for this second lookup.
+    full_user = get_current_user() if user else None
+    is_admin = bool(full_user and full_user.is_admin())
     body = render_jinja_template(
         "recentchanges/index.html.jinja",
         tables=tables,

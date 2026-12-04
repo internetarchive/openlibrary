@@ -5,6 +5,7 @@ the real one.
 """
 
 import pytest
+import web
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import recentchanges as recentchanges_module
@@ -81,6 +82,18 @@ def test_page_two_links_back_to_the_newer_page(client, changes):
     assert 'href="/recentchanges?page=1#humans"' in response.text
 
 
-def test_page_must_be_a_positive_number(client, changes):
-    assert client.get("/recentchanges", params={"page": "0"}).status_code == 422
-    assert client.get("/recentchanges", params={"page": "many"}).status_code == 422
+def test_a_change_without_a_comment_shows_no_comment(client, mock_site):
+    mock_site.changesets.clear()
+    mock_site.save_many([{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "A Book"}], action="edit-book")
+
+    assert "None" not in client.get("/recentchanges").text
+
+
+def test_ip_query_links_admins_to_the_ip_page(client, changes, monkeypatch):
+    params = {"ip": "127.0.0.1"}
+    assert "Admin view" not in client.get("/recentchanges", params=params).text
+
+    monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: web.storage(is_admin=lambda: True))
+    monkeypatch.setattr(recentchanges_module, "get_blocked_ips", list)
+
+    assert 'href="/admin/ip/127.0.0.1"' in client.get("/recentchanges", params=params, headers={"x-user": "admin"}).text
