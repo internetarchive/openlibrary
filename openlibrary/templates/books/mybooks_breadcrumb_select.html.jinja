@@ -1,0 +1,34 @@
+{# Takes `mb` (the MyBooksTemplate), `selected` (the current page's label),
+   and `shelf_ids` (the preset shelves' ids). #}
+{% set url_prefix = "/people/" ~ mb.username %}
+{% set readlog_url = url_prefix + "/books/%s/" %}
+{% set options = [(_("Books"), url_prefix + "/books")] %}
+{% if mb.is_my_page or mb.is_public %}
+    {% set options = options + [
+        (_("Want to Read (%(count)d)", count=mb.counts['want-to-read']), readlog_url % "want-to-read"),
+        (_("Currently Reading (%(count)d)", count=mb.counts['currently-reading']), readlog_url % "currently-reading"),
+        (_("Already Read (%(count)d)", count=mb.counts['already-read']), readlog_url % "already-read"),
+        (_("Stopped Reading (%(count)d)", count=mb.counts['stopped-reading']), readlog_url % "stopped-reading"),
+        (_("My Feed"), readlog_url % "feed"),
+    ] %}
+{% endif %}
+{% set options = options + [
+    (_("Lists (%(count)d)", count=mb.lists|length), url_prefix + "/lists"),
+    (_("Followers"), url_prefix + "/followers"),
+    (_("Following"), url_prefix + "/following"),
+] %}
+{% if mb.is_my_page %}
+    {% set options = options + [
+        (_("Loans & History"), "/account/loans"),
+        (_("Notes"), url_prefix + "/books/notes"),
+        (_("Reviews"), url_prefix + "/books/observations"),
+        (_("Import your data"), "/account/import"),
+        (_("Export your data"), "/account/export"),
+    ] %}
+{% endif %}
+{# book-state.js keeps the count in the heading current as books move between shelves. #}
+{% set shelf_id = (shelf_ids or {}).get(mb.key) if mb.key else '' %}
+{% set heading_attrs = 'data-shelf-count-for="%d"' % shelf_id if shelf_id else '' %}
+{% with selected=selected, options=options, heading_attrs=heading_attrs %}
+    {% include "books/breadcrumb_select.html.jinja" %}
+{% endwith %}
