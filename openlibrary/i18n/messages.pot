@@ -89,7 +89,7 @@ msgstr ""
 msgid "Batch Imports"
 msgstr ""
 
-#: BatchImportNavigation.html batch_import.html
+#: BatchImportNavigation.html.jinja batch_import.html
 msgid "New Batch Import"
 msgstr ""
 
@@ -189,16 +189,16 @@ msgstr ""
 msgid "Added Time"
 msgstr ""
 
-#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja status.html.jinja
+#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html.jinja batch_import_view.html contribute/admin/index.html.jinja import_feeds/index.html.jinja librarian_dashboard/data_quality_table.html.jinja status.html.jinja
 msgid "Status"
 msgstr ""
 
-#: batch_import_view.html
+#: batch_import_view.html import_feeds/index.html.jinja
 #, python-format
 msgid "Batch #%(id)s"
 msgstr ""
 
-#: BatchImportNavigation.html batch_import_view.html
+#: BatchImportNavigation.html.jinja batch_import_view.html
 msgid "All Batches"
 msgstr ""
 
@@ -452,7 +452,7 @@ msgstr ""
 msgid "Acquisitions that will be added"
 msgstr ""
 
-#: import_preview.html
+#: import_feeds/index.html.jinja import_preview.html
 msgid "Provider"
 msgstr ""
 
@@ -1261,7 +1261,7 @@ msgid_plural "%(count)d books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: TestingEnvironment/utils.js account/loans.html admin/loans_table.html
+#: TestingEnvironment/utils.js account/loans.html admin/loans_table.html import_feeds/index.html.jinja
 msgid "Actions"
 msgstr ""
 
@@ -2016,7 +2016,7 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
-#: admin/imports_by_date.html openlibrary/core/edits.py
+#: admin/imports_by_date.html import_feeds/index.html.jinja openlibrary/core/edits.py
 msgid "Pending"
 msgstr ""
 
@@ -2694,7 +2694,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: admin/inspect/store.html search/lists.html.jinja stats/lists.html.jinja
+#: admin/inspect/store.html import_feeds/index.html.jinja search/lists.html.jinja stats/lists.html.jinja
 msgid "Type"
 msgstr ""
 
@@ -5049,6 +5049,66 @@ msgstr ""
 
 #: home/welcome.html
 msgid "Your feedback will help us improve these cards"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Active"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Force full re-import"
+msgstr ""
+
+#: import_feeds/index.html.jinja openlibrary/fastapi/import_feeds.py
+msgid "Import Feeds"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+#, python-format
+msgid "Every 6 hours at :17 UTC. Last: %(last)s UTC; next: %(next)s UTC."
+msgstr ""
+
+#: import_feeds/index.html.jinja
+#, python-format
+msgid "Last harvest %(when)s"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+#, python-format
+msgid "Next harvest %(when)s"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Changes up to this date have been harvested; the next run asks only for newer ones."
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Last modified cursor"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "When this row last changed: a harvest, or a change to its status or cursor"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Row updated"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "Batch"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+#, python-format
+msgid "Actions for %(provider)s"
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "No feeds are registered."
+msgstr ""
+
+#: import_feeds/index.html.jinja
+msgid "This will clear the records from this feed's batch and reset its harvest cursor, so every book in the feed is re-imported on the next harvest. Are you sure?"
 msgstr ""
 
 #: jsdef/LazyWorkPreview.html
@@ -7692,6 +7752,10 @@ msgstr ""
 msgid "When you buy books using these links the Internet Archive may earn a <a class=\"nostyle\" href=\"/help/faq/about#selling\">small commission</a>."
 msgstr ""
 
+#: BatchImportNavigation.html.jinja
+msgid "Feeds"
+msgstr ""
+
 #: BookByline.html.jinja
 #, python-format
 msgid "%(n)s other"
@@ -9986,6 +10050,14 @@ msgstr ""
 msgid "Compare revisions %(a)s and %(b)s"
 msgstr ""
 
+#: import-feeds.js
+msgid "Force full re-import?"
+msgstr ""
+
+#: import-feeds.js
+msgid "Re-import"
+msgstr ""
+
 #: merge.js
 msgid "Keep"
 msgstr ""
@@ -11634,6 +11706,13 @@ msgstr ""
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
+
+#: openlibrary/fastapi/import_feeds.py
+#, python-format
+msgid "Cleared %(count)s record. %(provider)s will be fully re-imported on its next harvest."
+msgid_plural "Cleared %(count)s records. %(provider)s will be fully re-imported on its next harvest."
+msgstr[0] ""
+msgstr[1] ""
 
 #: openlibrary/fastapi/list_stats.py
 msgid "Empty"

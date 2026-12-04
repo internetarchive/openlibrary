@@ -12,7 +12,7 @@ def feed(id, provider_name, feed_type="opds", **data):
 
 @pytest.fixture
 def helpers(monkeypatch):
-    mocks = {name: AsyncMock() for name in ("fetch_all",)}
+    mocks = {name: AsyncMock() for name in ("fetch_all", "fetch_one", "fetch_val")}
     for name, mock in mocks.items():
         monkeypatch.setattr(registry_admin, name, mock)
     return mocks
@@ -47,3 +47,26 @@ async def test_find_batches_matches_each_feed_to_its_batch(helpers):
 async def test_find_batches_of_no_feeds_runs_no_query(helpers):
     assert await registry_admin.find_batches([]) == {}
     helpers["fetch_all"].assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_feed_parses_the_row(helpers):
+    helpers["fetch_one"].return_value = {"id": 4, "provider_name": "lenny", "feed_type": "opds", "url": "u", "data": "{}"}
+    assert (await registry_admin.get_feed(4)).id == 4
+    assert helpers["fetch_one"].call_args.args[1] == {"id": 4}
+    helpers["fetch_one"].return_value = None
+    assert await registry_admin.get_feed(5) is None
+
+
+@pytest.mark.asyncio
+async def test_reset_feed_empties_the_batch_and_rewinds_the_cursor(helpers):
+    helpers["fetch_val"].return_value = 12
+    assert await registry_admin.reset_feed(feed(3, "gutenberg")) == 12
+    query, params = helpers["fetch_val"].call_args.args
+    # The oldest batch of the feed's name, as harvesting and find_batches use; the batch row is kept.
+    assert "SELECT id FROM import_batch WHERE name = %(batch_name)s ORDER BY id LIMIT 1" in query
+    assert "DELETE FROM import_item WHERE batch_id IN (SELECT id FROM batch)" in query
+    assert "DELETE FROM import_batch" not in query
+    # Merged into data, so the connector config is kept.
+    assert "last_updated = NULL, data = data || %(flag)s" in query
+    assert (params["batch_name"], params["id"], params["flag"].obj) == ("gutenberg-opds", 3, {"force_full_reimport": True})

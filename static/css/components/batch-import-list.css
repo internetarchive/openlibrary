@@ -198,7 +198,24 @@
 
 /* Feed URLs have no spaces to wrap at. */
 .feed-table__url {
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+/* A feed's status. Pending, and any unknown status, stay grey. */
+.feed-status {
+  display: inline-block;
+  padding-inline: var(--spacing-inset-xs);
+  border-radius: var(--border-radius-badge);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  white-space: nowrap;
+}
+
+.feed-status--active {
+  background-color: var(--color-success-bg);
+  color: var(--color-success-fg);
 }
 
 /* --width-breakpoint-tablet */

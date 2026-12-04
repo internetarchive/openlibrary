@@ -4,15 +4,21 @@ import batch each feed harvests into."""
 from __future__ import annotations
 
 import web
+from psycopg.types.json import Jsonb
 
 from openlibrary.bookworm.harvest import batch_name
-from openlibrary.bookworm.registry import FeedRegistry
-from openlibrary.core.async_db import fetch_all
+from openlibrary.bookworm.registry import FORCE_FULL_REIMPORT, FeedRegistry
+from openlibrary.core.async_db import fetch_all, fetch_one, fetch_val
 
 
 async def list_feeds() -> list[FeedRegistry]:
     rows = await fetch_all("SELECT * FROM feed_registry ORDER BY id")
     return [FeedRegistry._from_row(row) for row in rows]
+
+
+async def get_feed(feed_id: int) -> FeedRegistry | None:
+    row = await fetch_one("SELECT * FROM feed_registry WHERE id = %(id)s", {"id": feed_id})
+    return FeedRegistry._from_row(row) if row else None
 
 
 async def find_batches(feeds: list[FeedRegistry]) -> dict[int, web.storage]:
@@ -38,3 +44,25 @@ async def find_batches(feeds: list[FeedRegistry]) -> dict[int, web.storage]:
         if row["batch_id"] == batch.batch_id and row["status"] is not None:
             batch.status_counts[row["status"]] = row["count"]
     return batches
+
+
+async def reset_feed(feed: FeedRegistry) -> int:
+    """Queue a full re-import of ``feed``; returns how many import items were cleared.
+
+    Empties the feed's batch (kept, so its id and link survive) and rewinds the
+    cursor, so the next harvest fetches the whole feed and re-stages every record.
+    The flag makes that harvest skip the unchanged-acquisitions gate, which would
+    otherwise drop every record already in the catalog. One statement, so it
+    applies all or nothing.
+    """
+    return await fetch_val(
+        "WITH batch AS ("
+        "  SELECT id FROM import_batch WHERE name = %(batch_name)s ORDER BY id LIMIT 1"
+        "), cleared AS ("
+        "  DELETE FROM import_item WHERE batch_id IN (SELECT id FROM batch) RETURNING 1"
+        ")"
+        " UPDATE feed_registry SET last_updated = NULL, data = data || %(flag)s,"
+        " updated = (current_timestamp at time zone 'utc')"
+        " WHERE id = %(id)s RETURNING (SELECT count(*) FROM cleared)",
+        {"batch_name": batch_name(feed), "flag": Jsonb({FORCE_FULL_REIMPORT: True}), "id": feed.id},
+    )
