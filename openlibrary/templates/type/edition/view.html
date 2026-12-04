@@ -173,7 +173,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
           $ overview_desc = edition.description
         $else:
           $ overview_desc = work.description
-        <ol-read-more class="book-description" more-text="$_('Read More')" less-text="$_('Read Less')">
+        <ol-read-more class="book-description">
           $:sanitize(format(overview_desc))
         </ol-read-more>
       $elif edition:
@@ -281,13 +281,13 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
             <div class="section">
               <h3>$_("Table of Contents")</h3>
               $ component_times['TableOfContents'] = time()
-              <ol-read-more max-height="200px" style="min-height: 241px" more-text="$_('Read More')" less-text="$_('Read Less')">
+              <ol-read-more max-height="200px" style="min-height: 241px">
                 $:macros.TableOfContents(table_of_contents, ocaid)
               </ol-read-more>
               $ component_times['TableOfContents'] = time() - component_times['TableOfContents']
             </div>
 
-          $if edition.notes or edition.publish_places or edition.series or edition.volume or edition.genres or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from:
+          $if edition.notes or edition.publish_places or edition.series or edition.volume or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from:
             <div class="section">
                 <h3>$_("Edition Notes")</h3>
                 $if edition.notes:
@@ -298,7 +298,6 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                     $:display_value(_("Published in"), edition.publish_places)
                     $:display_value(_("Series"), edition.series)
                     $:display_value(_("Volume"), edition.volume)
-                    $:display_value(_("Genre"), edition.genres)
                     $:display_value(_("Other Titles"), edition.other_titles)
                     $:display_value(_("Copyright Date"), edition.copyright_date)
                     $:display_value(_("Translation Of"), edition.translation_of)
@@ -400,7 +399,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
 
             $if work.description and work.description != overview_desc:
               <h4>$_("Work Description")</h4>
-              <ol-read-more more-text="$_('Read More')" less-text="$_('Read Less')">
+              <ol-read-more>
                 $:sanitize(format(work.description))
               </ol-read-more>
 

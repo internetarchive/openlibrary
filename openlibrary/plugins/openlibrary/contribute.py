@@ -19,7 +19,17 @@ from openlibrary.contribute import feed, initiatives, pitch, save, supply, tasks
 from openlibrary.contribute.field_guides import AMAZON_COVER, build_link_outs, get_field_guides, is_speculative, scan_tip
 from openlibrary.contribute.tasks import field_values, work_of
 from openlibrary.core import admin, helpers
-from openlibrary.core.tags import GENRES, LITERARY_FORMS, find_tag, subject_matches, tag_choices, tag_key_named, tag_options, work_tag_names
+from openlibrary.core.tags import (
+    GENRES,
+    LITERARY_FORMS,
+    find_tag,
+    subject_matches,
+    suggestion_subjects,
+    tag_choices,
+    tag_key_named,
+    tag_picker,
+    work_tag_names,
+)
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream import spamcheck
@@ -42,6 +52,8 @@ INTRO_COOKIE = "tasks_intro"
 INTRO_COOKIE_DAYS = 365
 # Below this, a count of helpers makes an initiative look empty rather than shared, so the line stays hidden.
 MIN_PEOPLE_SHOWN = 5
+# The project list keeps this many completed projects, most recently completed first; older ones drop off.
+COMPLETED_SHOWN = 5
 
 
 def setup():
@@ -258,12 +270,6 @@ def text_of(block) -> str:
     return str(getattr(block, "value", block) or "")
 
 
-def work_subjects(edition) -> list[str]:
-    """The work's free-text subjects as the task page shows them: the first few, which is where the catalog's own go."""
-    work = work_of(edition)
-    return [str(s) for s in (work.get("subjects") or [])[:8]] if work else []
-
-
 def genre_labels(edition) -> list[str]:
     """What the work says about its genre in words: its genre tags' names, then all of its subjects."""
     if not (work := work_of(edition)):
@@ -274,7 +280,7 @@ def genre_labels(edition) -> list[str]:
 def genre_hints(edition) -> dict[str, list[str]]:
     """Genre tag key to the work's subjects that name it. The subjects are the record's strongest clue to its genres,
     so the page sets those chips in a row of their own and, on hover, points back at the subjects; it never picks for the reader."""
-    return subject_matches(GENRES, work_subjects(edition))
+    return subject_matches(GENRES, suggestion_subjects(work_of(edition)))
 
 
 def build_work_field_rows(edition, fld: str, hits: Sequence[str] = ()) -> list[dict]:
@@ -284,7 +290,7 @@ def build_work_field_rows(edition, fld: str, hits: Sequence[str] = ()) -> list[d
     ``hits`` are the subjects behind a suggested genre; the Subjects row carries them as ``parts`` so a hovered chip can light its own.
     """
     work = work_of(edition)
-    subjects = work_subjects(edition)
+    subjects = suggestion_subjects(work)
     field_guides = get_field_guides()
     rows = [
         (_("First published"), work.get("first_publish_date") if work else ""),
@@ -322,21 +328,13 @@ def build_choices(field_guide, reveals: str = "") -> list:
     return rows
 
 
-def build_suggestions(hints: dict[str, list[str]] | None) -> dict[str, dict]:
-    """A suggested chip's reasons, by tag key: the subjects behind it, and the line the chip shows on hover."""
-    return {
-        key: {"subjects": subjects, "why": _("Subjects mention %(subjects)s", subjects=", ".join(f"“{s}”" for s in subjects))}
-        for key, subjects in (hints or {}).items()
-    }
-
-
 def build_many(field_guide, selected: Sequence[str], suggested: dict[str, list[str]] | None = None) -> dict | None:
     """A many-tags field's chips: every tag of the field, with the ones already picked marked.
 
     ``suggested`` maps a tag key to the subjects that name it; those chips sit in a row of their own above the rest."""
     if not field_guide.many:
         return None
-    return {"options": tag_options(field_guide.choices), "selected": list(selected), "suggested": build_suggestions(suggested)}
+    return tag_picker(None, field_guide.choices, selected=list(selected), suggested=suggested or {})
 
 
 def build_companion(edition, fld: str, selected: Sequence[str], suggested: dict[str, list[str]] | None = None) -> dict | None:
@@ -348,9 +346,7 @@ def build_companion(edition, fld: str, selected: Sequence[str], suggested: dict[
         "field": other,
         "label": guide.label,
         "hint": guide.check,
-        "options": tag_options(other),
-        "selected": list(selected),
-        "suggested": build_suggestions(suggested),
+        **tag_picker(None, other, selected=list(selected), suggested=suggested or {}),
     }
 
 
@@ -487,6 +483,8 @@ def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
         counted = get_initiative_people(initiative) if p else None
         people = counted or 0
         finished = initiative.status() == "ended"
+        reached = bool(initiative.reached_at or (p and p["reached"]))
+        reached_on = helpers.format_date(initiative.reached_at, format="medium") if initiative.reached_at else ""
         cards.append(
             initiatives.describe(initiative)
             | {
@@ -499,8 +497,11 @@ def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
                 "done_label": (
                     (
                         _("%(percent)s%% done, goal reached", percent=p["percent"])
-                        if p["reached"]
-                        else _("%(percent)s%% done, goal %(goal)s%%", percent=p["percent"], goal=p["goal"])
+                        if reached
+                        # The goal goes in already formatted ("90%"), through the "%(percent)s%%" string the
+                        # figure uses, so this string has one %% and each language places its own % sign.
+                        # Weblate counts a second %% as an unnamed placeholder and flags the string.
+                        else _("%(percent)s%% done, goal %(goal)s", percent=p["percent"], goal=_("%(percent)s%%", percent=p["goal"]))
                     )
                     if p
                     else ""
@@ -509,8 +510,10 @@ def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
                 "goal": initiative.goal,
                 # Where the ring's goal mark sits, in degrees from twelve o'clock: 3.6 a percent.
                 "goal_angle": round(initiative.goal * 3.6, 1),
-                "reached": bool(p and p["reached"]),
-                "goal_label": _("Goal reached") if p and p["reached"] else _("Goal: %(percent)s%%", percent=initiative.goal),
+                "reached": reached,
+                "goal_label": _("Goal reached") if reached else _("Goal: %(percent)s%%", percent=initiative.goal),
+                # The project list's line for one past its goal, running or ended; the date shows once ``record_reached`` has kept it.
+                "reached_label": _("Goal reached · %(date)s", date=reached_on) if reached_on else _("Goal reached"),
                 # Out of the tasks open at the start, the same count the percent is taken from.
                 "tasks_done": (
                     ungettext(
@@ -527,10 +530,12 @@ def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
                 # An ended one hands out no tasks, so its row says how it finished instead of what is left.
                 "finished": finished,
                 "finished_label": (
-                    (_("Finished · goal reached") if p["reached"] else _("Finished · %(percent)s%% filled", percent=p["percent"])) if p else _("Finished")
+                    _("Finished · goal reached") if reached else _("Finished · %(percent)s%% filled", percent=p["percent"]) if p else _("Finished")
                 ),
                 # Finished, or past its goal: listed apart from the projects still asking for help.
-                "completed": finished or bool(p and p["reached"]),
+                "completed": finished or reached,
+                # Reached but not yet kept by ``record_reached`` means it got there just now.
+                "completed_at": (initiative.reached_at or initiative.ends_at or datetime.now(UTC)) if finished or reached else None,
                 "people_count": people,
                 "people": (
                     ungettext("%(count)s person helping", "%(count)s people helping", people, count=helpers.commify(people))
@@ -538,10 +543,17 @@ def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
                     else None
                 ),
                 # Counted, but too few to show: the row asks for help instead.
-                "help_needed": bool(p and not finished and not p["reached"] and counted is not None and counted < MIN_PEOPLE_SHOWN),
+                "help_needed": bool(p and not finished and not reached and counted is not None and counted < MIN_PEOPLE_SHOWN),
             }
         )
-    return cards
+    return trim_completed(cards)
+
+
+def trim_completed(cards: list[dict]) -> list[dict]:
+    """The running projects, then the COMPLETED_SHOWN most recently completed, plus the open one if it is older than those."""
+    completed = sorted((c for c in cards if c["completed"]), key=lambda c: c["completed_at"], reverse=True)
+    kept = [c for i, c in enumerate(completed) if i < COMPLETED_SHOWN or c["on"]]
+    return [c for c in cards if not c["completed"]] + kept
 
 
 def build_finished(card: dict) -> dict | None:
@@ -583,6 +595,7 @@ def count_open(gaps: list[list] | None, fields: tuple[str, ...]) -> str:
 def build_filter_rail(task: str, initiative: initiatives.Initiative, gaps: list[list] | None = None) -> dict:
     """The filter chips over the list: the whole project, then one per kind of task it asks about, each with its open count."""
     slug = initiative_param(initiative)
+    visible = visible_filters(initiative.fields)
     filters = [
         {
             "label": label,
@@ -592,15 +605,23 @@ def build_filter_rail(task: str, initiative: initiatives.Initiative, gaps: list[
             "count": count_open(gaps, fields),
         }
         # A filter over fields the initiative doesn't ask about still works by URL, but isn't linked.
-        for fid, (label, fields) in visible_filters(initiative.fields).items()
+        for fid, (label, fields) in visible.items()
     ]
+    total = count_open(gaps, initiative.fields)
+    # With every task done there is nothing to filter.
+    shown = total != "0"
+    # A one-kind project's whole list is that kind, so its chip stands alone and always on.
+    if len(visible) == 1 and {f for _label, fields in visible.values() for f in fields} == set(initiative.fields):
+        filters[0].update(on=True, url=build_dashboard_url(initiative=slug))
+        return {"shown": shown, "all": None, "filters": filters}
     return {
+        "shown": shown,
         "all": {
             "label": _("All project tasks"),
             "url": build_dashboard_url(initiative=slug),
             "on": not task,
             "track": "all",
-            "count": count_open(gaps, initiative.fields),
+            "count": total,
         },
         "filters": filters,
     }
@@ -695,10 +716,13 @@ class contribute_index(delegate.page):
         gaps = initiatives.get_gaps(initiative)
         projects = build_initiative_cards(initiative)
         project = next(card for card in projects if card["on"])
+        rail = build_filter_rail(task, initiative, gaps)
+        if rail["all"] is None:
+            task = task or rail["filters"][0]["track"]
         return render_contribute(
             "contribute/dashboard.html.jinja",
             _("Tasks"),
-            rail=build_filter_rail(task, initiative, gaps),
+            rail=rail,
             rows=rows,
             # While the pool builds, the script fetches the rows from here.
             rows_url=build_dashboard_url(task, base="/tasks/rows", initiative=slug) if rows is None else "",

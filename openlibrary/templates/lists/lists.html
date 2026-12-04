@@ -17,29 +17,27 @@ $else:
 $ deleteType = ''
 
 $if "type" in doc and doc.type.key == "/type/user":
-    <style type="text/css">
-        span.list-owner { display: none; }
-    </style>
+    $ _x = ctx.setdefault('bodyclass', []).append('user-lists-page')
     $if ctx.user and ctx.user.key == doc.key:
         $ deleteType = 'deleteList'
-        $# The link below is a placeholder that gets inserted into the correct place in the DOM on page load via ListViewBody.js
-        <span class="listDelete sansserif smaller listDelete--myLists hidden">
-            <a href="javascript:;"><span></span>$_('Delete this list')</a>
-        </span>
-        $# Confirmation strings for ListViewBody.js; see confirm-template.js
-        <template id="delete-list-dialog"
-                  data-i18n="$json_encode({'title': _('Delete this list?'), 'confirm': _('Delete list'), 'cancel': _('Cancel'), 'close': _('Close')})">
+        <template id="delete-list-control">
+            <span class="listDelete sansserif smaller listDelete--myLists">
+                <a href="javascript:;"><span></span>$_('Delete this list')</a>
+            </span>
+        </template>
+        $# Confirmation message for ListViewBody.js; see confirm-template.js
+        <template id="delete-list-dialog">
             $_('This cannot be undone.')
         </template>
 $else:
     $ deleteType = 'deleteSeed'
-    $# The link below is a placeholder that gets inserted into the correct place in the DOM on page load via ListViewBody.js
-    <span class="listDelete sansserif smaller seedDelete--myLists hidden">
-        <a href="javascript:;"><span></span>$_('Remove this seed?')</a>
-    </span>
-    $# Confirmation strings for ListViewBody.js; see confirm-template.js
-    <template id="remove-seed-dialog"
-              data-i18n="$json_encode({'title': _('Remove from this list?'), 'confirm': _('Remove'), 'cancel': _('Cancel'), 'close': _('Close')})">
+    <template id="remove-seed-control">
+        <span class="listDelete sansserif smaller">
+            <a href="javascript:;"><span></span>$_('Remove this seed?')</a>
+        </span>
+    </template>
+    $# Confirmation message for ListViewBody.js; see confirm-template.js
+    <template id="remove-seed-dialog">
         $:_('<strong>%(title)s</strong> will be removed from this list.', title=header.title)
     </template>
 

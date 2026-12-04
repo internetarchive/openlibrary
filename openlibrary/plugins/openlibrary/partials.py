@@ -13,6 +13,7 @@ import web
 from markupsafe import Markup
 from pydantic import BaseModel, BeforeValidator, Field
 
+from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.book_providers import get_book_provider
 from openlibrary.core import cache
@@ -29,7 +30,7 @@ from openlibrary.core.vendors import (
     get_betterworldbooks_metadata,
 )
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary import home_genres
+from openlibrary.plugins.openlibrary import home_genres, home_member
 from openlibrary.plugins.openlibrary.code import is_bot
 from openlibrary.plugins.openlibrary.lists import (
     convert_list,
@@ -64,6 +65,7 @@ from openlibrary.plugins.worksearch.subjects import (
 )
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
@@ -133,7 +135,7 @@ class WorkEditionsPartial:
 
     @classmethod
     def generate(cls, work_olid: str) -> dict[str, list[str]]:
-        doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}).get(f"/works/{work_olid}")
+        doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}, request_label="WORK_EDITION_KEYS").get(f"/works/{work_olid}")
         return {"editions": list(doc.get("edition_key") or []) if doc else []}
 
 
@@ -235,7 +237,7 @@ def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: 
 class CarouselCardData(TypedDict):
     url: str
     title: str
-    byline: str
+    cover_label: str  # the cover's title and alt text: the title, and the authors if known
     author_names: list[str]
     year: str
     cover_url: str | Literal[False]
@@ -248,7 +250,6 @@ class CarouselCardData(TypedDict):
     lazy: bool
     layout: str | None
     loan_status_html: Markup
-    return_confirm_i18n: str
     request_fullpath: str
     shelf_button_html: Markup
     book_cover: bool
@@ -267,7 +268,8 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
     url = book.get("key") or book.url
     title = book.get("title", "")
     author_names = _resolve_carousel_card_author_names(book)
-    byline = _(" by %(name)s", name=", ".join(author_names)) if author_names else ""
+    # One string for the whole label, so translators can order title and authors (not " by %(name)s" glued on).
+    cover_label = _("%(title)s by %(name)s", title=title, name=", ".join(author_names)) if author_names else title
 
     loan = book.get("loan")
     waitlist_size = 0
@@ -289,7 +291,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
     return {
         "url": url,
         "title": title,
-        "byline": byline,
+        "cover_label": cover_label,
         "author_names": author_names,
         "year": str(book.get("first_publish_year") or ""),
         "cover_url": _resolve_carousel_card_cover_url(book),
@@ -302,7 +304,6 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "lazy": lazy,
         "layout": layout,
         "loan_status_html": _render_carousel_card_loan_status(book, work_key=url, key=key, layout=layout),
-        "return_confirm_i18n": json_encode({"confirm_return": _("Really return this book?")}),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
@@ -380,6 +381,7 @@ class CarouselCardPartial:
             limit=params.limit,
             facet=False,
             offset=params.page,
+            request_label="CAROUSEL_LOAD_MORE",
         )
         return results.get("docs", [])
 
@@ -625,6 +627,9 @@ class SearchFacetsPartial:
             highlight=False,
             request_label="BOOK_SEARCH_FACETS",
         )
+
+        if search_response.num_found is None:
+            raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,
@@ -1206,6 +1211,30 @@ class HomeGenrePartial:
         return {"partials": html}
 
 
+class HomeMemberPartial:
+    """One half of the home page's top for a signed-in reader (home_member.py). The page is cached and the
+    same for everyone, so the reader's own part is fetched after load, each half on its own."""
+
+    @classmethod
+    def generate(cls, username: str, part: str = "loans", s3_cookie: str | None = None) -> dict:
+        # FastAPI runs this sync handler on a threadpool worker with no web.ctx; the lending calls need one.
+        # Only web.ctx: the request context FastAPI set (language, bot or not) must stay as it is, or
+        # availability takes its bot shortcut and reports every borrowable book as free.
+        if "env" not in web.ctx:
+            delegate.fakeload()
+        variant = home_member.cache_variant(username)
+        if (html := home_member.get_cached_html(username, part, variant)) is not None:
+            return {"partials": html}
+        if not (user := get_user_object(username)):
+            return {"partials": ""}
+        member = home_member.build_part(user, part, s3_cookie)
+        html = render_jinja_template("home/member.html.jinja", member=member).strip()
+        # A part that failed to load (a lending outage) is retried on the next view, not kept for five minutes.
+        if member["complete"]:
+            home_member.cache_html(username, part, html, variant, member["cache_secs"])
+        return {"partials": html}
+
+
 @public
 def query_carousel(
     query: str,
@@ -1383,7 +1412,7 @@ async def gather_nearby_books_async(
     # ddc_sort is stored=false, so read it through /select (docValues are
     # returned there) rather than /get, which may serve from the update log.
     try:
-        anchor_res = await solr.select_async(f'key:"{safe_work_key}"', fields=["ddc_sort"], rows=1)
+        anchor_res = await solr.select_async(f'key:"{safe_work_key}"', fields=["ddc_sort"], rows=1, request_label="NEARBY_BOOKS_ANCHOR")
     except Exception:
         logger.exception("gather_nearby_books_async failed to fetch ddc_sort for %r", work_key)
         return None
@@ -1405,18 +1434,21 @@ async def gather_nearby_books_async(
                 f'type:work AND ddc_sort:"{ddc}"{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_EXACT_MATCH_ROWS,
+                request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
                 f'type:work AND ddc_sort:["000" TO "{ddc}"}}{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort desc",
+                request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
                 f'type:work AND ddc_sort:{{"{ddc}" TO "{_MAX_NUMERIC_DDC}"]{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort asc",
+                request_label="NEARBY_BOOKS",
             ),
         )
     except Exception:

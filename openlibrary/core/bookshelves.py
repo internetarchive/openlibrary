@@ -183,6 +183,7 @@ class Bookshelves(db.CommonExtras):
             {f"/works/OL{i['work_id']}W" for i in readinglog_items},
             fields,
             editions=True,
+            request_label="MOST_LOGGED_WORKS",
         )
 
         await add_availability_async([((w.get("editions") or {}).get("docs") or [None])[0] or w for w in work_index.values()])
@@ -317,6 +318,7 @@ class Bookshelves(db.CommonExtras):
             fields=list(WorkSearchScheme.default_fetched_fields | {"subject", "person", "place", "time", "edition_key"}),
             facet=False,
             extra_params=[("fq", fq)],
+            request_label="READING_LOG_REDIRECTS",
         )
 
         """
@@ -373,6 +375,11 @@ class Bookshelves(db.CommonExtras):
         this; affected shelves catch up when their order expires (SHELF_ORDER_TTL).
         """
         cache.get_memcache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
+
+    @classmethod
+    def reading_log_version(cls, username: str) -> str:
+        """Public name for the version, for caches kept outside this class (the home page's reader section)."""
+        return cls._reading_log_version(username)
 
     @classmethod
     def _reading_log_version(cls, username: str) -> str:
@@ -571,12 +578,14 @@ class Bookshelves(db.CommonExtras):
                     ("fq", filter_query),
                     *[("fq", f) for f in (fq or [])],
                 ],
+                request_label="READING_LOG_SEARCH",
             )
             total_results = solr_resp.num_found
             solr_docs = solr_resp.docs
             edition_data = await get_solr().get_many_async(
                 [work_to_edition_keys[work["key"]] for work in solr_resp.docs],
                 fields=WorkSearchScheme.default_fetched_fields | {"subject", "person", "place", "time", "edition_key"},
+                request_label="READING_LOG_EDITIONS",
             )
 
             solr_docs.extend(edition_data)
@@ -672,6 +681,7 @@ class Bookshelves(db.CommonExtras):
             solr_docs = await get_solr().get_many_async(
                 [key for key in flatten(reading_log_keys) if key],
                 fields=WorkSearchScheme.default_fetched_fields | {"subject", "person", "place", "time", "edition_key"},
+                request_label="READING_LOG_DOCS",
             )
 
             await cls.add_storage_items_for_redirects(reading_log_keys, solr_docs)

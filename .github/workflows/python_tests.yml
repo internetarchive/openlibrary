@@ -16,6 +16,16 @@ jobs:
     # pyproject.toml and docker/Dockerfile.olbase move to 3.14.6 or later.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      # For tests that need a real Postgres (they read OL_TEST_COVERSTORE_POSTGRES and skip without it)
+      postgres:
+        image: postgres:16@sha256:95206741a5b214807675e14165369d05b93a9cf692223b616d07cca227e74b0b
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +49,7 @@ jobs:
           python-version-file: pyproject.toml
       # setup-uv prunes its cache to what's slow to rebuild: psycopg2 (built from source) and the git dependencies.
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           activate-environment: true
           enable-cache: true
@@ -55,10 +65,13 @@ jobs:
           make i18n
           make test-i18n
       - name: Run tests
+        env:
+          OL_TEST_COVERSTORE_POSTGRES: host=localhost port=5432 user=postgres password=postgres dbname=postgres
         run: |
           git fetch --no-tags --prune --depth=1 origin master
           # The integration tests mostly wait on PostgreSQL (pre-installed on the runner), so they run in the background.
-          timeout 300 pytest -m integration openlibrary/tests/core/ > integration.log 2>&1 &
+          # Print test names and dump stacks before the outer timeout kills a stalled run.
+          timeout 300 pytest -vv -o faulthandler_timeout=60 -m integration openlibrary/tests/core/ > integration.log 2>&1 &
           integration_pid=$!
           # One xdist worker per physical core of this 4-vCPU runner. 4 workers were slower: every worker repeats collection.
           unit_status=0
@@ -89,7 +102,7 @@ jobs:
           path: ${{ env.pythonLocation }}
           key: ${{ runner.os }}-venv-${{ env.pythonLocation }}-${{ hashFiles('requirements*.txt') }}
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Install dependencies
         env:
           UV_SYSTEM_PYTHON: 1
@@ -105,4 +118,4 @@ jobs:
         run: |
           make i18n
           make test-i18n
-          pytest openlibrary/i18n/test_po_files.py
+          pytest openlibrary/i18n/test_po_files.py openlibrary/i18n/test_language_menu.py

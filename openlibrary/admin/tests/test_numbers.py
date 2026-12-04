@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import datetime
 from types import SimpleNamespace
@@ -61,6 +62,16 @@ def test_catalog_edits_skip_account_creation_and_bots():
     assert "t.created >= '2026-10-15' and t.created < '2026-10-15 21:00:00'" in sql
 
 
+def test_book_edits_count_human_changes_to_editions_and_works():
+    db = FakeDB()
+    assert run(numbers.admin_range__book_edits, db) == 7
+    [(q, vars)] = db.queries
+    sql = str(web.db.reparam(q, vars))
+    assert "t.author_id NOT IN (11, 12)" in sql
+    assert "t.changes ~ '\"/(books|works)/OL'" in sql
+    assert "t.created >= '2026-10-15' and t.created < '2026-10-15 21:00:00'" in sql
+
+
 def test_list_edits_count_list_creation_and_seed_edits():
     db = FakeDB()
     assert run(numbers.admin_range__list_edits, db) == 7
@@ -74,8 +85,8 @@ def test_list_edits_count_list_creation_and_seed_edits():
 
 def test_editor_counts_use_a_rolling_window_ending_at_end():
     for fn, since in [
-        (numbers.admin_range__catalog_editors_7d, "2026-10-08 21:00:00"),
-        (numbers.admin_range__catalog_editors_28d, "2026-09-17 21:00:00"),
+        (numbers.admin_range__book_editors_7d, "2026-10-08 21:00:00"),
+        (numbers.admin_range__book_editors_28d, "2026-09-17 21:00:00"),
     ]:
         db = FakeDB()
         assert run(fn, db) == 7
@@ -90,7 +101,7 @@ def test_editor_counts_without_bots_skip_the_bot_clause():
     db = FakeDB()
     numbers.cached_bot_accounts = []
     try:
-        numbers.admin_range__catalog_editors_28d(thingdb=db, start=datetime(2026, 10, 15), end=datetime(2026, 10, 15, 21, 0, 0))
+        numbers.admin_range__book_editors_28d(thingdb=db, start=datetime(2026, 10, 15), end=datetime(2026, 10, 15, 21, 0, 0))
     finally:
         numbers.cached_bot_accounts = None
     [(q, vars)] = db.queries
@@ -99,7 +110,7 @@ def test_editor_counts_without_bots_skip_the_bot_clause():
 
 def test_new_editors_have_no_catalog_change_before_the_window():
     db = FakeDB()
-    assert run(numbers.admin_range__new_catalog_editors_28d, db) == 7
+    assert run(numbers.admin_range__new_book_editors_28d, db) == 7
     [(q, vars)] = db.queries
     sql = str(web.db.reparam(q, vars))
     assert "NOT EXISTS (SELECT 1 FROM transaction p WHERE p.author_id = e.author_id AND p.created < '2026-09-17 21:00:00'" in sql
@@ -120,8 +131,8 @@ def test_tasks_counts_read_the_source_tag():
 
 def test_daily_counts_cover_the_calendar_day_not_the_last_24_hours():
     for fn in [
-        numbers.admin_range__catalog_editors_1d,
-        numbers.admin_range__new_catalog_editors_1d,
+        numbers.admin_range__book_editors_1d,
+        numbers.admin_range__new_book_editors_1d,
         numbers.admin_range__tasks_editors_1d,
         numbers.admin_range__tasks_saves_1d,
     ]:
@@ -135,7 +146,7 @@ def test_daily_counts_cover_the_calendar_day_not_the_last_24_hours():
 
 def test_daily_new_editors_have_no_catalog_change_before_that_day():
     db = FakeDB()
-    run(numbers.admin_range__new_catalog_editors_1d, db)
+    run(numbers.admin_range__new_book_editors_1d, db)
     [(q, vars)] = db.queries
     assert "p.created < '2026-10-15'" in str(web.db.reparam(q, vars))
 
@@ -268,10 +279,11 @@ def test_tasks_source_matches_what_tasks_saves_write():
     assert numbers.TASKS_SOURCE == save.SOURCE
 
 
-def test_catalog_change_matches_record_keys_only():
-    pattern = re.compile(numbers.CATALOG_CHANGE)
+def test_book_change_matches_edition_and_work_keys_only():
+    pattern = re.compile(numbers.BOOK_CHANGE)
     assert pattern.search('[{"key": "/books/OL1M", "revision": 2}]')
-    assert pattern.search('[{"key": "/authors/OL1A", "revision": 2}]')
+    assert pattern.search('[{"key": "/works/OL1W", "revision": 2}]')
+    assert not pattern.search('[{"key": "/authors/OL1A", "revision": 2}]')
     assert not pattern.search('[{"key": "/people/x/lists/OL1L", "revision": 2}]')
 
 
@@ -301,3 +313,135 @@ def test_the_28_day_saves_by_initiative_pair_each_count_with_its_undone():
     db = TwoQueries()
     assert run(numbers.admin_range__tasks_saves_by_initiative_28d, db) == {"most-read-2026-11": {"saves": 40, "undone": 2}}
     assert len(db.queries) == 2
+
+
+class RecordsDB:
+    """Answers the changesets query with `saves` (author, key, revision), and the records query from `records`."""
+
+    def __init__(self, saves, records):
+        self.saves, self.records, self.queries = saves, records, []
+
+    def query(self, q, vars=None):
+        self.queries.append((q, vars))
+        if "FROM transaction" in q:
+            return [web.storage(author=a, changes=json.dumps([{"key": k, "revision": r}])) for a, k, r in self.saves]
+        return [web.storage(key=k, revision=r, data=json.dumps(d)) for (k, r), d in self.records.items() if k in vars["keys"]]
+
+
+def doc(type_, **fields):
+    return {"type": {"key": type_}, **fields}
+
+
+def test_list_activity_compares_each_revision_with_the_one_before():
+    new, edited, gone, back = (f"/people/u/lists/OL{n}L" for n in range(4))
+    records = {
+        (new, 1): doc("/type/list", seeds=[{"key": "/books/OL1M"}, "subject:cats"]),
+        (edited, 1): doc("/type/list", seeds=[{"key": "/works/OL2W"}, {"key": "/books/OL9M"}]),
+        # A note on an item it already had, so only one is added and one removed.
+        (edited, 2): doc("/type/list", seeds=[{"thing": {"key": "/works/OL2W"}, "notes": "new"}, {"key": "/authors/OL3A"}]),
+        (gone, 1): doc("/type/list", seeds=[{"key": "/books/OL1M"}]),
+        (gone, 2): doc("/type/delete"),
+        (back, 2): doc("/type/delete"),
+        (back, 3): doc("/type/list", seeds=[{"key": "/books/OL1M"}]),
+    }
+    db = RecordsDB([(1, new, 1), (1, edited, 2), (2, gone, 2), (3, back, 3)], records)
+    assert run(numbers.admin_range__list_activity, db) == {
+        "created": 1,
+        "deleted": 1,
+        "added": {"edition": 1, "subject": 1, "author": 1},
+        "removed": {"edition": 1},
+        "people": 2,
+    }
+
+
+def test_odd_records_are_counted_without_failing():
+    key = "/lists/OL1L"
+    records = {
+        (key, 1): doc("/type/list", seeds=[None, {"thing": None}, {"key": "/works/OL1W"}, "subject:a\x00b"]),
+        ("/lists/OL2L", 1): {"type": "/type/list", "seeds": "x"},
+        ("/lists/OL3L", 1): doc("/type/list", seeds="x"),
+    }
+    db = RecordsDB([(1, k, r) for k, r in records], records)
+    assert run(numbers.admin_range__list_activity, db)["added"] == {"work": 1, "subject": 1}
+
+
+def test_records_are_read_in_batches_and_a_huge_day_is_skipped(monkeypatch):
+    saves = [(1, f"/lists/OL{n}L", 1) for n in range(450)]
+    db = RecordsDB(saves, {(k, r): doc("/type/list") for _a, k, r in saves})
+    assert run(numbers.admin_range__list_activity, db)["created"] == 450
+    assert len(db.queries) == 4
+    monkeypatch.setattr(numbers, "MAX_CHANGED_RECORDS", 449)
+    db.queries.clear()
+    with pytest.raises(numbers.NoStats):
+        run(numbers.admin_range__list_activity, db)
+    assert len(db.queries) == 1
+
+
+def test_list_growth_is_worked_out_once_a_day():
+    rows = {"FROM version": [web.storage(data=json.dumps(doc("/type/list", seeds=["subject:a", "subject:b"])))]}
+
+    class GrowthDB(FakeDB):
+        def query(self, q, vars=None):
+            self.queries.append((q, vars))
+            return rows["FROM version"] if "FROM version" in q else [web.storage(id=1, key="/people/u/lists/OL1L"), web.storage(id=2, key="/works/OL1W")]
+
+    db, store = GrowthDB(), FakeStore()
+    token = site_context.set(SimpleNamespace(store=store))
+    try:
+        assert run(numbers.admin_range__list_growth, db) == {"created": 1, "two": 1, "five": 0}
+        assert db.queries[0][1] == {"since": "2026-10-07", "before": "2026-10-08"}
+        assert db.queries[1][1] == {"ids": [1], "until": "2026-10-15"}
+        store["counts-2026-10-15"] = {"list_growth": {}}
+        with pytest.raises(numbers.NoStats):
+            run(numbers.admin_range__list_growth, db)
+    finally:
+        site_context.reset(token)
+
+
+def test_series_activity_ignores_edits_that_leave_series_alone():
+    edge = {"series": {"key": "/series/OL1L"}, "position": "1"}
+    records = {
+        ("/series/OL1L", 1): doc("/type/series"),
+        ("/works/OL1W", 1): doc("/type/work"),
+        ("/works/OL1W", 2): doc("/type/work", series=[edge]),
+        ("/works/OL2W", 1): doc("/type/work", series=[edge]),
+        ("/works/OL2W", 2): doc("/type/work"),
+        ("/works/OL3W", 1): doc("/type/work", series=[edge], title="a"),
+        ("/works/OL3W", 2): doc("/type/work", series=[edge], title="b"),
+        ("/works/OL4W", 1): doc("/type/work", series=[edge]),
+        ("/works/OL4W", 2): doc("/type/redirect"),
+        ("/works/OL5W", 1): doc("/type/work", series=["Old style"]),
+        ("/works/OL5W", 2): doc("/type/work", series=[{"series": "/series/OL1L"}]),
+    }
+    saves = [(1, "/series/OL1L", 1), (1, "/works/OL1W", 2), (2, "/works/OL2W", 2), (3, "/works/OL3W", 2), (4, "/works/OL4W", 2), (5, "/works/OL5W", 2)]
+    assert run(numbers.admin_range__series_activity, RecordsDB(saves, records)) == {"created": 1, "deleted": 0, "added": 1, "removed": 1, "people": 2}
+
+
+def test_list_windows_and_most_active_lists_share_one_query(monkeypatch):
+    monkeypatch.setattr(numbers, "_cached_list_saves", {})
+
+    def save(author, created, key):
+        return web.storage(author=author, created=created, changes=json.dumps([{"key": key, "revision": 2}]))
+
+    rows = [
+        save(1, datetime(2026, 10, 15, 9), "/people/a/lists/OL1L"),
+        save(1, datetime(2026, 10, 14, 9), "/people/a/lists/OL1L"),
+        save(2, datetime(2026, 9, 25, 9), "/lists/OL2L"),
+    ]
+    db = FakeDB(rows=rows)
+    assert run(numbers.admin_range__list_editors_7d, db) == 1
+    assert run(numbers.admin_range__list_editors_28d, db) == 2
+    assert run(numbers.admin_range__most_active_lists, db) == [["/people/a/lists/OL1L", 2], ["/lists/OL2L", 1]]
+    assert len(db.queries) == 1
+
+
+def test_snapshots_are_for_today_only():
+    for fn in (numbers.admin_range__list_sizes, numbers.admin_range__series_sizes, numbers.admin_range__most_active_lists):
+        with pytest.raises(numbers.NoStats):
+            fn(thingdb=FakeDB(), start=datetime(2026, 10, 14), end=datetime(2026, 10, 15))
+
+
+def test_sizes_are_ranged_with_the_middle_one_as_the_median():
+    sizes = numbers.summarize_sizes({0: 2, 1: 5, 4: 1, 150: 2})
+    assert sizes == {"empty": 2, "one": 5, "to_5": 1, "to_20": 0, "to_100": 0, "over_100": 2, "total": 10, "median": 1}
+    assert numbers.summarize_sizes({})["median"] == 0

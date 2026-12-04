@@ -1,4 +1,5 @@
 // Make jQuery available globally for tests
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 window.jQuery = $;
 window.$ = $;
