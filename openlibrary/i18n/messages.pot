@@ -779,7 +779,7 @@ msgstr ""
 msgid "This Year"
 msgstr ""
 
-#: admin/index.html books/year_breadcrumb_select.html trending.html
+#: admin/index.html books/year_breadcrumb_select.html openlibrary/plugins/upstream/mybooks.py trending.html
 msgid "All Time"
 msgstr ""
 
@@ -795,12 +795,12 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: account/mybooks.html account/sidebar.html book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/sidebar.html book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Want to Read"
 msgstr ""
 
 #. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Currently Reading"
 msgstr ""
 
@@ -809,7 +809,7 @@ msgid "Read"
 msgstr ""
 
 #. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js lit/OlShelfActions.js openlibrary/plugins/worksearch/sort_menu.py trending.html
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py trending.html
 msgid "Stopped Reading"
 msgstr ""
 
@@ -1809,6 +1809,10 @@ msgstr ""
 
 #: account/verify.html
 msgid "Then, come back to Open Library and find some great books!"
+msgstr ""
+
+#: account/view.html lit/OlShelfActions.js
+msgid "Year"
 msgstr ""
 
 #: ShareModal.html account/view.html stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
@@ -9444,10 +9448,6 @@ msgid "Other date"
 msgstr ""
 
 #: lit/OlShelfActions.js
-msgid "Year"
-msgstr ""
-
-#: lit/OlShelfActions.js
 msgid "Remove date"
 msgstr ""
 
@@ -12541,32 +12541,9 @@ msgstr ""
 msgid "This merge cannot be undone automatically because %(record)s references %(reference)s, which has since been merged into another record."
 msgstr ""
 
-#. Page title for the "Currently Reading" shelf page.
-#. Example: "Currently Reading (42)". %(count)d is the number of books on this shelf.
 #: openlibrary/plugins/upstream/mybooks.py
 #, python-format
-msgid "Currently Reading (%(count)d)"
-msgstr ""
-
-#. Page title for the "Want to Read" shelf page.
-#. Example: "Want to Read (17)". %(count)d is the number of books on this shelf.
-#: openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Want to Read (%(count)d)"
-msgstr ""
-
-#. Page title for the "Already Read" shelf page.
-#. Example: "Already Read (203)". %(count)d is the number of books on this shelf.
-#: openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Already Read (%(count)d)"
-msgstr ""
-
-#. Page title for the "Stopped Reading" shelf page.
-#. Example: "Stopped Reading (8)". %(count)d is the number of books on this shelf.
-#: openlibrary/plugins/upstream/mybooks.py
-#, python-format
-msgid "Stopped Reading (%(count)d)"
+msgid "Already Read in %(year)d"
 msgstr ""
 
 #: openlibrary/plugins/upstream/mybooks.py

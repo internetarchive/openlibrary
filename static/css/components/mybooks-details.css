@@ -105,11 +105,6 @@
   text-wrap: balance;
 }
 
-.details-header__year .breadcrumb-title {
-  white-space: nowrap;
-  font-size: var(--font-size-body-medium);
-}
-
 .details-header__actions {
   display: flex;
   margin-inline-start: auto;

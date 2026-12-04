@@ -31,6 +31,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
+from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortMenuItem
 from openlibrary.utils import dateutil, extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import current_year
@@ -324,7 +325,9 @@ class readinglog_yearly(delegate.page):
         mb = MyBooksTemplate(username, "already-read")
         mb.selected_year = str(year)
         template = mybooks_readinglog().render_template(mb, year=year)
-        return mb.render(template=template, header_title=_("Already Read"))
+        # Without the year menu, nothing else on the page names the year.
+        header_title = _("Already Read") if mb.yearly_reads else _("Already Read in %(year)d", year=year)
+        return mb.render(template=template, header_title=header_title)
 
 
 class mybooks_readinglog(delegate.page):
@@ -333,25 +336,14 @@ class mybooks_readinglog(delegate.page):
     def GET(self, username, key="want-to-read"):
         mb = MyBooksTemplate(username, key)
         if mb.is_my_page or mb.is_public:
-            # NOTE: Page title for the "Currently Reading" shelf page.
-            # NOTE: Example: "Currently Reading (42)". %(count)d is the number of books on this shelf.
             KEYS_TITLES = {
-                "currently-reading": _(
-                    "Currently Reading (%(count)d)",
-                    count=mb.counts["currently-reading"],
-                ),
-                # NOTE: Page title for the "Want to Read" shelf page.
-                # NOTE: Example: "Want to Read (17)". %(count)d is the number of books on this shelf.
-                "want-to-read": _("Want to Read (%(count)d)", count=mb.counts["want-to-read"]),
-                # NOTE: Page title for the "Already Read" shelf page.
-                # NOTE: Example: "Already Read (203)". %(count)d is the number of books on this shelf.
-                "already-read": _("Already Read (%(count)d)", count=mb.counts["already-read"]),
-                # NOTE: Page title for the "Stopped Reading" shelf page.
-                # NOTE: Example: "Stopped Reading (8)". %(count)d is the number of books on this shelf.
-                "stopped-reading": _("Stopped Reading (%(count)d)", count=mb.counts["stopped-reading"]),
+                "currently-reading": _("Currently Reading"),
+                "want-to-read": _("Want to Read"),
+                "already-read": _("Already Read"),
+                "stopped-reading": _("Stopped Reading"),
             }
             template = self.render_template(mb)
-            return mb.render(header_title=KEYS_TITLES[key], template=template)
+            return mb.render(header_title=KEYS_TITLES[key], header_count=mb.counts[key], template=template)
         raise web.seeother(mb.user.key)
 
     def render_template(self, mb: MyBooksTemplate, year: int | None = None):
@@ -375,6 +367,8 @@ class mybooks_readinglog(delegate.page):
         unavailable_sorts = [] if mb.is_my_page else ["rating"]
         if mb.counts.get(mb.key, 0) > Bookshelves.MAX_SOLR_ORDERED_SHELF_SIZE:
             unavailable_sorts += list(Bookshelves.SOLR_SORT_FIELDS)
+        if year:
+            unavailable_sorts = [sort for sort in READING_LOG_SORTS if sort not in ("desc", "asc")]
         sort_order = "desc" if i.sort in unavailable_sorts else i.sort
 
         logged_book_data: LoggedBooksData = mb.readlog.get_works(
@@ -500,12 +494,22 @@ class MyBooksTemplate:
             self.current_goal,
         )
 
-    def render(self, template: TemplateResult, header_title: str, page: List | None = None) -> TemplateResult:
+    def render(self, template: TemplateResult, header_title: str, page: List | None = None, header_count: int | None = None) -> TemplateResult:
         """
         Gather the data necessary to render the My Books template, and then
         render the template.
         """
-        return render["account/view"](mb=self, template=template, header_title=header_title, page=page)
+        return render["account/view"](mb=self, template=template, header_title=header_title, page=page, header_count=header_count)
+
+    def get_year_menu(self) -> SortMenu:
+        """The menu that switches the Already Read shelf between all time and one year."""
+        shelf_url = f"/people/{self.username}/books/already-read"
+        all_time = SortMenuItem("all", _("All Time"), shelf_url, "YearAllTime")
+        years = [SortMenuItem(str(year), f"{year} ({count})", f"{shelf_url}/year/{year}", "Year") for year, count in self.yearly_reads]
+        items = (all_time, *years)
+        selected_value = self.selected_year or all_time.value
+        selected_label = next((item.label for item in items if item.value == selected_value), selected_value)
+        return SortMenu(selected_value, selected_label, items, shuffle_href=None)
 
     def get_pending_action_banner(self) -> str:
         cookie = web.cookies().get("pending_action")

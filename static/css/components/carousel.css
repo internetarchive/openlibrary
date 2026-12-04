@@ -18,6 +18,13 @@
   margin-top: 1.75em;
 }
 
+/* The number of books on a shelf, after its title */
+.shelf-count {
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
 /* The page's lead heading (home/welcome.html). */
 .home-h2--lead {
   font-size: var(--font-size-headline-small);

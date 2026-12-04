@@ -1,4 +1,4 @@
-$def with (mb, template=None, header_title="", page=None)
+$def with (mb, template=None, header_title="", page=None, header_count=None)
 
 $ mb.component_times['TotalTime'] = time()
 
@@ -43,17 +43,14 @@ $var title: $header_title
       $# A visitor's view of a list renders its own title and edit bar (type/list/view_body)
       $ own_list = mb.key == 'list' and mb.is_my_page
       $if mb.key != 'list' or own_list:
-        $ shelf_id = shelf_ids().get(mb.key)
-        <h1
-          class="details-header__title"
-          $if shelf_id and not mb.selected_year: data-shelf-count-for="$shelf_id"
-        >$(page.name or _('Untitled list') if own_list else header_title)</h1>
+        <h1 class="details-header__title">
+          $(page.name or _('Untitled list') if own_list else header_title)
+          $if header_count is not None:
+            <span class="shelf-count" data-shelf-count-for="$shelf_ids().get(mb.key)">$header_count</span>
+        </h1>
 
       $if mb.key == 'already-read' and mb.yearly_reads:
-        $ shelf_url = "/people/%s/books/already-read" % mb.username
-        <div class="details-header__year">
-          $:render_template("books/year_breadcrumb_select", mb.yearly_reads, shelf_url, shelf_url + "/year/%d", selected=mb.selected_year)
-        </div>
+        $:render_jinja_template("search/sort_options.html.jinja", menu=mb.get_year_menu(), label=_('Year'))
 
       <div class="details-header__actions">
         $if mb.is_public and mb.key in mb.SHAREABLE_KEYS:
