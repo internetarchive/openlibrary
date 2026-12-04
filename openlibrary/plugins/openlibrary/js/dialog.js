@@ -103,6 +103,50 @@ function initPreviewDialogs() {
     });
 }
 
+export function initBookTalkDialogs() {
+    const jquery = window.jQuery;
+    if (!jquery?.colorbox || !jquery.fn?.colorbox) return;
+
+    const selector = '.cta-btn--watch[data-iframe-src], .book-talk-link[data-iframe-src]';
+
+    // Use delegated events so Book Talks continue working if cards are
+    // inserted later by carousel behavior or partial page updates.
+    jquery(document)
+        .off('click.bookTalk')
+        .on('click.bookTalk', selector, function (e) {
+            e.preventDefault();
+
+            const $button = jquery(this);
+            const $title = jquery('#bookTalkPlayer .book-talk-modal-title');
+            const defaultTitle = $title.data('defaultTitle') || $title.text();
+
+            jquery.colorbox({
+                width: '100%',
+                maxWidth: '800px',
+                inline: true,
+                opacity: '0.5',
+                href: '#bookTalkPlayer',
+                onOpen() {
+                    const $iframe = jquery('#bookTalkPlayer iframe');
+                    $iframe.prop('src', $button.data('iframe-src'));
+                    const title = $button.data('title');
+                    $title.text(title || defaultTitle);
+                },
+                onCleanup() {
+                    jquery('#bookTalkPlayer iframe').prop('src', '');
+                    $title.text(defaultTitle);
+                }
+            });
+        });
+
+    jquery(document)
+        .off('click.bookTalkClose')
+        .on('click.bookTalkClose', '#bookTalkPlayer .dialog--close', e => {
+            e.preventDefault();
+            jquery.fn.colorbox.close();
+        });
+}
+
 /**
  * Wires up dialog triggers.
  *
@@ -134,4 +178,5 @@ export function initDialogs() {
     });
 
     initPreviewDialogs();
+    initBookTalkDialogs();
 }

@@ -258,6 +258,10 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
+#: booktalks.html openlibrary/core/shell/nav.py
+msgid "Book Talks"
+msgstr ""
+
 #: diff.html
 #, python-format
 msgid "Diff on %s"
@@ -601,7 +605,7 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
+#: BookTalkWatch.html LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
@@ -7828,6 +7832,14 @@ msgstr ""
 msgid "See more about this book on Archive.org"
 msgstr ""
 
+#: BookTalkWatch.html
+msgid "Watch"
+msgstr ""
+
+#: BookTalkWatch.html
+msgid "Watch Book Talk"
+msgstr ""
+
 #: CarouselSkeleton.html.jinja
 msgid "Loading carousel"
 msgstr ""
@@ -11172,10 +11184,6 @@ msgstr ""
 
 #: openlibrary/core/shell/nav.py
 msgid "K-12 Student Library"
-msgstr ""
-
-#: openlibrary/core/shell/nav.py
-msgid "Book Talks"
 msgstr ""
 
 #: openlibrary/core/shell/nav.py

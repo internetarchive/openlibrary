@@ -417,7 +417,7 @@ $(function () {
     }
 
     // TODO: Make these selectors a consistent interface
-    if (document.querySelector('.dialog--open, #bookPreview')) {
+    if (document.querySelector('.dialog--open, #bookPreview, #bookTalkPlayer, .cta-btn--watch[data-iframe-src], .book-talk-link[data-iframe-src]')) {
         import('./dialog').then(module => module.initDialogs());
     }
 

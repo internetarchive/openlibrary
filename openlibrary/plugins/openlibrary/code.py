@@ -294,6 +294,15 @@ class snippets(delegate.page):
         return web.template.TemplateResult(__body__=body, title=escape(_("Snippets")))
 
 
+class booktalks(delegate.page):
+    path = "/book-talks"
+
+    def GET(self):
+        from openlibrary.plugins.openlibrary.home import get_cached_book_talks
+
+        return render_template("booktalks", book_talks=get_cached_book_talks())
+
+
 class addbook(delegate.page):
     path = "/addbook"
 

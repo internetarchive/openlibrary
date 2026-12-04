@@ -54,7 +54,7 @@ def browse_links() -> list[NavLink]:
         NavLink("/lists", _("Lists"), "Lists"),
         NavLink("/collections", _("Collections"), "Collections"),
         NavLink("/k-12", _("K-12 Student Library"), "K12Library"),
-        NavLink("/booktalks", _("Book Talks"), "BookTalks"),
+        NavLink("/book-talks", _("Book Talks"), "BookTalks"),
         NavLink("/random", _("Random Book"), "RandomBook"),
         NavLink("/advancedsearch", _("Advanced Search"), "AdvancedSearch"),
     ]
