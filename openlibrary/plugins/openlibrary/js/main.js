@@ -272,26 +272,8 @@ $(function () {
         import('./share-popover.js').then(module => module.initSharePopover());
     }
 
-    const manageCoversElement = document.getElementsByClassName('manageCovers').length;
-    const addCoversElement = document.getElementsByClassName('imageIntro').length;
-    const saveCoversElement = document.getElementsByClassName('imageSaved').length;
-    const coverForm = document.querySelector('.ol-cover-form--clipboard');
-
-    if (addCoversElement || manageCoversElement || saveCoversElement || coverForm) {
-        import('./covers').then(module => {
-            if (manageCoversElement) {
-                module.initCoversChange();
-            }
-            if (addCoversElement) {
-                module.initCoversAddManage();
-            }
-            if (saveCoversElement) {
-                module.initCoversSaved();
-            }
-            if (coverForm) {
-                module.initPasteForm(coverForm);
-            }
-        });
+    if (document.getElementsByClassName('manageCovers').length) {
+        import('./covers').then(module => module.initCoversChange());
     }
 
     if (document.getElementById('addbook')) {
