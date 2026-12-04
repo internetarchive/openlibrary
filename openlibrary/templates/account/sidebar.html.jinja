@@ -99,19 +99,20 @@
                     {% set read = current_goal.books_read or 0 %}
                     {% set target = current_goal.goal %}
                     {% set progress_label = _("%(read)d of %(goal)d books read", read=read, goal=target) %}
-                    <div class="sb-goal-bar"
-                         role="progressbar"
-                         aria-valuemin="0"
-                         aria-valuemax="{{ target }}"
-                         aria-valuenow="{{ read }}"
-                         aria-label="{{ progress_label }}">
-                        <span class="sb-goal-bar-fill"
-                              style="--progress-width: {{ [100 * read // target, 100]|min }}%"></span>
-                    </div>
-                    <p class="sb-goal-sub">
-                        <a href="{{ user_url }}/books/already-read/year/{{ year }}"
+                    <div class="sb-goal-progress">
+                        <div class="sb-goal-bar"
+                             role="progressbar"
+                             aria-valuemin="0"
+                             aria-valuemax="{{ target }}"
+                             aria-valuenow="{{ read }}"
+                             aria-label="{{ progress_label }}">
+                            <span class="sb-goal-bar-fill{{ ' is-reached' if read >= target else '' }}"
+                                  style="--progress-width: {{ [100 * read // target, 100]|min }}%"></span>
+                        </div>
+                        <a class="sb-goal-sub"
+                           href="{{ user_url }}/books/already-read/year/{{ year }}"
                            data-ol-link-track="ReadingGoalProgress|AnnualSummaryLink">{{ progress_label }}</a>
-                    </p>
+                    </div>
                 {% else %}
                     <ol-button variant="secondary" full-width href="javascript:;" data-ol-link-track="MyBooksLandingPage|SetReadingGoal" data-dialog-trigger="#yearly-goal-modal">
                         {{ _("Set goal for %(year)d", year=year) }}
