@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html jsdef/LazyWorkPreview.html
+#: books/check.html diff.html jsdef/LazyWorkPreview.html
 msgid "by"
 msgstr ""
 
@@ -601,7 +601,7 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js covers/author_photo.html covers/book_cover.html lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
@@ -4853,13 +4853,13 @@ msgstr ""
 msgid "Wikidata"
 msgstr ""
 
-#: covers/author_photo.html
-msgid "Pull up a larger author photo"
-msgstr ""
-
 #: covers/author_photo.html search/authors.html.jinja
 #, python-format
 msgid "Photo of %(author)s"
+msgstr ""
+
+#: covers/author_photo.html
+msgid "Pull up a larger author photo"
 msgstr ""
 
 #: covers/author_photo.html
@@ -4867,13 +4867,13 @@ msgstr ""
 msgid "We need a photo of %(author)s"
 msgstr ""
 
-#: covers/book_cover.html
-msgid "Pull up a bigger book cover"
-msgstr ""
-
 #: covers/book_cover.html covers/book_cover_small.html
 #, python-format
 msgid "Cover of: %(title)s by %(authors)s"
+msgstr ""
+
+#: covers/book_cover.html
+msgid "Pull up a bigger book cover"
 msgstr ""
 
 #: covers/book_cover_small.html
