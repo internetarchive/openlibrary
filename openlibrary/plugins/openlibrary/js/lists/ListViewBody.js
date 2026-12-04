@@ -1,98 +1,83 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
-import { confirmFromTemplate } from '../confirm-template';
+import { showToast } from '../../../../components/lit/toast.js';
+import { confirmFromTemplate } from '../confirm-template.js';
 import { _ } from '../i18n.js';
-/**
- * Defines functions used in the 'lists' and 'view_body' templates for Lists.
- * @module lists/ListViewBody
- */
 
-/**
- * Adds the delete list link HTML to individual lists (i.e. on My Lists page) where the 'deleteList' class appears (from lists.html template)
- */
-const itemsWithDeleteList = $('.deleteList .resultTitle');
-if (itemsWithDeleteList.length) {
-    const deleteListLink = $('.listDelete--myLists');
-    itemsWithDeleteList.each(function () {
-        $(deleteListLink).clone().prependTo(this).removeClass('hidden');
-    });
+async function refreshCount(count) {
+    const response = await fetch(window.location.href, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not refresh list count.');
 
-    // Clean up and remove placeholder element
-    $('.listDelete--myLists.hidden').remove();
+    const page = document.createElement('template');
+    page.innerHTML = await response.text();
+    const updated = page.content.querySelector('#list-items-count');
+    const label = updated?.querySelector('strong');
+    if (!label || updated.dataset.seedCount === undefined) throw new Error('Missing list count.');
+
+    count.querySelector('strong').textContent = label.textContent;
+    count.dataset.seedCount = updated.dataset.seedCount;
 }
 
-/**
- * Adds the delete seed link HTML to individual items where the 'deleteSeed' class appears (from lists.html template)
- */
-const itemsWithDeleteSeed = $('.deleteSeed .resultTitle');
-if (itemsWithDeleteSeed.length) {
-    const deleteSeedLink = $('.seedDelete--myLists');
-    itemsWithDeleteSeed.each(function () {
-        $(deleteSeedLink).clone().prependTo(this).removeClass('hidden');
-    });
-
-    // Clean up and remove placeholder element
-    $('.seedDelete--myLists.hidden').remove();
-}
-
-/**
- * Makes a POST to a `.json` endpoint to remove a seed item from a list.
- * @param {string} list_key - path to list, ex: /people/openlibrary/lists/OL1L
- * @param {string} seed - path to seed book being removed, ex: /books/OL23269118M
- * @param {function} success - click function
- */
-function remove_seed(list_key, seed, success) {
-    if (seed[0] === '/') {
-        seed = { key: seed };
+export function initListDeletion(results) {
+    for (const [selector, id] of [
+        ['.deleteList .resultTitle', 'delete-list-control'],
+        ['.deleteSeed .resultTitle', 'remove-seed-control']
+    ]) {
+        const template = document.getElementById(id);
+        if (template) {
+            results.querySelectorAll(selector).forEach(title => title.prepend(template.content.cloneNode(true)));
+        }
     }
 
-    $.ajax({
-        type: 'POST',
-        url: `${list_key}/seeds.json`,
-        contentType: 'application/json',
-        data: JSON.stringify({
-            remove: [seed]
-        }),
-        dataType: 'json',
+    const count = document.getElementById('list-items-count');
+    let pending = false;
 
-        beforeSend: function (xhr) {
-            xhr.setRequestHeader('Content-Type', 'application/json');
-            xhr.setRequestHeader('Accept', 'application/json');
-        },
-        success: success
-    });
-}
+    results.addEventListener('click', async event => {
+        const link = event.target.closest('.listDelete a');
+        if (!link) return;
+        event.preventDefault();
+        const row = link.closest('[data-list-key]');
+        if (!row || pending) return;
 
-/**
- * @returns {number} count of number of seed books in a list
- */
-function get_seed_count() {
-    return $('ul#listResults').children().length;
-}
+        const { listKey, seedKey } = row.dataset;
+        const deleteList = link.closest('.listDelete--myLists') || (count?.dataset.seedCount === '1' && !listKey.includes('/series/'));
+        const template = document.getElementById(deleteList ? 'delete-list-dialog' : 'remove-seed-dialog');
+        if (!template || (!deleteList && !seedKey)) return;
 
-// Add listeners to each .listDelete link element
-// Sometimes .listDelete is dynamically added to the DOM, so we'll add the listener to a parent element
-$('#listResults').on('click', '.listDelete a', async function () {
-    const listKey = $(this).closest('[data-list-key]').data('list-key');
-
-    if (get_seed_count() > 1 && !$(this).parent().hasClass('listDelete--myLists')) {
-        const seedKey = $(this).closest('[data-seed-key]').data('seed-key');
-        const template = document.getElementById('remove-seed-dialog');
-        if (template && (await confirmFromTemplate(template, { title: _('Remove from this list?'), confirmLabel: _('Remove') }))) {
-            remove_seed(listKey, seedKey, function () {
-                $(`[data-seed-key='${seedKey}']`).remove();
-                // update seed count
-                $('#list-items-count').load(`${location.href} #list-items-count`);
-
-                // TODO: update edition count
+        pending = true;
+        try {
+            const confirmed = await confirmFromTemplate(template, {
+                title: deleteList ? _('Delete this list?') : _('Remove from this list?'),
+                confirmLabel: deleteList ? _('Delete list') : _('Remove')
             });
-        }
-    } else {
-        const template = document.getElementById('delete-list-dialog');
-        if (template && (await confirmFromTemplate(template, { title: _('Delete this list?'), confirmLabel: _('Delete list') }))) {
-            $.post(`${listKey}/delete.json`, function () {
+            if (!confirmed) return;
+
+            const headers = { Accept: 'application/json' };
+            const request = { method: 'POST', headers };
+            if (!deleteList) {
+                headers['Content-Type'] = 'application/json';
+                const seed = seedKey.startsWith('/') ? { key: seedKey } : seedKey;
+                request.body = JSON.stringify({ remove: [seed] });
+            }
+
+            const response = await fetch(`${listKey}/${deleteList ? 'delete' : 'seeds'}.json`, request);
+            if (!response.ok || (await response.json())?.error) throw new Error('List update failed.');
+
+            if (deleteList) {
                 window.location.reload();
-            });
+                return;
+            }
+
+            row.remove();
+            if (count) {
+                try {
+                    await refreshCount(count);
+                } catch {
+                    window.location.reload();
+                }
+            }
+        } catch {
+            showToast(_('Something went wrong. Please try again.'), { type: 'error' });
+        } finally {
+            pending = false;
         }
-    }
-});
+    });
+}
