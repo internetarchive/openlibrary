@@ -1,5 +1,0 @@
-$def with(ocaid, analytics_attr, borrow=False, listen=False, loan=None, label='', printdisabled=False, edition_key=None, book_title='')
-
-$ user = get_current_user()
-$ analytics = lambda action: str(analytics_attr(action))
-$:render_jinja_template("ReadButton.html.jinja", ocaid=ocaid, analytics_attr=analytics, borrow=borrow, listen=listen, loan=loan, label=label, printdisabled=printdisabled, edition_key=edition_key, book_title=book_title, user=user, get_preserve_intent_attrs=get_preserve_intent_attrs)
