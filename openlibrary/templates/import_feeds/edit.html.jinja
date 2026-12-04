@@ -1,0 +1,51 @@
+{#- /import/feeds/new and /import/feeds/<id>. Takes `nav` (for the batch import tabs), `feed` (the FeedRegistry row
+    being edited, or None for a new one), `form` (a FeedForm), `forms` (each select's choices) and, optionally, `error`. -#}
+<div id="contentHead">
+    <h1>{{ _("Edit Feed #%(id)s", id=feed.id) if feed else _("New Feed") }}</h1>
+</div>
+<div id="contentBody" class="batchImportList">
+    {% include "BatchImportNavigation.html.jinja" %}
+    {% if error is defined %}
+        <div class="ol-message ol-message--error" role="alert">{{ error }}</div>
+    {% endif %}
+    {% set action = "/import/feeds/%s" % feed.id if feed else "/import/feeds/new" %}
+    <form class="feed-form" method="post" action="{{ action }}">
+        <label for="feed-provider-name">{{ _("Provider") }}</label>
+        <input id="feed-provider-name"
+               name="provider_name"
+               value="{{ form.provider_name }}"
+               required />
+        <label for="feed-url">{{ _("URL") }}</label>
+        <input id="feed-url" name="url" type="url" value="{{ form.url }}" required />
+        {% for name, label, choices in [
+            ("feed_type", _("Type"), forms.feed_types),
+            ("status", _("Status"), forms.statuses),
+            ("id_strategy", _("ID strategy"), forms.id_strategies),
+            ("cursor_style", _("Cursor style"), forms.cursor_styles),
+        ] %}
+            <label for="feed-{{ name }}">{{ label }}</label>
+            <select id="feed-{{ name }}" name="{{ name }}">
+                {% set current = form[name] %}
+                {% if current not in choices %}<option selected>{{ current }}</option>{% endif %}
+                {% for choice in choices %}
+                    <option {% if choice == current %}selected{% endif %}>{{ choice }}</option>
+                {% endfor %}
+            </select>
+        {% endfor %}
+        <div class="feed-form__actions">
+            <ol-button type="submit">
+                {{ _("Save") }}
+            </ol-button>
+            <ol-button href="/import/feeds" variant="secondary">
+                {{ _("Cancel") }}
+            </ol-button>
+        </div>
+    </form>
+    {% if feed %}
+        <form method="post" action="/import/feeds/{{ feed.id }}/delete">
+            <ol-button type="submit" variant="secondary" tone="danger">
+                {{ _("Delete Feed") }}
+            </ol-button>
+        </form>
+    {% endif %}
+</div>

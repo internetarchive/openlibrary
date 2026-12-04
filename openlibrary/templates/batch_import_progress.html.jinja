@@ -1,0 +1,13 @@
+{#- A bar segmented by import_item status; each segment links to the batch filtered to that status.
+    Takes `batch` (with `batch_id` and `status_counts`), `statuses` (the order to draw them in) and `commify`. -#}
+<ul class="batch-progress" aria-label="{{ _('Status') }}">
+    {% for s in statuses if batch.status_counts.get(s) %}
+        {% set label = "%s: %s" % (s, commify(batch.status_counts[s])) %}
+        <li class="batch-progress__segment batch-status--{{ s }}"
+            style="flex-grow: {{ batch.status_counts[s] }}">
+            <a href="/import/batch/{{ batch.batch_id }}?status={{ s }}"
+               title="{{ label }}"
+               aria-label="{{ label }}"></a>
+        </li>
+    {% endfor %}
+</ul>
