@@ -9,6 +9,7 @@ GET /advancedsearch
 GET /api/books
 GET /api/books.json
 GET /api/monthly_logins.json
+GET /authors
 GET /availability/v2
 GET /awards/count.json
 GET /barcodescanner
@@ -18,6 +19,7 @@ GET /docs/oauth2-redirect
 GET /explore
 GET /health
 GET /import/preview.json
+GET /languages
 GET /languages.json
 GET /lists
 GET /observations.json
@@ -41,6 +43,7 @@ GET /prices.json
 GET /publishers
 GET /qrcode
 GET /reading-goal.json
+GET /recentchanges
 GET /redoc
 GET /search.json
 GET /search/authors
@@ -56,7 +59,11 @@ GET /search/publishers
 GET /search/subjects
 GET /search/subjects.json
 GET /snippets
+GET /stats/lists
+GET /stats/lists.json
 GET /stats/merges
+GET /stats/series
+GET /stats/series.json
 GET /stats/tasks.json
 GET /status
 GET /status.json

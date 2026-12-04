@@ -6,11 +6,16 @@ fastapiRoutes:
     - GET /about/team
     - GET /account/email/forgot-ia
     - GET /advancedsearch
+    - GET /authors
     - GET /barcodescanner
     - GET /explore
+    - GET /languages
     - GET /lists
+    - GET /people/{username}/followers
+    - GET /people/{username}/following
     - GET /publishers
     - GET /publishers/{name}
+    - GET /recentchanges
     - GET /search/authors
     - GET /search/bulk
     - GET /search/inside
@@ -24,7 +29,9 @@ fastapiRoutes:
     - GET /show-records/ia:{ia}
     - GET /show-records/{filename:path}:{offset:int}:{length:int}
     - GET /snippets
+    - GET /stats/lists
     - GET /stats/merges
+    - GET /stats/series
     - GET /status
     - GET /tag/add
     - GET /tags
@@ -114,6 +121,8 @@ fastapiRoutes:
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
+    - GET /stats/lists.json
+    - GET /stats/series.json
     - GET /stats/tasks.json
     - GET /status.json
     - GET /subjects/{key:path}.json

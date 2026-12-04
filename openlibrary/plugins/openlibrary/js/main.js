@@ -8,7 +8,7 @@ import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
-import { queueAction } from './utils';
+import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
@@ -205,9 +205,9 @@ $(function () {
         import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
     }
 
-    // conditionally load list seed item deletion dialog functionality based on id on lists pages
-    if (document.getElementById('listResults')) {
-        import('./lists/ListViewBody.js');
+    const listResults = document.getElementById('listResults');
+    if (listResults) {
+        import('./lists/ListViewBody.js').then(module => module.initListDeletion(listResults));
     }
 
     // Snippets feed page (/snippets)
@@ -253,8 +253,8 @@ $(function () {
 
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
-    const notesPageButtons = document.querySelector('.note-page-buttons');
-    if (observationModalLinks.length || notesModalLinks.length || notesPageButtons) {
+    const notesList = document.querySelector('.note-page-buttons')?.closest('.list-container');
+    if (observationModalLinks.length || notesModalLinks.length || notesList) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -262,8 +262,8 @@ $(function () {
             if (notesModalLinks.length) {
                 module.initNotesModal(notesModalLinks);
             }
-            if (notesPageButtons) {
-                module.addNotesPageButtonListeners();
+            if (notesList) {
+                module.addNotesPageButtonListeners(notesList);
             }
         });
     }
@@ -527,6 +527,11 @@ $(function () {
         import('./banner').then(module => module.initOlBannerDismissals());
     }
 
+    const pendingActionBanner = document.getElementById('pending-action-container');
+    if (pendingActionBanner) {
+        initPendingActionBanner(pendingActionBanner);
+    }
+
     const returnForms = document.querySelectorAll('.return-form');
     if (returnForms.length) {
         import('./return-form').then(module => module.initReturnForms(returnForms));
@@ -535,6 +540,11 @@ $(function () {
     const crumbs = document.querySelectorAll('.crumb select');
     if (crumbs.length) {
         import('./breadcrumb_select').then(module => module.initBreadcrumbSelect(crumbs));
+    }
+
+    const verifyHumanButton = document.getElementById('verify-human-btn');
+    if (verifyHumanButton) {
+        import('./verify-human').then(module => module.initVerifyHuman(verifyHumanButton, document.getElementById('verify-human-error')));
     }
 
     const interstitial = document.querySelector('.interstitial');

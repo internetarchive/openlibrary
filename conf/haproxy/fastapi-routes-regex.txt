@@ -22,6 +22,8 @@
 ^GET /lists/[^/]+/subjects\.json$
 ^GET /lists/[^/]+\.json$
 ^GET /people/[^/]+/books/[^/]+\.json$
+^GET /people/[^/]+/followers$
+^GET /people/[^/]+/following$
 ^GET /people/[^/]+/follows\.json$
 ^GET /people/[^/]+/lists/[^/]+/editions\.json$
 ^GET /people/[^/]+/lists/[^/]+/seeds\.json$
