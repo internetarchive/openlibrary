@@ -5071,15 +5071,6 @@ msgid "Up %(percent)d%% over the month"
 msgstr ""
 
 #: home/member.html.jinja
-#, python-format
-msgid "Welcome back, %(name)s"
-msgstr ""
-
-#: home/member.html.jinja
-msgid "Welcome back"
-msgstr ""
-
-#: home/member.html.jinja
 msgid "Ready to Borrow"
 msgstr ""
 
@@ -5122,6 +5113,10 @@ msgstr ""
 
 #: home/member.html.jinja
 msgid "Your shelves"
+msgstr ""
+
+#: home/member_skeleton.html.jinja
+msgid "Welcome back"
 msgstr ""
 
 #: home/member_skeleton.html.jinja
@@ -12173,6 +12168,11 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Lists Created"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/home.py
+#, python-format
+msgid "Welcome back, %(name)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
