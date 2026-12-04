@@ -914,7 +914,7 @@ msgstr ""
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/contribute/tag_checks.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html
 msgid "Language"
 msgstr ""
 
@@ -11378,6 +11378,55 @@ msgstr ""
 msgid "That isn't an image Open Library can use. Choose a JPG, GIF, PNG or WebP under 10 MB."
 msgstr ""
 
+#: openlibrary/contribute/tag_checks.py
+msgid "General works and computing"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Philosophy and psychology"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Religion"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Social sciences"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Science"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Technology and medicine"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Arts and recreation"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Literature"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "History and geography"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Language dictionaries"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "General encyclopedias"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+#, python-format
+msgid "%(shelf)s: dictionaries and encyclopedias"
+msgstr ""
+
 #: openlibrary/core/bookshelves.py
 msgid "[Record deleted]"
 msgstr ""
@@ -12472,10 +12521,6 @@ msgstr ""
 msgid "Medicine"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Religion"
-msgstr ""
-
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Mystery and Detective Stories"
 msgstr ""
@@ -12486,10 +12531,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Music"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Science"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_genres.py
