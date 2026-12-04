@@ -34,11 +34,13 @@
                 {% if f.more_less %}
                     <div class="facetMoreLess">
                         <span class="header_more small" data-header="{{ f.header }}">
-                            <a href="javascript:;" id="{{ f.header }}_more">{{ _("More") }}</a>
+                            <button type="button" id="{{ f.header }}_more" class="text-button">{{ _("More") }}</button>
                         </span>
                         <span id="{{ f.header }}_bull" class="header_bull small gray">•</span>
                         <span class="header_less small" data-header="{{ f.header }}">
-                            <a href="javascript:;" id="{{ f.header }}_less" class="ui-helper-hidden">{{ _("Less") }}</a>
+                            <button type="button"
+                                    id="{{ f.header }}_less"
+                                    class="text-button ui-helper-hidden">{{ _("Less") }}</button>
                         </span>
                     </div>
                 {% endif %}
