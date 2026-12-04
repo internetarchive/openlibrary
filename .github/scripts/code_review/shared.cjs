@@ -29,6 +29,11 @@ const heldBackBlocking = body => {
 // so `post` can point at it.
 const heldBackReview = reviews => reviews.find(r => r.state !== 'DISMISSED' && heldBackBlocking(r.body)) || null;
 const heldBackOpen = reviews => heldBackReview(reviews) !== null;
+// Whether a maintainer has cleared a held-back part on this PR: dismissed one of these reviews. Only
+// people with write access can dismiss a review, and the bot never does. After that, a later held-back
+// part is still kept for staff but doesn't block, since the bot can't tell whether it is the concern
+// already cleared.
+const heldBackCleared = reviews => reviews.some(r => r.state === 'DISMISSED' && heldBackBlocking(r.body));
 // The findings a review's marker counts toward the verdict: its own, plus the held-back part unless
 // a maintainer dismissed the review. For a later commit added to the review (see rereviewedMarker),
 // which by then found nothing new and held nothing back, 0.
@@ -54,6 +59,11 @@ const supersededCommit = body => {
 // commit, after the review's own f= marker, so only text `post` wrote can carry one: model text sits
 // above that marker. With them the review counts as each commit's review for range and status, and
 // as one more review in the weekly report, at the marker's time.
+// The bot's reviews that can be a verdict: those with the marker, less superseded ones. A reply in a
+// review thread from the bot's account, such as an agent's on a PR it opened, is a review by it too,
+// with no marker, on whatever commit was the head then (#14895).
+const botReviews = reviews =>
+    reviews.filter(r => r && r.user && r.user.login === 'openlibrary-bot' && parseReviewMarker(r.body) !== null && !supersededCommit(r.body));
 const rereviewedMarker = (sha, at) => `<!-- ol-pr-review-bot rereviewed=${sha} at=${at} -->`;
 const rereviews = body => {
     const text = String(body || '');
@@ -167,6 +177,7 @@ module.exports = {
     heldBackBlocking,
     heldBackOpen,
     heldBackReview,
+    heldBackCleared,
     verdictFindings,
     unresolvedThreadCount,
     SUGGESTION_MARKER,
@@ -174,6 +185,7 @@ module.exports = {
     filterDiff,
     supersededMarker,
     supersededCommit,
+    botReviews,
     rereviewedMarker,
     rereviews,
     rereviewedShas,
