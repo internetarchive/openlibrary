@@ -1,0 +1,31 @@
+{# The My Books landing page's content. Takes `owners_page`, `public`, `show_import_callout`,
+   `shelves` (dicts with `key`, `title`, `url` and `carousel`, the data for book_carousel)
+   and `showcase` (the lists showcase, rendered). #}
+{% from "books/custom_carousel.html.jinja" import book_carousel with context %}
+{% if show_import_callout %}
+    <ol-banner class="import-callout" dismissible dismiss-id="mb_import" data-cookie-duration-days="365">
+        {{ icon("download", size="sm", slot="icon") }}
+        {% set import_start = '<a href="/account/import" data-ol-link-track="MyBooksLandingPage|ImportCallout">'|safe %}
+        {% set scan_start = '<a href="/barcodescanner?returnTo=/account/books" data-ol-link-track="MyBooksLandingPage|ScanCallout">'|safe %}
+        <span>{{ _("Bring your books with you: %(import_start)simport from Goodreads%(link_end)s or %(scan_start)sscan barcodes%(link_end)s.", import_start=import_start, scan_start=scan_start, link_end="</a>"|safe) }}</span>
+    </ol-banner>
+{% endif %}
+{% if owners_page or public %}
+    {% for shelf in shelves %}
+        {% if shelf.carousel and shelf.carousel.show %}
+            {{ book_carousel(**shelf.carousel) }}
+        {% elif shelf.key != "loans" %}
+            <div class="carousel-section">
+                <div class="carousel-section-header">
+                    <h2 class="home-h2">
+                        <a href="{{ shelf.url }}">{{ shelf.title }}</a>
+                    </h2>
+                </div>
+                <p>{{ _("No books are on this shelf") }}</p>
+            </div>
+        {% endif %}
+    {% endfor %}
+    {{ showcase|safe }}
+{% else %}
+    <p>{{ _("This reader has chosen to make their Reading Log private.") }}</p>
+{% endif %}

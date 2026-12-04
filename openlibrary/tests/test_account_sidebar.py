@@ -8,53 +8,38 @@ page (owners_page) and whether the reading log is public (public):
   shelves, lists — but no goal, notes, loans, privacy link or "My" labels
 - private visitors: profile header (avatar + name) and lists only
 
-These tests render ``account/sidebar.html`` with stubbed template globals.
 """
 
-import time as time_module
-from pathlib import Path
 from types import SimpleNamespace
 
-from web.template import Template
+import pytest
+
+from openlibrary.core.jinja import get_jinja_env, render_jinja_template
+
+SHELF_IDS = {"currently-reading": 1, "want-to-read": 2, "already-read": 3, "stopped-reading": 4}
 
 
-def _gettext_stub(s, **kwargs):
-    return s % kwargs if kwargs else s
+@pytest.fixture(autouse=True)
+def _render_context(request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    monkeypatch.setitem(get_jinja_env().globals, "icon", lambda name, **kwargs: f"[{name}]")
 
 
-def render_sidebar(username="someuser", key="mybooks", owners_page=False, public=False, counts=None, lists=None, current_goal=None):
-    text = Path("openlibrary/templates/account/sidebar.html").read_text(encoding="utf-8")
-    template = Template(
-        text,
-        "account/sidebar.html",
-        globals={
-            "time": time_module.time,
-            "_": _gettext_stub,
-            "ctx": SimpleNamespace(path="/people/someuser/books", get=lambda key, default=None: default),
-            "macros": SimpleNamespace(
-                icon=lambda name, **kwargs: f'<svg data-icon="{name}"></svg>',
-            ),
-            "ungettext": lambda s, p, n, **kwargs: (s if n == 1 else p) % kwargs,
-            "current_year": lambda: 2026,
-            "shelf_ids": lambda: {
-                "currently-reading": 1,
-                "want-to-read": 2,
-                "already-read": 3,
-                "stopped-reading": 4,
-            },
-        },
-    )
-    return str(
-        template(
-            username,
-            key,
-            owners_page,
-            public,
-            counts if counts is not None else {},
-            lists if lists is not None else [],
-            {},
-            current_goal,
-        )
+def render_sidebar(
+    username="someuser", key="mybooks", owners_page=False, public=False, counts=None, lists=None, current_goal=None, path="/people/someuser/books"
+):
+    return render_jinja_template(
+        "account/sidebar.html.jinja",
+        username=username,
+        key=key,
+        owners_page=owners_page,
+        public=public,
+        counts=counts,
+        lists=lists,
+        current_goal=current_goal,
+        path=path,
+        shelf_ids=SHELF_IDS,
+        year=2026,
     )
 
 
@@ -93,7 +78,7 @@ def test_owner_section_order():
     html = render_sidebar(owners_page=True, public=True, counts=FULL_COUNTS)
     labels = [
         "My Books",
-        "Loans &amp; History",
+        "Loans & History",
         "Bookshelves",
         "2026 Reading Goal",
         "My Notes",
@@ -189,3 +174,17 @@ def test_mobile_menu_is_labelled_for_every_viewer():
         html = render_sidebar(public=public, counts=counts)
         assert "mobile-sidebar-trigger" in html
         assert "someuser's books" in html or "someuser&#39;s books" in html
+
+
+def test_current_list_is_marked():
+    lists = [FakeList("/people/someuser/lists/OL1L", "One"), FakeList("/people/someuser/lists/OL2L", "")]
+    html = render_sidebar(key="list", counts=FULL_COUNTS, lists=lists, path="/people/someuser/lists/OL2L/two")
+    # Once in the sidebar and once in the mobile menu
+    assert html.count('aria-current="page"') == 2
+    assert html.index("lists/OL1L") < html.index('aria-current="page"') < html.index("[Untitled list]")
+
+
+def test_names_are_escaped():
+    html = render_sidebar(username="<b>x", owners_page=True, counts=FULL_COUNTS, lists=[FakeList("/people/x/lists/OL1L", "<i>list")])
+    assert "<b>x" not in html
+    assert "<i>list" not in html

@@ -8,7 +8,7 @@ import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
-import { queueAction } from './utils';
+import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
@@ -551,6 +551,11 @@ $(function () {
     // Persist <ol-banner> dismissals (the component itself is persistence-agnostic):
     if (document.querySelector('ol-banner[dismiss-id], ol-banner[dismissible]')) {
         import('./banner').then(module => module.initOlBannerDismissals());
+    }
+
+    const pendingActionBanner = document.getElementById('pending-action-container');
+    if (pendingActionBanner) {
+        initPendingActionBanner(pendingActionBanner);
     }
 
     const returnForms = document.querySelectorAll('.return-form');

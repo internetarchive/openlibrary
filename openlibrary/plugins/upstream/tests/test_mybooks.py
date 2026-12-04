@@ -487,3 +487,14 @@ def test_year_menu(selected_year, value, label):
         ("2026 (3)", "/people/alice/books/already-read/year/2026"),
         ("2024 (1)", "/people/alice/books/already-read/year/2024"),
     ]
+
+
+class TestPendingActionBanner:
+    def test_the_continue_link_is_tracked(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        cookie = '{"action": "Want to Read", "name": "Dune", "url": "/works/OL1W"}'
+        # __new__ skips __init__, which loads the member from infobase; the banner doesn't need it.
+        html = object.__new__(mybooks.MyBooksTemplate).get_pending_action_banner(cookie)
+
+        assert '<a href="/works/OL1W" class="pending-action-link"' in html
+        assert 'data-ol-link-track="PreserveIntent|Continue"' in html
