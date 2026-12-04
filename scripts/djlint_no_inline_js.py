@@ -47,7 +47,6 @@ ALLOWLIST: dict[str, tuple[int, str]] = {
     "openlibrary/templates/shell/base.html.jinja": (1, "Adds the client-js class before first paint; the deferred bundle would be too late."),
     "openlibrary/templates/shell/head.html.jinja": (3, "OL_EXPERIMENTS, Matomo and OL_SENTRY bootstrap; move to JSON data blocks read by the bundle."),
     "openlibrary/templates/type/tag/form.html.jinja": (1, JAVASCRIPT_LINK),
-    "openlibrary/templates/verify_human.html.jinja": (1, "Not yet moved to a JS module."),
 }
 
 DATA_SCRIPT_TYPES = {"application/json", "application/ld+json"}
