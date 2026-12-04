@@ -8,22 +8,24 @@ the FastAPI page pass its own request's user.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import quote as urlquote
 
 from markupsafe import Markup
 
 from openlibrary.book_providers import get_book_provider, get_cover_url
-from openlibrary.core.helpers import extract_year, urlsafe
+from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal, sanitize, truncate, urlsafe
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
 from openlibrary.plugins.upstream.loan_status import LoanStatusData, build_loan_status
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key
+from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, get_preserve_intent_attrs, render_once, subject_name_to_key, today
 from openlibrary.utils.request_context import get_request_lang
 
-if TYPE_CHECKING:
-    from openlibrary.accounts.model import User
-
 MAX_RENDERED_AUTHORS = 9
+
+# `user` unset: the caller does not know it, so resolve the request's user.
+_UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -189,11 +191,16 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     show_title_year: bool = False,
     reading_states: dict | None = None,
     layout: str | None = None,
-    user: User | None = None,
+    user: Any = _UNSET,
     book_provider: Any = None,
     redirect_to: str = "",
     debug: bool = False,
 ) -> SearchResultRow:
+    if user is _UNSET:
+        from openlibrary.accounts import get_current_user
+
+        user = get_current_user()
+
     doc_type = (
         "infogami_work"
         if doc.get("type", {}).get("key") == "/type/work"
@@ -325,3 +332,31 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         rating=_html(rating),
         footer=_html(footer),
     )
+
+
+def render_search_result_row(doc: Any, **kwargs: Any) -> Markup:
+    """Render one search-result row; `kwargs` are `build_search_result_row`'s.
+
+    Includes the preview dialog once per response, as the Templetor wrapper did,
+    using the request's `rendered_keys` (a ContextVar, safe on FastAPI).
+    """
+    row = build_search_result_row(doc, **kwargs)
+    body = render_jinja_template(
+        "SearchResultsWork.html.jinja",
+        row=row,
+        datestr=datestr,
+        truncate=truncate,
+        extract_year=extract_year,
+        commify_list=commify_list,
+        commify=commify,
+        format_decimal=format_decimal,
+        today=today,
+        datetimestr_utc=datetimestr_utc,
+        datetime_from_isoformat=datetime_from_isoformat,
+        get_preserve_intent_attrs=get_preserve_intent_attrs,
+        sanitize=sanitize,
+        urlsafe=urlsafe,
+    )
+    if render_once("book-preview-floater"):
+        body += render_jinja_template("BookPreviewFloater.html.jinja", render=True)
+    return Markup(body)

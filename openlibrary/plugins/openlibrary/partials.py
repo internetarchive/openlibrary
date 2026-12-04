@@ -38,13 +38,13 @@ from openlibrary.plugins.openlibrary.lists import (
     get_user_lists,
 )
 from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+from openlibrary.plugins.upstream.loan_status import render_loan_status
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_populated_languages,
     get_user_object,
     json_encode,
-    render_macro,
     urlencode,
 )
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals_async
@@ -54,6 +54,7 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
+from openlibrary.plugins.worksearch.results import render_search_result_row
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -214,20 +215,15 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
 
 
 def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None) -> Markup:
-    """Bridge call into the still-Templetor LoanStatus macro (183 lines, 8
-    other callers; out of scope for this conversion per issue #13570).
-    TODO: Convert LoanStatus to jinja and remove this bridge.
-    """
-    macro = render_macro(
-        "LoanStatus",
-        (book,),
+    """The card's read/borrow CTA, with the carousel's tracking and button size."""
+    return render_loan_status(
+        book,
         work_key=work_key,
         listen=False,
         analytics_override="BookCarousel|{action}Click|%s" % key,
         # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
         cta_size="small" if layout == "ol-carousel" else "medium",
     )
-    return Markup(str(macro["__body__"]))
 
 
 class CarouselCardData(TypedDict):
@@ -696,20 +692,18 @@ class FullTextSuggestionsPartialResult:
 
 
 def render_fulltext_suggestion_row(query: str, row: FulltextRow, seq_index: int, all_words: bool = False) -> Markup:
-    """One band row. SearchResultsWork remains Templetor (8 other callers), so it renders here as a bridge."""
+    """One band row: the same result row as the search page, without the CTA."""
     phrase = all_words_query(query) if all_words else phrase_query(query)
     if not row.edition:
         return Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase))
-    macro = render_macro(
-        "SearchResultsWork",
-        (row.edition,),
+    return render_search_result_row(
+        row.edition,
         cta=False,
         availability=row.availability,
         extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
         seq_index=seq_index,
         show_title_year=True,
     )
-    return Markup(str(macro["__body__"]))
 
 
 class FullTextSuggestionsPartial:

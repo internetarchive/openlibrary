@@ -11,8 +11,15 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from openlibrary.book_providers import ReadButtonContext, get_book_provider_by_name
+from markupsafe import Markup
+
+from openlibrary.accounts import get_current_user
+from openlibrary.book_providers import ReadButtonContext, get_book_provider, get_book_provider_by_name
+from openlibrary.core.helpers import datestr, datetimestr_utc
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import get_lending_state
+from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+from openlibrary.plugins.upstream.utils import get_preserve_intent_attrs
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
@@ -127,4 +134,27 @@ def build_loan_status(
         waiting_loan_secs=waiting_loan_secs,
         get_loan_secs=get_loan_secs,
         total_secs=time.time() - started,
+    )
+
+
+def render_loan_status(doc: Any, **kwargs: Any) -> Markup:
+    """Render the CTA for `doc`; `kwargs` are `build_loan_status`'s.
+
+    Resolves the request's user and the doc's provider when the caller does not
+    pass them, matching what the Templetor macro did before it converted.
+    """
+    if "user" not in kwargs:
+        kwargs["user"] = get_current_user()
+    if "book_provider" not in kwargs:
+        kwargs["book_provider"] = get_book_provider(doc)
+    status = build_loan_status(doc, **kwargs)
+    return Markup(
+        render_jinja_template(
+            "LoanStatus.html.jinja",
+            status=status,
+            datestr=datestr,
+            datetimestr_utc=datetimestr_utc,
+            datetime_from_isoformat=datetime_from_isoformat,
+            get_preserve_intent_attrs=get_preserve_intent_attrs,
+        )
     )

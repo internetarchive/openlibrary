@@ -19,7 +19,7 @@ from openlibrary.core.fulltext import (
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.upstream.mybooks import get_reading_states
-from openlibrary.plugins.upstream.utils import render_macro
+from openlibrary.plugins.worksearch.results import render_search_result_row
 from openlibrary.utils.async_utils import async_bridge
 
 if TYPE_CHECKING:
@@ -60,27 +60,24 @@ def hit_editions(data: dict) -> list[Any]:
 def render_hit_rows(rows: list[FulltextRow], phrase: str, reading_states: dict[str, ReadingState]) -> list[Markup]:
     """Render one search row per hit.
 
-    `SearchResultsWork` is still Templetor (8 other callers, each with its own
-    request state), so it renders here as a bridge, as /search's full text band
-    does (`partials.render_fulltext_suggestion_row`). `reading_states` is the
-    page's single lookup, passed in so the shelf button shows this reader's state
-    rather than looking up its own per row: rendering does no I/O, so FastAPI may
-    call this on its event loop.
+    `reading_states` is the page's single lookup, passed in so the shelf button
+    shows this reader's state rather than looking up its own per row: rendering
+    does no I/O, so FastAPI may call this on its event loop.
     """
     rendered = []
     for seq_index, row in enumerate(rows):
         if row.edition:
-            macro = render_macro(
-                "SearchResultsWork",
-                (row.edition,),
-                availability=row.availability,
-                extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
-                include_dropper=True,
-                reading_states=reading_states,
-                seq_index=seq_index,
-                show_title_year=True,
+            rendered.append(
+                render_search_result_row(
+                    row.edition,
+                    availability=row.availability,
+                    extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
+                    include_dropper=True,
+                    reading_states=reading_states,
+                    seq_index=seq_index,
+                    show_title_year=True,
+                )
             )
-            rendered.append(Markup(str(macro["__body__"])))
         else:
             rendered.append(Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase)))
     return rendered
