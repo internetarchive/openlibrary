@@ -1,6 +1,8 @@
 {# djlint:off H021 #}
 {% from "shell/header_dropdown.html.jinja" import header_dropdown %}
 {% from "shell/browse_popover.html.jinja" import browse_popover %}
+{# The viewer's own My Books pages: the My Books tab is current there, and on mobile it opens the page's menu. #}
+{% set on_own_my_books = "mybooks-own" in layout.body_classes %}
 <header id="header-bar" class="header-bar">
     <div class="logo-component">
         <a href="/"
@@ -24,7 +26,7 @@
         {% endif %}
     </div>
     <ul class="navigation-component">
-        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav") }}</li>
+        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav", current=on_own_my_books) }}</li>
         <li>{{ browse_popover(layout.header.browse_links, layout.header.browse_featured_count, "MainNav") }}</li>
     </ul>
     <div class="search-component">
@@ -180,7 +182,24 @@
 </ol-drawer>
 <header class="header-bar mobile">
     <ul class="navigation-component mobile">
-        <li>{{ header_dropdown(layout.header.my_books_props, "MainNav") }}</li>
+        <li>
+            {% if on_own_my_books %}
+                {# Opens the page's My Books menu (account/sidebar.html.jinja) in place of a link; js/mybooks-sidebar.js wires it. #}
+                <div class="mybooks-component header-dropdown">
+                    <button type="button"
+                            class="ol-button-static ol-button-static--ghost mybooks-nav-trigger"
+                            aria-haspopup="dialog"
+                            aria-expanded="false"
+                            data-ol-link-track="MainNav|MyBooksMenu">
+                        {{ icon(layout.header.my_books_props.icon, size="sm", extra_class="ol-button-static__icon") }}
+                        {{ layout.header.my_books_props.label }}
+                        {{ icon("chevron-down", size="sm", extra_class="down-arrow") }}
+                    </button>
+                </div>
+            {% else %}
+                {{ header_dropdown(layout.header.my_books_props, "MainNav") }}
+            {% endif %}
+        </li>
         {# Distinct prefix so browse analytics separate the mobile tray from the
         desktop popover (see the tracking note in browse_popover.html.jinja). #}
         <li>{{ browse_popover(layout.header.browse_links, layout.header.browse_featured_count, "MainNavMobile") }}</li>

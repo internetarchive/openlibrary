@@ -158,15 +158,17 @@
     </div>
 {% endset %}
 <div class="mybooks-menu">{{ content }}</div>
-{# Replaces the sidebar below 960px. #}
+{# Replaces the sidebar below 960px. On the owner's pages the header's My Books tab opens it, so it has no trigger of its own. #}
 <div class="mybooks-menu-mobile">
     <ol-popover aria-label="{{ _('My Books Menu') if owners_page else _('Books menu') }}" placement="bottom-start" class="mobile-sidebar-popover">
-        <button type="button" slot="trigger" class="mobile-sidebar-trigger">
-            <img src="{{ user_url }}/avatar" class="mobile-avatar" alt="">
-            <span class="mobile-trigger-label">{{ _("My Books menu") if owners_page else _("%(username)s's books", username=username) }}</span>
-            <ol-icon name="chevron-down" size="sm" class="mobile-popover-chevron">
-            </ol-icon>
-        </button>
+        {% if not owners_page %}
+            <button type="button" slot="trigger" class="mobile-sidebar-trigger">
+                <img src="{{ user_url }}/avatar" class="mobile-avatar" alt="">
+                <span class="mobile-trigger-label">{{ _("%(username)s's books", username=username) }}</span>
+                <ol-icon name="chevron-down" size="sm" class="mobile-popover-chevron">
+                </ol-icon>
+            </button>
+        {% endif %}
         <div class="mobile-sidebar-panel">{{ content }}</div>
     </ol-popover>
 </div>

@@ -4,4 +4,5 @@ $var title: $_("Settings")
 
 $ username = ctx.user.key.split('/')[-1]
 $ mb = MyBooksTemplate(username, 'Settings')
+$ _x = ctx.setdefault('bodyclass', []).append('mybooks-own')
 $:render_jinja_template("account.html.jinja", mb=mb, header_title=_('Settings & Privacy'), request_path=request.fullpath, shelf_ids=shelf_ids(), year=current_year(), pending_action_msg='')

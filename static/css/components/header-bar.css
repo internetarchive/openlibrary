@@ -482,7 +482,8 @@
 
 /* Stroked chevron matching the web-component popovers (OlSelectPopover etc.),
  * rotated when the popover opens. */
-.navigation-component .browse-popover__trigger .down-arrow {
+.navigation-component .browse-popover__trigger .down-arrow,
+.navigation-component .mybooks-nav-trigger .down-arrow {
   width: 16px;
   height: 16px;
   /* Tucks against the label like ol-button's own chevron: the static button's
@@ -491,15 +492,40 @@
   transition: transform var(--duration-fast) var(--ease-enter);
 }
 
-.browse-popover[open] .down-arrow {
+.browse-popover[open] .down-arrow,
+.mybooks-nav-trigger[aria-expanded="true"] .down-arrow {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .navigation-component .browse-popover__trigger .down-arrow {
+  .navigation-component .browse-popover__trigger .down-arrow,
+  .navigation-component .mybooks-nav-trigger .down-arrow {
     transition: none;
   }
 }
+
+/* The My Books tab on the viewer's own My Books pages takes the selected look.
+   These outrank the nav's link colours above, ghost hover included. */
+/* stylelint-disable selector-max-specificity */
+.header-bar .navigation-component li a[aria-current="page"],
+.header-bar .navigation-component li a[aria-current="page"]:visited,
+.header-bar .navigation-component li .mybooks-nav-trigger {
+  background-color: var(--color-control-selected-bg);
+  color: var(--color-link);
+}
+
+.header-bar .navigation-component li a[aria-current="page"] .ol-button-static__icon,
+.header-bar .navigation-component li .mybooks-nav-trigger .ol-button-static__icon {
+  color: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .header-bar .navigation-component li a[aria-current="page"]:hover,
+  .header-bar .navigation-component li .mybooks-nav-trigger:hover {
+    background-color: var(--color-control-selected-bg-hover);
+  }
+}
+/* stylelint-enable selector-max-specificity */
 
 /* The 4px padding is the menu-row gutter: rows carry the rest of their 16px
  * label offset as their own padding, so the hover fill reads as a pill inside

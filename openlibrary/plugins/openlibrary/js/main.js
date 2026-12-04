@@ -464,6 +464,12 @@ $(function () {
         import('./mybooks-sidebar').then(module => module.initMyBooksSidebar(myBooksMenus));
     }
 
+    const myBooksNavTrigger = document.querySelector('.mybooks-nav-trigger');
+    const myBooksMobilePopover = document.querySelector('.mobile-sidebar-popover');
+    if (myBooksNavTrigger && myBooksMobilePopover) {
+        import('./mybooks-sidebar').then(module => module.initMyBooksNavTrigger(myBooksNavTrigger, myBooksMobilePopover));
+    }
+
     // Browse menu: send one analytics event each time the popover opens
     // (pointer or keyboard), so we can measure open-rate and click-through.
     // Scoped to the browse popover on purpose rather than a global

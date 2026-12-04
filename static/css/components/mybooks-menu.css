@@ -391,6 +391,14 @@
   /* Mobile sidebar popover */
   .mobile-sidebar-popover {
     width: 100%;
+    /* Opened from the header's My Books tab, the menu is taller than the room
+       under it on a tablet; capped, it opens below the tab and scrolls. */
+    --ol-popover-content-max-height: min(70vh, 560px);
+  }
+
+  .mobile-sidebar-panel {
+    max-height: var(--ol-popover-content-max-height);
+    overflow-y: auto;
   }
 
   /* The panel has no inset of its own; desktop's comes from .mybooks-menu */
