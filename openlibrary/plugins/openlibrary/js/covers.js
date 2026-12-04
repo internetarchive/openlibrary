@@ -1,10 +1,12 @@
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import { _ } from './i18n.js';
 /**
  * Functionality for templates/covers
  */
 import './jquery-ui-sortable'; // disable-selection + sortable for drag-to-reorder
-import 'jquery-ui-touch-punch'; // this makes drag-to-reorder work on touch devices
+// oxlint-disable-next-line no-restricted-imports -- this makes drag-to-reorder work on touch devices
+import 'jquery-ui-touch-punch';
 
 import { closePopup } from './utils';
 

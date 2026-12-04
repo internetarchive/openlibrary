@@ -1,4 +1,7 @@
 $def with (mb, template=None, header_title="", page=None)
+$# TODO: account/mybooks_layout.html.jinja is a Jinja copy of this layout, used by the followers and following pages.
+$# Change both until the other My Books pages move to Jinja. Then they should extend that layout (adding the share
+$# modal, year breadcrumbs and notes blurb it lacks), and this file should be deleted.
 
 $ mb.component_times['TotalTime'] = time()
 
@@ -20,23 +23,6 @@ $var title: $header_title
         <ol-banner dismissible id="pending-action-container" class="pending-action-container">
           <span>$:pending_action_msg</span>
         </ol-banner>
-        <script>
-          document.addEventListener("DOMContentLoaded", function() {
-              var container = document.getElementById('pending-action-container');
-              if (container) {
-                  var link = container.querySelector('.pending-action-link');
-                  if (link) {
-                      link.setAttribute('data-ol-link-track', 'PreserveIntent|Continue');
-                      link.addEventListener('click', function() {
-                          document.cookie = 'pending_action=; path=/; max-age=0; samesite=lax';
-                      });
-                  }
-                  container.addEventListener('ol-banner-dismiss', (e) => {
-                    document.cookie = 'pending_action=; path=/; max-age=0; samesite=lax';
-                  })
-              }
-          });
-        </script>
 
     $ mb.component_times['Details header'] = time()
     <header>

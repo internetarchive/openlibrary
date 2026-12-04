@@ -843,8 +843,17 @@ class SortLinks:
     def from_request(cls, request: Request, user: CurrentUserDep) -> Self:
         return cls(request.url.path, dict(request.query_params), req_context.get().is_bot, bool(user and user.is_librarian))
 
-    def menu(self, selected_sort: str | None, *, scheme: SortScheme) -> SortMenu:
-        return SortMenu.build(selected_sort, path=self.path, params=self.params, scheme=scheme, can_see_beta_sorts=self.is_librarian, is_bot=self.is_bot)
+    def menu(self, selected_sort: str | None, *, scheme: SortScheme, param: str = "sort", default_sort: str = "relevance") -> SortMenu:
+        return SortMenu.build(
+            selected_sort,
+            path=self.path,
+            params=self.params,
+            scheme=scheme,
+            param=param,
+            default_sort=default_sort,
+            can_see_beta_sorts=self.is_librarian,
+            is_bot=self.is_bot,
+        )
 
 
 SortLinksDep = Annotated[SortLinks, Depends(SortLinks.from_request)]
@@ -886,18 +895,27 @@ def lists_search_title(q: str) -> str:
 
 
 @pages.get("/search/lists")
-async def search_lists(nav: SearchNavDep, user: CurrentUserDep, q: str = "", page: int = 1) -> SitePage:
+async def search_lists(
+    nav: SearchNavDep,
+    sort_links: SortLinksDep,
+    user: CurrentUserDep,
+    q: str = "",
+    page: int = 1,
+    sort: ListSortOption = "",  # type: ignore[valid-type]
+    list_type: Annotated[Literal["all", "user_list", "community_list", "series"], Query(alias="type")] = "all",
+) -> SitePage:
     # TODO: Retire the web.py `list_search` handler (it still serves /search/lists
     # in production) once production routes /search/lists here.
     page = max(1, page)
     limit = 20  # Can't set fields or limit when rendering html
     response = await run_solr_query_async(
         ListSearchScheme(),
-        {"q": q},
+        # A type picked without a query browses every list of that type
+        {"q": q or ("*:*" if list_type != "all" else ""), "type": list_type},
         offset=(page - 1) * limit,
         rows=limit,
         fields="key",
-        sort="",
+        sort=sort,
         request_label="LIST_SEARCH",
     )
     lists = site.get().get_many([doc["key"] for doc in response.docs])
@@ -906,6 +924,8 @@ async def search_lists(nav: SearchNavDep, user: CurrentUserDep, q: str = "", pag
         "search/lists.html.jinja",
         nav=nav,
         q=q,
+        sort_menu=sort_links.menu(sort, scheme="lists"),
+        type_menu=sort_links.menu(list_type, scheme="list_types", param="type", default_sort="all"),
         search_response=response,
         previews=[lst.card(user.key if user else None) for lst in lists],
         commified_num_found=commify(response.num_found),
@@ -1073,6 +1093,7 @@ def publisher_search_query(q: str) -> dict[str, Any]:
         "facet_contains": q,
         "facet_contains_ignoreCase": "true",
         "rows": 0,
+        "request_label": "PUBLISHER_SEARCH",
     }
 
 
