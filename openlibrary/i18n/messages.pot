@@ -1783,9 +1783,8 @@ msgstr ""
 msgid "Books menu"
 msgstr ""
 
-#: account/sidebar.html.jinja
-#, python-format
-msgid "%(username)s's books"
+#: account/sidebar.html.jinja shell/header.html.jinja shell/header_dropdown.html.jinja
+msgid "Menu"
 msgstr ""
 
 #: account/verify.html
@@ -6442,10 +6441,6 @@ msgstr ""
 
 #: shell/header.html.jinja
 msgid "Search by barcode"
-msgstr ""
-
-#: shell/header.html.jinja shell/header_dropdown.html.jinja
-msgid "Menu"
 msgstr ""
 
 #: shell/header.html.jinja
