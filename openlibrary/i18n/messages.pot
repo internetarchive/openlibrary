@@ -9278,7 +9278,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lit/OlBookLists.js lit/OlShelfActions.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -10162,11 +10162,11 @@ msgid "Reload"
 msgstr ""
 
 #: lists/ListViewBody.js
-msgid "Remove from this list?"
+msgid "Delete this list?"
 msgstr ""
 
 #: lists/ListViewBody.js
-msgid "Delete this list?"
+msgid "Remove from this list?"
 msgstr ""
 
 #: lists/ListViewBody.js
@@ -10194,15 +10194,15 @@ msgid "Delete this note?"
 msgstr ""
 
 #: modals/index.js
-msgid "Update successful!"
-msgstr ""
-
-#: modals/index.js
 msgid "Really delete this book note?"
 msgstr ""
 
 #: modals/index.js
 msgid "Note deleted."
+msgstr ""
+
+#: modals/index.js
+msgid "Update successful!"
 msgstr ""
 
 #: modals/index.js
