@@ -8,6 +8,8 @@ fastapiRoutes:
     - GET /advancedsearch
     - GET /authors
     - GET /barcodescanner
+    - GET POST /books/{olid}/{slug}/borrow
+    - POST /borrow/ia/{ocaid}
     - GET /explore
     - GET /languages
     - GET /lists
@@ -67,8 +69,7 @@ fastapiRoutes:
     - GET POST /availability/v2
     - GET /books/OL{edition_id}M/lists.json
     - GET POST /books/{olid}/covers.json
-    - GET POST /books/{olid}/{slug}/borrow
-    - GET POST /borrow/ia/{ocaid}
+    - GET /borrow/ia/{ocaid}
     - GET /browse.json
     - GET /cdn/graphite/{name}
     - GET /cdn/snippets/{annotation_id}
