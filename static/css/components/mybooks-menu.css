@@ -288,12 +288,14 @@
 }
 
 /* The selection moves to the pressed row as soon as it is pressed. */
-.is-navigating .sb-row[aria-current="page"]:not(.is-pending) {
+.is-navigating .sb-row:where([aria-current="page"]):not(.is-pending) {
   background-color: transparent;
   color: var(--color-text);
 }
 
-.is-navigating .sb-row[aria-current="page"]:not(.is-pending) .sb-row-icon {
+.is-navigating
+  :where(.sb-row[aria-current="page"]):not(.is-pending)
+  .sb-row-icon {
   color: var(--color-icon-muted);
 }
 
