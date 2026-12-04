@@ -23,22 +23,26 @@ describe('initVerifyHuman', () => {
     test('posts the challenge and goes to the next path once verified', async () => {
         const fetch = vi.fn().mockResolvedValue({ ok: true });
         vi.stubGlobal('fetch', fetch);
+        error.hidden = false;
 
         button.click();
 
         expect(button.disabled).toBe(true);
         expect(button.textContent).toBe('Verifying...');
+        expect(error.hidden).toBe(true);
         await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith('/works/OL1W?mode=all'));
         expect(fetch).toHaveBeenCalledWith('/verify_human', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' }
         });
-        expect(error.hidden).toBe(true);
     });
 
-    test('shows the error and restores the button when the server refuses', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+    test.each([
+        ['the server refuses', () => Promise.resolve({ ok: false })],
+        ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))]
+    ])('shows the error and restores the button when %s', async (_case, fetch) => {
+        vi.stubGlobal('fetch', vi.fn(fetch));
 
         button.click();
 
@@ -46,27 +50,5 @@ describe('initVerifyHuman', () => {
         expect(button.disabled).toBe(false);
         expect(button.textContent).toBe('Verify you are human');
         expect(goTo).not.toHaveBeenCalled();
-    });
-
-    test('shows the error when the request fails', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-
-        button.click();
-
-        await vi.waitFor(() => expect(error.hidden).toBe(false));
-        expect(button.disabled).toBe(false);
-        expect(goTo).not.toHaveBeenCalled();
-    });
-
-    test('hides an earlier error while retrying', async () => {
-        error.hidden = false;
-        vi.stubGlobal(
-            'fetch',
-            vi.fn(() => new Promise(() => {}))
-        );
-
-        button.click();
-
-        expect(error.hidden).toBe(true);
     });
 });
