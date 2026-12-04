@@ -20,7 +20,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from infogami.infobase.client import ClientException
 from infogami.utils.delegate import create_site
-from openlibrary.contribute import pool, tasks
+from openlibrary.contribute import pool, tag_checks, tasks
 from openlibrary.core import admin, cache
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.helpers import commify, format_date
@@ -47,6 +47,7 @@ NOT_FOUND_PEOPLE = {
     # "Not sure": a judgment rather than a lookup, so a few people unsure is a sign the call really is contested.
     LITERARY_FORMS: 3,
     GENRES: 3,
+    tag_checks.DICTIONARY: 3,
 }
 NOT_FOUND_TYPE = "contribute-notfound"
 
@@ -169,15 +170,20 @@ def pick_most_read(size: int, site=None) -> list[list]:
     Search ranks a work's editions by language, ebook access and cover; a cover boost here would favour editions with fewer gaps.
     """
     has_isbn = "type:edition AND isbn:*"
+    return most_read_editions(f"type:work AND {{!parent which=type:work v='{has_isbn}'}}", size, edition_filter=has_isbn)
+
+
+def most_read_editions(works: str, size: int, edition_filter: str = "type:edition") -> list[list]:
+    """``[edition key, readers]`` for the most-read works matching the Solr query ``works``, one edition each, of those passing ``edition_filter``."""
     result = get_solr().select(
-        f"type:work AND {{!parent which=type:work v='{has_isbn}'}}",
+        works,
         fields=["key", "readinglog_count", "editions:[subquery]"],
         rows=size,
         sort="readinglog_count desc",
         editions_q="({!terms f=_root_ v=$row.key}) AND ({!edismax v=$edAll bq=$edBoost})",
         editions_edAll="*:*",
         editions_edBoost="language:eng^40 ebook_access:public^10 ebook_access:borrowable^8 ebook_access:printdisabled^2",
-        editions_fq=has_isbn,
+        editions_fq=edition_filter,
         editions_fl="key",
         editions_rows=1,
         _timeout=PICK_TIMEOUT_SECONDS,
@@ -197,13 +203,32 @@ def pick_untagged_works(size: int, site) -> list[list]:
     return pick_most_shelved(size, site, per_work=1, fields=TAG_FIELDS)
 
 
+# Search can lag the records, so a few picks will have lost the tag or been confirmed already; ask for this share more.
+TAGGED_OVERFETCH = 1.1
+
+
+def pick_tagged_works(size: int, site, fld: str) -> list[list]:
+    """The most-read works that carry the tag ``fld`` checks and haven't been confirmed, one edition each. Nothing on a site without the tag."""
+    check = tag_checks.CHECKS[fld]
+    if not (key := tag_checks.tag_key(check)):
+        return []
+    picks = most_read_editions(f"type:work AND {check.solr_field}:{key.rsplit('/', maxsplit=1)[-1]}", int(size * TAGGED_OVERFETCH))
+    return with_open_gap(picks, site, (fld,), set())[:size]
+
+
+def pick_tagged_dictionaries(size: int, site) -> list[list]:
+    return pick_tagged_works(size, site, tag_checks.DICTIONARY)
+
+
 # The initiatives defined here; the store adds to them and overrides them. A new list is a new slug: the old one stays in the store for comparison.
 BUILTIN_START = datetime(2026, 11, 1, tzinfo=UTC)
 MOST_READ = Initiative(
     "most-read-2026-11", 2000, pick_most_shelved, ("covers", "languages", "number_of_pages", "publishers"), starts_at=BUILTIN_START, featured=True
 )
 TAGS = Initiative("genres-2026-11", 2000, pick_untagged_works, TAG_FIELDS, starts_at=BUILTIN_START)
-BUILTIN = (MOST_READ, TAGS)
+# No start date, so a draft: it opens when someone gives it one on its admin page.
+DICTIONARIES = Initiative("dictionaries-2026-12", 1000, pick_tagged_dictionaries, (tag_checks.DICTIONARY,))
+BUILTIN = (MOST_READ, TAGS, DICTIONARIES)
 
 
 def is_builtin(initiative: Initiative) -> bool:
@@ -418,7 +443,7 @@ def headline() -> Initiative:
 def describe(initiative: Initiative) -> dict[str, str]:
     """An initiative's name and pitch, as Tasks and the stats page show them: the name says the job, the pitch which books and what they need.
 
-    Both draw on the most-shelved books, so the job is what tells them apart; the book count goes in the dashboard's fine print.
+    All draw on the books people read most, so the job is what tells them apart; the book count goes in the dashboard's fine print.
     Names are title case: a project is a proper name, unlike the sentence-case labels around it.
     """
     if initiative.title:
@@ -427,6 +452,11 @@ def describe(initiative: Initiative) -> dict[str, str]:
         return {
             "title": _("Sort the Stacks"),
             "description": _("Mark the books people shelve most as fiction or nonfiction, and pick their genres."),
+        }
+    if initiative.slug == DICTIONARIES.slug:
+        return {
+            "title": _("Check the Dictionaries"),
+            "description": _("Go through the most-read books tagged Dictionary and untag the ones that aren't dictionaries."),
         }
     return {
         "title": _("Fill the Gaps"),

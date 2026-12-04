@@ -24,7 +24,7 @@ def cards(monkeypatch):
 def test_only_the_open_initiative_is_on(cards):
     built = cards()
     assert [slug for slug, card in built.items() if card["on"]] == [ACTIVE.slug]
-    assert len(built) == len(contribute.initiatives.BUILTIN)
+    assert len(built) == len([i for i in contribute.initiatives.BUILTIN if i.starts_at])
 
 
 def test_the_open_initiative_has_a_card_even_when_nothing_is_listed(cards, monkeypatch):
