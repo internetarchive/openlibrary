@@ -15,6 +15,7 @@ fastapiRoutes:
     - GET /people/{username}/following
     - GET /publishers
     - GET /publishers/{name}
+    - GET /recentchanges
     - GET /search/authors
     - GET /search/bulk
     - GET /search/inside
