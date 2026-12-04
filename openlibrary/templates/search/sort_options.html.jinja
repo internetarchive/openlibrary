@@ -29,5 +29,5 @@
     </span>
 {% endmacro %}
 {% if menu is defined %}
-    {{ sort_options(menu) }}
+    {{ sort_options(menu, label | default(none)) }}
 {% endif %}

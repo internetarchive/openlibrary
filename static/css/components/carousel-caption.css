@@ -22,7 +22,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-label-large);
+  font-size: var(--font-size-label-medium);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
 }
