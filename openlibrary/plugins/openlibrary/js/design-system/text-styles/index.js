@@ -91,6 +91,27 @@ function frameReady(frame, grace = 5000, limit = 45000) {
     });
 }
 
+const bareFamily = family => family.replace(/["']/g, '').trim();
+
+/**
+ * Gives an audited page the webfonts this page loads, for any family it does
+ * not define itself, so its text is drawn in the fonts its CSS names even
+ * where its own bundle does not import them.
+ */
+function shareFonts(doc) {
+    const defined = new Set([...doc.fonts].map(face => bareFamily(face.family)));
+    const faces = [];
+    for (const sheet of document.styleSheets) {
+        for (const rule of sheet.cssRules) {
+            if (rule.constructor.name === 'CSSFontFaceRule' && !defined.has(bareFamily(rule.style.getPropertyValue('font-family')))) faces.push(rule.cssText);
+        }
+    }
+    if (!faces.length) return;
+    const style = doc.createElement('style');
+    style.textContent = faces.join('\n');
+    doc.head.append(style);
+}
+
 /** Scrolls the page end to end so sections that load on approach have loaded. */
 async function scrollThrough(win) {
     const height = win.document.documentElement.scrollHeight;
@@ -186,6 +207,7 @@ class TextStyleAudit {
             page.frame.src = page.path;
             await frameReady(page.frame);
             const doc = page.frame.contentDocument;
+            shareFonts(doc);
             await settle(doc);
             await scrollThrough(page.frame.contentWindow);
             await settle(doc, 500, 4000);
