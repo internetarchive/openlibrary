@@ -131,3 +131,13 @@ def test_the_footer_is_sanitized_even_when_the_caller_did_not(render_row):
     assert note.find("script") is None
     assert not note.p.has_attr("onclick")
     assert note.p.get_text() == "Hi"
+
+
+def test_an_edition_with_an_empty_works_list_is_an_orphan(render_row):
+    edition = web.storage(key="/books/OL1M", title="Alone", type={"key": "/type/edition"}, works=[], availability={})
+    edition.url = lambda: "/books/OL1M/Alone"
+    edition.get_authors = list
+
+    html = render_row(edition, show_librarian_extras=True)
+
+    assert "Orphaned Edition" in html

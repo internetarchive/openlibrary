@@ -227,7 +227,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     work_edition_all_url = work_edition_url + ("&mode=all" if "?" in work_edition_url else "?mode=all")
 
-    edition_work = doc["works"][0] if doc_type == "infogami_edition" and "works" in doc else None
+    edition_work = doc["works"][0] if doc_type == "infogami_edition" and doc.get("works") else None
 
     full_title = selected_ed.get("title", "") + (": " + selected_ed["subtitle"] if selected_ed.get("subtitle") else "")
     if doc_type == "infogami_edition" and edition_work:
