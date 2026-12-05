@@ -1,11 +1,5 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
+import { initCatalogCombobox } from './catalog-combobox.js';
 import { _, fmt } from './i18n.js';
-// jquery plugins to provide author, language, and subject autocompletes.
-import './jquery-ui-autocomplete'; // widget + autocomplete + mouse
-import './jquery-ui-sortable'; // drag-to-reorder of the dropdown
-// oxlint-disable-next-line no-restricted-imports -- this makes drag-to-reorder work on touch devices
-import 'jquery-ui-touch-punch';
 
 /**
  * Port of code in vendor/js/jquery-autocomplete removed in e91119b
@@ -14,21 +8,11 @@ import 'jquery-ui-touch-punch';
  * @return {string}
  */
 export function highlight(value, term) {
-    return value.replace(
-        new RegExp(`(?![^&;]+;)(?!<[^<>]*)(${term.replace(/([\^$()[]\{\}\*\.\+\?\|\\])/gi, '$1')})(?![^<>]*>)(?![^&;]+;)`, 'gi'),
-        '<strong>$1</strong>'
-    );
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return value.replace(new RegExp(`(?![^&;]+;)(?!<[^<>]*)(${escaped})(?![^<>]*>)(?![^&;]+;)`, 'gi'), '<strong>$1</strong>');
 }
 
-/**
- * Map an OpenLibrary API response to a jquery autocomplete data structure.
- *
- * @param {array} results
- * @param {function} labelFormatter
- * @param {string} [addNewFieldTerm] when passed a new item at the end of the list for
- *  creating a new entry will be added
- * @return {array} of modified results that are compatible with the jquery autocomplete search suggestions
- */
+/** Normalize catalog results to the combobox value and optional key, with rendered labels. */
 export const mapApiResultsToAutocompleteSuggestions = (results, labelFormatter, addNewFieldTerm) => {
     const mapAPIResultToSuggestedItem = r => ({
         key: r.key,
@@ -37,15 +21,11 @@ export const mapApiResultsToAutocompleteSuggestions = (results, labelFormatter, 
         ...(r.recent ? { recent: true } : {})
     });
 
-    // When no results if callback is defined, append a create new entry
+    const suggestions = results.map(mapAPIResultToSuggestedItem);
     if (addNewFieldTerm) {
-        results.push({
-            name: addNewFieldTerm,
-            key: '__new__',
-            value: addNewFieldTerm
-        });
+        suggestions.push(mapAPIResultToSuggestedItem({ name: addNewFieldTerm, key: '__new__' }));
     }
-    return results.map(mapAPIResultToSuggestedItem);
+    return suggestions;
 };
 
 /**
@@ -82,6 +62,8 @@ export function requirePickOnSubmit(container, message) {
     container.addEventListener('input', clearUnpickedMessage);
     container.addEventListener('focusout', clearUnpickedMessage);
     form.addEventListener('submit', event => {
+        // A hidden block, like translated-from on a book that isn't a translation, isn't saved.
+        if (container.hidden) return;
         const row = findUnpickedRow(container);
         if (row) {
             event.preventDefault();
@@ -128,364 +110,180 @@ async function showUnpickedMessage(input, message) {
     input.reportValidity();
 }
 
-export function init() {
-    /**
-     * Some extra options for when creating an autocomplete input field
-     * @typedef {Object} OpenLibraryAutocompleteOptions
-     * @property {string} endpoint - url to hit for autocomplete results
-     * @property{(boolean|Function)} [addnew] - when (or whether) to display a "Create new record"
-     *     element in the autocomplete list. The function takes the query and should return a boolean.
-     *     a boolean.
-     * @property{string} [new_name] - name to display when __new__ selected. Defaults to the query
-     * @property {boolean} [allow_empty] - whether to allow empty list. Only applies to multi-select
-     * @property {string} [require_pick_message] - when set, saving the form is blocked while a row
-     *     has text typed in but no suggestion picked, and this message is shown on that row.
-     *     Only applies to multi-select.
-     * @property {boolean} [sortable=false]
-     * @property {import('./recent-values.js').RecentValueStore} [recent_store] - offer its values
-     *     when the input is focused empty, and add the values saved with the form to it
-     */
-
-    /**
-     * @private
-     * @param{HTMLInputElement} _this - input element that will become autocompleting.
-     * @param{OpenLibraryAutocompleteOptions} ol_ac_opts
-     * @param{Object} ac_opts - options passed to $.autocomplete; see that.
-     * @param {Function} ac_opts.formatItem - optional item formatter. Returns a string of HTML for rendering as an item.
-     * @param {Function} ac_opts.termPreprocessor - optional hook for processing the search term before doing the search
-     */
-    function setup_autocomplete(_this, ol_ac_opts, ac_opts) {
-        const default_ac_opts = {
-            minChars: 2,
-            autoFill: true,
-            formatItem: item => item.name,
-            /**
-             * Adds the ac_over class to the selected autocomplete item
-             *
-             * @param {Event} _event (unused)
-             * @param {Object} ui containing item key
-             */
-            focus: function (_event, ui) {
-                const $list = $(_this).data('list');
-                if ($list) {
-                    $list
-                        .find('li')
-                        .removeClass('ac_over')
-                        .filter((index, el) => $(el).data('ui-autocomplete-item')?.key === ui.item.key)
-                        .addClass('ac_over');
-                }
-                return ac_opts.autoFill;
-            },
-            select: function (_event, ui) {
-                const item = ui.item;
-                const $this = $(this);
-                $this.closest('.ac-input').find('.ac-input__value').val(item.key);
-                const $preview = $this.closest('.ac-input').find('.ac-input__preview');
-                if ($preview.length) {
-                    $preview.html(item.label);
-                }
-                setTimeout(function () {
-                    $this.addClass('accept');
-                }, 0);
-            },
-            mustMatch: true,
-            formatMatch: function (item) {
-                return item.name;
-            },
-            termPreprocessor: function (term) {
-                return term;
+function setupAutocomplete(
+    input,
+    { endpoint, formatItem, max, addNew, newName, recentStore, searchTerm = value => value.trim(), filterResults = results => results, select }
+) {
+    return initCatalogCombobox(input, {
+        searchOnFocus: Boolean(recentStore),
+        async query(value, signal) {
+            const term = searchTerm(value);
+            if (recentStore && !term) {
+                return mapApiResultsToAutocompleteSuggestions(
+                    recentStore.getRecentValues().map(({ key, name }) => ({ key, name, recent: true })),
+                    formatItem
+                );
             }
-        };
+            if (term.length < 2) return [];
+            const url = new URL(endpoint, location.href);
+            url.searchParams.set('q', term);
+            url.searchParams.set('limit', max);
+            const lang = new URLSearchParams(location.search).get('lang');
+            if (lang !== null) url.searchParams.set('lang', lang);
+            const response = await fetch(url, { signal });
+            if (!response.ok) return [];
+            const records = filterResults(await response.json(), value);
+            const create = addNew === true || (typeof addNew === 'function' && addNew(term));
+            return mapApiResultsToAutocompleteSuggestions(records, record => highlight(formatItem(record), term), create ? newName || term : null);
+        },
+        render(option, item) {
+            // formatItem is the existing escaped $jsdef renderer for this catalog type.
+            option.innerHTML = item.label;
+        },
+        select
+    });
+}
 
-        $.widget('custom.autocompleteHTML', $.ui.autocomplete, {
-            _create() {
-                this._super();
-                // Headings are not pickable.
-                this.widget().menu('option', 'items', '> :not(.ac_heading)');
-            },
-            _renderMenu($ul, items) {
-                $ul.addClass('ac_results').attr('id', this.ulRef);
-                if (items.some(item => item.recent)) {
-                    $('<li class="ac_heading" role="presentation">').text(_('Recently used')).appendTo($ul);
-                }
-                items.forEach(item => {
-                    $('<li>').data('ui-autocomplete-item', item).attr('aria-label', item.value).html(item.label).appendTo($ul);
-                });
-                // store list so we can add ac_over hover effect in `focus` event
-                $(_this).data('list', $ul);
+export function initMultiInputAutocomplete(container, renderInput, options) {
+    const rows = () => [...container.querySelectorAll('.mia__input')];
+    const closeMenus = new WeakMap();
+    const form = container.closest('form');
+    const { allowEmpty, recentStore, requirePickMessage, sortable, preserveKey } = options;
+
+    function bindInput(input) {
+        if (input.type === 'hidden' || input.readOnly || input.disabled) return;
+        const row = input.closest('.ac-input');
+        const key = row.querySelector('.ac-input__value');
+        const preview = row.querySelector('.ac-input__preview');
+        const original = { value: input.value, key: key.value };
+        const cancel = setupAutocomplete(input, {
+            ...options,
+            select(item) {
+                input.value = item.value;
+                key.value = item.key;
+                original.value = item.value;
+                original.key = item.key;
+                if (preview) preview.innerHTML = item.label;
+                input.classList.add('accept');
             }
         });
-        const options = $.extend(default_ac_opts, ac_opts);
-        const recentStore = ol_ac_opts.recent_store;
-        if (recentStore) {
-            // An empty input searches too, to show the recent values.
-            options.minLength = 0;
-        }
-        options.source = function (q, response) {
-            const term = options.termPreprocessor(q.term);
-            const params = {
-                q: term,
-                limit: options.max
-            };
-            if (location.search.indexOf('lang=') !== -1) {
-                params.lang = new URLSearchParams(location.search).get('lang');
-            }
-            if (recentStore && term === '') {
-                const values = recentStore.getRecentValues().map(({ key, name }) => ({ key, name, recent: true }));
-                response(mapApiResultsToAutocompleteSuggestions(values, options.formatItem));
-                return;
-            }
-            if (params.q.length < options.minChars) {
-                // Typing has started: close the recent values.
-                if (recentStore) response([]);
-                return;
-            }
-            return $.ajax({
-                url: ol_ac_opts.endpoint,
-                data: params
-            }).then(results => {
-                response(
-                    mapApiResultsToAutocompleteSuggestions(
-                        results,
-                        r => highlight(options.formatItem(r), term),
-                        ol_ac_opts.addnew === true || (ol_ac_opts.addnew && ol_ac_opts.addnew(term)) ? ol_ac_opts.new_name || term : null
-                    )
-                );
-            });
-        };
-        $(_this)
-            .autocompleteHTML(options)
-            .on('keypress', function () {
-                $(this).removeClass('accept').removeClass('reject');
-            });
-        if (recentStore) {
-            $(_this).on('focus', function () {
-                if (!this.value) {
-                    $(this).autocompleteHTML('search', '');
-                }
-            });
-        }
+        closeMenus.set(row, cancel);
+        input.addEventListener('input', () => {
+            input.classList.remove('accept', 'reject');
+            if (preserveKey) return;
+            key.value = input.value.trim() === original.value.trim() ? original.key : '';
+            if (preview) preview.replaceChildren();
+        });
     }
 
-    /**
-     * @this HTMLElement - the element that contains the different inputs.
-     * Expects an html structure like:
-     * <div class="multi-input-autocomplete">
-     *   <div class="ac-input mia__input">
-     *      <div class="mia__reorder">≡</div>
-     *      <input class="ac-input__visible" type="text" name="fake_name--0" value="Author 1" />
-     *      <input class="ac-input__value" type="hidden" name="author--0" value="/authors/OL1234A" />
-     *      <a class="mia__remove" href="javascript:;">[x]</a>
-     *   </div>
-     *  ...
-     * < /div>
-     * @param {Function} input_renderer - ((index, item) -> html_string) render the ith .input.
-     * @param {OpenLibraryAutocompleteOptions} ol_ac_opts
-     * @param {Object} ac_opts - options given to override defaults of $.autocomplete; see that.
-     */
-    $.fn.setup_multi_input_autocomplete = function (input_renderer, ol_ac_opts, ac_opts) {
-        /** @type {JQuery<HTMLElement>} */
-        const container = $(this);
-
-        // first let's init any pre-existing inputs
-        container.find('.ac-input__visible').each(function () {
-            setup_autocomplete(this, ol_ac_opts, ac_opts);
+    function updateRemoveButtons() {
+        const hide = !allowEmpty && rows().length <= 1;
+        container.querySelectorAll('.mia__input .mia__remove').forEach(button => {
+            button.hidden = hide;
         });
-        const allow_empty = ol_ac_opts.allow_empty;
+    }
 
-        // Only rows the patron changed become recent: re-saving a book shouldn't
-        // make its old values recent.
-        const recentStore = ol_ac_opts.recent_store;
-        if (recentStore) {
-            container.find('.mia__input').each(function () {
-                this.dataset.recentInitial = $(this).find('.ac-input__value').val() || '';
+    function updateIndices() {
+        rows().forEach((row, index) => {
+            row.querySelectorAll('.mia__index').forEach(label => {
+                label.textContent = label.textContent.replace(/\d+/, index + 1);
             });
-            container.closest('form').on('submit', function (event) {
-                if (event.originalEvent?.submitter?.name === '_delete') return;
-                addChangedRowsToRecentValues(container[0], recentStore);
+            row.querySelectorAll('[name]').forEach(field => {
+                field.name = field.name.replace(/\d+/, index);
+                if (field.id) field.id = field.id.replace(/\d+/, index);
             });
-        }
-
-        function update_visible() {
-            if (allow_empty || container.find('.mia__input').length > 1) {
-                container.find('.mia__remove').show();
-            } else {
-                container.find('.mia__remove').hide();
-            }
-        }
-
-        function update_indices() {
-            container.find('.mia__input').each(function (index) {
-                $(this)
-                    .find('.mia__index')
-                    .each(function () {
-                        $(this).text(
-                            $(this)
-                                .text()
-                                .replace(/\d+/, index + 1)
-                        );
-                    });
-                $(this)
-                    .find('[name]')
-                    .each(function () {
-                        // this won't behave nicely with nested numeric things, if that ever happens
-                        if ($(this).attr('name').match(/\d+/)?.length > 1) {
-                            throw new Error('nested numeric names not supported');
-                        }
-                        $(this).attr('name', $(this).attr('name').replace(/\d+/, index));
-                        if ($(this).attr('id')) {
-                            $(this).attr('id', $(this).attr('id').replace(/\d+/, index));
-                        }
-                    });
+            row.querySelectorAll('label[for]').forEach(label => {
+                label.htmlFor = label.htmlFor.replace(/\d+/, index);
             });
-        }
-
-        update_visible();
-
-        if (ol_ac_opts.require_pick_message) {
-            requirePickOnSubmit(container[0], ol_ac_opts.require_pick_message);
-        }
-
-        if (ol_ac_opts.sortable) {
-            container.sortable({
-                handle: '.mia__reorder',
-                items: '.mia__input',
-                update: update_indices,
-                cancel: '.mia__move, .mia__remove'
-            });
-        }
-
-        container.on('click', '.mia__remove', function () {
-            if (allow_empty || container.find('.mia__input').length > 1) {
-                $(this).closest('.mia__input').remove();
-                update_visible();
-                update_indices();
-            }
         });
+    }
 
-        // Add move button functionality
-        container.on('click', '.mia__move', function (event) {
-            event.preventDefault();
-            const $currentItem = $(this).closest('.mia__input');
-            const $allItems = container.find('.mia__input');
-            const currentIndex = $allItems.index($currentItem);
-            const currentPosition = currentIndex + 1; // 1-based position for user display
-            const totalItems = $allItems.length;
-
-            // Create a clear message showing current position
-            const message = fmt(_('Enter the new position (1-%(total)s):'), { total: totalItems });
-
-            const userInput = prompt(message);
-
-            // Handle cancellation
-            if (userInput === null) {
-                return;
-            }
-
-            const newPosition = parseFloat(userInput.trim());
-
-            // Validate the input
-            if (isNaN(newPosition) || newPosition < 1 || newPosition > totalItems) {
-                alert(fmt(_('Please enter a valid number between 1 and %(total)s.'), { total: totalItems }));
-                return;
-            }
-
-            // Check if it's the same position
-            if (newPosition === currentPosition) {
-                alert(_('Item is already at that position.'));
-                return;
-            }
-
-            // Perform the move
-            const newIndex = newPosition - 1; // Convert to 0-based index
-
-            if (newIndex < currentIndex) {
-                $currentItem.insertBefore($allItems.eq(newIndex));
-            } else {
-                $currentItem.insertAfter($allItems.eq(newIndex));
-            }
-
-            // Update indices after move
-            update_indices();
+    container.querySelectorAll('.ac-input__visible').forEach(bindInput);
+    updateRemoveButtons();
+    if (requirePickMessage) requirePickOnSubmit(container, requirePickMessage);
+    if (recentStore) {
+        rows().forEach(row => {
+            row.dataset.recentInitial = row.querySelector('.ac-input__value').value;
         });
-
-        container.on('click', '.mia__add', function (event) {
-            event.preventDefault();
-
-            const next_index = container.find('.mia__input').length;
-            const new_input = $(input_renderer(next_index, { key: '', name: '' }));
-            new_input.insertBefore(container.find('.mia__add'));
-            setup_autocomplete(new_input.find('.ac-input__visible')[0], ol_ac_opts, ac_opts);
-            update_visible();
+        form?.addEventListener('submit', event => {
+            if (event.submitter?.name === '_delete' || (requirePickMessage && findUnpickedRow(container))) return;
+            addChangedRowsToRecentValues(container, recentStore);
         });
-    };
+    }
+    if (sortable && container.querySelector('.mia__reorder')) {
+        import('./catalog-sortable.js').then(({ initCatalogSortable }) => initCatalogSortable(container, updateIndices));
+    }
 
-    /**
-     * @this HTMLElement - the element that contains the input.
-     * @param {string} autocomplete_selector - selector to find the input element use for autocomplete.
-     * @param {OpenLibraryAutocompleteOptions} ol_ac_opts
-     * @param {Object} ac_opts - options given to override defaults of $.autocomplete; see that.
-     */
-    $.fn.setup_csv_autocomplete = function (autocomplete_selector, ol_ac_opts, ac_opts) {
-        const container = $(this);
-        const dataConfig = JSON.parse(container[0].dataset.config);
-
-        /**
-         * Converts a csv string to an array of strings
-         *
-         * Eg
-         * - "a, b, c" -> ["a", "b", "c"]
-         * - 'a, "b, b", c' -> ["a", "b, b", "c"]
-         * @param {string} val
-         * @returns {string[]}
-         */
-        function splitField(val) {
-            const m = val.match(/("[^"]+"|[^,"]+)/g);
-            if (!m) {
-                throw new Error('Invalid CSV');
-            }
-
-            return m.map(s => s.trim().replace(/^"(.*)"$/, '$1')).filter(s => s);
+    container.addEventListener('click', event => {
+        const action = event.target.closest('.mia__add, .mia__remove, .mia__move');
+        if (!action) return;
+        event.preventDefault();
+        if (action.classList.contains('mia__add')) {
+            const template = document.createElement('template');
+            template.innerHTML = renderInput(rows().length, { key: '', name: '' });
+            const row = template.content.firstElementChild;
+            action.before(row);
+            bindInput(row.querySelector('.ac-input__visible'));
+            updateRemoveButtons();
+            return;
         }
 
-        function joinField(vals) {
-            const escaped = vals.map(val => (val.includes(',') ? `"${val}"` : val));
-            return escaped.join(', ');
+        const row = action.closest('.mia__input');
+        if (!row) return;
+        const allRows = rows();
+        if (action.classList.contains('mia__remove')) {
+            if (!allowEmpty && allRows.length <= 1) return;
+            closeMenus.get(row)?.();
+            row.remove();
+            updateRemoveButtons();
+            updateIndices();
+            return;
         }
 
-        const default_ac_opts = {
-            minChars: 2,
-            max: 25,
-            matchSubset: false,
-            autoFill: false,
-            position: { my: 'right top', at: 'right bottom' },
-            termPreprocessor: function (subject_string) {
-                const terms = splitField(subject_string);
-                if (terms.length !== dataConfig.data.length) {
-                    return terms.pop();
-                }
-                $('ul.ui-autocomplete').hide();
-                return '';
-            },
-            select: function (event, ui) {
-                const terms = splitField(this.value);
-                terms.splice(terms.length - 1, 1, ui.item.value);
-                this.value = `${joinField(terms)}, `;
-                dataConfig.data.push(ui.item.value);
-                container[0].dataset.config = JSON.stringify(dataConfig);
-                $(this).trigger('input');
-                return false;
-            },
-            response: function (event, ui) {
-                /* Remove any entries already on the list */
-                const terms = splitField(this.value);
-                ui.content.splice(0, ui.content.length, ...ui.content.filter(record => !terms.includes(record.value)));
-            }
-        };
+        const total = allRows.length;
+        const requested = prompt(fmt(_('Enter the new position (1-%(total)s):'), { total }));
+        if (requested === null) return;
+        const position = Number(requested);
+        if (!Number.isInteger(position) || position < 1 || position > total) {
+            alert(fmt(_('Please enter a valid number between 1 and %(total)s.'), { total }));
+            return;
+        }
+        const current = allRows.indexOf(row) + 1;
+        if (position === current) {
+            alert(_('Item is already at that position.'));
+            return;
+        }
+        const target = allRows[position - 1];
+        if (position < current) target.before(row);
+        else target.after(row);
+        updateIndices();
+        action.focus();
+    });
+}
 
-        container.find(autocomplete_selector).each(function () {
-            const options = $.extend(default_ac_opts, ac_opts);
-            setup_autocomplete(this, ol_ac_opts, options);
-        });
-    };
+function csvFields(value) {
+    return Array.from(`,${value}`.matchAll(/,\s*("(?:[^"]|"")*(?:"|$)|[^,]*)/g), ([, field]) => {
+        const text = field.trim();
+        return text.startsWith('"') ? text.slice(1).replace(/"$/, '').replace(/""/g, '"') : text;
+    });
+}
+
+export function initCsvAutocomplete(input, endpoint, formatItem) {
+    setupAutocomplete(input, {
+        endpoint,
+        formatItem,
+        max: 25,
+        searchTerm: value => csvFields(value).pop(),
+        filterResults(records, value) {
+            const existing = new Set(csvFields(value).slice(0, -1));
+            return records.filter(record => !existing.has(record.name));
+        },
+        select(item) {
+            const terms = new Set(csvFields(input.value).slice(0, -1).filter(Boolean));
+            terms.add(item.value);
+            const escaped = [...terms].map(term => (/[",]/.test(term) ? `"${term.replace(/"/g, '""')}"` : term));
+            input.value = `${escaped.join(', ')}, `;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    });
 }
