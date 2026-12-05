@@ -105,3 +105,11 @@ def test_the_book_page_gets_the_preview_dialog(render_template, request_context_
     soup = _render(render_template, monkeypatch, "preview_only", book_page=True)
     assert soup.find(class_="preview-btn") is not None
     assert soup.find(id="bookPreview") is not None
+
+
+def test_a_book_page_without_a_preview_leaves_the_dialog_for_one_with(render_template, request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    without = _render(render_template, monkeypatch, "unavailable", book_page=True)
+    with_preview = _render(render_template, monkeypatch, "preview_only", book_page=True)
+    assert without.find(id="bookPreview") is None
+    assert with_preview.find(id="bookPreview") is not None

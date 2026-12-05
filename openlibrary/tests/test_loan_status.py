@@ -37,7 +37,7 @@ def _work():
 
 
 def _render(status) -> BeautifulSoup:
-    return BeautifulSoup(render_jinja_template("LoanStatus.html.jinja", status=status), "lxml")
+    return BeautifulSoup(render_jinja_template("LoanStatus.html.jinja", status=status, preview_dialog=False), "lxml")
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,7 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatc
     monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
     status = build_loan_status(_edition(), user=None, lending_state="partner")
 
-    assert render_jinja_template("LoanStatus.html.jinja", status=status).strip() == ""
+    assert render_jinja_template("LoanStatus.html.jinja", status=status, preview_dialog=False).strip() == ""
 
 
 def test_a_signed_out_patron_joins_the_waitlist_through_login():

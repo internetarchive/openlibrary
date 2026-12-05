@@ -475,7 +475,8 @@ SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
         "commify_list": ", ".join,
     },
     "LoanStatus.html.jinja": lambda: {
-        "status": build_loan_status({"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00"}, user=None, lending_state="borrowable", is_book_page=True)
+        "status": build_loan_status({"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00"}, user=None, lending_state="borrowable", is_book_page=True),
+        "preview_dialog": True,
     },
     "SearchResultsWork.html.jinja": _sample_search_row,
     "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
