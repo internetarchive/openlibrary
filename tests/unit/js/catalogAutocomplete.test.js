@@ -128,6 +128,27 @@ test('submits existing and new author values', async () => {
     expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
 });
 
+test('moves a row to the entered position and renumbers the fields', () => {
+    const rows = ['A', 'B', 'C']
+        .map((name, i) =>
+            row(`authors--${i}`, `work--authors--${i}--author--key`, name, `/authors/OL${i}A`).replace(
+                '</div>',
+                '<button type="button" class="mia__move">Move</button></div>'
+            )
+        )
+        .join('');
+    const form = mount('author', rows, { name_path: 'authors', dict_path: 'work--authors' });
+    vi.stubGlobal('prompt', () => '1');
+    initAuthorMultiInputAutocomplete();
+    form.querySelectorAll('.mia__move')[2].click();
+    expect([...new FormData(form)].filter(([name]) => name.startsWith('authors--'))).toEqual([
+        ['authors--0', 'C'],
+        ['authors--1', 'A'],
+        ['authors--2', 'B']
+    ]);
+    expect(new FormData(form).get('work--authors--0--author--key')).toBe('/authors/OL2A');
+});
+
 test('changes the parent work and copy options only when a suggestion is selected', async () => {
     const key = 'edition--works--0--key';
     const form = mount(

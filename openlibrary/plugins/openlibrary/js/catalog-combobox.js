@@ -14,6 +14,7 @@ export function initCatalogCombobox(input, { query, select, searchOnFocus = fals
     list.style.position = 'fixed';
     list.style.display = 'block';
 
+    // A textarea may not take role=combobox; it stays a textbox, which supports aria-activedescendant.
     const isTextInput = input.tagName === 'INPUT';
     if (isTextInput) {
         input.setAttribute('role', 'combobox');
