@@ -47,7 +47,6 @@ GET /recentchanges
 GET /redoc
 GET /search
 GET /search.json
-GET /search/
 GET /search/authors
 GET /search/authors.json
 GET /search/bulk

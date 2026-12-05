@@ -71,12 +71,6 @@ def patched_search(stack: ExitStack, response: SearchResponse, works=None, reada
     return solr, rows
 
 
-def test_trailing_slash_redirects(client):
-    response = client.get("/search/?q=tolkien&page=2", follow_redirects=False)
-    assert response.status_code == 303
-    assert response.headers["location"] == "/search?q=tolkien&page=2"
-
-
 @pytest.mark.parametrize(
     ("url", "location"),
     [

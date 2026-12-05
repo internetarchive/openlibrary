@@ -55,13 +55,6 @@ def search_input(request: Request) -> dict[str, Any]:
     return params
 
 
-@pages.get("/search/")
-def search_trailing_slash(request: Request) -> RedirectResponse:
-    """One URL per page, as infogami's path_processor has it on web.py."""
-    query = f"?{request.url.query}" if request.url.query else ""
-    return RedirectResponse(f"/search{query}", status_code=status.HTTP_303_SEE_OTHER)
-
-
 @pages.get("/search")
 async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep, sort_links: SortLinksDep) -> Response:
     # The handler has always redirected to the cleaned URL rather than render it, and
