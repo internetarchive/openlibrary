@@ -16,7 +16,7 @@ from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus, build_loan_status
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key
+from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
 from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
@@ -84,14 +84,15 @@ class SearchResultRow:
     ratings_average: float | None
     want_to_read_count: int
     trending: Any
+    today: Any
     shelf_button: Markup | None
     loan_status: LoanStatus | None
     show_work_title: bool
     is_orphan: bool
     attrs: Markup
     blur: bool
-    layout: str | None
-    seq_index: int | None
+    shelf_on_cover: bool
+    lazy_cover: bool
     show_librarian_extras: bool
     extra: Markup | None
     extra_row: Markup | None
@@ -305,14 +306,15 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         ratings_average=doc.get("ratings_average"),
         want_to_read_count=doc.get("want_to_read_count") or 0,
         trending=doc if show_librarian_extras and doc.get("trending_z_score") is not None else None,
+        today=today,
         shelf_button=shelf_button,
         loan_status=loan_status,
         show_work_title=doc_type == "solr_edition" or (doc_type == "infogami_edition" and edition_work is not None),
         is_orphan=(doc_type.startswith("solr_") and key.endswith("M")) or (doc_type == "infogami_edition" and not edition_work),
         attrs=Markup(attrs or ""),
         blur=blur,
-        layout=layout,
-        seq_index=seq_index,
+        shelf_on_cover=layout == "grid",
+        lazy_cover=seq_index is not None and seq_index > 3,
         show_librarian_extras=show_librarian_extras,
         extra=_html(extra),
         extra_row=_html(extra_row),

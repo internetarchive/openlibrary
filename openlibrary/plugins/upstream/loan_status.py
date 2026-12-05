@@ -37,7 +37,6 @@ class LoanStatus:
     join_waitlist_attrs: dict[str, str]
     # Joining the waitlist sends a signed-out patron through login first
     join_waitlist_login_intent: bool
-    lending_state: str
     cta: Cta | None
     show_preview: bool
     show_return_form: bool
@@ -53,6 +52,7 @@ class LoanStatus:
     loan_expiry: str | None
     edition_key: str | None
     is_book_page: bool
+    checked_out_note: bool
     analytics_override: str | None
     cta_size: str
     debug: bool
@@ -150,7 +150,6 @@ def build_loan_status(
         ocaid=ocaid,
         join_waitlist_attrs=login_intent_attrs(_("Join Waitlist"), book_title),
         join_waitlist_login_intent=not user,
-        lending_state=lending_state,
         cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=provider_button is not None),
         show_preview=show_preview,
         show_return_form=is_book_page and lending_state == "borrowed",
@@ -163,6 +162,7 @@ def build_loan_status(
         loan_expiry=user_loan["expiry"] if user_loan else None,
         edition_key=edition_key,
         is_book_page=is_book_page,
+        checked_out_note=lending_state == "checkedout",
         analytics_override=analytics_override,
         cta_size=cta_size,
         debug=debug,

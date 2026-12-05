@@ -37,6 +37,38 @@ def render_jinja_template(template_name: str, **kwargs: Any) -> str:
     return template.render(**kwargs)
 
 
+def register_jinja_filters(env: Environment) -> None:
+    """Register the shared Jinja filters and `render_once` on `env`.
+
+    Locale-aware formatters (`commify`, `format_decimal`, `datestr`, `datetimestr_utc`,
+    `commify_list`) are filters so templates write `{{ n | commify }}` without their
+    callers threading helper functions through every include. `render_once` is the one
+    shared global here, for templates that draw a page-wide dialog on first use.
+    """
+    from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal
+    from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+    from openlibrary.plugins.upstream.utils import commify_list, render_once
+
+    env.globals["render_once"] = render_once
+
+    env.filters["commify"] = commify
+    env.filters["format_decimal"] = format_decimal
+    env.filters["datestr"] = datestr
+    env.filters["datetimestr_utc"] = datetimestr_utc
+    env.filters["datetime_from_isoformat"] = datetime_from_isoformat
+    env.filters["commify_list"] = commify_list
+    env.filters["extract_year"] = extract_year
+
+    # A force-escape filter that works even under autoescape=True.
+    # Jinja2's built-in ``escape``/``e`` filter is a no-op when autoescaping
+    # is already active because the template output is wrapped in ``Markup``
+    # and markupsafe treats ``Markup`` → ``escape`` as identity.  This filter
+    # converts its input to a plain ``str`` first, so virtual escaping still
+    # happens.
+    env.filters["force_escape"] = lambda s: _markupsafe_escape(str(s).strip())
+    env.filters["dedent"] = lambda s: textwrap.dedent(str(s)).strip()
+
+
 @functools_cache
 def get_jinja_env() -> Environment:
     """Lazily initialize and return the Jinja2 environment (cached after first call).
@@ -126,38 +158,18 @@ def get_jinja_env() -> Environment:
     # static_url is used by many templates (site shell, nav, macros) so it
     # is a true Jinja global, like icon. Import here to avoid circular
     # import at module load time.
-    from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal, parse_datetime
     from openlibrary.plugins.upstream.code import static_url
-    from openlibrary.plugins.upstream.utils import commify_list, render_once, today
 
     env.globals["static_url"] = static_url
-    env.globals["render_once"] = render_once
-    env.globals["extract_year"] = extract_year
-    env.globals["today"] = today
-
-    env.filters["commify"] = commify
-    env.filters["format_decimal"] = format_decimal
-    env.filters["datestr"] = datestr
-    env.filters["datetimestr_utc"] = datetimestr_utc
-    env.filters["datetime_from_isoformat"] = lambda expiry: None if expiry is None else parse_datetime(expiry)
-    env.filters["commify_list"] = commify_list
-
-    # A force-escape filter that works even under autoescape=True.
-    # Jinja2's built-in ``escape``/``e`` filter is a no-op when autoescaping
-    # is already active because the template output is wrapped in ``Markup``
-    # and markupsafe treats ``Markup`` → ``escape`` as identity.  This filter
-    # converts its input to a plain ``str`` first, so virtual escaping still
-    # happens.
-    env.filters["force_escape"] = lambda s: _markupsafe_escape(str(s).strip())
-
-    env.filters["dedent"] = lambda s: textwrap.dedent(str(s)).strip()
+    register_jinja_filters(env)
 
     # Note on ``env.globals``:
     # Only register a callable here when it is used by roughly 10 or more
     # templates. For one-off helpers, pass the function as a keyword argument
     # to ``template.render(...)`` at the call site instead. This keeps the
     # shared env's surface area small and makes template dependencies
-    # explicit and easy to grep for at the render call.
+    # explicit and easy to grep for at the render call. Pure value formatters
+    # go in ``env.filters`` via ``register_jinja_filters`` instead.
     #
     # ``install_gettext_callables`` auto-registers ``_``, ``gettext``, and
     # ``ngettext`` in ``env.globals`` — no manual globals registration needed.

@@ -20,7 +20,7 @@
        on the next fetch. This branch is book-page-only by construction: provider_loan is non-None only when
        read_button_context is called with check_loan_status=True, which build_loan_status does solely on an edition book page. #}
     {% if provider_loan.get('return_url') %}
-        {% with action_url=provider_loan['return_url'], expiry=provider_loan.get('expiry'), analytics_track="LoanStatus|ReturnClick" %}
+        {% with action_url=provider_loan['return_url'], expiry=provider_loan.get('expiry'), analytics_track="LoanStatus|ReturnClick", redirect_to=redirect_to %}
             {% include "ReturnForm.html.jinja" %}
         {% endwith %}
     {% endif %}

@@ -4,8 +4,8 @@ import builtins
 import io
 import json
 import pathlib
-import textwrap
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 import jinja2
@@ -16,19 +16,17 @@ from bs4 import BeautifulSoup
 from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
 from markupsafe import Markup
-from markupsafe import escape as _markupsafe_escape
 
 from openlibrary import i18n as i18n_module
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
-from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal, parse_datetime
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.helpers import commify, format_decimal
+from openlibrary.core.jinja import get_jinja_env, register_jinja_filters
 from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.plugins.upstream.loan_status import build_loan_status
-from openlibrary.plugins.upstream.utils import commify_list, render_once, today
 from openlibrary.plugins.worksearch.results import build_search_result_row
 from openlibrary.utils.request_context import req_context
 
@@ -118,20 +116,7 @@ def _create_validation_env() -> jinja2.Environment:
     # static_url is a true Jinja global (like icon) — used by many templates.
     # For validation, stub it so it does not require built files on disk.
     env.globals["static_url"] = lambda path: f"/static/{path}"
-    env.globals["render_once"] = render_once
-    env.globals["extract_year"] = extract_year
-    env.globals["today"] = today
-
-    env.filters["commify"] = commify
-    env.filters["format_decimal"] = format_decimal
-    env.filters["datestr"] = datestr
-    env.filters["datetimestr_utc"] = datetimestr_utc
-    env.filters["datetime_from_isoformat"] = lambda expiry: None if expiry is None else parse_datetime(expiry)
-    env.filters["commify_list"] = commify_list
-
-    env.filters["force_escape"] = lambda s: _markupsafe_escape(str(s).strip())
-
-    env.filters["dedent"] = lambda s: textwrap.dedent(str(s)).strip()
+    register_jinja_filters(env)
 
     return env
 
@@ -498,6 +483,7 @@ SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
     "TrendingBadge.html.jinja": {
         "doc": {"trending_z_score": 1.5, "trending_score_hourly_sum": 4, "trending_score_daily_0": 2},
+        "today": lambda: date(2026, 12, 5),
     },
 }
 

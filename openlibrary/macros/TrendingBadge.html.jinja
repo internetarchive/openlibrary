@@ -1,5 +1,5 @@
 {# djlint:off H021 #}
-{# Takes `doc` (a Solr work with trending scores). #}
+{# Takes `doc` (a Solr work with trending scores) and `today` (a callable returning the current date). #}
 {% set weekday = today().weekday() %}
 {% set ns = namespace(scores=[]) %}
 {% for i in range(weekday, weekday - 7, -1) %}

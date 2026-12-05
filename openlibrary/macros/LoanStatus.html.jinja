@@ -79,7 +79,7 @@
     {% with edition_key=status.edition_key %}
         {% include "CheckWorldcat.html.jinja" %}
     {% endwith %}
-    {% if status.lending_state == 'checkedout' %}
+    {% if status.checked_out_note %}
         <p class="waitinglist-message">{{ _("All copies are checked out.") }}</p>
     {% endif %}
 {% elif status.cta == 'checked_out' %}
@@ -93,11 +93,8 @@
     {% endwith %}
 {% endif %}
 {% if status.debug %}
-    {# detect-missing-i18n-skip-line #}
     <p>get_waiting_loan_for(ocaid) took {{ "%.2f"|format(status.waiting_loan_secs) }} seconds</p>
-    {# detect-missing-i18n-skip-line #}
     <p>get_loan_for(ocaid) took {{ "%.2f"|format(status.get_loan_secs) }} seconds</p>
-    {# detect-missing-i18n-skip-line #}
     <p>LoanStatus took {{ "%.2f"|format(status.total_secs) }} seconds</p>
     <p>{{ status.availability }}</p>
 {% endif %}

@@ -4,8 +4,8 @@
     {%- set name = author.get('name') -%}
     {%- set rendered = truncate_string(name, 40) if name else _("Unknown author") -%}
     {%- if show_years -%}
-        {%- set birth_year = extract_year(author.get('birth_date') or '', int_only=False) -%}
-        {%- set death_year = extract_year(author.get('death_date') or '', int_only=False) -%}
+        {%- set birth_year = (author.get('birth_date') or '') | extract_year(int_only=False) -%}
+        {%- set death_year = (author.get('death_date') or '') | extract_year(int_only=False) -%}
         {%- if birth_year or death_year -%}
             {%- set rendered = rendered ~ ' (' ~ birth_year ~ ' – ' ~ death_year ~ ')' -%}
         {%- endif -%}

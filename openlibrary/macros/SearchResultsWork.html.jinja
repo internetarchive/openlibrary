@@ -56,9 +56,9 @@
                          height="{{ row.cover_h }}"
                          alt="{{ _('Cover of: %(title)s', title=row.full_title) }}"
                          title="{{ _('Cover of: %(title)s', title=row.full_title) }}"
-                         {% if row.seq_index is not none and row.seq_index > 3 %}loading="lazy"{% endif %} />
+                         {% if row.lazy_cover %}loading="lazy"{% endif %} />
                 </a>
-                {% if row.shelf_button and row.layout == 'grid' %}{{ row.shelf_button }}{% endif %}
+                {% if row.shelf_button and row.shelf_on_cover %}{{ row.shelf_button }}{% endif %}
             </span>
             {% with ocaid=row.ocaid %}
                 {% include "BookPreview.html.jinja" %}
@@ -98,7 +98,7 @@
                     {% include "StarRatingsByline.html.jinja" %}
                 {% endwith %}
                 {% if row.trending %}
-                    {% with doc=row.trending %}
+                    {% with doc=row.trending, today=row.today %}
                         {% include "TrendingBadge.html.jinja" %}
                     {% endwith %}
                 {% endif %}
@@ -107,7 +107,6 @@
                 <br />
                 <ol-chip-group class="srw__subjects" gap="small">
                     {% for subject in row.subjects %}
-                        {# detect-missing-i18n-skip-line #}
                         <ol-chip size="small" href="{{ subject.href }}">
                             {{ subject.html }}
                         </ol-chip>
@@ -167,7 +166,7 @@
                 {% endif %}
             </div>
             {% if row.shelf_button %}
-                <div class="searchResultItemCTA__shelf">{% if row.layout != 'grid' %}{{ row.shelf_button }}{% endif %}</div>
+                <div class="searchResultItemCTA__shelf">{% if not row.shelf_on_cover %}{{ row.shelf_button }}{% endif %}</div>
             {% endif %}
             {% if row.rating %}{{ row.rating }}{% endif %}
         </div>
