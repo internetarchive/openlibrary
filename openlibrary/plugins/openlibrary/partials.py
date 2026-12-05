@@ -54,10 +54,6 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
-from openlibrary.plugins.worksearch.facets import (
-    render_search_facets,
-    render_selected_search_facets,
-)
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -608,6 +604,12 @@ class SearchFacetsPartial:
 
     @classmethod
     async def generate_async(cls, data: dict, sfw: bool = False, show_merge_authors: bool = False) -> dict:
+        # Local import: facets imports openlibrary.plugins.openlibrary.code, whose setup
+        # imports this module, so a module-level import here closes that cycle.
+        from openlibrary.plugins.worksearch.facets import (
+            render_search_facets,
+            render_selected_search_facets,
+        )
 
         path = data.get("path")
         query = data.get("query", "")

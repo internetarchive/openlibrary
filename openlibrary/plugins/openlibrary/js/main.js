@@ -331,6 +331,11 @@ $(function () {
         import('./SearchFilterBar').then(module => module.initSearchFilterBar(searchFilterBar));
     }
 
+    const solrEditionsToggle = document.querySelector('[data-solr-editions-toggle]');
+    if (solrEditionsToggle) {
+        import('./solr-editions-toggle').then(module => module.initSolrEditionsToggle(solrEditionsToggle));
+    }
+
     // Page-local availability toggles (author pages, reading log). Unlike the
     // search filter bar above, these don't share state across pages.
     const resultsFilterToggles = document.querySelectorAll('.results-filter-toggle');

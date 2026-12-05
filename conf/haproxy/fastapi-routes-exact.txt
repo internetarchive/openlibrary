@@ -45,6 +45,7 @@ GET /qrcode
 GET /reading-goal.json
 GET /recentchanges
 GET /redoc
+GET /search
 GET /search.json
 GET /search/authors
 GET /search/authors.json
