@@ -130,7 +130,7 @@
             {% if is_admin and debug %}
                 <div class="ol-message ol-message--warning">
                     <h3>{{ _("Solr Debugging:") }}</h3>
-                    {{ search_response.error['msg'] }}
+                    {{ search_response.error.msg if search_response.error is mapping else search_response.error }}
                     <hr>
                     {{ _("Full URL:") }} <a href="{{ search_response.solr_select }}"
     target="_blank"

@@ -214,6 +214,13 @@ def test_admin_debug_blocks(site_page_app):
     assert "adminTiming" in html
     assert "Searching solr took 1.25 seconds" in html
 
+    with ExitStack() as stack:
+        stack.enter_context(patch("openlibrary.fastapi.work_search.get_current_user", return_value=admin))
+        patched_search(stack, _response(error="Unable to connect to search engine."))
+        error_html = _client_as(site_page_app, is_librarian=True, is_super_librarian=True).get("/search?q=tolkien&debug=1").text
+
+    assert "Unable to connect to search engine." in error_html
+
 
 def test_page_number_falls_back_to_the_first_page(client):
     with ExitStack() as stack:
