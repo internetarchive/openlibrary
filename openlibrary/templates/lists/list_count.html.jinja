@@ -1,0 +1,27 @@
+{#
+  What is on a list: "12 books", "5 authors", "12 books, 2 authors".
+  Takes `counts`: SeedCounts (openlibrary/core/lists/model.py).
+#}
+{% macro list_count(counts) %}
+    {%- set total = counts.books + counts.authors + counts.subjects + counts.other -%}
+    {%- set books = ngettext("%(count)d book", "%(count)d books", counts.books, count=counts.books) -%}
+    {%- set authors = ngettext("%(count)d author", "%(count)d authors", counts.authors, count=counts.authors) -%}
+    {%- set subjects = ngettext("%(count)d subject", "%(count)d subjects", counts.subjects, count=counts.subjects) -%}
+    {%- if counts.books == total -%}
+        {{ books }}
+    {%- elif counts.authors == total -%}
+        {{ authors }}
+    {%- elif counts.subjects == total -%}
+        {{ subjects }}
+    {%- elif counts.books and counts.books + counts.authors == total -%}
+        {{ _("%(books)s, %(others)s", books=books, others=authors) }}
+    {%- elif counts.books and counts.books + counts.subjects == total -%}
+        {{ _("%(books)s, %(others)s", books=books, others=subjects) }}
+    {%- else -%}
+        {{ ngettext("%(count)d item", "%(count)d items", total, count=total) }}
+    {%- endif -%}
+{% endmacro %}
+{#- Rendering this file directly (from Templetor's lists/showcase) draws the count. -#}
+{% if counts is defined %}
+    {{- list_count(counts) -}}
+{% endif %}

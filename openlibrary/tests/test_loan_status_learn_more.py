@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 from infogami.utils import macro
 
 
-def _render(render_template, monkeypatch, lending_state, book_page=False, doc=None):
+def _render(render_template, monkeypatch, lending_state, book_page=False, doc=None, show_learn_more=True):
     macro.load_macros("openlibrary", lazy=True)
     # Enough request for query_param() at the macro's tail.
     web.ctx.env.update(REQUEST_METHOD="GET", QUERY_STRING="")
@@ -23,7 +23,7 @@ def _render(render_template, monkeypatch, lending_state, book_page=False, doc=No
     monkeypatch.setitem(web.template.Template.globals, "get_current_user", lambda: None)
     monkeypatch.setitem(web.template.Template.globals, "get_book_provider", lambda doc: None)
     doc = doc or web.storage(key="/books/OL1M", title="A Book", ocaid="abook00", availability={})
-    html = str(render_template("tests/loan_status_learn_more_check", doc, lending_state, book_page))
+    html = str(render_template("tests/loan_status_learn_more_check", doc, lending_state, book_page, show_learn_more))
     return BeautifulSoup(html, "lxml")
 
 
@@ -68,6 +68,16 @@ def test_work_without_an_edition_gets_learn_more(render_template, request_contex
     soup = _render(render_template, monkeypatch, "unavailable", doc=work)
     assert len(_learn_more(soup)) == 1
     assert "Not in Library" not in soup.get_text()
+
+
+@pytest.mark.parametrize("key", ["/books/OL1M", "/works/OL1W"])
+@pytest.mark.parametrize("lending_state", ["preview_only", "checkedout", "unavailable"])
+def test_a_listing_can_leave_unreadable_books_without_a_button(render_template, request_context_fixture, monkeypatch, lending_state, key):
+    request_context_fixture(lang="en")
+    doc = web.storage(key=key, title="A Book", availability={})
+    soup = _render(render_template, monkeypatch, lending_state, doc=doc, show_learn_more=False)
+    # list_page.py drops the button's column when nothing is rendered.
+    assert str(soup).strip() == ""
 
 
 def test_book_page_preview_only_keeps_the_library_lookup(render_template, request_context_fixture, monkeypatch):
