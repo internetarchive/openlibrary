@@ -643,7 +643,8 @@ class BatchImportApprove(delegate.page):
 
 class BatchImportList(delegate.page):
     """
-    Lists batch imports, optionally only those with items of a given `status`.
+    Lists batch imports, optionally only those with items of a given `status`
+    and those whose name matches `name` (see `Batch.list_summaries`).
     """
 
     path = r"/import/batch"
@@ -655,10 +656,11 @@ class BatchImportList(delegate.page):
         # Lists batches across all submitters, with their names -- admins only.
         _require_admin()
 
-        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="")
+        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="", name="")
         page = max(1, safeint(i.page, 1))
         limit = min(max(1, safeint(i.limit, 10)), self.MAX_LIMIT)
         status = i.status if i.status in IMPORT_ITEM_STATUSES else None
+        name = i.name.strip() or None
 
         sort_field, sort_order = i.sort.partition(" ")[::2]
         if sort_field not in BATCH_SORT_COLUMNS or sort_order not in ("asc", "desc"):
@@ -666,6 +668,7 @@ class BatchImportList(delegate.page):
 
         total, rows = Batch.list_summaries(
             status=status,
+            name=name,
             sort=sort_field,
             order=sort_order,
             limit=limit,
@@ -678,6 +681,7 @@ class BatchImportList(delegate.page):
             page=page,
             total_pages=math.ceil(total / limit),
             status=status,
+            name_query=name,
             statuses=IMPORT_ITEM_STATUSES,
             sort_field=sort_field,
             sort_order=sort_order,
@@ -1188,44 +1192,46 @@ class memory(delegate.page):
 
 
 def get_supported_languages() -> dict[str, dict[str, str]]:
-    """Languages offered in the site's language menu.
+    """Languages offered in the site's language menu, in menu order.
+
+    Latin-script names come first, alphabetically by native name, then the other scripts grouped together.
 
     openlibrary/i18n/test_language_menu.py fails when a translated language is missing here;
     add it, or list it in that test's NOT_IN_MENU with a reason.
     """
     return {
-        "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
-        "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
         "az": {"code": "az", "localized": _("Azerbaijani"), "native": "Azərbaycanca"},
-        "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
+        "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
         "ca": {"code": "ca", "localized": _("Catalan"), "native": "Català"},
         "cs": {"code": "cs", "localized": _("Czech"), "native": "Čeština"},
         "de": {"code": "de", "localized": _("German"), "native": "Deutsch"},
         "en": {"code": "en", "localized": _("English"), "native": "English"},
         "es": {"code": "es", "localized": _("Spanish"), "native": "Español"},
+        "tl": {"code": "tl", "localized": _("Filipino"), "native": "Filipino"},
         "fr": {"code": "fr", "localized": _("French"), "native": "Français"},
-        "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "hr": {"code": "hr", "localized": _("Croatian"), "native": "Hrvatski"},
-        "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
         "it": {"code": "it", "localized": _("Italian"), "native": "Italiano"},
-        "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
-        "kn": {"code": "kn", "localized": _("Kannada"), "native": "ಕನ್ನಡ"},
-        "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
-        "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
         "nl": {"code": "nl", "localized": _("Dutch"), "native": "Nederlands"},
         "pl": {"code": "pl", "localized": _("Polish"), "native": "Polski"},
         "pt": {"code": "pt", "localized": _("Portuguese"), "native": "Português"},
         "ro": {"code": "ro", "localized": _("Romanian"), "native": "Română"},
-        "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "sc": {"code": "sc", "localized": _("Sardinian"), "native": "Sardu"},
-        "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
         "sq": {"code": "sq", "localized": _("Albanian"), "native": "Shqip"},
+        "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
         "sv": {"code": "sv", "localized": _("Swedish"), "native": "Svenska"},
-        "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
         "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
+        "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
+        "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
+        "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
+        "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
+        "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
+        "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
+        "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
+        "kn": {"code": "kn", "localized": _("Kannada"), "native": "ಕನ್ನಡ"},
         "zh": {"code": "zh", "localized": _("Chinese"), "native": "中文"},
-        "tl": {"code": "tl", "localized": _("Filipino"), "native": "Filipino"},
+        "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
+        "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
     }
 
 

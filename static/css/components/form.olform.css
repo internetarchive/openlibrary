@@ -64,9 +64,11 @@
 }
 
 .olform .mia__input .mia__reorder {
-  cursor: move;
+  cursor: grab;
   min-width: 24px;
   text-align: center;
+  touch-action: none;
+  user-select: none;
 }
 
 .olform .mia__input .mia__remove {
@@ -76,9 +78,16 @@
   text-align: center;
 }
 
-/* Weird glitch where while dragging the element is very offset */
-.olform .mia__input.ui-sortable-helper {
-  margin-top: -20px;
+.olform .mia__input.mia__dragging {
+  opacity: 0.55;
+}
+
+.olform .mia__input.mia__drop-before {
+  box-shadow: 0 -2px var(--color-focus-ring);
+}
+
+.olform .mia__input.mia__drop-after {
+  box-shadow: 0 2px var(--color-focus-ring);
 }
 
 .olform .links-form {
