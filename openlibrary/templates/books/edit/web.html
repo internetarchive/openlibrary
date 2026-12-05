@@ -1,6 +1,6 @@
 $def with (work, prefix="")
 
-<div id="link-errors" class="note hidden">
+<div id="link-errors" class="note" hidden>
 </div>
 
 <fieldset class="major" id="links" data-prefix="$prefix">
@@ -35,16 +35,18 @@ $def with (work, prefix="")
         <div class="label"></div>
         <div class="input">
             <ul class="booklinks" id="links-display">
-                <li id="links-template" style="display: none;" class="repeat-item">
-                    <div class="linkRemove"><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this link')">[x]</a></div>
-                    <a href="{{url}}">{{title}}</a>
-                    <span class="link wrap">{{url}}</span>
-                    <input type="hidden" name="{{prefix}}links--{{index}}--title" value="{{title}}"/>
-                    <input type="hidden" name="{{prefix}}links--{{index}}--url" value="{{url}}"/>
-                </li>
+                <template id="links-template">
+                    <li class="repeat-item">
+                        <div class="linkRemove"><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this link')">[x]</a></div>
+                        <a data-repeat-text="title"></a>
+                        <span class="link wrap" data-repeat-text="url"></span>
+                        <input type="hidden" name="title"/>
+                        <input type="hidden" name="url"/>
+                    </li>
+                </template>
 
                 $for index, link in enumerate(work.links):
-                    <li class="repeat-item">
+                    <li class="repeat-item" id="links--$index">
                         <div class="linkRemove"><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this link')">[x]</a></div>
                         <a href="$link.url">$link.title</a><span class="link wrap">$link.url</span>
                         <input type="hidden" name="${prefix}links--${index}--title" value="$link.title"/>

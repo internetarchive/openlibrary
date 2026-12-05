@@ -9950,6 +9950,11 @@ msgid "That excerpt is too long."
 msgstr ""
 
 #: edit.js
+#, python-format
+msgid "From page %(pages)s."
+msgstr ""
+
+#: edit.js
 msgid "Please provide a label."
 msgstr ""
 
