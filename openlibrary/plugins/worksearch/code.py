@@ -60,6 +60,7 @@ from openlibrary.utils.solr import SolrUnavailableError
 if TYPE_CHECKING:
     from requests import Response
 
+    from openlibrary.accounts.model import User
     from openlibrary.core.reading_state import ReadingState
     from openlibrary.fastapi.search import SearchNav
     from openlibrary.plugins.worksearch.schemes import SearchScheme
@@ -934,17 +935,16 @@ def render_search_rows(
     layout: str,
     show_librarian_extras: bool,
     reading_states: dict[str, ReadingState],
+    user: User | None,
     debug: bool,
 ) -> list[Markup]:
     """One rendered result row per work, in the order the page lists them.
 
-    The row reads no thread-local request state: `site.get()` already caches the
-    request's user (loaded by `CurrentUserDep` on FastAPI), and the reader's
-    reading states and `?debug` flag are passed in.
+    The reader, their reading states and the `?debug` flag are passed in, so rendering
+    looks nothing up and FastAPI can run it on its event loop.
     """
     # The subject keys are only in a doc when the patron has a sfw cookie.
     subject_keys = [doc.get("subject", []) for doc in search_response.docs]
-    user = get_current_user()
     rows = []
     for seq_index, (work, subjects) in enumerate(zip(works, subject_keys)):
         row = build_search_result_row(
@@ -977,6 +977,7 @@ class WorkSearchPageData:
     readable_count: int | None
     author_suggestions: list[dict[str, str]]
     reading_states: dict[str, ReadingState]
+    user: User | None
     layout: str
     nav: SearchNav
     sort_menu: SortMenu
@@ -1032,6 +1033,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
             layout=data.layout,
             show_librarian_extras=data.is_librarian,
             reading_states=data.reading_states,
+            user=data.user,
             debug=data.debug,
         ),
         selected_facets_html=Markup(selected_facets.html),
@@ -1095,6 +1097,7 @@ class search(delegate.page):
                 readable_count=readable_count,
                 author_suggestions=author_suggestions,
                 reading_states=get_reading_states(user, works),
+                user=user,
                 layout=get_remembered_layout(),
                 nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
                 sort_menu=sort_menu(search_response.sort),

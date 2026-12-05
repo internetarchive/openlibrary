@@ -296,8 +296,10 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
 
 
 def test_render_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch, request_context_fixture):
+    """Every row gets the reader the route loaded, so rendering never asks infobase for it."""
     request_context_fixture(lang="en")
-    site_context.set(SimpleNamespace(get_user=lambda: None))
+    site_context.set(SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up")))
+    reader = object()
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []
 
@@ -313,6 +315,7 @@ def test_render_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch
         layout="grid",
         show_librarian_extras=False,
         reading_states={},
+        user=reader,
         debug=True,
     )
 
@@ -324,3 +327,4 @@ def test_render_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch
     assert kwargs["highlighting"] == {"title": ["<em>x</em>"]}
     assert kwargs["debug"] is True
     assert kwargs["seq_index"] == 0
+    assert kwargs["user"] is reader

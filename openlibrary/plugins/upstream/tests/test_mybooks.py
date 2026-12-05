@@ -113,6 +113,11 @@ class TestShelfButtonFor:
         assert 'rating="4"' in html
         assert 'read-date="2026-08" event-id="7"' in html
 
+    def test_a_page_that_has_the_reader_and_their_states_looks_neither_up(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), reading_states={"/works/OL1W": {}}, user_key="/people/reader")
+        assert 'user-key="/people/reader"' in html
+
     def test_an_orphaned_edition_from_search_can_only_join_a_list(self):
         html, get_state = self.render(web.storage(key="/works/OL7M", title="An orphan", edition_key=["OL7M"]))
         assert 'work-key="/books/OL7M"' in html

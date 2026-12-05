@@ -67,6 +67,7 @@ from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
     from openlibrary.fastapi.auth import AuthenticatedUser
 
 logger = logging.getLogger("openlibrary.plugins.openlibrary.partials")
@@ -215,11 +216,11 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None) -> Markup:
+def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> Markup:
     """Render a carousel card's read/borrow call to action."""
     status = build_loan_status(
         book,
-        user=get_current_user(),
+        user=user,
         work_key=work_key,
         listen=False,
         analytics_override="BookCarousel|{action}Click|%s" % key,
@@ -253,11 +254,12 @@ class CarouselCardData(TypedDict):
 
 
 @public
-def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_path: str) -> CarouselCardData:
+def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_path: str, *, user: User | None) -> CarouselCardData:
     """Gather data for books/custom_carousel_card.html.jinja.
 
     Like ReadingGoalProgressPartial.generate_async: Python gathers
-    (hasattr/DB), Jinja only renders.
+    (hasattr/DB), Jinja only renders. `user` is the reader, looked up once by the
+    caller rather than once per card.
     """
 
     url = book.get("key") or book.url
@@ -298,7 +300,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status_html": _render_carousel_card_loan_status(book, work_key=url, key=key, layout=layout),
+        "loan_status_html": _render_carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
@@ -317,13 +319,15 @@ class CarouselCardPartial:
         # Do search
         search_results = await cls._make_book_query(params)
 
+        # get_current_user() asks infobase, so look the reader up once, off the event loop.
+        user = await asyncio.to_thread(get_current_user)
         # Render cards — gather data in Python, render in Jinja (like ReadingGoalProgressPartial)
         cards = []
         for index, work in enumerate(search_results):
             lazy = index > cls.MAX_VISIBLE_CARDS
             try:
                 book = _carousel_card_book(work)
-                data = get_carousel_card_data(book, lazy, params.layout, params.key, full_path)
+                data = get_carousel_card_data(book, lazy, params.layout, params.key, full_path, user=user)
                 cards.append(render_jinja_template("books/custom_carousel_card.html.jinja", **data))
             except Exception:  # noqa: BLE001  # per-card isolation: one bad card should not break whole carousel
                 continue
@@ -867,6 +871,8 @@ class CarouselPartial:
             },
             layout=params.layout,
             full_path=full_path,
+            # get_current_user() asks infobase, so look the reader up once, off the event loop.
+            user=await asyncio.to_thread(get_current_user),
         )
         data = EagerQueryCarouselData(
             search=params.search,
@@ -1052,6 +1058,7 @@ def get_book_carousel_data(
     test: bool = False,
     layout: str = "ol-carousel",
     full_path: str,
+    user: User | None,
     count: int | None = None,
     shelf: int | None = None,
     **common: Unpack[CarouselCommonData],
@@ -1101,6 +1108,7 @@ def get_book_carousel_data(
                 layout,
                 key,
                 full_path,
+                user=user,
             )
             cards.append(render_jinja_template("books/custom_carousel_card.html.jinja", **data))
         except Exception:  # noqa: BLE001  # one bad card does not stop the full carousel
@@ -1498,6 +1506,7 @@ class NearbyBooksPartial:
             key="nearby-books",
             layout="ol-carousel",
             full_path=full_path,
+            user=await asyncio.to_thread(get_current_user),
         )
         return {"partials": render_jinja_template("books/custom_carousel.html.jinja", **data)}
 

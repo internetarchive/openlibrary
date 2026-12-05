@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal, Self
 from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -19,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_acquisitions
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import fulltext_search_async, resolve_language
@@ -1019,6 +1021,8 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
     # get_reading_states() waits on async_bridge's loop thread, which stalls every
     # other request this worker is serving for the round trip.
     reading_states = await get_reading_states_async(user, hit_editions(data))
+    # The hit rows need the full user, and get_current_user() asks infobase, so look it up once, off the event loop.
+    full_user = await run_in_threadpool(get_current_user) if user else None
 
     body = render_inside_body(
         nav=nav,
@@ -1030,6 +1034,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
         phrase=phrase,
         data=data,
         reading_states=reading_states,
+        user=full_user,
     )
     # The search pages size their covers and rows differently, so they set bodyclass just as the Templetor page did.
     return SitePage(body, page=PageMeta(title=inside_search_title(query), bodyclass=("search-page",)))

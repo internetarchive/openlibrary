@@ -6,7 +6,7 @@ web.py's handler passes, so both servers render the same page while both serve t
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request, status
 from fastapi.concurrency import run_in_threadpool
@@ -35,6 +35,9 @@ from openlibrary.plugins.worksearch.code import (
 )
 from openlibrary.utils.request_context import req_context
 
+if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
+
 pages = APIRouter(route_class=SitePageRoute)
 
 
@@ -51,6 +54,12 @@ def search_input(request: Request) -> dict[str, Any]:
         else:
             params[key] = value
     return params
+
+
+def _load_reader(check_admin: bool) -> tuple[User | None, bool]:
+    """The logged-in reader, and whether they're an admin when `check_admin` is set."""
+    reader = get_current_user()
+    return reader, bool(check_admin and reader and reader.is_admin())
 
 
 @pages.get("/search")
@@ -85,16 +94,14 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     reading_states = await get_reading_states_async(user, works)
 
     # ShellUser.is_librarian is librarian-or-higher, the same check the dashboard, the
-    # Solr editions toggle and the row extras need. Only the admin-only blocks need the
-    # full user, and only super-librarians or admins can be admins, so others skip that
-    # second lookup.
+    # Solr editions toggle and the row extras need.
     is_librarian = bool(user and user.is_librarian)
-    full_user = await run_in_threadpool(get_current_user) if user and user.is_super_librarian else None
-    is_admin = bool(full_user and full_user.is_admin())
+    # The rows need the full user, and get_current_user() asks infobase each time, so
+    # look it up once, off the event loop. Only super-librarians or admins can be admins.
+    full_user, is_admin = await run_in_threadpool(_load_reader, bool(user and user.is_super_librarian)) if user else (None, False)
 
-    # Rendering is purely in-memory (`CurrentUserDep` already cached the user on
-    # `site.get()`, and `check_loan_status` is False on search rows), so no thread
-    # hop is needed.
+    # With the reader loaded, rendering looks nothing up (search rows don't check
+    # loans), so no thread hop is needed.
     body = render_work_search_body(
         WorkSearchPageData(
             q=str(params.get("q") or ""),
@@ -107,6 +114,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             readable_count=readable_count,
             author_suggestions=author_suggestions,
             reading_states=reading_states,
+            user=full_user,
             layout=layout if (layout := request.query_params.get("layout")) is not None else (request.cookies.get("LBL") or "details"),
             nav=nav,
             sort_menu=sort_links.menu(search_response.sort, scheme="works"),

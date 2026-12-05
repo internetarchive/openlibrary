@@ -23,6 +23,7 @@ from openlibrary.plugins.worksearch.results import build_search_result_row
 from openlibrary.utils.async_utils import async_bridge
 
 if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
     from openlibrary.core.fulltext import FulltextRow
     from openlibrary.core.reading_state import ReadingState
     from openlibrary.fastapi.search import InsideNav, SearchNav
@@ -57,15 +58,13 @@ def hit_editions(data: dict) -> list[Any]:
     return [row.edition for row in fulltext_page(data)[0] if row.edition]
 
 
-def render_hit_rows(rows: list[FulltextRow], phrase: str, reading_states: dict[str, ReadingState]) -> list[Markup]:
+def render_hit_rows(rows: list[FulltextRow], phrase: str, reading_states: dict[str, ReadingState], user: User | None) -> list[Markup]:
     """Render one search row per hit.
 
-    `reading_states` is the page's single lookup, passed in so the shelf button
-    shows this reader's state rather than looking up its own per row; `site.get()`
-    already caches the request's user (`CurrentUserDep` on FastAPI). Rendering
-    does no I/O, so FastAPI may call this on its event loop.
+    `reading_states` is the page's single lookup and `user` the reader, both passed
+    in so no row looks anything up. Rendering does no I/O, so FastAPI may call this
+    on its event loop.
     """
-    user = get_current_user()
     rendered = []
     for seq_index, row in enumerate(rows):
         if row.edition:
@@ -96,6 +95,7 @@ def render_inside_body(
     phrase: bool,
     data: dict,
     reading_states: dict[str, ReadingState],
+    user: User | None,
 ) -> str:
     """Render /search/inside's page body from an FTS response, for either server.
 
@@ -114,7 +114,7 @@ def render_inside_body(
         q=query,
         page=page,
         results_per_page=RESULTS_PER_PAGE,
-        rows=render_hit_rows(rows, snippet_phrase, reading_states) if rows else [],
+        rows=render_hit_rows(rows, snippet_phrase, reading_states, user) if rows else [],
         total=total,
         commified_total=commify(total),
         range_start=(page - 1) * RESULTS_PER_PAGE + 1,
@@ -163,6 +163,7 @@ class search_inside(delegate.page):
         # Local imports: openlibrary.fastapi.search imports this module, and this handler is temporary.
         from openlibrary.fastapi.search import InsideNav, SearchNav, inside_search_title  # noqa: PLC0415
 
+        user = get_current_user()
         body = render_inside_body(
             nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
             inside_nav=InsideNav.from_query(web.ctx.path, web.ctx.query),
@@ -173,7 +174,8 @@ class search_inside(delegate.page):
             phrase=phrase,
             data=data,
             # web.py renders on its own thread, so the sync lookup is fine here.
-            reading_states=get_reading_states(get_current_user(), hit_editions(data)),
+            reading_states=get_reading_states(user, hit_editions(data)),
+            user=user,
         )
         context.setdefault("bodyclass", []).append("search-page")
         # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.

@@ -288,7 +288,7 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
         fts.side_effect = lambda q, **kwargs: _fts_response(f"{q}-ocaid", total=1)
         rows = stack.enter_context(patch("openlibrary.plugins.inside.code.render_hit_rows", autospec=True))
-        rows.side_effect = lambda hits, phrase, reading_states: [Markup(f"<li>{hit.ocaid}</li>") for hit in hits]
+        rows.side_effect = lambda hits, phrase, reading_states, user: [Markup(f"<li>{hit.ocaid}</li>") for hit in hits]
         responses = fetch_concurrently(site_page_app(pages), [(f"/search/inside?q=query-{i}", {}) for i in range(n)])
 
     for i, response in enumerate(responses):
@@ -305,7 +305,8 @@ def test_render_hit_rows_passes_the_readers_shelf_state_to_the_row_builder(monke
     route can call it on the event loop.
     """
     request_context_fixture(lang="en")
-    monkeypatch.setattr(inside_code, "get_current_user", lambda: None)
+    monkeypatch.setattr(inside_code, "get_current_user", lambda: pytest.fail("rendering looked the reader up"))
+    reader = object()
     edition = {"key": "/books/OL1M"}
     rows = [
         FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition=edition, availability={"status": "borrowable"}),
@@ -321,7 +322,7 @@ def test_render_hit_rows_passes_the_readers_shelf_state_to_the_row_builder(monke
         lambda name, **kw: "<li>edition row</li>" if name == "SearchResultsWork.html.jinja" else real_render(name, **kw),
     )
 
-    rendered = inside_code.render_hit_rows(rows, '"rabbit"', states)
+    rendered = inside_code.render_hit_rows(rows, '"rabbit"', states, reader)
 
     assert build.call_args.args == (edition,)
     assert build.call_args.kwargs["include_dropper"] is True
@@ -329,6 +330,7 @@ def test_render_hit_rows_passes_the_readers_shelf_state_to_the_row_builder(monke
     assert build.call_args.kwargs["availability"] == {"status": "borrowable"}
     assert build.call_args.kwargs["seq_index"] == 0
     assert build.call_args.kwargs["show_title_year"] is True
+    assert build.call_args.kwargs["user"] is reader
     # The snippet's BookReader link searches for the phrase FTS was sent
     assert "q=%22rabbit%22" in build.call_args.kwargs["extra_row"]
     assert rendered[0] == "<li>edition row</li>"

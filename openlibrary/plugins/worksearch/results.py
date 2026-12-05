@@ -247,7 +247,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     shelf_button = None
     if include_dropper:
-        button = shelf_button_for(doc, variant=("icon" if layout == "grid" else "split"), reading_states=reading_states)
+        button = shelf_button_for(doc, variant=("icon" if layout == "grid" else "split"), reading_states=reading_states, user_key=user.key if user else "")
         shelf_button = Markup(button) if button else None
 
     cover_url = get_cover_url(selected_ed)

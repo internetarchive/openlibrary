@@ -701,6 +701,7 @@ def shelf_button_for(
     async_load: bool = False,
     size: str | None = None,
     slot: str | None = None,
+    user_key: str | None = None,
 ) -> str:
     """The `<ol-shelf-button>` for a doc, Solr or Infogami: a work or an edition to shelve, or an
     author or orphaned edition that can only join a list (`lists-only`). Empty for anything else.
@@ -710,13 +711,19 @@ def shelf_button_for(
     per-reader (carousel cards, which are cached or fetched lazily); book-state.js fills both in.
     `size="large"` is the `icon` badge for a book page's big cover.
     `slot` places the button in a host's named slot, e.g. `<ol-book-cover>`'s "overlay".
+    `user_key` is the reader's key ("" for a visitor), for a caller that already has the
+    reader and passes `reading_states`; left out, the button looks the reader up.
     """
     work_key = work_key_of(doc)
     seed_key = work_key or list_seed_of(doc)
     if not seed_key:
         return ""
-    user = None if async_load else accounts.get_current_user()
-    user_key = user.key if user else ""
+    user = None
+    if async_load:
+        user_key = ""
+    elif user_key is None or reading_states is None:
+        user = accounts.get_current_user()
+        user_key = user.key if user else ""
     state: ReadingState | dict[str, Any] = {}
     if work_key and not async_load:
         states = reading_states if reading_states is not None else get_reading_states(user, [doc])

@@ -395,7 +395,7 @@ class TestCarouselLayout:
             patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
         ):
-            data = get_carousel_card_data(book, False, layout, "loans", "/account/books")
+            data = get_carousel_card_data(book, False, layout, "loans", "/account/books", user=None)
         html = render_jinja_template("books/custom_carousel_card.html.jinja", **data)
 
         assert data["book_cover"] is in_cover
@@ -415,7 +415,7 @@ class TestCarouselLayout:
             patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._resolve_carousel_card_cover_url", return_value="https://covers.example/1-M.jpg"),
         ):
-            data = get_carousel_card_data(book, False, "grid", "trending", "/")
+            data = get_carousel_card_data(book, False, "grid", "trending", "/", user=None)
         html = render_jinja_template("books/custom_carousel_card.html.jinja", **data)
 
         assert data["cover_label"] == label
@@ -586,6 +586,7 @@ class TestNearbyBooksPartial:
             patch("openlibrary.plugins.openlibrary.partials.gather_nearby_books_async", AsyncMock(return_value=docs)),
             patch("openlibrary.plugins.openlibrary.partials.add_availability_async", AsyncMock()) as add_availability,
             patch("openlibrary.plugins.openlibrary.partials.get_book_carousel_data", return_value={}),
+            patch("openlibrary.plugins.openlibrary.partials.get_current_user", return_value=None),
             patch("openlibrary.plugins.openlibrary.partials.render_jinja_template", return_value="<div/>"),
         ):
             params = Mock(work_key="/works/OL1W", language=None, limit=20)
