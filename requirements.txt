@@ -20,6 +20,8 @@ ijson==3.5.0
 internetarchive==5.9.0
 isbnlib==3.10.14
 Jinja2==3.1.6
+jsonpatch==1.33
+jsonschema==4.21.1
 luqum==0.11.0
 lxml==6.1.1
 multipart==1.3.1

@@ -1,82 +1,112 @@
-"""BookWorm edit submissions: patches to existing versioned records.
+"""BookWorm edit patches: a value-level IR applied to versioned records.
 
 Part of the move from direct bulk write access toward a submission + review
-process (issue #14750, part of #13775). The batch-import system already lets any
-account submit *new* records for review. This module extends it to accept
-*edits* to existing records, submitted as a sparse patch played on top of a
-specific base version of the current document and routed through the same
-``pending``/``needs_review`` queue as imports.
+process (issue #14750, part of #13775). A submitter describes a change to a
+``work``, ``edition``, or ``author`` as a small *value-based intent* (an IR),
+queued through the batch submission system and applied to the Catalog later.
 
-A submission names the target record, the proposed changes, and the base version
-it was authored against::
+The queued artifact is **what the submitter meant**, not a frozen jsonpatch:
+raw positional jsonpatch captured at submit time cannot safely apply once the
+record has moved on (``/subjects/3`` may be a different subject by apply time).
+So the IR is stored, and RFC 6902 jsonpatch is generated **fresh from it at
+apply time** against the *current* record and applied with the stock
+``jsonpatch`` library (the canonical apply engine). This lets a patch survive
+intervening edits where it safely can and fail cleanly where it can't.
 
-    {"key": "/books/OL123M", "title": "A better title", "v": "3"}
+IR shape (the target field -- one of ``work``/``edition``/``author`` -- names
+both the record and its type)::
 
--> a patch to be played on top of **v3** of ``/books/OL123M``.
+    {
+      "work": "/works/OL123W",
+      "based_on": 2,
+      "set":    {"title": "Corrected Title"},
+      "add":    {"subjects": ["a", "b"], "isbn_13": ["9780000000000"]},
+      "remove": {"subjects": ["d"]},
+      "unset":  {"subtitle": null}
+    }
 
-What this prototype does:
+The four verbs and their apply-time preconditions (the precondition check *is*
+the merge-conflict detection -- no separate 3-way merge):
 
-- :func:`is_edit_submission` distinguishes an edit (has an existing ``key``) from
-  a new-record import (no ``key`` -- today's behaviour).
-- :func:`validate_edit_submission` checks the shape before it is queued.
-- :func:`apply_patch` is the pure, isolated merge step.
-- :func:`apply_edit_submission` fetches the live document and, when the live
-  version still equals the submitted base version ``v``, applies the patch and
-  saves it. When the live version has moved on, it reports a conflict for review
-  instead of blindly overwriting.
+- **add** -- contribute without clobbering. On a *list* it appends values not
+  already present (idempotent, always applies -- preserves concurrent additions
+  because it appends to the *live* list). On a *scalar* it fills the field only
+  if it is currently empty; if someone filled it since ``based_on`` the patch
+  fails.
+- **set** -- deliberately overwrite a scalar; precondition: the field still
+  equals its ``based_on`` value, else fail (someone changed it).
+- **remove** -- take a specific value out of a list (idempotent, always applies).
+- **unset** -- empty a whole field (list -> ``[]``, scalar -> cleared);
+  precondition like ``set``.
 
-Deliberately deferred (see the issue's "Challenges" / "Out of scope"):
+Refinement: if the field already equals the submitter's target value, that is a
+success/no-op, not a fail.
 
-- **field-level 3-way merge / rebasing** when the live version has drifted past
-  ``v`` -- this prototype routes drift to review rather than auto-merging.
-- **labels / per-patron provenance** -- issue #14751.
-- **OAuth on-behalf-of auth** -- issue #14446.
-- **per-field trust model, rate limits, list remove-semantics.**
+Validation happens twice against the published schemata
+(``openlibrary/schemata/{work,edition,author}.schema.json``): at **submit** (the
+field is in the type's schema-derived allowlist and the value has the right
+shape) and at **apply** (the *resulting* record still validates).
+
+Deliberately deferred (see the issue's Scope): field-level 3-way merge /
+auto-rebase on conflict (v1 fails instead); ``move``/``copy``; per-field trust
+tiers; whole-list ``set``.
 """
 
+import json
 import logging
-import re
+import os
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from enum import StrEnum
+from functools import cache
 
+import jsonpatch
+import jsonschema
 import web
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT4
 
 logger = logging.getLogger("openlibrary.imports")
 
-# Structural / infogami-managed fields a patch may never set. ``v`` is the
-# submission's own base-version marker, not a document field.
-RESERVED_FIELDS: frozenset[str] = frozenset(
-    {
-        "key",
-        "type",
-        "v",
-        "revision",
-        "latest_revision",
-        "created",
-        "last_modified",
-        "id",
-        "_key",
-        "_revision",
-    }
-)
+# The target field names both the record to edit and its infogami type.
+EDITABLE_TARGETS: dict[str, str] = {
+    "work": "/type/work",
+    "edition": "/type/edition",
+    "author": "/type/author",
+}
+# Kept for the plumbing that guards on the live document's type at apply.
+EDITABLE_TYPES: frozenset[str] = frozenset(EDITABLE_TARGETS.values())
 
+# The key prefix each target's key must carry.
+_TARGET_KEY_PREFIXES: dict[str, str] = {
+    "work": "/works/",
+    "edition": "/books/",
+    "author": "/authors/",
+}
+_SCHEMA_FILES: dict[str, str] = {
+    "work": "work.schema.json",
+    "edition": "edition.schema.json",
+    "author": "author.schema.json",
+}
 
-# This prototype only accepts edits to catalog records (books, works, authors).
-# Everything else -- accounts (/people/), types, templates, redirects, deleted
-# docs -- is out of scope and must not be patchable just because a revision
-# number happens to match. The per-field / per-type trust model is a follow-up
-# (see the issue's "Trust model"); this is the coarse safety floor.
-EDITABLE_KEY_PREFIXES: tuple[str, ...] = ("/books/", "/works/", "/authors/")
-EDITABLE_TYPES: frozenset[str] = frozenset({"/type/edition", "/type/work", "/type/author"})
+# The four verbs (section 2 of #14750).
+VERBS: tuple[str, ...] = ("set", "add", "remove", "unset")
+
+# Structural / infogami-managed fields a patch may never touch, excluded from
+# the schema-derived allowlist even though the schema lists them.
+_STRUCTURAL_FIELDS: frozenset[str] = frozenset({"key", "type", "revision", "latest_revision", "created", "last_modified", "id"})
+
+_SCHEMATA_DIR = os.path.join(os.path.dirname(__file__), "..", "schemata")
+_SCHEMA_FILENAMES = ("shared_definitions.json", "work.schema.json", "edition.schema.json", "author.schema.json")
 
 
 class EditOutcome(StrEnum):
     """The result of trying to apply an edit submission to the live catalog."""
 
-    APPLIED = "applied"  # patch applied and saved
-    CONFLICT = "conflict"  # live version drifted past the base version; needs review/rebase
+    APPLIED = "applied"  # patch applied and saved (or a clean no-op)
+    CONFLICT = "conflict"  # a verb precondition failed; lost to another change
     MISSING = "missing"  # the target key does not exist
-    INVALID = "invalid"  # the submission is malformed
+    INVALID = "invalid"  # the submission is malformed, or the result is invalid
 
 
 @dataclass
@@ -86,28 +116,130 @@ class EditResult:
     message: str | None = None
 
 
+@dataclass
+class _PlanResult:
+    """The outcome of planning a patch against a live record (pure, no site)."""
+
+    outcome: EditOutcome
+    doc: dict  # the resulting record (== live on CONFLICT / no-op)
+    message: str = ""
+    changed: bool = dataclass_field(default=False)  # whether any op was produced
+
+
+# ---------------------------------------------------------------------------
+# Schema: the editable-field allowlist and value/record validators, derived
+# from the published schemata so they can never drift from the types.
+
+
+@cache
+def _schema_contents(filename: str) -> dict:
+    with open(os.path.join(_SCHEMATA_DIR, filename)) as f:
+        return json.load(f)
+
+
+@cache
+def _registry() -> Registry:
+    resources = [(name, Resource.from_contents(_schema_contents(name), default_specification=DRAFT4)) for name in _SCHEMA_FILENAMES]
+    return Registry().with_resources(resources)
+
+
+@cache
+def editable_fields(target: str) -> frozenset[str]:
+    """The fields a patch may touch for a target type, derived from its schema."""
+    props = _schema_contents(_SCHEMA_FILES[target]).get("properties", {})
+    return frozenset(props) - _STRUCTURAL_FIELDS
+
+
+def _deref(ref: str) -> dict:
+    """Resolve a ``file#/pointer`` schema ref to its node (one hop)."""
+    filename, _, pointer = ref.partition("#")
+    node = _schema_contents(filename)
+    for part in filter(None, pointer.split("/")):
+        node = node[part.replace("~1", "/").replace("~0", "~")]
+    return node
+
+
+@cache
+def _field_kind(target: str, field: str) -> str | None:
+    """``"list"`` or ``"scalar"`` for an editable field, or None if unknown."""
+    prop = _schema_contents(_SCHEMA_FILES[target]).get("properties", {}).get(field)
+    if prop is None:
+        return None
+    resolved = _deref(prop["$ref"]) if "$ref" in prop else prop
+    return "list" if resolved.get("type") == "array" else "scalar"
+
+
+def _value_errors(target: str, field: str, value: object) -> list[str]:
+    """Validate a verb value against the field's published schema shape."""
+    validator = jsonschema.Draft4Validator({"$ref": f"{_SCHEMA_FILES[target]}#/properties/{field}"}, registry=_registry())
+    return [f"{field}: {e.message}" for e in validator.iter_errors(value)]
+
+
+def _introduced_field_errors(target: str, live: dict, resulting: dict, record: dict) -> list[str]:
+    """Schema violations the patch *introduces* in the fields it touches.
+
+    Validates only the value-introducing verbs (``add``/``set``) and only the
+    fields they touch, reporting an error only when it is **new** relative to the
+    live value. A pre-existing violation in an untouched field -- or a
+    grandfathered violation already present in a touched list that the patch only
+    appended to -- never blocks an otherwise-valid edit (see #14750 validation
+    refinement: validate the delta, not the whole pre-existing record).
+    """
+    errors: list[str] = []
+    verbs = _verb_fields(record)
+    for field in {**verbs.get("add", {}), **verbs.get("set", {})}:
+        if field not in resulting:
+            continue
+        live_errs = set(_value_errors(target, field, live[field])) if field in live else set()
+        for err in _value_errors(target, field, resulting[field]):
+            if err not in live_errs:
+                errors.append(err)
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Detection, targeting, validation.
+
+
+def edit_target(record: object) -> tuple[str | None, str | None]:
+    """The (target-field, infogami-type) an IR edits, or (None, None).
+
+    Exactly one of ``work``/``edition``/``author`` must be present and hold a
+    string key; anything else is not an edit submission.
+    """
+    if not isinstance(record, dict):
+        return None, None
+    present = [t for t in EDITABLE_TARGETS if isinstance(record.get(t), str) and record[t]]
+    if len(present) != 1:
+        return None, None
+    target = present[0]
+    return target, EDITABLE_TARGETS[target]
+
+
+def edit_target_key(record: dict) -> str | None:
+    """The key an IR targets (e.g. ``/works/OL1W``), or None."""
+    target, _ = edit_target(record)
+    return record[target] if target else None
+
+
+def _verb_fields(record: dict) -> dict[str, dict]:
+    """The present verb -> {field: value} maps (only non-empty dict verbs)."""
+    return {verb: record[verb] for verb in VERBS if isinstance(record.get(verb), dict) and record[verb]}
+
+
 def is_edit_submission(record: object) -> bool:
-    """Whether ``record`` is an edit to an existing document.
+    """Whether ``record`` is a BookWorm edit submission (a value-based IR).
 
-    An edit submission targets an existing record and so carries a ``key``. A
-    new-record import has no ``key`` -- that is today's batch-import behaviour,
-    left untouched.
+    An edit names exactly one ``work``/``edition``/``author`` target and carries
+    at least one verb. A new-record import carries neither -- that is today's
+    batch-import behaviour, left untouched.
     """
-    return isinstance(record, dict) and bool(record.get("key"))
+    target, _ = edit_target(record)
+    return bool(target) and bool(_verb_fields(record))  # type: ignore[arg-type]
 
 
-def extract_patch(record: dict) -> dict:
-    """The proposed field changes, with the submission's control fields removed."""
-    return {field: value for field, value in record.items() if field not in RESERVED_FIELDS}
-
-
-def _parse_version(v: object) -> int | None:
-    """Coerce a base version ``v`` to a non-negative int, or None if it is not one.
-
-    Accepts an int or an all-digits string (``3`` or ``"3"``). Rejects booleans,
-    floats, and non-integer strings (``"3.0"``, ``"latest"``) so a malformed
-    version cannot silently coerce to the wrong revision.
-    """
+def _parse_based_on(v: object) -> int | None:
+    """Coerce ``based_on`` to a non-negative int, or None if it is not one."""
     if isinstance(v, bool):
         return None
     if isinstance(v, int):
@@ -118,34 +250,141 @@ def _parse_version(v: object) -> int | None:
 
 
 def validate_edit_submission(record: dict) -> list[str]:
-    """Return a list of human-readable validation errors (empty list = valid).
+    """Return human-readable validation errors (empty list = valid).
 
-    An edit submission must name a valid target ``key``, declare the integer base
-    version ``v`` it was authored against, and change at least one field.
+    Submit-time checks (section 4.1): a single valid target; ``based_on`` an int
+    (required when ``set``/``unset`` is present); at least one verb; every verb
+    field in the type's schema-derived allowlist; verb/field-kind compatibility
+    (``set`` scalar-only, ``remove`` list-only); and each value's shape against
+    the published field schema.
     """
     errors: list[str] = []
 
-    key = record.get("key")
-    if not isinstance(key, str) or not key.startswith("/"):
-        errors.append("edit submission must have a valid `key` (e.g. /books/OL123M)")
-    elif not key.startswith(EDITABLE_KEY_PREFIXES):
-        errors.append(f"edit submission target must be a book, work, or author (one of {', '.join(EDITABLE_KEY_PREFIXES)})")
+    target, _ = edit_target(record)
+    if target is None:
+        errors.append(f"edit submission must target exactly one of {', '.join(EDITABLE_TARGETS)} with a key")
+        return errors
 
-    if _parse_version(record.get("v")) is None:
-        errors.append("edit submission must specify an integer base version `v`")
+    key = record[target]
+    if not key.startswith(_TARGET_KEY_PREFIXES[target]):
+        errors.append(f"{target} key must start with {_TARGET_KEY_PREFIXES[target]}")
 
-    if not extract_patch(record):
-        errors.append("edit submission must change at least one field")
+    verbs = _verb_fields(record)
+    if not verbs:
+        errors.append(f"edit submission must carry at least one verb ({', '.join(VERBS)})")
+        return errors
+
+    needs_base = "set" in verbs or "unset" in verbs
+    based_on = record.get("based_on")
+    if based_on is not None and _parse_based_on(based_on) is None:
+        errors.append("`based_on` must be a non-negative integer version")
+    elif based_on is None and needs_base:
+        errors.append("`based_on` version is required for set/unset")
+
+    allowlist = editable_fields(target)
+    for verb, fields in verbs.items():
+        for field, value in fields.items():
+            if field not in allowlist:
+                errors.append(f"{verb}.{field}: not an editable field for {target}")
+                continue
+            kind = _field_kind(target, field)
+            if verb == "set" and kind != "scalar":
+                errors.append(f"set.{field}: set is scalar-only (use unset then add for a list)")
+                continue
+            if verb == "remove" and kind != "list":
+                errors.append(f"remove.{field}: remove applies to list fields only")
+                continue
+            if verb == "unset":
+                continue  # value ignored; only the field matters
+            if verb == "add" and kind == "list" and not isinstance(value, list):
+                errors.append(f"add.{field}: a list field takes a list of values to append")
+                continue
+            errors.extend(_value_errors(target, field, value))
 
     return errors
 
 
-def _type_key(doc: dict) -> str | None:
-    """The ``/type/...`` key from a doc's serialised dict (``doc.dict()``).
+# ---------------------------------------------------------------------------
+# The pure apply seam: plan RFC 6902 ops against the live record, checking each
+# verb's precondition, and apply them with the stock jsonpatch library.
 
-    In that form ``type`` is ``{"key": "/type/edition"}`` or a bare string --
-    not a lazy Thing -- so reading it never triggers a fetch.
+
+def _is_empty(value: object) -> bool:
+    return value is None or value in ("", [])
+
+
+def _plan_ops(target: str, live: dict, base: dict | None, verbs: dict[str, dict]) -> tuple[list[dict], str | None]:
+    """Build jsonpatch ops for the verbs, or return (``[]``, conflict-message).
+
+    A single-value precondition violation fails the whole submission atomically
+    (returns a conflict message); list membership ops never conflict.
     """
+    ops: list[dict] = []
+
+    for field, target_val in verbs.get("remove", {}).items():
+        live_list = live.get(field) or []
+        new_list = [x for x in live_list if x not in target_val]
+        if new_list != live_list:
+            ops.append({"op": "replace" if field in live else "add", "path": f"/{field}", "value": new_list})
+
+    for field, target_val in verbs.get("add", {}).items():
+        if _field_kind(target, field) == "list":
+            live_list = live.get(field) or []
+            new_list = live_list + [v for v in target_val if v not in live_list]
+            if new_list != live_list:
+                ops.append({"op": "replace" if field in live else "add", "path": f"/{field}", "value": new_list})
+        else:  # scalar: fill only if empty
+            live_val = live.get(field)
+            if live_val == target_val:
+                continue  # already our value -> no-op success
+            if not _is_empty(live_val):
+                return [], f"add.{field}: field already filled since based_on (is {live_val!r})"
+            ops.append({"op": "add", "path": f"/{field}", "value": target_val})
+
+    for field, target_val in verbs.get("set", {}).items():
+        live_val = live.get(field)
+        if live_val == target_val:
+            continue  # already our value -> no-op success
+        base_val = (base or {}).get(field)
+        if base is None or live_val != base_val:
+            return [], f"set.{field}: changed since based_on (live {live_val!r} != base {base_val!r})"
+        ops.append({"op": "replace" if field in live else "add", "path": f"/{field}", "value": target_val})
+
+    for field in verbs.get("unset", {}):
+        live_val = live.get(field)
+        if _is_empty(live_val):
+            continue  # already empty -> no-op success
+        base_val = (base or {}).get(field)
+        if base is None or live_val != base_val:
+            return [], f"unset.{field}: changed since based_on (live {live_val!r} != base {base_val!r})"
+        if _field_kind(target, field) == "list":
+            ops.append({"op": "replace", "path": f"/{field}", "value": []})
+        else:
+            ops.append({"op": "remove", "path": f"/{field}"})
+
+    return ops, None
+
+
+def apply_patch(target: str, live: dict, record: dict, base: dict | None = None) -> _PlanResult:
+    """Plan + apply an IR against a live record dict. Pure; no site access.
+
+    This is the isolated merge seam: it generates fresh jsonpatch ops against
+    ``live`` (never against ``based_on``, so concurrent list additions survive),
+    checks each verb's precondition, and returns the resulting record. On a
+    precondition violation it returns :attr:`EditOutcome.CONFLICT` and leaves
+    ``live`` untouched.
+    """
+    ops, conflict = _plan_ops(target, live, base, _verb_fields(record))
+    if conflict is not None:
+        return _PlanResult(EditOutcome.CONFLICT, live, conflict)
+    if not ops:
+        return _PlanResult(EditOutcome.APPLIED, live, "no-op (already satisfied)", changed=False)
+    resulting = jsonpatch.JsonPatch(ops).apply(live)
+    return _PlanResult(EditOutcome.APPLIED, resulting, f"applied {len(ops)} op(s)", changed=True)
+
+
+def _type_key(doc: dict) -> str | None:
+    """The ``/type/...`` key from a serialised doc (never triggers a fetch)."""
     doc_type = doc.get("type")
     if isinstance(doc_type, str):
         return doc_type
@@ -154,300 +393,57 @@ def _type_key(doc: dict) -> str | None:
     return None
 
 
-def _same_entry(a: object, b: object) -> bool:
-    """Whether two list members denote the same thing.
-
-    Reference dicts (``{"key": "/authors/OL1A"}``) are compared by their ``key``
-    so a reference is not duplicated when the live value and the patch value
-    carry different surrounding fields; everything else by equality.
-    """
-    if isinstance(a, dict) and isinstance(b, dict) and "key" in a and "key" in b:
-        return a["key"] == b["key"]
-    return a == b
-
-
-def apply_patch(doc: dict, patch: dict) -> dict:
-    """Return a new document with ``patch`` applied on top of ``doc``.
-
-    Prototype merge semantics -- deliberately simple and non-destructive. The
-    field-level 3-way merge and list *remove* semantics the issue calls for are
-    follow-up work; this step is isolated here so that work can swap it out.
-
-    - Reserved / structural fields in the patch are ignored (see
-      :data:`RESERVED_FIELDS`).
-    - A list field is **union-added**: patched entries are appended only if not
-      already present, so a patch never silently drops existing members
-      (authors, subjects). Removal is not expressible yet.
-    - Any other field is **replaced** with the patched value.
-    """
-    merged = dict(doc)
-    for field, value in patch.items():
-        if field in RESERVED_FIELDS:
-            continue
-        existing = merged.get(field)
-        if isinstance(value, list) and isinstance(existing, list):
-            combined = list(existing)
-            for entry in value:
-                if not any(_same_entry(entry, present) for present in combined):
-                    combined.append(entry)
-            merged[field] = combined
-        else:
-            merged[field] = value
-    return merged
-
-
-# ---------------------------------------------------------------------------
-# Link-repair: the 3-way ``ocaid`` guard (issue #14775 Task 1)
-#
-# The first large real use of edit submissions is *link repair*: attaching an
-# IA scan (``ocaid``) to an edition OL already holds. A scalar replace is wrong
-# here -- an edition may already carry a *different but related* scan (another
-# copy/rescan of the same book), and blindly overwriting ``ocaid`` would drop a
-# good link. This decides, for a submitted ``ocaid`` against the edition's
-# existing one, whether to set it, treat it as a sibling scan (keep the field,
-# record the extra scan in ``source_records``), or route to review.
-#
-# The sibling heuristic MUST match the one that generated the ``patch_set``
-# buckets in the #14775 Task-1 analysis, so that apply-time detection agrees
-# with set-generation by construction (the loose OR below flagged 24,663
-# siblings / 7,409 genuinely-different across 32,072 conflicts). It is a
-# deliberately loose OR: the 10-char prefix catches copy-number variants
-# (``...0000yang`` vs ``...0002yang``); stem-equality catches rescan suffixes
-# (``_x3x8`` / ``_h0u6``). Keep it byte-for-byte in sync with the analysis.
-#
-# NOTE: this guard is independent of the base-version (``v``) question -- it is
-# about what a link patch does when the ``ocaid`` field is already populated,
-# which holds under either the append-only or the versioned apply model. The
-# apply-layer wiring (needs_review vs fail, the ISBN/title match-gate) is
-# deferred until Mek confirms the apply-semantics model on #14756.
-
-
-def _ocaid_stem(ocaid: str) -> str:
-    """Strip trailing ``_token`` derivative/rescan suffixes from an ocaid.
-
-    Verbatim from the #14775 Task-1 analysis so buckets agree by construction.
-    """
-    return re.sub(r"(_[a-z0-9]{3,})+$", "", ocaid)
-
-
-def is_ocaid_sibling(submitted: str, existing: str) -> bool:
-    """Whether two ocaids denote the same book (a copy/rescan of each other).
-
-    Verbatim from the #14775 Task-1 analysis (loose OR): a shared 10-char
-    prefix (copy-number variants) OR an equal stem (rescan suffixes).
-    """
-    return submitted[:10] == existing[:10] or _ocaid_stem(submitted) == _ocaid_stem(existing)
-
-
-class OcaidLinkOutcome(StrEnum):
-    """What a link patch does to an edition's ``ocaid`` / ``source_records``."""
-
-    SET = "set"  # field was empty -> set it (Task-1 bucket A, add-only)
-    ALREADY_LINKED = "already_linked"  # exact same ocaid already present -> no-op
-    SIBLING = "sibling"  # a sibling scan already present -> record extra in source_records
-    DIVERGENT = "divergent"  # genuinely different ocaid -> route to review, do not auto-apply
-
-
-@dataclass
-class OcaidLinkResult:
-    """The resolved action for a submitted ocaid against an edition's existing one.
-
-    ``changes`` is the (possibly empty) field patch to feed through
-    :func:`apply_patch`; it is never a destructive overwrite of ``ocaid``. For a
-    sibling it only *adds* ``ia:<ocaid>`` to ``source_records`` (union-added, so
-    a duplicate is a no-op). ``DIVERGENT`` carries no changes -- the caller routes
-    it to ``needs_review`` rather than auto-applying.
-    """
-
-    outcome: OcaidLinkOutcome
-    changes: dict
-
-
-def resolve_ocaid_link(existing: str | None, submitted: str) -> OcaidLinkResult:
-    """Decide how a submitted scan links to an edition that may already have one.
-
-    - empty ``existing`` -> :attr:`OcaidLinkOutcome.SET` (set the ``ocaid`` field).
-    - identical -> :attr:`OcaidLinkOutcome.ALREADY_LINKED` (no-op; the submit-time
-      re-check should already have dropped these, but apply is defensive).
-    - sibling scan (see :func:`is_ocaid_sibling`) -> :attr:`OcaidLinkOutcome.SIBLING`:
-      keep the live ``ocaid``, add ``ia:<submitted>`` to ``source_records`` only.
-    - otherwise -> :attr:`OcaidLinkOutcome.DIVERGENT`: no changes; route to review.
-    """
-    if not existing:
-        return OcaidLinkResult(OcaidLinkOutcome.SET, {"ocaid": submitted})
-    if existing == submitted:
-        return OcaidLinkResult(OcaidLinkOutcome.ALREADY_LINKED, {})
-    if is_ocaid_sibling(submitted, existing):
-        return OcaidLinkResult(OcaidLinkOutcome.SIBLING, {"source_records": [f"ia:{submitted}"]})
-    return OcaidLinkResult(OcaidLinkOutcome.DIVERGENT, {})
-
-
-# ---------------------------------------------------------------------------
-# Link-repair record schema (issue #14775) -- the on-the-wire contract
-#
-# The #14775 batch emits one JSONL record per edition to link. This parses that
-# record into the primitives the apply layer consumes, so set-generation and
-# apply agree on field names by construction. It is model-agnostic: it exposes
-# ``base_revision`` (used by the versioned-fail path, which refreshes it live at
-# submit; ignored by an append-only path) without choosing which model applies.
-# Only two field ops exist: ``append`` (source_records) and ``set_if_absent``
-# (ocaid). The canonical ocaid is always carried in the ``ia:<ocaid>``
-# source_record; a bucket-A record also restates it under ``fields.ocaid``.
-
-LINK_REPAIR_PATCH_TYPE = "link-repair"
-_IA_SOURCE_PREFIX = "ia:"
-
-
-@dataclass
-class LinkRepairRecord:
-    """A parsed #14775 link-repair submission.
-
-    ``existing_ocaid`` is what the *dump* saw; apply must re-read the live doc's
-    ocaid rather than trust it (same staleness caveat as ``base_revision``). It
-    is kept only so a record can be validated against its declared bucket.
-    """
-
-    key: str
-    submitted_ocaid: str
-    existing_ocaid: str | None = None
-    base_revision: int | None = None
-    as_of: str | None = None
-    target_bucket: str | None = None
-    match_gate: dict | None = None
-    labels: dict | None = None
-
-
-def _link_repair_source_ocaid(fields: dict) -> str | None:
-    """The ocaid from the mandatory ``source_records`` append op, minus ``ia:``."""
-    source_records = fields.get("source_records")
-    if not isinstance(source_records, dict) or source_records.get("op") != "append":
-        return None
-    value = source_records.get("value")
-    if not isinstance(value, str) or not value.startswith(_IA_SOURCE_PREFIX):
-        return None
-    return value[len(_IA_SOURCE_PREFIX) :] or None
-
-
-def validate_link_repair_record(record: dict) -> list[str]:
-    """Return validation errors for a link-repair record (empty list = valid).
-
-    Checks the field contract only. It also enforces the *agreement* invariant:
-    the record's declared ``target_bucket`` must match what :func:`resolve_ocaid_link`
-    would decide from the same ocaids, so set-generation and apply cannot drift.
-    """
-    errors: list[str] = []
-
-    if record.get("patch_type") != LINK_REPAIR_PATCH_TYPE:
-        errors.append(f"link-repair record must have patch_type={LINK_REPAIR_PATCH_TYPE!r}")
-
-    key = record.get("key")
-    if not isinstance(key, str) or not key.startswith(EDITABLE_KEY_PREFIXES):
-        errors.append(f"link-repair record must target a book/work/author key (one of {', '.join(EDITABLE_KEY_PREFIXES)})")
-
-    fields = record.get("fields")
-    if not isinstance(fields, dict):
-        errors.append("link-repair record must carry a `fields` object")
-        return errors
-
-    submitted_ocaid = _link_repair_source_ocaid(fields)
-    if submitted_ocaid is None:
-        errors.append("link-repair must append an `ia:<ocaid>` source_record")
-
-    # The ocaid op is present only for bucket A, and must `set_if_absent` the same
-    # ocaid; a sibling record omits it so the live ocaid is left alone.
-    if (ocaid_op := fields.get("ocaid")) is not None:
-        if not isinstance(ocaid_op, dict) or ocaid_op.get("op") != "set_if_absent":
-            errors.append("link-repair `ocaid` op must be `set_if_absent`")
-        elif submitted_ocaid is not None and ocaid_op.get("value") != submitted_ocaid:
-            errors.append("link-repair `ocaid` value must match the appended source_record ocaid")
-
-    # Agreement invariant: declared bucket vs the guard's own verdict.
-    declared = record.get("target_bucket")
-    if submitted_ocaid is not None and declared in ("A", "C-conflict"):
-        outcome = resolve_ocaid_link(record.get("existing_ocaid"), submitted_ocaid).outcome
-        expected = {"A": OcaidLinkOutcome.SET, "C-conflict": OcaidLinkOutcome.SIBLING}[declared]
-        if outcome != expected:
-            errors.append(f"target_bucket {declared!r} disagrees with the ocaid guard ({outcome}); set-gen and apply have drifted")
-
-    return errors
-
-
-def parse_link_repair_record(record: dict) -> LinkRepairRecord:
-    """Parse a validated link-repair record into :class:`LinkRepairRecord`.
-
-    Call :func:`validate_link_repair_record` first; this assumes the shape is
-    sound and reads the canonical ocaid from the ``ia:`` source_record.
-    """
-    fields = record.get("fields") or {}
-    base_version = record.get("base_version") or {}
-    return LinkRepairRecord(
-        key=record["key"],
-        submitted_ocaid=_link_repair_source_ocaid(fields) or "",
-        existing_ocaid=record.get("existing_ocaid"),
-        base_revision=base_version.get("revision"),
-        as_of=base_version.get("as_of"),
-        target_bucket=record.get("target_bucket"),
-        match_gate=record.get("match_gate"),
-        labels=record.get("labels"),
-    )
-
-
-def link_repair_changes(parsed: LinkRepairRecord, live_existing_ocaid: str | None) -> OcaidLinkResult:
-    """The ocaid-guard verdict for a parsed record against the **live** doc.
-
-    This is the model-agnostic bridge from record to patch: it runs the guard on
-    the *live* ocaid (never the record's stale ``existing_ocaid``). It stops at
-    the verdict -- the apply-semantics routing (``needs_review`` vs fail, the
-    ISBN/title match-gate, save) is deferred until the model is confirmed.
-    """
-    return resolve_ocaid_link(live_existing_ocaid, parsed.submitted_ocaid)
-
-
 def apply_edit_submission(record: dict, comment: str | None = None) -> EditResult:
     """Apply an edit submission to the live catalog, if it is safe to do so.
 
-    The live document is fetched and its version compared to the submitted base
-    version ``v``:
+    Validates the IR, fetches the live record (and the ``based_on`` revision for
+    set/unset preconditions), plans + applies the patch against the *current*
+    record, validates the resulting record against the schema, and saves it.
 
-    - live ``== v`` -> apply the patch and ``save`` it, attributed via the
-      ``comment``; returns :attr:`EditOutcome.APPLIED`.
-    - live ``!= v`` -> do **not** apply; returns :attr:`EditOutcome.CONFLICT` so
-      the caller can route the submission to review for a rebase.
+    - clean apply / no-op -> :attr:`EditOutcome.APPLIED`
+    - a verb precondition failed -> :attr:`EditOutcome.CONFLICT` (nothing saved)
+    - target missing -> :attr:`EditOutcome.MISSING`
+    - malformed IR, wrong live type, or the result fails the schema ->
+      :attr:`EditOutcome.INVALID`
 
-    This function does not touch the import queue; it is the pure apply step so
-    it can be unit-tested against a mock site. The queue glue lives in
+    No queue access; this is the pure apply step. The queue glue lives in
     :meth:`openlibrary.core.imports.ImportItem.apply_edit`.
     """
     if errors := validate_edit_submission(record):
-        return EditResult(EditOutcome.INVALID, key=record.get("key"), message="; ".join(errors))
+        return EditResult(EditOutcome.INVALID, key=edit_target_key(record), message="; ".join(errors))
 
-    key = record["key"]
-    base_version = int(record["v"])
+    target, target_type = edit_target(record)
+    assert target is not None  # validated above
+    key = record[target]
 
     doc = web.ctx.site.get(key)
     if doc is None:
         return EditResult(EditOutcome.MISSING, key=key, message=f"no document at {key}")
 
-    doc_dict = doc.dict()
+    live = doc.dict()
+    if (live_type := _type_key(live)) != target_type:
+        return EditResult(EditOutcome.INVALID, key=key, message=f"{key} is not a {target} (type {live_type})")
 
-    # Guard the document type too, not just the key prefix: a redirect or a
-    # deleted record can live under /books/ or /works/, and patching one would
-    # corrupt it. Only genuine editions/works/authors are editable here.
-    if (doc_type := _type_key(doc_dict)) not in EDITABLE_TYPES:
-        return EditResult(EditOutcome.INVALID, key=key, message=f"{key} is not an editable record (type {doc_type})")
+    base = None
+    if (based_on := _parse_based_on(record.get("based_on"))) is not None:
+        base_doc = web.ctx.site.get(key, revision=based_on)
+        base = base_doc.dict() if base_doc else None
 
-    if (live_version := doc_dict.get("revision")) != base_version:
-        return EditResult(
-            EditOutcome.CONFLICT,
-            key=key,
-            message=f"authored against v{base_version} but live is v{live_version}; needs rebase/review",
-        )
+    plan = apply_patch(target, live, record, base)
+    if plan.outcome == EditOutcome.CONFLICT:
+        return EditResult(EditOutcome.CONFLICT, key=key, message=plan.message)
 
-    patch = extract_patch(record)
-    merged = apply_patch(doc_dict, patch)
+    if not plan.changed:
+        return EditResult(EditOutcome.APPLIED, key=key, message=plan.message)
 
-    comment = comment or f"BookWorm edit submission (base v{base_version})"
-    web.ctx.site.save(merged, comment=comment, action="edit-book")
+    # Final guard: reject only violations the patch introduces in the fields it
+    # touches. Pre-existing schema drift in untouched fields (grandfathered
+    # records) must not strand an otherwise-valid edit.
+    if new_errors := _introduced_field_errors(target, live, plan.doc, record):
+        return EditResult(EditOutcome.INVALID, key=key, message="patch introduces invalid value(s): " + "; ".join(new_errors))
 
-    logger.info("edit submission applied to %s (base v%s): fields %s", key, base_version, sorted(patch))
+    comment = comment or f"BookWorm edit submission (based_on v{based_on})"
+    web.ctx.site.save(plan.doc, comment=comment, action="edit-book")
+
+    logger.info("edit submission applied to %s (based_on v%s): %s", key, based_on, plan.message)
     return EditResult(EditOutcome.APPLIED, key=key, message=comment)

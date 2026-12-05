@@ -21,6 +21,7 @@ import web
 
 from openlibrary.core.batch_imports import batch_import
 from openlibrary.core.db import get_db
+from openlibrary.core.edit_submissions import edit_target_key
 from openlibrary.core.imports import ImportItem
 
 IMPORT_ITEM_DDL: Final = """
@@ -71,7 +72,7 @@ def queue_db():
 class TestBatchImportIngestsEdits:
     def test_edit_line_is_queued_with_edit_ia_id(self, queue_db, monkeypatch):
         monkeypatch.setattr("openlibrary.core.batch_imports.accounts.get_current_user", lambda: None)
-        jsonl = json.dumps({"key": "/books/OL1M", "v": "1", "title": "New title"}).encode("utf-8")
+        jsonl = json.dumps({"edition": "/books/OL1M", "based_on": 1, "set": {"title": "New title"}}).encode("utf-8")
 
         result = batch_import(jsonl, import_status="pending")
 
@@ -80,25 +81,27 @@ class TestBatchImportIngestsEdits:
         assert len(rows) == 1
         assert rows[0].ia_id.startswith("edit:/books/OL1M:")
         assert rows[0].status == "pending"
-        assert json.loads(rows[0].data)["title"] == "New title"
+        assert json.loads(rows[0].data)["set"]["title"] == "New title"
 
     def test_malformed_edit_line_is_rejected_without_queueing(self, queue_db, monkeypatch):
         monkeypatch.setattr("openlibrary.core.batch_imports.accounts.get_current_user", lambda: None)
-        # Missing base version `v`.
-        jsonl = json.dumps({"key": "/books/OL1M", "title": "New title"}).encode("utf-8")
+        # `set` requires a `based_on` version.
+        jsonl = json.dumps({"edition": "/books/OL1M", "set": {"title": "New title"}}).encode("utf-8")
 
         result = batch_import(jsonl, import_status="pending")
 
         assert result.batch is None
         assert result.errors
-        assert any("version" in e.error_message for e in result.errors)
+        assert any("based_on" in e.error_message for e in result.errors)
         assert list(queue_db.select("import_item")) == []
 
     def test_two_distinct_edits_to_same_record_do_not_collide(self, queue_db, monkeypatch):
         monkeypatch.setattr("openlibrary.core.batch_imports.accounts.get_current_user", lambda: None)
-        jsonl = (json.dumps({"key": "/books/OL1M", "v": "1", "title": "A"}) + "\n" + json.dumps({"key": "/books/OL1M", "v": "1", "subtitle": "B"})).encode(
-            "utf-8"
-        )
+        jsonl = (
+            json.dumps({"edition": "/books/OL1M", "based_on": 1, "set": {"title": "A"}})
+            + "\n"
+            + json.dumps({"edition": "/books/OL1M", "based_on": 1, "set": {"subtitle": "B"}})
+        ).encode("utf-8")
 
         batch_import(jsonl, import_status="pending")
 
@@ -114,7 +117,7 @@ class TestSingleImportDispatchesEdits:
             seqname=False,
             id=row_id,
             batch_id=1,
-            ia_id=f"edit:{record['key']}:{row_id}",
+            ia_id=f"edit:{edit_target_key(record)}:{row_id}",
             data=json.dumps(record),
             status="pending",
         )
@@ -123,7 +126,7 @@ class TestSingleImportDispatchesEdits:
 
     def test_applied_when_version_matches(self, queue_db, mock_site):
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "Old"})  # rev 1
-        item = self._queue_edit(queue_db, {"key": "/books/OL1M", "v": "1", "title": "New"})
+        item = self._queue_edit(queue_db, {"edition": "/books/OL1M", "based_on": 1, "set": {"title": "New"}})
 
         item.single_import()
 
@@ -135,7 +138,7 @@ class TestSingleImportDispatchesEdits:
     def test_conflict_routes_to_needs_review_and_keeps_data(self, queue_db, mock_site):
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "v1"})  # rev 1
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "v2"})  # rev 2
-        item = self._queue_edit(queue_db, {"key": "/books/OL1M", "v": "1", "title": "patch"})
+        item = self._queue_edit(queue_db, {"edition": "/books/OL1M", "based_on": 1, "set": {"title": "patch"}})
 
         item.single_import()
 
@@ -146,7 +149,7 @@ class TestSingleImportDispatchesEdits:
         assert row.data is not None  # preserved for rebase
 
     def test_missing_target_fails(self, queue_db, mock_site):
-        item = self._queue_edit(queue_db, {"key": "/books/OL404M", "v": "1", "title": "x"})
+        item = self._queue_edit(queue_db, {"edition": "/books/OL404M", "based_on": 1, "set": {"title": "x"}})
 
         item.single_import()
 
