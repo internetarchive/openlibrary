@@ -279,7 +279,7 @@ def test_search_q_list_fielded_terms():
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")
 def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
     macro.load_macros("openlibrary", lazy=True)
-    monkeypatch.setitem(web.template.Template.globals, "get_language_name", lambda key, lang: f"{key}:{lang}")
+    monkeypatch.setattr("openlibrary.plugins.worksearch.results.get_language_name", lambda key, lang: f"{key}:{lang}")
     work = web.storage(key="/works/OL1W", title="The Hobbit", ia=["hobbit00"], subject=[], editions=[], languages=["eng"])
     with (
         patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(work, num_found=1), [work], 0)),
