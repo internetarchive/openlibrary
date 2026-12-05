@@ -141,3 +141,18 @@ def test_an_edition_with_an_empty_works_list_is_an_orphan(render_row):
     html = render_row(edition, show_librarian_extras=True)
 
     assert "Orphaned Edition" in html
+
+
+@pytest.mark.parametrize(("layout", "variant", "on_cover"), [("grid", "icon", True), ("list", "split", False)])
+def test_the_shelf_button_carries_the_readers_state(render_row, monkeypatch, layout, variant, on_cover):
+    monkeypatch.setitem(web.template.Template.globals, "get_current_user", lambda: web.storage(key="/people/reader"))
+    doc = web.storage(key="/works/OL1W", title="A Book", editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]}, availability={})
+
+    html = render_row(doc, include_dropper=True, layout=layout, reading_states={"/works/OL1W": {"shelf": 2, "rating": 4}})
+
+    item = BeautifulSoup(html, "lxml").select_one("li.searchResultItem")
+    (button,) = item.select("ol-shelf-button")
+    assert button["variant"] == variant
+    assert (button.find_parent(class_="bookcover") is not None) is on_cover
+    assert button["user-key"] == "/people/reader"
+    assert (button["shelf"], button["rating"]) == ("2", "4")
