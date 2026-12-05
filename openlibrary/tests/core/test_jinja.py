@@ -5,6 +5,7 @@ import io
 import json
 import pathlib
 import textwrap
+from datetime import date
 from typing import Any
 
 import jinja2
@@ -441,6 +442,25 @@ def test_ngettext_formats_named_placeholders(request_context_fixture):
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3, num=7) }}").render() == "7 books"
 
 
+# Templates that compute from their inputs (arithmetic, ranges, numeric filters)
+# can't render from RenderableUndefined alone, so they get representative data.
+SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
+    "BookByline.html.jinja": {
+        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A"}, {"name": "Anonymous"}],
+        "limit": 1,
+        "overflow_url": "/works/OL66554W",
+        "attrs": "",
+        "show_years": False,
+        "commify_list": ", ".join,
+    },
+    "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
+    "TrendingBadge.html.jinja": {
+        "doc": {"trending_z_score": 1.5, "trending_score_hourly_sum": 4, "trending_score_daily_0": 2},
+        "today": lambda: date(2026, 12, 5),
+    },
+}
+
+
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):
     """Every ``.jinja`` template should render structurally valid HTML.
 
@@ -459,7 +479,7 @@ def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests
     for path in sorted(macros):
         with subtests.test(template=path.name):
             tpl = env.get_template(path.name)
-            output = tpl.render()
+            output = tpl.render(**SAMPLE_CONTEXTS.get(path.name, {}))
             assert_valid_html(output)
 
     for path in sorted(templates):
