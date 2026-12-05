@@ -2,7 +2,7 @@ $def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_statu
 
 $ user = get_current_user()
 $ status = build_loan_status(doc, work_key=work_key, listen=listen, is_book_page=is_book_page, check_loan_status=check_loan_status, analytics_override=analytics_override, in_carousel=in_carousel, lending_state=lending_state, cta_size=cta_size, debug=bool(query_param('debug')) if debug is None else debug, user=user, redirect_to=request.fullpath)
-$:render_jinja_template("LoanStatus.html.jinja", status=status, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat, get_preserve_intent_attrs=get_preserve_intent_attrs)
+$:render_jinja_template("LoanStatus.html.jinja", status=status, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat)
 $# The book page's Preview button opens this dialog; the Jinja template includes PreviewSearchInside without it.
 $if is_book_page:
   $:render_jinja_template("BookPreviewFloater.html.jinja", render=render_once('book-preview-floater'))

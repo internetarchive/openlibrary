@@ -30,6 +30,10 @@ class SeriesEdge:
     name: str | None
     position: str | None
 
+    @property
+    def url(self) -> str:
+        return f"/series/{self.key}/{urlsafe(self.name or '')}"
+
 
 @dataclass(frozen=True)
 class Chapter:

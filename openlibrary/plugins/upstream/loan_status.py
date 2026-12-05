@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from openlibrary.book_providers import ReadButtonContext, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
+from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
@@ -32,8 +33,9 @@ class LoanStatusData:
     learn_more_url: str
     availability: dict
     ocaid: str | None
-    book_title: str | None
-    user: User | None
+    signed_in: bool
+    # data-* attributes that let a signed-out patron finish joining the waitlist after logging in
+    join_waitlist_attrs: dict[str, str]
     lending_state: str
     cta: Cta | None
     show_preview: bool
@@ -135,8 +137,8 @@ def build_loan_status(
         learn_more_url=work_key or key,
         availability=availability,
         ocaid=ocaid,
-        book_title=book_title,
-        user=user,
+        signed_in=bool(user),
+        join_waitlist_attrs={"data-action": _("Join Waitlist"), "data-title": book_title or "", "data-type": "book"},
         lending_state=lending_state,
         cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=read_button is not None),
         show_preview=show_preview,

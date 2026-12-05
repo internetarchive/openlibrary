@@ -1,5 +1,5 @@
 {# djlint:off H021 #}
-{# Renders one search-result row. Takes `row` (SearchResultRow), `preview_dialog` (draw the page's one #bookPreview dialog in this row) and the helpers `datestr`, `truncate`, `extract_year`, `commify_list`, `commify`, `format_decimal`, `today`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`, `sanitize`, `urlsafe`. #}
+{# Renders one search-result row. Takes `row` (SearchResultRow), `preview_dialog` (draw the page's one #bookPreview dialog in this row) and the helpers its includes call. #}
 {% macro chapter_inner(chapter) %}
     <span>{{ chapter.before | safe }}{{ chapter.match | safe }}</span>
     {% if chapter.pagenum %}
@@ -74,8 +74,7 @@
                           itemprop="isPartOf"
                           itemscope
                           itemtype="https://schema.org/Series">
-                        <a href="/series/{{ row.series.key }}/{{ urlsafe(row.series.name) }}"
-                           itemprop="name url">{{ row.series.name }}</a>{% if row.series.position %}: {% endif %}
+                        <a href="{{ row.series.url }}" itemprop="name url">{{ row.series.name }}</a>{% if row.series.position %}: {% endif %}
                         {% if row.series.position %}<span class="bookseries__position">{{ _('Book %(position)s', position=row.series.position) }}</span>{% endif %}
                     </span>
                 {% endif %}
@@ -88,7 +87,7 @@
                   itemtype="https://schema.org/Organization"
                   class="bookauthor">
                 {% if row.author_data %}
-                    {% with author_data=row.author_data, limit=9, overflow_url=row.work_edition_url, truncate=truncate, extract_year=extract_year, commify_list=commify_list %}
+                    {% with author_data=row.author_data, limit=9, overflow_url=row.work_edition_url %}
                         {% include "BookByline.html.jinja" %}
                     {% endwith %}
                 {% else %}
@@ -97,11 +96,11 @@
             </span>
             {% if row.title_year %}<span class="bookyear">{{ row.title_year }}</span>{% endif %}
             <span class="resultStats">
-                {% with ratings_count=row.ratings_count, ratings_average=row.ratings_average, want_to_read_count=row.want_to_read_count, commify=commify, format_decimal=format_decimal %}
+                {% with ratings_count=row.ratings_count, ratings_average=row.ratings_average, want_to_read_count=row.want_to_read_count %}
                     {% include "StarRatingsByline.html.jinja" %}
                 {% endwith %}
                 {% if row.show_librarian_extras and row.doc.get('trending_z_score') is not none %}
-                    {% with doc=row.doc, today=today %}
+                    {% with doc=row.doc %}
                         {% include "TrendingBadge.html.jinja" %}
                     {% endwith %}
                 {% endif %}
@@ -164,7 +163,7 @@
             {% endif %}
             <div class="searchResultItemCTA-lending">
                 {% if row.loan_status %}
-                    {% with status=row.loan_status, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat, get_preserve_intent_attrs=get_preserve_intent_attrs %}
+                    {% with status=row.loan_status %}
                         {% include "LoanStatus.html.jinja" %}
                     {% endwith %}
                 {% endif %}
@@ -177,6 +176,6 @@
         {% if row.extra_row %}{{ row.extra_row }}{% endif %}
     </div>
     {% if row.footer %}
-        <div class="list-books__note">{{ sanitize(row.footer) | safe }}</div>
+        <div class="list-books__note">{{ row.footer }}</div>
     {% endif %}
 </li>

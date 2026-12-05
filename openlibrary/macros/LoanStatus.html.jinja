@@ -1,4 +1,4 @@
-{# Renders a book's read/borrow call to action. Takes `status` (LoanStatusData) and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`. #}
+{# Renders a book's read/borrow call to action. Takes `status` (LoanStatusData) and, for the return form, the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`. #}
 {% set analytics_override = status.analytics_override %}
 {% macro analytics_attr(action) %}data-ol-link-track="{{ analytics_override.replace('{action}', action) if analytics_override else 'CTAClick|' ~ action }}"{% endmacro %}
     {% if status.show_preview %}
@@ -11,12 +11,12 @@
             {% include "ReadButton.html.jinja" %}
         {% endwith %}
         {% if status.show_return_form %}
-            {% with action_url=status.borrow_link, expiry=status.loan_expiry, analytics_track="LoanStatus|ReturnClick", redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+            {% with action_url=status.borrow_link, expiry=status.loan_expiry, analytics_track="LoanStatus|ReturnClick", redirect_to=status.redirect_to %}
                 {% include "ReturnForm.html.jinja" %}
             {% endwith %}
         {% endif %}
     {% elif status.cta == 'partner' %}
-        {% with edition_key=status.edition_key, analytics_attr=analytics_attr, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+        {% with edition_key=status.edition_key, analytics_attr=analytics_attr, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to %}
             {% include "book_providers/read_button.html.jinja" %}
         {% endwith %}
     {% elif status.cta == 'waitlist' %}
@@ -49,17 +49,15 @@
             </form>
         {% else %}
             {% set wlsize = status.availability.get('users_on_waitlist') or status.availability.get('num_waitlist') %}
-            {% set data_attr = get_preserve_intent_attrs(_('Join Waitlist'), status.book_title, "book") %}
-            {% set login_class = "js-login-intent" if not status.user else "" %}
             <form method="post"
                   action="{{ status.borrow_link }}"
                   class="join-waitlist waitinglist-form">
                 <input type="hidden" name="action" value="join-waitinglist" />
                 <div class="cta-button-group {{ 'cta-dropper' if show_menu else '' }}">
                     <button type="submit"
-                            class="cta-btn cta-btn--unavailable {{ login_class }}"
+                            class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
                             {{ analytics_attr("JoinWaitlist") }}
-                            {{ data_attr | safe }}>{{ _("Join Waitlist") }}</button>
+                            {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
                     {% if show_menu %}
                         {% with edition_key=status.edition_key %}
                             {% include "ReadingOptionsMenu.html.jinja" %}
