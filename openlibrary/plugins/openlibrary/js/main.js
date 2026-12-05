@@ -3,7 +3,6 @@ import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
-import { initHeaderDropdowns } from './header-dropdowns.js';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
@@ -433,7 +432,9 @@ $(function () {
         });
     });
 
-    initHeaderDropdowns();
+    if (document.querySelector('.header-dropdown > details')) {
+        import('./header-dropdowns').then(module => module.initHeaderDropdowns());
+    }
 
     // Header hamburger menu:
     const hamburgerTrigger = document.querySelector('.hamburger-trigger');
