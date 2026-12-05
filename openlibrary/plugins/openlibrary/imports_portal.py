@@ -1,0 +1,619 @@
+"""The Imports developer portal at /developers/imports.
+
+Open Library has two contribution systems: **Tasks**, for librarians, and
+**Imports**, for developers. With Imports a developer submits **Patches** — the
+unit of contribution — that follow our published schemata. Patches land in
+**Batches** (grouped for review and de-duplication) inside **Projects**
+(flexible labels), and **the Courier** applies them to **the Catalog**.
+
+This page documents that system and doubles as a living spec: every capability
+carries a status (supported, in progress, planned), so the same page a developer
+reads is the checklist we build against. It reuses the design portal's shell and
+styling (see design.py) so the two developer portals read as one family.
+
+Two things here are derived rather than hand-maintained, which is what keeps the
+page honest as the system grows:
+
+  * The schemata shown per record type are parsed from the published JSON Schema
+    files in openlibrary/schemata/, so a page claiming to support a record type
+    can be audited against whether we actually ship a schema for it.
+  * The sidebar and the section bodies are both built from the registries below,
+    so a new capability is one row, not a row plus three places to forget.
+"""
+
+import json
+import logging
+from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
+
+from infogami.utils import delegate
+from infogami.utils.view import render_template
+
+logger = logging.getLogger("openlibrary.imports_portal")
+
+SCHEMATA_DIR = Path(__file__).parents[2] / "schemata"
+
+
+@dataclass(frozen=True)
+class Section:
+    """One tab of the Imports portal.
+
+    ``has_nav`` gates the contents sidebar; a short section is just scrolled.
+    """
+
+    id: str
+    title: str
+    has_nav: bool = True
+
+
+SECTIONS = (
+    Section("overview", "Overview", has_nav=False),
+    Section("taxonomy", "Taxonomy"),
+    Section("schemas", "Schemas"),
+    Section("playground", "Playground", has_nav=False),
+)
+
+
+@dataclass(frozen=True)
+class Status:
+    """A capability's build state. The ``id`` is also its CSS modifier."""
+
+    id: str
+    label: str
+    blurb: str
+
+
+SUPPORTED = Status("supported", "Supported", "Working in production today.")
+IN_PROGRESS = Status("in-progress", "In progress", "Being built now; the shape below may still move.")
+PLANNED = Status("planned", "Planned", "Documented intent; not yet accepted.")
+
+STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED)
+
+
+@dataclass(frozen=True)
+class Capability:
+    """One row of the taxonomy, and one line of the checklist.
+
+    ``number`` is the taxonomy label ("1.1"); ``record_type`` names the schema
+    (schemas tab) a Patch of this kind follows, or is empty for operations that
+    reference existing records by key rather than carrying a record body.
+    ``example`` is a Patch payload rendered as pretty JSON. ``reference`` links
+    the issue or PR that owns the work, when there is one.
+    """
+
+    id: str
+    number: str
+    title: str
+    status: Status
+    summary: str
+    cases: tuple[str, ...] = ()
+    record_type: str = ""
+    review_required: bool = False
+    example: dict | None = None
+    reference: str = ""
+    reference_label: str = ""
+
+    @property
+    def example_json(self) -> str:
+        return json.dumps(self.example, indent=2, ensure_ascii=False) if self.example else ""
+
+
+@dataclass(frozen=True)
+class Category:
+    """A numbered group of the taxonomy (Create, Edit, …)."""
+
+    id: str
+    number: str
+    title: str
+    blurb: str
+    capabilities: tuple[Capability, ...]
+
+
+# --- 1. Create ----------------------------------------------------------------
+
+_BOOK_RECORD_EXAMPLE = {
+    "title": "The Wind in the Willows",
+    "source_records": ["bookspace:9781234567897"],
+    "authors": [{"name": "Kenneth Grahame"}],
+    "publishers": ["Methuen"],
+    "publish_date": "1908",
+    "isbn_13": ["9781234567897"],
+}
+
+_EDITION_RECORD_EXAMPLE = {
+    "works": [{"key": "/works/OL123W"}],
+    "title": "The Wind in the Willows",
+    "source_records": ["bookspace:9781234567897"],
+    "publishers": ["Methuen"],
+    "publish_date": "1913",
+    "isbn_13": ["9781234567897"],
+}
+
+_WORK_RECORD_EXAMPLE = {
+    "type": {"key": "/type/work"},
+    "title": "The Wind in the Willows",
+    "authors": [{"author": {"key": "/authors/OL25712A"}}],
+    "editions": [
+        {
+            "title": "The Wind in the Willows",
+            "source_records": ["bookspace:9781234567897"],
+            "publish_date": "1908",
+        }
+    ],
+}
+
+_AUTHOR_RECORD_EXAMPLE = {
+    "type": {"key": "/type/author"},
+    "name": "Kenneth Grahame",
+    "birth_date": "1859",
+    "death_date": "1932",
+    "works": [{"title": "The Wind in the Willows"}],
+}
+
+CREATE = Category(
+    "create",
+    "1",
+    "Create records",
+    "Add new works, editions and authors to the Catalog. The Book Record is the hybrid entry point that most "
+    "importers use; the record-specific forms below are the planned way to target one record type precisely.",
+    (
+        Capability(
+            "book-record",
+            "1.1",
+            "Book Record",
+            SUPPORTED,
+            "A hybrid of work, edition and author data for a single book. The Courier matches or creates each part, so one Patch can seed a whole book.",
+            cases=(
+                "Create a new Work and Edition, matching or creating the author.",
+                "Update or augment an existing Edition.",
+                "Add an Edition to an existing Work.",
+            ),
+            record_type="import",
+            example=_BOOK_RECORD_EXAMPLE,
+        ),
+        Capability(
+            "edition-record",
+            "1.2",
+            "Edition Record",
+            PLANNED,
+            "An Edition for an existing Work, naming the parent Work by key.",
+            cases=("Add an Edition under the Work named in `works`.",),
+            record_type="edition",
+            example=_EDITION_RECORD_EXAMPLE,
+        ),
+        Capability(
+            "work-record",
+            "1.3",
+            "Work Record",
+            PLANNED,
+            "A Work together with one or more Editions.",
+            cases=(
+                "An existing Work is found by `key` and the Editions in `editions` are created as needed.",
+                "A Work `type` is given without a key, with required work-level data, and its Editions are added.",
+            ),
+            record_type="work",
+            example=_WORK_RECORD_EXAMPLE,
+        ),
+        Capability(
+            "author-record",
+            "1.4",
+            "Author Record",
+            PLANNED,
+            "An Author, optionally with one or more Works.",
+            cases=("Create a new Author.",),
+            record_type="author",
+            example=_AUTHOR_RECORD_EXAMPLE,
+        ),
+    ),
+)
+
+
+# --- 2. Edit ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EditVerb:
+    """One of the four edit verbs, with the precondition that is its conflict check."""
+
+    name: str
+    applies_to: str
+    precondition: str
+    on_violation: str
+    example_label: str
+
+
+# Mirrors the implementation in PR #14756 / issue #14750 (the value-based IR;
+# the precondition check *is* the conflict detection; no three-way merge). Keep
+# this table in step with that work — do not invent verbs or behaviour here.
+EDIT_VERBS = (
+    EditVerb(
+        "add",
+        "A list field, or an empty scalar field",
+        "List: none — appends to the live list. Scalar: the field is still empty.",
+        "List: always applies. Scalar: fails if the field was filled since based_on.",
+        "Add a subject; add a title only if one is still absent.",
+    ),
+    EditVerb(
+        "remove",
+        "A list field",
+        "None — removes the value from the live list if present.",
+        "Always applies (a value already gone is a no-op success).",
+        "Remove a specific subject or author.",
+    ),
+    EditVerb(
+        "set",
+        "A scalar field",
+        "The field still equals its based_on value.",
+        "Fails if someone changed it since based_on.",
+        "Set or overwrite the title or an ISBN.",
+    ),
+    EditVerb(
+        "unset",
+        "A scalar field",
+        "The field still equals its based_on value.",
+        "Fails if someone changed it since based_on.",
+        "Clear a subtitle; drop an ISBN that is not required.",
+    ),
+)
+
+_EDIT_PATCH_EXAMPLE = {
+    "work": "/works/OL123W",
+    "based_on": 2,
+    "set": {"title": "The Wind in the Willows"},
+    "add": {"subjects": ["Animals", "Friendship"]},
+    "remove": {"subjects": ["Duplicate subject"]},
+    "unset": {"subtitle": None},
+}
+
+EDIT = Category(
+    "edit",
+    "2",
+    "Edit a record",
+    "A small, value-based description of a change to a Work, Edition or Author. We store what the submitter "
+    "meant; the Courier generates the concrete JSON Patch fresh against the current record at apply time, so "
+    "an edit survives intervening changes where it safely can and fails cleanly where it can't. One Patch may "
+    "carry several verbs at once.",
+    (
+        Capability(
+            "edit-patch",
+            "2.a-d",
+            "Add · Remove · Set · Unset",
+            IN_PROGRESS,
+            "The four edit verbs. The precondition on each verb is the conflict check: there is no three-way "
+            "merge, so an edit either applies against the live record or fails without overwriting a change it "
+            "did not expect.",
+            record_type="edit",
+            example=_EDIT_PATCH_EXAMPLE,
+            reference="https://github.com/internetarchive/openlibrary/issues/14750",
+            reference_label="#14750",
+        ),
+    ),
+)
+
+
+# --- 3-5. Delete, Merge, Move -------------------------------------------------
+
+DELETE = Category(
+    "delete",
+    "3",
+    "Delete",
+    "Remove records from the Catalog. Always queued for review.",
+    (
+        Capability(
+            "delete-editions",
+            "3.a",
+            "Delete editions",
+            PLANNED,
+            "Remove one or more Editions from an existing Work.",
+            review_required=True,
+            example={"delete": {"editions": ["/books/OL1M", "/books/OL2M"]}},
+        ),
+        Capability(
+            "delete-work",
+            "3.b",
+            "Delete a work",
+            PLANNED,
+            "Remove a Work and all of its Editions.",
+            review_required=True,
+            example={"delete": {"work": "/works/OL123W"}},
+        ),
+    ),
+)
+
+MERGE = Category(
+    "merge",
+    "4",
+    "Merge",
+    "Combine duplicates into one surviving record. Always queued for review.",
+    (
+        Capability(
+            "merge-records",
+            "4.a-d",
+            "Merge authors · works · editions · subjects",
+            PLANNED,
+            "Redirect one or more duplicate records into a surviving master of the same type.",
+            review_required=True,
+            example={"merge": {"type": "author", "master": "/authors/OL1A", "duplicates": ["/authors/OL2A", "/authors/OL3A"]}},
+        ),
+    ),
+)
+
+MOVE = Category(
+    "move",
+    "5",
+    "Move",
+    "Re-parent records without deleting them. Always queued for review.",
+    (
+        Capability(
+            "move-editions",
+            "5.a",
+            "Move editions to another work",
+            PLANNED,
+            "Move one or more Editions from their current Work to another Work.",
+            review_required=True,
+            example={"move": {"editions": ["/books/OL1M"], "to_work": "/works/OL456W"}},
+        ),
+        Capability(
+            "move-works",
+            "5.b",
+            "Move works between authors",
+            PLANNED,
+            "Move one or more Works from one Author to another.",
+            review_required=True,
+            example={"move": {"works": ["/works/OL123W"], "to_author": "/authors/OL456A"}},
+        ),
+    ),
+)
+
+CATEGORIES = (CREATE, EDIT, DELETE, MERGE, MOVE)
+
+
+# --- Projects & Batches -------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Concept:
+    """A term in the Projects & Batches model, for the glossary-style section."""
+
+    id: str
+    term: str
+    body: str
+
+
+PROJECTS_AND_BATCHES = (
+    Concept(
+        "patch",
+        "Patch",
+        "The unit of contribution. One Patch describes one change — a book to create, an edit to make, a merge to perform — and follows the schema for its kind.",
+    ),
+    Concept(
+        "batch",
+        "Batch",
+        "A logical grouping of Patches, used for review, retry, isolating problem records, and tracking "
+        "progress. A Batch also enforces uniqueness: identical records are not requeued within the batch "
+        "window. Each Patch may carry a `uuid` (unique on `(batch_id, uuid)`) — a usually-unique key such as "
+        "an ISBN, ASIN, OLID or Goodreads id — so a record that recurs across a large dataset is queued once. "
+        "When several distinct Patches should apply to the same `uuid`, a content SHA of the Patch joins the "
+        "identifier, so identical Patches are ignored while distinct ones are kept.",
+    ),
+    Concept(
+        "project",
+        "Project",
+        'A flexible label that organizes an import stream or use case — a "BookSpace Covers Writeback" '
+        "project, say. A Project may set a `batch_cycle` (daily, weekly, monthly); submit Patches to the "
+        "Project and they are routed to the right Batch for the current cycle window, so you need not manage "
+        "Batches yourself.",
+    ),
+    Concept(
+        "courier",
+        "The Courier",
+        "The worker that takes approved Patches from the queue and applies them to the Catalog.",
+    ),
+    Concept(
+        "catalog",
+        "The Catalog",
+        "Open Library's corpus of Works, Editions and Authors — the records a Patch ultimately changes.",
+    ),
+)
+
+
+# --- Schemata (derived from disk) ---------------------------------------------
+
+
+@dataclass(frozen=True)
+class SchemaField:
+    name: str
+    type: str
+    coarse: str
+    required: bool
+    description: str
+
+
+@dataclass(frozen=True)
+class SchemaDoc:
+    """One published schema, parsed for display."""
+
+    id: str
+    title: str
+    filename: str
+    fields: tuple[SchemaField, ...]
+    additional_properties: bool
+    raw: str
+    example: dict | None = None
+
+
+# Record type -> schema file. The edit verbs validate against the per-type
+# record schemas rather than a schema of their own, so the Edit row has no entry.
+SCHEMA_FILES = {
+    "import": "import.schema.json",
+    "edition": "edition.schema.json",
+    "work": "work.schema.json",
+    "author": "author.schema.json",
+}
+
+SCHEMA_TITLES = {
+    "import": "Book Record (import)",
+    "edition": "Edition",
+    "work": "Work",
+    "author": "Author",
+}
+
+
+def _field_type(spec: dict) -> str:
+    """A short, human type label for one JSON Schema property."""
+    if "$ref" in spec:
+        return spec["$ref"].split("/")[-1].replace("_", " ")
+    kind = spec.get("type")
+    if kind == "array":
+        items = spec.get("items", {})
+        return f"array of {_field_type(items)}" if items else "array"
+    if isinstance(kind, list):
+        return " or ".join(kind)
+    return kind or "object"
+
+
+def _coarse_type(spec: dict) -> str:
+    """A machine-checkable type for the in-browser playground: one of
+    string/number/boolean/array/object, or "any" when a ``$ref`` means the real
+    type lives in another file the browser validator doesn't resolve."""
+    if "$ref" in spec:
+        # string_array resolves to an array; everything else is left unchecked.
+        return "array" if spec["$ref"].endswith("string_array") else "any"
+    kind = spec.get("type")
+    if isinstance(kind, list) or kind is None:
+        return "any"
+    return kind if kind in {"string", "number", "integer", "boolean", "array", "object"} else "any"
+
+
+# Per-record-type example payloads, reused by the schemas and playground tabs.
+SCHEMA_EXAMPLES: dict[str, dict] = {
+    "import": _BOOK_RECORD_EXAMPLE,
+    "edition": _EDITION_RECORD_EXAMPLE,
+    "work": _WORK_RECORD_EXAMPLE,
+    "author": _AUTHOR_RECORD_EXAMPLE,
+}
+
+
+@cache
+def load_schema(record_type: str) -> SchemaDoc | None:
+    """Parse one published schema into display rows and its pretty-printed source.
+
+    Cached: the files are shipped with the code, so they can't change without a
+    restart. Returns ``None`` if the file is missing or unreadable, which the
+    template renders as a gap rather than a 500 — and which is the audit signal
+    that we claim a record type we have no schema for.
+    """
+    filename = SCHEMA_FILES[record_type]
+    path = SCHEMATA_DIR / filename
+    try:
+        raw = path.read_text(encoding="utf-8")
+        schema = json.loads(raw)
+    except OSError, ValueError:
+        logger.warning("Could not read schema %s — the Imports portal will show a gap for %r.", path, record_type)
+        return None
+    required = set(schema.get("required", []))
+    fields = tuple(
+        SchemaField(
+            name=name,
+            type=_field_type(spec),
+            coarse=_coarse_type(spec),
+            required=name in required,
+            description=spec.get("description", ""),
+        )
+        for name, spec in schema.get("properties", {}).items()
+        # Internal bookkeeping fields a submitter never sends.
+        if name not in {"revision", "latest_revision", "created", "last_modified", "type", "key"}
+    )
+    return SchemaDoc(
+        id=record_type,
+        title=SCHEMA_TITLES[record_type],
+        filename=filename,
+        fields=fields,
+        additional_properties=schema.get("additionalProperties", True),
+        raw=raw,
+        example=SCHEMA_EXAMPLES.get(record_type),
+    )
+
+
+def load_schemas() -> list[SchemaDoc]:
+    """Every record type's schema, in taxonomy order, skipping any we can't read."""
+    return [doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))]
+
+
+def build_playground_spec() -> dict:
+    """A compact, browser-checkable spec for the Book Record (import) schema.
+
+    The playground validates against the import schema only: it is the one true
+    submission schema today. The edition/work/author schemas describe the stored
+    record, not what a create Patch sends, so validating a Patch against their
+    ``required`` would mislead. Edit, Edition, Work and Author validation arrive
+    with those capabilities. Returns ``{}`` if the schema can't be read.
+    """
+    doc = load_schema("import")
+    if not doc:
+        return {}
+    return {
+        "title": doc.title,
+        "required": [f.name for f in doc.fields if f.required],
+        "additionalProperties": doc.additional_properties,
+        "fields": {f.name: f.coarse for f in doc.fields},
+        "example": doc.example,
+    }
+
+
+# --- Context and routes -------------------------------------------------------
+
+
+@dataclass
+class ImportsContext:
+    """Everything the shell and one section's body need to render."""
+
+    section: Section
+    sections: tuple[Section, ...] = SECTIONS
+    statuses: tuple[Status, ...] = STATUSES
+    categories: tuple[Category, ...] = CATEGORIES
+    edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
+    concepts: tuple[Concept, ...] = PROJECTS_AND_BATCHES
+    schemas: list[SchemaDoc] = field(default_factory=list)
+    playground_spec: dict = field(default_factory=dict)
+
+    @property
+    def playground_spec_json(self) -> str:
+        return json.dumps(self.playground_spec, ensure_ascii=False)
+
+    @property
+    def supported_count(self) -> int:
+        return sum(1 for category in self.categories for cap in category.capabilities if cap.status is SUPPORTED)
+
+    @property
+    def total_count(self) -> int:
+        return sum(len(category.capabilities) for category in self.categories)
+
+
+def build_context(section_id: str) -> ImportsContext:
+    section = next(candidate for candidate in SECTIONS if candidate.id == section_id)
+    context = ImportsContext(section=section)
+    if section_id == "schemas":
+        context.schemas = load_schemas()
+    elif section_id == "playground":
+        context.playground_spec = build_playground_spec()
+    return context
+
+
+class imports_portal(delegate.page):
+    path = "/developers/imports"
+
+    def GET(self):
+        return render_template("imports", build_context("overview"))
+
+
+class imports_portal_section(delegate.page):
+    path = r"/developers/imports/(overview|taxonomy|schemas|playground)"
+
+    def GET(self, section_id):
+        return render_template("imports", build_context(section_id))
+
+
+def setup():
+    pass

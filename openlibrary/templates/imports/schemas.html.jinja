@@ -1,0 +1,68 @@
+{#
+  Schemas — the published JSON Schema for each record type, parsed from disk by
+  imports_portal.py. A missing record type renders as a gap, which is the audit
+  signal that we claim support we have no schema for.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro nav() %}
+    <ul class="ds__nav-list">
+        {% for schema in schemas %}
+            <li><a href="#{{ schema.id }}">{{ schema.title }}</a></li>
+        {% endfor %}
+        <li><a href="#v2">Schemata v2</a></li>
+    </ul>
+{% endmacro %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-lead">
+            What to put in a Patch, per record type. Each table is parsed from the published
+            <a href="https://github.com/internetarchive/openlibrary/tree/master/openlibrary/schemata">schema files</a>,
+            so it is exactly what the Courier validates against — at submit and again at apply.
+        </p>
+    </section>
+    {% if not schemas %}
+        <p class="ds__empty">Could not read <code>openlibrary/schemata/</code>.</p>
+    {% endif %}
+    {% for schema in schemas %}
+        <section class="ds-section" id="{{ schema.id }}">
+            <h2 class="ds-section__title">{{ schema.title }}</h2>
+            <p class="ds-section__blurb">Source: <code>openlibrary/schemata/{{ schema.filename }}</code></p>
+            <div class="ds-table-wrap">
+                <table class="ds-table">
+                    <thead>
+                        <tr>
+                            <th>Field</th>
+                            <th>Type</th>
+                            <th>Required</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in schema.fields %}
+                            <tr>
+                                <td><code>{{ f.name }}</code></td>
+                                <td>{{ f.type }}</td>
+                                <td>{% if f.required %}<span class="imports-tag imports-tag--required">Required</span>{% else %}<span class="ds-table__muted">—</span>{% endif %}</td>
+                                <td>{{ f.description }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <details class="ds-deprecated">
+                <summary class="ds-deprecated__summary">Raw schema ({{ schema.filename }})</summary>
+                {{ m.json_block(schema.raw) }}
+            </details>
+        </section>
+    {% endfor %}
+    <section class="ds-section" id="v2">
+        <h2 class="ds-section__title">Schemata v2 — an open decision</h2>
+        <ol-banner variant="neutral">
+            <strong>Undecided: directory vs. filename prefix.</strong>
+            We expect to advance the schemata for v2 toward per-operation record schemas
+            (<code>import_book</code>, <code>import_work</code>, <code>import_author</code>). Whether <code>import</code>
+            becomes a directory (<code>schemata/import/book_schema.json</code>) or a filename prefix
+            (<code>schemata/import_book_schema.json</code>) is still Mek's call — it is flagged here, not chosen.
+        </ol-banner>
+    </section>
+{% endmacro %}

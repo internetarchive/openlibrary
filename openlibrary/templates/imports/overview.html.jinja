@@ -1,0 +1,73 @@
+{#
+  Overview — what the Imports system is, how to start, and a compact status
+  summary. The detailed checklist lives on the Taxonomy tab.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-lead">
+            Open Library has two contribution systems: <strong>Tasks</strong>, for librarians, and
+            <strong>Imports</strong>, for developers. With Imports you submit <strong>Patches</strong> — the unit of
+            contribution — that follow our published schemata. The Courier applies approved Patches to the Catalog.
+        </p>
+    </section>
+    <section class="ds-section" id="start">
+        <h2 class="ds-section__title">Getting started</h2>
+        <ol class="ds-prose-list ds-prose-list--numbered">
+            <li>
+                <a href="/account/create">Register for a free account</a> and <a href="/account/login">log in</a>.
+                For most contributors an account is all you need to submit a batch.
+            </li>
+            <li>Go to the <a href="/import/batch/new">Batch Import page</a>.</li>
+            <li>
+                Convert your book data into the required <code>jsonl</code> format, one Patch per line, following the
+                <a href="/developers/imports/schemas">schema for its record type</a>. Need help shaping your data? An AI assistant
+                can draft the mapping, or <a href="https://github.com/internetarchive/openlibrary/issues">open a GitHub issue</a>
+                describing your source and questions.
+            </li>
+            <li>
+                Submit with the <a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a>
+                or the <a href="/import/batch/new">Batch Import UI</a>.
+            </li>
+            <li>Staff or the librarian community reviews and approves submissions as time permits.</li>
+        </ol>
+    </section>
+    <section class="ds-section" id="status">
+        <h2 class="ds-section__title">What you can submit today</h2>
+        <p class="ds-section__blurb">
+            {{ supported_count }} of {{ total_count }} capabilities work in production now; the rest are being built or
+            planned. Each is tracked on the <a href="/developers/imports/taxonomy">Taxonomy</a> tab, which doubles as our
+            build checklist.
+        </p>
+        <dl class="imports-legend">
+            {% for status in statuses %}
+                <div class="imports-legend__row">
+                    <dt>{{ m.status_badge(status) }}</dt>
+                    <dd>
+                        {{ status.blurb }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+        <ul class="ds-prose-list imports-status-summary">
+            {% for category in categories %}
+                {% for cap in category.capabilities %}
+                    <li>
+                        {{ m.status_badge(cap.status) }}
+                        <a href="/developers/imports/taxonomy#{{ cap.id }}"><strong>{{ cap.number }}</strong> {{ cap.title }}</a>
+                    </li>
+                {% endfor %}
+            {% endfor %}
+        </ul>
+    </section>
+    <section class="ds-section" id="resources">
+        <h2 class="ds-section__title">Resources</h2>
+        <ul class="ds-prose-list imports-links">
+            <li><a href="/developers/imports/schemas">Schemas</a> — what to submit, per record type.</li>
+            <li><a href="https://github.com/internetarchive/openlibrary/blob/master/openlibrary/schemata/import.schema.json">Book Import Schema</a> (source).</li>
+            <li><a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a> — submit from the command line.</li>
+            <li><a href="https://docs.openlibrary.org/advanced/the-import-pipeline.html">Import Pipeline</a> — how imports are processed.</li>
+            <li><a href="https://docs.openlibrary.org/developers/backend/writing-bots.html#writing-bots">Bot Accounts</a> — for cases that need extra permissions.</li>
+        </ul>
+    </section>
+{% endmacro %}

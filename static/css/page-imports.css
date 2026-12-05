@@ -1,0 +1,229 @@
+/**
+ * The Imports developer portal at /developers/imports. Reuses the design
+ * portal's shell and doc-content blocks (the `.ds` and `.ds-*` classes) by
+ * importing its bundle, then adds the pieces specific to this portal: status
+ * badges, the capability cards, always-visible code blocks, and the playground.
+ * Render-blocking, so keep the additions lean.
+ */
+@import "page-design.css";
+
+/* ------------------------------------------------------------- status badges */
+.imports-status {
+  display: inline-block;
+  padding: 2px var(--spacing-inline-sm);
+  border: var(--border-overlay);
+  border-radius: var(--border-radius-badge);
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  white-space: nowrap;
+}
+.imports-status--supported {
+  border-color: var(--color-success-border);
+  background-color: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+.imports-status--in-progress {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+.imports-status--planned {
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+}
+
+/* ------------------------------------------------------------------- legend */
+.imports-legend,
+.imports-concepts {
+  margin: var(--spacing-stack-md) 0 0;
+}
+.imports-legend__row,
+.imports-concepts__row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--spacing-inline-md);
+  padding: var(--spacing-stack-xs) 0;
+}
+.imports-legend__row + .imports-legend__row,
+.imports-concepts__row + .imports-concepts__row {
+  border-top: 1px solid var(--color-border-extra-subtle);
+}
+.imports-concepts__term {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-heading);
+}
+.imports-legend dd,
+.imports-concepts__body {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.imports-status-summary {
+  margin-top: var(--spacing-stack-md);
+}
+.imports-status-summary li {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: baseline;
+  padding: var(--spacing-stack-xs) 0;
+}
+.imports-links li,
+.imports-status-summary li {
+  line-height: 1.6;
+}
+
+/* ------------------------------------------------------- capability cards */
+.imports-cap {
+  margin-top: var(--spacing-stack-md);
+  padding: var(--spacing-inset-md);
+  border: var(--border-card);
+  border-radius: var(--border-radius-card);
+}
+.imports-cap__header {
+  display: flex;
+  gap: var(--spacing-inline-md);
+  align-items: center;
+  justify-content: space-between;
+}
+.imports-cap__title {
+  margin: 0;
+  font-size: var(--font-size-body-medium);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-heading);
+}
+.imports-cap__number {
+  display: inline-block;
+  min-width: 2.5em;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.imports-cap__summary {
+  margin: var(--spacing-stack-xs) 0 0;
+  color: var(--color-text-secondary);
+}
+.imports-cap__cases {
+  margin-top: var(--spacing-stack-xs);
+}
+.imports-cap__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-cap__example-label {
+  margin: var(--spacing-stack-sm) 0 0;
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-muted);
+}
+
+/* --------------------------------------------------------------------- tags */
+.imports-tag {
+  display: inline-block;
+  padding: 2px var(--spacing-inline-sm);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-badge);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label-small);
+}
+a.imports-tag {
+  color: var(--color-link);
+  text-decoration: none;
+}
+.imports-tag--schema {
+  font-family: var(--font-family-code);
+}
+.imports-tag--review {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+.imports-tag--required {
+  border-color: var(--color-info-border);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+
+/* ----------------------------------------------- always-visible code blocks */
+/* `.ds-code` is toggle-gated (display: none) on the design page; here the
+   example payloads are primary content, so they use their own visible block
+   styled with the same tokens as `.ds-code__pre`. */
+.imports-code {
+  margin-top: var(--spacing-stack-xs);
+}
+.imports-code__pre {
+  margin: 0;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  overflow-x: auto;
+  border-radius: var(--border-radius-card);
+  background-color: var(--neutral-900);
+  color: var(--neutral-100);
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-label-medium);
+  line-height: 1.5;
+}
+.imports-code__pre code {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* --------------------------------------------------------------- playground */
+.imports-playground__toolbar {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  margin-bottom: var(--spacing-stack-sm);
+}
+.imports-playground__label {
+  display: block;
+  margin-bottom: var(--spacing-stack-xs);
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-muted);
+}
+.imports-playground__input {
+  display: block;
+  width: 100%;
+  min-height: 16rem;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-family-code);
+  /* 16px dodges iOS Safari auto-zoom on focus; see docs/frontend/design.md. */
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.imports-playground__result {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-playground__ok {
+  margin: 0;
+  color: var(--color-success-fg);
+  font-weight: var(--font-weight-medium);
+}
+.imports-playground__fail {
+  margin: 0;
+  color: var(--color-error-fg);
+  font-weight: var(--font-weight-medium);
+}
+.imports-playground__problems {
+  margin: var(--spacing-stack-xs) 0 0;
+  padding-inline-start: var(--spacing-inline-lg);
+}
+.imports-playground__problem {
+  padding: 2px 0;
+  list-style: disc;
+}
+.imports-playground__problem--error {
+  color: var(--color-error-fg);
+}

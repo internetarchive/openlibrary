@@ -347,6 +347,11 @@ $(function () {
         import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
+    const importsPlayground = document.querySelector('[data-imports-playground]');
+    if (importsPlayground) {
+        import('./imports-portal').then(module => module.initImportsPlayground(importsPlayground));
+    }
+
     // Author-suggestion avatars request photos with ?default=false, so a missing
     // photo 404s; hide the broken <img> to reveal the placeholder icon behind it
     // (mirrors the header search modal's _onAvatarError).

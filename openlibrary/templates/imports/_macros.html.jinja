@@ -1,0 +1,21 @@
+{#
+  Shared macros for the Imports portal sections. `rich` renders inline
+  `backticks` as <code>, matching the design portal's prose convention.
+#}
+{% macro status_badge(status) %}
+    <span class="imports-status imports-status--{{ status.id }}">{{ status.label }}</span>
+{% endmacro %}
+{% macro json_block(text) %}
+    <div class="imports-code">
+        <pre class="imports-code__pre"><code>{{ text }}</code></pre>
+    </div>
+{% endmacro %}
+{% macro rich(text) %}
+    {%- for part in text.split("`") -%}
+        {%- if loop.index0 is odd -%}
+            <code>{{ part }}</code>
+        {%- else -%}
+            {{ part }}
+        {%- endif -%}
+    {%- endfor -%}
+{% endmacro %}
