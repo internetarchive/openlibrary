@@ -72,7 +72,7 @@ def render_hit_rows(rows: list[FulltextRow], phrase: str, reading_states: dict[s
                 row.edition,
                 user=user,
                 availability=row.availability,
-                extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
+                extra_row=Markup(render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase)),
                 include_dropper=True,
                 reading_states=reading_states,
                 seq_index=seq_index,

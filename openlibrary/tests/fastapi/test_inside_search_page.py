@@ -333,6 +333,8 @@ def test_render_hit_rows_passes_the_readers_shelf_state_to_the_row_builder(monke
     assert build.call_args.kwargs["user"] is reader
     # The snippet's BookReader link searches for the phrase FTS was sent
     assert "q=%22rabbit%22" in build.call_args.kwargs["extra_row"]
+    # Rendered HTML, so the row builder trusts it rather than escaping it as text
+    assert isinstance(build.call_args.kwargs["extra_row"], Markup)
     assert rendered[0] == "<li>edition row</li>"
     # A hit with no OL edition still renders, from its IA metadata
     assert 'href="https://archive.org/details/b?' in str(rendered[1])

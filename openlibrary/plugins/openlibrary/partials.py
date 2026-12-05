@@ -707,7 +707,7 @@ def render_fulltext_suggestion_row(query: str, row: FulltextRow, seq_index: int,
         user=None,
         cta=False,
         availability=row.availability,
-        extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
+        extra_row=Markup(render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase)),
         seq_index=seq_index,
         show_title_year=True,
     )

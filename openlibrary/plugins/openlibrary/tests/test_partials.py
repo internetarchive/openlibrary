@@ -6,9 +6,11 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 import web
 from bs4 import BeautifulSoup
+from markupsafe import Markup
 from pydantic import ValidationError
 
 from infogami.utils import macro
+from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.vendors import betterworldbooks_fmt
 from openlibrary.plugins.openlibrary import code, home_genres  # noqa: F401  # code.setup() imports partials; import it first
@@ -34,6 +36,7 @@ from openlibrary.plugins.openlibrary.partials import (
     get_carousel_card_data,
     normalize_carousel_layout,
     query_carousel,
+    render_fulltext_suggestion_row,
 )
 from openlibrary.plugins.upstream import utils
 from openlibrary.plugins.upstream.yearly_reading_goals import YearlyGoal
@@ -790,3 +793,20 @@ class TestStoreLinks:
 
     def test_nothing_to_search_by_leaves_only_the_bwb_row(self):
         assert list(_stores(title="", isbn=None, asin=None)) == ["betterworldbooks"]
+
+
+def test_a_fulltext_band_row_passes_its_snippet_as_html(monkeypatch, request_context_fixture):
+    request_context_fixture(lang="en")
+    build = Mock(return_value="built-row")
+    monkeypatch.setattr("openlibrary.plugins.openlibrary.partials.build_search_result_row", build)
+    monkeypatch.setattr(
+        "openlibrary.plugins.openlibrary.partials.render_jinja_template",
+        lambda name, **kw: "<li>row</li>" if name == "SearchResultsWork.html.jinja" else render_jinja_template(name, **kw),
+    )
+    row = FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition={"key": "/books/OL1M"})
+
+    render_fulltext_suggestion_row("rabbit", row, seq_index=0)
+
+    snippet = build.call_args.kwargs["extra_row"]
+    assert isinstance(snippet, Markup)
+    assert '<ul class="fsi-quotes">' in snippet
