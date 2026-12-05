@@ -39,7 +39,7 @@ from openlibrary.plugins.openlibrary.lists import (
     get_user_lists,
 )
 from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
-from openlibrary.plugins.upstream.loan_status import build_loan_status
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
@@ -218,7 +218,7 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
 
 def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> Markup:
     """Render a carousel card's read/borrow call to action."""
-    status = build_loan_status(
+    status = LoanStatus.build(
         book,
         user=user,
         work_key=work_key,

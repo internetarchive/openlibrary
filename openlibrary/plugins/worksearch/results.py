@@ -14,7 +14,7 @@ from markupsafe import Markup
 
 from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, sanitize, urlsafe
-from openlibrary.plugins.upstream.loan_status import LoanStatus, build_loan_status
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
 from openlibrary.utils.request_context import get_request_lang
@@ -210,6 +210,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         editions = editions.get("docs") or []
 
     selected_ed = editions[0] if doc_type == "solr_edition" and editions else doc
+    # Written onto the edition, not just passed along: its cover, its provider and its
+    # lending state are all read from the edition's own availability.
     selected_ed["availability"] = selected_ed.get("availability", {}) or doc.get("availability", {}) or availability or {}
     ocaid = (selected_ed.get("ia") and selected_ed["ia"][0]) or selected_ed.get("ocaid")
     key = doc["key"]
@@ -270,7 +272,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     loan_status = None
     if cta:
-        loan_status = build_loan_status(
+        loan_status = LoanStatus.build(
             selected_ed,
             user=user,
             work_key=key,

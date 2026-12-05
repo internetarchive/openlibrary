@@ -26,7 +26,7 @@ from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
-from openlibrary.plugins.upstream.loan_status import build_loan_status
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.worksearch.results import build_search_result_row
 from openlibrary.utils.request_context import req_context
 
@@ -477,7 +477,7 @@ SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
         "show_years": False,
     },
     "LoanStatus.html.jinja": lambda: {
-        "status": build_loan_status({"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00"}, user=None, lending_state="borrowable", is_book_page=True),
+        "status": LoanStatus.build({"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00"}, user=None, lending_state="borrowable", is_book_page=True),
     },
     "SearchResultsWork.html.jinja": _sample_search_row,
     "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},

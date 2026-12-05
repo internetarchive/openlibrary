@@ -1,5 +1,5 @@
-$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, in_carousel=False, lending_state=None, cta_size='medium', debug=None)
+$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, analytics_override=None, in_carousel=False, lending_state=None, cta_size='medium', debug=None)
 
 $ user = get_current_user()
-$ status = build_loan_status(doc, work_key=work_key, listen=listen, is_book_page=is_book_page, check_loan_status=check_loan_status, analytics_override=analytics_override, in_carousel=in_carousel, lending_state=lending_state, cta_size=cta_size, debug=bool(query_param('debug')) if debug is None else debug, user=user, redirect_to=request.fullpath)
+$ status = LoanStatus.build(doc, work_key=work_key, listen=listen, is_book_page=is_book_page, check_loan_status=check_loan_status, analytics_override=analytics_override, in_carousel=in_carousel, lending_state=lending_state, cta_size=cta_size, debug=bool(query_param('debug')) if debug is None else debug, user=user, redirect_to=request.fullpath)
 $:render_jinja_template("LoanStatus.html.jinja", status=status)

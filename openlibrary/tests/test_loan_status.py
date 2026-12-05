@@ -1,5 +1,6 @@
-"""build_loan_status decides a book's call to action; LoanStatus.html.jinja renders it."""
+"""LoanStatus.build decides a book's call to action; LoanStatus.html.jinja renders it."""
 
+from datetime import datetime
 from typing import get_args
 from unittest.mock import MagicMock
 
@@ -10,7 +11,7 @@ from infogami.utils import macro
 from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.upstream import loan_status
-from openlibrary.plugins.upstream.loan_status import Cta, _cta, build_loan_status
+from openlibrary.plugins.upstream.loan_status import Cta, LoanStatus, _cta
 
 
 @pytest.fixture(autouse=True)
@@ -81,7 +82,7 @@ def test_every_cta_renders(cta, monkeypatch):
     monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=button)))
     example = CTA_EXAMPLES[cta]
 
-    status = build_loan_status(example["doc"], user=None, lending_state=example["lending_state"], is_book_page=example.get("is_book_page", False))
+    status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"], is_book_page=example.get("is_book_page", False))
 
     assert status.cta == cta
     assert _render(status).find(["a", "button", "ol-button", "p"]) is not None
@@ -90,7 +91,7 @@ def test_every_cta_renders(cta, monkeypatch):
 def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatch):
     """Not the Learn More or library lookup a book with nothing to read here would get."""
     monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
-    status = build_loan_status(_edition(), user=None, lending_state="partner")
+    status = LoanStatus.build(_edition(), user=None, lending_state="partner")
 
     assert render_jinja_template("LoanStatus.html.jinja", status=status).strip() == ""
 
@@ -98,7 +99,7 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatc
 def test_a_borrowed_book_on_the_book_page_renders_its_return_form():
     doc = _edition()
     doc["loan"] = {"expiry": "2026-10-01T00:00:00", "userid": "ol:patron"}
-    status = build_loan_status(doc, user=None, lending_state="borrowed", is_book_page=True, redirect_to="/books/OL1M")
+    status = LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, redirect_to="/books/OL1M")
 
     soup = _render(status)
 
@@ -110,7 +111,7 @@ def test_a_borrowed_book_on_the_book_page_renders_its_return_form():
 
 
 def test_a_signed_out_patron_joins_the_waitlist_through_login():
-    status = build_loan_status(_edition(users_on_waitlist=4), user=None, lending_state="waitlist", is_book_page=True)
+    status = LoanStatus.build(_edition(users_on_waitlist=4), user=None, lending_state="waitlist", is_book_page=True)
 
     soup = _render(status)
 
@@ -124,7 +125,7 @@ def test_a_signed_out_patron_joins_the_waitlist_through_login():
 
 def test_a_patron_next_in_line_can_leave_the_waitlist():
     user = WaitingUser({"position": 1, "wl_size": 2})
-    status = build_loan_status(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
+    status = LoanStatus.build(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
 
     soup = _render(status)
 
@@ -134,13 +135,13 @@ def test_a_patron_next_in_line_can_leave_the_waitlist():
 
 def test_a_patron_further_back_sees_their_place():
     user = WaitingUser({"position": 3, "wl_size": 5})
-    status = build_loan_status(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
+    status = LoanStatus.build(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
 
     assert "You are #3 of 5 on the waiting list." in _render(status).get_text()
 
 
 def test_off_the_book_page_the_waitlist_button_has_no_menu():
-    status = build_loan_status(_edition(), user=None, lending_state="waitlist")
+    status = LoanStatus.build(_edition(), user=None, lending_state="waitlist")
 
     soup = _render(status)
 
@@ -158,6 +159,35 @@ def test_off_the_book_page_the_waitlist_button_has_no_menu():
 )
 def test_printdisabled_button(availability, action, label):
     """A print-disabled book borrows like any other when a copy is free, and otherwise offers Special Access."""
-    status = build_loan_status(_edition(**availability), user=None, lending_state="printdisabled")
+    status = LoanStatus.build(_edition(**availability), user=None, lending_state="printdisabled")
 
     assert (status.ia_button.action, status.ia_button.label) == (action, label)
+
+
+def test_the_derived_fields_follow_the_lending_state():
+    borrowed = LoanStatus.build(_edition(), user=None, lending_state="borrowed", is_book_page=True)
+    checked_out = LoanStatus.build(_edition(), user=None, lending_state="checkedout", is_book_page=True)
+
+    assert (borrowed.show_return_form, borrowed.checked_out_note, borrowed.borrow_link) == (True, False, "/borrow/ia/abook00")
+    assert (checked_out.show_return_form, checked_out.checked_out_note) == (False, True)
+    assert LoanStatus.build(_edition(), user=None, lending_state="borrowed").show_return_form is False
+
+
+def test_only_an_edition_on_the_book_page_gets_the_locate_menu():
+    assert LoanStatus.build(_edition(), user=None, lending_state="waitlist", is_book_page=True).locate_menu
+    assert not LoanStatus.build(_edition(), user=None, lending_state="waitlist").locate_menu
+    assert not LoanStatus.build(_work(), user=None, lending_state="waitlist", is_book_page=True).locate_menu
+
+
+def test_a_loans_expiry_is_parsed_once_in_python():
+    doc = _edition()
+    doc["loan"] = {"expiry": "2026-10-01T12:30:00"}
+
+    status = LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True)
+
+    assert status.loan_expiry == datetime(2026, 10, 1, 12, 30)
+
+
+def test_timings_are_kept_only_for_debug():
+    assert LoanStatus.build(_edition(), user=None, lending_state="open").timings is None
+    assert LoanStatus.build(_edition(), user=None, lending_state="open", debug=True).timings is not None
