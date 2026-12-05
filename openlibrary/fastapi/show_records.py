@@ -16,7 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from pymarc.exceptions import PymarcException
 
-from openlibrary.catalog.get_ia import read_bulk_record
+from openlibrary.catalog.get_ia import bulk_record_lengths
 from openlibrary.catalog.marc import html
 from openlibrary.catalog.marc.marc_base import BadMARC
 from openlibrary.core import infobase_async
@@ -127,7 +127,7 @@ async def show_marc(
         return archive_org_error(e)
 
     try:
-        len_in_rec, next_length = read_bulk_record(result, length)
+        len_in_rec, next_length = bulk_record_lengths(result, length)
     except BadMARC:
         return SitePage("ERROR reading MARC for " + filename)
     if len_in_rec != length:
