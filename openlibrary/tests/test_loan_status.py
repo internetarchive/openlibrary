@@ -1,0 +1,149 @@
+"""build_loan_status decides a book's call to action; LoanStatus.html.jinja renders it."""
+
+from typing import get_args
+from unittest.mock import MagicMock
+
+import pytest
+from bs4 import BeautifulSoup
+
+from infogami.utils import macro
+from openlibrary.book_providers import Acquisition, ProviderReadButton
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.plugins.upstream import loan_status
+from openlibrary.plugins.upstream.loan_status import Cta, _cta, build_loan_status
+
+
+@pytest.fixture(autouse=True)
+def env(render_template, request_context_fixture):
+    request_context_fixture(lang="en")
+    # The templates' icon() renders through the Templetor icon macro.
+    macro.load_macros("openlibrary", lazy=True)
+
+
+class WaitingUser:
+    def __init__(self, waiting_loan):
+        self.waiting_loan = waiting_loan
+
+    def get_user_waiting_loans(self, ocaid, use_cache=False):
+        return self.waiting_loan
+
+
+def _edition(**availability):
+    return {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "availability": availability}
+
+
+def _work():
+    return {"key": "/works/OL1W", "title": "A Work", "availability": {}}
+
+
+def _render(status) -> BeautifulSoup:
+    return BeautifulSoup(render_jinja_template("LoanStatus.html.jinja", status=status), "lxml")
+
+
+@pytest.mark.parametrize(
+    ("lending_state", "is_book_page", "edition_key", "has_partner_button", "expected"),
+    [
+        ("borrowed", False, None, False, "ia_button"),
+        ("open", True, "OL1M", False, "ia_button"),
+        ("printdisabled", False, None, False, "ia_button"),
+        ("borrowable", False, None, False, "ia_button"),
+        ("partner", False, None, True, "partner"),
+        ("partner", True, "OL1M", False, None),
+        ("waitlist", False, None, False, "waitlist"),
+        ("preview_only", False, "OL1M", False, "learn_more"),
+        ("checkedout", False, None, False, "learn_more"),
+        ("preview_only", True, "OL1M", False, "worldcat"),
+        ("checkedout", True, "OL1M", False, "worldcat"),
+        ("checkedout", True, None, False, "checked_out"),
+        ("preview_only", True, None, False, None),
+        ("unavailable", True, None, False, "not_in_library"),
+    ],
+)
+def test_cta(lending_state, is_book_page, edition_key, has_partner_button, expected):
+    assert _cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=has_partner_button) == expected
+
+
+CTA_EXAMPLES = {
+    "ia_button": {"doc": _edition(), "lending_state": "borrowable"},
+    "partner": {"doc": _edition(), "lending_state": "partner"},
+    "waitlist": {"doc": _edition(), "lending_state": "waitlist"},
+    "learn_more": {"doc": _edition(), "lending_state": "preview_only"},
+    "worldcat": {"doc": _edition(), "lending_state": "preview_only", "is_book_page": True},
+    "checked_out": {"doc": _work(), "lending_state": "checkedout", "is_book_page": True},
+    "not_in_library": {"doc": _work(), "lending_state": "unavailable", "is_book_page": True},
+}
+
+
+@pytest.mark.parametrize("cta", get_args(Cta.__value__))
+def test_every_cta_renders(cta, monkeypatch):
+    acquisition = Acquisition(access="open-access", format="web", price=None, url="https://www.gutenberg.org/ebooks/1")
+    button = ProviderReadButton(acquisition, "Project Gutenberg", None)
+    monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=button)))
+    example = CTA_EXAMPLES[cta]
+
+    status = build_loan_status(example["doc"], user=None, lending_state=example["lending_state"], is_book_page=example.get("is_book_page", False))
+
+    assert status.cta == cta
+    assert _render(status).find(["a", "button", "ol-button", "p"]) is not None
+
+
+def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatch):
+    """Not the Learn More or library lookup a book with nothing to read here would get."""
+    monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
+    status = build_loan_status(_edition(), user=None, lending_state="partner")
+
+    assert render_jinja_template("LoanStatus.html.jinja", status=status).strip() == ""
+
+
+def test_a_signed_out_patron_joins_the_waitlist_through_login():
+    status = build_loan_status(_edition(users_on_waitlist=4), user=None, lending_state="waitlist", is_book_page=True)
+
+    soup = _render(status)
+
+    button = soup.select_one("form.join-waitlist button")
+    assert "js-login-intent" in button["class"]
+    assert button["data-action"] == "Join Waitlist"
+    assert button["data-title"] == "A Book"
+    assert soup.select_one("form.join-waitlist .cta-dropper") is not None
+    assert "Readers in line: 4" in soup.get_text()
+
+
+def test_a_patron_next_in_line_can_leave_the_waitlist():
+    user = WaitingUser({"position": 1, "wl_size": 2})
+    status = build_loan_status(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
+
+    soup = _render(status)
+
+    assert soup.select_one("form.leave-waitlist") is not None
+    assert "You are next on the waiting list" in soup.get_text()
+
+
+def test_a_patron_further_back_sees_their_place():
+    user = WaitingUser({"position": 3, "wl_size": 5})
+    status = build_loan_status(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
+
+    assert "You are #3 of 5 on the waiting list." in _render(status).get_text()
+
+
+def test_off_the_book_page_the_waitlist_button_has_no_menu():
+    status = build_loan_status(_edition(), user=None, lending_state="waitlist")
+
+    soup = _render(status)
+
+    assert soup.select_one(".cta-dropper") is None
+    assert soup.find(class_="waitinglist-message") is None
+
+
+@pytest.mark.parametrize(
+    ("availability", "action", "label"),
+    [
+        ({"is_printdisabled": True, "available_to_borrow": True}, "borrow", "Borrow"),
+        ({"is_printdisabled": True}, "read", "Special Access"),
+        ({"available_to_borrow": True}, "read", "Read"),
+    ],
+)
+def test_printdisabled_button(availability, action, label):
+    """A print-disabled book borrows like any other when a copy is free, and otherwise offers Special Access."""
+    status = build_loan_status(_edition(**availability), user=None, lending_state="printdisabled")
+
+    assert (status.ia_button.action, status.ia_button.label) == (action, label)
