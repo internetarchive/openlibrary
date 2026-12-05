@@ -36,12 +36,12 @@ from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.upstream.utils import (
     get_coverstore_public_url,
     get_language_name,
-    render_macro,
     safeget,
     urlencode,
     vue_component_html,
 )
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
+from openlibrary.plugins.worksearch.results import build_search_result_row
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
@@ -938,17 +938,18 @@ def render_search_rows(
 ) -> list[Markup]:
     """One rendered result row per work, in the order the page lists them.
 
-    SearchResultsWork is still Templetor (8 other callers, each with its own request state),
-    so it renders through the bridge. The row reads no request state itself: everything it
-    needs, the reader's reading states and the ?debug flag included, is passed in.
+    The row reads no thread-local request state: `site.get()` already caches the
+    request's user (loaded by `CurrentUserDep` on FastAPI), and the reader's
+    reading states and `?debug` flag are passed in.
     """
     # The subject keys are only in a doc when the patron has a sfw cookie.
     subject_keys = [doc.get("subject", []) for doc in search_response.docs]
+    user = get_current_user()
     rows = []
     for seq_index, (work, subjects) in enumerate(zip(works, subject_keys)):
-        rendered = render_macro(
-            "SearchResultsWork",
-            (work,),
+        row = build_search_result_row(
+            work,
+            user=user,
             show_librarian_extras=show_librarian_extras,
             include_dropper=True,
             reading_states=reading_states,
@@ -958,7 +959,7 @@ def render_search_rows(
             seq_index=seq_index,
             debug=debug,
         )
-        rows.append(Markup(str(rendered["__body__"])))
+        rows.append(Markup(render_jinja_template("SearchResultsWork.html.jinja", row=row)))
     return rows
 
 

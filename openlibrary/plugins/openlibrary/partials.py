@@ -15,6 +15,7 @@ from pydantic import BaseModel, BeforeValidator, Field
 
 from infogami.utils import delegate
 from infogami.utils.view import public
+from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
 from openlibrary.core import cache
 from openlibrary.core.follows import PubSub
@@ -38,13 +39,13 @@ from openlibrary.plugins.openlibrary.lists import (
     get_user_lists,
 )
 from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+from openlibrary.plugins.upstream.loan_status import build_loan_status
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_populated_languages,
     get_user_object,
     json_encode,
-    render_macro,
     urlencode,
 )
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals_async
@@ -54,6 +55,7 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
+from openlibrary.plugins.worksearch.results import build_search_result_row
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -214,13 +216,10 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
 
 
 def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None) -> Markup:
-    """Bridge call into the still-Templetor LoanStatus macro (183 lines, 8
-    other callers; out of scope for this conversion per issue #13570).
-    TODO: Convert LoanStatus to jinja and remove this bridge.
-    """
-    macro = render_macro(
-        "LoanStatus",
-        (book,),
+    """Render a carousel card's read/borrow call to action."""
+    status = build_loan_status(
+        book,
+        user=get_current_user(),
         work_key=work_key,
         listen=False,
         analytics_override="BookCarousel|{action}Click|%s" % key,
@@ -228,7 +227,7 @@ def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: 
         # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
         cta_size="small" if layout == "ol-carousel" else "medium",
     )
-    return Markup(str(macro["__body__"]))
+    return Markup(render_jinja_template("LoanStatus.html.jinja", status=status))
 
 
 class CarouselCardData(TypedDict):
@@ -258,8 +257,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
     """Gather data for books/custom_carousel_card.html.jinja.
 
     Like ReadingGoalProgressPartial.generate_async: Python gathers
-    (hasattr/DB), Jinja only renders. No HTML is built here except
-    loan_status_html which bridges the still-Templetor LoanStatus.
+    (hasattr/DB), Jinja only renders.
     """
 
     url = book.get("key") or book.url
@@ -697,20 +695,20 @@ class FullTextSuggestionsPartialResult:
 
 
 def render_fulltext_suggestion_row(query: str, row: FulltextRow, seq_index: int, all_words: bool = False) -> Markup:
-    """One band row. SearchResultsWork remains Templetor (8 other callers), so it renders here as a bridge."""
+    """One band row."""
     phrase = all_words_query(query) if all_words else phrase_query(query)
     if not row.edition:
         return Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase))
-    macro = render_macro(
-        "SearchResultsWork",
-        (row.edition,),
+    result_row = build_search_result_row(
+        row.edition,
+        user=None,
         cta=False,
         availability=row.availability,
         extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
         seq_index=seq_index,
         show_title_year=True,
     )
-    return Markup(str(macro["__body__"]))
+    return Markup(render_jinja_template("SearchResultsWork.html.jinja", row=result_row))
 
 
 class FullTextSuggestionsPartial:

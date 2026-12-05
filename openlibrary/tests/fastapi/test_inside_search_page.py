@@ -300,32 +300,37 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert not any(f"<li>query-{j}-ocaid</li>" in html for j in range(n) if j != i)
 
 
-def test_render_hit_rows_bridges_the_templetor_row_with_the_readers_shelf_state(monkeypatch, request_context_fixture):
-    """The row macro stays Templetor, so this is the contract that keeps it right under FastAPI.
-
-    Rendering takes the page's reading states and looks nothing up itself, so the
+def test_render_hit_rows_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch, request_context_fixture):
+    """Rendering takes the page's reading states and looks nothing up itself, so the
     route can call it on the event loop.
     """
     request_context_fixture(lang="en")
+    monkeypatch.setattr(inside_code, "get_current_user", lambda: None)
     edition = {"key": "/books/OL1M"}
     rows = [
         FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition=edition, availability={"status": "borrowable"}),
         FulltextRow(ocaid="b", snippets=[], title="No OL record"),
     ]
     states = {"/works/OL1W": {"shelf": "want_to_read"}}
-    macro = MagicMock(return_value={"__body__": "<li>edition row</li>"})
-    monkeypatch.setattr(inside_code, "render_macro", macro)
+    build = MagicMock(return_value="built-row")
+    monkeypatch.setattr(inside_code, "build_search_result_row", build)
+    real_render = inside_code.render_jinja_template
+    monkeypatch.setattr(
+        inside_code,
+        "render_jinja_template",
+        lambda name, **kw: "<li>edition row</li>" if name == "SearchResultsWork.html.jinja" else real_render(name, **kw),
+    )
 
     rendered = inside_code.render_hit_rows(rows, '"rabbit"', states)
 
-    assert macro.call_args.args == ("SearchResultsWork", (edition,))
-    assert macro.call_args.kwargs["include_dropper"] is True
-    assert macro.call_args.kwargs["reading_states"] == states
-    assert macro.call_args.kwargs["availability"] == {"status": "borrowable"}
-    assert macro.call_args.kwargs["seq_index"] == 0
-    assert macro.call_args.kwargs["show_title_year"] is True
+    assert build.call_args.args == (edition,)
+    assert build.call_args.kwargs["include_dropper"] is True
+    assert build.call_args.kwargs["reading_states"] == states
+    assert build.call_args.kwargs["availability"] == {"status": "borrowable"}
+    assert build.call_args.kwargs["seq_index"] == 0
+    assert build.call_args.kwargs["show_title_year"] is True
     # The snippet's BookReader link searches for the phrase FTS was sent
-    assert "q=%22rabbit%22" in macro.call_args.kwargs["extra_row"]
+    assert "q=%22rabbit%22" in build.call_args.kwargs["extra_row"]
     assert rendered[0] == "<li>edition row</li>"
     # A hit with no OL edition still renders, from its IA metadata
     assert 'href="https://archive.org/details/b?' in str(rendered[1])

@@ -37,7 +37,7 @@ def _work():
 
 
 def _render(status) -> BeautifulSoup:
-    return BeautifulSoup(render_jinja_template("LoanStatus.html.jinja", status=status, preview_dialog=False), "lxml")
+    return BeautifulSoup(render_jinja_template("LoanStatus.html.jinja", status=status), "lxml")
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,21 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatc
     monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
     status = build_loan_status(_edition(), user=None, lending_state="partner")
 
-    assert render_jinja_template("LoanStatus.html.jinja", status=status, preview_dialog=False).strip() == ""
+    assert render_jinja_template("LoanStatus.html.jinja", status=status).strip() == ""
+
+
+def test_a_borrowed_book_on_the_book_page_renders_its_return_form():
+    doc = _edition()
+    doc["loan"] = {"expiry": "2026-10-01T00:00:00", "userid": "ol:patron"}
+    status = build_loan_status(doc, user=None, lending_state="borrowed", is_book_page=True, redirect_to="/books/OL1M")
+
+    soup = _render(status)
+
+    form = soup.select_one("form.return-form")
+    assert form is not None
+    assert form["action"] == "/borrow/ia/abook00"
+    assert form.find("input", attrs={"name": "redirect"})["value"] == "/books/OL1M"
+    assert form.find("time")["datetime"] == "2026-10-01T00:00:00Z"
 
 
 def test_a_signed_out_patron_joins_the_waitlist_through_login():

@@ -1,11 +1,9 @@
-{# Renders a book's read/borrow call to action. Takes `status` (LoanStatus), `preview_dialog` (draw the page's one #bookPreview dialog after the preview buttons) and, for the return form, the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`. #}
+{# Renders a book's read/borrow call to action. Takes `status` (LoanStatus). #}
 {% if status.show_preview %}
     {% with ocaid=status.ocaid %}
         {% include "PreviewSearchInside.html.jinja" %}
     {% endwith %}
-    {% with render=preview_dialog %}
-        {% include "BookPreviewFloater.html.jinja" %}
-    {% endwith %}
+    {% include "BookPreviewFloater.html.jinja" %}
 {% endif %}
 {% if status.cta == 'ia_button' %}
     {% with button=status.ia_button, edition_key=status.edition_key, analytics_attr=status.track %}

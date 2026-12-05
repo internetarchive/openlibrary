@@ -85,3 +85,39 @@ def test_a_chapter_keeps_a_space_before_the_match(render_row):
     html = render_row(doc, highlighting={"chapter": ["OL1M | Part One.|<em>Whale</em>|12"]})
 
     assert BeautifulSoup(html, "lxml").select_one(".srw__chapter span").get_text() == "Part One. Whale"
+
+
+def test_series_without_a_position_and_caller_html_slots(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1S"],
+        series_name=["Discworld"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(
+        render_row(
+            doc,
+            attrs='data-seed="OL1M"',
+            decorations="<button>Remove</button>",
+            extra='<span class="meta">Added</span>',
+            extra_row='<div class="snippet">match</div>',
+            rating='<span class="stars">5</span>',
+            footer="<p>A <em>note</em></p>",
+        ),
+        "lxml",
+    )
+
+    item = soup.select_one("li.searchResultItem")
+    assert item["data-seed"] == "OL1M"
+    series = item.select_one(".bookseries a")
+    assert series["href"] == "/series/OL1S/Discworld"
+    assert series.get_text() == "Discworld"
+    assert item.select_one(".bookseries__position") is None
+    assert item.select_one(".decorations button").get_text() == "Remove"
+    assert item.select_one(".details .meta").get_text() == "Added"
+    assert item.select_one(".snippet").get_text() == "match"
+    assert item.select_one(".stars").get_text() == "5"
+    assert item.select_one(".list-books__note em").get_text() == "note"

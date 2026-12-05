@@ -126,9 +126,21 @@ def get_jinja_env() -> Environment:
     # static_url is used by many templates (site shell, nav, macros) so it
     # is a true Jinja global, like icon. Import here to avoid circular
     # import at module load time.
+    from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal, parse_datetime
     from openlibrary.plugins.upstream.code import static_url
+    from openlibrary.plugins.upstream.utils import commify_list, render_once, today
 
     env.globals["static_url"] = static_url
+    env.globals["render_once"] = render_once
+    env.globals["extract_year"] = extract_year
+    env.globals["today"] = today
+
+    env.filters["commify"] = commify
+    env.filters["format_decimal"] = format_decimal
+    env.filters["datestr"] = datestr
+    env.filters["datetimestr_utc"] = datetimestr_utc
+    env.filters["datetime_from_isoformat"] = lambda expiry: None if expiry is None else parse_datetime(expiry)
+    env.filters["commify_list"] = commify_list
 
     # A force-escape filter that works even under autoescape=True.
     # Jinja2's built-in ``escape``/``e`` filter is a no-op when autoescaping

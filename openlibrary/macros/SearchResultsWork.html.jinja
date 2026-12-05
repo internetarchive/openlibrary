@@ -1,5 +1,5 @@
 {# djlint:off H021 #}
-{# Renders one search-result row. Takes `row` (SearchResultRow), `preview_dialog` (draw the page's one #bookPreview dialog in this row) and the helpers its includes call. #}
+{# Renders one search-result row. Takes `row` (SearchResultRow). #}
 {% macro chapter_inner(chapter) %}
     <span>{{ chapter.before }} {{ chapter.match }}</span>
     {% if chapter.pagenum %}
@@ -43,7 +43,7 @@
                 {{ row.log['username'] }}
             </a> {{ _("added to") }}
             <a href="/people/{{ row.log['username'] }}/books/{{ row.log['shelf'].replace(' ', '-') }}"
-               class="feed-item--shelf">{{ row.log['shelf'] }}</a> {{ datestr(row.log['updated']) }}
+               class="feed-item--shelf">{{ row.log['shelf'] }}</a> {{ row.log['updated'] | datestr }}
         </div>
     {% endif %}
     <div class="sri__main">
@@ -63,9 +63,7 @@
             {% with ocaid=row.ocaid %}
                 {% include "BookPreview.html.jinja" %}
             {% endwith %}
-            {% with render=preview_dialog %}
-                {% include "BookPreviewFloater.html.jinja" %}
-            {% endwith %}
+            {% include "BookPreviewFloater.html.jinja" %}
         </span>
         <div class="details">
             <div class="resultTitle">
@@ -99,8 +97,8 @@
                 {% with ratings_count=row.ratings_count, ratings_average=row.ratings_average, want_to_read_count=row.want_to_read_count %}
                     {% include "StarRatingsByline.html.jinja" %}
                 {% endwith %}
-                {% if row.show_librarian_extras and row.doc.get('trending_z_score') is not none %}
-                    {% with doc=row.doc %}
+                {% if row.trending %}
+                    {% with doc=row.trending %}
                         {% include "TrendingBadge.html.jinja" %}
                     {% endwith %}
                 {% endif %}

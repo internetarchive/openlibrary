@@ -60,7 +60,6 @@ class IaPreview:
 class SearchResultRow:
     """What one row of the search results needs, with every lookup already done."""
 
-    doc: Any
     ocaid: str | None
     work_edition_url: str
     work_edition_all_url: str
@@ -84,6 +83,7 @@ class SearchResultRow:
     ratings_count: int
     ratings_average: float | None
     want_to_read_count: int
+    trending: Any
     shelf_button: Markup | None
     loan_status: LoanStatus | None
     show_work_title: bool
@@ -117,7 +117,11 @@ def _series_edge(doc: Any, doc_type: str) -> SeriesEdge | None:
             edge = doc["series"][0]
             return SeriesEdge(edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
         if doc.get("series_key"):
-            return SeriesEdge(doc["series_key"][0], doc["series_name"][0], doc["series_position"][0])
+            return SeriesEdge(
+                doc["series_key"][0],
+                (doc.get("series_name") or [None])[0],
+                (doc.get("series_position") or [None])[0],
+            )
     return None
 
 
@@ -170,6 +174,7 @@ def _chapters(doc: Any, selected_ed: Any, highlighting: dict | None) -> list[Cha
 def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     doc: Any,
     *,
+    user: User | None,
     decorations: Any = None,
     cta: bool = True,
     availability: dict | None = None,
@@ -186,7 +191,6 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     show_title_year: bool = False,
     reading_states: dict | None = None,
     layout: str | None = None,
-    user: User | None = None,
     debug: bool = False,
 ) -> SearchResultRow:
     doc_type = (
@@ -260,7 +264,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     language_count = len(languages) if languages and doc_type in ("infogami_work", "solr_work") else 0
     languages_display = None
     if language_count:
-        user_lang = get_request_lang() or "en"
+        user_lang = get_request_lang()
         languages_display = commify_list([get_language_name(lang.key if hasattr(lang, "key") else "/languages/" + lang, user_lang) for lang in languages])
 
     loan_status = None
@@ -273,7 +277,6 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         )
 
     return SearchResultRow(
-        doc=doc,
         ocaid=ocaid,
         work_edition_url=work_edition_url,
         work_edition_all_url=work_edition_all_url,
@@ -301,6 +304,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         ratings_count=doc.get("ratings_count") or 0,
         ratings_average=doc.get("ratings_average"),
         want_to_read_count=doc.get("want_to_read_count") or 0,
+        trending=doc if show_librarian_extras and doc.get("trending_z_score") is not None else None,
         shelf_button=shelf_button,
         loan_status=loan_status,
         show_work_title=doc_type == "solr_edition" or (doc_type == "infogami_edition" and edition_work is not None),

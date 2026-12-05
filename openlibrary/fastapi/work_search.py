@@ -2,8 +2,6 @@
 
 The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the same values
 web.py's handler passes, so both servers render the same page while both serve the path.
-The result rows still render through web.py's ``SearchResultsWork`` macro; ``render_search_rows``
-in that module is the one place that bridges them.
 """
 
 from __future__ import annotations

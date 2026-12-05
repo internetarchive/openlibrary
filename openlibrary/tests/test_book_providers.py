@@ -214,7 +214,6 @@ class TestOneReadPerCall:
 
 
 def _render_read_button(acquisition, show_locate=False, provider_loan=None) -> str:
-    helpers = web.template.Template.globals
     return render_jinja_template(
         "book_providers/read_button.html.jinja",
         edition_key="OL46539165M",
@@ -224,9 +223,6 @@ def _render_read_button(acquisition, show_locate=False, provider_loan=None) -> s
         show_locate=show_locate,
         provider_loan=provider_loan,
         redirect_to="/books/OL46539165M",
-        datestr=helpers["datestr"],
-        datetimestr_utc=helpers["datetimestr_utc"],
-        datetime_from_isoformat=helpers["datetime_from_isoformat"],
     )
 
 

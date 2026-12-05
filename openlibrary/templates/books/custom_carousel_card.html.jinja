@@ -4,9 +4,6 @@
     via get_carousel_card_data() (see partials.py) — like
     ReadingGoalProgressPartial — since Jinja has no `hasattr` and some checks
     (get_cover_url, get_waitinglist_size) can hit the DB.
-
-    LoanStatus is still Templetor (bridged) per issue #13570;
-    `loan_status_html` is pre-rendered in Python via render_macro("LoanStatus").
 #}
 {% from "TruncateString.html.jinja" import truncate_string %}
 {% from "FormatExpiry.html.jinja" import format_expiry %}

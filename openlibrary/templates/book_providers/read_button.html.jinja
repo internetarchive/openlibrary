@@ -1,4 +1,4 @@
-{# Takes `edition_key`, `acquisition` (a book provider acquisition), `provider_name`, `analytics_attr` (a callable rendering the tracking attribute), `show_locate` (add a menu with a library lookup; book page only), `provider_loan` (the patron's live loan at this provider, if they hold one), and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, plus `redirect_to` for the return form.
+{# Takes `edition_key`, `acquisition` (a book provider acquisition), `provider_name`, `analytics_attr` (a callable rendering the tracking attribute), `show_locate` (add a menu with a library lookup; book page only), `provider_loan` (the patron's live loan at this provider, if they hold one), and `redirect_to` for the return form.
    `provider_loan` takes precedence over `acquisition.access`, which is harvested from the provider's feed and so is the same for every patron. #}
 {% set show_locate = show_locate and edition_key %}
 {% set group_class = "cta-button-group cta-dropper" if show_locate else "cta-button-group" %}
@@ -72,7 +72,6 @@
     <div class="{{ group_class }}">
         <a href="/books/{{ edition_key }}/-/borrow?action=read"
            class="cta-btn cta-btn--shell"
-           data-ol-link-track="CTAClick|Preview"
            target="_blank"
            rel="noopener noreferrer"
            {{ analytics_attr("Preview") }}><span class="cta-btn__label">{{ _("Preview") }}</span></a>
