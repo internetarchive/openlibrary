@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import web
+from bs4 import BeautifulSoup
 
 from infogami.utils import macro
 from openlibrary.core.jinja import render_jinja_template
@@ -97,3 +98,12 @@ def test_a_search_row_asks_the_selected_edition_for_its_provider(monkeypatch):
 
     assert results.build_loan_status.call_args.kwargs["book_provider"] is None
     assert seen == ["/books/OL2M"]
+
+
+def test_the_preview_dialog_sits_inside_the_first_row(render_row):
+    doc = web.storage(key="/books/OL1M", title="A Book", ia=["abook00"], editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]}, availability={})
+
+    first, second = BeautifulSoup(render_row(doc), "lxml"), BeautifulSoup(render_row(doc), "lxml")
+
+    assert first.select_one("li.searchResultItem #bookPreview") is not None
+    assert second.find(id="bookPreview") is None

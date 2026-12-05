@@ -1,5 +1,5 @@
 {# djlint:off H021 #}
-{# Renders one search-result row. Takes `row` (SearchResultRow) and the helpers `datestr`, `truncate`, `extract_year`, `commify_list`, `commify`, `format_decimal`, `today`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`, `sanitize`, `urlsafe`. #}
+{# Renders one search-result row. Takes `row` (SearchResultRow), `preview_dialog` (draw the page's one #bookPreview dialog in this row) and the helpers `datestr`, `truncate`, `extract_year`, `commify_list`, `commify`, `format_decimal`, `today`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`, `sanitize`, `urlsafe`. #}
 {% macro chapter_inner(chapter) %}
     <span>{{ chapter.before | safe }}{{ chapter.match | safe }}</span>
     {% if chapter.pagenum %}
@@ -62,6 +62,9 @@
             </span>
             {% with ocaid=row.ocaid %}
                 {% include "BookPreview.html.jinja" %}
+            {% endwith %}
+            {% with render=preview_dialog %}
+                {% include "BookPreviewFloater.html.jinja" %}
             {% endwith %}
         </span>
         <div class="details">
