@@ -5,6 +5,7 @@ import io
 import json
 import pathlib
 import textwrap
+from datetime import date
 from typing import Any
 
 import jinja2
@@ -441,6 +442,25 @@ def test_ngettext_formats_named_placeholders(request_context_fixture):
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3, num=7) }}").render() == "7 books"
 
 
+# Templates that compute from their inputs (arithmetic, ranges, numeric filters)
+# can't render from RenderableUndefined alone, so they get representative data.
+SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
+    "BookByline.html.jinja": {
+        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A"}, {"name": "Anonymous"}],
+        "limit": 1,
+        "overflow_url": "/works/OL66554W",
+        "attrs": "",
+        "show_years": False,
+        "commify_list": ", ".join,
+    },
+    "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
+    "TrendingBadge.html.jinja": {
+        "doc": {"trending_z_score": 1.5, "trending_score_hourly_sum": 4, "trending_score_daily_0": 2},
+        "today": lambda: date(2026, 12, 5),
+    },
+}
+
+
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):
     """Every ``.jinja`` template should render structurally valid HTML.
 
@@ -459,7 +479,7 @@ def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests
     for path in sorted(macros):
         with subtests.test(template=path.name):
             tpl = env.get_template(path.name)
-            output = tpl.render()
+            output = tpl.render(**SAMPLE_CONTEXTS.get(path.name, {}))
             assert_valid_html(output)
 
     for path in sorted(templates):
@@ -489,8 +509,9 @@ def test_head_renders_shell(monkeypatch, request_context_fixture):
     assert 'rel="canonical"' in html
     assert "<title>My Page | Open Library</title>" in html
     assert "Open Library is an open, editable library catalog" in html
-    assert "window.OL_EXPERIMENTS = {};" in html
-    assert "@licstart" in html
+    assert '<script type="application/json" id="ol-experiments">{}</script>' in html
+    assert '<script src="/static/build/js/matomoSetup.js"' in html
+    assert 'data-days-registered="visitor"' in html
     assert "/static/build/css/page-user.css" in html
 
 
@@ -524,12 +545,14 @@ def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
 
 
 def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):
-    """Bots must not get the Matomo/analytics bootstrap, but keep the license notice."""
+    """Bots must not get the Matomo setup."""
     request_context_fixture(lang="en", is_bot=True)
-    html = _render_head(monkeypatch)
-    assert "_paq" not in html
-    assert "_mtm" not in html
-    assert "@licstart" in html
+    assert "matomoSetup.js" not in _render_head(monkeypatch)
+
+
+def test_head_omits_analytics_when_the_page_disables_it(monkeypatch, request_context_fixture):
+    request_context_fixture(lang="en")
+    assert "matomoSetup.js" not in _render_head(monkeypatch, disable_analytics=True)
 
 
 def test_head_escapes_page_values_unless_markup(monkeypatch, request_context_fixture):
@@ -577,7 +600,7 @@ def test_head_embeds_sentry_config_when_enabled(monkeypatch, request_context_fix
     html = _render_head(monkeypatch)
     assert '<meta name="sentry-trace" content="TRACE">' in html
     assert '<meta name="baggage" content="BAGGAGE">' in html
-    assert 'window.OL_SENTRY = {"dsn": "https://x"};' in html
+    assert '<script type="application/json" id="ol-sentry-config">{"dsn": "https://x"}</script>' in html
 
 
 def test_site_shell_renders_with_real_layout_context(monkeypatch, request_context_fixture):
@@ -596,6 +619,8 @@ def test_site_shell_renders_with_real_layout_context(monkeypatch, request_contex
     assert "<title>Shell Test | Open Library</title>" in html
     assert '<meta name="ol-icon-sprite"' in html
     assert "<p>hi</p>" in html
+    # The licence notice for the page's inline JS, shown to every visitor, bots included.
+    assert "@licstart" in html
 
 
 def test_third_party_scripts_load_async(monkeypatch, request_context_fixture):

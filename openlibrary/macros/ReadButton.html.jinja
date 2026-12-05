@@ -1,0 +1,19 @@
+{# Takes `button` (a ReadButtonState from get_read_button_state), `edition_key` for the reading-options menu, and `analytics_attr` (a callable rendering the tracking attribute). #}
+{% macro cta_link(button, analytics_attr) -%}
+    <a href="{{ button.stream_url }}"
+       title="{{ button.title }}"
+       class="cta-btn cta-btn--available cta-btn--{{ button.action }}{% if button.login_intent %} js-login-intent{% endif %}"
+       {{ analytics_attr(button.analytics_action) | safe }}
+       {{- button.intent_attrs | xmlattr }}
+       {% if button.loan_userid %}data-userid="{{ button.loan_userid }}"{% endif %}>{{ button.label }}</a>
+{%- endmacro %}
+{% if button.show_menu %}
+    <div class="cta-dropper cta-button-group">
+        {{ cta_link(button, analytics_attr) }}
+        {% with listen_url=button.listen_url, listen_title=button.listen_title, listen_track=analytics_attr(button.listen_analytics_action) %}
+            {% include "ReadingOptionsMenu.html.jinja" %}
+        {% endwith %}
+    </div>
+{% else %}
+    <div class="cta-button-group">{{ cta_link(button, analytics_attr) }}</div>
+{% endif %}

@@ -1,46 +1,5 @@
-$def with(ocaid, analytics_attr, borrow=False, listen=False, loan=None, label='', printdisabled=False, edition_key=None, book_title='')
+$def with(ocaid, analytics_attr, borrow=False, listen=False, loan=None, label='', printdisabled=False, edition_key=None, book_title='', in_carousel=False)
 
-$ stream_url = "/borrow/ia/%s?ref=ol" % ocaid
-
-$if printdisabled:
-  $ action = "read"
-  $ label = _("Special Access")
-  $ title = _("Special ebook access from the Internet Archive for patrons with qualifying print disabilities")
-  $ analytics_action = "PrintDisabled"
-$elif (borrow and not loan):
-  $ action = "borrow"
-  $ label = label or _("Borrow")
-  $ title = _("Borrow ebook from Internet Archive")
-  $ analytics_action = "Borrow"
-$else:
-  $ action = "read"
-  $ label = _("Read")
-  $ title = _("Read ebook from Internet Archive")
-  $ analytics_action = "Read"
-
-$ user = get_current_user()
-$ data_attr = get_preserve_intent_attrs(label, book_title, "book", "/books/%s" % edition_key) if (action == 'borrow') else ""
-$ login_class = "js-login-intent" if (data_attr and not user) else ""
-
-$ menu_items = [listen, edition_key]
-$ is_carousel = "BookCarousel" in str(analytics_attr(analytics_action))
-$if any(menu_items) and not is_carousel:
-  <div class="cta-dropper cta-button-group">
-    <a href="$(stream_url)" title="$title" class="cta-btn cta-btn--available cta-btn--$(action) $(login_class)"
-        $:analytics_attr(analytics_action)
-        $:data_attr
-        $if loan:
-          data-userid="$(loan['userid'])"
-        >$label</a>
-    $ listen_url = (stream_url + "&_autoReadAloud=show") if listen else None
-    $:macros.ReadingOptionsMenu(edition_key, listen_url=listen_url, listen_title="%s using Read Aloud" % title, listen_track=analytics_attr(action.capitalize() + 'Listen'))
-  </div>
-$else:
-  <div class="cta-button-group">
-    <a href="$(stream_url)" title="$title" class="cta-btn cta-btn--available cta-btn--$(action) $(login_class)"
-        $:analytics_attr(analytics_action)
-        $:data_attr
-        $if loan:
-          data-userid="$(loan['userid'])"
-        >$label</a>
-  </div>
+$ button = get_read_button_state(ocaid, borrow=borrow, loan=loan, printdisabled=printdisabled, label=label, listen=listen, edition_key=edition_key, book_title=book_title, signed_in=bool(get_current_user()), in_carousel=in_carousel)
+$ analytics = lambda action: str(analytics_attr(action))
+$:render_jinja_template("ReadButton.html.jinja", button=button, edition_key=edition_key, analytics_attr=analytics)

@@ -1,4 +1,4 @@
-$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, lending_state=None, cta_size='medium')
+$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, in_carousel=False, lending_state=None, cta_size='medium', debug=None)
 $# Takes following parameters:
 $# * doc - Can be a Work, Edition, or solr dict.
 $# * listen - whether to display listen button
@@ -7,9 +7,13 @@ $#     preview, search inside, library lookup and status lines
 $# * check_loan_status - whether to check the user's loan status to determine read button
 $# * lending_state - pass in when already resolved (e.g. /works and /books
 $#     pages, via prepare_book_page()) to avoid recomputing it below
+$# * in_carousel - carousel cards pass True; they have no room for the reading-options menu
 $# * cta_size - ol-button size for the buttons; ol-carousel cards pass 'small'
 $#     (the legacy .cta-btn is sized to match in buttonCta.css)
+$# * debug - whether to print the loan-status timings; the caller passes it when
+$#     rendering from outside web.py (a FastAPI page), else the ?debug param decides
 $#
+$ debug = bool(query_param('debug')) if debug is None else debug
 $# Off the book page (carousels, search results, lists, the reading log) a book
 $# always ends in a button: one that can't be read here gets one secondary
 $# "Learn More" to its page instead of a preview, a library lookup, or a status
@@ -71,7 +75,7 @@ $def learn_more():
 $if lending_state == 'borrowed':
   $if is_book_page:
     $:macros.PreviewSearchInside(ocaid)
-  $:macros.ReadButton(ocaid, analytics_attr, loan=user_loan, listen=listen, edition_key=edition_key, book_title=book_title)
+  $:macros.ReadButton(ocaid, analytics_attr, in_carousel=in_carousel, loan=user_loan, listen=listen, edition_key=edition_key, book_title=book_title)
   $if is_book_page:
     $:macros.ReturnForm(borrow_link, user_loan['expiry'], analytics_track="LoanStatus|ReturnClick")
 
@@ -88,7 +92,7 @@ $elif lending_state == 'open':
   $# Open / Publicly Readable (Unrestricted)
   $if is_book_page:
     $:macros.PreviewSearchInside(ocaid)
-  $:macros.ReadButton(ocaid, analytics_attr, listen=listen, edition_key=edition_key, book_title=book_title)
+  $:macros.ReadButton(ocaid, analytics_attr, in_carousel=in_carousel, listen=listen, edition_key=edition_key, book_title=book_title)
 
 $elif lending_state == 'printdisabled':
   $# Exemptions for patrons with Print Disabilities
@@ -96,12 +100,12 @@ $elif lending_state == 'printdisabled':
   $ std_borrow = availability.get("available_to_borrow") or availability.get("available_to_browse")
   $if is_book_page and (availability.get('is_printdisabled') or availability.get('is_lendable')):
     $:macros.PreviewSearchInside(ocaid)
-  $:macros.ReadButton(ocaid, analytics_attr, borrow=pd_eligible, printdisabled=not std_borrow, listen=listen, edition_key=edition_key, book_title=book_title)
+  $:macros.ReadButton(ocaid, analytics_attr, in_carousel=in_carousel, borrow=pd_eligible, printdisabled=not std_borrow, listen=listen, edition_key=edition_key, book_title=book_title)
 
 $elif lending_state == 'borrowable':
   $if is_book_page:
     $:macros.PreviewSearchInside(ocaid)
-  $:macros.ReadButton(ocaid, analytics_attr, borrow=True, listen=listen, edition_key=edition_key, book_title=book_title)
+  $:macros.ReadButton(ocaid, analytics_attr, in_carousel=in_carousel, borrow=True, listen=listen, edition_key=edition_key, book_title=book_title)
 
 $elif lending_state == 'waitlist':
   $if is_book_page:
@@ -197,7 +201,7 @@ $elif is_book_page:
 $else:
   $:learn_more()
 
-$if query_param('debug'):
+$if debug:
   $ loanstatus_end_time = time() - loanstatus_start_time
   <p>get_waiting_loan_for(ocaid) took $("%.2f" % waiting_loan_total_time) seconds</p>  $# detect-missing-i18n-skip-line
   <p>get_loan_for(ocaid) took $("%.2f" % get_loan_for_total_time) seconds</p>  $# detect-missing-i18n-skip-line

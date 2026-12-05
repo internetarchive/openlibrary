@@ -406,16 +406,18 @@ async def test_reading_log_passes_sort_to_shelf_query(sort_order, expected):
     assert get_users_logged_books.await_args.kwargs["sort"] == expected
 
 
-def _render_reading_log(monkeypatch, requested: str, owners_page: bool, shelf_count: int = 0, used: str | None = "created desc") -> MagicMock:
+def _render_reading_log(
+    monkeypatch, requested: str, owners_page: bool, shelf_count: int = 0, used: str | None = "created desc", year: int | None = None, **params
+) -> MagicMock:
     """Renders a shelf where `requested` is the sort asked for and `used` the one the shelf came back in."""
-    monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, sort=requested))
+    monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults | params, sort=requested))
     monkeypatch.setattr(mybooks, "add_availability", lambda docs, mode: docs)
     monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
     monkeypatch.setattr(mybooks, "render", MagicMock())
     mb = MagicMock(key="want-to-read", is_my_page=owners_page, counts={"want-to-read": shelf_count})
     mb.readlog.get_works.return_value = MagicMock(docs=[], total_results=0, ratings=[], sort=used)
 
-    mybooks.mybooks_readinglog().render_template(mb)
+    mybooks.mybooks_readinglog().render_template(mb, year=year)
     return mb
 
 
@@ -450,6 +452,41 @@ def test_reading_log_menu_leaves_out_unavailable_sorts(monkeypatch, requested, o
 
     assert mb.readlog.get_works.call_args.kwargs["sort_order"] == asked_for
     assert mybooks.render["account/reading_log"].call_args.kwargs["unavailable_sorts"] == unavailable
+
+
+@pytest.mark.parametrize(("requested", "used", "shown"), [("asc", "created asc", "asc"), ("desc", "created desc", "desc"), ("title", "created desc", "desc")])
+def test_year_page_only_sorts_by_date_added(monkeypatch, requested, used, shown):
+    monkeypatch.setattr(mybooks, "get_fulltext_min", lambda: "borrowable")
+    mb = _render_reading_log(monkeypatch, requested, owners_page=True, used=used, year=2026, q="tolkien", mode="ebooks")
+
+    asked_for = mb.readlog.get_works.call_args.kwargs
+    assert asked_for["sort_order"] == shown
+    assert asked_for["year"] == 2026
+    assert asked_for["q"] == "tolkien"
+    assert asked_for["fq"]
+    rendered = mybooks.render["account/reading_log"].call_args.kwargs
+    assert rendered["sort_order"] == shown
+    assert set(rendered["unavailable_sorts"]) == {"title", "old", "rating", "want_to_read"}
+
+
+@pytest.mark.parametrize(
+    ("selected_year", "value", "label"),
+    [(None, "all", "All Time"), ("2026", "2026", "2026 (3)"), ("1999", "1999", "1999")],
+)
+def test_year_menu(selected_year, value, label):
+    mb = mybooks.MyBooksTemplate.__new__(mybooks.MyBooksTemplate)
+    mb.username = "alice"
+    mb.yearly_reads = [(2026, 3), (2024, 1)]
+    mb.selected_year = selected_year
+
+    menu = mb.get_year_menu()
+
+    assert (menu.selected_value, menu.selected_label) == (value, label)
+    assert [(item.label, item.url) for item in menu.items] == [
+        ("All Time", "/people/alice/books/already-read"),
+        ("2026 (3)", "/people/alice/books/already-read/year/2026"),
+        ("2024 (1)", "/people/alice/books/already-read/year/2024"),
+    ]
 
 
 class TestPendingActionBanner:

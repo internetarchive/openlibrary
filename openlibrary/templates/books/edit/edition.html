@@ -208,7 +208,7 @@ $jsdef render_work_autocomplete_item(item):
                     <span class="tip"></span>
                 </div>
                 <div class="input">
-                    <div id="role-errors" class="note" style="display: none"></div>
+                    <div id="role-errors" class="note" hidden></div>
                     <table class="identifiers">
                     <tbody>
                         <tr id="roles-form">
@@ -233,14 +233,17 @@ $jsdef render_work_autocomplete_item(item):
                     </table>
                     <table class="identifiers">
                         <tbody id="roles-display">
-                            <tr id="roles-template" class="repeat-item" style="display: none;">
-                                <td align="right"><strong>{{role}}</strong></td>
-                                <td>{{name}}
-                                    <input type="hidden" name="{{prefix}}contributors--{{index}}--role" value="{{role}}"/>
-                                    <input type="hidden" name="{{prefix}}contributors--{{index}}--name" value="{{name}}"/>
-                                </td>
-                                <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this contributor')">[x]</a></td>
-                            </tr>
+                            <template id="roles-template">
+                                <tr class="repeat-item">
+                                    <td align="right"><strong data-repeat-text="role"></strong></td>
+                                    <td>
+                                        <span data-repeat-text="name"></span>
+                                        <input type="hidden" name="role"/>
+                                        <input type="hidden" name="name"/>
+                                    </td>
+                                    <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this contributor')">[x]</a></td>
+                                </tr>
+                            </template>
                             $ work = book.works[0]
                             $for i, a in enumerate(work.get_authors()):
                                 <tr class="repeat-item">
@@ -249,7 +252,7 @@ $jsdef render_work_autocomplete_item(item):
                                     <td></td>
                                 </tr>
                             $for i, c in enumerate(book.contributors):
-                                <tr class="repeat-item">
+                                <tr id="roles--$i" class="repeat-item">
                                     <td align="right"><strong>$c.role</strong></td>
                                     <td>$c.name
                                         <input type="hidden" name="edition--contributors--${i}--role" value="$c.role"/>
@@ -463,7 +466,7 @@ $jsdef render_work_autocomplete_item(item):
     <legend>$_("Classifications")</legend>
     <div class="formBack">
 
-        <div id="classification-errors" class="note" style="display: none"></div>
+        <div id="classification-errors" class="note" hidden></div>
         <div class="formElement">
             <div class="label">
                 <label for="select-classification">$_("Do you know any classifications of this edition?")</label>
@@ -491,15 +494,17 @@ $jsdef render_work_autocomplete_item(item):
                         </td>
                     </tr>
                     <tbody id="classifications-display">
-                        <tr id="classifications-template" style="display: none;" class="repeat-item">
-                            $# TODO: Move JS out of template
-                            <td align="right"><strong>{{\$("#select-classification").find("option[value='" + name + "']").attr("data-full-label")}}</strong></td>
-                            <td>{{value}}
-                                <input type="hidden" name="{{prefix}}classifications--{{index}}--name" value="{{name}}"/>
-                                <input type="hidden" name="{{prefix}}classifications--{{index}}--value" value="{{value}}"/>
-                            </td>
-                            <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this classification')">[x]</a></td>
-                        </tr>
+                        <template id="classifications-template">
+                            <tr class="repeat-item">
+                                <td align="right"><strong data-repeat-text="label"></strong></td>
+                                <td>
+                                    <span data-repeat-text="value"></span>
+                                    <input type="hidden" name="name"/>
+                                    <input type="hidden" name="value"/>
+                                </td>
+                                <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this classification')">[x]</a></td>
+                            </tr>
+                        </template>
                         $for i, id in enumerate(book.get_classifications().values()):
                         <tr id="classifications--$i" class="repeat-item">
                             <td align="right"><strong>$classification_labels.get(id.name, id.name)</strong></td>
