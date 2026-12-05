@@ -117,6 +117,12 @@ $def with (books=None, books_wo_isbns=None)
     </div>
 
     <input type="submit" class="import-submit cta-btn cta-btn--unavailable" value="$ungettext('Import %(count)s Book', 'Import %(count)s Books', len(books), count=len(books))">
+    <div class="import-summary" role="status">
+      <p class="import-summary-text hidden"></p>
+      <ol-button variant="primary" size="small" class="download-failures hidden">
+        $_("Download the books that could not be imported")
+      </ol-button>
+    </div>
     $ keys = ['ISBN', 'Title', 'My Rating', 'Exclusive Shelf', 'Date Read']
     <div class="div-class">
       <table class="import-table">
