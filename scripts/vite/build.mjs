@@ -310,7 +310,8 @@ async function runJs() {
         ['sw', resolve(root, 'openlibrary/plugins/openlibrary/js/service-worker.js')],
         ['partnerLib', resolve(root, 'openlibrary/plugins/openlibrary/js/partner_ol_lib.js')],
         ['providerPopupResult', resolve(root, 'openlibrary/plugins/openlibrary/js/provider_popup_result.js')],
-        ['matomoSetup', resolve(root, 'openlibrary/plugins/openlibrary/js/matomo_setup.js')]
+        ['matomoSetup', resolve(root, 'openlibrary/plugins/openlibrary/js/matomo_setup.js')],
+        ['clientJs', resolve(root, 'openlibrary/plugins/openlibrary/js/client_js.js')]
     ];
     const iifeResults = await Promise.allSettled(iifeJobs.map(([name, entry]) => build(getJsIifeConfig(name, entry, outDir))));
     const iifeFailures = iifeResults.map((res, i) => ({ res, name: iifeJobs[i][0] })).filter(({ res }) => res.status === 'rejected');
