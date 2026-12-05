@@ -62,9 +62,10 @@ from functools import cache
 
 import jsonpatch
 import jsonschema
-import web
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT4
+
+from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.imports")
 
@@ -416,7 +417,7 @@ def apply_edit_submission(record: dict, comment: str | None = None) -> EditResul
     assert target is not None  # validated above
     key = record[target]
 
-    doc = web.ctx.site.get(key)
+    doc = site.get().get(key)
     if doc is None:
         return EditResult(EditOutcome.MISSING, key=key, message=f"no document at {key}")
 
@@ -426,7 +427,7 @@ def apply_edit_submission(record: dict, comment: str | None = None) -> EditResul
 
     base = None
     if (based_on := _parse_based_on(record.get("based_on"))) is not None:
-        base_doc = web.ctx.site.get(key, revision=based_on)
+        base_doc = site.get().get(key, revision=based_on)
         base = base_doc.dict() if base_doc else None
 
     plan = apply_patch(target, live, record, base)
@@ -443,7 +444,7 @@ def apply_edit_submission(record: dict, comment: str | None = None) -> EditResul
         return EditResult(EditOutcome.INVALID, key=key, message="patch introduces invalid value(s): " + "; ".join(new_errors))
 
     comment = comment or f"BookWorm edit submission (based_on v{based_on})"
-    web.ctx.site.save(plan.doc, comment=comment, action="edit-book")
+    site.get().save(plan.doc, comment=comment, action="edit-book")
 
     logger.info("edit submission applied to %s (based_on v%s): %s", key, based_on, plan.message)
     return EditResult(EditOutcome.APPLIED, key=key, message=comment)
