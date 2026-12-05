@@ -187,7 +187,6 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     layout: str | None = None,
     user: User | None = None,
     book_provider: Any = None,
-    redirect_to: str = "",
     debug: bool = False,
 ) -> SearchResultRow:
     doc_type = (
@@ -271,7 +270,6 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
             user=user,
             book_provider=get_book_provider(selected_ed),
             work_key=key,
-            redirect_to=redirect_to,
             debug=debug,
         )
 

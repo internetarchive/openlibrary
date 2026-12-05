@@ -94,7 +94,7 @@ def test_a_search_row_asks_the_selected_edition_for_its_provider(monkeypatch):
     monkeypatch.setattr(results, "get_book_provider", lambda doc: seen.append(doc.get("key")))
     monkeypatch.setattr(results, "build_loan_status", MagicMock())
 
-    results.build_search_result_row(work, cta=True, user=None, book_provider=MagicMock(), redirect_to="", reading_states={})
+    results.build_search_result_row(work, cta=True, user=None, book_provider=MagicMock(), reading_states={})
 
     assert results.build_loan_status.call_args.kwargs["book_provider"] is None
     assert seen == ["/books/OL2M"]

@@ -940,8 +940,7 @@ def render_search_rows(
 
     SearchResultsWork is still Templetor (8 other callers, each with its own request state),
     so it renders through the bridge. The row reads no request state itself: everything it
-    needs, the reader's reading states and the ?debug flag included, is passed in; search rows
-    have no return form to send the reader back from, so they get no redirect target.
+    needs, the reader's reading states and the ?debug flag included, is passed in.
     """
     # The subject keys are only in a doc when the patron has a sfw cookie.
     subject_keys = [doc.get("subject", []) for doc in search_response.docs]
@@ -958,7 +957,6 @@ def render_search_rows(
             highlighting=(search_response.highlighting or {}).get(work.key),
             seq_index=seq_index,
             debug=debug,
-            redirect_to="",
         )
         rows.append(Markup(str(rendered["__body__"])))
     return rows
