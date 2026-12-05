@@ -131,14 +131,9 @@ function setupAutocomplete(
             const lang = new URLSearchParams(location.search).get('lang');
             if (lang !== null) url.searchParams.set('lang', lang);
             const response = await fetch(url, { signal });
-            if (!response.ok) return [];
             const records = filterResults(await response.json(), value);
             const create = addNew === true || (typeof addNew === 'function' && addNew(term));
             return mapApiResultsToAutocompleteSuggestions(records, record => highlight(formatItem(record), term), create ? newName || term : null);
-        },
-        render(option, item) {
-            // formatItem is the existing escaped $jsdef renderer for this catalog type.
-            option.innerHTML = item.label;
         },
         select
     });
@@ -151,7 +146,7 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
     const { allowEmpty, recentStore, requirePickMessage, sortable, preserveKey } = options;
 
     function bindInput(input) {
-        if (input.type === 'hidden' || input.readOnly || input.disabled) return;
+        if (input.type === 'hidden' || input.readOnly) return;
         const row = input.closest('.ac-input');
         const key = row.querySelector('.ac-input__value');
         const preview = row.querySelector('.ac-input__preview');
@@ -191,9 +186,6 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             row.querySelectorAll('[name]').forEach(field => {
                 field.name = field.name.replace(/\d+/, index);
                 if (field.id) field.id = field.id.replace(/\d+/, index);
-            });
-            row.querySelectorAll('label[for]').forEach(label => {
-                label.htmlFor = label.htmlFor.replace(/\d+/, index);
             });
         });
     }

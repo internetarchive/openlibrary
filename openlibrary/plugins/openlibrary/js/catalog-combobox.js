@@ -6,7 +6,7 @@ let nextListId = 0;
  * Enhance an editor's existing input and keep its native form association.
  * Selections use the ol-autocomplete-select event from #14598 with an extra catalog key.
  */
-export function initCatalogCombobox(input, { query, render, select, searchOnFocus = false }) {
+export function initCatalogCombobox(input, { query, select, searchOnFocus = false }) {
     const list = document.createElement('ul');
     list.className = 'ac_results';
     list.id = `catalog-options-${nextListId++}`;
@@ -58,7 +58,7 @@ export function initCatalogCombobox(input, { query, render, select, searchOnFocu
         close();
     }
 
-    function show(results, term) {
+    function show(results) {
         if (!results.length) return;
         items = results;
         list.replaceChildren();
@@ -76,7 +76,8 @@ export function initCatalogCombobox(input, { query, render, select, searchOnFocu
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
             option.setAttribute('aria-label', item.value);
-            render(option, item, term);
+            // Labels come from the catalog's escaped $jsdef renderers.
+            option.innerHTML = item.label;
             list.append(option);
         });
         document.body.append(list);
@@ -92,12 +93,9 @@ export function initCatalogCombobox(input, { query, render, select, searchOnFocu
         timeout = setTimeout(async () => {
             const current = new AbortController();
             request = current;
-            const term = input.value;
             try {
-                const results = await query(term, current.signal);
-                if (current === request && input.isConnected && document.activeElement === input && input.value === term) {
-                    show(results, term);
-                }
+                const results = await query(input.value, current.signal);
+                if (current === request) show(results);
             } catch {
                 // This lookup is optional. The field stays editable when it fails.
             }

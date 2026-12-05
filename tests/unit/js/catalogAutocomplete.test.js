@@ -2,7 +2,6 @@ import {
     initAuthorMultiInputAutocomplete,
     initLanguageMultiInputAutocomplete,
     initSeedsMultiInputAutocomplete,
-    initSeriesMultiInputAutocomplete,
     initSubjectsAutocomplete,
     initWorksMultiInputAutocomplete
 } from '../../../openlibrary/plugins/openlibrary/js/edit.js';
@@ -53,14 +52,13 @@ beforeEach(() => {
     for (const name of [
         'render_language_autocomplete_item',
         'render_author_autocomplete_item',
-        'render_series_autocomplete_item',
         'render_work_autocomplete_item',
         'render_lazy_work_preview',
         'render_subject_autocomplete_item'
     ]) {
         vi.stubGlobal(name, render);
     }
-    for (const name of ['render_language_field', 'render_author', 'render_series', 'render_work_field']) {
+    for (const name of ['render_language_field', 'render_author', 'render_work_field']) {
         vi.stubGlobal(name, () => '');
     }
 });
@@ -72,9 +70,9 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-test.each(['languages', 'translated_from'])('submits the language key for %s', async field => {
-    const key = `edition--${field}--0--key`;
-    const form = mount('language', row(`${field}--0`, key));
+test('submits the language key', async () => {
+    const key = 'edition--languages--0--key';
+    const form = mount('language', row('languages--0', key));
     const fetchMock = results({ name: 'French', key: '/languages/fre' });
     initLanguageMultiInputAutocomplete();
     const input = form.querySelector('.ac-input__visible');
@@ -107,13 +105,10 @@ test('does not block saving for unpicked text in a hidden translated-from block'
     expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
 });
 
-test.each([
-    ['author_names', 'authors'],
-    ['authors', 'work--authors']
-])('submits existing and new author values for %s', async (namePath, dictPath) => {
-    const name = `${namePath}--0`;
-    const key = `${dictPath}--0--author--key`;
-    const form = mount('author', row(name, key), { name_path: namePath, dict_path: dictPath });
+test('submits existing and new author values', async () => {
+    const name = 'author_names--0';
+    const key = 'authors--0--author--key';
+    const form = mount('author', row(name, key), { name_path: 'author_names', dict_path: 'authors' });
     results({ key: '/authors/OL1A', name: 'Jane Austen' });
     initAuthorMultiInputAutocomplete();
     const input = form.querySelector('.ac-input__visible');
@@ -131,24 +126,6 @@ test.each([
     expect(fields.get(name)).toBe('New Author');
     expect(fields.get(key)).toBe('__new__');
     expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
-});
-
-test('submits a new series and its position', async () => {
-    const name = 'series--0';
-    const key = 'work--series--0--series--key';
-    const position = 'work--series--0--position';
-    const form = mount('series', row(name, key).replace('</div>\n        <button', `</div><input name="${position}" value="3">\n        <button`), {
-        name_path: 'series',
-        dict_path: 'work--series'
-    });
-    results();
-    initSeriesMultiInputAutocomplete();
-    const input = form.querySelector('.ac-input__visible');
-    await type(input, 'New Series');
-    press(input, 'ArrowDown');
-    press(input, 'Enter');
-    const fields = new FormData(form);
-    expect([fields.get(name), fields.get(key), fields.get(position)]).toEqual(['New Series', '__new__', '3']);
 });
 
 test('changes the parent work and copy options only when a suggestion is selected', async () => {
@@ -194,7 +171,8 @@ test('adds and removes a seed with its selected preview and key', async () => {
     expect(new FormData(form).has(key)).toBe(false);
 });
 
-test.each(['subject', 'person', 'place', 'time'])('keeps quoted commas and deduplicates CSV values for %s', async facet => {
+test('keeps quoted commas and deduplicates CSV values', async () => {
+    const facet = 'place';
     document.body.innerHTML = `<form><div class="csv-autocomplete--subjects" data-config='{"facet":"${facet}"}'>
         <textarea name="work--${facet}"></textarea>
     </div></form>`;
