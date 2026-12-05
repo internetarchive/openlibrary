@@ -51,6 +51,7 @@ from openlibrary.plugins.worksearch.schemes.subjects import SubjectSearchScheme
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortScheme
+from openlibrary.solr.query_utils import escape_solr_phrase_value
 from openlibrary.utils.request_context import req_context, site
 
 router = APIRouter()
@@ -185,15 +186,6 @@ EditionSortOption = create_sort_option_type(EditionSearchScheme.sorts)
 EBOOK_ACCESS_VALUES: tuple[str, ...] = tuple(e.to_solr_str() for e in EbookAccess)
 
 
-def _escape_solr_value(value: str) -> str:
-    """Escape a value for safe interpolation inside a quoted Solr term.
-
-    Mirrors the quote/escape approach used for ``work_key`` so caller-supplied
-    filter values cannot break out of the quoted phrase and inject raw Solr.
-    """
-    return value.replace("\\", "\\\\").replace('"', '\\"')
-
-
 def _or_fq(field: str, values: list[str]) -> tuple[str, str]:
     """Build an additive ``fq`` that ORs ``values`` within a single ``field``.
 
@@ -201,7 +193,7 @@ def _or_fq(field: str, values: list[str]) -> tuple[str, str]:
     while separate fields AND across (Solr applies multiple ``fq`` params as a
     conjunction).
     """
-    inner = " OR ".join(f'"{_escape_solr_value(v)}"' for v in values)
+    inner = " OR ".join(f'"{escape_solr_phrase_value(v)}"' for v in values)
     return ("fq", f"{field}:({inner})")
 
 
@@ -673,7 +665,7 @@ async def search_editions_json(
     extra_params: list[tuple[str, Any]] = []
     if params.work_key:
         work_key = params.work_key.strip().rstrip("/").split("/")[-1]
-        extra_params.append(("fq", f'work_key:"{_escape_solr_value(work_key)}"'))
+        extra_params.append(("fq", f'work_key:"{escape_solr_phrase_value(work_key)}"'))
     if params.language:
         extra_params.append(_or_fq("language", params.language))
     if params.ebook_access:
