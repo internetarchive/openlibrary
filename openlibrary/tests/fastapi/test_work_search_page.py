@@ -85,8 +85,9 @@ def test_trailing_slash_redirects(client):
 @pytest.mark.parametrize(
     ("url", "location"),
     [
-        # q2 is folded into q and dropped
+        # q2 is folded into q and dropped, keeping active facet filters
         ("/search?q=tolkien&q2=lotr", "/search?q=lotr+tolkien"),
+        ("/search?q=tolkien&q2=lotr&language=eng&language=fre", "/search?language=eng&language=fre&q=lotr+tolkien"),
         # the full-text checkbox sends the query to Search Inside
         ("/search?q=rabbit&search-fulltext=on", "/search/inside?q=rabbit"),
         # whitespace and empty values are cleaned out

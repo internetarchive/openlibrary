@@ -853,11 +853,6 @@ def clean_search_input(i: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
     return params, changed
 
 
-def _last_values(i: Mapping[str, Any]) -> dict[str, Any]:
-    """One value per key, the last if repeated, as web.input() without list defaults reads them."""
-    return {k: (v[-1] if isinstance(v, list) and v else v) for k, v in i.items()}
-
-
 def edition_path(isbn_param: str | None) -> str | None:
     """The edition's path for an ISBN, or None when no edition has that ISBN."""
     if not isbn_param:
@@ -884,10 +879,8 @@ def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[d
     # q2 param gets removed and prepended to q via a redirect
     q = str(i.get("q") or "").strip()
     if q and (q2 := str(i.get("q2") or "").strip()):
-        # A repeated param keeps its last value in the URL, and an absent list param drops out.
-        merged = {k: v for k, v in i.items() if k != "q2" and not (isinstance(v, list) and not v)}
-        merged["q"] = f"{q2} {q}"
-        return {}, path + "?" + urlencode(_last_values(merged))
+        query = {k: v for k, v in i.items() if v != []}
+        return {}, changequery(query=query, _path=path, q=f"{q2} {q}", q2=None)
 
     # Send to full-text Search Inside if checkbox checked
     if i.get("search-fulltext"):
