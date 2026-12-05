@@ -199,7 +199,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     selected_ed = editions[0] if doc_type == "solr_edition" and editions else doc
     selected_ed["availability"] = selected_ed.get("availability", {}) or doc.get("availability", {}) or availability or {}
     ocaid = (selected_ed.get("ia") and selected_ed["ia"][0]) or selected_ed.get("ocaid")
-    key = doc.get("key") or getattr(doc, "key", "")
+    key = doc["key"]
 
     book_url = doc.url() if doc_type.startswith("infogami_") else f"{key}/{urlsafe(doc.get('title', '-'))}"
 
