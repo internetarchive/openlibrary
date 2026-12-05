@@ -1,6 +1,6 @@
 $def with (work)
 
-<div id="excerpts-errors" class="note" style="display: none">
+<div id="excerpts-errors" class="note" hidden>
 </div>
 
 <fieldset class="major" id="addexcerpts">
@@ -52,27 +52,29 @@ $def with (work)
     <div class="formElement" id="excerpts-list">
         <div class="label" id="excerpts-so-far"><h3>$_("Excerpts so far...")</h3></div>
         <div id="excerpts-display">
-            <div class="formBack repeat-item" style="display: none" id="excerpts-template">
-                <input type="hidden" name="{{prefix}}--{{index}}--pages" value="{{pages}}"/>
-                <input type="hidden" name="{{prefix}}--{{index}}--excerpt" value="{{excerpt}}"/>
-                <input type="hidden" name="{{prefix}}--{{index}}--comment" value="{{comment}}"/>
-                <input type="hidden" name="{{prefix}}--{{index}}--author--key" value="$(ctx.user and ctx.user.key)"/>
-                <div style="float:right;"><a href="javascript:;" class="repeat-remove red plain">[x]</a></div>
-                <blockquote>
-                    {{excerpt}}
-                    <br />
-                    <i>
-                        {{cond(pages, "From page " + pages + ".", "")}}
-                        $if ctx.user:
-                            <a href="$ctx.user.key">$ctx.user.displayname</a> $_("noted:") "{{comment}}"
-                        $else:
-                            $:_("An anonymous note:") "{{comment}}"
-                    </i>
-                </blockquote>
-            </div>
+            <template id="excerpts-template">
+                <div class="formBack repeat-item">
+                    <input type="hidden" name="pages"/>
+                    <input type="hidden" name="excerpt"/>
+                    <input type="hidden" name="comment"/>
+                    <input type="hidden" name="author--key" value="$(ctx.user and ctx.user.key)"/>
+                    <div style="float:right;"><a href="javascript:;" class="repeat-remove red plain">[x]</a></div>
+                    <blockquote>
+                        <span data-repeat-text="excerpt"></span>
+                        <br />
+                        <i>
+                            <span data-excerpt-page hidden></span>
+                            $if ctx.user:
+                                <a href="$ctx.user.key">$ctx.user.displayname</a> $_("noted:") "<span data-repeat-text="comment"></span>"
+                            $else:
+                                $:_("An anonymous note:") "<span data-repeat-text="comment"></span>"
+                        </i>
+                    </blockquote>
+                </div>
+            </template>
 
             $for i, excerpt in enumerate(work.excerpts):
-                <div class="formBack repeat-item">
+                <div class="formBack repeat-item" id="excerpts--$i">
                     <input type="hidden" name="work--excerpts--$i--pages" value="$excerpt.pages"/>
                     <input type="hidden" name="work--excerpts--$i--excerpt" value="$excerpt.excerpt"/>
                     <input type="hidden" name="work--excerpts--$i--comment" value="$excerpt.comment"/>
