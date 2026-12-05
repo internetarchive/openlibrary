@@ -1,8 +1,7 @@
 """The data behind macros/SearchResultsWork.html.jinja: one search-result row.
 
-The template used to compute all of this in a `$code:` block, including record
-lookups and URL building. Building it here keeps the logic in Python and lets
-the FastAPI page pass its own request's user.
+Every record lookup and URL is worked out here, so the template only renders,
+and the FastAPI page can pass its own request's user.
 """
 
 from __future__ import annotations
@@ -67,7 +66,7 @@ class SearchResultRow:
     work_edition_all_url: str
     full_title: str
     full_work_title: str
-    title_year: Any
+    title_year: int | str | None
     first_publish_year: int | None
     edition_count: int
     ebook_count: int
@@ -83,7 +82,7 @@ class SearchResultRow:
     languages_display: str | None
     language_count: int
     ratings_count: int
-    ratings_average: Any
+    ratings_average: float | None
     want_to_read_count: int
     shelf_button: Markup | None
     loan_status: LoanStatus | None
@@ -98,6 +97,7 @@ class SearchResultRow:
     extra_row: Markup | None
     decorations: Markup | None
     rating: Markup | None
+    # Trusted HTML: the caller sanitizes anything patron-written, as the list page does with a seed's notes
     footer: Markup | None
 
 

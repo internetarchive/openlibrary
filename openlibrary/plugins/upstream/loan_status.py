@@ -1,8 +1,7 @@
 """The data behind macros/LoanStatus.html.jinja: a book's read/borrow call to action.
 
-The template used to look all of this up itself; building it here keeps the
-lending and loan lookups out of Jinja and lets the FastAPI page pass its own
-request's user instead of reading web.ctx.
+The lending and loan lookups happen here, not in the template, and the caller
+passes the user, so the FastAPI page can use its own request's.
 """
 
 from __future__ import annotations
