@@ -37,10 +37,10 @@ class SeriesEdge:
 
 @dataclass(frozen=True)
 class Chapter:
-    """One matching chapter: the raw highlighted HTML around the match, and its page link when there is one."""
+    """One matching chapter: the highlighted HTML around the match, and its page link when there is one."""
 
-    before: str
-    match: str
+    before: Markup
+    match: Markup
     pagenum: str | None
     url: str | None
 
@@ -48,7 +48,7 @@ class Chapter:
 @dataclass(frozen=True)
 class SubjectChip:
     href: str
-    html: str
+    html: Markup
 
 
 @dataclass(frozen=True)
@@ -86,7 +86,7 @@ class SearchResultRow:
     loan_status: LoanStatus | None
     show_work_title: bool
     is_orphan: bool
-    attrs: str
+    attrs: Markup
     blur: bool
     layout: str | None
     seq_index: int | None
@@ -159,7 +159,8 @@ def _chapters(doc: Any, selected_ed: Any, highlighting: dict | None) -> list[Cha
         before = parts[0]
         if before.strip() and not before.strip().endswith("."):
             before = before.strip() + ". "
-        rows.append(Chapter(before, parts[1], pagenum, f"https://archive.org/details/{ia_id}/page/{pagenum}" if is_link else None))
+        # Solr's highlighter escapes the text (hl.encoder=html), so only its <em> tags are markup.
+        rows.append(Chapter(Markup(before), Markup(parts[1]), pagenum, f"https://archive.org/details/{ia_id}/page/{pagenum}" if is_link else None))
     return rows
 
 
@@ -283,7 +284,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         series=_series_edge(doc, doc_type),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
-            SubjectChip(subject_name_to_key(entity_decode(subj.replace("<em>", "").replace("</em>", ""))), subj)
+            # Highlighted by Solr with hl.encoder=html, like the chapters.
+            SubjectChip(subject_name_to_key(entity_decode(subj.replace("<em>", "").replace("</em>", ""))), Markup(subj))
             for subj in (highlighting or {}).get("subject", [])
         ],
         chapters=_chapters(doc, selected_ed, highlighting),
@@ -297,7 +299,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         loan_status=loan_status,
         show_work_title=doc_type == "solr_edition" or (doc_type == "infogami_edition" and edition_work is not None),
         is_orphan=(doc_type.startswith("solr_") and key.endswith("M")) or (doc_type == "infogami_edition" and not edition_work),
-        attrs=attrs,
+        attrs=Markup(attrs or ""),
         blur=blur,
         layout=layout,
         seq_index=seq_index,

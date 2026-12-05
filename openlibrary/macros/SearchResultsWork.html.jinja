@@ -1,7 +1,7 @@
 {# djlint:off H021 #}
 {# Renders one search-result row. Takes `row` (SearchResultRow), `preview_dialog` (draw the page's one #bookPreview dialog in this row) and the helpers its includes call. #}
 {% macro chapter_inner(chapter) %}
-    <span>{{ chapter.before | safe }}{{ chapter.match | safe }}</span>
+    <span>{{ chapter.before }}{{ chapter.match }}</span>
     {% if chapter.pagenum %}
         <div style="flex: 1; border-bottom: 1px dotted;"></div>
         Page {{ chapter.pagenum }}
@@ -33,7 +33,7 @@
 <li class="searchResultItem sri--w-main"
     itemscope
     itemtype="https://schema.org/Book"
-    {{ row.attrs | safe }}>
+    {{ row.attrs }}>
     {% if row.log %}
         <div class="feed-item">
             <a class="feed-item--patron" href="/people/{{ row.log['username'] }}">
@@ -111,7 +111,7 @@
                     {% for subject in row.subjects %}
                         {# detect-missing-i18n-skip-line #}
                         <ol-chip size="small" href="{{ subject.href }}">
-                            {{ subject.html | safe }}
+                            {{ subject.html }}
                         </ol-chip>
                     {% endfor %}
                 </ol-chip-group>

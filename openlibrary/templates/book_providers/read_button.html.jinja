@@ -9,7 +9,7 @@
            class="cta-btn cta-btn--available cta-btn--read cta-btn--external"
            target="_blank"
            rel="noopener noreferrer"
-           {{ analytics_attr("Read") | safe }}>{{ _("Read") }}</a>
+           {{ analytics_attr("Read") }}>{{ _("Read") }}</a>
         {% if show_locate %}
             {% include "ReadingOptionsMenu.html.jinja" %}
         {% endif %}
@@ -32,7 +32,7 @@
                class="cta-btn cta-btn--available cta-btn--read"
                target="_blank"
                rel="noopener noreferrer"
-               {{ analytics_attr("Listen") | safe }}>
+               {{ analytics_attr("Listen") }}>
                 {{ icon("headphones", size="sm") }}
                 <span class="cta-btn__label">{{ _("Listen") }}</span>
             </a>
@@ -42,7 +42,7 @@
                class="cta-btn cta-btn--available cta-btn--read"
                target="_blank"
                rel="noopener noreferrer"
-               {{ analytics_attr("Read") | safe }}><span class="cta-btn__label">{{ _("Read") }}</span></a>
+               {{ analytics_attr("Read") }}><span class="cta-btn__label">{{ _("Read") }}</span></a>
         {% endif %}
         {% if show_locate %}
             {% include "ReadingOptionsMenu.html.jinja" %}
@@ -63,7 +63,7 @@
            target="_blank"
            rel="noopener noreferrer"
            data-ol-provider="{{ acquisition.provider_name or '' }}"
-           {{ analytics_attr("Borrow") | safe }}>{{ _("Borrow") }}</a>
+           {{ analytics_attr("Borrow") }}>{{ _("Borrow") }}</a>
         {% if show_locate %}
             {% include "ReadingOptionsMenu.html.jinja" %}
         {% endif %}
@@ -75,7 +75,7 @@
            data-ol-link-track="CTAClick|Preview"
            target="_blank"
            rel="noopener noreferrer"
-           {{ analytics_attr("Preview") | safe }}><span class="cta-btn__label">{{ _("Preview") }}</span></a>
+           {{ analytics_attr("Preview") }}><span class="cta-btn__label">{{ _("Preview") }}</span></a>
         {% if show_locate %}
             {% include "ReadingOptionsMenu.html.jinja" %}
         {% endif %}
