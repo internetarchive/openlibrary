@@ -223,9 +223,9 @@ class EditVerb:
     example_label: str
 
 
-# Mirrors the implementation in PR #14756 / issue #14750 (the value-based IR;
-# the precondition check *is* the conflict detection; no three-way merge). Keep
-# this table in step with that work — do not invent verbs or behaviour here.
+# The precondition on each verb is its conflict check: the submission stores the
+# intended value, and a concrete patch is generated against the live record at
+# apply time. There is no three-way merge.
 EDIT_VERBS = (
     EditVerb(
         "add",

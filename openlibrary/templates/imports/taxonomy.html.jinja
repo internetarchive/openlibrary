@@ -64,8 +64,6 @@
             <p class="ds-section__blurb">{{ category.blurb }}</p>
             {% for cap in category.capabilities %}{{ capability(cap) }}{% endfor %}
             {% if category.id == "edit" %}
-                {# The four verbs and the precondition that is each one's conflict
-                   check, mirroring the implementation in #14750 / PR #14756. #}
                 <div class="ds-table-wrap">
                     <table class="ds-table">
                         <thead>

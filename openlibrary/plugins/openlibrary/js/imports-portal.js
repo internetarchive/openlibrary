@@ -18,7 +18,7 @@ const TYPE_CHECKS = {
  * Check one parsed Patch against the compact import-schema spec.
  * Returns a list of {severity, message}; an empty list means it validates.
  */
-function validate(patch, spec) {
+export function validate(patch, spec) {
     const problems = [];
     if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
         return [{ severity: 'error', message: 'A Patch must be a JSON object.' }];

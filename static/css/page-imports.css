@@ -11,7 +11,7 @@
 .imports-status {
   display: inline-block;
   padding: 2px var(--spacing-inline-sm);
-  border: var(--border-overlay);
+  border: var(--border-card);
   border-radius: var(--border-radius-badge);
   font-size: var(--font-size-overline);
   font-weight: var(--font-weight-overline);
