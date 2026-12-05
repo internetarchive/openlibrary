@@ -47,9 +47,6 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
         if (container.hasPointerCapture(pointerId)) container.releasePointerCapture(pointerId);
         document.removeEventListener('keydown', cancelOnEscape);
         if (!commit || !marker || !container.contains(row) || !container.contains(marker)) return;
-        const rows = getRows();
-        const offset = next ? 1 : -1;
-        if (rows.indexOf(row) + offset === rows.indexOf(marker)) return;
         if (next) marker.before(row);
         else marker.after(row);
         updateIndices();
@@ -64,7 +61,7 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
     container.addEventListener('pointerdown', event => {
         if (drag || !event.isPrimary || event.button !== 0) return;
         const row = event.target.closest('.mia__reorder')?.closest('.mia__input');
-        if (!row || getRows().length < 2) return;
+        if (!row) return;
         event.preventDefault();
         const y = event.clientY;
         drag = { row, pointerId: event.pointerId, startY: y, y, started: false };

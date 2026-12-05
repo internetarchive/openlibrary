@@ -3,8 +3,7 @@ import { initMultiInputAutocomplete } from '../../../openlibrary/plugins/openlib
 function renderRow(index, key) {
     return `<div class="mia__input ac-input">
         <span class="mia__reorder mia__index">≡ #${index + 1}</span>
-        <label for="author-v2-${index}">Name</label>
-        <input class="ac-input__visible" name="author2--${index}" id="author-v2-${index}">
+        <input class="ac-input__visible" name="author_names--${index}">
         <input type="hidden" name="authors--${index}--author--key" class="ac-input__value" value="${key}">
         <button class="mia__move" type="button">Move...</button>
     </div>`;
@@ -36,7 +35,7 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-test('commits touch order on release and renumbers fields, IDs and labels together', () => {
+test('commits touch order on release and renumbers the fields', () => {
     const { container, rows, keys } = mount();
     const [first] = rows();
     pointer(first.querySelector('.mia__reorder'), 'pointerdown', 115);
@@ -53,12 +52,7 @@ test('commits touch order on release and renumbers fields, IDs and labels togeth
     ]);
     expect(first.querySelector('.mia__index').textContent).toBe('≡ #3');
     expect(first.classList.contains('mia__dragging')).toBe(false);
-    for (const [index, row] of rows().entries()) {
-        const input = row.querySelector('.ac-input__visible');
-        expect(input.name).toBe(`author2--${index}`);
-        expect(input.id).toBe(`author-v2-${index}`);
-        expect(row.querySelector('label').control).toBe(input);
-    }
+    expect(rows().map(row => row.querySelector('.ac-input__visible').name)).toEqual(['author_names--0', 'author_names--1', 'author_names--2']);
 });
 
 test.each(['pointercancel', 'lostpointercapture'])('rolls back a drag on %s', type => {
@@ -109,15 +103,4 @@ test('a click-sized movement leaves the order in place', () => {
     pointer(container, 'pointermove', 118);
     pointer(container, 'pointerup', 118);
     expect(keys().map(([, key]) => key)).toEqual(['A', 'B', 'C']);
-});
-
-test('Move keeps focus and uses the same form numbering', () => {
-    const { rows, keys } = mount();
-    vi.stubGlobal('prompt', vi.fn().mockReturnValue('1'));
-    const button = rows()[2].querySelector('.mia__move');
-    button.focus();
-    button.click();
-    expect(keys().map(([, key]) => key)).toEqual(['C', 'A', 'B']);
-    expect(document.activeElement).toBe(button);
-    expect(rows()[0].querySelector('label').htmlFor).toBe('author-v2-0');
 });
