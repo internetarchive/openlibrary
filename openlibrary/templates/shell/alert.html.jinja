@@ -16,12 +16,12 @@
                data-ol-link-track="IABar|DonateButton">{{ _("Donate") }} <span class="heart" aria-hidden="true">♥</span></a>
             <div class="language-component header-dropdown iabar-mobile">
                 <details>
-                    <summary>
+                    <summary data-ol-link-track="IABar|LanguageMenu">
                         <span>{{ layout.active_ui_lang['localized'] }}</span>
                         {{ icon("globe", size="sm", label=_("Change Website Language")) }}
                     </summary>
                     <div class="language-dropdown-component">
-                        {% with classes="dropdown-menu" %}
+                        {% with classes="dropdown-menu", track_prefix="IABar" %}
                             {% include "shell/language_list.html.jinja" %}
                         {% endwith %}
                     </div>
