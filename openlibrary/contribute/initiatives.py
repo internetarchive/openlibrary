@@ -712,7 +712,7 @@ def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str 
     if changed:
         doc["people"] = [*doc["people"], user_key]
         # When and where each person first said so, for the daily counts on /stats/tasks. Marks from before this was kept have none.
-        mark = {"at": datetime.now().isoformat(timespec="seconds")} | ({"door": door} if door else {})
+        mark = {"at": datetime.now(UTC).isoformat(timespec="seconds")} | ({"door": door} if door else {})
         doc["marks"] = doc.get("marks", {}) | {user_key: mark}
     if (note := note.strip()[:NOTE_MAX]) and doc.get("notes", {}).get(user_key) != note:
         doc["notes"] = doc.get("notes", {}) | {user_key: note}
