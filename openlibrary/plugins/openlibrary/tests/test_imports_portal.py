@@ -10,12 +10,16 @@ from openlibrary.plugins.openlibrary.imports_portal import (
     SECTIONS,
     SUPPORTED,
     build_context,
-    build_playground_spec,
+    build_playground,
     imports_portal_section,
     load_schema,
 )
 
 TEMPLATES = Path(__file__).parents[3] / "templates"
+
+
+def _cap(cap_id):
+    return next(cap for category in CATEGORIES for cap in category.capabilities if cap.id == cap_id)
 
 
 def test_every_section_has_a_template_and_a_route():
@@ -56,16 +60,36 @@ def test_each_schema_parses_into_fields():
         assert all(f.coarse in {"string", "number", "integer", "boolean", "array", "object", "any"} for f in doc.fields)
 
 
-def test_playground_spec_is_valid_and_matches_the_import_schema():
-    spec = build_playground_spec()
+def test_book_record_playground_enforces_the_import_schema():
+    spec = build_playground(_cap("book-record"))
     # Serializes to JSON the page can embed and the browser can parse.
     assert json.loads(json.dumps(spec)) == spec
+    assert spec["mode"] == "schema"
     assert set(spec["required"]) == {"title", "source_records", "authors", "publishers", "publish_date"}
     assert spec["additionalProperties"] is False
     assert spec["example"]["title"]
 
 
+def test_edit_playground_checks_the_ir_envelope_not_a_schema():
+    spec = build_playground(_cap("edit-patch"))
+    assert spec["mode"] == "edit"
+    assert set(spec["targets"]) == {"work", "edition", "author"}
+    assert set(spec["verbs"]) == {"set", "add", "remove", "unset"}
+
+
+def test_planned_types_fall_back_to_a_json_check():
+    spec = build_playground(_cap("edition-record"))
+    assert spec["mode"] == "json"
+    assert spec["example"]
+
+
 def test_build_context_loads_only_what_a_section_needs():
     assert not build_context("overview").schemas
-    assert build_context("schemas").schemas
-    assert build_context("playground").playground_spec
+    patch_types = build_context("patch-types")
+    assert patch_types.schemas
+    # The schemas are keyed by record type for inline display, and every type's
+    # playground is pre-serialized to embeddable JSON.
+    assert "import" in patch_types.schemas
+    assert "book-record" in patch_types.playgrounds
+    assert "edit-patch" in patch_types.playgrounds
+    assert json.loads(patch_types.playgrounds["book-record"])["mode"] == "schema"

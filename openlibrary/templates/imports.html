@@ -8,4 +8,4 @@ $ _x = ctx.setdefault('cssfile', 'imports')
 $ bodyclass = ctx.setdefault('bodyclass', [])
 $ bodyclass.append('full-width')
 
-$:render_jinja_template("imports/layout.html.jinja", section=data.section, sections=data.sections, statuses=data.statuses, categories=data.categories, edit_verbs=data.edit_verbs, concepts=data.concepts, schemas=data.schemas, playground_spec_json=data.playground_spec_json, supported_count=data.supported_count, total_count=data.total_count)
+$:render_jinja_template("imports/layout.html.jinja", section=data.section, sections=data.sections, statuses=data.statuses, categories=data.categories, edit_verbs=data.edit_verbs, submit_concepts=data.submit_concepts, outcomes=data.outcomes, schemas=data.schemas, playgrounds=data.playgrounds, supported_count=data.supported_count, total_count=data.total_count)

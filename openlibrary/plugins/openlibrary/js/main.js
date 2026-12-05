@@ -347,9 +347,9 @@ $(function () {
         import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
-    const importsPlayground = document.querySelector('[data-imports-playground]');
-    if (importsPlayground) {
-        import('./imports-portal').then(module => module.initImportsPlayground(importsPlayground));
+    const importsPlaygrounds = document.querySelectorAll('[data-imports-playground]');
+    if (importsPlaygrounds.length) {
+        import('./imports-portal').then(module => importsPlaygrounds.forEach(module.initImportsPlayground));
     }
 
     // Author-suggestion avatars request photos with ?default=false, so a missing

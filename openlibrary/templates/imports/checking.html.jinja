@@ -1,0 +1,39 @@
+{#
+  Checking submissions — where a Patch goes after you submit and how to read its
+  outcome. Points at the batch view that exists today; outcomes come from the
+  OUTCOMES registry in imports_portal.py.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-lead">
+            When you submit, your Patches are accepted into a <strong>Batch</strong> and you get back that Batch's id.
+            That Batch is where you watch what happens next.
+        </p>
+    </section>
+    <section class="ds-section" id="track">
+        <h2 class="ds-section__title">Track a batch</h2>
+        <p class="ds-section__blurb">
+            Open <code>/import/batch/&lt;id&gt;</code> to see every Patch in the batch, its status, and a running count by
+            status. Patches submitted for review wait until a librarian or staff member approves them; once approved, the
+            Courier applies them and the status moves on.
+        </p>
+    </section>
+    <section class="ds-section" id="outcomes">
+        <h2 class="ds-section__title">What the statuses mean</h2>
+        <dl class="imports-concepts">
+            {% for outcome in outcomes %}
+                <div class="imports-concepts__row" id="outcome-{{ outcome.id }}">
+                    <dt class="imports-concepts__term"><code>{{ outcome.label }}</code></dt>
+                    <dd class="imports-concepts__body">
+                        {{ m.rich(outcome.body) }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+        <p class="ds-section__blurb">
+            A Patch that ends in <code>conflict</code> or <code>failed</code> keeps its data, so you can fix the input —
+            or, for an Edit, resubmit against the new revision — and send it again.
+        </p>
+    </section>
+{% endmacro %}

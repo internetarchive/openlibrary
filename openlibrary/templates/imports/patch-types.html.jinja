@@ -1,0 +1,134 @@
+{#
+  Patch types — everything a Patch can do (Create / Edit / Delete / Merge /
+  Move), each tagged with a build status, with its schema folded in and an
+  editable playground to try that kind. Both the developer reference and our
+  internal checklist; built from the registries in imports_portal.py.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro nav() %}
+    <ul class="ds__nav-list">
+        {% for category in categories %}
+            <li><a href="#{{ category.id }}">{{ category.number }}. {{ category.title }}</a></li>
+        {% endfor %}
+    </ul>
+{% endmacro %}
+{% macro schema_detail(doc) %}
+    <details class="imports-cap__schema">
+        <summary class="imports-cap__schema-summary">Schema — <code>{{ doc.fields | length }}</code> fields from <code>openlibrary/schemata/{{ doc.filename }}</code></summary>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Field</th>
+                        <th>Type</th>
+                        <th>Required</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in doc.fields %}
+                        <tr>
+                            <td><code>{{ f.name }}</code></td>
+                            <td>{{ f.type }}</td>
+                            <td>{% if f.required %}<span class="imports-tag imports-tag--required">Required</span>{% else %}<span class="ds-table__muted">—</span>{% endif %}</td>
+                            <td>{{ f.description }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <details class="ds-deprecated">
+            <summary class="ds-deprecated__summary">Raw schema ({{ doc.filename }})</summary>
+            {{ m.json_block(doc.raw) }}
+        </details>
+    </details>
+{% endmacro %}
+{% macro capability(cap) %}
+    <article class="imports-cap" id="{{ cap.id }}">
+        <div class="imports-cap__header">
+            <h3 class="imports-cap__title"><span class="imports-cap__number">{{ cap.number }}</span> {{ cap.title }}</h3>
+            {{ m.status_badge(cap.status) }}
+        </div>
+        <p class="imports-cap__summary">{{ cap.summary }}</p>
+        {% if cap.cases %}
+            <ul class="ds-prose-list imports-cap__cases">
+                {% for case in cap.cases %}<li>{{ m.rich(case) }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+        {% if cap.review_required or cap.reference %}
+            <div class="imports-cap__meta">
+                {% if cap.review_required %}<span class="imports-tag imports-tag--review">Always reviewed</span>{% endif %}
+                {% if cap.reference %}<a class="imports-tag" href="{{ cap.reference }}">{{ cap.reference_label or "Tracking" }}</a>{% endif %}
+            </div>
+        {% endif %}
+        {% if cap.record_type in schemas %}{{ schema_detail(schemas[cap.record_type]) }}{% endif %}
+        {% if cap.id in playgrounds %}
+            {{ m.playground(cap.id, playgrounds[cap.id]) }}
+        {% elif cap.example %}
+            <h4 class="imports-cap__example-label">Example Patch</h4>
+            {{ m.json_block(cap.example_json) }}
+        {% endif %}
+    </article>
+{% endmacro %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-lead">
+            Everything a Patch can do, and where each stands. A Patch targets one record type and one operation; the
+            status on each tells you what you can submit in production today. Edit the example on any type and validate it
+            right here — nothing is sent to Open Library.
+        </p>
+        <dl class="imports-legend">
+            {% for status in statuses %}
+                <div class="imports-legend__row">
+                    <dt>{{ m.status_badge(status) }}</dt>
+                    <dd>
+                        {{ status.blurb }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </section>
+    {% for category in categories %}
+        <section class="ds-section" id="{{ category.id }}">
+            <h2 class="ds-section__title">{{ category.number }}. {{ category.title }}</h2>
+            <p class="ds-section__blurb">{{ category.blurb }}</p>
+            {% if category.id == "edit" %}
+                <div class="ds-table-wrap">
+                    <table class="ds-table">
+                        <thead>
+                            <tr>
+                                <th>Verb</th>
+                                <th>Applies to</th>
+                                <th>Precondition at apply</th>
+                                <th>On violation</th>
+                                <th>Example</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for verb in edit_verbs %}
+                                <tr>
+                                    <td><code>{{ verb.name }}</code></td>
+                                    <td>{{ verb.applies_to }}</td>
+                                    <td>{{ verb.precondition }}</td>
+                                    <td>{{ verb.on_violation }}</td>
+                                    <td>{{ verb.example_label }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="ds-section__blurb">
+                    A submission is a small value-based description of the change — not raw JSON Patch. The concrete
+                    <a href="https://datatracker.ietf.org/doc/html/rfc6902">RFC&nbsp;6902</a> operations are generated
+                    fresh from it against the <em>current</em> record at apply time, and validated against the published
+                    schema both at submit and at apply. The precondition is the whole conflict model: there is no
+                    three-way merge, so an edit either applies against the live record or fails without overwriting a
+                    change it did not expect. If the field already equals the value you were setting, that's a success
+                    no-op — it only fails when the live value differs from both your <code>based_on</code> value and your
+                    target.
+                </p>
+            {% endif %}
+            {% for cap in category.capabilities %}{{ capability(cap) }}{% endfor %}
+        </section>
+    {% endfor %}
+{% endmacro %}

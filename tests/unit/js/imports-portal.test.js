@@ -1,8 +1,9 @@
 import { validate } from '../../../openlibrary/plugins/openlibrary/js/imports-portal.js';
 
-// Mirrors the compact Book Record (import) spec that build_playground_spec()
+// Mirrors the compact Book Record (import) spec that build_playground()
 // emits in imports_portal.py.
 const spec = {
+    mode: 'schema',
     required: ['title', 'source_records', 'authors', 'publishers', 'publish_date'],
     additionalProperties: false,
     fields: {
@@ -81,5 +82,71 @@ describe('validate', () => {
         const patch = valid();
         patch.subtitle = null;
         expect(validate(patch, spec)).toEqual([]);
+    });
+});
+
+const editSpec = {
+    mode: 'edit',
+    targets: ['work', 'edition', 'author'],
+    verbs: ['set', 'add', 'remove', 'unset']
+};
+
+const validEdit = () => ({
+    work: '/works/OL123W',
+    based_on: 2,
+    set: { title: 'The Wind in the Willows' }
+});
+
+describe('validate (edit IR envelope)', () => {
+    test('a well-formed edit envelope has no problems', () => {
+        expect(validate(validEdit(), editSpec)).toEqual([]);
+    });
+
+    test('a missing target key is reported', () => {
+        const patch = validEdit();
+        delete patch.work;
+        expect(messages(validate(patch, editSpec))).toContain('Name the record to edit with one of: work, edition, author.');
+    });
+
+    test('two target keys are rejected', () => {
+        const patch = validEdit();
+        patch.edition = '/books/OL1M';
+        expect(messages(validate(patch, editSpec))).toContain('Name only one record (work, edition were all given).');
+    });
+
+    test('a non-integer based_on is reported', () => {
+        const patch = validEdit();
+        patch.based_on = '2';
+        expect(messages(validate(patch, editSpec))).toContain('based_on must be the integer revision your edit is based on.');
+    });
+
+    test('no verbs is reported', () => {
+        const patch = validEdit();
+        delete patch.set;
+        expect(messages(validate(patch, editSpec))).toContain('Include at least one verb: set, add, remove, unset.');
+    });
+
+    test('a verb that is not an object is reported', () => {
+        const patch = validEdit();
+        patch.add = ['subjects'];
+        expect(messages(validate(patch, editSpec))).toContain('add must be an object mapping fields to values.');
+    });
+
+    test('an unknown key is reported', () => {
+        const patch = validEdit();
+        patch.bogus = 1;
+        expect(messages(validate(patch, editSpec))).toContain('Unknown key: bogus');
+    });
+});
+
+describe('validate (json structural mode)', () => {
+    test('a parsed object yields only a note, no errors', () => {
+        const problems = validate({ anything: true }, { mode: 'json' });
+        expect(problems.every(p => p.severity !== 'error')).toBe(true);
+        expect(problems).toHaveLength(1);
+    });
+
+    test('a non-object is still rejected', () => {
+        expect(messages(validate([], { mode: 'json' }))).toEqual(['A Patch must be a JSON object.']);
     });
 });

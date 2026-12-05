@@ -1,73 +1,69 @@
 {#
-  Overview — what the Imports system is, how to start, and a compact status
-  summary. The detailed checklist lives on the Taxonomy tab.
+  Overview — what Imports is, the Patch model and its lifecycle, then the three
+  things a developer needs. No internal Tasks-vs-Imports framing: a developer who
+  lands here is already here to use Imports.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
 {% macro body() %}
     <section class="ds-section">
         <p class="ds-lead">
-            Open Library has two contribution systems: <strong>Tasks</strong>, for librarians, and
-            <strong>Imports</strong>, for developers. With Imports you submit <strong>Patches</strong> — the unit of
-            contribution — that follow our published schemata. The Courier applies approved Patches to the Catalog.
+            <strong>Imports</strong> is how you contribute data to Open Library from code. You describe a change as a
+            <strong>Patch</strong> and submit it; Open Library reviews it where needed and applies it to the Catalog.
         </p>
     </section>
-    <section class="ds-section" id="start">
-        <h2 class="ds-section__title">Getting started</h2>
-        <ol class="ds-prose-list ds-prose-list--numbered">
-            <li>
-                <a href="/account/create">Register for a free account</a> and <a href="/account/login">log in</a>.
-                For most contributors an account is all you need to submit a batch.
-            </li>
-            <li>Go to the <a href="/import/batch/new">Batch Import page</a>.</li>
-            <li>
-                Convert your book data into the required <code>jsonl</code> format, one Patch per line, following the
-                <a href="/developers/imports/schemas">schema for its record type</a>. Need help shaping your data? An AI assistant
-                can draft the mapping, or <a href="https://github.com/internetarchive/openlibrary/issues">open a GitHub issue</a>
-                describing your source and questions.
-            </li>
-            <li>
-                Submit with the <a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a>
-                or the <a href="/import/batch/new">Batch Import UI</a>.
-            </li>
-            <li>Staff or the librarian community reviews and approves submissions as time permits.</li>
+    <section class="ds-section" id="patch">
+        <h2 class="ds-section__title">What a Patch is</h2>
+        <p class="ds-section__blurb">
+            A <strong>Patch</strong> is one unit of contribution: a single, self-contained change. One Patch might create
+            a book, correct a title, add a cover, remove a wrong publisher, or merge two duplicate authors. Every Patch
+            follows a published schema for its kind, so you send structured data — not free text — and you never have to
+            fetch and re-POST a whole record to change one field.
+        </p>
+    </section>
+    <section class="ds-section" id="lifecycle">
+        <h2 class="ds-section__title">What happens to a Patch</h2>
+        <ol class="ds-prose-list ds-prose-list--numbered imports-lifecycle">
+            <li><strong>You submit</strong> one or more Patches, each following the schema for its type.</li>
+            <li><strong>They land in a Batch</strong> — a group used for review, retry and de-duplication, so the same record isn't queued twice.</li>
+            <li><strong>Review, where it's needed.</strong> Create, Delete, Merge and Move are held for a human; routine edits can apply directly.</li>
+            <li><strong>The Courier applies them.</strong> It generates the concrete change against the live record and writes it to the <strong>Catalog</strong> — Open Library's Works, Editions and Authors.</li>
+            <li><strong>You check the outcome</strong> — applied, held for review, in conflict, or failed.</li>
         </ol>
     </section>
-    <section class="ds-section" id="status">
-        <h2 class="ds-section__title">What you can submit today</h2>
+    <section class="ds-section" id="start">
+        <h2 class="ds-section__title">Three things to know</h2>
         <p class="ds-section__blurb">
-            {{ supported_count }} of {{ total_count }} capabilities work in production now; the rest are being built or
-            planned. Each is tracked on the <a href="/developers/imports/taxonomy">Taxonomy</a> tab, which doubles as our
-            build checklist.
+            {{ supported_count }} of {{ total_count }} Patch types work in production today; the rest are being built or
+            planned, and each is marked so on the pages below.
         </p>
-        <dl class="imports-legend">
-            {% for status in statuses %}
-                <div class="imports-legend__row">
-                    <dt>{{ m.status_badge(status) }}</dt>
-                    <dd>
-                        {{ status.blurb }}
-                    </dd>
-                </div>
-            {% endfor %}
+        <dl class="imports-pillars">
+            <div class="imports-pillars__row">
+                <dt class="imports-pillars__term"><a href="/developers/imports/patch-types">1 · Patch types</a></dt>
+                <dd class="imports-pillars__body">
+                    Everything a Patch can do — create, edit, delete, merge, move — with its schema and an editable example you can try. Each is tagged supported, in progress or planned.
+                </dd>
+            </div>
+            <div class="imports-pillars__row">
+                <dt class="imports-pillars__term"><a href="/developers/imports/submitting">2 · Submitting</a></dt>
+                <dd class="imports-pillars__body">
+                    How to send Patches to Open Library — the format, the tools, and how Batches and Projects organize what you submit.
+                </dd>
+            </div>
+            <div class="imports-pillars__row">
+                <dt class="imports-pillars__term"><a href="/developers/imports/checking">3 · Checking submissions</a></dt>
+                <dd class="imports-pillars__body">
+                    Where your Patches go after you submit, and how to see whether each one applied, is waiting for review, or failed.
+                </dd>
+            </div>
         </dl>
-        <ul class="ds-prose-list imports-status-summary">
-            {% for category in categories %}
-                {% for cap in category.capabilities %}
-                    <li>
-                        {{ m.status_badge(cap.status) }}
-                        <a href="/developers/imports/taxonomy#{{ cap.id }}"><strong>{{ cap.number }}</strong> {{ cap.title }}</a>
-                    </li>
-                {% endfor %}
-            {% endfor %}
-        </ul>
     </section>
     <section class="ds-section" id="resources">
         <h2 class="ds-section__title">Resources</h2>
         <ul class="ds-prose-list imports-links">
-            <li><a href="/developers/imports/schemas">Schemas</a> — what to submit, per record type.</li>
-            <li><a href="https://github.com/internetarchive/openlibrary/blob/master/openlibrary/schemata/import.schema.json">Book Import Schema</a> (source).</li>
-            <li><a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a> — submit from the command line.</li>
+            <li><a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a> — submit Patches from the command line.</li>
             <li><a href="https://docs.openlibrary.org/advanced/the-import-pipeline.html">Import Pipeline</a> — how imports are processed.</li>
             <li><a href="https://docs.openlibrary.org/developers/backend/writing-bots.html#writing-bots">Bot Accounts</a> — for cases that need extra permissions.</li>
+            <li><a href="https://github.com/internetarchive/openlibrary/tree/master/openlibrary/schemata">Schemata</a> — the published JSON Schemas (source).</li>
         </ul>
     </section>
 {% endmacro %}

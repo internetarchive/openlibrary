@@ -19,3 +19,34 @@
         {%- endif -%}
     {%- endfor -%}
 {% endmacro %}
+{#
+  An embedded, editable playground for one Patch type. `spec_json` carries the
+  example and a validation `mode` (schema / edit / json); the behaviour is in
+  js/imports-portal.js, dispatched by main.js on every [data-imports-playground].
+  `uid` keeps element ids unique when several playgrounds share a page. Nothing
+  is sent to the server — this validates in the browser.
+#}
+{% macro playground(uid, spec_json) %}
+    <div class="imports-playground"
+         data-imports-playground
+         data-imports-spec="{{ spec_json }}">
+        <div class="imports-playground__toolbar">
+            <ol-button data-imports-validate variant="primary">
+                Validate
+            </ol-button>
+            <ol-button data-imports-reset>
+                Reset to example
+            </ol-button>
+        </div>
+        <label class="imports-playground__label" for="imports-pg-{{ uid }}">Try it — edit the Patch, then validate</label>
+        <textarea id="imports-pg-{{ uid }}"
+                  class="imports-playground__input"
+                  spellcheck="false"
+                  autocomplete="off"
+                  aria-describedby="imports-pg-{{ uid }}-result"></textarea>
+        <div id="imports-pg-{{ uid }}-result"
+             class="imports-playground__result"
+             role="status"
+             aria-live="polite"></div>
+    </div>
+{% endmacro %}

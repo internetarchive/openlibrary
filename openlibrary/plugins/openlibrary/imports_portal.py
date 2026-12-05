@@ -1,24 +1,27 @@
 """The Imports developer portal at /developers/imports.
 
-Open Library has two contribution systems: **Tasks**, for librarians, and
-**Imports**, for developers. With Imports a developer submits **Patches** — the
-unit of contribution — that follow our published schemata. Patches land in
-**Batches** (grouped for review and de-duplication) inside **Projects**
-(flexible labels), and **the Courier** applies them to **the Catalog**.
+Imports is how developers contribute data to Open Library programmatically. A
+developer describes a change as a **Patch** — the unit of contribution — and
+submits it; Patches are grouped into **Batches** (for review, retry and
+de-duplication), and **the Courier** applies approved Patches to **the Catalog**
+(Open Library's Works, Editions and Authors). Every Patch follows a published
+schema for its kind.
 
-This page documents that system and doubles as a living spec: every capability
-carries a status (supported, in progress, planned), so the same page a developer
-reads is the checklist we build against. It reuses the design portal's shell and
-styling (see design.py) so the two developer portals read as one family.
+The page is organised around the three things a developer needs: the **types of
+Patch** they can submit (and which are live), **how to submit** them (the API,
+Batches and Projects), and **how to check** what happened. It reuses the design
+portal's shell and styling (see design.py) so the two developer portals read as
+one family.
 
-Two things here are derived rather than hand-maintained, which is what keeps the
-page honest as the system grows:
+Two things here are derived rather than hand-maintained, which keeps the page
+honest as the system grows:
 
-  * The schemata shown per record type are parsed from the published JSON Schema
-    files in openlibrary/schemata/, so a page claiming to support a record type
-    can be audited against whether we actually ship a schema for it.
-  * The sidebar and the section bodies are both built from the registries below,
-    so a new capability is one row, not a row plus three places to forget.
+  * Each Patch type shows the fields parsed from its published JSON Schema in
+    openlibrary/schemata/, so a type we claim to support can be audited against
+    whether we actually ship a schema for it.
+  * The tabs, the sidebars and the section bodies are all built from the
+    registries below, so a new capability is one row, not a row plus three
+    places to forget.
 """
 
 import json
@@ -49,9 +52,9 @@ class Section:
 
 SECTIONS = (
     Section("overview", "Overview", has_nav=False),
-    Section("taxonomy", "Taxonomy"),
-    Section("schemas", "Schemas"),
-    Section("playground", "Playground", has_nav=False),
+    Section("patch-types", "Patch types"),
+    Section("submitting", "Submitting"),
+    Section("checking", "Checking submissions", has_nav=False),
 )
 
 
@@ -73,13 +76,14 @@ STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED)
 
 @dataclass(frozen=True)
 class Capability:
-    """One row of the taxonomy, and one line of the checklist.
+    """One type of Patch: a reference entry and a checklist line in one.
 
-    ``number`` is the taxonomy label ("1.1"); ``record_type`` names the schema
-    (schemas tab) a Patch of this kind follows, or is empty for operations that
-    reference existing records by key rather than carrying a record body.
-    ``example`` is a Patch payload rendered as pretty JSON. ``reference`` links
-    the issue or PR that owns the work, when there is one.
+    ``number`` is the label ("1.1"); ``record_type`` names the schema a Patch of
+    this kind follows (shown inline, folded in from what used to be a separate
+    Schemas tab), or is empty for operations that reference existing records by
+    key rather than carrying a record body. ``example`` is a Patch payload
+    rendered as pretty JSON and seeded into this type's embedded playground.
+    ``reference`` links the issue or PR that owns the work, when there is one.
     """
 
     id: str
@@ -101,7 +105,7 @@ class Capability:
 
 @dataclass(frozen=True)
 class Category:
-    """A numbered group of the taxonomy (Create, Edit, …)."""
+    """A numbered group of Patch types (Create, Edit, …)."""
 
     id: str
     number: str
@@ -156,7 +160,7 @@ CREATE = Category(
     "1",
     "Create records",
     "Add new works, editions and authors to the Catalog. The Book Record is the hybrid entry point that most "
-    "importers use; the record-specific forms below are the planned way to target one record type precisely.",
+    "importers use; the record-specific types below are the planned way to target one record type precisely.",
     (
         Capability(
             "book-record",
@@ -369,27 +373,28 @@ MOVE = Category(
 CATEGORIES = (CREATE, EDIT, DELETE, MERGE, MOVE)
 
 
-# --- Projects & Batches -------------------------------------------------------
+# --- Submitting: Batches & Projects -------------------------------------------
 
 
 @dataclass(frozen=True)
 class Concept:
-    """A term in the Projects & Batches model, for the glossary-style section."""
+    """A term in the Batches & Projects model, for the glossary-style section."""
 
     id: str
     term: str
+    status: Status
     body: str
 
 
-PROJECTS_AND_BATCHES = (
-    Concept(
-        "patch",
-        "Patch",
-        "The unit of contribution. One Patch describes one change — a book to create, an edit to make, a merge to perform — and follows the schema for its kind.",
-    ),
+# The routing model. Only the default-to-today's-batch behaviour that ships with
+# the Book Record import is Supported; named Projects, batch_cycle routing and
+# the account-level default Project are the planned shape — marked as such so the
+# page can't quietly over-promise.
+SUBMIT_CONCEPTS = (
     Concept(
         "batch",
         "Batch",
+        SUPPORTED,
         "A logical grouping of Patches, used for review, retry, isolating problem records, and tracking "
         "progress. A Batch also enforces uniqueness: identical records are not requeued within the batch "
         "window. Each Patch may carry a `uuid` (unique on `(batch_id, uuid)`) — a usually-unique key such as "
@@ -400,21 +405,51 @@ PROJECTS_AND_BATCHES = (
     Concept(
         "project",
         "Project",
+        PLANNED,
         'A flexible label that organizes an import stream or use case — a "BookSpace Covers Writeback" '
         "project, say. A Project may set a `batch_cycle` (daily, weekly, monthly); submit Patches to the "
-        "Project and they are routed to the right Batch for the current cycle window, so you need not manage "
-        "Batches yourself.",
+        "Project and they are routed to the right Batch for the current cycle window, so you need not name a "
+        "Batch yourself.",
     ),
     Concept(
-        "courier",
-        "The Courier",
-        "The worker that takes approved Patches from the queue and applies them to the Catalog.",
+        "default-routing",
+        "Default routing",
+        PLANNED,
+        "If you submit a Patch without naming a Batch, it will go to a default, account-level (namespaced) "
+        "Project running a daily cycle: the Patch joins today's Batch for that Project, or opens a new one for "
+        "today if none exists yet. You can override this by submitting to a Batch of your own, or to a named "
+        "Project.",
     ),
-    Concept(
-        "catalog",
-        "The Catalog",
-        "Open Library's corpus of Works, Editions and Authors — the records a Patch ultimately changes.",
+)
+
+
+# --- Checking: submission outcomes --------------------------------------------
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """One terminal state a submitted Patch can reach, as the submitter sees it."""
+
+    id: str
+    label: str
+    body: str
+
+
+OUTCOMES = (
+    Outcome(
+        "needs_review",
+        "needs_review",
+        "Held for a human to approve before it applies. Create, Delete, Merge and Move Patches from most accounts start here.",
     ),
+    Outcome("pending", "pending", "Approved and queued; the Courier will apply it on its next pass."),
+    Outcome("modified", "modified / created", "The Courier applied the Patch to the live Catalog."),
+    Outcome(
+        "conflict",
+        "conflict",
+        "An Edit Patch's precondition failed — the record changed under it — so nothing was written. The data is kept so "
+        "you can resubmit against the new revision.",
+    ),
+    Outcome("failed", "failed", "The Patch could not be applied: it failed validation, or referenced a record that is missing."),
 )
 
 
@@ -444,7 +479,7 @@ class SchemaDoc:
 
 
 # Record type -> schema file. The edit verbs validate against the per-type
-# record schemas rather than a schema of their own, so the Edit row has no entry.
+# record schemas rather than a schema of their own, so "edit" has no file.
 SCHEMA_FILES = {
     "import": "import.schema.json",
     "edition": "edition.schema.json",
@@ -486,7 +521,7 @@ def _coarse_type(spec: dict) -> str:
     return kind if kind in {"string", "number", "integer", "boolean", "array", "object"} else "any"
 
 
-# Per-record-type example payloads, reused by the schemas and playground tabs.
+# Per-record-type example payloads, reused by the schema tables and playgrounds.
 SCHEMA_EXAMPLES: dict[str, dict] = {
     "import": _BOOK_RECORD_EXAMPLE,
     "edition": _EDITION_RECORD_EXAMPLE,
@@ -536,30 +571,39 @@ def load_schema(record_type: str) -> SchemaDoc | None:
     )
 
 
-def load_schemas() -> list[SchemaDoc]:
-    """Every record type's schema, in taxonomy order, skipping any we can't read."""
-    return [doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))]
+def schemas_by_type() -> dict[str, SchemaDoc]:
+    """Every readable record schema, keyed by record type, for inline display."""
+    return {record_type: doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))}
 
 
-def build_playground_spec() -> dict:
-    """A compact, browser-checkable spec for the Book Record (import) schema.
+def build_playground(cap: Capability) -> dict:
+    """A compact, browser-checkable spec seeding this Patch type's playground.
 
-    The playground validates against the import schema only: it is the one true
-    submission schema today. The edition/work/author schemas describe the stored
-    record, not what a create Patch sends, so validating a Patch against their
-    ``required`` would mislead. Edit, Edition, Work and Author validation arrive
-    with those capabilities. Returns ``{}`` if the schema can't be read.
+    The ``mode`` tells the browser how hard to check, so the page never claims
+    validation it can't honestly do:
+
+      * ``schema`` — the Book Record (import) schema is the one true submission
+        schema today, so its fields and ``required`` are enforced.
+      * ``edit`` — the Edit IR has no record schema; the envelope (a target key,
+        ``based_on``, and at least one verb) is checked instead.
+      * ``json`` — a type whose submission schema isn't settled yet: the payload
+        is only checked for well-formed JSON, labelled as a structural check.
+
+    Returns ``{}`` when there's nothing to seed (no example).
     """
-    doc = load_schema("import")
-    if not doc:
+    if not cap.example:
         return {}
-    return {
-        "title": doc.title,
-        "required": [f.name for f in doc.fields if f.required],
-        "additionalProperties": doc.additional_properties,
-        "fields": {f.name: f.coarse for f in doc.fields},
-        "example": doc.example,
-    }
+    base: dict = {"title": cap.title, "example": cap.example, "mode": "json"}
+    if cap.record_type == "import" and (doc := load_schema("import")):
+        base.update(
+            mode="schema",
+            required=[f.name for f in doc.fields if f.required],
+            additionalProperties=doc.additional_properties,
+            fields={f.name: f.coarse for f in doc.fields},
+        )
+    elif cap.id == "edit-patch":
+        base.update(mode="edit", targets=["work", "edition", "author"], verbs=["set", "add", "remove", "unset"])
+    return base
 
 
 # --- Context and routes -------------------------------------------------------
@@ -574,13 +618,10 @@ class ImportsContext:
     statuses: tuple[Status, ...] = STATUSES
     categories: tuple[Category, ...] = CATEGORIES
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
-    concepts: tuple[Concept, ...] = PROJECTS_AND_BATCHES
-    schemas: list[SchemaDoc] = field(default_factory=list)
-    playground_spec: dict = field(default_factory=dict)
-
-    @property
-    def playground_spec_json(self) -> str:
-        return json.dumps(self.playground_spec, ensure_ascii=False)
+    submit_concepts: tuple[Concept, ...] = SUBMIT_CONCEPTS
+    outcomes: tuple[Outcome, ...] = OUTCOMES
+    schemas: dict[str, SchemaDoc] = field(default_factory=dict)
+    playgrounds: dict[str, str] = field(default_factory=dict)
 
     @property
     def supported_count(self) -> int:
@@ -594,10 +635,11 @@ class ImportsContext:
 def build_context(section_id: str) -> ImportsContext:
     section = next(candidate for candidate in SECTIONS if candidate.id == section_id)
     context = ImportsContext(section=section)
-    if section_id == "schemas":
-        context.schemas = load_schemas()
-    elif section_id == "playground":
-        context.playground_spec = build_playground_spec()
+    if section_id == "patch-types":
+        context.schemas = schemas_by_type()
+        context.playgrounds = {
+            cap.id: json.dumps(spec, ensure_ascii=False) for category in CATEGORIES for cap in category.capabilities if (spec := build_playground(cap))
+        }
     return context
 
 
@@ -609,7 +651,7 @@ class imports_portal(delegate.page):
 
 
 class imports_portal_section(delegate.page):
-    path = r"/developers/imports/(overview|taxonomy|schemas|playground)"
+    path = r"/developers/imports/(overview|patch-types|submitting|checking)"
 
     def GET(self, section_id):
         return render_template("imports", build_context(section_id))

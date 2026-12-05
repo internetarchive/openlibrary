@@ -1,8 +1,14 @@
 /**
- * Playground for the Imports developer portal at /developers/imports/playground.
- * Validates a Book Record Patch against the published import schema, entirely in
- * the browser — nothing is sent to the server. Progressive: the page is readable
- * with this bundle absent.
+ * Playgrounds embedded in the Imports developer portal at /developers/imports.
+ * Each Patch type seeds one with an example and a validation `mode`, and checks
+ * an edited Patch entirely in the browser — nothing is sent to the server.
+ * Progressive: the page is readable with this bundle absent.
+ *
+ * Modes, so the page never claims validation it can't honestly do:
+ *   schema — enforce the import schema's required fields and field types.
+ *   edit   — the Edit IR has no record schema; check the envelope instead.
+ *   json   — a type whose submission schema isn't settled; check well-formed
+ *            JSON only, and say so.
  */
 
 const TYPE_CHECKS = {
@@ -14,15 +20,11 @@ const TYPE_CHECKS = {
     object: value => value !== null && typeof value === 'object' && !Array.isArray(value)
 };
 
-/**
- * Check one parsed Patch against the compact import-schema spec.
- * Returns a list of {severity, message}; an empty list means it validates.
- */
-export function validate(patch, spec) {
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Enforce the compact import-schema spec: required fields and coarse types. */
+function validateSchema(patch, spec) {
     const problems = [];
-    if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
-        return [{ severity: 'error', message: 'A Patch must be a JSON object.' }];
-    }
     for (const name of spec.required || []) {
         const value = patch[name];
         const missing = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
@@ -47,19 +49,72 @@ export function validate(patch, spec) {
     return problems;
 }
 
+/** Check the Edit IR envelope: a target key, based_on, and at least one verb. */
+function validateEdit(patch, spec) {
+    const problems = [];
+    const targets = spec.targets || [];
+    const verbs = spec.verbs || [];
+    const named = targets.filter(name => name in patch);
+    if (named.length === 0) {
+        problems.push({ severity: 'error', message: `Name the record to edit with one of: ${targets.join(', ')}.` });
+    } else if (named.length > 1) {
+        problems.push({ severity: 'error', message: `Name only one record (${named.join(', ')} were all given).` });
+    } else if (typeof patch[named[0]] !== 'string') {
+        problems.push({ severity: 'error', message: `${named[0]} must be a record key, e.g. "/works/OL123W".` });
+    }
+    if (!Number.isInteger(patch.based_on)) {
+        problems.push({ severity: 'error', message: 'based_on must be the integer revision your edit is based on.' });
+    }
+    const usedVerbs = verbs.filter(verb => verb in patch);
+    if (usedVerbs.length === 0) {
+        problems.push({ severity: 'error', message: `Include at least one verb: ${verbs.join(', ')}.` });
+    }
+    for (const verb of usedVerbs) {
+        if (!isObject(patch[verb])) {
+            problems.push({ severity: 'error', message: `${verb} must be an object mapping fields to values.` });
+        }
+    }
+    const known = new Set([...targets, ...verbs, 'based_on', 'comment']);
+    for (const name of Object.keys(patch)) {
+        if (!known.has(name)) {
+            problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+        }
+    }
+    return problems;
+}
+
+/**
+ * Check one parsed Patch against its type's spec.
+ * Returns a list of {severity, message}; an empty list means it validates.
+ */
+export function validate(patch, spec) {
+    if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+        return [{ severity: 'error', message: 'A Patch must be a JSON object.' }];
+    }
+    if (spec.mode === 'edit') {
+        return validateEdit(patch, spec);
+    }
+    if (spec.mode === 'json') {
+        // No settled submission schema yet: well-formed JSON is the whole check.
+        return [{ severity: 'note', message: 'Well-formed JSON. Full schema validation for this type ships with the capability.' }];
+    }
+    return validateSchema(patch, spec);
+}
+
 function render(resultEl, problems) {
     resultEl.textContent = '';
-    if (!problems.length) {
+    const errors = problems.filter(p => p.severity === 'error');
+    const notes = problems.filter(p => p.severity !== 'error');
+    if (!errors.length) {
         const ok = document.createElement('p');
         ok.className = 'imports-playground__ok';
-        ok.textContent = 'Valid against the import schema.';
+        ok.textContent = notes.length ? notes[0].message : 'Valid.';
         resultEl.append(ok);
         return;
     }
     const heading = document.createElement('p');
     heading.className = 'imports-playground__fail';
-    const errors = problems.filter(p => p.severity === 'error').length;
-    heading.textContent = `${errors} problem${errors === 1 ? '' : 's'} found.`;
+    heading.textContent = `${errors.length} problem${errors.length === 1 ? '' : 's'} found.`;
     resultEl.append(heading);
     const list = document.createElement('ul');
     list.className = 'imports-playground__problems';

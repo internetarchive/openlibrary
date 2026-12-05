@@ -1,0 +1,72 @@
+{#
+  Submitting — how to send Patches (account, format, tools) and how Batches and
+  Projects organize them, including the default routing rule. The routing concepts
+  carry their own status so the page can't over-promise what isn't built yet.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro nav() %}
+    <ul class="ds__nav-list">
+        <li><a href="#account">Get an account</a></li>
+        <li><a href="#format">Format your Patches</a></li>
+        <li><a href="#send">Send them</a></li>
+        <li><a href="#batches">Batches &amp; uniqueness</a></li>
+        <li><a href="#projects">Projects &amp; routing</a></li>
+    </ul>
+{% endmacro %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-lead">
+            Submitting a Patch takes three steps — an account, your data in the right shape, and one request — plus a
+            little vocabulary for organizing larger imports.
+        </p>
+    </section>
+    <section class="ds-section" id="account">
+        <h2 class="ds-section__title">Get an account</h2>
+        <p class="ds-section__blurb">
+            <a href="/account/create">Register for a free account</a> and <a href="/account/login">log in</a>. For most
+            contributors an account is all you need. Submissions from non-admin accounts are held for review before they
+            apply; if you're running a larger or ongoing import, a
+            <a href="https://docs.openlibrary.org/developers/backend/writing-bots.html#writing-bots">bot account</a> can be
+            granted extra permissions.
+        </p>
+    </section>
+    <section class="ds-section" id="format">
+        <h2 class="ds-section__title">Format your Patches</h2>
+        <p class="ds-section__blurb">
+            Shape each Patch to the schema for its <a href="/developers/imports/patch-types">type</a> — you can try an
+            example against the schema on that page. For a batch, put <strong>one Patch per line</strong> as
+            <a href="https://jsonlines.org/"><code>jsonl</code></a>. Need help mapping your source data? An AI assistant
+            can draft the mapping, or <a href="https://github.com/internetarchive/openlibrary/issues">open a GitHub issue</a>
+            describing your source.
+        </p>
+    </section>
+    <section class="ds-section" id="send">
+        <h2 class="ds-section__title">Send them</h2>
+        <ul class="ds-prose-list imports-links">
+            <li><a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a> — submit from the command line or your own code.</li>
+            <li><a href="/import/batch/new">Batch Import page</a> — paste or upload your <code>jsonl</code> in the browser.</li>
+        </ul>
+        <p class="ds-section__blurb">
+            Either way your Patches are accepted into a Batch and you get back a Batch to
+            <a href="/developers/imports/checking">track</a>.
+        </p>
+    </section>
+    <section class="ds-section" id="batches">
+        <h2 class="ds-section__title">Batches &amp; Projects</h2>
+        <p class="ds-section__blurb">
+            A little structure keeps larger and ongoing imports manageable. Each term below is tagged with where it stands
+            today.
+        </p>
+        <dl class="imports-concepts">
+            {% for concept in submit_concepts %}
+                <div class="imports-concepts__row"
+                     id="{{ 'projects' if concept.id == 'project' else concept.id }}">
+                    <dt class="imports-concepts__term">{{ concept.term }} {{ m.status_badge(concept.status) }}</dt>
+                    <dd class="imports-concepts__body">
+                        {{ m.rich(concept.body) }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </section>
+{% endmacro %}
