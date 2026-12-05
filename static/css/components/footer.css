@@ -4,7 +4,7 @@
  * Rendered by openlibrary/templates/shell/footer.html.jinja: a brand column
  * (name, one line about the site, Donate button, social links) beside the
  * link groups, then a base row: the Internet Archive line and Terms of
- * Service, then the deployed version and the language menu.
+ * Service, then the deployed version and the language list.
  */
 
 .site-footer {
@@ -65,7 +65,7 @@
   font-family: var(--font-family-body);
   font-size: var(--font-size-overline);
   font-weight: var(--font-weight-overline);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--letter-spacing-overline);
   line-height: var(--line-height-list);
   text-transform: var(--text-transform-overline);
 }
@@ -98,7 +98,7 @@
   text-decoration: none;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .site-footer .site-footer__link:hover {
     text-decoration: underline;
   }
@@ -121,30 +121,32 @@
   color: var(--color-text-secondary);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .site-footer .site-footer__social-link:hover {
     background: var(--color-hover-overlay);
     color: var(--color-text);
   }
 }
 
-.site-footer__language-panel {
-  box-sizing: border-box;
-  width: 220px;
-  max-width: calc(100vw - 24px);
-  max-height: min(360px, 60vh);
-  overflow-y: auto;
-  padding: var(--menu-row-inset);
+.site-footer .footer-languages summary {
+  min-height: 0;
+  list-style: none;
 }
 
-@media (max-width: 767px) /* --width-breakpoint-tablet - 1px; matches OlPopover.js _mobile */ {
-  .site-footer__language-panel {
-    width: 100%;
-    max-width: none;
-  }
+.footer-languages__list {
+  /* At most two columns, dropping to one when large text leaves no room */
+  columns: 2 9em;
+  column-gap: var(--menu-row-inset);
+  width: 20em;
+  max-width: 100%;
+  margin-top: var(--spacing-xs);
 }
 
-.site-footer__language-panel a:any-link {
+.site-footer .footer-languages__list li {
+  break-inside: avoid;
+}
+
+.footer-languages__list a:any-link {
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -156,17 +158,17 @@
   text-decoration: none;
 }
 
-.site-footer__language-panel a[aria-current] {
+.footer-languages__list a[aria-current] {
   background: var(--color-control-selected-bg);
   color: var(--color-link);
 }
 
-@media (hover: hover) {
-  .site-footer__language-panel a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .footer-languages__list a:hover {
     background: var(--color-hover-overlay);
   }
 
-  .site-footer__language-panel [aria-current]:hover {
+  .footer-languages__list [aria-current]:hover {
     background: var(--color-control-selected-bg-hover);
   }
 }
