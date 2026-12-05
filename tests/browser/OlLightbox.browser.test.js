@@ -46,7 +46,9 @@ async function mount() {
 const afterEvent = (el, name) => new Promise(resolve => el.addEventListener(name, resolve, { once: true }));
 
 /** `ol-lightbox-after-show` fires while the spring is still overshooting; this waits for it to rest. */
-const settled = image => expect.poll(() => image.style.transform, { timeout: 3000 }).toBe('translate(0px, 0px) scale(1)');
+const settled = async image => {
+    await expect.poll(() => image.style.transform, { timeout: 3000 }).toBe('translate(0px, 0px) scale(1)');
+};
 
 /** The translate() of an inline transform, as numbers. */
 function translateOf(image) {

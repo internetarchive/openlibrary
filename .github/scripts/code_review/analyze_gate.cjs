@@ -4,6 +4,7 @@
 'use strict';
 
 const gate = require('./gate.cjs');
+const { writeHeldBack } = require('./held_back.cjs');
 const { diffAnchors, threadKind } = require('./shared.cjs');
 
 async function gateAnalysis({ core, require, process }) {
@@ -34,6 +35,15 @@ async function gateAnalysis({ core, require, process }) {
         }
     }
     fs.writeFileSync(file, JSON.stringify(res.publish ? res.clean : { withheld: true }));
+    // Encrypted for staff, for the next step to upload. A failure loses only that copy, never the review.
+    let kept = false;
+    if (res.publish && res.heldBack) {
+        try {
+            kept = writeHeldBack({ fs, workspace: process.env.GITHUB_WORKSPACE, pr: process.env.PR, headSha: process.env.HEAD_SHA, held: res.held });
+        } catch (e) {
+            core.warning('Could not encrypt the held-back part of the review.');
+        }
+    }
     // Blocking findings in the published review: not low severity, and with a thread to go on (see
     // threadKind), counted the way `post` sorts them. A finding about no file the PR changes is
     // posted as a note that doesn't block, so it can't block with no thread to clear it (#14471).
@@ -55,6 +65,7 @@ async function gateAnalysis({ core, require, process }) {
     // published blocks.
     core.setOutput('withheld', res.publish ? 'false' : 'true');
     core.setOutput('held_back', res.publish && res.heldBack ? 'true' : 'false');
+    core.setOutput('held_back_kept', kept ? 'true' : 'false');
     core.setOutput('withheld_blocking', res.blocking ? 'true' : 'false');
     core.info('Gate evaluated; artifact prepared.');
 }

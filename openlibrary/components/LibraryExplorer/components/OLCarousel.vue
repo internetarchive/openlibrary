@@ -26,9 +26,7 @@
             </template>
         </BooksCarousel>
         <transition>
-            <div v-if="status === 'Errored'" class="status-text">
-                {{ strings.error }} <button @click="reloadResults('reload')">{{ strings.retry }}</button>
-            </div>
+            <div v-if="status === 'Errored'" class="status-text">{{ strings.error }} <button @click="reloadResults('reload')">{{ strings.retry }}</button></div>
         </transition>
         <transition>
             <div v-if="status === 'Loading'" class="status-text">{{ strings.loading }}</div>
