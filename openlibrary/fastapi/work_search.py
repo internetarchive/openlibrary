@@ -115,10 +115,10 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
     full_user = await run_in_threadpool(get_current_user) if user and user.is_super_librarian else None
     is_admin = bool(full_user and full_user.is_admin())
 
-    # Rendering is sync and reads record data (the row's loan state), so it runs in a
-    # worker thread rather than on the event loop.
-    body = await run_in_threadpool(
-        render_work_search_body,
+    # Rendering is purely in-memory (`CurrentUserDep` already cached the user on
+    # `site.get()`, and `check_loan_status` is False on search rows), so no thread
+    # hop is needed.
+    body = render_work_search_body(
         WorkSearchPageData(
             q=str(params.get("q") or ""),
             q_param=q_param,
@@ -140,6 +140,6 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
             has_solr_editions_enabled=req_context.get().solr_editions,
             debug=bool(params.get("debug")),
             debug_fulltext=bool(params.get("debug_fulltext")),
-        ),
+        )
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))

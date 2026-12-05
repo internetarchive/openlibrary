@@ -22,7 +22,7 @@ from openlibrary.fastapi.auth import (
     require_authenticated_user,
 )
 from openlibrary.plugins.worksearch.code import SearchResponse
-from openlibrary.utils.request_context import RequestContextVars, req_context, site
+from openlibrary.utils.request_context import RequestContextVars, rendered_keys, req_context, site
 
 
 @pytest.fixture(scope="session")
@@ -308,6 +308,7 @@ def site_page_app(monkeypatch) -> Callable[..., FastAPI]:
         @app.middleware("http")
         async def set_context(request: Request, call_next):
             site.set(FakeSite(request.headers.get("x-user")))  # type: ignore[arg-type]
+            rendered_keys.set(set())
             req_context.set(RequestContextVars(None, "test", "en", True, False, is_recognized_bot=request.headers.get("x-recognized-bot") == "1"))
             await asyncio.sleep(0)  # let concurrent requests interleave between here and the page
             return await call_next(request)

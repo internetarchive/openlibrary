@@ -302,16 +302,18 @@ def test_search_q_list_fielded_terms():
 def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
     macro.load_macros("openlibrary", lazy=True)
     monkeypatch.setitem(web.template.Template.globals, "get_language_name", lambda key, lang: f"{key}:{lang}")
-    work = web.storage(key="/works/OL1W", title="The Hobbit", ia=[], subject=[], editions=[], languages=["eng"])
+    work = web.storage(key="/works/OL1W", title="The Hobbit", ia=["hobbit00"], subject=[], editions=[], languages=["eng"])
     with (
         patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(work, num_found=1), [work], 0)),
         patch("openlibrary.fastapi.work_search.get_reading_states_async", new_callable=AsyncMock, return_value={}),
     ):
-        response = client.get("/search?q=hobbit")
+        first = client.get("/search?q=hobbit").text
+        second = client.get("/search?q=hobbit").text
 
-    assert response.status_code == 200
-    assert "/languages/eng:en" in response.text
-    assert "/languages/eng:fr" not in response.text
+    assert "/languages/eng:en" in first
+    assert "/languages/eng:fr" not in first
+    assert first.count('id="bookPreview"') == 1
+    assert second.count('id="bookPreview"') == 1
     macro.diskmacros.clear()
 
 
