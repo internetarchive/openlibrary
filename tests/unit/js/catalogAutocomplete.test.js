@@ -86,6 +86,27 @@ test.each(['languages', 'translated_from'])('submits the language key for %s', a
     expect(new FormData(form).get(key)).toBe('/languages/fre');
 });
 
+test('blocks saving a language whose text was edited without picking a suggestion', async () => {
+    const form = mount('language', row('languages--0', 'edition--languages--0--key', 'English', '/languages/eng'));
+    results();
+    initLanguageMultiInputAutocomplete();
+    const input = form.querySelector('.ac-input__visible');
+    await type(input, 'Englis');
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false);
+    await type(input, 'English');
+    expect(new FormData(form).get('edition--languages--0--key')).toBe('/languages/eng');
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
+});
+
+test('does not block saving for unpicked text in a hidden translated-from block', async () => {
+    const form = mount('language', row('translated_from--0', 'edition--translated_from--0--key'));
+    form.querySelector('.multi-input-autocomplete--language').hidden = true;
+    results();
+    initLanguageMultiInputAutocomplete();
+    await type(form.querySelector('.ac-input__visible'), 'Fren');
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
+});
+
 test.each([
     ['author_names', 'authors'],
     ['authors', 'work--authors']
@@ -164,7 +185,9 @@ test('adds and removes a seed with its selected preview and key', async () => {
     form.querySelector('.mia__add').click();
     const input = form.querySelector('.ac-input__visible');
     await type(input, 'work');
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false);
     options()[0].click();
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
     expect(form.querySelector('.ac-input__preview .preview').textContent).toBe('A Work');
     expect(new FormData(form).get(key)).toBe('/works/OL4W');
     form.querySelector('.mia__remove').click();

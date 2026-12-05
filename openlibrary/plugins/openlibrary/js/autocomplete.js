@@ -62,6 +62,8 @@ export function requirePickOnSubmit(container, message) {
     container.addEventListener('input', clearUnpickedMessage);
     container.addEventListener('focusout', clearUnpickedMessage);
     form.addEventListener('submit', event => {
+        // A hidden block, like translated-from on a book that isn't a translation, isn't saved.
+        if (container.hidden) return;
         const row = findUnpickedRow(container);
         if (row) {
             event.preventDefault();

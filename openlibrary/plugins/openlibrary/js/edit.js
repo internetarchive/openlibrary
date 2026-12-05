@@ -76,6 +76,7 @@ export function initLanguageMultiInputAutocomplete() {
             endpoint: '/languages/_autocomplete',
             max: 6,
             formatItem: render_language_autocomplete_item,
+            requirePickMessage: _('Please choose a language from the suggestions.'),
             sortable: true,
             recentStore: new RecentValueStore('languages')
         });
@@ -140,6 +141,7 @@ export function initSeedsMultiInputAutocomplete() {
             endpoint: '/works/_autocomplete',
             max: 11,
             formatItem: render_lazy_work_preview,
+            requirePickMessage: _('Please choose a book from the suggestions.'),
             allowEmpty: true,
             sortable: true
         });

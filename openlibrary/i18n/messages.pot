@@ -9934,11 +9934,19 @@ msgid "You need to give a value to %(name)s."
 msgstr ""
 
 #: edit.js
+msgid "Please choose a language from the suggestions."
+msgstr ""
+
+#: edit.js
 msgid "Please choose an author from the suggestions, or choose \"Create a new record for\" to add it."
 msgstr ""
 
 #: edit.js
 msgid "Please choose a series from the suggestions, or choose \"Create a new record for\" to add it."
+msgstr ""
+
+#: edit.js
+msgid "Please choose a book from the suggestions."
 msgstr ""
 
 #: edit.js
