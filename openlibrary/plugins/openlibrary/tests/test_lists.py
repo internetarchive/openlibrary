@@ -381,7 +381,7 @@ class TestResolveListViewItems:
         items = legacy_lists._resolve_list_view_items([seed])
 
         # get_solr_works is only ever queried with `work`-type seed keys
-        solr_mock.assert_called_once_with(set(), editions=True)
+        solr_mock.assert_called_once_with(set(), editions=True, request_label="LIST_SEEDS")
         assert items[0].doc == edition_doc
         assert items[0].availability == {"status": "available"}
 
@@ -673,3 +673,55 @@ class TestUserListsEviction:
             legacy_lists.site.reset(token)
         fake_site.save.assert_called_once()
         delete.assert_any_call("d/people/alice")
+
+
+class TestConvertList:
+    def test_convert_list_uses_contextvar_site(self, monkeypatch):
+        """convert_list should load data via the request-scoped site ContextVar,
+        not web.ctx.site (which is a startup singleton under FastAPI with a stale cache).
+        """
+        fake_site = Mock()
+        fake_site._load.return_value = {
+            "key": "/people/alice/lists/OL1L",
+            "name": "Fresh List",
+            "seeds": [],
+        }
+        stale_web_ctx_site = Mock()
+        stale_web_ctx_site._load.return_value = {
+            "key": "/people/alice/lists/OL1L",
+            "name": "Stale List",
+            "seeds": [],
+        }
+        monkeypatch.setattr(web.ctx, "site", stale_web_ctx_site, raising=False)
+
+        token = legacy_lists.site.set(fake_site)
+        try:
+            lst = legacy_lists.convert_list("/people/alice/lists/OL1L")
+            assert lst._site is fake_site
+            assert lst.name == "Fresh List"
+            fake_site._load.assert_called_once_with("/people/alice/lists/OL1L")
+            stale_web_ctx_site._load.assert_not_called()
+        finally:
+            legacy_lists.site.reset(token)
+
+
+class TestListsAddGet:
+    @pytest.mark.parametrize(
+        ("user_key", "list_type_plural", "community"),
+        [
+            (None, "lists", True),
+            ("/people/alice", "lists", False),
+            (None, "series", False),
+        ],
+    )
+    def test_marks_only_the_community_list_form(self, user_key, list_type_plural, community):
+        render_mock = Mock(return_value="rendered")
+        with (
+            patch("openlibrary.plugins.openlibrary.lists.site") as mock_site_context,
+            patch("openlibrary.plugins.openlibrary.lists.render_template", render_mock),
+            patch.object(ListRecord, "from_input", return_value="record"),
+        ):
+            mock_site_context.get.return_value.can_write.return_value = True
+            legacy_lists.lists_add().GET(user_key, list_type_plural)
+
+        assert render_mock.call_args.kwargs["community"] is community

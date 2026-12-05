@@ -10,6 +10,7 @@ SAMPLES = Path(__file__).parent / "samples"
 BWB = Feed(provider_name="betterworldbooks", id_strategy="isbn")
 GUTENBERG = Feed(provider_name="project_gutenberg", id_strategy="gutenberg")
 LENNY = Feed(provider_name="lenny", id_strategy="self_link")
+STANDARD_EBOOKS = Feed(provider_name="standard_ebooks", id_strategy="standard_ebooks")
 
 
 def _pubs(name: str) -> list[Publication]:
@@ -57,13 +58,118 @@ def test_lenny_id_from_self_link():
     assert acq["local_id"] == "37044775"
 
 
-def test_all_three_feeds_map_every_sample_publication():
-    # The whole point: no publication silently dropped across the 3 real feeds.
-    for name, feed in [("bwb", BWB), ("gutenberg", GUTENBERG), ("lenny", LENNY)]:
+def test_all_four_feeds_map_every_sample_publication():
+    # The whole point: no publication silently dropped across the real feeds.
+    for name, feed in [("bwb", BWB), ("gutenberg", GUTENBERG), ("lenny", LENNY), ("standard_ebooks", STANDARD_EBOOKS)]:
         pubs = _pubs(name)
         records = [to_import_record(p, feed) for p in pubs]
         assert all(r is not None for r in records), f"{name}: some publications failed to map"
         assert all(r["acquisitions"] for r in records), f"{name}: missing acquisitions"
+
+
+# ---------------------------------------------------------------------------
+# Standard Ebooks (#14748): the Feed Registry's first authenticated source.
+#
+# The entry shape here is taken from Standard Ebooks' own OPDS 2.0 generator
+# (standardebooks/web lib/OpdsFeed.php::GenerateOpds2Publication), captured into
+# the fixture with NO API key -- the key is a transport-level credential and
+# never appears in feed content.
+# ---------------------------------------------------------------------------
+
+
+def test_standard_ebooks_id_from_metadata_identifier():
+    """The id is ``metadata.identifier`` minus the ebooks-root prefix.
+
+    Standard Ebooks' identifier is the canonical ebook URL
+    (``https://standardebooks.org/ebooks/<author>/<title>``); the stable local
+    id is the ``<author>/<title>`` slug, matching the ``standard_ebooks``
+    identifier the catalog already recognises (``id_standard_ebooks`` in Solr).
+    """
+    rec = to_import_record(_pubs("standard_ebooks")[0], STANDARD_EBOOKS)
+    assert rec["identifiers"] == {"standard_ebooks": ["jane-austen/pride-and-prejudice"]}
+    assert rec["source_records"] == ["standard_ebooks:jane-austen/pride-and-prejudice"]
+    assert rec["title"] == "Pride and Prejudice"
+    assert rec["authors"] == [{"name": "Jane Austen"}]
+
+
+def test_standard_ebooks_id_keeps_multi_segment_translator_slug():
+    """A translated work's id carries three segments (author/title/translator).
+
+    Dropping to the last segment (the ``self_link`` strategy) would collide every
+    translation of a title under the translator's name; the whole path after
+    ``/ebooks/`` is the identity.
+    """
+    rec = to_import_record(_pubs("standard_ebooks")[1], STANDARD_EBOOKS)
+    assert rec["identifiers"] == {"standard_ebooks": ["leo-tolstoy/what-is-art/aylmer-maude"]}
+    assert rec["source_records"] == ["standard_ebooks:leo-tolstoy/what-is-art/aylmer-maude"]
+
+
+def test_standard_ebooks_array_valued_rel_is_not_dropped():
+    """Standard Ebooks emits ``rel`` as a JSON array, not a bare string.
+
+    Every link and image in an SE publication carries ``"rel": ["..."]``. The
+    ``Link`` model types ``rel`` as a string, so without normalisation pydantic
+    would reject the whole publication and ``_parse_publication`` would silently
+    skip it -- dropping the ENTIRE Standard Ebooks catalogue with a green run.
+    This is the single most load-bearing line for this feed.
+    """
+    pub = _pubs("standard_ebooks")[0]
+    # Links and images parsed, with rel coerced to a single relation.
+    assert pub.cover() == "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg"
+    assert [link.rel for link in pub.acquisition_links()] == [
+        "http://opds-spec.org/acquisition/open-access",
+        "http://opds-spec.org/acquisition/open-access",
+    ]
+
+
+def test_standard_ebooks_keeps_every_open_access_download():
+    """Each download format is its own open-access acquisition link."""
+    rec = to_import_record(_pubs("standard_ebooks")[0], STANDARD_EBOOKS)
+    acq = rec["acquisitions"]
+    assert len(acq) == 2
+    assert {a["data"]["access"] for a in acq} == {"open-access"}
+    assert {a["data"]["format"] for a in acq} == {"application/epub+zip", "application/kepub+zip"}
+    assert all(a["provider_name"] == "standard_ebooks" for a in acq)
+    assert all(a["local_id"] == "jane-austen/pride-and-prejudice" for a in acq)
+
+
+def test_standard_ebooks_region_language_maps_to_marc21():
+    """``en-GB`` / ``en-US`` must still reach the editions as MARC21 ``eng``.
+
+    OPDS gives a BCP-47 tag with a region subtag; ``get_marc21_language`` only
+    knows the primary subtag, so the region must be stripped or the language is
+    lost. Standard Ebooks is English-only, so this is every record.
+    """
+    assert to_import_record(_pubs("standard_ebooks")[0], STANDARD_EBOOKS)["languages"] == ["eng"]  # en-GB
+    assert to_import_record(_pubs("standard_ebooks")[1], STANDARD_EBOOKS)["languages"] == ["eng"]  # en-US
+
+
+def test_standard_ebooks_carries_the_publisher():
+    rec = to_import_record(_pubs("standard_ebooks")[0], STANDARD_EBOOKS)
+    assert rec["publishers"] == ["Standard Ebooks"]
+
+
+def test_standard_ebooks_cover_is_emitted():
+    """The SE cover host must be on coverstore's allowlist, else it is dropped."""
+    rec = to_import_record(_pubs("standard_ebooks")[0], STANDARD_EBOOKS)
+    assert rec["cover"] == "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg"
+
+
+@pytest.mark.parametrize(
+    ("identifier", "expected"),
+    [
+        ("https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice", "jane-austen/pride-and-prejudice"),
+        # A stray trailing slash must not mint a second id for the same book.
+        ("https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/", "jane-austen/pride-and-prejudice"),
+        # Not an SE identifier, or the bare prefix -> no id, record dropped.
+        ("https://example.org/book/1", None),
+        ("https://standardebooks.org/ebooks/", None),
+        ("", None),
+    ],
+)
+def test_standard_ebooks_id_edge_cases(identifier, expected):
+    pub = Publication(metadata={"identifier": identifier})
+    assert extract_local_id(pub, STANDARD_EBOOKS) == expected
 
 
 def test_skips_publication_without_title_or_authors():
@@ -198,3 +304,67 @@ def test_source_url_is_absent_when_the_feed_gives_no_self_link():
     rec = to_import_record(pub, BWB)
     assert rec is not None
     assert "source_url" not in rec["acquisitions"][0]["data"]
+
+
+def test_gutenberg_descriptive_metadata():
+    pub = Publication(**json.loads((SAMPLES / "gutenberg_2641.json").read_text()))
+    rec = to_import_record(pub, GUTENBERG)
+
+    assert rec["description"].startswith("Creators: E. M. Forster")
+    # Bookshelves and LCSH-style headings are topics; the LCC entry is not.
+    assert "Novels" in rec["subjects"]
+    assert "Florence (Italy) -- Fiction" in rec["subjects"]
+    assert not any("PR" in s for s in rec["subjects"])
+    assert rec["lc_classifications"] == ["PR"]
+
+
+def test_lenny_descriptive_metadata():
+    rec = to_import_record(_pubs("lenny")[0], LENNY)
+    assert rec["description"].startswith("<p><i>Flatland</i>")
+    assert rec["number_of_pages"] == 110
+
+
+def test_metadata_field_shapes():
+    """OPDS allows a bare string, a language map, an object, or a list of these."""
+    pub = Publication(
+        metadata={
+            "title": "X",
+            "author": "Jane Doe",
+            "subtitle": {"fr": "Un sous-titre", "en": "A subtitle"},
+            "description": {"en": " Described. "},
+            "publisher": {"name": "Some Press"},
+            "subject": ["Cats", {"name": {"en": "Dogs"}, "scheme": "https://example.org/"}, "Cats"],
+            "numberOfPages": "12",
+        },
+        links=[Link(rel="self", href="https://lenny/v1/api/opds/pub/1")],
+    )
+    rec = to_import_record(pub, LENNY)
+
+    assert rec["authors"] == [{"name": "Jane Doe"}]
+    assert rec["subtitle"] == "A subtitle"
+    assert rec["description"] == "Described."
+    assert rec["publishers"] == ["Some Press"]
+    assert rec["subjects"] == ["Cats", "Dogs"]
+    assert "number_of_pages" not in rec  # not an integer
+
+
+def test_absent_metadata_adds_no_fields():
+    rec = to_import_record(_pubs("bwb")[0], BWB)
+    for field in ("subtitle", "description", "subjects", "lc_classifications", "number_of_pages"):
+        assert field not in rec
+
+
+def test_gutenberg_author_id_becomes_remote_id():
+    pub = Publication(**json.loads((SAMPLES / "gutenberg_2641.json").read_text()))
+    assert to_import_record(pub, GUTENBERG)["authors"] == [
+        {"name": "Forster, E. M. (Edward Morgan)", "remote_ids": {"project_gutenberg": "975"}},
+    ]
+
+
+@pytest.mark.parametrize("identifier", [None, "https://example.org/authors/975", "https://www.gutenberg.org/ebooks/975"])
+def test_unrecognised_author_identifiers_are_ignored(identifier):
+    pub = Publication(
+        metadata={"title": "X", "author": {"name": "Jane Doe", "identifier": identifier}},
+        links=[Link(rel="self", href="https://lenny/v1/api/opds/pub/1")],
+    )
+    assert to_import_record(pub, LENNY)["authors"] == [{"name": "Jane Doe"}]

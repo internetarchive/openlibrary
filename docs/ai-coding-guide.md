@@ -4,7 +4,7 @@ This is the canonical AI-agent reference for the Open Library codebase. Tool-spe
 
 ## Project Overview
 
-Open Library (openlibrary.org) is an open, editable library catalog by the Internet Archive. It's built on **Infogami**, a wiki framework using **web.py**, with a gradual migration to **FastAPI**. The frontend uses server-rendered templates (Templetor), jQuery, Vue 3 components, and Lit web components.
+Open Library (openlibrary.org) is an open, editable library catalog by the Internet Archive. It's built on **Infogami**, a wiki framework using **web.py**, with a gradual migration to **FastAPI**. The frontend uses server-rendered templates, native JavaScript, Vue 3 components, and Lit web components. Existing features still use jQuery.
 
 ## Development Setup
 
@@ -204,7 +204,7 @@ Route handlers render templates via `render_template("path/name", args)` which m
 - **JavaScript:** Source in `openlibrary/plugins/openlibrary/js/`, bundled via `scripts/vite/build.mjs` (`--only js`) to `static/build/js/`.
 - **Vue components:** `openlibrary/components/*.vue`, built with `scripts/vite/build.mjs` (`--only components`) to `static/build/components/production/`.
 - **Lit web components:** `openlibrary/components/lit/`, built with `scripts/vite/build.mjs` (`--only components`) to `static/build/components/production/`.
-- **jQuery** is still widely used but new code should avoid it.
+- **DOM interactions:** Use native JavaScript or existing components. Some legacy features, including catalog autocomplete and editions tables, still depend on jQuery.
 
 ### Browser Support
 
@@ -255,7 +255,7 @@ These companion docs cover specific areas in depth:
 - [Design](frontend/design.md) — UI design patterns: typography, layout shift prevention, design tokens, animations, mobile
 - [Web Component Standards](frontend/web-components.md) — When to build a component, Lit conventions, accessibility, events, focus + shadow DOM, testing in jsdom vs browser mode
 - [Serving HTML pages from FastAPI](core/fastapi-pages.md) — Porting a web.py page: typed query models, request-derived dependencies, the site shell, sync routes, tests to copy
-- [Internationalization](i18n/i18n.md) — `$_()` in templates, the `data-i18n` bridge for client-rendered strings
+- [Internationalization](i18n/i18n.md) — `$_()` in templates, `_()` from `i18n.js` for strings Lit, Vue and plain JS render
 
 ## Domain Knowledge Bases
 

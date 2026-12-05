@@ -16,14 +16,25 @@ from infogami.utils import delegate
 from infogami.utils.view import query_param, render_template
 from openlibrary import accounts
 from openlibrary.contribute import feed, initiatives, pitch, save, supply, tasks
-from openlibrary.contribute.field_guides import AMAZON_COVER, build_link_outs, get_field_guides
+from openlibrary.contribute.field_guides import AMAZON_COVER, build_link_outs, get_field_guides, is_speculative, scan_tip
 from openlibrary.contribute.tasks import field_values, work_of
 from openlibrary.core import admin, helpers
-from openlibrary.core.tags import GENRES, LITERARY_FORMS, find_tag, subject_matches, tag_choices, tag_key_named, tag_options, work_tag_names
+from openlibrary.core.tags import (
+    GENRES,
+    LITERARY_FORMS,
+    find_tag,
+    subject_matches,
+    suggestion_subjects,
+    tag_choices,
+    tag_key_named,
+    tag_picker,
+    work_tag_names,
+)
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream import spamcheck
 from openlibrary.plugins.upstream.utils import markdown_excerpt
+from openlibrary.utils.request_context import site
 
 LIST_SIZE = 25
 # Placeholder cards while a cold cache builds the list in the background; the script swaps them for the rows.
@@ -41,6 +52,8 @@ INTRO_COOKIE = "tasks_intro"
 INTRO_COOKIE_DAYS = 365
 # Below this, a count of helpers makes an initiative look empty rather than shared, so the line stays hidden.
 MIN_PEOPLE_SHOWN = 5
+# The project list keeps this many completed projects, most recently completed first; older ones drop off.
+COMPLETED_SHOWN = 5
 
 
 def setup():
@@ -54,6 +67,8 @@ def get_filters() -> dict[str, tuple[str, tuple[str, ...]]]:
         "languages": (_("Language"), ("languages",)),
         "number_of_pages": (_("Page count"), ("number_of_pages",)),
         "publishers": (_("Publisher"), ("publishers",)),
+        "publish_date": (_("Publish date"), ("publish_date",)),
+        "isbn": (_("ISBN"), ("isbn",)),
         "identifiers": (_("Identifiers"), ("lccn", "oclc_numbers")),
         LITERARY_FORMS: (_("Fiction or nonfiction"), (LITERARY_FORMS,)),
         GENRES: (_("Genre"), (GENRES,)),
@@ -67,6 +82,8 @@ def get_filter_headings() -> dict[str, str]:
         "languages": _("Books missing a language"),
         "number_of_pages": _("Books missing a page count"),
         "publishers": _("Books missing a publisher"),
+        "publish_date": _("Books missing a publish date"),
+        "isbn": _("Books missing an ISBN"),
         "identifiers": _("Books missing identifiers"),
         LITERARY_FORMS: _("Books not marked fiction or nonfiction"),
         GENRES: _("Books missing a genre"),
@@ -84,12 +101,21 @@ def normalize_filter(raw: str, fields: tuple[str, ...] = tuple(tasks.POINTS)) ->
 
 def get_initiative(slug: str) -> initiatives.Initiative:
     """The initiative a request names, or the headline one."""
-    return initiatives.get(slug) or initiatives.ACTIVE
+    return initiatives.get(slug) or initiatives.headline()
+
+
+def get_task_initiative(slug: str, edition_key: str, fld: str) -> initiatives.Initiative:
+    """The initiative a task page works in: the one its URL names (hidden too, as the save honors it), else the headline,
+    unless only another project lists the book, so a bare link from elsewhere keeps "Skip" and "Save and next" in that project."""
+    if found := initiatives.get(slug, hidden=True):
+        return found
+    lead = initiatives.headline()
+    return initiatives.containing(edition_key, fld, lead) or lead
 
 
 def initiative_param(initiative: initiatives.Initiative) -> str:
     """What URLs carry for the initiative: nothing for the headline one, so its links stay as they were."""
-    return "" if initiative is initiatives.ACTIVE else initiative.slug
+    return "" if initiative.slug == initiatives.headline().slug else initiative.slug
 
 
 def build_edit_saved(payload: str) -> pitch.EditSaved:
@@ -137,7 +163,7 @@ def build_next_url(back: str, after: tasks.Task, saved: bool, initiative: str = 
 def get_language_names(codes: set[str]) -> dict[str, str]:
     names = {}
     for code in codes:
-        if lang := web.ctx.site.get(f"/languages/{code}"):
+        if lang := site.get().get(f"/languages/{code}"):
             names[code] = lang.name or code
     return names
 
@@ -194,12 +220,30 @@ def describe_saved(edition, fld: str, picked: str = "") -> tuple[str, str]:
     return get_field_guides()[fld].label, format_field_value(edition, fld)
 
 
+CONTRIBUTORS_SHOWN = 6
+
+
+def format_contributors(edition) -> str:
+    """The edition's contributors with their roles, as "Ken Liu (Translator), Stephan Martiniere (Cover artist)".
+
+    A translator, narrator or illustrator says what kind of edition this is. Older records keep them as plain strings.
+    """
+    out = []
+    for c in edition.get("contributors") or []:
+        name, role = str(c.get("name") or "").strip(), str(c.get("role") or "").strip()
+        if name:
+            out.append(f"{name} ({role})" if role else name)
+    out += [text for c in edition.get("contributions") or [] if (text := str(c).strip())]
+    return ", ".join(list(dict.fromkeys(out))[:CONTRIBUTORS_SHOWN])
+
+
 def build_edition_field_rows(edition, fld: str) -> list[dict]:
     """The edition's record as the task page shows it: the fields it has, plus the one being asked about, in place."""
     rows = [
         ("publishers", _("Publisher")),
         ("publish_date", _("Published")),
         ("physical_format", _("Format")),
+        ("contributors", _("Contributors")),
         ("number_of_pages", _("Pages")),
         ("languages", _("Language")),
         ("isbn", _("ISBN")),
@@ -210,7 +254,12 @@ def build_edition_field_rows(edition, fld: str) -> list[dict]:
     ]
     out = []
     for f, label in rows:
-        value = (edition.get_isbn13() or ", ".join(edition.get("isbn_10") or [])) if f == "isbn" else format_field_value(edition, f)
+        if f == "isbn":
+            value = edition.get_isbn13() or ", ".join(edition.get("isbn_10") or [])
+        elif f == "contributors":
+            value = format_contributors(edition)
+        else:
+            value = format_field_value(edition, f)
         if value or f == fld:
             out.append({"label": label, "value": value, "ask": f == fld})
     return out
@@ -221,16 +270,17 @@ def text_of(block) -> str:
     return str(getattr(block, "value", block) or "")
 
 
-def work_subjects(edition) -> list[str]:
-    """The work's free-text subjects as the task page shows them: the first few, which is where the catalog's own go."""
-    work = work_of(edition)
-    return [str(s) for s in (work.get("subjects") or [])[:8]] if work else []
+def genre_labels(edition) -> list[str]:
+    """What the work says about its genre in words: its genre tags' names, then all of its subjects."""
+    if not (work := work_of(edition)):
+        return []
+    return [*work_tag_names(work, GENRES), *(str(s) for s in work.get("subjects") or [])]
 
 
 def genre_hints(edition) -> dict[str, list[str]]:
     """Genre tag key to the work's subjects that name it. The subjects are the record's strongest clue to its genres,
     so the page sets those chips in a row of their own and, on hover, points back at the subjects; it never picks for the reader."""
-    return subject_matches(GENRES, work_subjects(edition))
+    return subject_matches(GENRES, suggestion_subjects(work_of(edition)))
 
 
 def build_work_field_rows(edition, fld: str, hits: Sequence[str] = ()) -> list[dict]:
@@ -240,7 +290,7 @@ def build_work_field_rows(edition, fld: str, hits: Sequence[str] = ()) -> list[d
     ``hits`` are the subjects behind a suggested genre; the Subjects row carries them as ``parts`` so a hovered chip can light its own.
     """
     work = work_of(edition)
-    subjects = work_subjects(edition)
+    subjects = suggestion_subjects(work)
     field_guides = get_field_guides()
     rows = [
         (_("First published"), work.get("first_publish_date") if work else ""),
@@ -278,21 +328,13 @@ def build_choices(field_guide, reveals: str = "") -> list:
     return rows
 
 
-def build_suggestions(hints: dict[str, list[str]] | None) -> dict[str, dict]:
-    """A suggested chip's reasons, by tag key: the subjects behind it, and the line the chip shows on hover."""
-    return {
-        key: {"subjects": subjects, "why": _("Subjects mention %(subjects)s", subjects=", ".join(f"“{s}”" for s in subjects))}
-        for key, subjects in (hints or {}).items()
-    }
-
-
 def build_many(field_guide, selected: Sequence[str], suggested: dict[str, list[str]] | None = None) -> dict | None:
     """A many-tags field's chips: every tag of the field, with the ones already picked marked.
 
     ``suggested`` maps a tag key to the subjects that name it; those chips sit in a row of their own above the rest."""
     if not field_guide.many:
         return None
-    return {"options": tag_options(field_guide.choices), "selected": list(selected), "suggested": build_suggestions(suggested)}
+    return tag_picker(None, field_guide.choices, selected=list(selected), suggested=suggested or {})
 
 
 def build_companion(edition, fld: str, selected: Sequence[str], suggested: dict[str, list[str]] | None = None) -> dict | None:
@@ -304,9 +346,7 @@ def build_companion(edition, fld: str, selected: Sequence[str], suggested: dict[
         "field": other,
         "label": guide.label,
         "hint": guide.check,
-        "options": tag_options(other),
-        "selected": list(selected),
-        "suggested": build_suggestions(suggested),
+        **tag_picker(None, other, selected=list(selected), suggested=suggested or {}),
     }
 
 
@@ -315,6 +355,15 @@ def build_evidence(edition) -> str:
     work = work_of(edition)
     blurb = (text_of(work.get("description")) if work else "") or text_of(edition.get("description"))
     return markdown_excerpt(blurb, max_length=600)
+
+
+def build_scope(fld: str, edition_line: str) -> str:
+    """What an answer covers, for under the question: this one edition, named when the record can name it, or the whole work."""
+    if fld in tasks.WORK_FIELDS:
+        return _("Your answer applies to every edition of this book, not just this one.")
+    if edition_line:
+        return _("Answer for this edition only: %(edition)s. Other editions of the book can differ.", edition=edition_line)
+    return _("Answer for this edition only. Other editions of the book can differ.")
 
 
 def count_sibling_values(fld: str, others: list, limit: int = 5) -> dict:
@@ -349,6 +398,8 @@ def build_book_header(edition, readers: int | None = None) -> dict:
         "title": edition.get_title(),
         "authors": ", ".join(author_names),
         "cover_url": edition.get_cover_url("M"),
+        # The Internet Archive scan, where the title and copyright pages answer most questions.
+        "scan_url": f"https://archive.org/details/{ocaid}" if (ocaid := edition.get("ocaid")) else "",
         "edition_line": " · ".join(edition_line_parts),
         "isbn13": edition.get_isbn13(),
         "edition_count": work.get_edition_count() if work else 1,
@@ -405,12 +456,13 @@ def build_task_rows(task: str, initiative: initiatives.Initiative, fields: tuple
     return rows
 
 
-def get_initiative_people(initiative: initiatives.Initiative) -> int:
-    """How many people have saved for ``initiative``, from the stats job's latest counts. Yesterday's doc covers just after midnight."""
+def get_initiative_people(initiative: initiatives.Initiative) -> int | None:
+    """How many people have saved for ``initiative``, from the stats job's latest counts; None until it has counted.
+    Yesterday's doc covers just after midnight."""
     for doc in reversed(admin.get_count_docs(2)):
         if (people := admin.initiative_counts(doc).get(initiative.slug, {}).get("people")) is not None:
             return people
-    return 0
+    return None
 
 
 def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
@@ -421,42 +473,129 @@ def build_initiative_cards(current: initiatives.Initiative) -> list[dict]:
     save, and from MIN_PEOPLE_SHOWN up, how many people have saved for it.
     """
     cards = []
-    for initiative in initiatives.INITIATIVES:
+    listed = initiatives.listed()
+    # With nothing listed, the headline falls back to one that isn't; it still gets a card, so the page has a project to show.
+    if all(i.slug != current.slug for i in listed):
+        listed.append(current)
+    for initiative in listed:
         gaps = initiatives.get_gaps(initiative)
-        p = initiatives.progress(gaps, initiative.fields) if gaps else None
-        people = get_initiative_people(initiative) if p else 0
+        p = initiatives.progress(gaps, initiative.fields, initiative.start, initiative.goal) if gaps else None
+        counted = get_initiative_people(initiative) if p else None
+        people = counted or 0
+        finished = initiative.status() == "ended"
+        reached = bool(initiative.reached_at or (p and p["reached"]))
+        reached_on = helpers.format_date(initiative.reached_at, format="medium") if initiative.reached_at else ""
         cards.append(
             initiatives.describe(initiative)
             | {
                 "slug": initiative.slug,
-                "on": initiative is current,
+                "on": initiative.slug == current.slug,
                 "url": build_dashboard_url(initiative=initiative_param(initiative)),
                 # None while the list is still being built.
                 "percent": p["percent"] if p else None,
                 "figure": _("%(percent)s%%", percent=p["percent"]) if p else "",
-                "done_label": _("%(percent)s%% done", percent=p["percent"]) if p else "",
+                "done_label": (
+                    (
+                        _("%(percent)s%% done, goal reached", percent=p["percent"])
+                        if reached
+                        # The goal goes in already formatted ("90%"), through the "%(percent)s%%" string the
+                        # figure uses, so this string has one %% and each language places its own % sign.
+                        # Weblate counts a second %% as an unnamed placeholder and flags the string.
+                        else _("%(percent)s%% done, goal %(goal)s", percent=p["percent"], goal=_("%(percent)s%%", percent=p["goal"]))
+                    )
+                    if p
+                    else ""
+                ),
+                # The goal is where the project counts as a success; the ring keeps filling past it.
+                "goal": initiative.goal,
+                # Where the ring's goal mark sits, in degrees from twelve o'clock: 3.6 a percent.
+                "goal_angle": round(initiative.goal * 3.6, 1),
+                "reached": reached,
+                "goal_label": _("Goal reached") if reached else _("Goal: %(percent)s%%", percent=initiative.goal),
+                # The project list's line for one past its goal, running or ended; the date shows once ``record_reached`` has kept it.
+                "reached_label": _("Goal reached · %(date)s", date=reached_on) if reached_on else _("Goal reached"),
+                # Out of the tasks open at the start, the same count the percent is taken from.
+                "tasks_done": (
+                    ungettext(
+                        "%(done)s of %(count)s task done",
+                        "%(done)s of %(count)s tasks done",
+                        p["start"],
+                        done=helpers.commify(max(0, p["start"] - p["open"])),
+                        count=helpers.commify(p["start"]),
+                    )
+                    if p
+                    else ""
+                ),
                 "tasks_left": ungettext("%(count)s task left", "%(count)s tasks left", p["open"], count=helpers.commify(p["open"])) if p else "",
+                # An ended one hands out no tasks, so its row says how it finished instead of what is left.
+                "finished": finished,
+                "finished_label": (
+                    _("Finished · goal reached") if reached else _("Finished · %(percent)s%% filled", percent=p["percent"]) if p else _("Finished")
+                ),
+                # Finished, or past its goal: listed apart from the projects still asking for help.
+                "completed": finished or reached,
+                # Reached but not yet kept by ``record_reached`` means it got there just now.
+                "completed_at": (initiative.reached_at or initiative.ends_at or datetime.now(UTC)) if finished or reached else None,
+                "people_count": people,
                 "people": (
                     ungettext("%(count)s person helping", "%(count)s people helping", people, count=helpers.commify(people))
                     if people >= MIN_PEOPLE_SHOWN
                     else None
                 ),
+                # Counted, but too few to show: the row asks for help instead.
+                "help_needed": bool(p and not finished and not reached and counted is not None and counted < MIN_PEOPLE_SHOWN),
             }
         )
-    return cards
+    return trim_completed(cards)
+
+
+def trim_completed(cards: list[dict]) -> list[dict]:
+    """The running projects, then the COMPLETED_SHOWN most recently completed, plus the open one if it is older than those."""
+    completed = sorted((c for c in cards if c["completed"]), key=lambda c: c["completed_at"], reverse=True)
+    kept = [c for i, c in enumerate(completed) if i < COMPLETED_SHOWN or c["on"]]
+    return [c for c in cards if not c["completed"]] + kept
+
+
+def build_finished(card: dict) -> dict | None:
+    """What an ended project shows in place of its tasks: how it finished, and the running project to go to next."""
+    if not card["finished"]:
+        return None
+    people = card["people_count"]
+    if card["percent"] is None:
+        note = _("Thank you to everyone who helped.")
+    elif card["reached"]:
+        note = _("Together we reached the goal: %(percent)s%% of its details were filled in. Thank you to everyone who helped.", percent=card["percent"])
+    elif people >= MIN_PEOPLE_SHOWN:
+        note = ungettext(
+            "%(count)s person filled in %(percent)s%% of its details. Thank you.",
+            "%(count)s people filled in %(percent)s%% of its details. Thank you.",
+            people,
+            count=helpers.commify(people),
+            percent=card["percent"],
+        )
+    else:
+        note = _("%(percent)s%% of its details were filled in. Thank you to everyone who helped.", percent=card["percent"])
+    running = initiatives.running()
+    following = initiatives.headline() if running else None
+    return {
+        "title": _("This project reached its goal") if card["reached"] else _("This project has finished"),
+        "note": note,
+        "next_url": build_dashboard_url(initiative=initiative_param(following)) if following else "",
+        "next_label": _("Go to %(project)s", project=initiatives.describe(following)["title"]) if following else "",
+    }
 
 
 def count_open(gaps: list[list] | None, fields: tuple[str, ...]) -> str:
     """Open tasks in ``fields`` across the initiative's gaps, for a filter chip; blank while the gaps are being built."""
     if gaps is None:
         return ""
-    wanted = set(fields)
-    return helpers.commify(sum(1 for _key, _readers, open_fields, _skipped in gaps for f in open_fields if f in wanted))
+    return helpers.commify(sum(initiatives.field_counts(gaps, f)["open"] for f in set(fields)))
 
 
 def build_filter_rail(task: str, initiative: initiatives.Initiative, gaps: list[list] | None = None) -> dict:
     """The filter chips over the list: the whole project, then one per kind of task it asks about, each with its open count."""
     slug = initiative_param(initiative)
+    visible = visible_filters(initiative.fields)
     filters = [
         {
             "label": label,
@@ -466,15 +605,23 @@ def build_filter_rail(task: str, initiative: initiatives.Initiative, gaps: list[
             "count": count_open(gaps, fields),
         }
         # A filter over fields the initiative doesn't ask about still works by URL, but isn't linked.
-        for fid, (label, fields) in visible_filters(initiative.fields).items()
+        for fid, (label, fields) in visible.items()
     ]
+    total = count_open(gaps, initiative.fields)
+    # With every task done there is nothing to filter.
+    shown = total != "0"
+    # A one-kind project's whole list is that kind, so its chip stands alone and always on.
+    if len(visible) == 1 and {f for _label, fields in visible.values() for f in fields} == set(initiative.fields):
+        filters[0].update(on=True, url=build_dashboard_url(initiative=slug))
+        return {"shown": shown, "all": None, "filters": filters}
     return {
+        "shown": shown,
         "all": {
             "label": _("All project tasks"),
             "url": build_dashboard_url(initiative=slug),
             "on": not task,
             "track": "all",
-            "count": count_open(gaps, initiative.fields),
+            "count": total,
         },
         "filters": filters,
     }
@@ -566,11 +713,16 @@ class contribute_index(delegate.page):
         slug = initiative_param(initiative)
         task = normalize_filter(query_param("task", ""))
         rows = build_task_rows(task, initiative)
+        gaps = initiatives.get_gaps(initiative)
         projects = build_initiative_cards(initiative)
+        project = next(card for card in projects if card["on"])
+        rail = build_filter_rail(task, initiative, gaps)
+        if rail["all"] is None:
+            task = task or rail["filters"][0]["track"]
         return render_contribute(
             "contribute/dashboard.html.jinja",
             _("Tasks"),
-            rail=build_filter_rail(task, initiative, initiatives.get_gaps(initiative)),
+            rail=rail,
             rows=rows,
             # While the pool builds, the script fetches the rows from here.
             rows_url=build_dashboard_url(task, base="/tasks/rows", initiative=slug) if rows is None else "",
@@ -578,10 +730,12 @@ class contribute_index(delegate.page):
             heading=get_filter_headings()[task] if task else _("All project tasks"),
             empty=_("Nothing missing here right now. Thank you."),
             history_url=user.key,
+            manage_url="/tasks/admin" if user.can_manage_tasks() else "",
             apply=build_apply(user),
             initiatives=projects,
-            project=next(card for card in projects if card["on"]),
-            fine_print=initiatives.fine_print(initiative, web.ctx.site),
+            project=project,
+            finished=build_finished(project),
+            fine_print=initiatives.fine_print(initiative, site.get()),
         )
 
 
@@ -631,6 +785,8 @@ def build_task_context(
     value: str = "",
     many: Sequence[str] = (),
     note: str = "",
+    project: str = "",
+    shared: dict | None = None,
 ) -> dict:
     field_guide = get_field_guides()[task.field]
     others = get_sibling_editions(edition) if field_guide.show_siblings else []
@@ -649,6 +805,9 @@ def build_task_context(
             "url": build_task_url(task, back, initiative, surprise),
         },
         "initiative": initiative,
+        # The form names its project outright, even the headline one its URLs leave out, so a save is credited to the
+        # project the task came from if the headline changes before it is submitted.
+        "project": project or initiative,
         "is_identifier": task.field in save.NORMALIZERS,
         "is_cover": task.field == "covers",
         # Offered as one of the cover choices, next to uploading one.
@@ -656,7 +815,18 @@ def build_task_context(
         if task.field == "covers" and (isbn10 := edition.get_isbn10())
         else None,
         "field_guide": field_guide,
-        "link_outs": build_link_outs(field_guide, book["isbn13"]),
+        "scope": build_scope(task.field, book["edition_line"]),
+        "link_outs": build_link_outs(
+            field_guide,
+            book["isbn13"],
+            title=book["title"],
+            authors=book["authors"],
+            lccn=next((str(n).strip() for n in edition.get("lccn") or [] if str(n).strip()), ""),
+            speculative=field_guide.isfdb and is_speculative(genre_labels(edition)),
+        ),
+        "scan_tip": scan_tip(field_guide, book["scan_url"]),
+        # Without an ISBN the links search on the title and author, and the page says so.
+        "links_by_title": not book["isbn13"],
         # Nothing to compare against when no other edition has a value.
         "siblings": siblings if any(s["value"] for s in siblings) else [],
         "sibling_total": len(others),
@@ -675,11 +845,23 @@ def build_task_context(
         "skip_url": build_next_url(back, task, saved=False, initiative=initiative, surprise=surprise),
         "languages": save.language_options() if task.field == "languages" else [],
         "error": error,
+        # An ISBN other editions already carry: the page lists them, and saving the same ISBN again goes through.
+        "shared": shared,
         "value": value,
         "note": note,
+        "note_max": initiatives.NOTE_MAX,
         # Only "Save and next" brings a receipt; the error re-render never does.
         "receipt": None,
     }
+
+
+def build_shared_isbn(e: save.SharedIsbn, limit: int = 3) -> dict:
+    """The editions already carrying an ISBN, each as a link with its publisher and year to compare against."""
+    editions = []
+    for ed in site.get().get_many(e.others[:limit]):
+        about = " · ".join(str(p) for p in [*(ed.get("publishers") or [])[:1], ed.get("publish_date")] if p)
+        editions.append({"url": ed.key, "title": ed.get("title") or ed.key.rsplit("/", maxsplit=1)[-1], "about": about})
+    return {"isbn": e.isbn, "editions": editions, "more": max(0, len(e.others) - limit)}
 
 
 TASK_PATH = rf"/tasks/task/(OL\d+M)/({'|'.join(tasks.POINTS)})"
@@ -695,7 +877,7 @@ def build_receipt(saved: str, picked: str = "") -> dict | None:
     None when the field is still empty, as there's nothing saved to show. A cover has no text value; the image is its value.
     """
     olid, _sep, fld = saved.partition("/")
-    if fld not in get_field_guides() or not (edition := web.ctx.site.get(f"/books/{olid}")):
+    if fld not in get_field_guides() or not (edition := site.get().get(f"/books/{olid}")):
         return None
     field_label, value = describe_saved(edition, fld, picked)
     cover_url = edition.get_cover_url("M")
@@ -711,7 +893,7 @@ def build_receipt(saved: str, picked: str = "") -> dict | None:
 
 
 def get_edition_or_404(olid: str):
-    edition = web.ctx.site.get(f"/books/{olid}")
+    edition = site.get().get(f"/books/{olid}")
     if not edition or edition.type.key != "/type/edition":
         raise web.notfound()
     return edition
@@ -754,24 +936,27 @@ class contribute_task(delegate.page):
     def GET(self, olid, fld):
         require_login(f"/tasks/task/{olid}/{fld}")
         back = get_back_filter()
-        slug = initiative_param(get_initiative(query_param("initiative", "")))
         edition = get_edition_or_404(olid)
+        initiative = get_task_initiative(query_param("initiative", ""), edition.key, fld)
+        slug = initiative_param(initiative)
         if not (task := tasks.task_for(edition, fld)):
             return render_nothing_page(edition, fld, back, slug)
         receipt = build_receipt(query_param("saved", ""), query_param("picked", ""))
-        context = build_task_context(edition, task, back, slug, surprise=bool(query_param("surprise", ""))) | {"receipt": receipt}
+        context = build_task_context(edition, task, back, slug, surprise=bool(query_param("surprise", "")), project=initiative.slug) | {"receipt": receipt}
         return render_contribute("contribute/task.html.jinja", get_field_guides()[fld].question, **context)
 
     def POST(self, olid, fld):
         user = require_login(f"/tasks/task/{olid}/{fld}")
-        i = web.input(value="", genres=[], note="", back="", initiative="", surprise="", confirmed="", then="", file={})
+        i = web.input(value="", genres=[], note="", back="", initiative="", project="", surprise="", confirmed="", shared_isbn="", then="", file={})
         # Drop the upload's field storage, as the add-cover page does.
         web.ctx.pop("_fieldstorage", None)
         # Same check as the edit form; it also stops read-only and blocked accounts. Only the text is checked: not the image, not the picked keys.
         if spamcheck.is_spam(web.storage((k, v) for k, v in i.items() if isinstance(v, str)), allow_privileged_edits=True):
             return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
         back = normalize_filter(i.back)
-        initiative = get_initiative(i.initiative)
+        # A task opened before its initiative was hidden still saves toward it. The form names its project; the URL's
+        # ``initiative`` covers a form rendered before it did.
+        initiative = initiatives.get(i.project or i.initiative, hidden=True) or initiatives.headline()
         slug = initiative_param(initiative)
         surprise = bool(i.surprise)
         edition = get_edition_or_404(olid)
@@ -779,7 +964,7 @@ class contribute_task(delegate.page):
             return render_nothing_page(edition, fld, back, slug)
         if i.then == "notfound" or (is_choice_list(fld) and i.value == UNSURE):
             # "Not sure" counts like "I couldn't find it": enough people and the gap is set aside.
-            initiatives.record_not_found(web.ctx.site, edition.key, fld, user.key)
+            initiatives.record_not_found(site.get(), edition.key, fld, user.key, i.note)
             if i.then == "next":
                 raise web.seeother(build_next_url(back, task, saved=False, initiative=slug, surprise=surprise))
             raise web.seeother(build_done_url(olid, fld, "unsure", back, slug, surprise))
@@ -795,9 +980,12 @@ class contribute_task(delegate.page):
                 save.save_work_answers(work_of(edition), answers, answers_label(list(answers)), i.note, initiative=initiative.slug)
                 picked = picked_param(answers)
             else:
-                save.save_answer(edition, fld, i.value, field_guide.label, i.note, initiative=initiative.slug)
+                save.save_answer(edition, fld, i.value, field_guide.label, i.note, initiative=initiative.slug, shared_ok=i.shared_isbn)
         except save.InvalidAnswer as e:
-            context = build_task_context(edition, task, back, slug, surprise=surprise, error=str(e), value=i.value, many=i.genres, note=i.note)
+            shared = build_shared_isbn(e) if isinstance(e, save.SharedIsbn) else None
+            context = build_task_context(
+                edition, task, back, slug, surprise=surprise, error=str(e), value=i.value, many=i.genres, note=i.note, project=initiative.slug, shared=shared
+            )
             return render_contribute("contribute/task.html.jinja", field_guide.question, **context)
         if i.then == "next":
             raise web.seeother(build_next_url(back, task, saved=True, initiative=slug, surprise=surprise, picked=picked))
@@ -810,21 +998,25 @@ class contribute_done(delegate.page):
     def GET(self, olid, fld):
         require_login(f"/tasks/task/{olid}/{fld}/done")
         back = get_back_filter()
-        initiative = get_initiative(query_param("initiative", ""))
-        slug = initiative_param(initiative)
         edition = get_edition_or_404(olid)
+        initiative = get_task_initiative(query_param("initiative", ""), edition.key, fld)
+        slug = initiative_param(initiative)
         field_guides = get_field_guides()
-        saved = query_param("choice", "") == "saved"
+        choice = query_param("choice", "")
+        saved = choice == "saved"
+        not_found = choice == "unsure"
         same_book = [build_task_summary(t, field_guides, back, slug) for t in tasks.tasks_for_edition(edition) if t.field != fld and t.field in initiative.fields]
         # A work answer lands in the work's history.
         edited = work_of(edition) if fld in tasks.WORK_FIELDS and work_of(edition) else edition
         field_label, value = describe_saved(edition, fld, query_param("picked", "")) if saved else (field_guides[fld].label, "")
+        not_found_label = field_guides[fld].not_found or _("I couldn't find it")
         return render_contribute(
             "contribute/done.html.jinja",
-            _("Saved") if saved else _("Skipped"),
+            _("Saved") if saved else not_found_label if not_found else _("Skipped"),
             book=build_book_header(edition),
             field_label=field_label,
             saved=saved,
+            not_found_label=not_found_label if not_found else "",
             value=value,
             cover_url=edition.get_cover_url("M") if saved and fld == "covers" else "",
             history_url=f"{edited.key}?m=history",
