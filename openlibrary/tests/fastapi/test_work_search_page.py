@@ -295,17 +295,16 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
     macro.diskmacros.clear()
 
 
-def test_render_search_rows_bridges_the_templetor_row_with_the_page_state(monkeypatch, request_context_fixture):
-
-    request_context_fixture(lang="en")
+def test_render_search_rows_passes_the_page_state_to_each_row(monkeypatch):
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []
 
-    def macro(name, args, **kwargs):
-        calls.append((name, args, kwargs))
-        return {"__body__": f"<li>{args[0].key}</li>"}
+    def row(work, **kwargs):
+        calls.append((work, kwargs))
+        return Markup(f"<li>{work.key}</li>")
 
-    monkeypatch.setattr(worksearch_code, "render_macro", macro)
+    monkeypatch.setattr(worksearch_code, "render_search_result_row", row)
+    user = object()
     rows = worksearch_code.render_search_rows(
         works=[web.storage(key="/works/OL1W")],
         search_response=_response(doc, num_found=1, highlighting={"/works/OL1W": {"title": ["<em>x</em>"]}}),
@@ -313,14 +312,15 @@ def test_render_search_rows_bridges_the_templetor_row_with_the_page_state(monkey
         show_librarian_extras=False,
         reading_states={},
         debug=True,
+        user=user,
     )
 
     assert rows == [Markup("<li>/works/OL1W</li>")]
-    (name, args, kwargs) = calls[0]
-    assert name == "SearchResultsWork"
-    assert args[0].key == "/works/OL1W"
+    (work, kwargs) = calls[0]
+    assert work.key == "/works/OL1W"
     assert kwargs["blur"] is True
     assert kwargs["layout"] == "grid"
     assert kwargs["highlighting"] == {"title": ["<em>x</em>"]}
     assert kwargs["debug"] is True
+    assert kwargs["user"] is user
     assert kwargs["seq_index"] == 0
