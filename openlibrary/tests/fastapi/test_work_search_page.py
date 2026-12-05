@@ -15,6 +15,7 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 from markupsafe import Markup
 
+from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.search import SortLinks
 from openlibrary.fastapi.shared.site_page import get_shell_user
@@ -297,7 +298,25 @@ def test_search_q_list_fielded_terms():
     ]
 
 
+@pytest.mark.usefixtures("render_template", "webpy_leftovers")
+def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
+    macro.load_macros("openlibrary", lazy=True)
+    monkeypatch.setitem(web.template.Template.globals, "get_language_name", lambda key, lang: f"{key}:{lang}")
+    work = web.storage(key="/works/OL1W", title="The Hobbit", ia=[], subject=[], editions=[], languages=["eng"])
+    with (
+        patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(work, num_found=1), [work], 0)),
+        patch("openlibrary.fastapi.work_search.get_reading_states_async", new_callable=AsyncMock, return_value={}),
+    ):
+        response = client.get("/search?q=hobbit")
+
+    assert response.status_code == 200
+    assert "/languages/eng:en" in response.text
+    assert "/languages/eng:fr" not in response.text
+    macro.diskmacros.clear()
+
+
 def test_render_search_rows_bridges_the_templetor_row_with_the_page_state(monkeypatch, request_context_fixture):
+
     request_context_fixture(lang="en")
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []

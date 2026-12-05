@@ -234,7 +234,7 @@ $ shelf_button = shelf_button_for(doc, variant=('icon' if layout == 'grid' else 
               </span>
               $if doc.get('languages') and doc_type in ['infogami_work', 'solr_work']:
                 <span class="languages">
-                  $ user_lang = get_lang() or 'en'
+                  $ user_lang = get_request_lang()
                   $ langs = [get_language_name(lang.key if hasattr(lang, 'key') else '/languages/' + lang, user_lang) for lang in doc.languages]
                   $:ungettext('in <a class="hoverlink" title="%(langs)s">%(count)d language</a>', 'in <a class="hoverlink" title="%(langs)s">%(count)d languages</a>', len(doc.languages), count=len(doc.languages), langs=commify_list(langs))
                 </span>
@@ -258,7 +258,7 @@ $ shelf_button = shelf_button_for(doc, variant=('icon' if layout == 'grid' else 
               </span>
             $if doc.get('languages') and doc_type in ['infogami_work', 'solr_work']:
               <span class="languages">
-                $ user_lang = get_lang() or 'en'
+                $ user_lang = get_request_lang()
                 $ langs = [get_language_name(lang.key if hasattr(lang, 'key') else '/languages/' + lang, user_lang) for lang in doc.languages]
                 $:ungettext('in <a class="hoverlink" title="%(langs)s">%(count)d language</a>', 'in <a class="hoverlink" title="%(langs)s">%(count)d languages</a>', len(doc.languages), count=len(doc.languages), langs=commify_list(langs))
               </span>
