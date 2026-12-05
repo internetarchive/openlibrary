@@ -112,6 +112,36 @@ def test_book_urls():
     assert f("/books/OL1M", encoding="json") == ("/books/OL1M", "/books/OL1M")
 
 
+@pytest.mark.parametrize("title", [".", "..", " . ", "?..", "   "])
+@pytest.mark.parametrize(
+    ("path", "real_path", "readable_path"),
+    [
+        ("/books/OL2M", "/books/OL2M", "/books/OL2M/untitled"),
+        ("/books/OL2M/untitled/edit", "/books/OL2M/edit", "/books/OL2M/untitled/edit"),
+    ],
+)
+def test_unsluggable_title_uses_default_slug(title, path, real_path, readable_path):
+    """A title whose slug would be "." or ".." must not become a dot-segment URL.
+
+    The browser collapses it and the redirect to the readable URL then loops forever.
+    """
+    site = MockSite()
+    site.add({"key": "/books/OL2M", "type": {"key": "/type/edition"}, "title": title})
+    patterns = processors.ReadableUrlProcessor.patterns
+
+    assert processors.get_readable_path(site, path, patterns) == (real_path, readable_path)
+
+
+def test_readable_url_is_stable_for_default_slug():
+    """The canonical URL of a placeholder-titled record must resolve to itself (no redirect loop)."""
+    site = MockSite()
+    site.add({"key": "/books/OL2M", "type": {"key": "/type/edition"}, "title": "."})
+    patterns = processors.ReadableUrlProcessor.patterns
+
+    _, canonical = processors.get_readable_path(site, "/books/OL2M", patterns)
+    assert processors.get_readable_path(site, canonical, patterns) == ("/books/OL2M", canonical)
+
+
 def test_list_urls():
     f = get_readable_path
 

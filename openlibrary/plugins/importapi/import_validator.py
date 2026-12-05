@@ -1,18 +1,28 @@
 from typing import Annotated, Any, Final, TypeVar
 
 from annotated_types import MinLen
-from pydantic import BaseModel, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ValidationError, model_validator
 
 from openlibrary.catalog.add_book import (
     SUSPECT_AUTHOR_NAMES,
     SUSPECT_DATE_EXEMPT_SOURCES,
     SUSPECT_PUBLICATION_DATES,
 )
+from openlibrary.core.helpers import is_placeholder_title
+from openlibrary.i18n import gettext as _
+
+
+def _validate_title(title: str) -> str:
+    if is_placeholder_title(title):
+        raise ValueError(_("Title cannot consist only of periods."))
+    return title
+
 
 T = TypeVar("T")
 
 NonEmptyList = Annotated[list[T], MinLen(1)]
 NonEmptyStr = Annotated[str, MinLen(1)]
+ValidTitle = Annotated[str, MinLen(1), AfterValidator(_validate_title)]
 
 STRONG_IDENTIFIERS: Final = {"isbn_10", "isbn_13", "lccn"}
 
@@ -29,7 +39,7 @@ class CompleteBook(BaseModel):
     source_records. See #9440.
     """
 
-    title: NonEmptyStr
+    title: ValidTitle
     source_records: NonEmptyList[NonEmptyStr]
     authors: NonEmptyList[Author]
     publishers: NonEmptyList[NonEmptyStr]
@@ -77,7 +87,7 @@ class FeedSourcedBook(BaseModel):
     ``source_records`` name a registered feed. See #12844.
     """
 
-    title: NonEmptyStr
+    title: ValidTitle
     source_records: NonEmptyList[NonEmptyStr]
     authors: NonEmptyList[Author]
     identifiers: dict[str, NonEmptyList[NonEmptyStr]]
@@ -96,7 +106,7 @@ class StrongIdentifierBook(BaseModel):
     Having one or more strong identifiers is sufficient here. See #9440.
     """
 
-    title: NonEmptyStr
+    title: ValidTitle
     source_records: NonEmptyList[NonEmptyStr]
     isbn_10: NonEmptyList[NonEmptyStr] | None = None
     isbn_13: NonEmptyList[NonEmptyStr] | None = None

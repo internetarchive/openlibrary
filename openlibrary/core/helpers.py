@@ -210,7 +210,15 @@ def truncate(text: str, limit: int) -> str:
 
 def urlsafe(path: str) -> str:
     """Replaces the unsafe chars from path with underscores."""
-    return _get_safepath_re().sub("_", path).strip("_")[:100]
+    slug = _get_safepath_re().sub("_", path).strip("_")[:100]
+    # Browsers collapse "." and ".." URL segments, so /books/OL1M/. becomes /books/OL1M/
+    # and the readable-URL redirect back to the slug never terminates.
+    return "" if slug in {".", ".."} else slug
+
+
+def is_placeholder_title(title: str) -> bool:
+    """Return whether a title is non-blank but made only of dots and whitespace."""
+    return bool(title.strip()) and not title.replace(".", "").strip()
 
 
 @functools.cache

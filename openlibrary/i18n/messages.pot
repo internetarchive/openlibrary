@@ -11966,6 +11966,10 @@ msgstr[1] ""
 msgid "at most %(duration)s"
 msgstr ""
 
+#: openlibrary/plugins/importapi/import_validator.py openlibrary/plugins/upstream/addbook.py
+msgid "Title cannot consist only of periods."
+msgstr ""
+
 #: openlibrary/plugins/openlibrary/api.py
 msgid "Search Results"
 msgstr ""
@@ -12724,6 +12728,10 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
+msgstr ""
+
+#: openlibrary/plugins/upstream/addbook.py
+msgid "Invalid title"
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py

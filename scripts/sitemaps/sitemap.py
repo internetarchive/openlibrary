@@ -93,7 +93,8 @@ def urlsafe(name: str) -> str:
     unsafe = reserved + delims + unwise + space
     pattern = f"[{''.join(re.escape(c) for c in unsafe)}]+"
     safepath_re = re.compile(pattern)
-    return safepath_re.sub("_", name).replace(" ", "-").strip("_")[:100]
+    slug = safepath_re.sub("_", name).replace(" ", "-").strip("_")[:100]
+    return "" if slug in {".", ".."} else slug
 
 
 @elapsed_time("process_dump")
@@ -112,7 +113,8 @@ def process_dump(dumpfile: str, *, verbose: bool = False) -> Iterator[tuple[str,
         name_or_title = "name" if type == "/type/author" else "title"
         title = doc.get(name_or_title, "")
 
-        path = f"{key}/{urlsafe(title.strip())}"
+        default_slug = "noname" if type == "/type/author" else "untitled"
+        path = f"{key}/{urlsafe(title.strip()) or default_slug}"
 
         last_modified = f"{last_modified.replace(' ', 'T')}Z"
         if sortkey := get_sort_key(key):
