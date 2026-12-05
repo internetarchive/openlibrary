@@ -24,7 +24,7 @@
     {% elif status.lending_state == 'partner' %}
         {# A provider with no readable acquisition gets no button at all, not the fallbacks below. #}
         {% if status.read_button %}
-            {% with edition_key=status.edition_key, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+            {% with edition_key=status.edition_key, analytics_attr=analytics_attr, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
                 {% include "book_providers/read_button.html.jinja" %}
             {% endwith %}
         {% endif %}

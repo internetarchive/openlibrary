@@ -18,7 +18,7 @@
        `return_url` is the Open Library route that ends the loan via the stored token (#13909); `.get` guards a loan cached
        before this field existed: it degrades to no button for one PROVIDER_LOANS_TTL rather than erroring, then self-heals
        on the next fetch. This branch is book-page-only by construction: provider_loan is non-None only when
-       render_read_button is called with check_loan_status=True, which LoanStatus.html sets solely on an edition book page. #}
+       read_button_context is called with check_loan_status=True, which build_loan_status does solely on an edition book page. #}
     {% if provider_loan.get('return_url') %}
         {% with action_url=provider_loan['return_url'], expiry=provider_loan.get('expiry'), analytics_track="LoanStatus|ReturnClick", redirect_to=redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
             {% include "ReturnForm.html.jinja" %}

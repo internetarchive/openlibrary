@@ -3,7 +3,7 @@ import logging
 import sys
 import time
 import typing
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, TypedDict, TypeIs, TypeVar, cast, override
 from urllib import parse
@@ -286,27 +286,6 @@ class AbstractBookProvider[TProviderMetadata]:
         url = "https://" + acquisition.url if not acquisition.url.startswith("http") else acquisition.url
         domain = parse.urlparse(url).netloc
         return ReadButtonContext(acquisition, self.long_name or domain, provider_loan)
-
-    def render_read_button(
-        self,
-        edition_key: str,
-        ed_or_solr: Edition | dict,
-        analytics_attr: Callable[[str], str],
-        show_locate: bool = False,
-        check_loan_status: bool = False,
-    ) -> TemplateResult | str:
-        context = self.read_button_context(ed_or_solr, check_loan_status)
-        if not context:
-            return ""
-        return render_template(
-            "book_providers/read_button.html",
-            edition_key,
-            context.acquisition,
-            context.provider_name,
-            analytics_attr,
-            show_locate=show_locate,
-            provider_loan=context.provider_loan,
-        )
 
     def render_download_options(self, edition: Edition, extra_args: list | None = None) -> TemplateResult:
         return render_template(
