@@ -512,7 +512,7 @@ msgstr ""
 msgid "In %(time)s seconds, you will be automatically redirected to: %(url)s"
 msgstr ""
 
-#: EditButtons.html.jinja PreviewSearchInside.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
+#: EditButtons.html.jinja PreviewSearchInside.html account/import.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
 msgid "Cancel"
 msgstr ""
 
@@ -1230,7 +1230,7 @@ msgstr[1] ""
 msgid "Reason"
 msgstr ""
 
-#: account/import.html
+#: account/import.html goodreads_import.js
 msgid "No ISBN"
 msgstr ""
 
@@ -9979,18 +9979,11 @@ msgid "Failed to fetch fulltext search suggestions."
 msgstr ""
 
 #: goodreads_import.js
-#, python-format
-msgid "%(count)s Book"
-msgid_plural "%(count)s Books"
-msgstr[0] ""
-msgstr[1] ""
-
-#: goodreads_import.js
-msgid "Go to your Reading Log"
+msgid "Custom shelves are not supported"
 msgstr ""
 
 #: goodreads_import.js
-msgid "Custom shelves are not supported"
+msgid "Book not in collection"
 msgstr ""
 
 #: goodreads_import.js
@@ -10010,7 +10003,14 @@ msgid "Imported"
 msgstr ""
 
 #: goodreads_import.js
-msgid "Book not in collection"
+#, python-format
+msgid "%(count)s Book"
+msgid_plural "%(count)s Books"
+msgstr[0] ""
+msgstr[1] ""
+
+#: goodreads_import.js
+msgid "Go to your Reading Log"
 msgstr ""
 
 #: goodreads_import.js
