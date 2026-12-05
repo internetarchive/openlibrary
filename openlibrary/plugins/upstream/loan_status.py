@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from markupsafe import Markup
 
-from openlibrary.book_providers import ReadButtonContext, get_book_provider
+from openlibrary.book_providers import ProviderReadButton, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
 from openlibrary.i18n import gettext as _
 
@@ -29,7 +29,7 @@ type Cta = Literal["ia_button", "partner", "waitlist", "learn_more", "worldcat",
 
 
 @dataclass(frozen=True)
-class LoanStatusData:
+class LoanStatus:
     """What the template needs, with every lookup already done."""
 
     learn_more_url: str
@@ -43,8 +43,8 @@ class LoanStatusData:
     show_preview: bool
     show_return_form: bool
     waiting_loan: dict | None
-    read_button: ReadButtonContext | None
-    ia_read_button: ReadButtonState | None
+    provider_button: ProviderReadButton | None
+    ia_button: ReadButtonState | None
     borrow_link: str
     loan_expiry: str | None
     edition_key: str | None
@@ -77,7 +77,7 @@ def build_loan_status(
     cta_size: str = "medium",
     debug: bool = False,
     redirect_to: str = "",
-) -> LoanStatusData:
+) -> LoanStatus:
     """Resolve what the read/borrow button needs for `doc`, once per render.
 
     `user` is passed in so the caller decides where it comes from: web.py's
@@ -114,17 +114,17 @@ def build_loan_status(
     is_edition = key.split("/")[1] == "books"
     edition_key = key.split("/")[2] if is_edition else None
 
-    read_button = None
+    provider_button = None
     if lending_state == "partner" and (book_provider := get_book_provider(doc)):
-        read_button = book_provider.read_button_context(doc, check_loan_status=check_loan_status and is_edition)
+        provider_button = book_provider.read_button_context(doc, check_loan_status=check_loan_status and is_edition)
 
-    ia_read_button = None
+    ia_button = None
     if lending_state in IA_BUTTON_STATES:
         borrow, printdisabled = lending_state == "borrowable", False
         if lending_state == "printdisabled":
             borrow = bool(availability.get("is_printdisabled"))
             printdisabled = not (availability.get("available_to_borrow") or availability.get("available_to_browse"))
-        ia_read_button = get_read_button_state(
+        ia_button = get_read_button_state(
             ocaid,
             borrow=borrow,
             loan=user_loan,
@@ -140,19 +140,19 @@ def build_loan_status(
     if lending_state == "printdisabled":
         show_preview = is_book_page and bool(availability.get("is_printdisabled") or availability.get("is_lendable"))
 
-    return LoanStatusData(
+    return LoanStatus(
         learn_more_url=work_key or key,
         availability=availability,
         ocaid=ocaid,
         signed_in=bool(user),
         join_waitlist_attrs={"data-action": _("Join Waitlist"), "data-title": book_title or "", "data-type": "book"},
         lending_state=lending_state,
-        cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=read_button is not None),
+        cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=provider_button is not None),
         show_preview=show_preview,
         show_return_form=is_book_page and lending_state == "borrowed",
         waiting_loan=waiting_loan,
-        read_button=read_button,
-        ia_read_button=ia_read_button,
+        provider_button=provider_button,
+        ia_button=ia_button,
         borrow_link=borrow_link,
         loan_expiry=user_loan["expiry"] if user_loan else None,
         edition_key=edition_key,

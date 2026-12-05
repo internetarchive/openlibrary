@@ -196,7 +196,7 @@ class Acquisition:
 
 
 @dataclass(frozen=True)
-class ReadButtonContext:
+class ProviderReadButton:
     """What a provider's read button renders from, with its lookups already done."""
 
     acquisition: Acquisition
@@ -273,7 +273,7 @@ class AbstractBookProvider[TProviderMetadata]:
         readable = [p for p in self.get_acquisitions(ed_or_solr) if p.ebook_access >= EbookAccess.PRINTDISABLED]
         return max(readable, key=lambda p: p.ebook_access, default=None)
 
-    def read_button_context(self, ed_or_solr: Edition | dict, check_loan_status: bool = False) -> ReadButtonContext | None:
+    def read_button_context(self, ed_or_solr: Edition | dict, check_loan_status: bool = False) -> ProviderReadButton | None:
         """The data the provider's read button renders from, or None when it has no acquisition.
 
         The provider loan lookup only runs when the caller says this page is worth asking on
@@ -285,7 +285,7 @@ class AbstractBookProvider[TProviderMetadata]:
         # pre-process acquisition.url so ParseResult.netloc is always the domain. Only netloc is used.
         url = "https://" + acquisition.url if not acquisition.url.startswith("http") else acquisition.url
         domain = parse.urlparse(url).netloc
-        return ReadButtonContext(acquisition, self.long_name or domain, provider_loan)
+        return ProviderReadButton(acquisition, self.long_name or domain, provider_loan)
 
     def render_download_options(self, edition: Edition, extra_args: list | None = None) -> TemplateResult:
         return render_template(

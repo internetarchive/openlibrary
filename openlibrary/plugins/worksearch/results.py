@@ -15,7 +15,7 @@ from markupsafe import Markup
 
 from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, urlsafe
-from openlibrary.plugins.upstream.loan_status import LoanStatusData, build_loan_status
+from openlibrary.plugins.upstream.loan_status import LoanStatus, build_loan_status
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key
 from openlibrary.utils.request_context import get_request_lang
@@ -83,7 +83,7 @@ class SearchResultRow:
     ratings_average: Any
     want_to_read_count: int
     shelf_button: Markup | None
-    loan_status: LoanStatusData | None
+    loan_status: LoanStatus | None
     show_work_title: bool
     is_orphan: bool
     attrs: str

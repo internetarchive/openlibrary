@@ -451,7 +451,7 @@ SAMPLE_LOAN_STATUS = {
     "ocaid": "abook00",
     "edition_key": "OL1M",
     "availability": {"is_lendable": True, "available_to_borrow": True},
-    "ia_read_button": ReadButtonState(
+    "ia_button": ReadButtonState(
         action="borrow",
         label="Borrow",
         title="Borrow ebook from Internet Archive",

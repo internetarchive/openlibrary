@@ -1,11 +1,11 @@
-{# Renders a book's read/borrow call to action. Takes `status` (LoanStatusData) and, for the return form, the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`. #}
+{# Renders a book's read/borrow call to action. Takes `status` (LoanStatus) and, for the return form, the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`. #}
 {% if status.show_preview %}
     {% with ocaid=status.ocaid %}
         {% include "PreviewSearchInside.html.jinja" %}
     {% endwith %}
 {% endif %}
 {% if status.cta == 'ia_button' %}
-    {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=status.track %}
+    {% with button=status.ia_button, edition_key=status.edition_key, analytics_attr=status.track %}
         {% include "ReadButton.html.jinja" %}
     {% endwith %}
     {% if status.show_return_form %}
@@ -14,7 +14,7 @@
         {% endwith %}
     {% endif %}
 {% elif status.cta == 'partner' %}
-    {% with edition_key=status.edition_key, analytics_attr=status.track, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to %}
+    {% with edition_key=status.edition_key, analytics_attr=status.track, acquisition=status.provider_button.acquisition, provider_name=status.provider_button.provider_name, provider_loan=status.provider_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to %}
         {% include "book_providers/read_button.html.jinja" %}
     {% endwith %}
 {% elif status.cta == 'waitlist' %}
