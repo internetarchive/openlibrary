@@ -3,47 +3,18 @@ import $ from 'jquery';
 import { _, fmt } from './i18n.js';
 import { init as initAutocomplete } from './autocomplete';
 import { RecentValueStore } from './recent-values.js';
-import { init as initJqueryRepeat } from './jquery.repeat';
+import { initRepeater } from './repeat.js';
 import { isValidURL } from './nonjquery_utils.js';
 import { trimInputValues } from './utils.js';
 
 // render_* globals are provided by the edit edition, author-autocomplete and
 // edit about templates; they are declared for oxlint in .oxlintrc.json.
 
-function error(errordiv, input, message) {
-    $(errordiv).show().html(message);
-    $(input).trigger('focus');
+function showRepeatError(error, field, message) {
+    error.textContent = message;
+    error.hidden = false;
+    field.focus();
     return false;
-}
-
-function update_len() {
-    const len = $('#excerpts-excerpt').val().length;
-    let color;
-    if (len > 2000) {
-        color = '#e44028';
-    } else {
-        color = 'gray';
-    }
-    $('#excerpts-excerpt-len')
-        .html(2000 - len)
-        .css('color', color);
-}
-
-/**
- * Gets length of 'textid' section and limit textid value length to input 'limit'
- *
- * @param {String} textid  text section id name
- * @param {Number} limit   character number limit
- * @return {boolean} is character number below or equal to limit
- */
-function limitChars(textid, limit) {
-    const text = $(`#${textid}`).val();
-    const textlength = text.length;
-    if (textlength > limit) {
-        $(`#${textid}`).val(text.slice(0, limit));
-        return false;
-    }
-    return true;
 }
 
 /**
@@ -61,46 +32,55 @@ function getJqueryElements(selector) {
 }
 
 export function initRoleValidation() {
-    initJqueryRepeat();
-    $('#roles').repeat({
-        vars: { prefix: 'edition--' },
-        validate: function (data) {
+    const roles = document.getElementById('roles');
+    const error = roles.querySelector('#role-errors');
+    const role = roles.querySelector('#select-role');
+    const name = roles.querySelector('#role-name');
+
+    initRepeater(roles, {
+        fieldPrefix: 'edition--contributors',
+        validate(data) {
             if (data.role === '' || data.role === '---') {
-                return error('#role-errors', '#select-role', _('Please select a role.'));
+                return showRepeatError(error, role, _('Please select a role.'));
             }
             if (data.name === '') {
-                return error('#role-errors', '#role-name', fmt(_('You need to give this %(role)s a name.'), { role: data.role }));
+                return showRepeatError(error, name, fmt(_('You need to give this %(role)s a name.'), { role: data.role }));
             }
-            $('#role-errors').hide();
-            $('#select-role, #role-name').val('');
+            error.hidden = true;
+            role.value = '';
+            name.value = '';
             return true;
         }
     });
 }
 
 export function initClassificationValidation() {
-    initJqueryRepeat();
-    // Prevent form submission on Enter for classification fields
-    $('#classification-value').on('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            $('#classifications .repeat-add').trigger('click');
-            return false;
+    const classifications = document.getElementById('classifications');
+    const error = classifications.querySelector('#classification-errors');
+    const name = classifications.querySelector('#select-classification');
+    const value = classifications.querySelector('#classification-value');
+
+    value.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            classifications.querySelector('.repeat-add').click();
         }
     });
 
-    $('#classifications').repeat({
-        vars: { prefix: 'edition--' },
-        validate: function (data) {
+    initRepeater(classifications, {
+        fieldPrefix: 'edition--classifications',
+        validate(data) {
             if (data.name === '' || data.name === '---') {
-                return error('#classification-errors', '#select-classification', _('Please select a classification.'));
+                return showRepeatError(error, name, _('Please select a classification.'));
             }
+            const option = name.selectedOptions[0];
             if (data.value === '') {
-                const label = $('#select-classification').find(`option[value='${data.name}']`).html();
-                return error('#classification-errors', '#classification-value', fmt(_('You need to give a value to %(name)s.'), { name: label }));
+                return showRepeatError(error, value, fmt(_('You need to give a value to %(name)s.'), { name: option.textContent }));
             }
-            $('#classification-errors').hide();
-            $('#select-classification, #classification-value').val('');
+            data.label = option.dataset.fullLabel || option.textContent;
+            error.hidden = true;
+            name.value = '';
+            value.value = '';
             return true;
         }
     });
@@ -273,91 +253,84 @@ function add_row(name) {
     inputBoxes[inputBoxes.length - 1].after(inputBox);
 }
 
-function show_hide_title() {
-    if ($('#excerpts-display .repeat-item').length > 1) {
-        $('#excerpts-so-far').show();
-    } else {
-        $('#excerpts-so-far').hide();
-    }
-}
-
 export function initEditExcerpts() {
-    initJqueryRepeat();
-    $('#excerpts').repeat({
-        vars: {
-            prefix: 'work--excerpts'
-        },
-        validate: function (data) {
+    const excerpts = document.getElementById('excerpts');
+    const error = excerpts.querySelector('#excerpts-errors');
+    const excerpt = excerpts.querySelector('#excerpts-excerpt');
+    const counter = excerpts.querySelector('#excerpts-excerpt-len');
+    const title = excerpts.querySelector('#excerpts-so-far');
+    const limit = 2000;
+
+    initRepeater(excerpts, {
+        fieldPrefix: 'work--excerpts',
+        validate(data) {
             if (!data.excerpt) {
-                return error('#excerpts-errors', '#excerpts-excerpt', _('Please provide an excerpt.'));
+                return showRepeatError(error, excerpt, _('Please provide an excerpt.'));
             }
-            if (data.excerpt.length > 2000) {
-                return error('#excerpts-errors', '#excerpts-excerpt', _('That excerpt is too long.'));
+            if (data.excerpt.length > limit) {
+                return showRepeatError(error, excerpt, _('That excerpt is too long.'));
             }
-            $('#excerpts-errors').hide();
-            $('#excerpts-excerpt').val('');
+            error.hidden = true;
+            excerpt.value = '';
             return true;
+        },
+        render(row, { pages }) {
+            if (!pages) return;
+            const pageNumber = row.querySelector('[data-excerpt-page]');
+            pageNumber.textContent = fmt(_('From page %(pages)s.'), { pages });
+            pageNumber.hidden = false;
         }
     });
 
-    const addExcerpt = document.getElementById('repeat-exc');
-    document.querySelectorAll('#excerpts-pages, #excerpts-excerpt').forEach(input => {
-        input.addEventListener('blur', () => addExcerpt?.classList.add('darkgreen'));
+    const addExcerpt = excerpts.querySelector('#repeat-exc');
+    excerpts.querySelectorAll('#excerpts-pages, #excerpts-excerpt').forEach(input => {
+        input.addEventListener('blur', () => addExcerpt.classList.add('darkgreen'));
     });
 
-    // update length on every keystroke
-    $('#excerpts-excerpt').on('keyup', function () {
-        limitChars('excerpts-excerpt', 2000);
-        update_len();
+    const updateLength = () => {
+        const length = excerpt.value.length;
+        counter.textContent = limit - length;
+        counter.style.color = length > limit ? '#e44028' : 'gray';
+    };
+    const updateTitle = () => {
+        title.hidden = !excerpts.querySelector('#excerpts-display .repeat-item');
+    };
+    excerpt.addEventListener('keyup', () => {
+        if (excerpt.value.length > limit) excerpt.value = excerpt.value.slice(0, limit);
+        updateLength();
     });
-
-    // update length on add.
-    $('#excerpts').on('repeat-add', update_len).on('repeat-add', show_hide_title).on('repeat-remove', show_hide_title);
-
-    // update length on load
-    update_len();
-    show_hide_title();
+    excerpts.addEventListener('repeat-add', updateLength);
+    excerpts.addEventListener('repeat-add', updateTitle);
+    excerpts.addEventListener('repeat-remove', updateTitle);
+    updateLength();
+    updateTitle();
 }
 
-/**
- * Initializes links element on edit page.
- *
- * Assumes presence of elements with id:
- *    - '#links' and 'data-prefix' attribute
- *    - '#link-label'
- *    - '#link-url'
- *    - '#link-errors'
- */
 export function initEditLinks() {
-    initJqueryRepeat();
-    $('#links').repeat({
-        vars: {
-            prefix: $('#links').data('prefix')
-        },
-        validate: function (data) {
-            const url = data.url.trim();
+    const links = document.getElementById('links');
+    const error = document.getElementById('link-errors');
+    const label = links.querySelector('#link-label');
+    const url = links.querySelector('#link-url');
 
-            if (data.title.trim() === '') {
-                $('#link-errors').html(_('Please provide a label.'));
-                $('#link-errors').removeClass('hidden');
-                $('#link-label').trigger('focus');
-                return false;
+    initRepeater(links, {
+        fieldPrefix: `${links.dataset.prefix}links`,
+        validate(data) {
+            if (!data.title) {
+                return showRepeatError(error, label, _('Please provide a label.'));
             }
-            if (url === '') {
-                $('#link-errors').html(_('Please provide a URL.'));
-                $('#link-errors').removeClass('hidden');
-                $('#link-url').trigger('focus');
-                return false;
+            if (!data.url) {
+                return showRepeatError(error, url, _('Please provide a URL.'));
             }
-            if (!isValidURL(url)) {
-                $('#link-errors').html(_('Please enter a valid URL.'));
-                $('#link-errors').removeClass('hidden');
-                $('#link-url').trigger('focus');
-                return false;
+            if (!isValidURL(data.url)) {
+                return showRepeatError(error, url, _('Please enter a valid URL.'));
             }
-            $('#link-errors').addClass('hidden');
-            $('#link-label, #link-url').val('');
+            error.hidden = true;
+            label.value = '';
+            url.value = '';
             return true;
+        },
+        render(row, data) {
+            row.querySelector('a[data-repeat-text="title"]').setAttribute('href', data.url);
         }
     });
 }

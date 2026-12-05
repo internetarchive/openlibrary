@@ -2,16 +2,18 @@
 
 import logging
 import random
+import re
 
 import web
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from infogami.utils.view import render_template
+from openlibrary.accounts import get_current_user
 from openlibrary.core import admin, cache, env
 from openlibrary.core.helpers import commify
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary import home_genres
+from openlibrary.plugins.openlibrary import home_genres, home_member
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_blog_feeds,
@@ -177,6 +179,18 @@ def get_cached_homepage():
     return page
 
 
+# The signed-in reader's heading in the cached page (home/member_skeleton.html.jinja), which says "Welcome back" to everyone.
+GREETING_TITLE = re.compile(r'(<h2 [^>]*id="home-now-title"[^>]*>).*?(</h2>)', re.DOTALL)
+
+
+def greet(body: str, user) -> str:
+    """The cached home page `body` with its heading greeting `user` by name, when they have one worth greeting by."""
+    if not (name := home_member.greeting_name(user)):
+        return body
+    greeting = web.websafe(_("Welcome back, %(name)s", name=name))
+    return GREETING_TITLE.sub(lambda m: m[1] + greeting + m[2], body, count=1)
+
+
 class home(delegate.page):
     path = "/"
 
@@ -189,6 +203,8 @@ class home(delegate.page):
         # when homepage is cached, home/index.html template
         # doesn't run ctx.setdefault to set the cssfile so we must do so here:
         web.template.Template.globals["ctx"]["cssfile"] = "home"
+        if user := get_current_user():
+            homepage_data = homepage_data | {"__body__": greet(homepage_data["__body__"], user)}
         return web.template.TemplateResult(homepage_data)
 
 

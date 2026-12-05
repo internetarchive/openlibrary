@@ -13,6 +13,7 @@
 @import "components/admin-new-accounts.css";
 @import "components/admin-table.css";
 @import "components/status-tables.css";
+@import "components/searchbox.css";
 @import "components/batch-import-list.css";
 @import "components/flash-messages.css";
 @import "components/ol-message.css";
