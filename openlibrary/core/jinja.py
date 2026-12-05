@@ -169,7 +169,9 @@ def get_jinja_env() -> Environment:
     # to ``template.render(...)`` at the call site instead. This keeps the
     # shared env's surface area small and makes template dependencies
     # explicit and easy to grep for at the render call. Pure value formatters
-    # go in ``env.filters`` via ``register_jinja_filters`` instead.
+    # go in ``env.filters`` via ``register_jinja_filters`` instead. The exceptions
+    # are ``icon``, ``static_url`` and ``render_once``: a page-wide dialog must be
+    # claimed by the template that draws it, or a caller can claim it and draw nothing.
     #
     # ``install_gettext_callables`` auto-registers ``_``, ``gettext``, and
     # ``ngettext`` in ``env.globals`` — no manual globals registration needed.
