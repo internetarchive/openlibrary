@@ -9,13 +9,20 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from openlibrary.book_providers import ReadButtonContext, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
+
+IA_BUTTON_STATES = ("borrowed", "open", "printdisabled", "borrowable")
+PREVIEW_STATES = (*IA_BUTTON_STATES, "waitlist", "checkedout", "preview_only")
+
+# What the call to action is: an Internet Archive read/borrow button, a partner's
+# button, the waitlist form, a link to the book's page, a library lookup, or a status.
+type Cta = Literal["ia_button", "partner", "waitlist", "learn_more", "worldcat", "checked_out", "not_in_library"]
 
 
 @dataclass(frozen=True)
@@ -28,6 +35,9 @@ class LoanStatusData:
     book_title: str | None
     user: User | None
     lending_state: str
+    cta: Cta | None
+    show_preview: bool
+    show_return_form: bool
     waiting_loan: dict | None
     read_button: ReadButtonContext | None
     ia_read_button: ReadButtonState | None
@@ -100,7 +110,7 @@ def build_loan_status(
         read_button = book_provider.read_button_context(doc, check_loan_status=check_loan_status and is_edition)
 
     ia_read_button = None
-    if lending_state in ("borrowed", "open", "printdisabled", "borrowable"):
+    if lending_state in IA_BUTTON_STATES:
         borrow, printdisabled = lending_state == "borrowable", False
         if lending_state == "printdisabled":
             borrow = bool(availability.get("is_printdisabled"))
@@ -117,6 +127,10 @@ def build_loan_status(
             in_carousel=in_carousel,
         )
 
+    show_preview = is_book_page and lending_state in PREVIEW_STATES
+    if lending_state == "printdisabled":
+        show_preview = is_book_page and bool(availability.get("is_printdisabled") or availability.get("is_lendable"))
+
     return LoanStatusData(
         learn_more_url=work_key or key,
         availability=availability,
@@ -124,6 +138,9 @@ def build_loan_status(
         book_title=book_title,
         user=user,
         lending_state=lending_state,
+        cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=read_button is not None),
+        show_preview=show_preview,
+        show_return_form=is_book_page and lending_state == "borrowed",
         waiting_loan=waiting_loan,
         read_button=read_button,
         ia_read_button=ia_read_button,
@@ -139,3 +156,23 @@ def build_loan_status(
         get_loan_secs=get_loan_secs,
         total_secs=time.time() - started,
     )
+
+
+def _cta(lending_state: str, *, is_book_page: bool, edition_key: str | None, has_partner_button: bool) -> Cta | None:
+    """Off the book page a book always ends in a button; one that can't be read here links to its page."""
+    if lending_state in IA_BUTTON_STATES:
+        return "ia_button"
+    if lending_state == "partner":
+        # A provider with no readable acquisition gets no button at all, not the fallbacks below.
+        return "partner" if has_partner_button else None
+    if lending_state == "waitlist":
+        return "waitlist"
+    if not is_book_page:
+        return "learn_more"
+    if edition_key:
+        return "worldcat"
+    if lending_state == "checkedout":
+        return "checked_out"
+    if lending_state == "preview_only":
+        return None
+    return "not_in_library"

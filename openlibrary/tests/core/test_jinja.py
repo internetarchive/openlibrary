@@ -445,6 +445,8 @@ def test_ngettext_formats_named_placeholders(request_context_fixture):
 
 SAMPLE_LOAN_STATUS = {
     "lending_state": "borrowable",
+    "cta": "ia_button",
+    "show_preview": True,
     "is_book_page": True,
     "ocaid": "abook00",
     "edition_key": "OL1M",

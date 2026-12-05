@@ -1,66 +1,25 @@
 {# Renders a book's read/borrow call to action. Takes `status` (LoanStatusData) and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`. #}
 {% set analytics_override = status.analytics_override %}
 {% macro analytics_attr(action) %}data-ol-link-track="{{ analytics_override.replace('{action}', action) if analytics_override else 'CTAClick|' ~ action }}"{% endmacro %}
-    {% macro learn_more(url, cta_size) %}
-        <div class="cta-button-group">
-            <ol-button variant="secondary" size="{{ cta_size }}" full-width href="{{ url }}" {{ analytics_attr("LearnMore") }}>{{ _("Learn More") }}
-            </ol-button>
-        </div>
-    {% endmacro %}
-    {% if status.lending_state == 'borrowed' %}
-        {% if status.is_book_page %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-        {% endif %}
+    {% if status.show_preview %}
+        {% with ocaid=status.ocaid %}
+            {% include "PreviewSearchInside.html.jinja" %}
+        {% endwith %}
+    {% endif %}
+    {% if status.cta == 'ia_button' %}
         {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
             {% include "ReadButton.html.jinja" %}
         {% endwith %}
-        {% if status.is_book_page %}
+        {% if status.show_return_form %}
             {% with action_url=status.borrow_link, expiry=status.loan_expiry, analytics_track="LoanStatus|ReturnClick", redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
                 {% include "ReturnForm.html.jinja" %}
             {% endwith %}
         {% endif %}
-    {% elif status.lending_state == 'partner' %}
-        {# A provider with no readable acquisition gets no button at all, not the fallbacks below. #}
-        {% if status.read_button %}
-            {% with edition_key=status.edition_key, analytics_attr=analytics_attr, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
-                {% include "book_providers/read_button.html.jinja" %}
-            {% endwith %}
-        {% endif %}
-    {% elif status.lending_state == 'open' %}
-        {% if status.is_book_page %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-        {% endif %}
-        {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
-            {% include "ReadButton.html.jinja" %}
+    {% elif status.cta == 'partner' %}
+        {% with edition_key=status.edition_key, analytics_attr=analytics_attr, acquisition=status.read_button.acquisition, provider_name=status.read_button.provider_name, provider_loan=status.read_button.provider_loan, show_locate=status.is_book_page, redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+            {% include "book_providers/read_button.html.jinja" %}
         {% endwith %}
-    {% elif status.lending_state == 'printdisabled' %}
-        {% if status.is_book_page and (status.availability.get('is_printdisabled') or status.availability.get('is_lendable')) %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-        {% endif %}
-        {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
-            {% include "ReadButton.html.jinja" %}
-        {% endwith %}
-    {% elif status.lending_state == 'borrowable' %}
-        {% if status.is_book_page %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-        {% endif %}
-        {% with button=status.ia_read_button, edition_key=status.edition_key, analytics_attr=analytics_attr %}
-            {% include "ReadButton.html.jinja" %}
-        {% endwith %}
-    {% elif status.lending_state == 'waitlist' %}
-        {% if status.is_book_page %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-        {% endif %}
+    {% elif status.cta == 'waitlist' %}
         {# On the book page the waitlist button gets a menu with a library lookup. #}
         {% set show_menu = status.is_book_page and status.edition_key %}
         {% if status.waiting_loan %}
@@ -118,54 +77,28 @@
                 </p>
             {% endif %}
         {% endif %}
-    {% elif status.lending_state == 'checkedout' %}
-        {% if status.is_book_page %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-        {% endif %}
-        {% if status.is_book_page and status.edition_key %}
-            {# Book page: nothing to borrow, so the library lookup takes the button. #}
-            {% with edition_key=status.edition_key %}
-                {% include "CheckWorldcat.html.jinja" %}
-            {% endwith %}
+    {% elif status.cta == 'learn_more' %}
+        <div class="cta-button-group">
+            <ol-button variant="secondary" size="{{ status.cta_size }}" full-width href="{{ status.learn_more_url }}" {{ analytics_attr("LearnMore") }}>{{ _("Learn More") }}
+            </ol-button>
+        </div>
+    {% elif status.cta == 'worldcat' %}
+        {# Nothing to read here, so the library lookup takes the button. #}
+        {% with edition_key=status.edition_key %}
+            {% include "CheckWorldcat.html.jinja" %}
+        {% endwith %}
+        {% if status.lending_state == 'checkedout' %}
             <p class="waitinglist-message">{{ _("All copies are checked out.") }}</p>
-        {% elif status.is_book_page %}
-            {# Nothing to act on until a copy comes back, so this is a status line, not a button. #}
-            <div class="cta-button-group">
-                <p class="waitinglist-message"><span>{{ _("Checked Out") }}</span></p>
-            </div>
-        {% else %}
-            {{ learn_more(status.learn_more_url, status.cta_size) }}
         {% endif %}
-    {% elif status.lending_state == 'preview_only' %}
-        {% if status.is_book_page %}
-            {% with ocaid=status.ocaid %}
-                {% include "PreviewSearchInside.html.jinja" %}
-            {% endwith %}
-            {% if status.edition_key %}
-                {% with edition_key=status.edition_key %}
-                    {% include "CheckWorldcat.html.jinja" %}
-                {% endwith %}
-            {% endif %}
-        {% else %}
-            {{ learn_more(status.learn_more_url, status.cta_size) }}
-        {% endif %}
-    {% elif status.edition_key %}
-        {# An edition with nothing to offer here: the book page takes the library lookup, anywhere else goes to the page. #}
-        {% if status.is_book_page %}
-            {% with edition_key=status.edition_key %}
-                {% include "CheckWorldcat.html.jinja" %}
-            {% endwith %}
-        {% else %}
-            {{ learn_more(status.learn_more_url, status.cta_size) }}
-        {% endif %}
-    {% elif status.is_book_page %}
+    {% elif status.cta == 'checked_out' %}
+        {# Nothing to act on until a copy comes back, so this is a status line, not a button. #}
+        <div class="cta-button-group">
+            <p class="waitinglist-message"><span>{{ _("Checked Out") }}</span></p>
+        </div>
+    {% elif status.cta == 'not_in_library' %}
         {% with link=none, analytics_attribute=analytics_attr('NotInLibrary') %}
             {% include "NotInLibrary.html.jinja" %}
         {% endwith %}
-    {% else %}
-        {{ learn_more(status.learn_more_url, status.cta_size) }}
     {% endif %}
     {% if status.debug %}
         <p>get_waiting_loan_for(ocaid) took {{ "%.2f"|format(status.waiting_loan_secs) }} seconds</p>
