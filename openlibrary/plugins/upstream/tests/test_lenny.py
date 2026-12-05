@@ -935,6 +935,11 @@ class TestPopupEndings:
         for page in (self._borrowed(), lenny.render_error("Nope.", "/books/OL51008637M")):
             assert '<script src="/static/build/js/providerPopupResult.js">' in page.rawtext
 
+    def test_both_pages_declare_their_encoding(self):
+        """The response has no charset, so the title's em dash needs the meta tag."""
+        for page in (self._borrowed(), lenny.render_error("Nope.", "/books/OL51008637M")):
+            assert '<meta charset="utf-8">' in page.rawtext
+
     def test_the_read_link_opens_in_its_own_window(self):
         """Without a target the scriptless path loads a reader into a 520px
         popup."""

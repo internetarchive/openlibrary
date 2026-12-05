@@ -24,6 +24,9 @@
    and its script is a separate build rather than part of the site bundle.
 #}
 <!DOCTYPE html>
+{# The response carries no Content-Type charset, so without this the browser
+   guesses one and garbles the title's em dash. #}
+<meta charset="utf-8">
 {# The site layout would have supplied one. Without it the window is titled
    with its URL, which on the no-opener paths is a page the patron reads. #}
 <title>{{ _("Borrowed") if ok else _("Borrow") }} — {{ _("Open Library") }}</title>
