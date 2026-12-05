@@ -254,7 +254,7 @@ msgstr ""
 msgid "Not yet imported"
 msgstr ""
 
-#: BookPreview.html PreviewSearchInside.html add_provider.js batch_import_view.html book_providers/read_button.html books/edit/edition.html editpage.html import_preview.html
+#: BookPreview.html.jinja PreviewSearchInside.html add_provider.js batch_import_view.html book_providers/read_button.html books/edit/edition.html editpage.html import_preview.html
 msgid "Preview"
 msgstr ""
 
@@ -1385,7 +1385,7 @@ msgstr ""
 msgid "This reader has chosen to make their Reading Log private."
 msgstr ""
 
-#: BookByline.html SearchResultsWork.html account/notes.html account/observations.html lists/preview.html.jinja
+#: BookByline.html.jinja SearchResultsWork.html account/notes.html account/observations.html lists/preview.html.jinja
 msgid "Unknown author"
 msgstr ""
 
@@ -3408,7 +3408,7 @@ msgstr ""
 msgid "Loan Expired"
 msgstr ""
 
-#: ReturnForm.html books/custom_carousel_card.html.jinja
+#: ReturnForm.html.jinja books/custom_carousel_card.html.jinja
 msgid "Return book"
 msgstr ""
 
@@ -5372,7 +5372,7 @@ msgstr ""
 msgid "by <a href=\"%(key)s\">You</a>"
 msgstr ""
 
-#: BookByline.html lists/preview.html.jinja lit/OlBookCover.js type/list/embed.html
+#: BookByline.html.jinja lists/preview.html.jinja lit/OlBookCover.js type/list/embed.html
 #, python-format
 msgid "by %(name)s"
 msgstr ""
@@ -7712,27 +7712,23 @@ msgstr ""
 msgid "When you buy books using these links the Internet Archive may earn a <a class=\"nostyle\" href=\"/help/faq/about#selling\">small commission</a>."
 msgstr ""
 
-#: BookByline.html
+#: BookByline.html.jinja
 #, python-format
 msgid "%(n)s other"
 msgid_plural "%(n)s others"
 msgstr[0] ""
 msgstr[1] ""
 
-#: BookByline.html
+#: BookByline.html.jinja
 msgid "by an <em>unknown author</em>"
 msgstr ""
 
-#: BookPreviewFloater.html
+#: BookPreviewFloater.html.jinja
 msgid "Preview Book"
 msgstr ""
 
-#: BookPreviewFloater.html
+#: BookPreviewFloater.html.jinja
 msgid "Book Preview"
-msgstr ""
-
-#: BookPreviewFloater.html
-msgid "See more about this book on Archive.org"
 msgstr ""
 
 #: CarouselSkeleton.html.jinja
@@ -7959,7 +7955,7 @@ msgid_plural "in <a class=\"hoverlink\" title=\"%(langs)s\">%(count)d languages<
 msgstr[0] ""
 msgstr[1] ""
 
-#: SearchResultsWork.html TrendingBadge.html
+#: SearchResultsWork.html TrendingBadge.html.jinja
 msgid "This is only visible to librarians."
 msgstr ""
 
@@ -8016,12 +8012,12 @@ msgid "Clear my rating"
 msgstr ""
 
 #. Shows the count of readers who added this book to their "Want to read" shelf, displayed on search result pages. %(want_to_read_count)s is a formatted integer (may include commas as thousands separators). Example: "2,389 Want to read".
-#: StarRatingsByline.html
+#: StarRatingsByline.html.jinja
 #, python-format
 msgid "%(want_to_read_count)s Want to read"
 msgstr ""
 
-#: StarRatingsComponent.html
+#: StarRatingsComponent.html.jinja
 #, python-format
 msgid "%(average)s (%(count)s rating)"
 msgid_plural "%(average)s (%(count)s ratings)"
@@ -8118,7 +8114,7 @@ msgstr ""
 msgid "Page %s"
 msgstr ""
 
-#: TrendingBadge.html
+#: TrendingBadge.html.jinja
 #, python-format
 msgid "Trending: %(score).2f"
 msgstr ""
