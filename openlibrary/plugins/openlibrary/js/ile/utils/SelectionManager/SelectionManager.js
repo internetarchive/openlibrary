@@ -1,6 +1,4 @@
 // @ts-check
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import { _, fmt, ngettext } from '../../../i18n.js';
 import { move_to_work, move_to_author } from '../ol.js';
 import './SelectionManager.css';
@@ -28,10 +26,10 @@ export default class SelectionManager {
         this.inited = false;
         this.selectedItems = {};
         this.lastClicked = null;
+        this.providers = SelectionManager.SELECTION_PROVIDERS.filter(provider => provider.path.test(curpath));
+        this.selectionSelector = this.providers.map(provider => provider.selector).join(', ');
 
         this.processClick = this.processClick.bind(this);
-        this.toggleSelected = this.toggleSelected.bind(this);
-        this.clearSelectedItems = this.clearSelectedItems.bind(this);
         this.dragStart = this.dragStart.bind(this);
         this.dragEnd = this.dragEnd.bind(this);
         this.onDrop = this.onDrop.bind(this);
@@ -42,86 +40,75 @@ export default class SelectionManager {
     }
 
     init() {
+        if (this.inited) return;
         this.inited = true;
-        this.getSelectedItems();
 
-        // Label each selectable element with a class, and bind the click event
-        const providers = this.getPossibleProviders();
-        const providerSelectors = providers.filter(p => p.selector !== EDITION_CELL_SELECTOR).map(p => p.selector);
-        $(providerSelectors.join(', ')).addClass('ile-selectable').on('click', this.processClick);
+        for (const item of this.getSelectedItems()) this.addStatusImage(item);
+        this.updateToolbar();
 
-        for (const provider of providers) {
-            if (provider.selector === EDITION_CELL_SELECTOR) {
-                for (const table of document.querySelectorAll(EDITION_TABLE_SELECTOR)) {
-                    table.addEventListener('click', event => {
-                        const cell = event.target instanceof Element && event.target.closest(EDITION_CELL_SELECTOR);
-                        if (cell instanceof HTMLElement) this.processClick(event, cell);
-                    });
-                }
-                this.refreshEditionRows();
-                continue;
-            }
-            for (const el of $(provider.selector).toArray()) {
-                // Some providers need a "handle" to allow dragging.
-                if (provider.addHandle) {
-                    const handle = $('<span class="ile-select-handle">&bull;</span>');
-                    handle[0].addEventListener('click', ev => ev.preventDefault(), { capture: true });
-                    $(el).prepend(handle);
-                }
-                // Restore any stored selections on this page
-                for (const type of provider.type) {
-                    if (this.selectedItems[type].length) {
-                        if (this.selectedItems[type].indexOf(provider.data(el)) !== -1) {
-                            this.setElementSelectionAttributes(el, true);
-                        }
-                    }
-                }
-            }
-        }
+        document.body.addEventListener('click', this.processClick);
+        document.body.addEventListener('dragstart', this.dragStart);
+        document.body.addEventListener('dragend', this.dragEnd);
 
-        // Populate the status bar images for stored selections
-        for (const type of SelectionManager.TYPES) {
-            this.selectedItems[type.singular].forEach(olid => {
-                this.ile.$statusImages.append(`<li><img title="${olid}" src="${type.image(olid)}" /></li>`);
+        // The table can detach rows during any redraw. Reapply the stored selection to the visible cells.
+        const editions = this.providers.find(provider => provider.selector === EDITION_CELL_SELECTOR);
+        if (editions) {
+            document.body.addEventListener('editions-table-draw', event => {
+                if (event.target instanceof HTMLTableElement) this.refreshProvider(editions, event.target);
             });
         }
 
-        this.updateToolbar();
+        this.ile.toolbar.addEventListener('click', event => {
+            if (!(event.target instanceof Element)) return;
+            const command = event.target.closest('button[data-ile-action]')?.getAttribute('data-ile-action');
+            if (command === 'clear') this.clearSelectedItems();
+            if (command === 'tag-works') {
+                const tagAction = SelectionManager.ACTIONS.find(action => action.command === 'tag-works');
+                const olids = this.getActionOlids(tagAction);
+                if (olids) this.ile.updateAndShowBulkTagger(olids);
+            }
+        });
 
-        // Add the drag/drop handlers to the main white part of the page
-        document.getElementById('test-body-mobile').addEventListener('drop', this.onDrop);
-        document.getElementById('test-body-mobile').addEventListener('dragover', this.allowDrop);
+        const dropTarget = document.getElementById('test-body-mobile');
+        dropTarget?.addEventListener('drop', this.onDrop);
+        dropTarget?.addEventListener('dragover', this.allowDrop);
     }
 
-    refreshEditionRows() {
-        const provider = this.getPossibleProviders().find(p => p.selector === EDITION_CELL_SELECTOR);
-        if (!provider) return;
-        for (const cell of document.querySelectorAll(provider.selector)) {
-            cell.classList.add('ile-selectable');
-            this.setElementSelectionAttributes(cell, this.selectedItems.edition.includes(provider.data(cell)));
+    /** @param {ParentNode} root */
+    refreshProvider(provider, root = document) {
+        for (const el of root.querySelectorAll(provider.selector)) {
+            const item = provider.data(el);
+            el.classList.toggle('ile-selectable', Boolean(item));
+            if (item && provider.addHandle && !el.querySelector(':scope > .ile-select-handle')) {
+                const handle = document.createElement('span');
+                handle.className = 'ile-select-handle';
+                handle.textContent = '•';
+                el.prepend(handle);
+            }
+            const selected = this.isSelected(item);
+            if (selected || el.classList.contains('ile-selected')) this.setElementSelectionAttributes(el, selected);
         }
     }
 
-    /**
-     * @param {MouseEvent & { originalEvent?: MouseEvent }} clickEvent
-     * @param {HTMLElement} [el]
-     */
-    processClick(clickEvent, el = /** @type {HTMLElement} */ (clickEvent.currentTarget)) {
-        // If there is text selection, don't do anything
-        if (!clickEvent.shiftKey && window.getSelection()?.toString() !== '') return;
-        // Walk the composed path: a click inside a web component (ol-shelf-button)
-        // is retargeted to its host by the time it reaches the row.
-        const path = (clickEvent.originalEvent ?? clickEvent).composedPath();
-        const onControl = path.some(n => n instanceof Element && n.matches('a, button, details, [popover]'));
-        if (onControl && !(clickEvent.target instanceof Element && clickEvent.target.classList.contains('ile-select-handle'))) return;
+    /** @param {MouseEvent} clickEvent */
+    processClick(clickEvent) {
+        if (!this.selectionSelector || !(clickEvent.target instanceof Element)) return;
+        const el = clickEvent.target.closest(this.selectionSelector);
+        if (!el || !this.getProvider(el).data(el)) return;
+
+        if (!clickEvent.shiftKey && window.getSelection()?.toString()) return;
+        // Use the composed path so controls inside a web component are still excluded.
+        const onControl = clickEvent.composedPath().some(node => node instanceof Element && node.matches('a, button, details, [popover]'));
+        if (clickEvent.target.classList.contains('ile-select-handle')) clickEvent.preventDefault();
+        else if (onControl) return;
 
         if (clickEvent.shiftKey && this.lastClicked) {
-            // clear selection ranges created by shift-clicking since they're not suppressed by preventDefault().
-            clearTextSelection();
+            // Shift-click can create a browser text range alongside the row selection.
+            window.getSelection()?.removeAllRanges();
             const siblingSet = this.getSelectableRange(el);
-            const lastClickedIndex = siblingSet.index(this.lastClicked);
-            const elIndex = siblingSet.index(el);
-            if (lastClickedIndex > -1 && Math.abs(elIndex - lastClickedIndex) > 1) {
+            const lastClickedIndex = siblingSet.indexOf(this.lastClicked);
+            const elIndex = siblingSet.indexOf(el);
+            if (lastClickedIndex > -1 && elIndex > -1 && Math.abs(elIndex - lastClickedIndex) > 1) {
                 let affectedElements;
                 if (elIndex > lastClickedIndex) {
                     affectedElements = siblingSet.slice(lastClickedIndex + 1, elIndex + 1);
@@ -145,8 +132,8 @@ export default class SelectionManager {
      * hides that complexity by finding the common parent between the passed element and the last
      * clicked element and generating a set of siblings from that information
      *
-     * @param {HTMLElement} clicked
-     * @return {JQuery<HTMLElement>}
+     * @param {Element} clicked
+     * @return {Element[]}
      */
     getSelectableRange(clicked) {
         let commonParent = undefined;
@@ -163,54 +150,49 @@ export default class SelectionManager {
                 curEls.lastClicked = curEls.lastClicked.parentElement;
             }
         }
-        if (commonParent) {
-            return $(commonParent).find('.ile-selectable');
-        }
-        return $(clicked);
+        return commonParent ? Array.from(commonParent.querySelectorAll('.ile-selectable')) : [clicked];
     }
 
     /**
-     * @param {HTMLElement} el
+     * @param {Element} el
      * @param {boolean} [forceSelected]
      * If included, turns the toggle into a one way-only operation. If set to false, elements will only
      * be deselected, not selected. If set to true, elements will only be selected, but not deselected.
      */
     toggleSelected(el, forceSelected) {
-        const isCurSelected = el.classList.contains('ile-selected');
-        const provider = this.getProvider(el);
-        const olid = provider.data(el);
-        const img_src = this.getType(olid)?.image(olid);
+        const item = this.getProvider(el)?.data(el);
+        if (!item) return;
+        const selected = this.isSelected(item);
+        if (selected === forceSelected) return;
+        if (selected) this.removeSelectedItem(item);
+        else this.addSelectedItem(item);
+    }
 
-        if (isCurSelected === forceSelected) return;
-        this.setElementSelectionAttributes(el, !isCurSelected);
-        if (isCurSelected) {
-            this.removeSelectedItem(olid);
-            const img_el = $('#ile-drag-status .images img')
-                .toArray()
-                .find(img => img.src === img_src);
-            $(img_el).remove();
-        } else {
-            this.addSelectedItem(olid);
-            this.ile.$statusImages.append(`<li><img title="${olid}" src="${img_src}"/></li>`);
-        }
+    isSelected(item) {
+        const type = this.getType(item);
+        return Boolean(type && this.selectedItems[type.singular]?.includes(item));
     }
 
     setElementSelectionAttributes(el, selected) {
         el.classList.toggle('ile-selected', selected);
         el.draggable = selected;
-        if (selected) {
-            el.addEventListener('dragstart', this.dragStart);
-            el.addEventListener('dragend', this.dragEnd);
-        } else {
-            el.removeEventListener('dragstart', this.dragStart);
-            el.removeEventListener('dragend', this.dragEnd);
-        }
+    }
+
+    addStatusImage(item) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.title = item;
+        image.src = this.getType(item).image(item);
+        const preview = document.createElement('li');
+        preview.append(image);
+        this.ile.statusImages.append(preview);
     }
 
     updateToolbar() {
         const statusParts = [];
-        this.ile.$actions.empty();
-        this.ile.$selectionActions.empty();
+        for (const provider of this.providers) this.refreshProvider(provider);
+        this.ile.actions.replaceChildren();
+        this.ile.selectionActions.replaceChildren();
         this.ile.bulkTagger.hideTaggingMenu();
         SelectionManager.TYPES.forEach(type => {
             const count = this.selectedItems[type.singular].length;
@@ -219,7 +201,7 @@ export default class SelectionManager {
 
         if (statusParts.length) {
             this.ile.setStatusText(fmt(_('%(items)s selected'), { items: statusParts.join(', ') }));
-            this.ile.$selectionActions.append($('<a></a>').text(_('Clear Selections')).on('click', this.clearSelectedItems));
+            this.ile.selectionActions.append(createActionButton('clear', _('Clear Selections')));
         } else {
             this.ile.setStatusText('');
         }
@@ -231,15 +213,19 @@ export default class SelectionManager {
                     const olids = this.getActionOlids(option);
                     if (olids) menuItems.push({ value: option.href(olids), label: option.label });
                 }
-                if (menuItems.length) this.ile.$actions.append(createLinkMenu(action.label, menuItems));
+                if (menuItems.length) this.ile.actions.append(createLinkMenu(action.label, menuItems));
                 continue;
             }
             const olids = this.getActionOlids(action);
             if (!olids) continue;
             if (action.href) {
-                this.ile.$actions.append($(`<a target="_blank" href="${action.href(olids)}">${action.label}</a>`));
-            } else if (action.onclick && action.name === 'Tag Works') {
-                this.ile.$actions.append($(`<a href="javascript:;">${action.label}</a>`).on('click', () => this.ile.updateAndShowBulkTagger(olids)));
+                const link = document.createElement('a');
+                link.target = '_blank';
+                link.href = action.href(olids);
+                link.textContent = action.label;
+                this.ile.actions.append(link);
+            } else if (action.command) {
+                this.ile.actions.append(createActionButton(action.command, action.label));
             }
         }
     }
@@ -258,7 +244,10 @@ export default class SelectionManager {
     }
 
     addSelectedItem(item) {
-        this.selectedItems[this.getType(item).singular].push(item);
+        const type = this.getType(item);
+        if (!type || this.isSelected(item)) return;
+        this.selectedItems[type.singular].push(item);
+        this.addStatusImage(item);
         sessionStorage.setItem('ile-items', JSON.stringify(this.selectedItems));
     }
 
@@ -267,27 +256,26 @@ export default class SelectionManager {
         const index = this.selectedItems[type.singular].indexOf(item);
         if (index > -1) {
             this.selectedItems[type.singular].splice(index, 1);
+            const image = Array.from(this.ile.statusImages.querySelectorAll('img')).find(preview => preview.title === item);
+            image?.parentElement.remove();
             sessionStorage.setItem('ile-items', JSON.stringify(this.selectedItems));
         }
     }
 
     getSelectedItems() {
         if (Object.keys(this.selectedItems).length === 0) {
-            if (sessionStorage.getItem('ile-items')) {
-                this.selectedItems = JSON.parse(sessionStorage.getItem('ile-items'));
-            } else {
-                SelectionManager.TYPES.forEach(type => {
-                    this.selectedItems[type.singular] = [];
-                });
+            const stored = JSON.parse(sessionStorage.getItem('ile-items') ?? '{}');
+            for (const { singular } of SelectionManager.TYPES) {
+                const items = stored?.[singular];
+                this.selectedItems[singular] = Array.isArray(items) ? [...new Set(items)].filter(item => this.getType(item)?.singular === singular) : [];
             }
         }
 
-        const items = [];
-        for (const type in this.selectedItems) items.push(...this.selectedItems[type]);
-        return items;
+        return Object.values(this.selectedItems).flat();
     }
 
     clearSelectedItems() {
+        this.lastClicked = null;
         for (const type in this.selectedItems) this.selectedItems[type] = [];
         sessionStorage.setItem('ile-items', JSON.stringify(this.selectedItems));
         this.ile.reset();
@@ -297,11 +285,12 @@ export default class SelectionManager {
      * @param {DragEvent} ev
      */
     dragStart(ev) {
+        if (!(ev.target instanceof Element) || !ev.target.closest('.ile-selected') || !ev.dataTransfer) return;
         const items = this.getSelectedItems();
         const from = this.curpath.match(/OL\d+[AWM]/);
         if (items.length > 1) {
-            $('#ile-drag-status .images').addClass('drag-image');
-            ev.dataTransfer.setDragImage($('#ile-drag-status')[0], 0, 0);
+            this.ile.dragImages.classList.add('drag-image');
+            ev.dataTransfer.setDragImage(this.ile.dragStatus, 0, 0);
         }
         const data = {
             from: from ? from[0] : null,
@@ -312,15 +301,16 @@ export default class SelectionManager {
     }
 
     dragEnd() {
-        $('#ile-drag-status .images').removeClass('drag-image');
+        this.ile.dragImages.classList.remove('drag-image');
     }
 
     /**
      * @param {DragEvent} ev
      */
     onDrop(ev) {
-        ev.preventDefault();
         const handler = this.getHandler();
+        if (!handler || !ev.dataTransfer?.types.includes('application/x.ile+json')) return;
+        ev.preventDefault();
         const data = JSON.parse(ev.dataTransfer.getData('application/x.ile+json'));
         handler.ondrop(data);
         document.getElementById('test-body-mobile').classList.remove('ile-drag-over');
@@ -330,7 +320,7 @@ export default class SelectionManager {
      * @param {DragEvent} ev
      */
     allowDrop(ev) {
-        if (!ev.dataTransfer?.types.includes('application/x.ile+json') || $('.ile-selected').length) return;
+        if (!ev.dataTransfer?.types.includes('application/x.ile+json') || document.querySelector('.ile-selected')) return;
         const handler = this.getHandler();
         if (!handler) return;
 
@@ -347,15 +337,11 @@ export default class SelectionManager {
         return SelectionManager.DROP_HANDLERS.find(h => h.path.test(this.curpath));
     }
 
-    getPossibleProviders() {
-        return SelectionManager.SELECTION_PROVIDERS.filter(p => p.path.test(this.curpath));
-    }
-
     /**
-     * @param {HTMLElement} el
+     * @param {Element} el
      */
     getProvider(el) {
-        return SelectionManager.SELECTION_PROVIDERS.find(p => p.path.test(this.curpath) && el.matches(p.selector));
+        return this.providers.find(provider => el.matches(provider.selector));
     }
 
     getOlidsFromSelectionList(list) {
@@ -363,12 +349,12 @@ export default class SelectionManager {
     }
 }
 
-/**
- * Cross-browser approach to clear any text selections.
- */
-function clearTextSelection() {
-    const selection = window.getSelection ? window.getSelection() : document.selection ? document.selection : null;
-    if (selection) selection.empty ? selection.empty() : selection.removeAllRanges();
+function createActionButton(command, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.ileAction = command;
+    button.textContent = label;
+    return button;
 }
 
 /**
@@ -491,16 +477,16 @@ SelectionManager.SELECTION_PROVIDERS = [
     {
         path: /(\/authors\/OL\d+A.*|\/search)$/,
         selector: '.searchResultItem',
-        type: ['work', 'edition'],
         /**
-         * @param {HTMLElement} el
+         * @param {Element} el
          * @return {import('../ol.js').WorkOLID}
          **/
         data: el => {
-            const parts = $(el)
-                .find('.booktitle a')[0]
-                .href.match(/OL\d+[WM]/g);
-            return parts.length > 1 && parts[0] !== parts[1] ? parts.join(':') : parts[0];
+            const parts = el
+                .querySelector('.booktitle a[href]')
+                ?.getAttribute('href')
+                ?.match(/OL\d+[WM]/g);
+            return parts?.length > 1 && parts[0] !== parts[1] ? parts.join(':') : parts?.[0];
         }
     },
     /**
@@ -509,16 +495,15 @@ SelectionManager.SELECTION_PROVIDERS = [
     {
         path: /(\/works\/OL\d+W.*|\/books\/OL\d+M.*)/,
         selector: EDITION_CELL_SELECTOR,
-        type: ['edition'],
         /**
-         * @param {HTMLElement} el
+         * @param {Element} el
          * @return {import('../ol.js').EditionOLID}
          **/
         data: el =>
             el
-                .querySelector('.cover a')
-                .getAttribute('href')
-                .match(/OL\d+M/)[0]
+                .querySelector('.cover a[href]')
+                ?.getAttribute('href')
+                ?.match(/OL\d+M/)?.[0]
     },
     /**
      * This selection provider makes author names on the books page selectable.
@@ -527,12 +512,11 @@ SelectionManager.SELECTION_PROVIDERS = [
         path: /(\/works\/OL\d+W.*|\/books\/OL\d+M.*)/,
         selector: 'a[href^="/authors/OL"]',
         addHandle: true,
-        type: ['author'],
         /**
          * @param {HTMLAnchorElement} el
          * @return {import('../ol.js').AuthorOLID}
          **/
-        data: el => el.href.match(/OL\d+A/)[0]
+        data: el => el.getAttribute('href')?.match(/OL\d+A/)?.[0]
     },
     /**
      * This selection provider makes work on the books page selectable.
@@ -541,12 +525,11 @@ SelectionManager.SELECTION_PROVIDERS = [
         path: /(\/works\/OL\d+W.*|\/books\/OL\d+M.*)/,
         selector: '.work-line a[href^="/works/OL"]',
         addHandle: true,
-        type: ['work'],
         /**
          * @param {HTMLAnchorElement} el
          * @return {import('../ol.js').WorkOLID}
          **/
-        data: el => el.href.match(/OL\d+W/)[0]
+        data: el => el.getAttribute('href')?.match(/OL\d+W/)?.[0]
     },
     /**
      * This selection provider makes authors selectable on search result pages
@@ -554,11 +537,11 @@ SelectionManager.SELECTION_PROVIDERS = [
     {
         path: /^(\/search\/authors)$/,
         selector: '.searchResultItem',
-        type: ['author'],
         data: el =>
-            $(el)
-                .find('a')[0]
-                .href.match(/OL\d+A/)[0]
+            el
+                .querySelector('a[href]')
+                ?.getAttribute('href')
+                ?.match(/OL\d+A/)?.[0]
     }
 ];
 
@@ -570,9 +553,8 @@ SelectionManager.ACTIONS = [
         applies_to_type: ['work', 'edition'],
         requires_type: ['work'],
         multiple_only: false,
-        name: 'Tag Works',
-        label: _('Tag Works'),
-        onclick: true
+        command: 'tag-works',
+        label: _('Tag Works')
     },
     {
         name: 'Add to...',

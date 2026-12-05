@@ -4,103 +4,109 @@ import { initEditionsTable } from '../../../openlibrary/plugins/openlibrary/js/e
 import SelectionManager from '../../../openlibrary/plugins/openlibrary/js/ile/utils/SelectionManager/SelectionManager.js';
 import { IntegratedLibrarianEnvironment } from '../../../openlibrary/plugins/openlibrary/js/ile/index.js';
 
-function createTestElementsForProcessClick() {
-    const listItem = document.createElement('li');
-    listItem.classList.add('searchResultItem', 'ile-selectable');
-
-    const link = document.createElement('a');
-    listItem.appendChild(link);
-
-    const bookTitle = document.createElement('div');
-    bookTitle.classList.add('booktitle');
-    const bookLink = document.createElement('a');
-    bookLink.href = 'OL12345W'; // Mock href value
-    bookTitle.appendChild(bookLink);
-
-    listItem.appendChild(bookTitle);
-
-    return { listItem, link };
+function mountILE(path) {
+    const ile = new IntegratedLibrarianEnvironment();
+    ile.selectionManager = new SelectionManager(ile, path);
+    ile.init();
+    return ile;
 }
 
-function setupSelectionManager() {
-    const sm = new SelectionManager(null, '/search');
-    sm.ile = { $statusImages: { append: vi.fn() } };
-    sm.selectedItems = { work: [] };
-    sm.updateToolbar = vi.fn();
-    return sm;
+function searchResult(item = 'OL12345W') {
+    const row = document.createElement('li');
+    row.className = 'searchResultItem';
+    row.innerHTML = `<div class="booktitle"><a href="/works/${item}">Title</a></div>`;
+    document.body.append(row);
+    return row;
 }
+
+afterEach(() => {
+    document.body.replaceWith(document.createElement('body'));
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+});
 
 describe('SelectionManager', () => {
-    afterEach(() => {
-        window.sessionStorage.clear();
-    });
+    test('initializes all selection types and persists selected OLIDs', () => {
+        const ile = mountILE('/search');
+        const sm = ile.selectionManager;
+        expect(sm.selectedItems).toEqual({ work: [], edition: [], author: [] });
 
-    test('getSelectedItems initializes selected item types', () => {
-        const sm = new SelectionManager(null, '/search');
-        sm.getSelectedItems();
-        expect(sm.selectedItems).toEqual({
-            work: [],
-            edition: [],
-            author: []
-        });
-    });
-
-    test('addSelectedItem', () => {
-        const sm = new SelectionManager(null, '/search');
-        sm.getSelectedItems(); // to initialize types for push to work
         sm.addSelectedItem('OL1W');
-        expect(sm.selectedItems).toEqual({
-            work: ['OL1W'],
-            edition: [],
-            author: []
-        });
+        expect(JSON.parse(sessionStorage.getItem('ile-items'))).toEqual({ work: ['OL1W'], edition: [], author: [] });
+        expect(ile.statusImages.querySelector('img').title).toBe('OL1W');
     });
 
-    test('processClick - clicking on a link or button', () => {
-        const sm = setupSelectionManager();
-        const { listItem, link } = createTestElementsForProcessClick();
-
-        listItem.addEventListener('click', sm.processClick);
-
-        expect(listItem.classList.contains('ile-selected')).toBe(false);
-        link.click();
-        expect(listItem.classList.contains('ile-selected')).toBe(false);
-
-        vi.clearAllMocks();
-    });
-
-    test('processClick - clicking on listItem', () => {
-        const sm = setupSelectionManager();
-        const { listItem } = createTestElementsForProcessClick();
-
-        listItem.addEventListener('click', sm.processClick);
-
-        expect(listItem.classList.contains('ile-selected')).toBe(false);
-        listItem.click();
-        expect(listItem.classList.contains('ile-selected')).toBe(true);
-        listItem.click();
-        expect(listItem.classList.contains('ile-selected')).toBe(false);
-
-        vi.clearAllMocks();
-    });
-
-    test('processClick - clicking a button inside a web component', () => {
-        const sm = setupSelectionManager();
-        const { listItem } = createTestElementsForProcessClick();
-
-        // The button lives in a shadow root, so the row sees the host as the target.
+    test('delegates clicks to new rows while ignoring links and shadow DOM buttons', () => {
+        const { selectionManager: sm } = mountILE('/search');
+        const row = searchResult();
+        const link = row.querySelector('a');
+        link.addEventListener('click', event => event.preventDefault());
         const host = document.createElement('ol-shelf-button');
         const button = document.createElement('button');
         host.attachShadow({ mode: 'open' }).appendChild(button);
-        listItem.appendChild(host);
-        listItem.addEventListener('click', sm.processClick);
+        row.append(host);
 
+        link.click();
         button.click();
-        expect(listItem.classList.contains('ile-selected')).toBe(false);
-        host.click();
-        expect(listItem.classList.contains('ile-selected')).toBe(true);
+        expect(sm.selectedItems.work).toEqual([]);
 
-        vi.clearAllMocks();
+        row.click();
+        expect(row.classList.contains('ile-selected')).toBe(true);
+        expect(sm.selectedItems.work).toEqual(['OL12345W']);
+        row.click();
+        expect(row.classList.contains('ile-selected')).toBe(false);
+        expect(sm.selectedItems.work).toEqual([]);
+    });
+
+    test('synchronizes duplicate records and removes their shared image on deselect', () => {
+        const first = searchResult();
+        const second = searchResult();
+        const ile = mountILE('/search');
+        first.click();
+        expect(second.classList.contains('ile-selected')).toBe(true);
+        expect(ile.selectionManager.selectedItems.work).toEqual(['OL12345W']);
+        expect(ile.statusImages.children).toHaveLength(1);
+
+        second.click();
+        expect(first.classList.contains('ile-selected')).toBe(false);
+        expect(ile.statusImages.children).toHaveLength(0);
+    });
+
+    test('restores covers and delegates drag image and payload handling', () => {
+        const row = searchResult('OL1W');
+        sessionStorage.setItem('ile-items', JSON.stringify({ work: ['OL1W', 'OL2W:OL3M'] }));
+        const ile = mountILE('/search');
+        const transfer = { setDragImage: vi.fn(), setData: vi.fn() };
+        const dragStart = Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer: transfer });
+        expect(row.draggable).toBe(true);
+        expect(Array.from(ile.statusImages.querySelectorAll('img'), image => image.title)).toEqual(['OL1W', 'OL2W:OL3M']);
+        expect(ile.statusImages.querySelector('img[title="OL2W:OL3M"]').src).toContain('/b/olid/OL3M-M.jpg');
+
+        row.dispatchEvent(dragStart);
+        expect(transfer.setDragImage).toHaveBeenCalledWith(ile.dragStatus, 0, 0);
+        const expected = JSON.stringify({ from: null, items: ['OL1W', 'OL2W'] });
+        expect(transfer.setData).toHaveBeenCalledWith('text/plain', expected);
+        expect(transfer.setData).toHaveBeenCalledWith('application/x.ile+json', expected);
+        expect(ile.dragImages.classList.contains('drag-image')).toBe(true);
+        row.dispatchEvent(new Event('dragend', { bubbles: true }));
+        expect(ile.dragImages.classList.contains('drag-image')).toBe(false);
+
+        ile.selectionActions.querySelector('button').click();
+        expect(ile.toolbar.hidden).toBe(true);
+        expect(row.draggable).toBe(false);
+        transfer.setData.mockClear();
+        row.dispatchEvent(dragStart);
+        expect(transfer.setData).not.toHaveBeenCalled();
+    });
+
+    test('opens the bulk tagger with the selected work and edition IDs', () => {
+        sessionStorage.setItem('ile-items', JSON.stringify({ work: ['OL1W:OL2M'], edition: ['OL3M'] }));
+        const ile = mountILE('/search');
+        const updateWorks = vi.spyOn(ile.bulkTagger, 'updateWorks').mockResolvedValue();
+        ile.actions.querySelector('button[data-ile-action="tag-works"]').click();
+        expect(updateWorks).toHaveBeenCalledWith(['OL1W', 'OL3M']);
+        expect(ile.bulkTagger.rootElement.classList.contains('hidden')).toBe(false);
+        expect(ile.actions.querySelector('a').getAttribute('href')).toBe('/works/merge?records=OL1W,OL3M');
     });
 });
 
@@ -113,33 +119,19 @@ describe('ILE edition selection', () => {
         </td><td></td></tr>`;
     }
 
-    function initILE(path) {
-        const ile = new IntegratedLibrarianEnvironment();
-        ile.selectionManager = new SelectionManager(ile, path);
-        ile.bulkTagger = { hideTaggingMenu: vi.fn() };
-        document.body.append(ile.$toolbar[0]);
-        window.ILE = ile;
-        ile.selectionManager.init();
-        return ile.selectionManager;
-    }
-
-    afterEach(() => {
-        if ($.fn.DataTable.isDataTable('#editions')) $('#editions').DataTable().destroy();
-        delete window.ILE;
-        document.body.innerHTML = '';
-        sessionStorage.clear();
+    beforeEach(() => {
         localStorage.removeItem('editions-table.resultsLength');
     });
 
     test('ignores carousel cards and restores a titleless edition on a book page', () => {
         document.body.innerHTML = `<main id="test-body-mobile">
             <div class="book carousel__item"></div>
-            <table id="editions"><tbody>${editionRow(1, false)}</tbody></table>
+            <table id="editions"><tbody>${editionRow(1, false)}<tr><td class="book">No cover link</td></tr></tbody></table>
             <a href="/authors/OL1A">Author</a>
         </main>`;
         sessionStorage.setItem('ile-items', JSON.stringify({ edition: ['OL1M'], work: [], author: [] }));
 
-        const sm = initILE('/books/OL1M');
+        const sm = mountILE('/books/OL1M').selectionManager;
         const edition = document.querySelector('#editions .book');
         const card = document.querySelector('.carousel__item');
 
@@ -148,6 +140,8 @@ describe('ILE edition selection', () => {
         expect(card.classList.contains('ile-selectable')).toBe(false);
         expect(document.querySelector('a[href="/authors/OL1A"] .ile-select-handle')).not.toBeNull();
         card.click();
+        const incomplete = document.querySelector('#editions .book:not(.ile-selectable)');
+        incomplete.click();
         expect(sm.selectedItems.edition).toEqual(['OL1M']);
         edition.click();
         expect(sm.selectedItems.edition).toEqual([]);
@@ -163,7 +157,7 @@ describe('ILE edition selection', () => {
         initEditionsTable();
         const table = $('#editions').DataTable();
         expect(document.querySelectorAll('#editions .book')).toHaveLength(3);
-        const sm = initILE('/works/OL1W');
+        const sm = mountILE('/works/OL1W').selectionManager;
 
         for (let page = 0; page < 3; page++) {
             table.page(page).draw('page');
@@ -189,25 +183,34 @@ describe('ILE edition selection', () => {
         first.click();
         last.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
         expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M']);
+
+        table.search('Edition 6').draw();
+        expect(document.querySelectorAll('#editions .book')).toHaveLength(1);
+        expect(document.querySelector('#editions .book').draggable).toBe(true);
+        table.search('').order([0, 'desc']).draw();
+        expect(document.querySelector('#editions .book .title a').getAttribute('href')).toBe('/books/OL8M');
+        expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(1);
+        expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M']);
+        table.destroy();
     });
 });
 
 describe('SelectionManager "Add to..." menu', () => {
     /**
      * @param {object} selectedItems - OLIDs by type, in click order
-     * @returns {HTMLElement | undefined} the toolbar's "Add to..." menu, if shown
+     * @returns {HTMLElement | null} the toolbar's "Add to..." menu, if shown
      */
     function renderAddToMenu(selectedItems) {
         const sm = new SelectionManager(null, '/search');
         sm.ile = {
-            $actions: $('<div></div>'),
-            $selectionActions: $('<div></div>'),
+            actions: document.createElement('div'),
+            selectionActions: document.createElement('div'),
             bulkTagger: { hideTaggingMenu: vi.fn() },
             setStatusText: vi.fn()
         };
         sm.selectedItems = { work: [], edition: [], author: [], ...selectedItems };
         sm.updateToolbar();
-        return sm.ile.$actions.find('ol-menu-popover')[0];
+        return sm.ile.actions.querySelector('ol-menu-popover');
     }
 
     /**
@@ -228,7 +231,7 @@ describe('SelectionManager "Add to..." menu', () => {
     }
 
     test('is hidden when nothing is selected', () => {
-        expect(renderAddToMenu({})).toBeUndefined();
+        expect(renderAddToMenu({})).toBeNull();
     });
 
     test('offers lists and a series for works only', () => {
@@ -266,73 +269,21 @@ describe('SelectionManager "Add to..." menu', () => {
     });
 });
 
-/**
- * Selecting an element sets `draggable` and binds drag listeners as well as
- * adding the class, so clearing has to undo all three. When it only dropped
- * the class, the link stayed draggable and the browser kept starting a native
- * drag on it -- which is why an author's name could not be selected as text
- * after "Clear Selections".
- */
-describe('IntegratedLibrarianEnvironment.reset', () => {
-    /** @returns {HTMLAnchorElement} an author link, in the document so $() finds it */
-    function createAuthorLink() {
-        const link = document.createElement('a');
-        link.href = '/authors/OL1A';
-        link.textContent = 'Some Author';
-        document.body.appendChild(link);
-        return link;
-    }
+test('selecting and clearing an author handle restores text selection on the author link', () => {
+    const link = document.createElement('a');
+    link.href = '/authors/OL1A';
+    link.textContent = 'Some Author';
+    document.body.append(link);
+    const ile = mountILE('/books/OL1M');
+    const handle = link.querySelector('.ile-select-handle');
 
-    afterEach(() => {
-        document.body.innerHTML = '';
-        window.sessionStorage.clear();
-    });
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    handle.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(link.classList.contains('ile-selected')).toBe(true);
+    expect(link.draggable).toBe(true);
 
-    test('clears draggable, not just the class', () => {
-        const ile = new IntegratedLibrarianEnvironment();
-        const link = createAuthorLink();
-
-        ile.selectionManager.setElementSelectionAttributes(link, true);
-        expect(link.classList.contains('ile-selected')).toBe(true);
-        expect(link.draggable).toBe(true);
-
-        ile.reset();
-
-        expect(link.classList.contains('ile-selected')).toBe(false);
-        expect(link.draggable).toBe(false);
-    });
-
-    test('unbinds both drag listeners', () => {
-        const ile = new IntegratedLibrarianEnvironment();
-        const link = createAuthorLink();
-        // Swapped in before selecting, so these are the references that get
-        // bound -- and the ones reset() must pass to removeEventListener.
-        ile.selectionManager.dragStart = vi.fn();
-        ile.selectionManager.dragEnd = vi.fn();
-
-        ile.selectionManager.setElementSelectionAttributes(link, true);
-        ile.reset();
-        link.dispatchEvent(new Event('dragstart'));
-        link.dispatchEvent(new Event('dragend'));
-
-        expect(ile.selectionManager.dragStart).not.toHaveBeenCalled();
-        expect(ile.selectionManager.dragEnd).not.toHaveBeenCalled();
-    });
-
-    test('"Clear Selections" clears the drag state of every selected element', () => {
-        const ile = new IntegratedLibrarianEnvironment();
-        const first = createAuthorLink();
-        const second = createAuthorLink();
-        ile.selectionManager.getSelectedItems();
-
-        for (const link of [first, second]) {
-            ile.selectionManager.setElementSelectionAttributes(link, true);
-        }
-        ile.selectionManager.clearSelectedItems();
-
-        for (const link of [first, second]) {
-            expect(link.classList.contains('ile-selected')).toBe(false);
-            expect(link.draggable).toBe(false);
-        }
-    });
+    ile.clearAndReset();
+    expect(link.classList.contains('ile-selected')).toBe(false);
+    expect(link.draggable).toBe(false);
 });

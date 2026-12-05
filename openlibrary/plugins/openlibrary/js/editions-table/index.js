@@ -79,6 +79,9 @@ export function initEditionsTable() {
         }
     });
 
+    $('#editions').on('draw.dt', function () {
+        this.dispatchEvent(new Event('editions-table-draw', { bubbles: true }));
+    });
     $('#editions').on('length.dt', function (e, settings, length) {
         localStorage.setItem(LS_RESULTS_LENGTH_KEY, length);
     });
@@ -111,10 +114,7 @@ export function initEditionsTable() {
             bStateSave: false,
             bAutoWidth: false,
             language: datatablesLanguage(),
-            pageLength: currentLength ? currentLength : DEFAULT_LENGTH,
-            drawCallback: function () {
-                window.ILE?.selectionManager.refreshEditionRows();
-            }
+            pageLength: currentLength ? currentLength : DEFAULT_LENGTH
         });
         initPagination(table);
     }
