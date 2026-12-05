@@ -99,3 +99,10 @@ def test_book_page_work_without_an_edition_stays_a_status_line(render_template, 
     soup = _render(render_template, monkeypatch, "unavailable", book_page=True, doc=work)
     assert not _learn_more(soup)
     assert "Not in Library" in soup.get_text()
+
+
+def test_the_book_page_gets_the_preview_dialog(render_template, request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    soup = _render(render_template, monkeypatch, "preview_only", book_page=True)
+    assert soup.find(class_="preview-btn") is not None
+    assert soup.find(id="bookPreview") is not None
