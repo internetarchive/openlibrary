@@ -8,7 +8,7 @@
     <ol-popover class="cta-dropper__menu" anchor=".cta-dropper" aria-label="{{ _('More reading options') }}">
         <button slot="trigger"
                 type="button"
-                class="cta-dropper__toggle{% if primary is not defined or primary %} cta-dropper__toggle--primary{% endif %}"
+                class="cta-dropper__toggle{% if primary %} cta-dropper__toggle--primary{% endif %}"
                 aria-label="{{ _('More reading options') }}">
             {{ icon("chevron-down", size="sm", extra_class="cta-dropper__chevron") }}
         </button>
