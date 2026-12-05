@@ -14,11 +14,12 @@ from fastapi import APIRouter, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 
+from infogami.utils.view import safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import SolrInternalsParams
-from openlibrary.fastapi.search import SearchNav, SortLinksDep
+from openlibrary.fastapi.search import SearchNavDep, SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
 from openlibrary.plugins.upstream.mybooks import get_reading_states_async
@@ -54,21 +55,6 @@ def search_input(request: Request) -> dict[str, Any]:
     return params
 
 
-def results_layout(request: Request) -> str:
-    """The layout the results show in: ``?layout=``, then the remembered LBL cookie, else the list."""
-    if (layout := request.query_params.get("layout")) is not None:
-        return layout
-    return request.cookies.get("LBL") or "details"
-
-
-def page_number(value: Any) -> int:
-    """The requested page, at least the first, for a value the page can't use (``?page=abc``)."""
-    try:
-        return max(int(value or 1), 1)
-    except TypeError, ValueError:
-        return 1
-
-
 @pages.get("/search/")
 def search_trailing_slash(request: Request) -> RedirectResponse:
     """One URL per page, as infogami's path_processor has it on web.py."""
@@ -77,7 +63,7 @@ def search_trailing_slash(request: Request) -> RedirectResponse:
 
 
 @pages.get("/search")
-async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLinksDep) -> Response:
+async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep, sort_links: SortLinksDep) -> Response:
     # The handler has always redirected to the cleaned URL rather than render it, and
     # Edition.from_isbn blocks, so the whole check runs in a worker thread.
     params, redirect = await run_in_threadpool(prepare_search_input, search_input(request))
@@ -85,7 +71,7 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
         return RedirectResponse(redirect, status_code=status.HTTP_303_SEE_OTHER)
 
     param = search_param(params)
-    page = page_number(param.get("page"))
+    page = max(safeint(param.get("page", 1), 1), 1)
     sort = param.get("sort")
 
     # Exposes the Solr query internals to admins debugging a search; off outside local dev.
@@ -130,8 +116,8 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
             readable_count=readable_count,
             author_suggestions=author_suggestions,
             reading_states=reading_states,
-            layout=results_layout(request),
-            nav=SearchNav.from_query(request.url.path, dict(request.query_params)),
+            layout=layout if (layout := request.query_params.get("layout")) is not None else (request.cookies.get("LBL") or "details"),
+            nav=nav,
             sort_menu=sort_links.menu(search_response.sort, scheme="works"),
             quality_criteria=get_quality_criteria() if is_librarian else [],
             is_librarian=is_librarian,

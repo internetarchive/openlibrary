@@ -17,7 +17,7 @@ from markupsafe import Markup
 
 from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
-from openlibrary.fastapi.search import SortLinks
+from openlibrary.fastapi.search import SearchNav, SortLinks
 from openlibrary.fastapi.shared.site_page import get_shell_user
 from openlibrary.fastapi.work_search import pages, search_page
 from openlibrary.plugins.worksearch import code as worksearch_code
@@ -265,7 +265,7 @@ def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fix
         stack.enter_context(patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(response, [_work()], 1)))
         stack.enter_context(patch.object(worksearch_code, "render_search_rows", autospec=True))
         worksearch_code.render_search_rows.return_value = [Markup("<li>ROW</li>")]
-        fastapi_body = asyncio.run(search_page(request, None, SortLinks.from_request(request, None))).page_body
+        fastapi_body = asyncio.run(search_page(request, None, SearchNav.from_request(request), SortLinks.from_request(request, None))).page_body
 
     _webpy_get(monkeypatch, "/search", query)
     with ExitStack() as stack:
