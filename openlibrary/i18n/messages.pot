@@ -9233,7 +9233,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -10381,10 +10381,6 @@ msgstr ""
 
 #: modals/index.js
 msgid "Update successful!"
-msgstr ""
-
-#: modals/index.js
-msgid "Updating observations"
 msgstr ""
 
 #: modals/index.js
