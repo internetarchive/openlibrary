@@ -23,7 +23,7 @@ from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
 from openlibrary.core.helpers import commify, format_decimal
-from openlibrary.core.jinja import get_jinja_env, register_jinja_filters
+from openlibrary.core.jinja import get_jinja_env, register_jinja_helpers
 from openlibrary.core.lending import get_read_button_state
 from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
@@ -119,7 +119,7 @@ def _create_validation_env() -> jinja2.Environment:
     # static_url is a true Jinja global (like icon) — used by many templates.
     # For validation, stub it so it does not require built files on disk.
     env.globals["static_url"] = lambda path: f"/static/{path}"
-    register_jinja_filters(env)
+    register_jinja_helpers(env)
 
     return env
 
@@ -309,6 +309,12 @@ class TestGetJinjaEnv:
         request_context_fixture(lang="de")
         assert commify(1234) == "1.234"
         assert format_decimal(3.5) == "3,5"
+
+    def test_commify_list_escapes_text_and_keeps_markup(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        template = get_jinja_env().from_string("{{ items | commify_list }}")
+        rendered = template.render(items=["<b>Ann</b>", Markup('<a href="/a">Bo</a>')])
+        assert rendered == '&lt;b&gt;Ann&lt;/b&gt; and <a href="/a">Bo</a>'
 
     def test_has_autoescape_enabled(self):
         """Should have autoescaping enabled."""

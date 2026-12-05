@@ -3,7 +3,7 @@
    production. Both render this file through render_work_search_body() in
    openlibrary/plugins/worksearch/code.py, so the two pages can't drift.
 
-   Besides q/q_param/search_response/param/page/rows/commified_readable_count/author_suggestions,
+   Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, rows_html, facets_html, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext,
@@ -80,7 +80,7 @@
                into the sublabel here, so it's present on first paint with no async flash-in or
                layout shift. Empty when there's nothing to count. #}
             <div class="search-filter-row" id="search-filter-row">
-                <ol-toggle variant="button" label="{{ _('Readable Only') }}" accessible-label="{{ _('Filter by availability') }}" sublabel="{{ commified_readable_count }}">
+                <ol-toggle variant="button" label="{{ _('Readable Only') }}" accessible-label="{{ _('Filter by availability') }}" sublabel="{{ readable_count | commify if readable_count is not none else '' }}">
                 </ol-toggle>
                 <ol-select-popover label="{{ _('Language') }}" placeholder="{{ _('Search languages…') }}" unselected-heading="{{ _('Languages') }}" aria-label="{{ _('Filter by language') }}">
                 </ol-select-popover>
@@ -108,7 +108,7 @@
                    either way when num_found is, and still right when it isn't. #}
                 {% set range_start = (page - 1) * rows + 1 %}
                 {% set range_end = range_start + search_response.docs | length - 1 %}
-                {% set range_total = commify(search_response.num_found) %}
+                {% set range_total = search_response.num_found | commify %}
                 {% if search_response.num_found_exact %}
                     {% set results_stats = ngettext('%(start)s - %(end)s of %(total)s result', '%(start)s - %(end)s of %(total)s results', search_response.num_found, start=range_start, end=range_end, total=range_total) %}
                 {% else %}

@@ -1012,7 +1012,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         param=data.param,
         page=data.page,
         rows=data.rows,
-        commified_readable_count=commify(data.readable_count) if data.readable_count is not None else "",
+        readable_count=data.readable_count,
         author_suggestions=data.author_suggestions,
         layout=data.layout,
         nav=data.nav,
@@ -1026,7 +1026,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),
-        commify=commify,
         rows_html=render_search_rows(
             works=data.works,
             search_response=data.search_response,

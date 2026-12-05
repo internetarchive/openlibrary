@@ -30,7 +30,7 @@
         {% set ns.items = ns.items + [overflow] %}
     {% endif %}
     {% if ns.items %}
-        {{ _("by %(name)s", name=ns.items | commify_list | safe) }}
+        {{ _("by %(name)s", name=ns.items | commify_list) }}
     {% else %}
         {{ _("by an <em>unknown author</em>") }}
     {% endif %}

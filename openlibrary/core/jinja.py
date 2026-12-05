@@ -49,16 +49,15 @@ def render_jinja_macro(template_name: str, macro_name: str, /, **kwargs: Any) ->
         return Markup(macro(**kwargs))
 
 
-def register_jinja_filters(env: Environment) -> None:
-    """Register the shared Jinja filters and `render_once` on `env`.
+def register_jinja_helpers(env: Environment) -> None:
+    """Register the shared Jinja filters, and the `render_once` global, on `env`.
 
-    Locale-aware formatters (`commify`, `format_decimal`, `datestr`, `datetimestr_utc`,
-    `commify_list`) are filters so templates write `{{ n | commify }}` without their
-    callers threading helper functions through every include. `render_once` is the one
-    shared global here, for templates that draw a page-wide dialog on first use.
+    Formatters (`commify`, `format_decimal`, `datestr`, `datetimestr_utc`, `commify_list`,
+    `extract_year`) are filters, so templates write `{{ n | commify }}` and callers don't
+    pass helper functions down through every include. `render_once` lets the template
+    that draws a page-wide dialog claim it on first use.
     """
     from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal
-    from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
     from openlibrary.plugins.upstream.utils import commify_list, render_once
 
     env.globals["render_once"] = render_once
@@ -67,8 +66,8 @@ def register_jinja_filters(env: Environment) -> None:
     env.filters["format_decimal"] = format_decimal
     env.filters["datestr"] = datestr
     env.filters["datetimestr_utc"] = datetimestr_utc
-    env.filters["datetime_from_isoformat"] = datetime_from_isoformat
-    env.filters["commify_list"] = commify_list
+    # Items may be Markup (links); plain strings are escaped, so the list is safe HTML.
+    env.filters["commify_list"] = lambda items: Markup(commify_list(_markupsafe_escape(x) for x in items))
     env.filters["extract_year"] = extract_year
 
     # A force-escape filter that works even under autoescape=True.
@@ -173,7 +172,7 @@ def get_jinja_env() -> Environment:
     from openlibrary.plugins.upstream.code import static_url
 
     env.globals["static_url"] = static_url
-    register_jinja_filters(env)
+    register_jinja_helpers(env)
 
     # Note on ``env.globals``:
     # Only register a callable here when it is used by roughly 10 or more
@@ -181,9 +180,10 @@ def get_jinja_env() -> Environment:
     # to ``template.render(...)`` at the call site instead. This keeps the
     # shared env's surface area small and makes template dependencies
     # explicit and easy to grep for at the render call. Pure value formatters
-    # go in ``env.filters`` via ``register_jinja_filters`` instead. The exceptions
-    # are ``icon``, ``static_url`` and ``render_once``: a page-wide dialog must be
-    # claimed by the template that draws it, or a caller can claim it and draw nothing.
+    # go in ``env.filters`` via ``register_jinja_helpers`` instead. The exceptions
+    # are ``icon``, ``static_url``, ``render_templetor_template`` and ``render_once``.
+    # ``render_once`` is one because a page-wide dialog must be claimed by the
+    # template that draws it, or a caller can claim it and draw nothing.
     #
     # ``install_gettext_callables`` auto-registers ``_``, ``gettext``, and
     # ``ngettext`` in ``env.globals`` — no manual globals registration needed.
