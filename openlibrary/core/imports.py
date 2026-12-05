@@ -503,7 +503,7 @@ class ImportItem(web.storage):
 
         if result.outcome == EditOutcome.APPLIED:
             self.set_status("modified", ol_key=result.key)
-            return web.ctx.site.get(result.key)
+            return site.get().get(result.key)
         if result.outcome == EditOutcome.CONFLICT:
             # Keep data (do not call set_status, which NULLs it) so the
             # submission can be rebased against the newer version on re-review.
