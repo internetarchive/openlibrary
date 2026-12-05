@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from openlibrary.book_providers import ReadButtonContext, get_book_provider_by_name
+from openlibrary.book_providers import ReadButtonContext, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
 
 if TYPE_CHECKING:
@@ -50,7 +50,6 @@ def build_loan_status(
     doc: Any,
     *,
     user: User | None,
-    book_provider: Any,
     work_key: str | None = None,
     listen: bool = True,
     is_book_page: bool = False,
@@ -64,8 +63,8 @@ def build_loan_status(
 ) -> LoanStatusData:
     """Resolve what the read/borrow button needs for `doc`, once per render.
 
-    `user` and `book_provider` are passed in so the caller decides where they
-    come from: web.py's request globals, or the FastAPI page's dependencies.
+    `user` is passed in so the caller decides where it comes from: web.py's
+    request globals, or the FastAPI page's dependencies.
     """
     started = time.time()
     availability = (doc.availability or {}) if hasattr(doc, "availability") else doc.get("availability", {})
@@ -83,11 +82,6 @@ def build_loan_status(
             waiting_loan = user.get_user_waiting_loans(ocaid, use_cache=True)
         waiting_loan_secs = time.time() - started_waiting
 
-    # A patron on the waitlist is waiting on the Internet Archive's copy, so the
-    # Internet Archive's button is the one to show.
-    if waiting_loan:
-        book_provider = get_book_provider_by_name("ia")
-
     borrow_link = f"/borrow/ia/{ocaid}"
 
     get_loan_secs = 0.0
@@ -104,7 +98,7 @@ def build_loan_status(
     edition_key = key.split("/")[2] if is_edition else None
 
     read_button = None
-    if lending_state == "partner" and book_provider:
+    if lending_state == "partner" and (book_provider := get_book_provider(doc)):
         read_button = book_provider.read_button_context(doc, check_loan_status=check_loan_status and is_edition)
 
     ia_read_button = None

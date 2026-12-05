@@ -19,9 +19,8 @@ def _render(render_template, monkeypatch, lending_state, book_page=False, doc=No
     web.ctx.path = web.ctx.fullpath = "/"
     web.ctx.query = ""
     web.template.Template.globals["request"] = web.ctx
-    # Neither matters for the branches under test, and the real ones need a request-scoped site.
+    # The user does not matter for the branches under test, and the real lookup needs a request-scoped site.
     monkeypatch.setitem(web.template.Template.globals, "get_current_user", lambda: None)
-    monkeypatch.setitem(web.template.Template.globals, "get_book_provider", lambda doc: None)
     doc = doc or web.storage(key="/books/OL1M", title="A Book", ocaid="abook00", availability={})
     html = str(render_template("tests/loan_status_learn_more_check", doc, lending_state, book_page))
     return BeautifulSoup(html, "lxml")

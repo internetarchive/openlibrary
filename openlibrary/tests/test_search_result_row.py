@@ -8,8 +8,7 @@ from bs4 import BeautifulSoup
 
 from infogami.utils import macro
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.plugins.upstream.loan_status import build_loan_status
-from openlibrary.plugins.worksearch import results
+from openlibrary.plugins.upstream import loan_status
 
 
 @pytest.fixture
@@ -21,9 +20,8 @@ def render_row(request_context_fixture, monkeypatch):
     web.ctx.query = ""
     web.ctx.headers = []
     web.template.Template.globals["request"] = web.ctx
-    # Neither matters for the rows under test, and the real ones need a request-scoped site.
+    # The user does not matter for the rows under test, and the real lookup needs a request-scoped site.
     monkeypatch.setitem(web.template.Template.globals, "get_current_user", lambda: None)
-    monkeypatch.setitem(web.template.Template.globals, "get_book_provider", lambda doc: None)
 
     def render(doc, **kwargs) -> str:
         kwargs.setdefault("cta", False)
@@ -77,8 +75,8 @@ def test_a_row_without_a_cover_reserves_the_placeholder_size(render_row):
 
 def test_a_partner_book_without_a_readable_acquisition_gets_no_button(request_context_fixture, monkeypatch):
     request_context_fixture(lang="en")
-    provider = MagicMock(read_button_context=MagicMock(return_value=None))
-    status = build_loan_status({"key": "/books/OL1M", "title": "A Book"}, user=None, book_provider=provider, lending_state="partner")
+    monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
+    status = loan_status.build_loan_status({"key": "/books/OL1M", "title": "A Book"}, user=None, lending_state="partner")
 
     html = render_jinja_template(
         "LoanStatus.html.jinja", status=status, datestr=str, datetimestr_utc=str, datetime_from_isoformat=str, get_preserve_intent_attrs=dict
@@ -86,18 +84,6 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(request_co
 
     assert "cta-" not in html
     assert "Learn More" not in html
-
-
-def test_a_search_row_asks_the_selected_edition_for_its_provider(monkeypatch):
-    work = web.storage(key="/works/OL1W", title="A Work", editions={"docs": [{"key": "/books/OL2M", "title": "A Work"}]}, availability={})
-    seen = []
-    monkeypatch.setattr(results, "get_book_provider", lambda doc: seen.append(doc.get("key")))
-    monkeypatch.setattr(results, "build_loan_status", MagicMock())
-
-    results.build_search_result_row(work, cta=True, user=None, book_provider=MagicMock(), reading_states={})
-
-    assert results.build_loan_status.call_args.kwargs["book_provider"] is None
-    assert seen == ["/books/OL2M"]
 
 
 def test_the_preview_dialog_sits_inside_the_first_row(render_row):

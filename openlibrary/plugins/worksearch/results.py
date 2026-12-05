@@ -186,7 +186,6 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     reading_states: dict | None = None,
     layout: str | None = None,
     user: User | None = None,
-    book_provider: Any = None,
     debug: bool = False,
 ) -> SearchResultRow:
     doc_type = (
@@ -214,7 +213,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     if doc_type == "solr_edition":
         work_edition_url = f"{book_url}?edition=" + urlquote("key:" + selected_ed["key"])
     else:
-        provider = book_provider or get_book_provider(doc)
+        provider = get_book_provider(doc)
         if provider and doc_type.endswith("_work"):
             work_edition_url = f"{book_url}?edition=" + urlquote(provider.get_best_identifier_slug(doc))
         else:
@@ -268,7 +267,6 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         loan_status = build_loan_status(
             selected_ed,
             user=user,
-            book_provider=get_book_provider(selected_ed),
             work_key=key,
             debug=debug,
         )
