@@ -236,9 +236,9 @@ repos:
       additional_dependencies:
         - Babel==2.18.0
         - Jinja2==3.1.6
-        - multipart==1.3.1
+        - multipart==1.3.2
         - "git+https://github.com/webpy/webpy.git@2598dfe693ff931a9c67196f0b904b13637ec19f"
-        - fastapi==0.143.0 # annoyingly, these three needed to be added when we started using contextvars in i18n files
+        - fastapi==0.165.0 # annoyingly, these three needed to be added when we started using contextvars in i18n files
         - simplejson==3.20.2
         - requests==2.34.2
 
