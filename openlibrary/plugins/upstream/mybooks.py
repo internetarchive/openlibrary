@@ -26,11 +26,12 @@ from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
 from openlibrary.core.models import LoggedBooksData, User
 from openlibrary.core.observations import Observations, convert_observation_ids
-from openlibrary.core.reading_state import ReadingState, get_reading_state_sync
+from openlibrary.core.reading_state import ReadingState, get_reading_state, get_reading_state_sync
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
+from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortMenuItem
 from openlibrary.utils import dateutil, extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import current_year
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from web.template import TemplateResult
 
     from openlibrary.core.lists.model import List
+    from openlibrary.core.shell.user import ShellUser
     from openlibrary.plugins.upstream.models import Work
 
 logger = logging.getLogger("openlibrary.mybooks")
@@ -79,7 +81,7 @@ class mybooks_home(delegate.page):
         """
         mb = MyBooksTemplate(username, key="mybooks")
         template = self.render_template(mb)
-        return mb.render(header_title=_("Books"), template=template)
+        return mb.render(header_title=_("My Books") if mb.is_my_page else _("Books"), template=template)
 
     def render_template(self, mb: MyBooksTemplate) -> TemplateResult:
         # Marshal loans into homogeneous data that carousel can render
@@ -214,7 +216,7 @@ class mybooks_notes(delegate.page):
         if mb.is_my_page:
             docs = PatronBooknotes(mb.user).get_notes(page=int(i.page))
             template = render["account/notes"](docs, mb.user, mb.counts["notes"], page=int(i.page))
-            return mb.render(header_title=_("Notes"), template=template)
+            return mb.render(header_title=_("My Notes"), template=template)
         raise web.seeother(mb.user.key)
 
 
@@ -227,7 +229,7 @@ class mybooks_reviews(delegate.page):
         if mb.is_my_page:
             docs = PatronBooknotes(mb.user).get_observations(page=int(i.page))
             template = render["account/observations"](docs, mb.user, mb.counts["observations"], page=int(i.page))
-            return mb.render(header_title=_("Reviews"), template=template)
+            return mb.render(header_title=_("My Reviews"), template=template)
         raise web.seeother(mb.user.key)
 
 
@@ -323,7 +325,9 @@ class readinglog_yearly(delegate.page):
         mb = MyBooksTemplate(username, "already-read")
         mb.selected_year = str(year)
         template = mybooks_readinglog().render_template(mb, year=year)
-        return mb.render(template=template, header_title=_("Already Read"))
+        # Without the year menu, nothing else on the page names the year.
+        header_title = _("Already Read") if mb.yearly_reads else _("Already Read in %(year)d", year=year)
+        return mb.render(template=template, header_title=header_title)
 
 
 class mybooks_readinglog(delegate.page):
@@ -332,25 +336,14 @@ class mybooks_readinglog(delegate.page):
     def GET(self, username, key="want-to-read"):
         mb = MyBooksTemplate(username, key)
         if mb.is_my_page or mb.is_public:
-            # NOTE: Page title for the "Currently Reading" shelf page.
-            # NOTE: Example: "Currently Reading (42)". %(count)d is the number of books on this shelf.
             KEYS_TITLES = {
-                "currently-reading": _(
-                    "Currently Reading (%(count)d)",
-                    count=mb.counts["currently-reading"],
-                ),
-                # NOTE: Page title for the "Want to Read" shelf page.
-                # NOTE: Example: "Want to Read (17)". %(count)d is the number of books on this shelf.
-                "want-to-read": _("Want to Read (%(count)d)", count=mb.counts["want-to-read"]),
-                # NOTE: Page title for the "Already Read" shelf page.
-                # NOTE: Example: "Already Read (203)". %(count)d is the number of books on this shelf.
-                "already-read": _("Already Read (%(count)d)", count=mb.counts["already-read"]),
-                # NOTE: Page title for the "Stopped Reading" shelf page.
-                # NOTE: Example: "Stopped Reading (8)". %(count)d is the number of books on this shelf.
-                "stopped-reading": _("Stopped Reading (%(count)d)", count=mb.counts["stopped-reading"]),
+                "currently-reading": _("Currently Reading"),
+                "want-to-read": _("Want to Read"),
+                "already-read": _("Already Read"),
+                "stopped-reading": _("Stopped Reading"),
             }
             template = self.render_template(mb)
-            return mb.render(header_title=KEYS_TITLES[key], template=template)
+            return mb.render(header_title=KEYS_TITLES[key], header_count=mb.counts[key], template=template)
         raise web.seeother(mb.user.key)
 
     def render_template(self, mb: MyBooksTemplate, year: int | None = None):
@@ -371,9 +364,12 @@ class mybooks_readinglog(delegate.page):
         if i.mode == "ebooks":
             fq = [f"ebook_access:[{get_fulltext_min()} TO *]"]
 
-        sort_order = i.sort
-        if sort_order == "rating" and not mb.is_my_page:
-            sort_order = "desc"
+        unavailable_sorts = [] if mb.is_my_page else ["rating"]
+        if mb.counts.get(mb.key, 0) > Bookshelves.MAX_SOLR_ORDERED_SHELF_SIZE:
+            unavailable_sorts += list(Bookshelves.SOLR_SORT_FIELDS)
+        if year:
+            unavailable_sorts = [sort for sort in READING_LOG_SORTS if sort not in ("desc", "asc")]
+        sort_order = "desc" if i.sort in unavailable_sorts else i.sort
 
         logged_book_data: LoggedBooksData = mb.readlog.get_works(
             key=mb.key,  # type: ignore
@@ -384,7 +380,9 @@ class mybooks_readinglog(delegate.page):
             year=year,
             fq=fq,
         )
-        if logged_book_data.sort != READING_LOG_SORTS.get(sort_order):
+        if logged_book_data.sort is None:
+            sort_order = None
+        elif logged_book_data.sort != READING_LOG_SORTS.get(sort_order):
             sort_order = "desc"
         docs = add_availability(logged_book_data.docs, mode="openlibrary_work")
         doc_count = logged_book_data.total_results
@@ -407,6 +405,7 @@ class mybooks_readinglog(delegate.page):
             mb.is_my_page,
             i.page,
             sort_order=sort_order,
+            unavailable_sorts=unavailable_sorts,
             user=mb.user,
             include_ratings=include_ratings,
             q=i.q,
@@ -432,6 +431,10 @@ class MyBooksTemplate:
 
     # Keys that can be accessed when not logged in
     PUBLIC_KEYS = READING_LOG_KEYS | {"lists", "list"} | {"mybooks"}
+
+    # Pages offering a share button when the reading log is public. Lists are
+    # curated to be passed around; reading-log shelves are not.
+    SHAREABLE_KEYS = frozenset({"lists", "list"})
 
     # Keys that are only accessible when logged in
     # unioned with the public keys
@@ -480,27 +483,26 @@ class MyBooksTemplate:
         # can render without blocking I/O in templates; avoids duplicate DB queries per request.
         self.current_goal = get_reading_goals(year=current_year()) if self.is_my_page else None
 
-    def render_sidebar(self) -> TemplateResult:
-        return render["account/sidebar"](
-            self.username,
-            self.key,
-            self.is_my_page,
-            self.is_public,
-            self.counts,
-            self.lists,
-            self.component_times,
-            self.current_goal,
-        )
-
-    def render(self, template: TemplateResult, header_title: str, page: List | None = None) -> TemplateResult:
+    def render(self, template: TemplateResult, header_title: str, page: List | None = None, header_count: int | None = None) -> TemplateResult:
         """
         Gather the data necessary to render the My Books template, and then
         render the template.
         """
-        return render["account/view"](mb=self, template=template, header_title=header_title, page=page)
+        return render["account/view"](mb=self, template=template, header_title=header_title, page=page, header_count=header_count)
 
-    def get_pending_action_banner(self) -> str:
-        cookie = web.cookies().get("pending_action")
+    def get_year_menu(self) -> SortMenu:
+        """The menu that switches the Already Read shelf between all time and one year."""
+        shelf_url = f"/people/{self.username}/books/already-read"
+        all_time = SortMenuItem("all", _("All Time"), shelf_url, "YearAllTime")
+        years = [SortMenuItem(str(year), f"{year} ({count})", f"{shelf_url}/year/{year}", "Year") for year, count in self.yearly_reads]
+        items = (all_time, *years)
+        selected_value = self.selected_year or all_time.value
+        selected_label = next((item.label for item in items if item.value == selected_value), selected_value)
+        return SortMenu(selected_value, selected_label, items, shuffle_href=None)
+
+    def get_pending_action_banner(self, cookie: str | None = None) -> str:
+        if cookie is None:
+            cookie = web.cookies().get("pending_action")
         if not cookie or cookie == "1":
             return ""
 
@@ -524,7 +526,9 @@ class MyBooksTemplate:
             safe_action = web.net.websafe(action)
 
             msg = msg_template % {
-                "link_start": f'<a href="{safe_url}" class="pending-action-link" data-action="{safe_action}"><strong>',
+                "link_start": (
+                    f'<a href="{safe_url}" class="pending-action-link" data-action="{safe_action}" data-ol-link-track="PreserveIntent|Continue"><strong>'
+                ),
                 "link_mid": "</strong> <em>" if name else "</strong>",
                 "name": web.net.websafe(name) if name else "",
                 "link_end": "</em></a>" if name else "</a>",
@@ -732,18 +736,41 @@ def shelf_button_for(
     )
 
 
-@public
-def get_reading_states(user: User | None, docs) -> dict[str, ReadingState]:
-    """`user`'s shelf, rating and last finish date for the works in `docs`, keyed by work key.
+def _work_ids_by_key(docs) -> dict[int, str]:
+    """Numeric work ids -> work keys, for the works `docs` carry."""
+    keys = {key for doc in docs if (key := work_key_of(doc))}
+    return {int(extract_numeric_id_from_olid(key)): key for key in keys}
 
-    Empty when `user` is None (signed out). Call once per page of rows and pass the result down.
+
+def _keyed_reading_states(by_id: dict[int, str], states: dict[int, ReadingState]) -> dict[str, ReadingState]:
+    return {by_id[work_id]: state for work_id, state in states.items()}
+
+
+async def get_reading_states_async(user: User | ShellUser | None, docs) -> dict[str, ReadingState]:
+    """`get_reading_states`, awaited: for a caller already on an event loop (FastAPI).
+
+    The sync one waits on `async_bridge`'s own loop thread, which from a coroutine
+    stalls every other request the worker is serving for the round trip.
     """
     if not user:
         return {}
-    keys = {key for doc in docs if (key := work_key_of(doc))}
-    by_id = {int(extract_numeric_id_from_olid(key)): key for key in keys}
+    by_id = _work_ids_by_key(docs)
+    states = await get_reading_state(user.key.split("/")[-1], list(by_id))
+    return _keyed_reading_states(by_id, states)
+
+
+@public
+def get_reading_states(user: User | ShellUser | None, docs) -> dict[str, ReadingState]:
+    """`user`'s shelf, rating and last finish date for the works in `docs`, keyed by work key.
+
+    Empty when `user` is None (signed out). Call once per page of rows and pass the result down.
+    Never call from a coroutine: this blocks (see `get_reading_states_async`).
+    """
+    if not user:
+        return {}
+    by_id = _work_ids_by_key(docs)
     states = get_reading_state_sync(user.key.split("/")[-1], list(by_id))
-    return {by_id[work_id]: state for work_id, state in states.items()}
+    return _keyed_reading_states(by_id, states)
 
 
 class PatronBooknotes:

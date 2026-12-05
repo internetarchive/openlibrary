@@ -1,407 +1,162 @@
-import $ from 'jquery';
-import { isbnOverride } from './isbnOverride';
-import {
-    parseIsbn,
-    parseLccn,
-    isChecksumValidIsbn10,
-    isChecksumValidIsbn13,
-    isFormatValidIsbn10,
-    isFormatValidIsbn13,
-    isValidLccn,
-    isIdDupe
-} from './idValidation';
-import { init as initAutocomplete } from './autocomplete';
-import { init as initJqueryRepeat } from './jquery.repeat';
+import { _, fmt } from './i18n.js';
+import { initCsvAutocomplete, initMultiInputAutocomplete } from './autocomplete.js';
+import { RecentValueStore } from './recent-values.js';
+import { initRepeater } from './repeat.js';
+import { isValidURL } from './nonjquery_utils.js';
 import { trimInputValues } from './utils.js';
 
 // render_* globals are provided by the edit edition, author-autocomplete and
 // edit about templates; they are declared for oxlint in .oxlintrc.json.
 
-function error(errordiv, input, message) {
-    $(errordiv).show().html(message);
-    $(input).trigger('focus');
+function showRepeatError(error, field, message) {
+    error.textContent = message;
+    error.hidden = false;
+    field.focus();
     return false;
 }
 
-function update_len() {
-    var len = $('#excerpts-excerpt').val().length;
-    var color;
-    if (len > 2000) {
-        color = '#e44028';
-    } else {
-        color = 'gray';
-    }
-    $('#excerpts-excerpt-len')
-        .html(2000 - len)
-        .css('color', color);
-}
-
-/**
- * Gets length of 'textid' section and limit textid value length to input 'limit'
- *
- * @param {String} textid  text section id name
- * @param {Number} limit   character number limit
- * @return {boolean} is character number below or equal to limit
- */
-function limitChars(textid, limit) {
-    var text = $(`#${textid}`).val();
-    var textlength = text.length;
-    if (textlength > limit) {
-        $(`#${textid}`).val(text.substr(0, limit));
-        return false;
-    } else {
-        return true;
-    }
-}
-
-/**
- * This is needed because jQuery has no forEach equivalent that works with jQuery elements instead of DOM elements
- * @param selector - css selector used by jQuery
- * @returns {*[]} - array of jQuery elements
- */
-function getJqueryElements(selector) {
-    const queryResult = $(selector);
-    const jQueryElementArray = [];
-    for (let i = 0; i < queryResult.length; i++) {
-        jQueryElementArray.push(queryResult.eq(i));
-    }
-    return jQueryElementArray;
-}
-
 export function initRoleValidation() {
-    initJqueryRepeat();
-    const dataConfig = JSON.parse(document.querySelector('#roles').dataset.config);
-    $('#roles').repeat({
-        vars: { prefix: 'edition--' },
-        validate: function (data) {
+    const roles = document.getElementById('roles');
+    const error = roles.querySelector('#role-errors');
+    const role = roles.querySelector('#select-role');
+    const name = roles.querySelector('#role-name');
+
+    initRepeater(roles, {
+        fieldPrefix: 'edition--contributors',
+        validate(data) {
             if (data.role === '' || data.role === '---') {
-                return error('#role-errors', '#select-role', dataConfig['Please select a role.']);
+                return showRepeatError(error, role, _('Please select a role.'));
             }
             if (data.name === '') {
-                return error('#role-errors', '#role-name', dataConfig['You need to give this ROLE a name.'].replace(/ROLE/, data.role));
+                return showRepeatError(error, name, fmt(_('You need to give this %(role)s a name.'), { role: data.role }));
             }
-            $('#role-errors').hide();
-            $('#select-role, #role-name').val('');
+            error.hidden = true;
+            role.value = '';
+            name.value = '';
             return true;
         }
     });
 }
 
-/**
- * Displays a confirmation box in the error div to confirm the addition of an
- * ISBN with a valid form but which fails the checksum.
- * @param {Object} data  data from the input form, gathered via js/jquery.repeat.js
- * @param {String} isbnConfirmString  a const with the HTML to create the confirmation message/buttons
- */
-export function isbnConfirmAdd(data) {
-    const isbnConfirmString = `ISBN ${data.value} may be invalid. Add it anyway? <button class="repeat-add" id="yes-add-isbn" type="button">Yes</button>&nbsp;<button id="do-not-add-isbn" type="button">No</button>`;
-    // Display the error and option to add the ISBN anyway.
-    $('#id-errors').show().html(isbnConfirmString);
-
-    const yesButtonSelector = '#yes-add-isbn';
-    const noButtonSelector = '#do-not-add-isbn';
-    const onYes = () => {
-        $('#id-errors').hide();
-    };
-    const onNo = () => {
-        $('#id-errors').hide();
-        isbnOverride.clear();
-    };
-    $(document).on('click', yesButtonSelector, onYes);
-    $(document).on('click', noButtonSelector, onNo);
-
-    // Save the data to isbnOverride so it can be picked up via onAdd in
-    // js/jquery.repeat.js when the user confirms adding the invalid ISBN.
-    isbnOverride.set(data);
-    return false;
-}
-
-/**
- * Called by validateIdentifiers(), validates the addition of new
- * ISBN 10 to an edition.
- * @param {Object} data  data from the input form
- * @param {Object} dataConfig  object mapping error messages to their string values
- * @param {String} label  formatted value of the identifier type name (ISBN 10)
- * @returns {boolean}  true if ISBN passes validation, else returns false and displays appropriate error
- */
-function validateIsbn10(data, dataConfig, label) {
-    data.value = parseIsbn(data.value);
-
-    if (!isFormatValidIsbn10(data.value)) {
-        return error('#id-errors', '#id-value', dataConfig['ID must be exactly 10 characters [0-9] or X.'].replace(/ID/, label));
-    }
-    // Here the ISBN has a valid format, but also has an invalid checksum. Give the user a chance to verify
-    // the ISBN, as books sometimes issue with invalid ISBNs and we want to be able to add them.
-    // See https://en-academic.com/dic.nsf/enwiki/8948#cite_ref-18 for more.
-    else if (isFormatValidIsbn10(data.value) === true && isChecksumValidIsbn10(data.value) === false) {
-        isbnConfirmAdd(data);
-        return false;
-    }
-    return true;
-}
-
-/**
- * Called by validateIdentifiers(), validates the addition of new
- * ISBN 13 to an edition.
- * @param {Object} data  data from the input form
- * @param {Object} dataConfig  object mapping error messages to their string values
- * @param {String} label  formatted value of the identifier type name (ISBN 13)
- * @returns {boolean}  true if ISBN passes validation, else returns false and displays appropriate error
- */
-function validateIsbn13(data, dataConfig, label) {
-    data.value = parseIsbn(data.value);
-
-    if (isFormatValidIsbn13(data.value) === false) {
-        return error('#id-errors', '#id-value', dataConfig['ID must be exactly 13 digits [0-9]. For example: 978-1-56619-909-4'].replace(/ID/, label));
-    }
-    // Here the ISBN has a valid format, but also has an invalid checksum. Give the user a chance to verify
-    // the ISBN, as books sometimes issue with invalid ISBNs and we want to be able to add them.
-    // See https://en-academic.com/dic.nsf/enwiki/8948#cite_ref-18 for more.
-    else if (isFormatValidIsbn13(data.value) === true && isChecksumValidIsbn13(data.value) === false) {
-        isbnConfirmAdd(data);
-        return false;
-    }
-    return true;
-}
-
-/**
- * Called by validateIdentifiers(), validates the addition of new
- * LCCN to an edition.
- * @param {Object} data  data from the input form
- * @param {Object} dataConfig  object mapping error messages to their string values
- * @param {String} label  formatted value of the identifier type name (LCCN)
- * @returns {boolean}  true if LCCN passes validation, else returns false and displays appropriate error
- */
-function validateLccn(data, dataConfig, label) {
-    data.value = parseLccn(data.value);
-
-    if (isValidLccn(data.value) === false) {
-        $('#id-value').val(data.value);
-        return error('#id-errors', '#id-value', dataConfig['Invalid ID format'].replace(/ID/, label));
-    }
-    return true;
-}
-
-/**
- * Called by initIdentifierValidation(), along with tests in
- * tests/unit/js/editEditionsPage.test.js, to validate the addition of new
- * identifiers (ISBN, LCCN) to an edition.
- * @param {Object} data  data from the input form
- * @returns {boolean}  true if identifier passes validation
- */
-export function validateIdentifiers(data) {
-    const dataConfig = JSON.parse(document.querySelector('#identifiers').dataset.config);
-
-    if (data.name === '' || data.name === '---') {
-        $('#id-value').val(data.value);
-        return error('#id-errors', '#select-id', dataConfig['Please select an identifier.']);
-    }
-    const label = $('#select-id').find(`option[value='${data.name}']`).html();
-    if (data.value === '') {
-        return error('#id-errors', '#id-value', dataConfig['You need to give a value to ID.'].replace(/ID/, label));
-    }
-    if (['ocaid'].includes(data.name) && /\s/g.test(data.value)) {
-        return error('#id-errors', '#id-value', dataConfig['ID ids cannot contain whitespace.'].replace(/ID/, label));
-    }
-
-    let validId = true;
-    if (data.name === 'isbn_10') {
-        validId = validateIsbn10(data, dataConfig, label);
-    } else if (data.name === 'isbn_13') {
-        validId = validateIsbn13(data, dataConfig, label);
-    } else if (data.name === 'lccn') {
-        validId = validateLccn(data, dataConfig, label);
-    }
-
-    // checking for duplicate identifier entry on all identifier types
-    // expects parsed ids so placed after validate
-    const entries = document.querySelectorAll(`.${data.name}`);
-    if (isIdDupe(entries, data.value) === true) {
-        // isbnOverride being set will override the dupe checker, so clear isbnOverride if there's a dupe.
-        if (isbnOverride.get()) {
-            isbnOverride.clear();
-        }
-        return error('#id-errors', '#id-value', dataConfig['That ID already exists for this edition.'].replace(/ID/, label));
-    }
-
-    if (validId === false) return false;
-    $('#id-errors').hide();
-    return true;
-}
-
 export function initClassificationValidation() {
-    initJqueryRepeat();
-    const dataConfig = JSON.parse(document.querySelector('#classifications').dataset.config);
+    const classifications = document.getElementById('classifications');
+    const error = classifications.querySelector('#classification-errors');
+    const name = classifications.querySelector('#select-classification');
+    const value = classifications.querySelector('#classification-value');
 
-    // Prevent form submission on Enter for classification fields
-    $('#classification-value').on('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            $('#classifications .repeat-add').trigger('click');
-            return false;
+    value.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            classifications.querySelector('.repeat-add').click();
         }
     });
 
-    $('#classifications').repeat({
-        vars: { prefix: 'edition--' },
-        validate: function (data) {
+    initRepeater(classifications, {
+        fieldPrefix: 'edition--classifications',
+        validate(data) {
             if (data.name === '' || data.name === '---') {
-                return error('#classification-errors', '#select-classification', dataConfig['Please select a classification.']);
+                return showRepeatError(error, name, _('Please select a classification.'));
             }
+            const option = name.selectedOptions[0];
             if (data.value === '') {
-                const label = $('#select-classification').find(`option[value='${data.name}']`).html();
-                return error('#classification-errors', '#classification-value', dataConfig['You need to give a value to CLASS.'].replace(/CLASS/, label));
+                return showRepeatError(error, value, fmt(_('You need to give a value to %(name)s.'), { name: option.textContent }));
             }
-            $('#classification-errors').hide();
-            $('#select-classification, #classification-value').val('');
+            data.label = option.dataset.fullLabel || option.textContent;
+            error.hidden = true;
+            name.value = '';
+            value.value = '';
             return true;
         }
     });
 }
 
 export function initLanguageMultiInputAutocomplete() {
-    initAutocomplete();
-    $(function () {
-        getJqueryElements('.multi-input-autocomplete--language').forEach(jqueryElement => {
-            jqueryElement.setup_multi_input_autocomplete(
-                render_language_field,
-                {
-                    endpoint: '/languages/_autocomplete',
-                    sortable: true
-                },
-                {
-                    max: 6,
-                    formatItem: render_language_autocomplete_item
-                }
-            );
-        });
-    });
-}
-
-export function initWorksMultiInputAutocomplete() {
-    initAutocomplete();
-    $(function () {
-        getJqueryElements('.multi-input-autocomplete--works').forEach(jqueryElement => {
-            /* Values in the html passed from Python code */
-            const dataConfig = JSON.parse(jqueryElement[0].dataset.config || '{}');
-            jqueryElement.setup_multi_input_autocomplete(
-                render_work_field,
-                {
-                    endpoint: '/works/_autocomplete',
-                    addnew: dataConfig['addnew'] || false,
-                    new_name: dataConfig['new_name'] || '',
-                    allow_empty: dataConfig['allow_empty'] || false
-                },
-                {
-                    minChars: 2,
-                    max: 11,
-                    matchSubset: false,
-                    autoFill: true,
-                    formatItem: render_work_autocomplete_item
-                }
-            );
-        });
-    });
-
-    // Show the new work options checkboxes only if "New work" selected
-    $('input[name="works--0"]').on('autocompleteselect', function (_event, ui) {
-        $('.new-work-options').toggle(ui.item.key === '__new__');
-    });
-}
-
-export function initSeedsMultiInputAutocomplete() {
-    initAutocomplete();
-    $(function () {
-        getJqueryElements('.multi-input-autocomplete--seeds').forEach(jqueryElement => {
-            /* Values in the html passed from Python code */
-            jqueryElement.setup_multi_input_autocomplete(
-                render_seed_field,
-                {
-                    endpoint: '/works/_autocomplete',
-                    addnew: false,
-                    allow_empty: true,
-                    sortable: true
-                },
-                {
-                    minChars: 2,
-                    max: 11,
-                    matchSubset: false,
-                    autoFill: true,
-                    formatItem: render_lazy_work_preview
-                }
-            );
+    document.querySelectorAll('.multi-input-autocomplete--language').forEach(container => {
+        initMultiInputAutocomplete(container, render_language_field, {
+            endpoint: '/languages/_autocomplete',
+            max: 6,
+            formatItem: render_language_autocomplete_item,
+            requirePickMessage: _('Please choose a language from the suggestions.'),
+            sortable: true,
+            recentStore: new RecentValueStore('languages')
         });
     });
 }
 
 export function initAuthorMultiInputAutocomplete() {
-    initAutocomplete();
-    getJqueryElements('.multi-input-autocomplete--author').forEach(jqueryElement => {
-        /* Values in the html passed from Python code */
-        const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
-        jqueryElement.setup_multi_input_autocomplete(
-            render_author.bind(null, dataConfig.name_path, dataConfig.dict_path, false),
-            {
-                endpoint: '/authors/_autocomplete',
-                // Don't render "Create new author" if searching by key
-                addnew: query => !/OL\d+A/i.test(query),
-                sortable: true
-            },
-            {
-                minChars: 2,
-                max: 11,
-                matchSubset: false,
-                autoFill: true,
-                formatItem: render_author_autocomplete_item
-            }
-        );
+    document.querySelectorAll('.multi-input-autocomplete--author').forEach(container => {
+        const config = JSON.parse(container.dataset.config);
+        initMultiInputAutocomplete(container, render_author.bind(null, config.name_path, config.dict_path, false), {
+            endpoint: '/authors/_autocomplete',
+            max: 11,
+            formatItem: render_author_autocomplete_item,
+            // Don't offer to create an author when searching by key.
+            addNew: query => !/OL\d+A/i.test(query),
+            requirePickMessage: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
+            sortable: true
+        });
     });
 }
 
 export function initSeriesMultiInputAutocomplete() {
-    initAutocomplete();
-    getJqueryElements('.multi-input-autocomplete--series').forEach(jqueryElement => {
-        /* Values in the html passed from Python code */
-        const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
-        jqueryElement.setup_multi_input_autocomplete(
-            render_series.bind(null, dataConfig.name_path, dataConfig.dict_path, false),
-            {
-                endpoint: '/series/_autocomplete',
-                // Don't render "Create new series" if searching by key
-                addnew: query => !/OL\d+L/i.test(query),
-                sortable: true
-            },
-            {
-                minChars: 2,
-                max: 11,
-                matchSubset: false,
-                autoFill: true,
-                formatItem: render_series_autocomplete_item
+    document.querySelectorAll('.multi-input-autocomplete--series').forEach(container => {
+        const config = JSON.parse(container.dataset.config);
+        initMultiInputAutocomplete(container, render_series.bind(null, config.name_path, config.dict_path, false), {
+            endpoint: '/series/_autocomplete',
+            max: 11,
+            formatItem: render_series_autocomplete_item,
+            addNew: query => !/OL\d+L/i.test(query),
+            requirePickMessage: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
+            sortable: true,
+            recentStore: new RecentValueStore('series')
+        });
+    });
+}
+
+export function initWorksMultiInputAutocomplete() {
+    document.querySelectorAll('.multi-input-autocomplete--works').forEach(container => {
+        const config = JSON.parse(container.dataset.config || '{}');
+        initMultiInputAutocomplete(container, render_work_field, {
+            endpoint: '/works/_autocomplete',
+            max: 11,
+            formatItem: render_work_autocomplete_item,
+            addNew: config.addnew,
+            newName: _('-- Move to a new work'),
+            allowEmpty: config.allow_empty,
+            // Only an explicit selection changes the edition's parent work.
+            preserveKey: true
+        });
+        const copyOptions = container.nextElementSibling;
+        container.addEventListener('ol-autocomplete-select', event => {
+            if (event.target.name === 'works--0' && copyOptions?.matches('.new-work-options')) {
+                copyOptions.style.display = event.detail.isNew ? '' : 'none';
             }
-        );
+        });
+    });
+}
+
+export function initSeedsMultiInputAutocomplete() {
+    document.querySelectorAll('.multi-input-autocomplete--seeds').forEach(container => {
+        initMultiInputAutocomplete(container, render_seed_field, {
+            endpoint: '/works/_autocomplete',
+            max: 11,
+            formatItem: render_lazy_work_preview,
+            requirePickMessage: _('Please choose a book from the suggestions.'),
+            allowEmpty: true,
+            sortable: true
+        });
     });
 }
 
 export function initSubjectsAutocomplete() {
-    initAutocomplete();
-    getJqueryElements('.csv-autocomplete--subjects').forEach(jqueryElement => {
-        const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
-        jqueryElement.setup_csv_autocomplete(
-            'textarea',
-            {
-                endpoint: `/subjects_autocomplete?type=${dataConfig.facet}`,
-                addnew: false
-            },
-            {
-                formatItem: render_subject_autocomplete_item
-            }
-        );
-    });
-
-    /* Resize textarea to fit on input */
-    $('.csv-autocomplete--subjects textarea').on('input', function () {
-        this.style.height = 'auto';
-        this.style.height = `${this.scrollHeight + 5}px`;
+    document.querySelectorAll('.csv-autocomplete--subjects').forEach(container => {
+        const { facet } = JSON.parse(container.dataset.config);
+        const input = container.querySelector('textarea');
+        initCsvAutocomplete(input, `/subjects_autocomplete?type=${facet}`, render_subject_autocomplete_item);
+        input.addEventListener('input', () => {
+            input.style.height = 'auto';
+            input.style.height = `${input.scrollHeight + 5}px`;
+        });
     });
 }
 
@@ -422,89 +177,84 @@ function add_row(name) {
     inputBoxes[inputBoxes.length - 1].after(inputBox);
 }
 
-function show_hide_title() {
-    if ($('#excerpts-display .repeat-item').length > 1) {
-        $('#excerpts-so-far').show();
-    } else {
-        $('#excerpts-so-far').hide();
-    }
-}
-
 export function initEditExcerpts() {
-    initJqueryRepeat();
-    $('#excerpts').repeat({
-        vars: {
-            prefix: 'work--excerpts'
-        },
-        validate: function (data) {
-            const i18nStrings = JSON.parse(document.querySelector('#excerpts-errors').dataset.i18n);
+    const excerpts = document.getElementById('excerpts');
+    const error = excerpts.querySelector('#excerpts-errors');
+    const excerpt = excerpts.querySelector('#excerpts-excerpt');
+    const counter = excerpts.querySelector('#excerpts-excerpt-len');
+    const title = excerpts.querySelector('#excerpts-so-far');
+    const limit = 2000;
 
+    initRepeater(excerpts, {
+        fieldPrefix: 'work--excerpts',
+        validate(data) {
             if (!data.excerpt) {
-                return error('#excerpts-errors', '#excerpts-excerpt', i18nStrings['empty_excerpt']);
+                return showRepeatError(error, excerpt, _('Please provide an excerpt.'));
             }
-            if (data.excerpt.length > 2000) {
-                return error('#excerpts-errors', '#excerpts-excerpt', i18nStrings['over_wordcount']);
+            if (data.excerpt.length > limit) {
+                return showRepeatError(error, excerpt, _('That excerpt is too long.'));
             }
-            $('#excerpts-errors').hide();
-            $('#excerpts-excerpt').val('');
+            error.hidden = true;
+            excerpt.value = '';
             return true;
+        },
+        render(row, { pages }) {
+            if (!pages) return;
+            const pageNumber = row.querySelector('[data-excerpt-page]');
+            pageNumber.textContent = fmt(_('From page %(pages)s.'), { pages });
+            pageNumber.hidden = false;
         }
     });
 
-    // update length on every keystroke
-    $('#excerpts-excerpt').on('keyup', function () {
-        limitChars('excerpts-excerpt', 2000);
-        update_len();
+    const addExcerpt = excerpts.querySelector('#repeat-exc');
+    excerpts.querySelectorAll('#excerpts-pages, #excerpts-excerpt').forEach(input => {
+        input.addEventListener('blur', () => addExcerpt.classList.add('darkgreen'));
     });
 
-    // update length on add.
-    $('#excerpts').on('repeat-add', update_len).on('repeat-add', show_hide_title).on('repeat-remove', show_hide_title);
-
-    // update length on load
-    update_len();
-    show_hide_title();
+    const updateLength = () => {
+        const length = excerpt.value.length;
+        counter.textContent = limit - length;
+        counter.style.color = length > limit ? '#e44028' : 'gray';
+    };
+    const updateTitle = () => {
+        title.hidden = !excerpts.querySelector('#excerpts-display .repeat-item');
+    };
+    excerpt.addEventListener('keyup', () => {
+        if (excerpt.value.length > limit) excerpt.value = excerpt.value.slice(0, limit);
+        updateLength();
+    });
+    excerpts.addEventListener('repeat-add', updateLength);
+    excerpts.addEventListener('repeat-add', updateTitle);
+    excerpts.addEventListener('repeat-remove', updateTitle);
+    updateLength();
+    updateTitle();
 }
 
-/**
- * Initializes links element on edit page.
- *
- * Assumes presence of elements with id:
- *    - '#links' and 'data-prefix' attribute
- *    - '#link-label'
- *    - '#link-url'
- *    - '#link-errors'
- */
 export function initEditLinks() {
-    initJqueryRepeat();
-    $('#links').repeat({
-        vars: {
-            prefix: $('#links').data('prefix')
-        },
-        validate: function (data) {
-            const i18nStrings = JSON.parse(document.querySelector('#link-errors').dataset.i18n);
-            const url = data.url.trim();
+    const links = document.getElementById('links');
+    const error = document.getElementById('link-errors');
+    const label = links.querySelector('#link-label');
+    const url = links.querySelector('#link-url');
 
-            if (data.title.trim() === '') {
-                $('#link-errors').html(i18nStrings['empty_label']);
-                $('#link-errors').removeClass('hidden');
-                $('#link-label').trigger('focus');
-                return false;
+    initRepeater(links, {
+        fieldPrefix: `${links.dataset.prefix}links`,
+        validate(data) {
+            if (!data.title) {
+                return showRepeatError(error, label, _('Please provide a label.'));
             }
-            if (url === '') {
-                $('#link-errors').html(i18nStrings['empty_url']);
-                $('#link-errors').removeClass('hidden');
-                $('#link-url').trigger('focus');
-                return false;
+            if (!data.url) {
+                return showRepeatError(error, url, _('Please provide a URL.'));
             }
-            if (!isValidURL(url)) {
-                $('#link-errors').html(i18nStrings['invalid_url']);
-                $('#link-errors').removeClass('hidden');
-                $('#link-url').trigger('focus');
-                return false;
+            if (!isValidURL(data.url)) {
+                return showRepeatError(error, url, _('Please enter a valid URL.'));
             }
-            $('#link-errors').addClass('hidden');
-            $('#link-label, #link-url').val('');
+            error.hidden = true;
+            label.value = '';
+            url.value = '';
             return true;
+        },
+        render(row, data) {
+            row.querySelector('a[data-repeat-text="title"]').setAttribute('href', data.url);
         }
     });
 }
@@ -521,6 +271,21 @@ export function initEditLinks() {
 export async function initEdit() {
     trimInputValues('.olform input');
 
+    const translation = document.getElementById('translated-from');
+    if (translation) {
+        const blocks = translation.querySelectorAll('.transYes');
+        const syncTranslation = () => {
+            const selected = translation.querySelector('input[name="edition--translation"]:checked');
+            blocks.forEach(block => {
+                block.hidden = selected?.value !== 'yes';
+            });
+        };
+        translation.addEventListener('change', event => {
+            if (event.target.name === 'edition--translation') syncTranslation();
+        });
+        syncTranslation();
+    }
+
     const [tab, field] = document.location.hash.slice(1).split('/');
     const input = field && document.getElementById(`${tab}-${field}`);
     if (!input) return;
@@ -529,19 +294,6 @@ export async function initEdit() {
     input.focus();
     // scroll such that top of the content is visible
     document.getElementById('contentHead')?.scrollIntoView();
-}
-
-/**
- * Assesses URL validity using built-in URL object.
- * @param string url
- */
-export function isValidURL(url) {
-    try {
-        new URL(url);
-        return true;
-    } catch (e) {
-        return false;
-    }
 }
 
 /**

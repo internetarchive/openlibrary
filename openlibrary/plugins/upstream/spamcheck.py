@@ -139,13 +139,23 @@ def get_recaptcha() -> recaptcha.Recaptcha | None:
     return None
 
 
+def check_captcha(i, recap: recaptcha.Recaptcha | None, *, fail_open: bool = True) -> SpamReason | None:
+    """Validate the form's captcha token against `recap`; no captcha means nothing to check.
+
+    `fail_open` decides the answer when Google can't be reached.
+    """
+    if recap and not recap.validate_response(i.get("g-recaptcha-response"), web.ctx.ip, fail_open=fail_open):
+        logger.info("Captcha failed for %s", (user := site.get().get_user()) and user.key)
+        return SpamReason.CAPTCHA
+    return None
+
+
 def check_contribution(i, *, captcha: bool = True) -> SpamReason | None:
     """The standard gate for an edit form: account and content checks, then the captcha if the user needs one."""
     if reason := spam_reason(i, allow_privileged_edits=True):
         return reason
-    if captcha and (recap := get_recaptcha()) and not recap.validate_response(i.get("g-recaptcha-response"), web.ctx.ip):
-        logger.info("Captcha failed for %s", (user := site.get().get_user()) and user.key)
-        return SpamReason.CAPTCHA
+    if captcha:
+        return check_captcha(i, get_recaptcha())
     return None
 
 

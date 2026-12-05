@@ -71,6 +71,12 @@ def _record_changed(stored: str | None, incoming: str | None) -> bool:
         return False
 
 
+def name_to_like_pattern(name: str) -> str:
+    """Turn a batch-name search, where ``*`` is a wildcard, into a SQL LIKE pattern (escape ``\\``)."""
+    pattern = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_").replace("*", "%")
+    return pattern if "*" in name else f"%{pattern}%"
+
+
 class Batch(web.storage):
     def __init__(self, mapping, *requires, **defaults):
         """
@@ -316,6 +322,18 @@ class Batch(web.storage):
             ol_key=None,
         )
 
+    def pause(self) -> int:
+        """Move this batch's pending items to ``needs_review``, returning how many.
+
+        Approving the batch puts them back to ``pending``.
+        """
+        return db.update(
+            "import_item",
+            where="batch_id=$batch_id AND status='pending'",
+            vars={"batch_id": self.id},
+            status="needs_review",
+        )
+
     def get_items(self, status="pending"):
         result = db.where("import_item", batch_id=self.id, status=status)
         return [ImportItem(row) for row in result]
@@ -323,6 +341,7 @@ class Batch(web.storage):
     @staticmethod
     def list_summaries(
         status: str | None = None,
+        name: str | None = None,
         sort: str = "added_time",
         order: str = "desc",
         limit: int = 10,
@@ -331,7 +350,11 @@ class Batch(web.storage):
         """Return ``(total, summaries)`` for one page of batches.
 
         With ``status``, only batches holding at least one item of that status
-        are listed, and their ``status_counts`` cover only those items.
+        are listed. ``status_counts`` always cover all of a batch's items.
+
+        With ``name``, only batches whose name matches it, ignoring case: ``*``
+        matches any run of characters, and a name with no ``*`` matches
+        anywhere in the batch name.
 
         Batches are driven from ``import_batch`` rather than by grouping
         ``import_item``, which has far too many rows to aggregate in full on
@@ -342,8 +365,13 @@ class Batch(web.storage):
         if sort not in BATCH_SORT_COLUMNS or order not in ("asc", "desc"):
             raise ValueError(f"invalid sort: {sort!r} {order!r}")
 
-        where = "b.id IN (SELECT batch_id FROM import_item WHERE status = $status)" if status else "1=1"
-        sql_vars = {"status": status, "limit": limit, "offset": offset}
+        conditions = ["1=1"]
+        if status:
+            conditions.append("b.id IN (SELECT batch_id FROM import_item WHERE status = $status)")
+        if name:
+            conditions.append("LOWER(b.name) LIKE LOWER($name_pattern) ESCAPE '\\'")
+        where = " AND ".join(conditions)
+        sql_vars = {"status": status, "name_pattern": name and name_to_like_pattern(name), "limit": limit, "offset": offset}
         total = db.query(f"SELECT COUNT(*) AS count FROM import_batch b WHERE {where}", vars=sql_vars)[0].count
         batches = list(
             db.query(
@@ -362,12 +390,11 @@ class Batch(web.storage):
             batch.status_counts = {}
             batch.comments = None
             by_id[batch.batch_id] = batch
-        status_where = " AND status = $status" if status else ""
         counts = db.query(
             "SELECT batch_id, status, COUNT(*) AS count, MIN(comments) AS comments, MAX(submitter) AS submitter"
-            f" FROM import_item WHERE batch_id IN $batch_ids{status_where}"
+            " FROM import_item WHERE batch_id IN $batch_ids"
             " GROUP BY batch_id, status ORDER BY batch_id, status",
-            vars={"batch_ids": list(by_id), "status": status},
+            vars={"batch_ids": list(by_id)},
         )
         for row in counts:
             batch = by_id[row.batch_id]
@@ -386,6 +413,11 @@ class ImportItem(web.storage):
             return map(ImportItem, result)
 
         return None
+
+    def is_pending(self) -> bool:
+        """Whether this item is still ``pending`` in the database, e.g. its batch wasn't paused."""
+        rows = db.select("import_item", what="status", where="id=$id", vars={"id": self.id})
+        return bool(rows) and rows[0].status == "pending"
 
     @staticmethod
     def find_staged_or_pending(identifiers: Iterable[str], sources: Iterable[str] = STAGED_SOURCES) -> ResultSet:

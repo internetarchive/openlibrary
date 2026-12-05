@@ -8,7 +8,18 @@
 import { setBannerCookie } from './banner';
 import { confirmFromTemplate } from './confirm-template';
 import { initFeed } from './contribute-feed';
-import { parseLccn, isValidLccn, parseOclc, isValidOclc } from './idValidation';
+import { _, fmt, ngettext } from './i18n.js';
+import {
+    parseIsbn,
+    isFormatValidIsbn10,
+    isChecksumValidIsbn10,
+    isFormatValidIsbn13,
+    isChecksumValidIsbn13,
+    parseLccn,
+    isValidLccn,
+    parseOclc,
+    isValidOclc
+} from './idValidation';
 import { trackEvent } from './ol.analytics.js';
 
 const SKIPPED_KEY = 'ol-contribute-skipped';
@@ -22,7 +33,11 @@ const ROWS_MAX_TRIES = 36;
 // Same normalization the server applies, so the verdict on screen matches what is stored.
 const ID_RULES = {
     lccn: { parse: parseLccn, isValid: isValidLccn },
-    oclc_numbers: { parse: parseOclc, isValid: isValidOclc }
+    oclc_numbers: { parse: parseOclc, isValid: isValidOclc },
+    isbn: {
+        parse: raw => parseIsbn(raw).toUpperCase(),
+        isValid: isbn => (isFormatValidIsbn10(isbn) && isChecksumValidIsbn10(isbn)) || (isFormatValidIsbn13(isbn) && isChecksumValidIsbn13(isbn))
+    }
 };
 
 /**
@@ -288,46 +303,18 @@ function initQuickNext(form) {
 }
 
 /**
- * A many-tags answer: chips that toggle, with a hidden input per picked key so
- * the form posts the picks under the group's name. A chip the subjects suggested
- * carries them in ``data-subjects``: hovering or focusing it lights those subjects
- * in the record, and picking it reports as ``PickSuggestion``, like a sibling chip
- * on a text field.
- * @param {HTMLElement} group - a ``[data-many-choice]`` holding ``ol-chip[data-value]`` elements
+ * Reports a pick of a chip the subjects suggested as ``PickSuggestion``, like a
+ * sibling chip on a text field. The chips themselves are tag-chips.js.
+ * @param {HTMLElement} group - a ``[data-many-choice]`` on a task form
  * @returns {void}
  */
-function initManyChoice(group) {
-    const name = group.dataset.manyChoice;
-    const form = group.closest('form');
-    const field = form?.dataset.taskField;
-    const light = (chip, on) => {
-        const subjects = JSON.parse(chip.dataset.subjects);
-        form?.querySelectorAll('[data-subject]').forEach(el => el.toggleAttribute('data-lit', on && subjects.includes(el.dataset.subject)));
-    };
-    for (const chip of group.querySelectorAll('ol-chip[data-subjects]')) {
-        chip.addEventListener('mouseenter', () => light(chip, true));
-        chip.addEventListener('mouseleave', () => light(chip, false));
-        chip.addEventListener('focusin', () => light(chip, true));
-        chip.addEventListener('focusout', () => light(chip, false));
-    }
-    const sync = () => {
-        group.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
-        // By property: the chip reflects ``selected`` to its attribute only on its next render.
-        for (const chip of [...group.querySelectorAll('ol-chip')].filter(chip => chip.selected)) {
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = name;
-            input.value = chip.dataset.value;
-            group.append(input);
-        }
-    };
+function initManyChoiceTracking(group) {
+    const field = group.closest('form')?.dataset.taskField;
+    if (!field) return;
     group.addEventListener('ol-chip-select', event => {
         const chip = event.target.closest('ol-chip');
-        chip.selected = event.detail.selected;
-        sync();
-        if (event.detail.selected && chip.dataset.subjects && field) trackEvent('TaskForm', 'PickSuggestion', `${field}:${name}`);
+        if (event.detail.selected && chip.dataset.subjects) trackEvent('TaskForm', 'PickSuggestion', `${field}:${group.dataset.manyChoice}`);
     });
-    sync();
 }
 
 /**
@@ -372,13 +359,12 @@ function initIdentifierForm(form) {
             return;
         }
         const parsed = rule.parse(raw);
-        const msg = input.dataset;
         if (rule.isValid(parsed)) {
             verdict.dataset.state = 'ok';
-            verdict.textContent = parsed === raw ? msg.msgOk : msg.msgTidied.replace('__VALUE__', parsed);
+            verdict.textContent = parsed === raw ? _('That looks like a valid number.') : fmt(_('Will be stored as %(value)s.'), { value: parsed });
         } else {
             verdict.dataset.state = 'bad';
-            verdict.textContent = /https?:|\//.test(raw) ? msg.msgUrl : msg.msgBad;
+            verdict.textContent = /https?:|\//.test(raw) ? _('Paste only the number, not the web address.') : _('That is not a valid number for this catalog.');
             if (!rejected) trackEvent('TaskForm', 'IdentifierRejected', input.dataset.idField);
             rejected = true;
         }
@@ -537,7 +523,19 @@ function initNavLoading(rail) {
 }
 
 /**
- * Ask before a form on the project admin page posts, with the dialog text from the ``<template>`` it names.
+ * Title and confirm label for each ``<template>`` a ``form[data-confirm]`` can name.
+ * @returns {Object<string, {title: string, confirmLabel: string}>}
+ */
+function confirmStrings() {
+    return {
+        'contrib-admin-stop': { title: _('Stop this project now?'), confirmLabel: _('Stop project') },
+        'contrib-admin-delete': { title: _('Delete this project?'), confirmLabel: _('Delete project') },
+        'contrib-admin-headline': { title: _('Feature this project?'), confirmLabel: _('Feature project') }
+    };
+}
+
+/**
+ * Ask before a form on the project admin page posts, with the message from the ``<template>`` it names.
  * Without the script the form posts straight away, which the server allows.
  * @param {HTMLFormElement} form - a ``form[data-confirm]``
  * @returns {void}
@@ -549,7 +547,8 @@ function initConfirmForm(form) {
     form.addEventListener('submit', async e => {
         if (confirmed) return;
         e.preventDefault();
-        if (await confirmFromTemplate(template, { destructive: template.dataset.destructive !== 'false' })) {
+        const { title, confirmLabel } = confirmStrings()[template.id];
+        if (await confirmFromTemplate(template, { title, confirmLabel, destructive: template.dataset.destructive !== 'false' })) {
             confirmed = true;
             form.submit();
         }
@@ -624,30 +623,30 @@ function initGoalSuggestion(input) {
  */
 function initCreateSummary(root) {
     const form = root.closest('form');
-    const i18n = JSON.parse(root.dataset.i18n);
     const books = root.querySelector('[data-summary-books]');
     const fields = root.querySelector('[data-summary-fields]');
     const submit = root.querySelector('[data-create-submit]');
-    // The server sends a string per plural category of the page's language.
-    const rules = new Intl.PluralRules(document.documentElement.lang || undefined);
-    const plural = (key, count) => (i18n[key][rules.select(count)] ?? i18n[key].other).replace('{count}', count.toLocaleString());
     const describeBooks = () => {
         const source = form.querySelector('input[name="source"]:checked')?.value;
         if (source === 'pasted') {
             // Split as the server splits it (booklist.split_entries).
             const count = form.elements.books.value.split(/[\s,;]+/).filter(Boolean).length;
-            return count ? plural('books', count) : '';
+            return count ? fmt(ngettext('%(count)s book', '%(count)s books', count), { count: count.toLocaleString() }) : '';
         }
-        if (source === 'list') return form.elements.list_url.value.trim() ? i18n.list : '';
+        if (source === 'list') return form.elements.list_url.value.trim() ? _('Every book on the list') : '';
         const size = Number(form.elements.size.value.trim());
-        return Number.isInteger(size) && size > 0 ? plural('shelved', size) : '';
+        return Number.isInteger(size) && size > 0
+            ? fmt(ngettext('The %(count)s most-shelved book missing a detail', 'The %(count)s most-shelved books missing a detail', size), {
+                  count: size.toLocaleString()
+              })
+            : '';
     };
     const sync = () => {
         const bookText = describeBooks();
         const chosen = [...form.querySelectorAll('input[name="fields"]:checked')].map(box => box.closest('label').textContent.trim());
-        books.textContent = bookText || i18n.none;
+        books.textContent = bookText || _('None yet');
         books.classList.toggle('is-missing', !bookText);
-        fields.textContent = chosen.join(', ') || i18n.none;
+        fields.textContent = chosen.join(', ') || _('None yet');
         fields.classList.toggle('is-missing', !chosen.length);
         submit.disabled = !bookText || !chosen.length;
     };
@@ -676,7 +675,7 @@ export function init() {
         initQuickNext(form);
         initCompanion(form);
     });
-    document.querySelectorAll('[data-many-choice]').forEach(initManyChoice);
+    document.querySelectorAll('[data-many-choice]').forEach(initManyChoiceTracking);
     if (document.querySelector('[data-receipt]')) clearSavedReceipt();
     document.querySelectorAll('form[data-id-form]').forEach(initIdentifierForm);
     document.querySelectorAll('form[data-cover-form]').forEach(initCoverForm);

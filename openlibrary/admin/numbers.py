@@ -16,7 +16,10 @@ main harness. They can be utility functions.
 """
 
 import functools
+import json
 import logging
+import re
+from collections import Counter
 from datetime import timedelta
 
 from openlibrary.utils.request_context import site
@@ -168,8 +171,8 @@ def admin_range__list_edits(**kargs):
     return _count_transactions(db, start, end, " AND t.action IN $list_edit_actions", list_edit_actions=LIST_EDIT_ACTIONS)
 
 
-# A changeset that touches a book, work or author record, whatever its action name.
-CATALOG_CHANGE = '"/(books|works|authors)/OL'
+# A changeset that touches an edition or work record, whatever its action name: the records Tasks edits.
+BOOK_CHANGE = '"/(books|works)/OL'
 # `data.source` on Tasks saves; matches `openlibrary.contribute.save.SOURCE`. Infogami indexes it in `transaction_index`.
 TASKS_SOURCE = "contribute"
 
@@ -189,32 +192,43 @@ def _window_args(fn_name, kargs, days):
     return db, (end - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _count_editors(db, since, end, where="", **vars):
-    "Signed-in, non-bot accounts with a catalog change between `since` and `end`, narrowed by `where`."
-    # `NOT IN ()` is a syntax error, and a dev database may have no bots.
+def _not_bot(db) -> tuple[str, list]:
+    "A clause leaving out bot accounts, and their ids. `NOT IN ()` is a syntax error, and a dev database may have no bots."
     bot_ids = _get_cached_bot_accounts(thingdb=db)
-    not_bot = " AND t.author_id NOT IN $bot_ids" if bot_ids else ""
+    return (" AND t.author_id NOT IN $bot_ids" if bot_ids else ""), bot_ids
+
+
+def admin_range__book_edits(**kargs):
+    "Human edits to edition and work records between `start` and `end`: what the Editing Stats page counts as edits."
+    db, start, end = _range_args("admin_range__book_edits", kargs)
+    not_bot, bot_ids = _not_bot(db)
+    return _count_transactions(db, start, end, f" AND t.author_id IS NOT NULL{not_bot} AND t.changes ~ $book_change", bot_ids=bot_ids, book_change=BOOK_CHANGE)
+
+
+def _count_editors(db, since, end, where="", **vars):
+    "Signed-in, non-bot accounts with a change to an edition or work between `since` and `end`, narrowed by `where`."
+    not_bot, bot_ids = _not_bot(db)
     sql = f"""
         WITH editors AS (
             SELECT DISTINCT t.author_id FROM transaction t
-            WHERE t.created >= $since AND t.created < $end AND t.author_id IS NOT NULL{not_bot} AND t.changes ~ $catalog_change
+            WHERE t.created >= $since AND t.created < $end AND t.author_id IS NOT NULL{not_bot} AND t.changes ~ $book_change
         )
         SELECT count(*) AS count FROM editors e WHERE true{where}
     """
-    vars = {"since": since, "end": end, "bot_ids": bot_ids, "catalog_change": CATALOG_CHANGE, **vars}
+    vars = {"since": since, "end": end, "bot_ids": bot_ids, "book_change": BOOK_CHANGE, **vars}
     return db.query(sql, vars=vars)[0].count
 
 
-def catalog_editors(days, **kargs):
-    "Accounts that changed a catalog record in the `days` before `end`."
-    db, since, end = _window_args(f"admin_range__catalog_editors_{days}d", kargs, days)
+def book_editors(days, **kargs):
+    "Accounts that changed an edition or work in the `days` before `end`."
+    db, since, end = _window_args(f"admin_range__book_editors_{days}d", kargs, days)
     return _count_editors(db, since, end)
 
 
-def new_catalog_editors(days, **kargs):
-    "Of `catalog_editors`, those whose first catalog change ever falls in the window."
-    db, since, end = _window_args(f"admin_range__new_catalog_editors_{days}d", kargs, days)
-    earlier = " AND NOT EXISTS (SELECT 1 FROM transaction p WHERE p.author_id = e.author_id AND p.created < $since AND p.changes ~ $catalog_change)"
+def new_book_editors(days, **kargs):
+    "Of `book_editors`, those whose first change ever to an edition or work falls in the window."
+    db, since, end = _window_args(f"admin_range__new_book_editors_{days}d", kargs, days)
+    earlier = " AND NOT EXISTS (SELECT 1 FROM transaction p WHERE p.author_id = e.author_id AND p.created < $since AND p.changes ~ $book_change)"
     return _count_editors(db, since, end, earlier)
 
 
@@ -240,12 +254,12 @@ def tasks_saves(days, **kargs):
 
 # The `_1d` keys are what a bar-per-day chart plots; the 7d and 28d windows stay for the headline numbers, and a
 # week or month view samples them at the end of each period.
-admin_range__catalog_editors_1d = functools.partial(catalog_editors, 1)
-admin_range__catalog_editors_7d = functools.partial(catalog_editors, 7)
-admin_range__catalog_editors_28d = functools.partial(catalog_editors, 28)
-admin_range__new_catalog_editors_1d = functools.partial(new_catalog_editors, 1)
-admin_range__new_catalog_editors_7d = functools.partial(new_catalog_editors, 7)
-admin_range__new_catalog_editors_28d = functools.partial(new_catalog_editors, 28)
+admin_range__book_editors_1d = functools.partial(book_editors, 1)
+admin_range__book_editors_7d = functools.partial(book_editors, 7)
+admin_range__book_editors_28d = functools.partial(book_editors, 28)
+admin_range__new_book_editors_1d = functools.partial(new_book_editors, 1)
+admin_range__new_book_editors_7d = functools.partial(new_book_editors, 7)
+admin_range__new_book_editors_28d = functools.partial(new_book_editors, 28)
 admin_range__tasks_editors_1d = functools.partial(tasks_editors, 1)
 admin_range__tasks_editors_7d = functools.partial(tasks_editors, 7)
 admin_range__tasks_editors_28d = functools.partial(tasks_editors, 28)
@@ -279,7 +293,7 @@ def admin_range__tasks_saves_by_initiative_1d(**kargs):
 
 
 # Initiative counts. The frozen edition lists and the not-found marks live in the store, so these read through
-# `web.ctx.site`, which `stats.setup_ol_config` provides, rather than through `thingdb`.
+# `site.get()`, which `stats.setup_ol_config` provides, rather than through `thingdb`.
 def _initiative():
     from openlibrary.contribute import initiatives
 
@@ -445,6 +459,310 @@ def admin_range__other_fills_undone_28d(**kargs):
     return _other_fills(kargs)["undone"]
 
 
+# A changeset that touches a list. Matched by key, not action: action names have changed over the years, and the edit form
+# saves changes to a list's items under `create-list`.
+LIST_CHANGE = '"(/people/[^/"]+)?/lists/OL'
+LIST_KEY = "^(/people/[^/]+)?/lists/OL[0-9]+L$"
+# A changeset that touches a series, or a work, which names the series it's in.
+SERIES_CHANGE = '"/(works|series)/OL'
+SERIES_KEY = "^/(works|series)/OL[0-9]+[WL]$"
+
+# A day with more changed records than this goes uncounted rather than loading the database: an unusual day is a spam wave
+# or a bulk edit.
+MAX_CHANGED_RECORDS = 10_000
+BATCH_SIZE = 200
+
+
+def _batches(items: list):
+    return (items[i : i + BATCH_SIZE] for i in range(0, len(items), BATCH_SIZE))
+
+
+def _changed_records(fn_name, kargs, change: str, key_pattern: str) -> list[tuple[int, dict, dict]]:
+    """The records with keys matching `key_pattern` that people, not bots, saved between `start` and `end`, as
+    `(author id, saved record, the record before)`; the record before is empty for a new one.
+
+    Two steps, so each is an index lookup whatever the planner guesses: the day's changesets by `transaction.created`,
+    then the revisions they name, a batch of keys at a time."""
+    db, start, end = _range_args(fn_name, kargs)
+    not_bot, bot_ids = _not_bot(db)
+    sql = f"""
+        SELECT t.author_id AS author, t.changes AS changes FROM transaction t
+        WHERE t.created >= $start AND t.created < $end AND t.author_id IS NOT NULL{not_bot} AND t.changes ~ $change
+        LIMIT $limit
+    """
+    vars = {"start": start, "end": end, "bot_ids": bot_ids, "change": change, "limit": MAX_CHANGED_RECORDS + 1}
+    saves = [
+        (row.author, c["key"], c["revision"])
+        for row in db.query(sql, vars=vars)
+        for c in json.loads(row.changes)
+        if re.match(key_pattern, c["key"]) and c["revision"]
+    ]
+    if len(saves) > MAX_CHANGED_RECORDS:
+        logger.warning("  %s - more than %s changed records, not counted", fn_name, MAX_CHANGED_RECORDS)
+        raise NoStats
+
+    revisions: dict[tuple[str, int], dict] = {}
+    for batch in _batches(saves):
+        wanted = {(key, r) for _author, key, revision in batch for r in (revision, revision - 1) if r}
+        sql = """
+            SELECT th.key AS key, d.revision AS revision, d.data AS data
+            FROM thing th JOIN data d ON d.thing_id = th.id
+            WHERE th.key IN $keys AND d.revision IN $revisions
+        """
+        rows = db.query(sql, vars={"keys": sorted({k for k, _r in wanted}), "revisions": sorted({r for _k, r in wanted})})
+        revisions |= {(row.key, row.revision): json.loads(row.data) for row in rows if (row.key, row.revision) in wanted}
+    return [(author, revisions[key, r], revisions.get((key, r - 1), {})) for author, key, r in saves if (key, r) in revisions]
+
+
+def _ref(value) -> str | None:
+    "The key of a reference, None for anything else: old records hold odd shapes."
+    return value.get("key") if isinstance(value, dict) else None
+
+
+def _items(doc: dict, name: str) -> list:
+    value = doc.get(name)
+    return value if isinstance(value, list) else []
+
+
+def _seed_keys(doc: dict) -> set[str]:
+    "The keys on a list's record: a subject is a bare string, anything else a reference, inside `thing` if it has notes."
+    keys = set()
+    for seed in _items(doc, "seeds"):
+        if isinstance(seed, str):
+            keys.add(seed)
+        elif key := _ref(seed) or (_ref(seed.get("thing")) if isinstance(seed, dict) else None):
+            keys.add(key)
+    return keys
+
+
+def seed_kind(key: str) -> str:
+    "What a list item is, for the stats: `edition`, `work`, `author` or `subject`."
+    for prefix, kind in (("/books/", "edition"), ("/works/", "work"), ("/authors/", "author")):
+        if key.startswith(prefix):
+            return kind
+    return "subject"
+
+
+# How far back the list editor windows and the most active lists look.
+LIST_WINDOW_DAYS = 28
+MAX_LIST_SAVES = 200_000
+MOST_ACTIVE_LISTS = 10
+_cached_list_saves: dict[tuple[str, str], list] = {}
+
+
+def _list_saves(kargs) -> list:
+    """The changesets in the `LIST_WINDOW_DAYS` before `end` in which people, not bots, changed a list: `author`, `created`
+    and `changes` each. One query serves the editor windows and the most active lists."""
+    db, since, end = _window_args("admin_range__list_editors_28d", kargs, LIST_WINDOW_DAYS)
+    if (since, end) not in _cached_list_saves:
+        not_bot, bot_ids = _not_bot(db)
+        sql = f"""
+            SELECT t.author_id AS author, t.created AS created, t.changes AS changes FROM transaction t
+            WHERE t.created >= $since AND t.created < $end AND t.author_id IS NOT NULL{not_bot} AND t.changes ~ $change
+            LIMIT $limit
+        """
+        vars = {"since": since, "end": end, "bot_ids": bot_ids, "change": LIST_CHANGE, "limit": MAX_LIST_SAVES + 1}
+        _cached_list_saves.clear()
+        _cached_list_saves[(since, end)] = list(db.query(sql, vars=vars))
+    saves = _cached_list_saves[(since, end)]
+    if len(saves) > MAX_LIST_SAVES:
+        raise NoStats
+    return saves
+
+
+def list_editors(days, **kargs):
+    "Accounts that made or changed a list in the `days` before `end`."
+    saves = _list_saves(kargs)
+    since = kargs["end"] - timedelta(days=days)
+    return len({row.author for row in saves if row.created >= since})
+
+
+admin_range__list_editors_7d = functools.partial(list_editors, 7)
+admin_range__list_editors_28d = functools.partial(list_editors, 28)
+
+
+def admin_range__most_active_lists(**kargs):
+    """The lists people saved changes to most in the `LIST_WINDOW_DAYS` before `end`, most first, as `[key, saves]`. Only
+    for today, and only keys: the page reads the names, so a deleted or renamed list doesn't linger."""
+    _today_only("admin_range__most_active_lists", kargs)
+    saves: Counter[str] = Counter()
+    for row in _list_saves(kargs):
+        saves.update({c["key"] for c in json.loads(row.changes) if re.match(LIST_KEY, c["key"])})
+    # More than are shown, as some will have been deleted.
+    return [list(item) for item in sorted(saves.items(), key=lambda item: (-item[1], item[0]))[: MOST_ACTIVE_LISTS * 3]]
+
+
+def _today_only(fn_name, kargs):
+    """Raises NoStats unless this is the run's window for today, the only one shorter than a day: a snapshot has no
+    history, and a backfill would stamp today's figures onto past days."""
+    try:
+        db, start, end = kargs["thingdb"], kargs["start"], kargs["end"]
+    except KeyError as k:
+        raise TypeError(f"{k} is a required argument for {fn_name}")
+    if end - start >= timedelta(days=1):
+        raise NoStats
+    return db, start
+
+
+def _once_a_day(name, start):
+    "Raises NoStats if the day's count doc already has `name`."
+    if name in (site.get().store.get(start.strftime("counts-%Y-%m-%d")) or {}):
+        raise NoStats
+
+
+def summarize_sizes(by_size: dict[int, int]) -> dict[str, int]:
+    "How many things fall in each size range, the `total` and the `median` size, from how many there are of each size."
+    total = sum(by_size.values())
+    ranges = {"empty": (0, 0), "one": (1, 1), "to_5": (2, 5), "to_20": (6, 20), "to_100": (21, 100)}
+    sizes = {name: sum(n for size, n in by_size.items() if low <= size <= high) for name, (low, high) in ranges.items()}
+    sizes["over_100"] = sum(n for size, n in by_size.items() if size > 100)
+    seen = median = 0
+    for size in sorted(by_size):
+        seen += by_size[size]
+        median = size
+        if seen * 2 >= total:
+            break
+    return sizes | {"total": total, "median": median}
+
+
+def admin_range__list_sizes(**kargs):
+    "Lists by number of items, and the median. Stored as a dict. From Solr, which has the sizes indexed; the database doesn't."
+    from openlibrary.plugins.worksearch.search import get_solr
+
+    _db, start = _today_only("admin_range__list_sizes", kargs)
+    _once_a_day("list_sizes", start)
+    # Without timeAllowed, which would let Solr answer with part of the counts.
+    result = get_solr().select("type:list", rows=0, facets=["seed_count"], facet_limit=-1, _timeout=30, _pass_time_allowed=False)
+    if not (facet := result.facets["seed_count"]):
+        raise NoStats
+    return summarize_sizes({int(item.value): item.count for item in facet})
+
+
+LARGEST_SERIES = 10
+
+
+def admin_range__series_sizes(**kargs):
+    """Series by number of works, the median, how many `works` are in one, and the `largest` as `[key, works]`. Stored as a
+    dict. The ids are looked up first, so every read of the large `work_ref` table is an index lookup."""
+    db, start = _today_only("admin_range__series_sizes", kargs)
+    _once_a_day("series_sizes", start)
+    type_ids = {row.key: row.id for row in db.query("SELECT key, id FROM thing WHERE key IN ('/type/series', '/type/work')")}
+    if "/type/series" not in type_ids:
+        raise NoStats
+    series = {row.id: row.key for row in db.query("SELECT id, key FROM thing WHERE type = $type_id", vars={"type_id": type_ids["/type/series"]})}
+    # Infobase indexes the series each work names, as a reference under this property.
+    prop = list(db.query("SELECT id FROM property WHERE type = $type_id AND name = 'series.series'", vars={"type_id": type_ids["/type/work"]}))
+    if not prop or len(series) > MAX_CHANGED_RECORDS:
+        raise NoStats
+    works: dict[int, set[int]] = {series_id: set() for series_id in series}
+    for batch in _batches(list(series)):
+        sql = "SELECT value, thing_id FROM work_ref WHERE key_id = $key_id AND value IN $ids"
+        for row in db.query(sql, vars={"key_id": prop[0].id, "ids": batch}):
+            works[row.value].add(row.thing_id)
+    largest = sorted(((series[i], len(w)) for i, w in works.items()), key=lambda item: (-item[1], item[0]))
+    return summarize_sizes(Counter(len(w) for w in works.values())) | {
+        "works": len(set().union(*works.values())),
+        "largest": [[key, count] for key, count in largest[:LARGEST_SERIES] if count],
+    }
+
+
+def admin_range__list_activity(**kargs):
+    """What people, not bots, did to lists between `start` and `end`: lists `created` and `deleted`, items `added` and
+    `removed` by kind, and how many `people` made or changed one. Stored as a dict. Items are counted by comparing each
+    saved revision with the one before it, so every way of changing a list counts the same; deleting a list doesn't count
+    as removing its items."""
+    created = deleted = 0
+    added: Counter[str] = Counter()
+    removed: Counter[str] = Counter()
+    people = set()
+    for author, saved, before in _changed_records("admin_range__list_activity", kargs, LIST_CHANGE, LIST_KEY):
+        was_list = _ref(before.get("type")) == "/type/list"
+        if _ref(saved.get("type")) != "/type/list":
+            deleted += was_list
+            continue
+        people.add(author)
+        if not before:
+            created += 1
+        elif not was_list:
+            # An undeleted list gets its items back, which isn't someone adding them.
+            continue
+        now, then = _seed_keys(saved), _seed_keys(before)
+        added.update(seed_kind(key) for key in now - then)
+        removed.update(seed_kind(key) for key in then - now)
+    return {"created": created, "deleted": deleted, "added": dict(added), "removed": dict(removed), "people": len(people)}
+
+
+# How long a new list gets to grow before it's looked at.
+LIST_GROWTH_DAYS = 7
+
+
+def admin_range__list_growth(**kargs):
+    """The lists made on the day that had a full `LIST_GROWTH_DAYS` behind it at `start`: how many, and how many held at
+    least two and at least five items by then. Stored as a dict. Lists deleted by then are left out: most are spam.
+    The answer is the same all day, so it's worked out once."""
+    try:
+        db, start = kargs["thingdb"], kargs["start"]
+    except KeyError as k:
+        raise TypeError(f"{k} is a required argument for admin_range__list_growth")
+    day = "%Y-%m-%d"
+    _once_a_day("list_growth", start)
+    sql = "SELECT id, key FROM thing WHERE created >= $since AND created < $before"
+    vars = {
+        "since": (start - timedelta(days=LIST_GROWTH_DAYS + 1)).strftime(day),
+        "before": (start - timedelta(days=LIST_GROWTH_DAYS)).strftime(day),
+    }
+    ids = [row.id for row in db.query(sql, vars=vars) if re.match(LIST_KEY, row.key)]
+    if len(ids) > MAX_CHANGED_RECORDS:
+        raise NoStats
+    sizes = []
+    for batch in _batches(ids):
+        sql = """
+            SELECT latest.data AS data FROM thing th
+            CROSS JOIN LATERAL (
+                SELECT d.data FROM version v
+                JOIN transaction t ON t.id = v.transaction_id
+                JOIN data d ON d.thing_id = v.thing_id AND d.revision = v.revision
+                WHERE v.thing_id = th.id AND t.created < $until
+                ORDER BY v.revision DESC LIMIT 1
+            ) latest
+            WHERE th.id IN $ids
+        """
+        docs = (json.loads(row.data) for row in db.query(sql, vars={"ids": batch, "until": start.strftime(day)}))
+        sizes += [len(_seed_keys(doc)) for doc in docs if _ref(doc.get("type")) == "/type/list"]
+    return {"created": len(sizes), "two": sum(size >= 2 for size in sizes), "five": sum(size >= 5 for size in sizes)}
+
+
+def _work_series(doc: dict) -> set[str]:
+    "The keys of the series a work's record names."
+    edges = (edge for edge in _items(doc, "series") if isinstance(edge, dict))
+    return {key for edge in edges if (key := _ref(edge.get("series")))}
+
+
+def admin_range__series_activity(**kargs):
+    """What people, not bots, did to series between `start` and `end`: series `created` and `deleted`, works `added` to and
+    `removed` from them, and how many `people` did any of it. Stored as a dict."""
+    counts: Counter[str] = Counter()
+    people = set()
+    for author, saved, before in _changed_records("admin_range__series_activity", kargs, SERIES_CHANGE, SERIES_KEY):
+        now_type, then_type = _ref(saved.get("type")), _ref(before.get("type"))
+        if now_type == "/type/series":
+            counts["created"] += not before
+        elif then_type == "/type/series":
+            counts["deleted"] += 1
+        # A work deleted or merged away isn't someone taking it out of a series.
+        elif now_type == "/type/work" and saved.get("series") != before.get("series"):
+            now, then = _work_series(saved), _work_series(before)
+            # Works from before series had their own records hold other things in the field.
+            if now == then:
+                continue
+            counts["added"] += len(now - then)
+            counts["removed"] += len(then - now)
+        else:
+            continue
+        people.add(author)
+    return {name: counts[name] for name in ("created", "deleted", "added", "removed")} | {"people": len(people)}
+
+
 def admin_range__covers(**kargs):
     "Queries the number of covers added between `start` and `end`"
     try:
@@ -493,6 +811,10 @@ def admin_total__lists(**kargs):
     result = db.query(q2)
     total_lists = result[0].count
     return total_lists
+
+
+def admin_total__series(**kargs):
+    return _count_things(kargs["thingdb"], "/type/series")
 
 
 def admin_total__covers(**kargs):

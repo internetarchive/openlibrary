@@ -200,6 +200,8 @@ services:
       - webnet
     volumes:
       - ../olsystem/etc/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      # The routes to send to FastAPI, from scripts/generate_fastapi_routes.py
+      - ./conf/haproxy:/usr/local/etc/haproxy/openlibrary:ro
     expose:
       - 7072
     ports:
@@ -300,6 +302,7 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
+      - OSP_DUMP=1
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
@@ -325,6 +328,7 @@ services:
       - OL_SOLR_NEXT=true
       - STATE_FILE=solr-next-update.offset
       - TRENDING_OFFSET_FILE=trending-next-update.offset
+      - OSP_DUMP=1
       - OL_SENTRY_ENVIRONMENT=testing
     volumes:
       - solr-updater-data:/solr-updater-data
@@ -384,7 +388,7 @@ services:
 
   node-exporter:
     profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     hostname: "$HOSTNAME"
     # Needed to see the host's network/PIDs instead of the container's

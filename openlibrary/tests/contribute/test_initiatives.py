@@ -39,7 +39,17 @@ class FakeSite:
         return [self.editions[k] for k in keys if k in self.editions]
 
 
-COMPLETE = {"covers": [1], "lccn": ["1"], "oclc_numbers": ["1"], "languages": ["eng"], "number_of_pages": 300, "publishers": ["P"], "works": [WORK]}
+COMPLETE = {
+    "covers": [1],
+    "lccn": ["1"],
+    "oclc_numbers": ["1"],
+    "languages": ["eng"],
+    "number_of_pages": 300,
+    "publishers": ["P"],
+    "isbn_13": ["1"],
+    "publish_date": "2001",
+    "works": [WORK],
+}
 FOUR = ("covers", "languages", "number_of_pages", "publishers")
 
 
@@ -237,6 +247,56 @@ def test_a_stored_start_reaches_the_initiative():
     assert initiatives.from_definition(doc).start == {"open": 5}
 
 
+def test_a_stored_reach_counts_only_against_the_goal_it_was_reached_at():
+    doc = {"slug": "x", "title": "X", "fields": ["covers"], "reached": {"at": "2026-11-14T08:00:00+00:00", "goal": 90}}
+    assert initiatives.from_definition(doc).reached_at == datetime(2026, 11, 14, 8, tzinfo=UTC)
+    assert initiatives.from_definition(doc | {"goal": 95}).reached_at is None
+
+
+REACHING = initiatives.Initiative("test", 2, None, ("covers",), start={"open": 10})
+# One of the ten covers open at the start is still open: 90%, the default goal.
+AT_GOAL = [["/books/OL1M", 9, ["covers"], []], ["/books/OL2M", 8, [], []]]
+
+
+def reaching_site(**store):
+    return FakeSite(store={"contribute-project-test": {"type": "contribute-project", "slug": "test", "title": "Test"}} | store)
+
+
+def test_the_day_the_goal_is_reached_is_recorded_once(monkeypatch):
+    monkeypatch.setattr(initiatives, "first_counted_reach", lambda initiative, site: None)
+    site = reaching_site()
+    initiatives.record_reached(REACHING, site, [["/books/OL1M", 9, ["covers"], []]] * 2)
+    assert "reached" not in site.store["contribute-project-test"]
+    initiatives.record_reached(REACHING, site, AT_GOAL)
+    reached = site.store["contribute-project-test"]["reached"]
+    assert reached["goal"] == 90
+    assert datetime.now(UTC) - datetime.fromisoformat(reached["at"]) < timedelta(minutes=1)
+    assert site.store["contribute-project-test"]["title"] == "Test"
+    site.store["contribute-project-test"]["reached"] = {"at": "2026-11-14T00:00:00+00:00", "goal": 90}
+    initiatives.record_reached(REACHING, site, AT_GOAL)
+    assert site.store["contribute-project-test"]["reached"]["at"] == "2026-11-14T00:00:00+00:00"
+    # A new goal is reached afresh.
+    initiatives.record_reached(replace(REACHING, goal=80), site, AT_GOAL)
+    assert site.store["contribute-project-test"]["reached"]["goal"] == 80
+
+
+def test_a_project_already_past_its_goal_takes_the_first_day_the_stats_job_counted_it_there():
+    today = datetime.now(UTC).date()
+    days = [today - timedelta(days=n) for n in (3, 2, 1)]
+    site = reaching_site(
+        **{"contribute-initiative-test": {"frozen_at": f"{days[0]}T09:00:00+00:00", "editions": []}},
+        **{d.strftime("counts-%Y-%m-%d"): {"initiatives": {"test": {"open": n}}} for d, n in zip(days, (4, 1, 0))},
+    )
+    initiatives.record_reached(REACHING, site, AT_GOAL)
+    assert site.store["contribute-project-test"]["reached"]["at"] == f"{days[1]}T00:00:00+00:00"
+
+
+def test_a_deleted_project_gets_no_reach_written_back():
+    site = FakeSite()
+    initiatives.record_reached(replace(REACHING, slug="gone"), site, AT_GOAL)
+    assert site.store.get("contribute-project-gone") is None
+
+
 def test_every_task_field_has_a_not_found_threshold():
     assert set(initiatives.NOT_FOUND_PEOPLE) == set(tasks.POINTS)
 
@@ -325,6 +385,15 @@ def test_most_shelved_keeps_isbn_editions_two_per_work_and_tops_up_from_search(m
     assert initiatives.pick_most_shelved(2, site) == [["/books/OL1M", 900], ["/books/OL2M", 800]]
 
 
+def test_most_shelved_takes_editions_without_an_isbn_when_the_isbn_is_asked_for(monkeypatch):
+    rows = [{"edition_id": 1, "work_id": 10, "readers": 900}, {"edition_id": 4, "work_id": 20, "readers": 600}]
+    site = FakeSite(editions=[FakeEdition("/books/OL1M", isbn_13=["1"]), FakeEdition("/books/OL4M", publish_date="1998")])
+    monkeypatch.setattr(initiatives.Bookshelves, "most_logged_editions_sync", lambda limit: rows)
+    monkeypatch.setattr(initiatives, "pick_most_read", lambda size, site=None: [])
+
+    assert initiatives.pick_most_shelved(2, site, fields=("isbn",)) == [["/books/OL4M", 600]]
+
+
 def test_untagged_works_are_picked_one_edition_each_and_only_while_a_tag_is_missing(monkeypatch):
     tagged, bare, nonfiction = WORK, FakeWork("/works/OL2W"), FakeWork("/works/OL3W", literary_forms=[NONFICTION])
     rows = [
@@ -356,6 +425,7 @@ def test_the_pool_s_thread_builds_on_a_fresh_site_that_is_also_its_request_site(
     monkeypatch.setattr(initiatives, "create_site", lambda: fresh)
     monkeypatch.setattr(initiatives, "build_gaps", lambda initiative, site: seen.update(site=site, request=initiatives.request_site.get()) or ["gaps"])
     monkeypatch.setattr(initiatives, "record_start", lambda initiative, site, gaps: seen.update(start=(site, gaps)))
+    monkeypatch.setattr(initiatives, "record_reached", lambda initiative, site, gaps: seen.update(reached=(site, gaps)))
     # Other tests can leave the ContextVar set, so pin a known outer value and check it comes back.
     token = initiatives.request_site.set(outer)
     try:
@@ -363,6 +433,10 @@ def test_the_pool_s_thread_builds_on_a_fresh_site_that_is_also_its_request_site(
         # The first build with no start recorded notes one, on the same site.
         assert seen == {"site": fresh, "request": fresh, "start": (fresh, ["gaps"])}
         assert initiatives.request_site.get() is outer
+        # Once it has a start, each build checks whether the goal has been reached.
+        seen.clear()
+        initiatives.build_gaps_in_thread(replace(initiatives.TAGS, start={"open": 1}))
+        assert seen["reached"] == (fresh, ["gaps"])
     finally:
         initiatives.request_site.reset(token)
 

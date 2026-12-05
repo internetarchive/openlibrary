@@ -16,6 +16,7 @@ from infogami.utils.view import add_flash_message, safeint
 from openlibrary import accounts
 from openlibrary.contribute import pitch
 from openlibrary.core.helpers import uniq
+from openlibrary.core.tags import GENRES, get_tags_of_type, work_tag_keys
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.table_of_contents import TocParseError
@@ -51,6 +52,12 @@ def is_valid_web_book_url(url: str) -> bool:
         return True
     parsed = urllib.parse.urlparse(url)
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def can_add_web_book_url() -> bool:
+    """Only librarians see the Book URL field; spam accounts post it directly to plant links."""
+    user = accounts.get_current_user()
+    return bool(user and user.is_librarian_or_higher())
 
 
 def can_edit_ocaid() -> bool:
@@ -245,8 +252,8 @@ class addbook(delegate.page):
         )
         i.title = i.book_title
 
-        # Adding a book requires login, so this captcha never runs; #14501 drops the condition.
-        if reason := spamcheck.check_contribution(i, captcha=not accounts.get_current_user()):
+        # The captcha comes after the cheap checks below, so a typo there doesn't spend its single-use token.
+        if reason := spamcheck.check_contribution(i, captcha=False):
             return spamcheck.render_rejection(reason)
 
         i.web_book_url = i.web_book_url.strip()
@@ -255,6 +262,14 @@ class addbook(delegate.page):
 
         if i.id_name == "ocaid" and i.id_value and not can_edit_ocaid():
             return render_template("message.html", _("Permission denied"), _("You are not allowed to add an Internet Archive ID."))
+
+        if i.web_book_url and not can_add_web_book_url():
+            return render_template("message.html", _("Permission denied"), _("You are not allowed to add a Book URL."))
+
+        recap = spamcheck.get_recaptcha()
+        # Fail closed: bots flood new books during reCAPTCHA outages, and a new account can wait.
+        if reason := spamcheck.check_captcha(i, recap, fail_open=False):
+            return spamcheck.render_rejection(reason)
 
         i = utils.unflatten(i)
         saveutil = DocSaveHelper()
@@ -269,7 +284,8 @@ class addbook(delegate.page):
 
         if isinstance(match, list):
             # multiple matches
-            return render_template("books/check", i, match)
+            # The choice re-posts here, and captcha tokens are single-use, so it needs its own.
+            return render_template("books/check", i, match, recaptcha=recap)
 
         elif match and match.key.startswith("/books"):
             # work match and edition match, match is an Edition
@@ -339,6 +355,7 @@ class addbook(delegate.page):
             {"title": i.title, "author_key": author_key.split("/")[-1]},
             doc_wrapper=make_work,
             q_op="AND",
+            request_label="ADD_BOOK_MATCH",
         )
 
         if result.num_found == 0:
@@ -401,7 +418,7 @@ class addbook(delegate.page):
             q[mapping[id_name]] = id_value
 
         solr = get_solr()
-        result = solr.select(q, doc_wrapper=make_work, q_op="AND")
+        result = solr.select(q, doc_wrapper=make_work, q_op="AND", request_label="ADD_BOOK_MATCH")
 
         if len(result.docs) > 1:
             # found multiple work matches
@@ -533,6 +550,19 @@ def trim_value(value):
 def trim_doc(doc):
     """Replace empty values in the document with Nones."""
     return web.storage((k, trim_value(v)) for k, v in doc.items() if k[:1] not in "_{")
+
+
+# Work fields the edit form posts as one input per value; web.input() would keep only the last.
+MULTI_VALUE_WORK_FIELDS = ("genres",)
+
+
+def edit_form_input() -> web.Storage:
+    """The edit form's data, with the multi-value fields it posted as lists. A field it didn't post stays absent, so the save leaves it alone."""
+    i = web.input()
+    for name in (f"work--{f}" for f in MULTI_VALUE_WORK_FIELDS):
+        if name in i:
+            i[name] = web.input(**{name: []})[name]
+    return i
 
 
 class SaveBookHelper:
@@ -690,11 +720,10 @@ class SaveBookHelper:
 
         edition = trim_doc(edition)
 
-        if list(edition.get("physical_dimensions", [])) == ["units"]:
-            edition.physical_dimensions = None
-
-        if list(edition.get("weight", [])) == ["units"]:
-            edition.weight = None
+        # A field left empty submits only its unit radio, or nothing at all.
+        for field in ("physical_dimensions", "weight"):
+            if list(edition.get(field) or []) == ["units"]:
+                edition[field] = None
 
         for k in ["roles", "identifiers", "classifications"]:
             edition[k] = edition.get(k) or []
@@ -735,6 +764,14 @@ class SaveBookHelper:
         # The form posts the chosen tag's key; "" clears it (trim_doc makes that None, which the save drops).
         if "literary_forms" in work:
             work.literary_forms = [{"key": work.literary_forms}] if work.literary_forms else None
+        # The chips post one key each, plus an empty value so picking none clears the field.
+        if "genres" in work:
+            keys = [k for k in uniq(work.genres) if k]
+            # Only the vocabulary's genres, or ones the work already had (a retired tag stays until someone removes it).
+            allowed = {t.key for t in get_tags_of_type(GENRES)} | set(work_tag_keys(self.work, GENRES) if self.work else [])
+            if any(k not in allowed for k in keys):
+                raise ValidationException(_("Choose genres from the list."))
+            work.genres = [{"key": k} for k in keys] or None
         if ": " in work.get("title", ""):
             work.title, work.subtitle = work.title.split(": ", 1)
         else:
@@ -836,7 +873,7 @@ class book_edit(delegate.page):
 
         try:
             helper = SaveBookHelper(work, edition)
-            helper.save(web.input())
+            helper.save(edit_form_input())
 
             add_edit_saved_flash(edition.key)
 
@@ -889,7 +926,7 @@ class work_edit(delegate.page):
 
         try:
             helper = SaveBookHelper(work, None)
-            helper.save(web.input())
+            helper.save(edit_form_input())
             add_edit_saved_flash()
             raise safe_seeother(work.url())
         except (ClientException, ValidationException) as e:

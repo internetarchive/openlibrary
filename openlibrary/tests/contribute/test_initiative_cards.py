@@ -55,12 +55,16 @@ def test_tasks_left_uses_the_plural_and_groups_thousands(cards):
     ],
 )
 def test_people_line_hides_low_counts(cards, people, expected):
-    assert cards(docs=[{"initiative_slug": ACTIVE.slug, "initiative_people": people}])[ACTIVE.slug]["people"] == expected
+    card = cards(docs=[{"initiative_slug": ACTIVE.slug, "initiative_people": people}])[ACTIVE.slug]
+    assert card["people"] == expected
+    # Below the threshold the row asks for help instead.
+    assert card["help_needed"] is (expected is None)
 
 
 def test_people_line_waits_for_the_stats_job(cards):
-    assert cards()[ACTIVE.slug]["people"] is None
-    assert cards(docs=[{"saves": 3}])[ACTIVE.slug]["people"] is None
+    # Not counted yet is not the same as nobody helping: no count, and no call for help either.
+    for card in (cards()[ACTIVE.slug], cards(docs=[{"saves": 3}])[ACTIVE.slug]):
+        assert (card["people"], card["help_needed"]) == (None, False)
 
 
 def test_people_prefers_todays_count_and_falls_back_to_yesterdays(cards):
@@ -134,3 +138,47 @@ def test_a_finished_project_that_reached_its_goal_says_so(cards, ended):
     finished = contribute.build_finished(built[ended.slug])
     assert finished["title"] == "This project reached its goal"
     assert finished["note"] == "Together we reached the goal: 100% of its details were filled in. Thank you to everyone who helped."
+
+
+def test_a_project_past_its_goal_is_completed(cards):
+    # Nothing left open: the percent is 100 and the goal is reached.
+    done = cards(gaps=[["/books/OL1M", 9, [], []]], docs=[{"initiatives": {ACTIVE.slug: {"people": 2}}}])[ACTIVE.slug]
+    assert (done["reached"], done["completed"], done["help_needed"]) == (True, True, False)
+    running = cards(docs=[{"initiatives": {ACTIVE.slug: {"people": 60}}}])[ACTIVE.slug]
+    assert (running["completed"], running["people"]) == (False, "60 people helping")
+
+
+REACHED = {"reached": {"at": "2026-10-20T00:00:00+00:00", "goal": 90}}
+
+
+def test_a_reached_project_shows_the_day_it_got_there_and_stays_reached(cards, monkeypatch):
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: [ENDED | REACHED])
+    # Its percent has slipped back below the goal since.
+    card = cards()[ENDED["slug"]]
+    assert (card["reached"], card["completed"], card["reached_label"]) == (True, True, "Goal reached · Oct 20, 2026")
+    running = {k: v for k, v in ENDED.items() if k != "ends_at"}
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: [running | REACHED])
+    assert cards()[ENDED["slug"]]["reached_label"] == "Goal reached · Oct 20, 2026"
+
+
+def test_a_project_just_past_its_goal_says_so_before_the_day_is_kept(cards):
+    assert cards(gaps=[["/books/OL1M", 9, [], []]])[ACTIVE.slug]["reached_label"] == "Goal reached"
+
+
+def test_the_list_keeps_the_five_most_recently_completed(cards, monkeypatch):
+    sprints = [ENDED | {"slug": f"sprint-{day}", "ends_at": f"2026-10-{day:02d}"} for day in range(2, 9)]
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: sprints)
+    monkeypatch.setattr(contribute.initiatives, "BUILTIN", [ACTIVE])
+    completed = [slug for slug, card in cards().items() if card["completed"]]
+    assert completed == ["sprint-8", "sprint-7", "sprint-6", "sprint-5", "sprint-4"]
+
+
+def test_an_older_completed_project_stays_listed_while_it_is_open(cards, monkeypatch):
+    sprints = [ENDED | {"slug": f"sprint-{day}", "ends_at": f"2026-10-{day:02d}"} for day in range(2, 9)]
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: sprints)
+    monkeypatch.setattr(contribute.initiatives, "BUILTIN", [ACTIVE])
+    oldest = next(i for i in contribute.initiatives.listed() if i.slug == "sprint-2")
+    monkeypatch.setattr(contribute.admin, "get_count_docs", lambda ndays: [])
+    monkeypatch.setattr(contribute.initiatives, "get_gaps", lambda initiative: GAPS)
+    completed = [c["slug"] for c in contribute.build_initiative_cards(oldest) if c["completed"]]
+    assert completed == ["sprint-8", "sprint-7", "sprint-6", "sprint-5", "sprint-4", "sprint-2"]

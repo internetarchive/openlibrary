@@ -107,7 +107,7 @@ class TestCheckContribution:
     @pytest.fixture
     def captcha(self, monkeypatch):
         """Make the captcha required, and solved only by the token "ok"."""
-        recap = SimpleNamespace(validate_response=lambda response, ip: response == "ok")
+        recap = SimpleNamespace(validate_response=lambda response, ip, fail_open=True: response == "ok")
         monkeypatch.setattr(spamcheck, "get_recaptcha", lambda: recap)
 
     def test_spam_is_refused_before_the_captcha(self, current, captcha):

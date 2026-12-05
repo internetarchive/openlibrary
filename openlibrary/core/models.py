@@ -68,12 +68,16 @@ class Image:
         self.category = category
         self.id = id
 
-    def info(self, fetch_author: bool = True) -> dict[str, Any] | None:
+    def info(self, fetch_author: bool = True, *, timeout: float = 1, strict: bool = False) -> dict[str, Any] | None:
+        """Coverstore metadata, or None for an unknown image; `strict` raises instead of returning None when the coverstore can't answer."""
         url = f"{get_coverstore_url()}/{self.category}/id/{self.id}.json"
         if url.startswith("//"):
             url = "http:" + url
         try:
-            d = requests.get(url, timeout=1).json()
+            response = requests.get(url, timeout=timeout)
+            if response.status_code == 404:
+                return None
+            d = response.json()
             d["created"] = parse_datetime(d["created"])
             if fetch_author:
                 if d["author"] == "None":
@@ -83,6 +87,8 @@ class Image:
             return web.storage(d)
         except requests.exceptions.RequestException, OSError:
             # coverstore is down
+            if strict:
+                raise
             return None
 
     def get_aspect_ratio(self) -> float | None:
@@ -1314,7 +1320,8 @@ class LoggedBooksData:
     param ratings holds a list of ratings such that the index of each rating corresponds
         to the index of each doc/work in self.docs.
     param sort holds the sort the shelf was actually sorted by, which can differ from
-        the one asked for (e.g. if Solr fails). None when filtering.
+        the one asked for (e.g. if Solr fails). None when the shelf isn't sorted, as when
+        searching it.
     """
 
     username: str
@@ -1360,5 +1367,3 @@ def register_types():
 
     types.register_type("^/usergroup/[^/]*$", "/type/usergroup")
     types.register_type("^/permission/[^/]*$", "/type/permission")
-
-    types.register_type("^/(css|js)/[^/]*$", "/type/rawtext")
