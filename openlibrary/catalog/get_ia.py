@@ -70,7 +70,10 @@ def bulk_record_lengths(data: bytes, length: int) -> tuple[int, int | None]:
     except ValueError:
         raise BadMARC("No MARC record at this offset")
     following = data[length : length + 5]
-    next_length = int(following) if len(following) == 5 and following.isdigit() else None
+    try:
+        next_length = int(following) if len(following) == 5 else None
+    except ValueError:
+        next_length = None
     return len_in_rec, next_length
 
 
