@@ -641,6 +641,30 @@ async def logout(request: Request) -> Response:
     return response
 
 
+# Error code returned (as the JSON "detail") when the IA account has no linked Open Library account. Internet
+# Archive's account deletion matches on this exact value to skip the OL step, so a 404 from anything else (a
+# missing route, a proxy) is still treated as a failure and never silently skips anonymization.
+NO_LINKED_ACCOUNT = "no_linked_account"
+
+
+def _parse_anonymize_msg(msg: str) -> str | None:
+    """Return the itemname that a signed anonymize message names, or None for the legacy form.
+
+    Internet Archive signs ``anonymize:<itemname>:<expiry>``, so the digest is bound to one account. The legacy form
+    ``anonymize:<expiry>`` names no account and is accepted only until IA has deployed the bound form.
+
+    Raises ValueError if the message is not an anonymize message.
+    """
+    parts = msg.split(":")
+    if parts[0] != "anonymize" or len(parts) not in (2, 3):
+        raise ValueError("Not an anonymize message")
+    if len(parts) == 3:
+        if not parts[1]:
+            raise ValueError("Empty itemname")
+        return parts[1]
+    return None
+
+
 @router.post(
     "/account/anonymize.json",
     response_model=AnonymizeResponse,
@@ -654,9 +678,19 @@ async def anonymize_account(
     digest: Annotated[str, Form()] = "",
     msg: Annotated[str, Form()] = "",
 ) -> AnonymizeResponse:
+    """Anonymize the Open Library account linked to an Internet Archive account.
+
+    Called server to server by Internet Archive when a patron deletes their IA account. Two factors authorize it: an
+    HMAC over ``msg`` with the shared ``ia_sync_secret``, and the patron's own S3 keys in a ``LOW`` Authorization
+    header. When ``msg`` names an itemname, it must match the account the S3 keys belong to.
+
+    Responses: 200 anonymized; 404 ``no_linked_account`` when the IA account has no OL account (nothing to do, so IA
+    may go on deleting); 400/401 bad request or credentials; 502 IA could not check the S3 keys; 500 anonymize failed.
+    """
     test_mode = test == "true"
 
     try:
+        signed_itemname = _parse_anonymize_msg(msg)
         if not HMACToken.verify(digest, msg, "ia_sync_secret", delimiter=":", unix_time=True):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     except ValueError:
@@ -677,11 +711,26 @@ async def anonymize_account(
 
     xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
     if "error" in xauthn_response:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        code = xauthn_response.get("code")
+        if isinstance(code, int) and code < 500:
+            # IA rejected the keys
+            stats.increment("ol.account.anonymize.ia_auth_failed")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+        # IA could not be asked
+        stats.increment("ol.account.anonymize.ia_auth_unavailable")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Bad Gateway")
 
-    ol_account = OpenLibraryAccount.get_by_link(xauthn_response.get("itemname", ""))
+    itemname = xauthn_response.get("itemname", "")
+    if not itemname or (signed_itemname is not None and signed_itemname != itemname):
+        # The S3 keys belong to a different account than the one IA signed for
+        stats.increment("ol.account.anonymize.itemname_mismatch")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+
+    ol_account = OpenLibraryAccount.get_by_link(itemname)
     if not ol_account:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        # No OL account, or it was already anonymized: nothing to do here
+        stats.increment("ol.account.anonymize.no_linked_account")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_LINKED_ACCOUNT)
 
     try:
         # RunAs sets the auth token on the connection (via site ContextVar)
@@ -692,8 +741,10 @@ async def anonymize_account(
             result = await ol_account.anonymize(client_ip, test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
+        stats.increment("ol.account.anonymize.failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
+    stats.increment("ol.account.anonymize.success")
     return AnonymizeResponse(**result)
 
 

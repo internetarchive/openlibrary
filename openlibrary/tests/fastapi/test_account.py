@@ -17,6 +17,7 @@ from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 _DEFAULT_HEADER = "LOW ak:sk"
+_ANON_MSG = "anonymize:test-item:9999999999"
 _SENTINEL = object()
 _CLIENT_IP = "203.0.113.7"
 
@@ -42,7 +43,7 @@ def _anonymize_post(
     anonymize_side_effect=None,
 ):
     if data is None:
-        data = {"digest": "d", "msg": "m"}
+        data = {"digest": "d", "msg": _ANON_MSG}
     if headers is None:
         headers = {"Authorization": _DEFAULT_HEADER}
 
@@ -671,7 +672,7 @@ class TestAnonymizeAccount:
     def test_success_with_test_mode(self, fastapi_client):
         resp, mock_account = _anonymize_post(
             fastapi_client,
-            data={"test": "true", "digest": "d", "msg": "m"},
+            data={"test": "true", "digest": "d", "msg": _ANON_MSG},
         )
 
         assert resp.status_code == 200
@@ -713,15 +714,57 @@ class TestAnonymizeAccount:
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Malformed Authorization Header"
 
-    def test_s3_auth_failure(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, s3auth_result={"error": "not found"})
+    def test_s3_auth_rejected(self, fastapi_client):
+        resp, mock_account = _anonymize_post(fastapi_client, s3auth_result={"error": "bad keys", "code": 401})
 
-        assert resp.status_code == 404
+        assert resp.status_code == 401
+        mock_account.anonymize.assert_not_awaited()
+
+    @pytest.mark.parametrize("s3auth_result", [{"error": "down", "code": 503}, {"error": "no code"}])
+    def test_s3_auth_unavailable(self, fastapi_client, s3auth_result):
+        resp, mock_account = _anonymize_post(fastapi_client, s3auth_result=s3auth_result)
+
+        # Not a 404, so IA never mistakes an outage for "no linked account"
+        assert resp.status_code == 502
+        mock_account.anonymize.assert_not_awaited()
 
     def test_account_not_found(self, fastapi_client):
         resp, _ = _anonymize_post(fastapi_client, get_by_link_result=None)
 
         assert resp.status_code == 404
+        assert resp.json()["detail"] == "no_linked_account"
+
+    def test_signed_itemname_must_match_s3_keys(self, fastapi_client):
+        resp, mock_account = _anonymize_post(
+            fastapi_client,
+            data={"digest": "d", "msg": "anonymize:someone-else:9999999999"},
+        )
+
+        assert resp.status_code == 401
+        mock_account.anonymize.assert_not_awaited()
+
+    def test_s3auth_without_itemname(self, fastapi_client):
+        resp, mock_account = _anonymize_post(fastapi_client, s3auth_result={"username": "x"})
+
+        assert resp.status_code == 401
+        mock_account.anonymize.assert_not_awaited()
+
+    def test_legacy_msg_without_itemname(self, fastapi_client):
+        # Accepted until IA deploys the bound form; the S3 keys alone pick the account
+        resp, mock_account = _anonymize_post(fastapi_client, data={"digest": "d", "msg": "anonymize:9999999999"})
+
+        assert resp.status_code == 200
+        mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=False)
+
+    @pytest.mark.parametrize(
+        "msg",
+        ["m", "", "link:test-item:9999999999", "anonymize::9999999999", "anonymize:a:b:9999999999"],
+    )
+    def test_not_an_anonymize_msg(self, fastapi_client, msg):
+        resp, mock_account = _anonymize_post(fastapi_client, data={"digest": "d", "msg": msg})
+
+        assert resp.status_code == 400
+        mock_account.anonymize.assert_not_awaited()
 
     def test_internal_error(self, fastapi_client):
         mock_account = MagicMock()
