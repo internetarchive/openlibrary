@@ -76,6 +76,8 @@ get_from_archive_bulk() → MarcBinary → read_edition() → add_book.load()
 | Debugging, known limitations | [debugging.md](debugging.md) |
 | MARC8 → Unicode pipeline, NFC normalization, pymarc internals | [marc-encoding.md](marc-encoding.md) |
 | `add_book.load()` internals: matching, scoring, author resolution | [add-book-internals.md](add-book-internals.md) |
+| Submitting Patches (edit submissions): the IR, 4 verbs, versioning, outcomes | [patches-api.md](patches-api.md) |
+| Patches internals: IR-not-jsonpatch, verb preconditions, delta validation, the Courier path | [patches-internals.md](patches-internals.md) |
 
 ## Open Issues and Active PRs
 
