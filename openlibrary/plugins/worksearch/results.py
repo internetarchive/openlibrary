@@ -166,10 +166,6 @@ def _chapters(doc: Any, selected_ed: Any, highlighting: dict | None) -> list[Cha
     return rows
 
 
-def _language_name(lang: Any, user_lang: str) -> str:
-    return get_language_name(lang.key if hasattr(lang, "key") else "/languages/" + lang, user_lang)
-
-
 def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     doc: Any,
     *,
@@ -241,9 +237,9 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         if doc_type.startswith("solr_"):
             title_year = doc.get("first_publish_year")
         elif doc_type == "infogami_edition":
-            title_year = extract_year(selected_ed.get("publish_date") or "", int_only=False) or None
+            title_year = extract_year(selected_ed.get("publish_date") or "") or None
         elif doc_type == "infogami_work":
-            title_year = extract_year(doc.get("first_publish_date") or "", int_only=False) or None
+            title_year = extract_year(doc.get("first_publish_date") or "") or None
 
     shelf_button = None
     if include_dropper:
@@ -254,27 +250,26 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     cover = cover_url or "/static/images/icons/avatar_book-sm.png"
     # width/height reserve layout space before the cover loads (CLS). Solr dimensions
     # describe cover_i, so use them only when that is the image shown.
-    cover_w: int = 180
-    cover_h: int = 270
+    # The avatar placeholder is 84x115; a cover of unknown size reserves a 2:3 book.
+    cover_w, cover_h = 84, 115
     if cover_url:
         shows_cover_i = selected_ed.get("cover_i") and (f"/b/id/{selected_ed['cover_i']}-") in cover_url
         dims = (selected_ed.get("cover_width"), selected_ed.get("cover_height")) if shows_cover_i else (None, None)
-        if dims[0] and dims[1]:
-            cover_w, cover_h = int(dims[0]), int(dims[1])
+        cover_w, cover_h = (int(dims[0]), int(dims[1])) if dims[0] and dims[1] else (180, 270)
 
     languages = doc.get("languages") or []
     language_count = len(languages) if languages and doc_type in ("infogami_work", "solr_work") else 0
     languages_display = None
     if language_count:
         user_lang = get_request_lang() or "en"
-        languages_display = commify_list([_language_name(lang, user_lang) for lang in languages])
+        languages_display = commify_list([get_language_name(lang.key if hasattr(lang, "key") else "/languages/" + lang, user_lang) for lang in languages])
 
     loan_status = None
     if cta:
         loan_status = build_loan_status(
             selected_ed,
             user=user,
-            book_provider=book_provider or get_book_provider(selected_ed),
+            book_provider=get_book_provider(selected_ed),
             work_key=key,
             redirect_to=redirect_to,
             debug=debug,
