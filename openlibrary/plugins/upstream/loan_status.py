@@ -11,6 +11,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from markupsafe import Markup
+
 from openlibrary.book_providers import ReadButtonContext, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
 from openlibrary.i18n import gettext as _
@@ -54,6 +56,11 @@ class LoanStatusData:
     waiting_loan_secs: float
     get_loan_secs: float
     total_secs: float
+
+    def track(self, action: str) -> Markup:
+        """The data-ol-link-track attribute for a click on `action`."""
+        name = self.analytics_override.replace("{action}", action) if self.analytics_override else f"CTAClick|{action}"
+        return Markup('data-ol-link-track="%s"') % name
 
 
 def build_loan_status(
