@@ -1,4 +1,5 @@
 import { initCatalogCombobox } from './catalog-combobox.js';
+import { initEditorRowReorder } from './editor-row-reorder.js';
 import { _, fmt } from './i18n.js';
 
 /**
@@ -183,9 +184,20 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             row.querySelectorAll('.mia__index').forEach(label => {
                 label.textContent = label.textContent.replace(/\d+/, index + 1);
             });
+            const ids = new Map();
             row.querySelectorAll('[name]').forEach(field => {
-                field.name = field.name.replace(/\d+/, index);
-                if (field.id) field.id = field.id.replace(/\d+/, index);
+                const indexSegment = /(^|--)(\d+)(?=--|$)/;
+                const match = field.name.match(indexSegment);
+                if (!match) return;
+                field.name = field.name.replace(indexSegment, `${match[1]}${index}`);
+                if (!field.id) return;
+                const oldId = field.id;
+                const oldIndex = match[2];
+                field.id = oldId.replace(new RegExp(`(^|-)${oldIndex}(?=-|$)`), (_segment, prefix) => `${prefix}${index}`);
+                ids.set(oldId, field.id);
+            });
+            row.querySelectorAll('label[for]').forEach(label => {
+                if (ids.has(label.htmlFor)) label.htmlFor = ids.get(label.htmlFor);
             });
         });
     }
@@ -202,9 +214,7 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             addChangedRowsToRecentValues(container, recentStore);
         });
     }
-    if (sortable && container.querySelector('.mia__reorder')) {
-        import('./catalog-sortable.js').then(({ initCatalogSortable }) => initCatalogSortable(container, updateIndices));
-    }
+    if (sortable) initEditorRowReorder(container, rows, updateIndices);
 
     container.addEventListener('click', event => {
         const action = event.target.closest('.mia__add, .mia__remove, .mia__move');
