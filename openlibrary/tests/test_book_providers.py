@@ -219,7 +219,7 @@ def _render_read_button(acquisition, show_locate=False, provider_loan=None) -> s
         "provider_read_button",
         button=ProviderReadButton(acquisition, "Lenny", provider_loan),
         edition_key="OL46539165M",
-        track=lambda action: f"CTAClick|{action}",
+        track_pattern="CTAClick|{action}",
         show_locate=show_locate,
         redirect_to="/books/OL46539165M",
     )

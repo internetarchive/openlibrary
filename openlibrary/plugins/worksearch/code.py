@@ -41,7 +41,7 @@ from openlibrary.plugins.upstream.utils import (
     vue_component_html,
 )
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
-from openlibrary.plugins.worksearch.results import build_search_result_row
+from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
@@ -928,7 +928,7 @@ def search_q_list(i: Mapping[str, Any]) -> list[str]:
     return q_list
 
 
-def render_search_rows(
+def build_search_rows(
     *,
     works: list[Any],
     search_response: SearchResponse,
@@ -937,17 +937,16 @@ def render_search_rows(
     reading_states: dict[str, ReadingState],
     user: User | None,
     debug: bool,
-) -> list[Markup]:
-    """One rendered result row per work, in the order the page lists them.
+) -> list[SearchResultRow]:
+    """One result row per work, in the order the page lists them.
 
-    The reader, their reading states and the `?debug` flag are passed in, so rendering
-    looks nothing up and FastAPI can run it on its event loop.
+    The reader, their reading states and the `?debug` flag are passed in, so building
+    and rendering the rows look nothing up.
     """
     # The subject keys are only in a doc when the patron has a sfw cookie.
     subject_keys = [doc.get("subject", []) for doc in search_response.docs]
-    rows = []
-    for seq_index, (work, subjects) in enumerate(zip(works, subject_keys)):
-        row = build_search_result_row(
+    return [
+        build_search_result_row(
             work,
             user=user,
             show_librarian_extras=show_librarian_extras,
@@ -959,8 +958,8 @@ def render_search_rows(
             seq_index=seq_index,
             debug=debug,
         )
-        rows.append(Markup(render_jinja_template("SearchResultsWork.html.jinja", row=row)))
-    return rows
+        for seq_index, (work, subjects) in enumerate(zip(works, subject_keys))
+    ]
 
 
 @dataclass(frozen=True)
@@ -1026,7 +1025,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),
-        rows_html=render_search_rows(
+        result_rows=build_search_rows(
             works=data.works,
             search_response=data.search_response,
             layout=data.layout,

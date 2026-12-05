@@ -118,6 +118,16 @@ class TestShelfButtonFor:
             html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), reading_states={"/works/OL1W": {}}, user_key="/people/reader")
         assert 'user-key="/people/reader"' in html
 
+    def test_a_passed_reader_key_is_kept_when_the_button_looks_up_their_states(self):
+        html, get_state = self.render(web.storage(key="/works/OL1W", title="Dune"), user_key="/people/reader")
+        assert 'user-key="/people/reader"' in html
+        get_state.assert_called_once()
+
+    def test_a_visitor_looks_nothing_up(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), user_key="")
+        assert "user-key" not in html
+
     def test_an_orphaned_edition_from_search_can_only_join_a_list(self):
         html, get_state = self.render(web.storage(key="/works/OL7M", title="An orphan", edition_key=["OL7M"]))
         assert 'work-key="/books/OL7M"' in html

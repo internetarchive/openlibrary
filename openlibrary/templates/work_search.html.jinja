@@ -5,7 +5,7 @@
 
    Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
-   quality_criteria, rows_html, facets_html, selected_facets_html, total_pages and the user's
+   quality_criteria, result_rows (SearchResultRows), facets_html, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext,
    passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
@@ -14,6 +14,7 @@
 {% from "search/sort_options.html.jinja" import sort_options %}
 {% from "OlPagination.html.jinja" import ol_pagination %}
 {% from "LoadingIndicator.html.jinja" import loading_indicator %}
+{% from "SearchResultsWork.html.jinja" import search_result %}
 {# Lazy-loaded Search Inside band. `exclude` holds ocaids already listed on the page, so the
    band only adds books the results above don't show. #}
 {% macro fulltext_rescue(query, exclude=none) %}
@@ -163,7 +164,7 @@
                         </h2>
                     {% endif %}
                     <ul class="list-books{% if layout == 'grid' %} list-books--grid{% endif %}">
-                        {% for row in rows_html %}{{ row }}{% endfor %}
+                        {% for result_row in result_rows %}{{ search_result(result_row) }}{% endfor %}
                     </ul>
                     {{ ol_pagination(page, total_pages) }}
                     {# Only for weak results or passage-shaped queries (mirrors the modal's

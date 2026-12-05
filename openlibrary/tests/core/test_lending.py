@@ -364,7 +364,7 @@ class TestReadButtonMacro:
 
         def _render(signed_in=False, edition_key=None, **kwargs) -> BeautifulSoup:
             button = lending.get_read_button_state("foo", edition_key=edition_key, signed_in=signed_in, **kwargs)
-            html = render_jinja_macro("ReadButton.html.jinja", "read_button", button=button, edition_key=edition_key, track=lambda action: f"CTAClick|{action}")
+            html = render_jinja_macro("ReadButton.html.jinja", "read_button", button=button, edition_key=edition_key, track_pattern="CTAClick|{action}")
             return BeautifulSoup(str(html), "html.parser")
 
         return _render

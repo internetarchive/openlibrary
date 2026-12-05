@@ -8,17 +8,15 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
 
 from openlibrary.book_providers import ProviderReadButton, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state, login_intent_attrs
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from openlibrary.accounts.model import User
 
 IA_BUTTON_STATES = ("borrowed", "open", "printdisabled", "borrowable")
@@ -139,7 +137,7 @@ class LoanStatus:
             ia_button=ia_button,
             provider_button=provider_button,
             waiting_loan=waiting_loan,
-            loan_expiry=datetime_from_isoformat(user_loan["expiry"]) if user_loan and user_loan.get("expiry") else None,
+            loan_expiry=datetime.fromisoformat(user_loan["expiry"]) if user_loan and user_loan.get("expiry") else None,
             analytics_override=analytics_override,
             cta_size=cta_size,
             redirect_to=redirect_to,
@@ -168,7 +166,7 @@ class LoanStatus:
         return self.is_book_page and self.lending_state == "borrowed"
 
     @property
-    def checked_out_note(self) -> bool:
+    def show_checked_out_note(self) -> bool:
         return self.lending_state == "checkedout"
 
     @property
@@ -195,9 +193,10 @@ class LoanStatus:
     def join_waitlist_attrs(self) -> dict[str, str]:
         return login_intent_attrs(_("Join Waitlist"), self.book_title)
 
-    def track(self, action: str) -> str:
-        """The data-ol-link-track name for a click on `action`."""
-        return self.analytics_override.replace("{action}", action) if self.analytics_override else f"CTAClick|{action}"
+    @property
+    def track_pattern(self) -> str:
+        """The data-ol-link-track name for a click, with `{action}` where the action goes."""
+        return self.analytics_override or "CTAClick|{action}"
 
 
 def _edition_key(key: str) -> str | None:

@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 import web
 from bs4 import BeautifulSoup
-from markupsafe import Markup
 from pydantic import ValidationError
 
 from infogami.utils import macro
@@ -30,15 +29,16 @@ from openlibrary.plugins.openlibrary.partials import (
     _carousel_card_book,
     _carousel_card_format,
     _solr_query_to_subject_key,
+    build_fulltext_band_hit,
     build_nearby_books_placeholder_config,
     build_stores,
     gather_nearby_books_async,
     get_carousel_card_data,
     normalize_carousel_layout,
     query_carousel,
-    render_fulltext_suggestion_row,
 )
 from openlibrary.plugins.upstream import utils
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.yearly_reading_goals import YearlyGoal
 from openlibrary.utils.solr import Solr
 
@@ -379,6 +379,10 @@ class TestCarouselCardFormat:
         assert _carousel_card_format({"key": "/books/OL1M"}) == ""
 
 
+def _learn_more() -> LoanStatus:
+    return LoanStatus.build({"key": "/books/OL1M"}, user=None, lending_state="locate")
+
+
 class TestCarouselLayout:
     @pytest.mark.parametrize(("layout", "expected"), [("grid", "grid"), ("ol-carousel", "ol-carousel"), ("carousel", "ol-carousel"), (None, "ol-carousel")])
     def test_anything_but_grid_is_an_ol_carousel(self, layout, expected):
@@ -394,7 +398,7 @@ class TestCarouselLayout:
         request_context_fixture(lang="en")
         book = web.storage(key="/books/OL1M", title="T", loan={"resource_type": "epub", "expiry": None, "loan_link": "/x"})
         with (
-            patch("openlibrary.plugins.openlibrary.partials._render_carousel_card_loan_status", return_value=""),
+            patch("openlibrary.plugins.openlibrary.partials._carousel_card_loan_status", return_value=_learn_more()),
             patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
         ):
@@ -413,7 +417,7 @@ class TestCarouselLayout:
         request_context_fixture(lang="en")
         book = web.storage(key="/books/OL1M", title="Ancillary Justice", author_name=authors)
         with (
-            patch("openlibrary.plugins.openlibrary.partials._render_carousel_card_loan_status", return_value=""),
+            patch("openlibrary.plugins.openlibrary.partials._carousel_card_loan_status", return_value=_learn_more()),
             patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._resolve_carousel_card_cover_url", return_value="https://covers.example/1-M.jpg"),
@@ -795,18 +799,19 @@ class TestStoreLinks:
         assert list(_stores(title="", isbn=None, asin=None)) == ["betterworldbooks"]
 
 
-def test_a_fulltext_band_row_passes_its_snippet_as_html(monkeypatch, request_context_fixture):
+def test_the_fulltext_band_renders_each_hits_quotes_as_html(request_context_fixture):
     request_context_fixture(lang="en")
-    build = Mock(return_value="built-row")
-    monkeypatch.setattr("openlibrary.plugins.openlibrary.partials.build_search_result_row", build)
-    monkeypatch.setattr(
-        "openlibrary.plugins.openlibrary.partials.render_jinja_template",
-        lambda name, **kw: "<li>row</li>" if name == "SearchResultsWork.html.jinja" else render_jinja_template(name, **kw),
-    )
-    row = FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition={"key": "/books/OL1M"})
+    macro.load_macros("openlibrary", lazy=True)
+    with_edition = FulltextRow(ocaid="a", snippets=[Snippet([("the ", False), ("whale", True)])], edition=web.storage(key="/books/OL1M", title="A"))
+    hits = [
+        build_fulltext_band_hit(with_edition, 0),
+        build_fulltext_band_hit(FulltextRow(ocaid="b", snippets=[Snippet([("whale", True)])], title="No OL record"), 1),
+    ]
 
-    render_fulltext_suggestion_row("rabbit", row, seq_index=0)
+    html = render_jinja_template("FulltextSearchSuggestion.html.jinja", hits=hits, phrase='"whale"', num_found="2", total=2, see_all_url="/search/inside?q=whale")
 
-    snippet = build.call_args.kwargs["extra_row"]
-    assert isinstance(snippet, Markup)
-    assert '<ul class="fsi-quotes">' in snippet
+    soup = BeautifulSoup(html, "html.parser")
+    assert [li.get("class") for li in soup.select("ul.list-books > li")] == [["searchResultItem", "sri--w-main"]] * 2
+    assert [a.get_text() for a in soup.select("a.fsi-quote")] == ["…the whale…", "…whale…"]
+    assert [s.get_text() for s in soup.select("a.fsi-quote strong")] == ["whale", "whale"]
+    assert "&lt;" not in html

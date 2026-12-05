@@ -88,11 +88,11 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     # Solr editions toggle and the row extras need. Only super-librarians or admins
     # can be admins, so only they get the admin check.
     is_librarian = bool(user and user.is_librarian)
+    # The page's one blocking lookup: an infobase request for the full reader. With it
+    # loaded, building and rendering the rows look nothing up (search rows don't check loans).
     reader = get_current_user() if user else None
     is_admin = bool(user and user.is_super_librarian and reader and reader.is_admin())
 
-    # With the reader loaded, rendering looks nothing up (search rows don't check
-    # loans), so no thread hop is needed.
     body = render_work_search_body(
         WorkSearchPageData(
             q=str(params.get("q") or ""),

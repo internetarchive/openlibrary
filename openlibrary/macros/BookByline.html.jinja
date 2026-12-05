@@ -1,6 +1,6 @@
 {# "by" and a book's authors. Each of `author_data` has name/url and optionally birth_date/death_date; `attrs` is trusted attribute markup. #}
 {% from "TruncateString.html.jinja" import truncate_string %}
-{% macro author_link(author, attrs, show_years) -%}
+{% macro _author_link(author, attrs, show_years) -%}
     {%- set name = author.get('name') -%}
     {%- set rendered = truncate_string(name, 40) if name else _("Unknown author") -%}
     {%- if show_years -%}
@@ -21,7 +21,7 @@
     {% set remaining = [author_data | length - limit, 0] | max %}
     {% set ns = namespace(items=[]) %}
     {% for author in author_data[:limit] %}
-        {% set ns.items = ns.items + [author_link(author, attrs, show_years)] %}
+        {% set ns.items = ns.items + [_author_link(author, attrs, show_years)] %}
     {% endfor %}
     {% if remaining > 0 %}
         {% set overflow -%}

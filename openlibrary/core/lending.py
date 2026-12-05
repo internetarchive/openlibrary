@@ -848,9 +848,8 @@ def login_intent_attrs(action: str, title: str | None, resume_url: str | None = 
     return attrs
 
 
-@public
 def get_read_button_state(
-    ocaid: str,
+    ocaid: str | None,
     *,
     borrow: bool = False,
     loan: dict | None = None,

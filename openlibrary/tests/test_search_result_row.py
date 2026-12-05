@@ -6,6 +6,8 @@ from bs4 import BeautifulSoup
 from markupsafe import Markup
 
 from infogami.utils import macro
+from openlibrary.core.jinja import get_jinja_env
+from openlibrary.plugins.worksearch.results import build_search_result_row
 
 
 @pytest.fixture
@@ -101,10 +103,9 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
     soup = BeautifulSoup(
         render_row(
             doc,
-            attrs='data-seed="OL1M"',
+            attrs=Markup('data-seed="OL1M"'),
             decorations=Markup("<button>Remove</button>"),
             extra=Markup('<span class="meta">Added</span>'),
-            extra_row=Markup('<div class="snippet">match</div>'),
             rating=Markup('<span class="stars">5</span>'),
             footer="<p>A <em>note</em></p>",
         ),
@@ -119,9 +120,20 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
     assert item.select_one(".bookseries__position") is None
     assert item.select_one(".decorations button").get_text() == "Remove"
     assert item.select_one(".details .meta").get_text() == "Added"
-    assert item.select_one(".snippet").get_text() == "match"
     assert item.select_one(".stars").get_text() == "5"
     assert item.select_one(".list-books__note em").get_text() == "note"
+
+
+def test_a_call_block_adds_a_row_beneath_the_result(render_row):
+    doc = web.storage(key="/works/OL1W", title="A Book", editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]}, availability={})
+    row = build_search_result_row(doc, user=None, cta=False)
+    template = get_jinja_env().from_string(
+        '{% from "SearchResultsWork.html.jinja" import search_result %}{% call search_result(row) %}<div class="snippet">match</div>{% endcall %}'
+    )
+
+    item = BeautifulSoup(template.render(row=row), "lxml").select_one("li.searchResultItem")
+
+    assert item.select_one(".sri__main > .snippet").get_text() == "match"
 
 
 def test_caller_text_is_escaped_not_trusted_as_html(render_row):

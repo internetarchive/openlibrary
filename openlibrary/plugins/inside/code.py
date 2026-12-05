@@ -2,7 +2,7 @@ from math import ceil
 from typing import TYPE_CHECKING, Any
 
 import web
-from markupsafe import Markup, escape
+from markupsafe import escape
 
 from infogami.utils import delegate
 from infogami.utils.context import context
@@ -19,7 +19,7 @@ from openlibrary.core.fulltext import (
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.upstream.mybooks import get_reading_states
-from openlibrary.plugins.worksearch.results import build_search_result_row
+from openlibrary.plugins.worksearch.results import FulltextHit, build_search_result_row
 from openlibrary.utils.async_utils import async_bridge
 
 if TYPE_CHECKING:
@@ -58,30 +58,30 @@ def hit_editions(data: dict) -> list[Any]:
     return [row.edition for row in fulltext_page(data)[0] if row.edition]
 
 
-def render_hit_rows(rows: list[FulltextRow], phrase: str, reading_states: dict[str, ReadingState], user: User | None) -> list[Markup]:
-    """Render one search row per hit.
+def build_hits(rows: list[FulltextRow], reading_states: dict[str, ReadingState], user: User | None) -> list[FulltextHit]:
+    """Build each hit's search row.
 
     `reading_states` is the page's single lookup and `user` the reader, both passed
     in so no row looks anything up. Rendering does no I/O, so FastAPI may call this
     on its event loop.
     """
-    rendered = []
-    for seq_index, row in enumerate(rows):
-        if row.edition:
-            result_row = build_search_result_row(
+    return [
+        FulltextHit(
+            row,
+            build_search_result_row(
                 row.edition,
                 user=user,
                 availability=row.availability,
-                extra_row=Markup(render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase)),
                 include_dropper=True,
                 reading_states=reading_states,
                 seq_index=seq_index,
                 show_title_year=True,
             )
-            rendered.append(Markup(render_jinja_template("SearchResultsWork.html.jinja", row=result_row)))
-        else:
-            rendered.append(Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase)))
-    return rendered
+            if row.edition
+            else None,
+        )
+        for seq_index, row in enumerate(rows)
+    ]
 
 
 def render_inside_body(
@@ -114,7 +114,8 @@ def render_inside_body(
         q=query,
         page=page,
         results_per_page=RESULTS_PER_PAGE,
-        rows=render_hit_rows(rows, snippet_phrase, reading_states, user) if rows else [],
+        hits=build_hits(rows, reading_states, user) if rows else [],
+        snippet_phrase=snippet_phrase,
         total=total,
         commified_total=commify(total),
         range_start=(page - 1) * RESULTS_PER_PAGE + 1,

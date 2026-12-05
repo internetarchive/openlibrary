@@ -1,4 +1,4 @@
-"""The data behind macros/SearchResultsWork.html.jinja: one search-result row.
+"""The data behind the search_result macro in macros/SearchResultsWork.html.jinja: one search-result row.
 
 Every record lookup and URL is worked out here, so the template only renders,
 and the FastAPI page can pass its own request's user.
@@ -23,6 +23,7 @@ from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
+    from openlibrary.core.fulltext import FulltextRow
 
 
 # HTML handed in by a caller: Markup, a rendered Templetor macro, or plain text.
@@ -132,17 +133,25 @@ class SearchResultRow:
     loan_status: LoanStatus | None
     show_work_title: bool
     is_orphan: bool
-    attrs: Markup
+    # Extra attributes for the row's <li>, from the caller
+    attrs: Markup | None
     blur: bool
     shelf_on_cover: bool
     lazy_cover: bool
     show_librarian_extras: bool
     extra: Markup | None
-    extra_row: Markup | None
     decorations: Markup | None
     rating: Markup | None
     # A list seed's note: patron-written, so sanitized here whatever the caller did
     footer: Markup | None
+
+
+@dataclass(frozen=True)
+class FulltextHit:
+    """One search-inside hit: the book's search row, or None for a scan with no Open Library edition."""
+
+    fulltext: FulltextRow
+    row: SearchResultRow | None
 
 
 def _html(value: CallerHtml) -> Markup | None:
@@ -205,7 +214,7 @@ def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | Non
     ]
 
 
-def _chapters(doc: Any, selected_ed: Any, highlighting: dict | None) -> list[Chapter]:
+def _chapters(selected_ed: Any, highlighting: dict | None) -> list[Chapter]:
     rows = []
     for chapter in (highlighting or {}).get("chapter", []):
         if not chapter.strip():
@@ -237,8 +246,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     cta: bool = True,
     availability: dict | None = None,
     extra: CallerHtml = None,
-    extra_row: CallerHtml = None,
-    attrs: str = "",
+    attrs: CallerHtml = None,
     rating: CallerHtml = None,
     highlighting: dict | None = None,
     show_librarian_extras: bool = False,
@@ -357,7 +365,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
             SubjectChip(subject_name_to_key(entity_decode(subj.replace("<em>", "").replace("</em>", ""))), Markup(subj))
             for subj in (highlighting or {}).get("subject", [])
         ],
-        chapters=_chapters(doc, selected_ed, highlighting),
+        chapters=_chapters(selected_ed, highlighting),
         ia_previews=[IaPreview(ia, f"{book_url}?edition=ia:{urlquote(ia)}") for ia in (doc.get("ia") or [])[1:6]],
         languages_display=languages_display,
         language_count=language_count,
@@ -369,13 +377,12 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         loan_status=loan_status,
         show_work_title=doc_type == "solr_edition" or (doc_type == "infogami_edition" and edition_work is not None),
         is_orphan=(doc_type.startswith("solr_") and key.endswith("M")) or (doc_type == "infogami_edition" and not edition_work),
-        attrs=Markup(attrs or ""),
+        attrs=_html(attrs),
         blur=blur,
         shelf_on_cover=layout == "grid",
         lazy_cover=seq_index is not None and seq_index > 3,
         show_librarian_extras=show_librarian_extras,
         extra=_html(extra),
-        extra_row=_html(extra_row),
         decorations=_html(decorations),
         rating=_html(rating),
         footer=Markup(sanitize(str(footer))) if footer else None,

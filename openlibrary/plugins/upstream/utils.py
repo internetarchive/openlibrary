@@ -254,10 +254,6 @@ def icon_sprite_url() -> str:
         return "/static/icons/sprite.svg"
 
 
-def render_macro(name, args, **kwargs):
-    return dict(web.template.Template.globals["macros"][name](*args, **kwargs))
-
-
 def get_message(name: str, *args) -> str:
     """Return message with given name from messages.tmpl template"""
     return get_message_from_template("messages", name, args)

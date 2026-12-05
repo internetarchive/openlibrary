@@ -168,8 +168,8 @@ def test_the_derived_fields_follow_the_lending_state():
     borrowed = LoanStatus.build(_edition(), user=None, lending_state="borrowed", is_book_page=True)
     checked_out = LoanStatus.build(_edition(), user=None, lending_state="checkedout", is_book_page=True)
 
-    assert (borrowed.show_return_form, borrowed.checked_out_note, borrowed.borrow_link) == (True, False, "/borrow/ia/abook00")
-    assert (checked_out.show_return_form, checked_out.checked_out_note) == (False, True)
+    assert (borrowed.show_return_form, borrowed.show_checked_out_note, borrowed.borrow_link) == (True, False, "/borrow/ia/abook00")
+    assert (checked_out.show_return_form, checked_out.show_checked_out_note) == (False, True)
     assert LoanStatus.build(_edition(), user=None, lending_state="borrowed").show_return_form is False
 
 

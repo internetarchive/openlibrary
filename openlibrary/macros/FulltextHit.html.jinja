@@ -1,0 +1,55 @@
+{# A search-inside hit. `hit` is a FulltextHit; `phrase` is the query FTS was sent. #}
+{% from "SearchResultsWork.html.jinja" import search_result %}
+{# The FTS index has no page numbers, so quotes open BookReader's in-book search instead.
+   `phrase` makes BookReader search for the passage, not each word. #}
+{% macro _snippets(row, phrase) %}
+    {% set href = "https://archive.org/details/" ~ row.ocaid ~ "?" ~ ({"ref": "ol", "q": phrase} | urlencode) %}
+    <div class="serp-extra">
+        <ul class="fsi-quotes">
+            {% for snippet in row.snippets[:2] %}
+                <li>
+                    {# snippet.html is pre-escaped (core/fulltext.py). Never output snippet text directly. #}
+                    <a class="fsi-quote"
+                       href="{{ href }}"
+                       data-ol-link-track="SearchInsideCard|QuoteClick">…{{ snippet.html | safe }}…</a>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endmacro %}
+{# A hit with no OL edition renders from its IA metadata rather than vanishing (the total counts it). #}
+{% macro _ia_result(row, phrase) %}
+    {% set details_url = "https://archive.org/details/" ~ row.ocaid ~ "?" ~ ({"q": phrase} | urlencode) %}
+    <li class="searchResultItem sri--w-main">
+        <div class="sri__main">
+            <span class="bookcover">
+                <a href="{{ details_url }}">
+                    <img src="https://archive.org/services/img/{{ row.ocaid }}"
+                         alt="{{ _('Cover of: %(title)s', title=row.title) }}"
+                         loading="lazy" />
+                </a>
+            </span>
+            <div class="details">
+                <div class="resultTitle">
+                    <h3 class="booktitle">
+                        <a class="results" href="{{ details_url }}">{{ row.title }}</a>
+                    </h3>
+                </div>
+                {% if row.authors %}
+                    <span class="bookauthor">{{ _("by %(authors)s", authors=row.authors[:3] | join(", ")) }}</span>
+                {% endif %}
+                {% if row.year %}<span class="bookyear">{{ row.year }}</span>{% endif %}
+            </div>
+            {{ _snippets(row, phrase) }}
+        </div>
+    </li>
+{% endmacro %}
+{% macro fulltext_hit(hit, phrase) %}
+    {% if hit.row %}
+        {% call search_result(hit.row) %}
+            {{ _snippets(hit.fulltext, phrase) }}
+        {% endcall %}
+    {% else %}
+        {{ _ia_result(hit.fulltext, phrase) }}
+    {% endif %}
+{% endmacro %}

@@ -1020,7 +1020,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
     # get_reading_states() waits on async_bridge's loop thread, which stalls every
     # other request this worker is serving for the round trip.
     reading_states = await get_reading_states_async(user, hit_editions(data))
-    full_user = get_current_user() if user else None
+    reader = get_current_user() if user else None
 
     body = render_inside_body(
         nav=nav,
@@ -1032,7 +1032,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
         phrase=phrase,
         data=data,
         reading_states=reading_states,
-        user=full_user,
+        user=reader,
     )
     # The search pages size their covers and rows differently, so they set bodyclass just as the Templetor page did.
     return SitePage(body, page=PageMeta(title=inside_search_title(query), bodyclass=("search-page",)))

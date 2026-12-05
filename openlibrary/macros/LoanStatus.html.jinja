@@ -12,12 +12,12 @@
         {% include "BookPreviewFloater.html.jinja" %}
     {% endif %}
     {% if status.cta == 'ia_button' %}
-        {{ read_button(status.ia_button, status.edition_key, status.track) }}
+        {{ read_button(status.ia_button, status.edition_key, status.track_pattern) }}
         {% if status.show_return_form %}
             {{ return_form(status.borrow_link, status.loan_expiry, status.redirect_to, "LoanStatus|ReturnClick") }}
         {% endif %}
     {% elif status.cta == 'partner' %}
-        {{ provider_read_button(status.provider_button, status.edition_key, status.track, status.locate_menu, status.redirect_to) }}
+        {{ provider_read_button(status.provider_button, status.edition_key, status.track_pattern, status.locate_menu, status.redirect_to) }}
     {% elif status.cta == 'waitlist' %}
         {% if status.waitlist_position %}
             {% if status.is_book_page %}
@@ -36,7 +36,7 @@
                 <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
                     <button type="submit"
                             class="cta-btn"
-                            data-ol-link-track="{{ status.track('LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
+                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
                     {% if status.locate_menu %}{{ reading_options_menu(status.edition_key, primary=false) }}{% endif %}
                 </div>
             </form>
@@ -48,7 +48,7 @@
                 <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
                     <button type="submit"
                             class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
-                            data-ol-link-track="{{ status.track('JoinWaitlist') }}"
+                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'JoinWaitlist') }}"
                             {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
                     {% if status.locate_menu %}{{ reading_options_menu(status.edition_key) }}{% endif %}
                 </div>
@@ -65,14 +65,14 @@
         {% endif %}
     {% elif status.cta == 'learn_more' %}
         <div class="cta-button-group">
-            <ol-button variant="secondary" size="{{ status.cta_size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ status.track('LearnMore') }}">
+            <ol-button variant="secondary" size="{{ status.cta_size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LearnMore') }}">
                 {{ _("Learn More") }}
             </ol-button>
         </div>
     {% elif status.cta == 'worldcat' %}
         {# Nothing to read here, so the library lookup takes the button. #}
         {{ check_worldcat(status.edition_key) }}
-        {% if status.checked_out_note %}
+        {% if status.show_checked_out_note %}
             <p class="waitinglist-message">{{ _("All copies are checked out.") }}</p>
         {% endif %}
     {% elif status.cta == 'checked_out' %}

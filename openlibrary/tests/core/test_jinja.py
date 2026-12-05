@@ -22,6 +22,7 @@ from openlibrary import i18n as i18n_module
 from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
+from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.core.helpers import commify, format_decimal
 from openlibrary.core.jinja import get_jinja_env, register_jinja_helpers
 from openlibrary.core.lending import get_read_button_state
@@ -30,7 +31,7 @@ from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.plugins.upstream.loan_status import LoanStatus
-from openlibrary.plugins.worksearch.results import TrendingBadge, build_search_result_row
+from openlibrary.plugins.worksearch.results import FulltextHit, TrendingBadge, build_search_result_row
 from openlibrary.utils.request_context import req_context
 
 MACROS_DIR = pathlib.Path(__file__).resolve().parents[3] / "openlibrary" / "macros"
@@ -477,14 +478,12 @@ def _sample_search_row() -> dict[str, Any]:
 # Templates that compute from their inputs (arithmetic, ranges, numeric filters)
 # can't render from RenderableUndefined alone, so they get representative data:
 # a dict, or a function that builds one inside the test's request context.
-SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
-    "SearchResultsWork.html.jinja": _sample_search_row,
-}
+SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {}
 
 
 def _sample_read_button() -> dict[str, Any]:
     button = get_read_button_state("abook00", borrow=True, listen=True, edition_key="OL1M", book_title="A Book")
-    return {"button": button, "edition_key": "OL1M", "track": lambda action: f"CTAClick|{action}"}
+    return {"button": button, "edition_key": "OL1M", "track_pattern": "CTAClick|{action}"}
 
 
 def _sample_provider_read_button() -> dict[str, Any]:
@@ -493,7 +492,7 @@ def _sample_provider_read_button() -> dict[str, Any]:
     return {
         "button": ProviderReadButton(acquisition, "Lenny", loan),
         "edition_key": "OL1M",
-        "track": lambda action: f"CTAClick|{action}",
+        "track_pattern": "CTAClick|{action}",
         "show_locate": True,
         "redirect_to": "/books/OL1M",
     }
@@ -502,6 +501,11 @@ def _sample_provider_read_button() -> dict[str, Any]:
 def _sample_loan_status() -> dict[str, Any]:
     doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "loan": {"expiry": "2026-12-05T00:00:00"}}
     return {"status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True)}
+
+
+def _sample_fulltext_hit() -> dict[str, Any]:
+    row = FulltextRow(ocaid="abook00", snippets=[Snippet([("the ", False), ("whale", True)])], edition={"key": "/books/OL1M", "title": "A Book"})
+    return {"hit": FulltextHit(row, build_search_result_row(row.edition, user=None, cta=False)), "phrase": '"whale"'}
 
 
 # Macro files hold only definitions, so each macro is called with representative arguments.
@@ -513,8 +517,11 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
         "show_years": True,
     },
     ("BookPreview.html.jinja", "book_preview"): {"ocaid": "abook00"},
+    ("CarouselSkeleton.html.jinja", "carousel_skeleton"): {"title": "Trending", "title_link": True, "header": True, "see_all": True},
     ("CheckWorldcat.html.jinja", "check_worldcat"): {"edition_key": "OL1M"},
+    ("CodeBlock.html.jinja", "code_block"): {"caller": lambda: "<p>An example</p>"},
     ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
+    ("FulltextHit.html.jinja", "fulltext_hit"): _sample_fulltext_hit,
     ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,
     ("NotInLibrary.html.jinja", "not_in_library"): {},
     ("PreviewSearchInside.html.jinja", "preview_search_inside"): {"ocaid": "abook00"},
@@ -526,6 +533,7 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
         "redirect_to": "/books/OL1M",
         "track_name": "LoanStatus|ReturnClick",
     },
+    ("SearchResultsWork.html.jinja", "search_result"): _sample_search_row,
     ("StarRatingsByline.html.jinja", "star_ratings_byline"): {"ratings_count": 3, "ratings_average": 3.5, "want_to_read_count": 1200},
     ("StarRatingsComponent.html.jinja", "star_ratings"): {"ratings_count": 3, "ratings_average": 3.5},
     ("TrendingBadge.html.jinja", "trending_badge"): {"badge": TrendingBadge(1.5, [2, 0, 0, 0, 0, 0, 0, 4])},
@@ -543,6 +551,29 @@ def test_every_sampled_macro_renders_valid_html(request_context_fixture, subtest
             output = getattr(env.get_template(template).module, name)(**(args() if callable(args) else args))
             assert output.strip()
             assert_valid_html(str(output))
+
+
+def _public_macros_of_macro_only_files() -> list[tuple[str, str]]:
+    """Every exported macro in a macros/ file that holds only definitions and imports."""
+    env = get_jinja_env()
+    found = []
+    for path in sorted(MACROS_DIR.glob("*.jinja")):
+        body = [
+            node
+            for node in env.parse(path.read_text()).body
+            if not (isinstance(node, jinja2.nodes.Output) and all(isinstance(n, jinja2.nodes.TemplateData) and not n.data.strip() for n in node.nodes))
+        ]
+        if any(isinstance(node, jinja2.nodes.Macro) for node in body) and all(
+            isinstance(node, jinja2.nodes.Macro | jinja2.nodes.FromImport | jinja2.nodes.Import) for node in body
+        ):
+            found += [(path.name, node.name) for node in body if isinstance(node, jinja2.nodes.Macro) and not node.name.startswith("_")]
+    return found
+
+
+def test_every_macro_in_a_macro_file_has_a_sample_call():
+    """A macro-only file renders nothing on its own, so only a sample call checks its HTML."""
+    missing = [macro for macro in _public_macros_of_macro_only_files() if macro not in SAMPLE_MACRO_CALLS]
+    assert not missing, f"Add these to SAMPLE_MACRO_CALLS: {missing}"
 
 
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):

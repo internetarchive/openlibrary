@@ -21,7 +21,7 @@ from openlibrary.core import cache
 from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import FulltextRow, all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
-from openlibrary.core.jinja import get_jinja_env, render_jinja_macro, render_jinja_template
+from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
@@ -55,7 +55,7 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
-from openlibrary.plugins.worksearch.results import build_search_result_row
+from openlibrary.plugins.worksearch.results import FulltextHit, build_search_result_row
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -216,9 +216,9 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> Markup:
-    """Render a carousel card's read/borrow call to action."""
-    status = LoanStatus.build(
+def _carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> LoanStatus:
+    """A carousel card's read/borrow call to action."""
+    return LoanStatus.build(
         book,
         user=user,
         work_key=work_key,
@@ -228,7 +228,6 @@ def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: 
         # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
         cta_size="small" if layout == "ol-carousel" else "medium",
     )
-    return render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status)
 
 
 class CarouselCardData(TypedDict):
@@ -246,7 +245,7 @@ class CarouselCardData(TypedDict):
     key: str
     lazy: bool
     layout: str | None
-    loan_status_html: Markup
+    loan_status: LoanStatus
     request_fullpath: str
     shelf_button_html: Markup
     book_cover: bool
@@ -300,7 +299,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status_html": _render_carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
+        "loan_status": _carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
@@ -697,21 +696,14 @@ class FullTextSuggestionsPartialResult:
     has_error: bool = False
 
 
-def render_fulltext_suggestion_row(query: str, row: FulltextRow, seq_index: int, all_words: bool = False) -> Markup:
-    """One band row."""
-    phrase = all_words_query(query) if all_words else phrase_query(query)
+def build_fulltext_band_hit(row: FulltextRow, seq_index: int) -> FulltextHit:
+    """One band hit. Its search row has no reader and no read/borrow button."""
     if not row.edition:
-        return Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase))
-    result_row = build_search_result_row(
-        row.edition,
-        user=None,
-        cta=False,
-        availability=row.availability,
-        extra_row=Markup(render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase)),
-        seq_index=seq_index,
-        show_title_year=True,
+        return FulltextHit(row, None)
+    return FulltextHit(
+        row,
+        build_search_result_row(row.edition, user=None, cta=False, availability=row.availability, seq_index=seq_index, show_title_year=True),
     )
-    return Markup(render_jinja_template("SearchResultsWork.html.jinja", row=result_row))
 
 
 class FullTextSuggestionsPartial:
@@ -730,7 +722,8 @@ class FullTextSuggestionsPartial:
             macro = render_jinja_template(
                 "FulltextSearchSuggestion.html.jinja",
                 num_found=commify(total),
-                results=[render_fulltext_suggestion_row(query, row, i, all_words=bool(data.get("all_words_fallback"))) for i, row in enumerate(rows[:3])],
+                hits=[build_fulltext_band_hit(row, i) for i, row in enumerate(rows[:3])],
+                phrase=all_words_query(query) if data.get("all_words_fallback") else phrase_query(query),
                 see_all_url="/search/inside?" + urlencode({"q": query}),
                 total=total,
             )
