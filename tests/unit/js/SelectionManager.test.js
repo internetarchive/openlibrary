@@ -277,6 +277,13 @@ test('selecting and clearing an author handle restores text selection on the aut
     const ile = mountILE('/books/OL1M');
     const handle = link.querySelector('.ile-select-handle');
 
+    const textSelected = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'selected text' });
+    const clickWithSelection = new MouseEvent('click', { bubbles: true, cancelable: true });
+    handle.dispatchEvent(clickWithSelection);
+    expect(clickWithSelection.defaultPrevented).toBe(true);
+    expect(ile.selectionManager.selectedItems.author).toEqual([]);
+    textSelected.mockRestore();
+
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     handle.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);

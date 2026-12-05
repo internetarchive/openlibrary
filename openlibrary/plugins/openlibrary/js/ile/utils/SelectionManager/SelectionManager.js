@@ -96,11 +96,12 @@ export default class SelectionManager {
         const el = clickEvent.target.closest(this.selectionSelector);
         if (!el || !this.getProvider(el).data(el)) return;
 
+        const onHandle = clickEvent.target.classList.contains('ile-select-handle');
+        if (onHandle) clickEvent.preventDefault();
         if (!clickEvent.shiftKey && window.getSelection()?.toString()) return;
         // Use the composed path so controls inside a web component are still excluded.
         const onControl = clickEvent.composedPath().some(node => node instanceof Element && node.matches('a, button, details, [popover]'));
-        if (clickEvent.target.classList.contains('ile-select-handle')) clickEvent.preventDefault();
-        else if (onControl) return;
+        if (onControl && !onHandle) return;
 
         if (clickEvent.shiftKey && this.lastClicked) {
             // Shift-click can create a browser text range alongside the row selection.
