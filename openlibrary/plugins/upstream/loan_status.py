@@ -11,8 +11,6 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
 
-from markupsafe import Markup
-
 from openlibrary.book_providers import ProviderReadButton, get_book_provider
 from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state, login_intent_attrs
 from openlibrary.i18n import gettext as _
@@ -158,6 +156,9 @@ class LoanStatus:
 
     @property
     def show_preview(self) -> bool:
+        """The book page's Preview and Search inside buttons, for a scan that can be previewed."""
+        if not self.ocaid:
+            return False
         if self.lending_state == "printdisabled":
             return self.is_book_page and bool(self.availability.get("is_printdisabled") or self.availability.get("is_lendable"))
         return self.is_book_page and self.lending_state in PREVIEW_STATES
@@ -194,10 +195,9 @@ class LoanStatus:
     def join_waitlist_attrs(self) -> dict[str, str]:
         return login_intent_attrs(_("Join Waitlist"), self.book_title)
 
-    def track(self, action: str) -> Markup:
-        """The data-ol-link-track attribute for a click on `action`."""
-        name = self.analytics_override.replace("{action}", action) if self.analytics_override else f"CTAClick|{action}"
-        return Markup('data-ol-link-track="%s"') % name
+    def track(self, action: str) -> str:
+        """The data-ol-link-track name for a click on `action`."""
+        return self.analytics_override.replace("{action}", action) if self.analytics_override else f"CTAClick|{action}"
 
 
 def _edition_key(key: str) -> str | None:

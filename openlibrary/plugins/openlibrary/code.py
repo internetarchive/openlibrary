@@ -23,7 +23,7 @@ from openlibrary.core.batch_imports import (
 )
 from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.core.imports import BATCH_SORT_COLUMNS, IMPORT_ITEM_STATUSES, Batch
-from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.jinja import render_jinja_macro, render_jinja_template
 from openlibrary.core.shell import SiteLayoutTemplate
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
@@ -1279,6 +1279,7 @@ def setup_template_globals():
             "build_search_result_row": build_search_result_row,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
+            "render_jinja_macro": render_jinja_macro,
             "get_source_record": get_source_record,
             "get_source_html": get_source_html,
             "get_sentry": get_sentry,

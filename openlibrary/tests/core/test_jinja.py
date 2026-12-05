@@ -5,7 +5,7 @@ import io
 import json
 import pathlib
 from collections.abc import Callable
-from datetime import date
+from datetime import datetime
 from typing import Any
 
 import jinja2
@@ -17,17 +17,20 @@ from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
 from markupsafe import Markup
 
+from infogami.utils import macro
 from openlibrary import i18n as i18n_module
+from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
 from openlibrary.core.helpers import commify, format_decimal
 from openlibrary.core.jinja import get_jinja_env, register_jinja_filters
+from openlibrary.core.lending import get_read_button_state
 from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.plugins.upstream.loan_status import LoanStatus
-from openlibrary.plugins.worksearch.results import build_search_result_row
+from openlibrary.plugins.worksearch.results import TrendingBadge, build_search_result_row
 from openlibrary.utils.request_context import req_context
 
 MACROS_DIR = pathlib.Path(__file__).resolve().parents[3] / "openlibrary" / "macros"
@@ -469,23 +472,71 @@ def _sample_search_row() -> dict[str, Any]:
 # can't render from RenderableUndefined alone, so they get representative data:
 # a dict, or a function that builds one inside the test's request context.
 SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
-    "BookByline.html.jinja": {
-        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A"}, {"name": "Anonymous"}],
+    "SearchResultsWork.html.jinja": _sample_search_row,
+}
+
+
+def _sample_read_button() -> dict[str, Any]:
+    button = get_read_button_state("abook00", borrow=True, listen=True, edition_key="OL1M", book_title="A Book")
+    return {"button": button, "edition_key": "OL1M", "track": lambda action: f"CTAClick|{action}"}
+
+
+def _sample_provider_read_button() -> dict[str, Any]:
+    acquisition = Acquisition(access="borrow", format="web", price=None, url="https://lenny.example/borrow", provider_name="lenny")
+    loan = {"read_url": "https://lenny.example/read", "return_url": "/borrow/lenny/OL1M/return", "expiry": "2026-12-05T00:00:00"}
+    return {
+        "button": ProviderReadButton(acquisition, "Lenny", loan),
+        "edition_key": "OL1M",
+        "track": lambda action: f"CTAClick|{action}",
+        "show_locate": True,
+        "redirect_to": "/books/OL1M",
+    }
+
+
+def _sample_loan_status() -> dict[str, Any]:
+    doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "loan": {"expiry": "2026-12-05T00:00:00"}}
+    return {"status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True)}
+
+
+# Macro files hold only definitions, so each macro is called with representative arguments.
+SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str, Any]]] = {
+    ("BookByline.html.jinja", "book_byline"): {
+        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A", "birth_date": "1775"}, {"name": "Anonymous"}],
         "limit": 1,
         "overflow_url": "/works/OL66554W",
-        "attrs": "",
-        "show_years": False,
+        "show_years": True,
     },
-    "LoanStatus.html.jinja": lambda: {
-        "status": LoanStatus.build({"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00"}, user=None, lending_state="borrowable", is_book_page=True),
+    ("BookPreview.html.jinja", "book_preview"): {"ocaid": "abook00"},
+    ("CheckWorldcat.html.jinja", "check_worldcat"): {"edition_key": "OL1M"},
+    ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
+    ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,
+    ("NotInLibrary.html.jinja", "not_in_library"): {},
+    ("PreviewSearchInside.html.jinja", "preview_search_inside"): {"ocaid": "abook00"},
+    ("ReadButton.html.jinja", "read_button"): _sample_read_button,
+    ("ReadingOptionsMenu.html.jinja", "reading_options_menu"): {"edition_key": "OL1M", "listen_url": "/listen", "listen_track_name": "CTAClick|Listen"},
+    ("ReturnForm.html.jinja", "return_form"): {
+        "action_url": "/borrow/ia/abook00",
+        "expiry": datetime(2026, 12, 5),
+        "redirect_to": "/books/OL1M",
+        "track_name": "LoanStatus|ReturnClick",
     },
-    "SearchResultsWork.html.jinja": _sample_search_row,
-    "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
-    "TrendingBadge.html.jinja": {
-        "doc": {"trending_z_score": 1.5, "trending_score_hourly_sum": 4, "trending_score_daily_0": 2},
-        "today": lambda: date(2026, 12, 5),
-    },
+    ("StarRatingsByline.html.jinja", "star_ratings_byline"): {"ratings_count": 3, "ratings_average": 3.5, "want_to_read_count": 1200},
+    ("StarRatingsComponent.html.jinja", "star_ratings"): {"ratings_count": 3, "ratings_average": 3.5},
+    ("TrendingBadge.html.jinja", "trending_badge"): {"badge": TrendingBadge(1.5, [2, 0, 0, 0, 0, 0, 0, 4])},
+    ("TruncateString.html.jinja", "truncate_string"): {"s": "A long title", "n": 5},
+    ("book_providers/read_button.html.jinja", "provider_read_button"): _sample_provider_read_button,
 }
+
+
+def test_every_sampled_macro_renders_valid_html(request_context_fixture, subtests):
+    request_context_fixture(lang="en")
+    macro.load_macros("openlibrary", lazy=True)
+    env = get_jinja_env()
+    for (template, name), args in SAMPLE_MACRO_CALLS.items():
+        with subtests.test(macro=f"{template}:{name}"):
+            output = getattr(env.get_template(template).module, name)(**(args() if callable(args) else args))
+            assert output.strip()
+            assert_valid_html(str(output))
 
 
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):

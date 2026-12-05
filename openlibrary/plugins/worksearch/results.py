@@ -7,10 +7,12 @@ and the FastAPI page can pass its own request's user.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote as urlquote
 
-from markupsafe import Markup
+import web
+from markupsafe import Markup, escape
 
 from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, sanitize, urlsafe
@@ -21,6 +23,10 @@ from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
+
+
+# HTML handed in by a caller: Markup, a rendered Templetor macro, or plain text.
+type CallerHtml = Markup | web.template.TemplateResult | str | None
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,44 @@ class IaPreview:
     id: str
     url: str
 
+    @property
+    def img_url(self) -> str:
+        return f"//archive.org/services/img/{self.id}"
+
+
+@dataclass(frozen=True)
+class FeedEntry:
+    """A reading-log line on the row: who put the book on which shelf, and when."""
+
+    username: str
+    shelf: str
+    updated: datetime
+
+    @property
+    def shelf_url(self) -> str:
+        return f"/people/{self.username}/books/{self.shelf.replace(' ', '-')}"
+
+
+@dataclass(frozen=True)
+class TrendingBadge:
+    """How a work is trending: its z-score, and its daily scores for the last week then this hour's."""
+
+    z_score: float
+    scores: list[int]
+
+    @property
+    def arrow(self) -> str:
+        for floor, arrow in ((4, "🡽"), (2, "⇗"), (0.5, "↗"), (-0.5, "↔"), (-2, "↘"), (-4, "⇘")):
+            if self.z_score >= floor:
+                return arrow
+        return "🡾"
+
+    @property
+    def bars(self) -> list[tuple[int, int]]:
+        """Each score with its bar height in pixels: scaled so the top score (at least 40) is 16px, and never under 2px."""
+        top = max(*self.scores, 40)
+        return [(score, max(int(score / top * 16), 2)) for score in self.scores]
+
 
 @dataclass(frozen=True)
 class SearchResultRow:
@@ -72,7 +116,7 @@ class SearchResultRow:
     cover: str
     cover_w: int
     cover_h: int
-    log: dict | None
+    log: FeedEntry | None
     series: SeriesEdge | None
     author_data: list[dict] | None
     subjects: list[SubjectChip]
@@ -83,8 +127,7 @@ class SearchResultRow:
     ratings_count: int
     ratings_average: float | None
     want_to_read_count: int
-    trending: Any
-    today: Any
+    trending_badge: TrendingBadge | None
     shelf_button: Markup | None
     loan_status: LoanStatus | None
     show_work_title: bool
@@ -102,9 +145,23 @@ class SearchResultRow:
     footer: Markup | None
 
 
-def _html(value: Any) -> Markup | None:
-    """Caller-provided HTML: Templetor results, Jinja output, or a plain string."""
-    return Markup(str(value)) if value else None
+def _html(value: CallerHtml) -> Markup | None:
+    """HTML a caller passed: Markup and rendered Templetor are trusted, and a plain string is text, so escaped."""
+    if not value:
+        return None
+    if isinstance(value, web.template.TemplateResult):
+        return Markup(str(value))
+    return escape(value)
+
+
+def _feed_entry(log: dict | None) -> FeedEntry | None:
+    return FeedEntry(log["username"], log["shelf"], log["updated"]) if log else None
+
+
+def _trending_badge(doc: Any) -> TrendingBadge:
+    weekday = today().weekday()
+    daily = [doc.get(f"trending_score_daily_{day % 7}", 0) for day in range(weekday, weekday - 7, -1)]
+    return TrendingBadge(doc["trending_z_score"], [*reversed(daily), doc.get("trending_score_hourly_sum", 0)])
 
 
 def _series_edge(doc: Any, doc_type: str) -> SeriesEdge | None:
@@ -176,18 +233,18 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     doc: Any,
     *,
     user: User | None,
-    decorations: Any = None,
+    decorations: CallerHtml = None,
     cta: bool = True,
     availability: dict | None = None,
-    extra: Any = None,
-    extra_row: Any = None,
+    extra: CallerHtml = None,
+    extra_row: CallerHtml = None,
     attrs: str = "",
-    rating: Any = None,
+    rating: CallerHtml = None,
     highlighting: dict | None = None,
     show_librarian_extras: bool = False,
     include_dropper: bool = False,
     blur: bool = False,
-    footer: Any = None,
+    footer: CallerHtml = None,
     seq_index: int | None = None,
     show_title_year: bool = False,
     reading_states: dict | None = None,
@@ -292,7 +349,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         cover=cover,
         cover_w=cover_w,
         cover_h=cover_h,
-        log=doc.get("log"),
+        log=_feed_entry(doc.get("log")),
         series=_series_edge(doc, doc_type),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
@@ -307,8 +364,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         ratings_count=doc.get("ratings_count") or 0,
         ratings_average=doc.get("ratings_average"),
         want_to_read_count=doc.get("want_to_read_count") or 0,
-        trending=doc if show_librarian_extras and doc.get("trending_z_score") is not None else None,
-        today=today,
+        trending_badge=_trending_badge(doc) if show_librarian_extras and doc.get("trending_z_score") is not None else None,
         shelf_button=shelf_button,
         loan_status=loan_status,
         show_work_title=doc_type == "solr_edition" or (doc_type == "infogami_edition" and edition_work is not None),

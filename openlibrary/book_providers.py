@@ -5,6 +5,7 @@ import time
 import typing
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, TypedDict, TypeIs, TypeVar, cast, override
 from urllib import parse
 
@@ -202,6 +203,12 @@ class ProviderReadButton:
     acquisition: Acquisition
     provider_name: str
     provider_loan: dict[str, typing.Any] | None
+
+    @property
+    def loan_expiry(self) -> datetime | None:
+        """When the patron's loan ends, as naive UTC (lenny.provider_loans normalises it)."""
+        expiry = self.provider_loan.get("expiry") if self.provider_loan else None
+        return datetime.fromisoformat(expiry) if expiry else None
 
 
 class IALiteMetadata(TypedDict):

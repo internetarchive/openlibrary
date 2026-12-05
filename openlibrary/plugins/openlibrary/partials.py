@@ -21,7 +21,7 @@ from openlibrary.core import cache
 from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import FulltextRow, all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
-from openlibrary.core.jinja import get_jinja_env, render_jinja_template
+from openlibrary.core.jinja import get_jinja_env, render_jinja_macro, render_jinja_template
 from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
@@ -228,7 +228,7 @@ def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: 
         # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
         cta_size="small" if layout == "ol-carousel" else "medium",
     )
-    return Markup(render_jinja_template("LoanStatus.html.jinja", status=status))
+    return render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status)
 
 
 class CarouselCardData(TypedDict):

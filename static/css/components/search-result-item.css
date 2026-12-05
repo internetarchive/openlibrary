@@ -230,6 +230,8 @@
 }
 
 .srw__chapters {
+  --ol-readmore-gradient-color: var(--blue-100);
+
   background: rgba(0, 124, 255, 0.2);
   border-radius: 4px;
   color: var(--black);
@@ -250,6 +252,11 @@
   display: flex;
   gap: var(--spacing-inline-sm);
   line-height: 1.2em;
+}
+
+.srw__chapters .srw__chapter-leader {
+  flex: 1;
+  border-bottom: 1px dotted;
 }
 
 .srw__chapters .srw__chapter em {

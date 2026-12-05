@@ -1,3 +1,3 @@
 $def with(author_data, limit=None, overflow_url=None, attrs='', show_years=False)
 
-$:render_jinja_template("BookByline.html.jinja", author_data=author_data, limit=limit, overflow_url=overflow_url, attrs=attrs, show_years=show_years)
+$:render_jinja_macro("BookByline.html.jinja", "book_byline", author_data=author_data, limit=limit, overflow_url=overflow_url, attrs=attrs or '', show_years=show_years)

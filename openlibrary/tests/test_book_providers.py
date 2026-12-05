@@ -14,7 +14,6 @@ from unittest.mock import Mock, patch
 import pytest
 import web
 from bs4 import BeautifulSoup
-from markupsafe import Markup
 
 from infogami.utils import macro
 from openlibrary import book_providers
@@ -23,11 +22,12 @@ from openlibrary.book_providers import (
     Acquisition,
     EbookAccess,
     LennyProvider,
+    ProviderReadButton,
     get_book_provider,
 )
 from openlibrary.core.acquisitions import Acquisition as StoredAcquisition
 from openlibrary.core.db import _get_db, get_db
-from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.jinja import render_jinja_macro
 
 ACQUISITIONS_DDL: Final = """
 CREATE TABLE acquisitions (
@@ -214,14 +214,13 @@ class TestOneReadPerCall:
 
 
 def _render_read_button(acquisition, show_locate=False, provider_loan=None) -> str:
-    return render_jinja_template(
+    return render_jinja_macro(
         "book_providers/read_button.html.jinja",
+        "provider_read_button",
+        button=ProviderReadButton(acquisition, "Lenny", provider_loan),
         edition_key="OL46539165M",
-        acquisition=acquisition,
-        provider_name="Lenny",
-        analytics_attr=lambda action: Markup(f'data-ol-link-track="CTAClick|{action}"'),
+        track=lambda action: f"CTAClick|{action}",
         show_locate=show_locate,
-        provider_loan=provider_loan,
         redirect_to="/books/OL46539165M",
     )
 

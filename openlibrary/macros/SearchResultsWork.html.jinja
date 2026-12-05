@@ -1,10 +1,14 @@
-{# djlint:off H021 #}
-{# Renders one search-result row. Takes `row` (SearchResultRow). #}
+{# One search-result row. `row` is a SearchResultRow. #}
+{% from "BookPreview.html.jinja" import book_preview %}
+{% from "BookByline.html.jinja" import book_byline %}
+{% from "StarRatingsByline.html.jinja" import star_ratings_byline %}
+{% from "TrendingBadge.html.jinja" import trending_badge %}
+{% from "LoanStatus.html.jinja" import loan_status %}
 {% macro chapter_inner(chapter) %}
     <span>{{ chapter.before }} {{ chapter.match }}</span>
     {% if chapter.pagenum %}
-        <div style="flex: 1; border-bottom: 1px dotted;"></div>
-        Page {{ chapter.pagenum }}
+        <span class="srw__chapter-leader"></span>
+        {{ _("Page %(page)s", page=chapter.pagenum) }}
     {% endif %}
 {% endmacro %}
 {% macro result_details(row) %}
@@ -36,14 +40,13 @@
     {{ row.attrs }}>
     {% if row.log %}
         <div class="feed-item">
-            <a class="feed-item--patron" href="/people/{{ row.log['username'] }}">
-                <img src="/people/{{ row.log['username'] }}/avatar"
+            <a class="feed-item--patron" href="/people/{{ row.log.username }}">
+                <img src="/people/{{ row.log.username }}/avatar"
                      class="account-avatar account-avatar--sm account-avatar-fix"
                      alt="" />
-                {{ row.log['username'] }}
+                {{ row.log.username }}
             </a> {{ _("added to") }}
-            <a href="/people/{{ row.log['username'] }}/books/{{ row.log['shelf'].replace(' ', '-') }}"
-               class="feed-item--shelf">{{ row.log['shelf'] }}</a> {{ row.log['updated'] | datestr }}
+            <a href="{{ row.log.shelf_url }}" class="feed-item--shelf">{{ row.log.shelf }}</a> {{ row.log.updated | datestr }}
         </div>
     {% endif %}
     <div class="sri__main">
@@ -60,9 +63,7 @@
                 </a>
                 {% if row.shelf_button and row.shelf_on_cover %}{{ row.shelf_button }}{% endif %}
             </span>
-            {% with ocaid=row.ocaid %}
-                {% include "BookPreview.html.jinja" %}
-            {% endwith %}
+            {% if row.ocaid %}{{ book_preview(row.ocaid) }}{% endif %}
             {% include "BookPreviewFloater.html.jinja" %}
         </span>
         <div class="details">
@@ -85,23 +86,15 @@
                   itemtype="https://schema.org/Organization"
                   class="bookauthor">
                 {% if row.author_data %}
-                    {% with author_data=row.author_data, limit=9, overflow_url=row.work_edition_url, attrs='' %}
-                        {% include "BookByline.html.jinja" %}
-                    {% endwith %}
+                    {{ book_byline(row.author_data, limit=9, overflow_url=row.work_edition_url) }}
                 {% else %}
                     <em>{{ _("Unknown author") }}</em>
                 {% endif %}
             </span>
             {% if row.title_year %}<span class="bookyear">{{ row.title_year }}</span>{% endif %}
             <span class="resultStats">
-                {% with ratings_count=row.ratings_count, ratings_average=row.ratings_average, want_to_read_count=row.want_to_read_count %}
-                    {% include "StarRatingsByline.html.jinja" %}
-                {% endwith %}
-                {% if row.trending %}
-                    {% with doc=row.trending, today=row.today %}
-                        {% include "TrendingBadge.html.jinja" %}
-                    {% endwith %}
-                {% endif %}
+                {{ star_ratings_byline(row.ratings_count, row.ratings_average, row.want_to_read_count) }}
+                {% if row.trending_badge %}{{ trending_badge(row.trending_badge) }}{% endif %}
             </span>
             {% if row.subjects %}
                 <br />
@@ -115,7 +108,7 @@
             {% endif %}
             {% if row.chapters %}
                 <br />
-                <ol-read-more class="srw__chapters" more-text="{{ _('Show more') }}" less-text="{{ _('Show less') }}" background-color="#E2ECF8" label-size="small">
+                <ol-read-more class="srw__chapters" more-text="{{ _('Show more') }}" less-text="{{ _('Show less') }}" label-size="small">
                     {% for chapter in row.chapters %}
                         {% if chapter.url %}
                             <a class="srw__chapter" href="{{ chapter.url }}">{{ chapter_inner(chapter) }}</a>
@@ -133,7 +126,7 @@
                                 <img width="35"
                                      height="53"
                                      loading="lazy"
-                                     src="//archive.org/services/img/{{ preview.id }}"
+                                     src="{{ preview.img_url }}"
                                      alt="{{ _('Cover of edition %(id)s', id=preview.id) }}" />
                             </a>
                         {% endfor %}
@@ -158,13 +151,7 @@
             {% if row.decorations %}
                 <div class="decorations">{{ row.decorations }}</div>
             {% endif %}
-            <div class="searchResultItemCTA-lending">
-                {% if row.loan_status %}
-                    {% with status=row.loan_status %}
-                        {% include "LoanStatus.html.jinja" %}
-                    {% endwith %}
-                {% endif %}
-            </div>
+            <div class="searchResultItemCTA-lending">{% if row.loan_status %}{{ loan_status(row.loan_status) }}{% endif %}</div>
             {% if row.shelf_button %}
                 <div class="searchResultItemCTA__shelf">{% if not row.shelf_on_cover %}{{ row.shelf_button }}{% endif %}</div>
             {% endif %}

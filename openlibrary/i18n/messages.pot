@@ -7096,7 +7096,7 @@ msgstr ""
 msgid "Excerpts"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: SearchResultsWork.html.jinja type/edition/view.html type/work/view.html
 #, python-format
 msgid "Page %(page)s"
 msgstr ""

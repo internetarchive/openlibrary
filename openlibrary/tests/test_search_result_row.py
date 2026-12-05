@@ -3,6 +3,7 @@
 import pytest
 import web
 from bs4 import BeautifulSoup
+from markupsafe import Markup
 
 from infogami.utils import macro
 
@@ -101,10 +102,10 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
         render_row(
             doc,
             attrs='data-seed="OL1M"',
-            decorations="<button>Remove</button>",
-            extra='<span class="meta">Added</span>',
-            extra_row='<div class="snippet">match</div>',
-            rating='<span class="stars">5</span>',
+            decorations=Markup("<button>Remove</button>"),
+            extra=Markup('<span class="meta">Added</span>'),
+            extra_row=Markup('<div class="snippet">match</div>'),
+            rating=Markup('<span class="stars">5</span>'),
             footer="<p>A <em>note</em></p>",
         ),
         "lxml",
@@ -121,6 +122,15 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
     assert item.select_one(".snippet").get_text() == "match"
     assert item.select_one(".stars").get_text() == "5"
     assert item.select_one(".list-books__note em").get_text() == "note"
+
+
+def test_caller_text_is_escaped_not_trusted_as_html(render_row):
+    doc = web.storage(key="/works/OL1W", title="A Book", editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]}, availability={})
+
+    decorations = BeautifulSoup(render_row(doc, decorations="Added <b>3</b> times"), "lxml").select_one(".decorations")
+
+    assert decorations.find("b") is None
+    assert decorations.get_text() == "Added <b>3</b> times"
 
 
 def test_the_footer_is_sanitized_even_when_the_caller_did_not(render_row):

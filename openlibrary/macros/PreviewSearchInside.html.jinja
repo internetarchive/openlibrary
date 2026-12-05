@@ -1,6 +1,6 @@
 {# djlint:off H021 #}
-{# Takes `ocaid`; without one there is nothing to preview or search inside. #}
-{%- if ocaid -%}
+{# The book page's Preview and Search inside buttons for an Internet Archive scan. #}
+{% macro preview_search_inside(ocaid) %}
     <div class="cta-button-group book-preview-buttons">
         <ol-button variant="secondary" full-width size="small" class="preview-btn" data-book-preview data-iframe-src="https://archive.org/details/{{ ocaid }}?view=theater&wrapper=false" data-iframe-link="https://archive.org/details/{{ ocaid }}" data-ol-link-track="BookOptions|Preview">
             {{ icon("eye", size="sm", slot="icon-start") }}
@@ -30,4 +30,4 @@
                     aria-label="{{ _('Cancel') }}">{{ icon("x", size="sm") }}</button>
         </form>
     </div>
-{%- endif -%}
+{% endmacro %}

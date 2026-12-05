@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 
 from infogami.utils import macro
 from openlibrary.book_providers import Acquisition, ProviderReadButton
-from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.jinja import render_jinja_macro
 from openlibrary.plugins.upstream import loan_status
 from openlibrary.plugins.upstream.loan_status import Cta, LoanStatus, _cta
 
@@ -38,7 +38,7 @@ def _work():
 
 
 def _render(status) -> BeautifulSoup:
-    return BeautifulSoup(render_jinja_template("LoanStatus.html.jinja", status=status), "lxml")
+    return BeautifulSoup(render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status), "lxml")
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatc
     monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
     status = LoanStatus.build(_edition(), user=None, lending_state="partner")
 
-    assert render_jinja_template("LoanStatus.html.jinja", status=status).strip() == ""
+    assert render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status).strip() == ""
 
 
 def test_a_borrowed_book_on_the_book_page_renders_its_return_form():

@@ -37,6 +37,18 @@ def render_jinja_template(template_name: str, **kwargs: Any) -> str:
     return template.render(**kwargs)
 
 
+def render_jinja_macro(template_name: str, macro_name: str, /, **kwargs: Any) -> Markup:
+    """Call one macro from a Jinja macro file and return its HTML.
+
+    For Templetor and Python callers of a reusable piece; a Jinja template imports
+    the macro instead. Usage in a Templetor template:
+        $:render_jinja_macro("ReturnForm.html.jinja", "return_form", action_url=url, expiry=None)
+    """
+    macro = getattr(get_jinja_env().get_template(template_name).module, macro_name)
+    with server_timing.timed_render("render-jinja"):
+        return Markup(macro(**kwargs))
+
+
 def register_jinja_filters(env: Environment) -> None:
     """Register the shared Jinja filters and `render_once` on `env`.
 
