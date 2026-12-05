@@ -10797,7 +10797,7 @@ msgid ""
 "Otherwise look it up. Google Books lists Categories such as Fiction / Horror, WorldCat lists Genre/Form headings such as Fantasy fiction, and Goodreads shows what readers shelve it as."
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py
+#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Goodreads"
 msgstr ""
 
@@ -10975,6 +10975,34 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "I opened a print record and its publisher and edition match this one."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Goodreads ID"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Fill in Goodreads ID"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "What is this edition's Goodreads ID?"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Search Goodreads for this ISBN, or the title and author, and open the book whose publisher, year and format match this edition. Its ID is the number in the web address after /book/show/."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "The ID belongs to another edition: a hardcover, paperback, ebook, audiobook and translation each have their own page."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Copying the number from the work's “All editions” page instead of the edition's own page."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Digits only, for example 2767052"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -12098,6 +12126,10 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
 msgid "Books missing identifiers"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Books missing a Goodreads ID"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
