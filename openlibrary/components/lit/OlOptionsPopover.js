@@ -361,6 +361,20 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
     }
 
     /**
+     * Focus the trigger, as `focus()` on a native `<select>` would. The trigger
+     * is a light-DOM child, so the host has nothing of its own to focus.
+     *
+     * @override
+     * @param {FocusOptions} [options]
+     * @returns {void}
+     */
+    focus(options) {
+        const trigger = this.querySelector(':scope > [slot="trigger"]');
+        if (trigger) trigger.focus(options);
+        else super.focus(options);
+    }
+
+    /**
      * Build the default trigger as a real light-DOM child, structurally
      * identical to a consumer-supplied trigger. Mirrors
      * <ol-select-popover>._createDefaultTrigger.

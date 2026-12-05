@@ -505,14 +505,24 @@ def load_or_freeze(initiative: Initiative, site) -> list[list]:
     return editions
 
 
+def is_set_aside(doc: dict) -> bool:
+    """Whether enough people couldn't find the field. A mark for a field no longer on offer has no threshold; leave it be."""
+    return bool((threshold := NOT_FOUND_PEOPLE.get(doc["field"])) and len(doc.get("people", [])) >= threshold)
+
+
 def not_found_fields(site) -> dict[str, set[str]]:
     """Fields enough people couldn't find, by edition key."""
     found: dict[str, set[str]] = {}
     for doc in site.store.values(type=NOT_FOUND_TYPE, limit=100_000):
-        # A mark for a field no longer on offer has no threshold; leave it be.
-        if (threshold := NOT_FOUND_PEOPLE.get(doc["field"])) and len(doc.get("people", [])) >= threshold:
+        if is_set_aside(doc):
             found.setdefault(doc["edition"], set()).add(doc["field"])
     return found
+
+
+def not_found_on(site, edition_key: str, user_key: str = "") -> set[str]:
+    """One edition's fields to stop asking about: those enough people couldn't find, and those ``user_key`` couldn't."""
+    docs = site.store.values(type=NOT_FOUND_TYPE, name="edition", value=edition_key)
+    return {doc["field"] for doc in docs if is_set_aside(doc) or (user_key and user_key in doc.get("people", []))}
 
 
 def build_gaps(initiative: Initiative, site, batch: int = 100) -> list[list]:
@@ -690,21 +700,35 @@ NOTE_MAX = 500
 """The longest "couldn't find it" note kept; the task form's textarea stops at it too."""
 
 
-def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str = "") -> None:
+def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str = "", door: str = "") -> None:
     """Note that ``user_key`` looked for ``fld`` on the edition and couldn't find it. Kept apart from the record, so it isn't an edit.
 
-    ``note`` is their comment (where they looked, say), kept by person; a later one replaces theirs.
+    ``note`` is their comment (where they looked, say), kept by person; a later one replaces theirs. ``door`` names where
+    they said so when that wasn't a Tasks page, as on a save.
     """
     key = f"{NOT_FOUND_TYPE}-{edition_key.rsplit('/', maxsplit=1)[-1]}-{fld}"
     doc = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
     changed = user_key not in doc["people"]
     if changed:
         doc["people"] = [*doc["people"], user_key]
+        # When and where each person first said so, for the daily counts on /stats/tasks. Marks from before this was kept have none.
+        mark = {"at": datetime.now(UTC).isoformat(timespec="seconds")} | ({"door": door} if door else {})
+        doc["marks"] = doc.get("marks", {}) | {user_key: mark}
     if (note := note.strip()[:NOTE_MAX]) and doc.get("notes", {}).get(user_key) != note:
         doc["notes"] = doc.get("notes", {}) | {user_key: note}
         changed = True
     if changed:
         site.store[key] = doc
+
+
+def listing(edition_key: str, fld: str) -> Initiative | None:
+    """The running initiative that lists the edition and asks for ``fld``, the headline one first, for a save made away from
+    the Tasks pages. None when no project lists the book, or while the gaps are still building."""
+    lead = headline()
+    for initiative in sorted(running(), key=lambda i: i.slug != lead.slug):
+        if fld in initiative.fields and (gaps := get_gaps(initiative)) and any(row[0] == edition_key for row in gaps):
+            return initiative
+    return None
 
 
 def containing(edition_key: str, fld: str, lead: Initiative) -> Initiative | None:

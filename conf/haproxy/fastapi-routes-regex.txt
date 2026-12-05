@@ -46,6 +46,7 @@
 ^GET /subjects/.+/lists\.json$
 ^GET /subjects/.+\.json$
 ^GET /tasks/admin/[^/]+$
+^GET /tasks/fill/[^/]+/[^/]+$
 ^GET /trending/[^/]+\.json$
 ^GET /works/OL[^/]+W/bookshelves\.json$
 ^GET /works/OL[^/]+W/editions\.json$
@@ -70,6 +71,8 @@
 ^POST /tasks/admin/[^/]+/hide$
 ^POST /tasks/admin/[^/]+/stop$
 ^POST /tasks/admin/[^/]+/unhide$
+^POST /tasks/fill/[^/]+/[^/]+$
+^POST /tasks/fill/[^/]+/[^/]+/undo$
 ^POST /works/OL[^/]+W/awards\.json$
 ^POST /works/OL[^/]+W/bookshelves\.json$
 ^POST /works/OL[^/]+W/check-ins$
