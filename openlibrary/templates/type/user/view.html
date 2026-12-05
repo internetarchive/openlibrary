@@ -42,7 +42,10 @@ $ lists = page.get_lists(limit=3)
     $if page.website:
         <p>
         $for url in page.website:
-            <a href="$url" rel="nofollow">$url</a><br/>
+            $if is_http_url(url):
+                <a href="$url" rel="nofollow">$url</a><br/>
+            $else:
+                $url<br/>
         </p>
 
     <div class="markdown-content">

@@ -12424,6 +12424,10 @@ msgid "You are not allowed to add a Book URL."
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py
+msgid "Links must be web addresses that start with http:// or https://."
+msgstr ""
+
+#: openlibrary/plugins/upstream/addbook.py
 msgid "Choose genres from the list."
 msgstr ""
 

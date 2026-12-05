@@ -108,6 +108,23 @@ class TestSaveBookHelper:
         assert i["work--title"] == "A"
         assert i.get("work--genres") == expected
 
+    @pytest.mark.parametrize("url", ["javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "//example.com/"])
+    def test_links_must_be_http_urls(self, monkeypatch, url):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url=url)]
+        helper = addbook.SaveBookHelper(None, None)
+        with pytest.raises(addbook.ValidationException):
+            helper.process_work(web.storage({"links": links}))
+        with pytest.raises(addbook.ValidationException):
+            helper.process_edition(web.storage({"links": links}))
+
+    def test_http_links_are_kept(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url="https://example.com/"), web.storage(title="Old", url="http://example.org/")]
+        helper = addbook.SaveBookHelper(None, None)
+        assert helper.process_work(web.storage({"links": links})).links == links
+        assert helper.process_edition(web.storage({"links": links})).links == links
+
     def test_genres_not_posted_are_left_alone(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
         assert "genres" not in addbook.SaveBookHelper(None, None).process_work(web.storage({"title": "A"}))

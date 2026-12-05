@@ -23,7 +23,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.table_of_contents import TocParseError
-from openlibrary.plugins.upstream.utils import fuzzy_find, render_template
+from openlibrary.plugins.upstream.utils import fuzzy_find, is_http_url, render_template
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils.dateutil import DAY_SECS
 from openlibrary.utils.request_context import site
@@ -597,6 +597,11 @@ def edit_form_input() -> web.Storage:
     return i
 
 
+def validate_links(links) -> None:
+    if any(link.get("url") and not is_http_url(link.get("url")) for link in links or []):
+        raise ValidationException(_("Links must be web addresses that start with http:// or https://."))
+
+
 class SaveBookHelper:
     """Helper to save edition and work using the form data coming from edition edit and work edit pages.
 
@@ -760,6 +765,7 @@ class SaveBookHelper:
         for k in ["roles", "identifiers", "classifications"]:
             edition[k] = edition.get(k) or []
 
+        validate_links(edition.get("links"))
         self._prevent_ocaid_deletion(edition)
         return edition
 
@@ -811,6 +817,7 @@ class SaveBookHelper:
 
         for k in ["excerpts", "links", "identifiers"]:
             work[k] = work.get(k, {})
+        validate_links(work.links)
 
         # ignore empty authors
         work.authors = [a for a in work.get("authors", []) if a.get("author", {}).get("key", "").strip()]
@@ -1013,6 +1020,7 @@ class author_edit(delegate.page):
             if not formdata:
                 raise web.badrequest()
             elif "_save" in i:
+                validate_links(formdata.links)
                 author.update(formdata)
                 author._save(comment=i._comment)
                 raise safe_seeother(key)

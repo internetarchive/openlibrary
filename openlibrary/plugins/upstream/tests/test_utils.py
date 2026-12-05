@@ -501,3 +501,44 @@ def test_render_component_loads_each_component_script_once_per_request(fake_stat
 
     assert first == utils.vue_component_html("HelloWorld", attrs={"a": "1"})
     assert second == "<ol-hello-world></ol-hello-world>"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://example.com/", True),
+        ("http://example.com/page?q=1", True),
+        ("javascript:alert(1)", False),
+        ("JavaScript:alert(1)", False),
+        (" javascript:alert(1)", False),
+        ("java\tscript:alert(1)", False),
+        ("data:text/html,x", False),
+        ("//example.com/", False),
+        ("example.com", False),
+        ("https://", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_http_url(url, expected):
+    assert utils.is_http_url(url) is expected
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("javascript:alert(1)", True),
+        (" JavaScript:alert(1)", True),
+        ("java\nscript:alert(1)", True),
+        ("data:text/html,x", True),
+        ("vbscript:x", True),
+        ("https://example.com/", False),
+        ("http://example.com/", False),
+        ("example.com", False),
+        ("/books/OL1M", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_has_unsafe_url_scheme(url, expected):
+    assert utils.has_unsafe_url_scheme(url) is expected
