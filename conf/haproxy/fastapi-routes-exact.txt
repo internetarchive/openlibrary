@@ -41,6 +41,7 @@ GET /partials/SubjectRelated.json
 GET /partials/WorkEditions.json
 GET /prices.json
 GET /publishers
+GET /publishers/_autocomplete
 GET /qrcode
 GET /reading-goal.json
 GET /recentchanges
