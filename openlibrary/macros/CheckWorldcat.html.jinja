@@ -1,0 +1,7 @@
+{# Takes `edition_key`: the library lookup for a book that can't be read here. #}
+<div class="cta-button-group">
+    <ol-button variant="secondary" full-width href="/books/{{ edition_key or '' }}/-/borrow?action=locate" target="_blank" rel="noopener noreferrer" data-ol-link-track="CTAClick|Locate">
+        {{ _("Nearby Libraries") }}
+        {{ icon("external-link", size="sm", slot="icon-end") }}
+    </ol-button>
+</div>
