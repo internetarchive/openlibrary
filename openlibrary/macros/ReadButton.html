@@ -1,5 +1,5 @@
-$def with(ocaid, analytics_attr, borrow=False, listen=False, loan=None, label='', printdisabled=False, edition_key=None, book_title='')
+$def with(ocaid, analytics_attr, borrow=False, listen=False, loan=None, label='', printdisabled=False, edition_key=None, book_title='', in_carousel=False)
 
-$ user = get_current_user()
+$ button = get_read_button_state(ocaid, borrow=borrow, loan=loan, printdisabled=printdisabled, label=label, listen=listen, edition_key=edition_key, book_title=book_title, signed_in=bool(get_current_user()), in_carousel=in_carousel)
 $ analytics = lambda action: str(analytics_attr(action))
-$:render_jinja_template("ReadButton.html.jinja", ocaid=ocaid, analytics_attr=analytics, borrow=borrow, listen=listen, loan=loan, label=label, printdisabled=printdisabled, edition_key=edition_key, book_title=book_title, user=user, get_preserve_intent_attrs=get_preserve_intent_attrs)
+$:render_jinja_template("ReadButton.html.jinja", button=button, edition_key=edition_key, analytics_attr=analytics)

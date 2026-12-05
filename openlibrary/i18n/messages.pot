@@ -804,7 +804,7 @@ msgstr ""
 msgid "Currently Reading"
 msgstr ""
 
-#: LoanReadForm.html ReadButton.html.jinja account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html.jinja books/edit/edition.html openlibrary/plugins/openlibrary/home_member.py trending.html type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/plugins/openlibrary/home_member.py trending.html type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -859,7 +859,7 @@ msgstr ""
 msgid "Borrow \"%(title)s\""
 msgstr ""
 
-#: ReadButton.html.jinja add_provider.js book_providers/read_button.html.jinja books/edit/edition.html borrow/provider_popup_result.html.jinja type/list/embed.html widget.html
+#: add_provider.js book_providers/read_button.html.jinja books/edit/edition.html borrow/provider_popup_result.html.jinja openlibrary/core/lending.py type/list/embed.html widget.html
 msgid "Borrow"
 msgstr ""
 
@@ -7898,22 +7898,6 @@ msgstr ""
 msgid "Retry without filters?"
 msgstr ""
 
-#: ReadButton.html.jinja
-msgid "Read ebook from Internet Archive"
-msgstr ""
-
-#: ReadButton.html.jinja
-msgid "Special Access"
-msgstr ""
-
-#: ReadButton.html.jinja
-msgid "Special ebook access from the Internet Archive for patrons with qualifying print disabilities"
-msgstr ""
-
-#: ReadButton.html.jinja
-msgid "Borrow ebook from Internet Archive"
-msgstr ""
-
 #: ReadingOptionsMenu.html.jinja
 msgid "More reading options"
 msgstr ""
@@ -11279,6 +11263,27 @@ msgstr ""
 
 #: openlibrary/core/edits.py
 msgid "Unknown"
+msgstr ""
+
+#: openlibrary/core/lending.py
+#, python-format
+msgid "%(title)s using Read Aloud"
+msgstr ""
+
+#: openlibrary/core/lending.py
+msgid "Special Access"
+msgstr ""
+
+#: openlibrary/core/lending.py
+msgid "Special ebook access from the Internet Archive for patrons with qualifying print disabilities"
+msgstr ""
+
+#: openlibrary/core/lending.py
+msgid "Borrow ebook from Internet Archive"
+msgstr ""
+
+#: openlibrary/core/lending.py
+msgid "Read ebook from Internet Archive"
 msgstr ""
 
 #: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py openlibrary/plugins/upstream/code.py

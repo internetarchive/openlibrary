@@ -224,6 +224,7 @@ def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: 
         work_key=work_key,
         listen=False,
         analytics_override="BookCarousel|{action}Click|%s" % key,
+        in_carousel=True,
         # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
         cta_size="small" if layout == "ol-carousel" else "medium",
     )
