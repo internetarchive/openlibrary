@@ -120,8 +120,9 @@ export function initGoodreadsImport() {
             status.textContent = imported ? _('Imported') : _('Error');
             const reason = row.insertCell();
             if (failures.length) {
-                reason.className = 'error-imported';
-                reason.textContent = imported ? `${_('Warning')}: ${failures.join(', ')}` : failures.join(', ');
+                const details = failures.join(', ');
+                reason.className = imported ? 'warning-imported' : 'error-imported';
+                reason.textContent = imported ? fmt(_('Warning: %(details)s'), { details }) : details;
             }
             completed++;
             bar.style.width = `${(completed / books.length) * 100}%`;

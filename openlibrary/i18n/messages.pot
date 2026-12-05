@@ -9987,7 +9987,8 @@ msgid "Imported"
 msgstr ""
 
 #: goodreads_import.js
-msgid "Warning"
+#, python-format
+msgid "Warning: %(details)s"
 msgstr ""
 
 #: goodreads_import.js

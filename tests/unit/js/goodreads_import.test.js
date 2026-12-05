@@ -69,8 +69,7 @@ test('reports partial failures, custom shelves, and missing ISBN without stoppin
     const rows = [...document.querySelectorAll('tbody tr')];
     expect(rows[0].querySelector('.success-imported').textContent).toBe('Imported');
     expect(rows[0].classList.contains('import-failure')).toBe(false);
-    expect(rows[0].textContent).toContain('Warning:');
-    expect(rows[0].textContent).toContain('Failed to add rating, Failed to set the read date');
+    expect(rows[0].querySelector('.warning-imported').textContent).toBe('Warning: Failed to add rating, Failed to set the read date');
     expect(rows[1].textContent).toContain('Custom shelves are not supported');
     expect(rows[1].querySelector('.error-imported').textContent).toBe('Error');
     expect(rows[2].textContent).toContain('No ISBN');
