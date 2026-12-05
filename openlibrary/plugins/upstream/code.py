@@ -25,7 +25,7 @@ from infogami.utils.view import (
     safeint,
 )
 from openlibrary import accounts  # noqa: F401 side effects may be needed
-from openlibrary.core import lending
+from openlibrary.core import i18n_pages, lending  # noqa: F401 i18n_pages registers a template global
 from openlibrary.plugins.upstream import (
     addbook,
     addtag,
