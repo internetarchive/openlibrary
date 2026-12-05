@@ -87,7 +87,7 @@
                   itemtype="https://schema.org/Organization"
                   class="bookauthor">
                 {% if row.author_data %}
-                    {% with author_data=row.author_data, limit=9, overflow_url=row.work_edition_url %}
+                    {% with author_data=row.author_data, limit=9, overflow_url=row.work_edition_url, attrs='' %}
                         {% include "BookByline.html.jinja" %}
                     {% endwith %}
                 {% else %}
