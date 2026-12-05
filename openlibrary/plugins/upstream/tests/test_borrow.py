@@ -288,7 +288,6 @@ class TestInterstitialWording:
             url=url,
             book_provider=self.LIBRARY,
             wait=5,
-            fastapi=False,
         )
 
     @pytest.fixture(autouse=True)
