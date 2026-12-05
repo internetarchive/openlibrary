@@ -93,3 +93,74 @@ def test_new_api_checks_and_saves_to_current_site(current_site, monkeypatch):
     assert json.loads(code.new().POST()) == "/books/OL1M"
     assert current_site.get("/books/OL1M").title == "New book"
     assert current_site.changesets[-1]["kind"] == "test-create"
+
+
+def test_before_new_version_blocks_non_super_librarian_changing_edition_works(current_site, monkeypatch):
+    from infogami.core.db import ValidationException
+
+    current_site.quicksave("/books/OL1M", "/type/edition", title="Book", works=[{"key": "/works/OL1W"}])
+    monkeypatch.setattr(
+        code,
+        "get_current_user",
+        lambda: Mock(get_account=lambda: None, is_super_librarian_or_higher=lambda: False),
+    )
+
+    page = web.storage(
+        key="/books/OL1M",
+        type=web.storage(key="/type/edition"),
+        title="Book",
+        works=[{"key": "/works/OL2W"}],
+    )
+    with pytest.raises(ValidationException, match="Only super librarians and admins"):
+        code.hooks().before_new_version(page)
+
+
+def test_before_new_version_allows_non_super_librarian_unrelated_edition_edit(current_site, monkeypatch):
+    current_site.quicksave("/books/OL1M", "/type/edition", title="Book", works=[{"key": "/works/OL1W"}])
+    monkeypatch.setattr(
+        code,
+        "get_current_user",
+        lambda: Mock(get_account=lambda: None, is_super_librarian_or_higher=lambda: False),
+    )
+
+    page = web.storage(
+        key="/books/OL1M",
+        type=web.storage(key="/type/edition"),
+        title="Updated Title",
+        works=[{"key": "/works/OL1W"}],
+    )
+    code.hooks().before_new_version(page)
+
+
+def test_before_new_version_allows_super_librarian_changing_edition_works(current_site, monkeypatch):
+    current_site.quicksave("/books/OL1M", "/type/edition", title="Book", works=[{"key": "/works/OL1W"}])
+    monkeypatch.setattr(
+        code,
+        "get_current_user",
+        lambda: Mock(get_account=lambda: None, is_super_librarian_or_higher=lambda: True),
+    )
+
+    page = web.storage(
+        key="/books/OL1M",
+        type=web.storage(key="/type/edition"),
+        title="Book",
+        works=[{"key": "/works/OL2W"}],
+    )
+    code.hooks().before_new_version(page)
+
+
+def test_before_new_version_allows_non_super_librarian_linking_first_work(current_site, monkeypatch):
+    current_site.quicksave("/books/OL1M", "/type/edition", title="Orphan Book", works=[])
+    monkeypatch.setattr(
+        code,
+        "get_current_user",
+        lambda: Mock(get_account=lambda: None, is_super_librarian_or_higher=lambda: False),
+    )
+
+    page = web.storage(
+        key="/books/OL1M",
+        type=web.storage(key="/type/edition"),
+        title="Orphan Book",
+        works=[{"key": "/works/OL1W"}],
+    )
+    code.hooks().before_new_version(page)
