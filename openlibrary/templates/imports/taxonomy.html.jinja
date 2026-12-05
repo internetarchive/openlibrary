@@ -96,8 +96,37 @@
                     fresh from it against the <em>current</em> record at apply time, and validated against the published
                     schema both at submit and at apply. The precondition is the whole conflict model: there is no
                     three-way merge, so an edit either applies against the live record or fails without overwriting a
-                    change it did not expect.
+                    change it did not expect. A precondition "violation" where the field already equals the value you
+                    were setting is a success no-op, not a failure — it only fails when the live value differs from both
+                    your <code>based_on</code> value and your target.
                 </p>
+                <h4 class="imports-cap__example-label">Outcomes</h4>
+                <dl class="imports-concepts">
+                    <div class="imports-concepts__row">
+                        <dt class="imports-concepts__term">applied</dt>
+                        <dd class="imports-concepts__body">
+                            The change was made to the live record.
+                        </dd>
+                    </div>
+                    <div class="imports-concepts__row">
+                        <dt class="imports-concepts__term">conflict-failed</dt>
+                        <dd class="imports-concepts__body">
+                            A precondition failed — the record changed under you — so nothing was written.
+                        </dd>
+                    </div>
+                    <div class="imports-concepts__row">
+                        <dt class="imports-concepts__term">needs_review</dt>
+                        <dd class="imports-concepts__body">
+                            Held for a human to approve before it applies.
+                        </dd>
+                    </div>
+                    <div class="imports-concepts__row">
+                        <dt class="imports-concepts__term">invalid</dt>
+                        <dd class="imports-concepts__body">
+                            The submission failed schema validation.
+                        </dd>
+                    </div>
+                </dl>
             {% endif %}
         </section>
     {% endfor %}
