@@ -1,0 +1,14 @@
+{# Takes `ratings_count`, `ratings_average`, `cls`, `microdata`, and the language-bound `commify` and `format_decimal` helpers. #}
+{%- if ratings_count is defined and ratings_average is defined -%}
+    {% set stats_decimal = ratings_average | float - ratings_average | int %}
+    <span {% if cls is defined and cls %} class="{{ cls }}"{% endif %}
+          {% if microdata is not defined or microdata %} itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating"{% endif %}>
+        {% if microdata is not defined or microdata %}
+            <meta itemprop="ratingValue" content="{{ ratings_average }}" />
+            <meta itemprop="ratingCount" content="{{ ratings_count }}" />
+        {% endif %}
+        {% for _star in range(ratings_average | int) %}<span class="star star--small" aria-hidden="true">★</span>{% endfor %}
+        {% if stats_decimal >= 0.5 and stats_decimal < 1 %}<span class="star star--half star--small" aria-hidden="true">★</span>{% endif %}
+        <span>{{ ngettext('%(average)s (%(count)s rating)', '%(average)s (%(count)s ratings)', ratings_count, average=format_decimal(ratings_average), count=commify(ratings_count)) }}</span>
+    </span>
+{%- endif -%}

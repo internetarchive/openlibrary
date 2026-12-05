@@ -1,0 +1,15 @@
+{# Takes `link` (where "Not in Library" leads, when there is one) and `analytics_attribute` (trusted tracking attribute markup). #}
+{%- if link is defined -%}
+    {% if link %}
+        <div class="cta-button-group">
+            <a class="cta-btn"
+               href="{{ link }}"
+               {{ analytics_attribute | default('', true) | safe }}>{{ _("Not in Library") }}</a>
+        </div>
+    {% else %}
+        {# Nothing to act on, so this reads as a status line rather than a button. #}
+        <div class="cta-button-group">
+            <p class="waitinglist-message"><span>{{ _("Not in Library") }}</span></p>
+        </div>
+    {% endif %}
+{%- endif -%}
