@@ -22,6 +22,7 @@ from openlibrary import i18n as i18n_module
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
 from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.lending import ReadButtonState
 from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
@@ -442,6 +443,26 @@ def test_ngettext_formats_named_placeholders(request_context_fixture):
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3, num=7) }}").render() == "7 books"
 
 
+SAMPLE_LOAN_STATUS = {
+    "lending_state": "borrowable",
+    "is_book_page": True,
+    "ocaid": "abook00",
+    "edition_key": "OL1M",
+    "availability": {"is_lendable": True, "available_to_borrow": True},
+    "ia_read_button": ReadButtonState(
+        action="borrow",
+        label="Borrow",
+        title="Borrow ebook from Internet Archive",
+        analytics_action="Borrow",
+        stream_url="/borrow/ia/abook00?ref=ol",
+        listen_url="/borrow/ia/abook00?ref=ol&_autoReadAloud=show",
+        intent_attrs={"data-action": "Borrow"},
+        login_intent=True,
+        loan_userid=None,
+        show_menu=True,
+    ),
+}
+
 # Templates that compute from their inputs (arithmetic, ranges, numeric filters)
 # can't render from RenderableUndefined alone, so they get representative data.
 SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
@@ -452,6 +473,23 @@ SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
         "attrs": "",
         "show_years": False,
         "commify_list": ", ".join,
+    },
+    "LoanStatus.html.jinja": {"status": SAMPLE_LOAN_STATUS},
+    "SearchResultsWork.html.jinja": {
+        "row": {
+            "doc": {"key": "/works/OL1W"},
+            "full_title": "A Book",
+            "ocaid": "abook00",
+            "cover": "/static/images/icons/avatar_book-sm.png",
+            "cover_w": 84,
+            "cover_h": 115,
+            "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A"}],
+            "subjects": [{"href": "/subjects/fiction", "html": "<em>Fiction</em>"}],
+            "chapters": [{"before": "1. ", "match": "<em>Chapter</em>", "pagenum": "12", "url": "https://archive.org/details/abook00/page/12"}],
+            "ia_previews": [{"url": "/works/OL1W?edition=ia:abook00", "id": "abook00"}],
+            "loan_status": SAMPLE_LOAN_STATUS,
+        },
+        "preview_dialog": True,
     },
     "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
     "TrendingBadge.html.jinja": {
