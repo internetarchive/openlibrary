@@ -31,7 +31,7 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
         if (drag.y < SCROLL_EDGE && top < 0) step = -SCROLL_STEP;
         if (drag.y > window.innerHeight - SCROLL_EDGE && bottom > window.innerHeight) step = SCROLL_STEP;
         const previousScroll = window.scrollY;
-        if (step) window.scrollBy(0, step);
+        if (step) window.scrollBy({ top: step, behavior: 'instant' });
         showDropPosition();
         if (window.scrollY !== previousScroll) frame = requestAnimationFrame(updateDrag);
     }

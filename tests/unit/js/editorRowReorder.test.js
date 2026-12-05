@@ -83,6 +83,26 @@ test('mouse reordering works on a newly added row, with dragging limited to the 
     expect(keys().map(([, key]) => key)).toEqual(['D', 'A', 'B', 'C']);
 });
 
+test('scrolls immediately near the bottom edge while dragging through a long editor', () => {
+    const { container, rows } = mount();
+    container.getBoundingClientRect = () => ({ top: 100, bottom: innerHeight + 350 });
+    let updateDrag;
+    vi.stubGlobal('requestAnimationFrame', callback => {
+        updateDrag = callback;
+        return 1;
+    });
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    try {
+        pointer(rows()[0].querySelector('.mia__reorder'), 'pointerdown', 115);
+        pointer(container, 'pointermove', innerHeight - 12);
+        updateDrag();
+        expect(scrollBy).toHaveBeenCalledWith({ top: 14, behavior: 'instant' });
+        pointer(container, 'pointercancel', innerHeight - 12);
+    } finally {
+        scrollBy.mockRestore();
+    }
+});
+
 test('a click-sized movement leaves the order in place', () => {
     const { container, rows, keys } = mount();
     pointer(rows()[0].querySelector('.mia__reorder'), 'pointerdown', 115);
