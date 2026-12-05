@@ -1,37 +1,35 @@
 {# djlint:off H021 #}
 {# Takes `doc` (a Solr work with trending scores) and `today` (a callable returning the current date). #}
-{%- if doc is defined -%}
-    {% set weekday = today().weekday() %}
-    {% set ns = namespace(scores=[]) %}
-    {% for i in range(weekday, weekday - 7, -1) %}
-        {% set ns.scores = ns.scores + [doc.get('trending_score_daily_%d' % (i % 7), 0)] %}
-    {% endfor %}
-    {% set scores = ns.scores | reverse | list %}
-    {% set scores = scores + [doc.get('trending_score_hourly_sum', 0)] %}
-    {% set max_score = [scores | max, 40] | max %}
-    <div class="trending-badge"
-         title="{{ _('This is only visible to librarians.') }}">
-        {% if doc.trending_z_score >= 4 %}
-            🡽
-        {% elif doc.trending_z_score >= 2 %}
-            ⇗
-        {% elif doc.trending_z_score >= 0.5 %}
-            ↗
-        {% elif doc.trending_z_score >= -0.5 %}
-            ↔
-        {% elif doc.trending_z_score >= -2 %}
-            ↘
-        {% elif doc.trending_z_score >= -4 %}
-            ⇘
-        {% else %}
-            🡾
-        {% endif %}
-        {{ _('Trending: %(score).2f', score=doc.trending_z_score) }}
-        <span class="trending-badge__chart">
-            {% for score in scores %}
-                {% set height = [((score / max_score) * 16) | int, 2] | max %}
-                <span title="{{ score }}" style="height: {{ height }}px;"></span>
-            {% endfor %}
-        </span>
-    </div>
-{%- endif -%}
+{% set weekday = today().weekday() %}
+{% set ns = namespace(scores=[]) %}
+{% for i in range(weekday, weekday - 7, -1) %}
+    {% set ns.scores = ns.scores + [doc.get('trending_score_daily_%d' % (i % 7), 0)] %}
+{% endfor %}
+{% set scores = ns.scores | reverse | list %}
+{% set scores = scores + [doc.get('trending_score_hourly_sum', 0)] %}
+{% set max_score = [scores | max, 40] | max %}
+<div class="trending-badge"
+     title="{{ _('This is only visible to librarians.') }}">
+    {% if doc.trending_z_score >= 4 %}
+        🡽
+    {% elif doc.trending_z_score >= 2 %}
+        ⇗
+    {% elif doc.trending_z_score >= 0.5 %}
+        ↗
+    {% elif doc.trending_z_score >= -0.5 %}
+        ↔
+    {% elif doc.trending_z_score >= -2 %}
+        ↘
+    {% elif doc.trending_z_score >= -4 %}
+        ⇘
+    {% else %}
+        🡾
+    {% endif %}
+    {{ _('Trending: %(score).2f', score=doc.trending_z_score) }}
+    <span class="trending-badge__chart">
+        {% for score in scores %}
+            {% set height = [((score / max_score) * 16) | int, 2] | max %}
+            <span title="{{ score }}" style="height: {{ height }}px;"></span>
+        {% endfor %}
+    </span>
+</div>

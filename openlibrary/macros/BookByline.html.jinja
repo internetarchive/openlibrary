@@ -15,22 +15,20 @@
         <span {{ attrs | safe }}>{{ rendered }}</span>
     {%- endif -%}
 {%- endmacro %}
-{%- if author_data is defined -%}
-    {% set limit = author_data | length if limit is not defined or limit is none else limit %}
-    {% set remaining = [author_data | length - limit, 0] | max %}
-    {% set ns = namespace(items=[]) %}
-    {% for author in author_data[:limit] %}
-        {% set link %}{{ author_link(author, attrs | default('', true), show_years | default(false), truncate, extract_year) }}{% endset %}
-            {% set ns.items = ns.items + [link] %}
-        {% endfor %}
-        {% if remaining > 0 %}
-            {% set overflow %}<small><em><a href="{{ overflow_url }}" {{ attrs | default('', true) | safe }}>{{ ngettext('%(n)s other', '%(n)s others', remaining, n=remaining) }}</a></em></small>{% endset %}
-            {% set ns.items = ns.items + [overflow] %}
-        {% endif %}
-        {% if ns.items %}
-            {% set names = commify_list(ns.items) | safe %}
-            {{ _("by %(name)s", name=names) }}
-        {% else %}
-            {{ _("by an <em>unknown author</em>") | safe }}
-        {% endif %}
-    {%- endif -%}
+{% set limit = author_data | length if limit is none else limit %}
+{% set remaining = [author_data | length - limit, 0] | max %}
+{% set ns = namespace(items=[]) %}
+{% for author in author_data[:limit] %}
+    {% set ns.items = ns.items + [author_link(author, attrs | default('', true), show_years | default(false), truncate, extract_year)] %}
+{% endfor %}
+{% if remaining > 0 %}
+    {% set overflow -%}
+        <small><em><a href="{{ overflow_url }}" {{ attrs | default('', true) | safe }}>{{ ngettext('%(n)s other', '%(n)s others', remaining, n=remaining) }}</a></em></small>
+    {%- endset %}
+    {% set ns.items = ns.items + [overflow] %}
+{% endif %}
+{% if ns.items %}
+    {{ _("by %(name)s", name=commify_list(ns.items) | safe) }}
+{% else %}
+    {{ _("by an <em>unknown author</em>") | safe }}
+{% endif %}
