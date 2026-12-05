@@ -41,7 +41,7 @@ class TestImportApiEditDispatch:
 
     def test_applies_edit_when_version_matches(self, monkeypatch, mock_site):
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "Old"})  # rev 1
-        reply = self._post(monkeypatch, mock_site, {"key": "/books/OL1M", "v": "1", "title": "New"})
+        reply = self._post(monkeypatch, mock_site, {"edition": "/books/OL1M", "based_on": 1, "set": {"title": "New"}})
         parsed = json.loads(reply)
         assert parsed["success"] is True
         assert parsed["edition"] == {"key": "/books/OL1M", "status": "modified"}
@@ -51,24 +51,24 @@ class TestImportApiEditDispatch:
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "v1"})
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "v2"})  # rev 2
         with pytest.raises(web.HTTPError) as exc_info:
-            self._post(monkeypatch, mock_site, {"key": "/books/OL1M", "v": "1", "title": "patch"})
+            self._post(monkeypatch, mock_site, {"edition": "/books/OL1M", "based_on": 1, "set": {"title": "patch"}})
         assert json.loads(exc_info.value.data)["error_code"] == "version-conflict"
         assert mock_site.get("/books/OL1M").title == "v2"  # untouched
 
     def test_missing_target_is_an_error(self, monkeypatch, mock_site):
         with pytest.raises(web.HTTPError) as exc_info:
-            self._post(monkeypatch, mock_site, {"key": "/books/OL404M", "v": "1", "title": "x"})
+            self._post(monkeypatch, mock_site, {"edition": "/books/OL404M", "based_on": 1, "set": {"title": "x"}})
         assert json.loads(exc_info.value.data)["error_code"] == "edit-target-missing"
 
     def test_preview_does_not_mutate(self, monkeypatch, mock_site):
         mock_site.save({"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "Old"})
-        reply = self._post(monkeypatch, mock_site, {"key": "/books/OL1M", "v": "1", "title": "New"}, preview=True)
+        reply = self._post(monkeypatch, mock_site, {"edition": "/books/OL1M", "based_on": 1, "set": {"title": "New"}}, preview=True)
         assert json.loads(reply)["edit"]["status"] == "preview"
         assert mock_site.get("/books/OL1M").title == "Old"  # unchanged
         assert mock_site.get("/books/OL1M").revision == 1
 
     def test_non_edit_json_still_goes_to_the_import_parser(self, monkeypatch, mock_site):
-        # A new-record import (no top-level `key`) must not be treated as an edit.
+        # A new-record import (no work/edition/author target) must not be treated as an edit.
         # It should reach parse_data; signal that by making parse_data observable.
         called = {}
         monkeypatch.setattr(code, "parse_data", lambda data: (called.setdefault("hit", True), (None, None))[1])

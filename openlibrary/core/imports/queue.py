@@ -479,19 +479,19 @@ class ImportItem(web.storage):
     def apply_edit(self, record: dict) -> Edition | None:
         """Apply a queued edit submission to the live catalog.
 
-        An edit submission is a patch on a specific base version of an existing
-        record (``openlibrary.core.edit_submissions``, #14750). On a clean apply
-        the row is marked ``modified``; a version conflict is routed back to
-        ``needs_review`` (keeping its data so it can be rebased) rather than
-        silently overwriting newer data; a missing target or malformed patch is
-        marked ``failed``.
+        An edit submission is a value-based IR (verbs set/add/remove/unset on an
+        existing record; ``openlibrary.core.edit_submissions``, #14750). On a
+        clean apply the row is marked ``modified``; a verb-precondition conflict
+        is routed back to ``needs_review`` (keeping its data so it can be rebased
+        on re-review) rather than silently overwriting newer data; a missing
+        target or malformed/invalid patch is marked ``failed``.
         """
         from openlibrary.core.edit_submissions import (
             EditOutcome,
             apply_edit_submission,
         )
 
-        comment = f"BookWorm edit submission (batch {self.batch_id}, base v{record.get('v')})"
+        comment = f"BookWorm edit submission (batch {self.batch_id}, based_on v{record.get('based_on')})"
         try:
             result = apply_edit_submission(record, comment=comment)
         except Exception:

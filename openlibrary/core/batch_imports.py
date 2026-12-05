@@ -82,8 +82,10 @@ def _edit_ia_id(record: dict) -> str:
     import keying. ``edit:{key}:{hash}`` keeps the row recognisable as an edit
     and unique per distinct patch within a batch.
     """
+    from openlibrary.core.edit_submissions import edit_target_key
+
     patch_hash = generate_hash(json.dumps(record, sort_keys=True).encode("utf-8"), length=12)
-    return f"edit:{record['key']}:{patch_hash}"
+    return f"edit:{edit_target_key(record)}:{patch_hash}"
 
 
 def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
@@ -114,11 +116,12 @@ def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
         try:
             raw_record = json.loads(line)
 
-            # An edit submission targets an existing record (it carries a `key`
-            # + base version `v`). It is a patch to be played on a specific
-            # version of the live document, not a new-record import, so it is
-            # validated for edit shape rather than run through the import
-            # edition builder. See openlibrary.core.edit_submissions (#14750).
+            # An edit submission targets an existing record (a work/edition/
+            # author target + verbs set/add/remove/unset + `based_on`). It is a
+            # value-based IR applied to the live document, not a new-record
+            # import, so it is validated for edit shape rather than run through
+            # the import edition builder. See openlibrary.core.edit_submissions
+            # (#14750).
             if is_edit_submission(raw_record):
                 if edit_errors := validate_edit_submission(raw_record):
                     errors.extend(BatchImportError(line_number=index + 1, error_message=msg) for msg in edit_errors)

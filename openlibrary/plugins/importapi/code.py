@@ -188,16 +188,18 @@ class importapi:
         raise web.HTTPError("400 Bad Request", data=json.dumps(content))
 
     def _apply_edit_submission(self, record: dict, preview: bool) -> str:
-        """Apply a BookWorm edit submission (a patch on a versioned record).
+        """Apply a BookWorm edit submission (a value-based IR on a record).
 
-        An edit submission (#14750) carries an existing ``key`` + base version
-        ``v``; it is applied against the live document rather than parsed as a
-        new-record import. This is the server-side apply step the batch-review
-        drain (manage-imports -> /api/import) reaches for queued edits.
+        An edit submission (#14750) targets an existing ``work``/``edition``/
+        ``author`` with verbs (set/add/remove/unset) + ``based_on``; it is
+        applied against the live document rather than parsed as a new-record
+        import. This is the server-side apply step the batch-review drain
+        (manage-imports -> /api/import) reaches for queued edits.
         """
         from openlibrary.core.edit_submissions import (
             EditOutcome,
             apply_edit_submission,
+            edit_target_key,
             validate_edit_submission,
         )
 
@@ -206,7 +208,7 @@ class importapi:
             errors = validate_edit_submission(record)
             if errors:
                 return self.error("edit-invalid", "; ".join(errors))
-            return json.dumps({"success": True, "edit": {"key": record["key"], "status": "preview"}})
+            return json.dumps({"success": True, "edit": {"key": edit_target_key(record), "status": "preview"}})
 
         try:
             result = apply_edit_submission(record)
@@ -232,8 +234,8 @@ class importapi:
         data = web.data()
 
         # BookWorm edit submissions (#14750) ride the same endpoint as imports
-        # but are a patch on an existing versioned record (top-level `key` + base
-        # version `v`), not a new-record import. Route them to the apply step
+        # but are a value-based IR on an existing record (a work/edition/author
+        # target + verbs), not a new-record import. Route them to the apply step
         # before the import parser, which would otherwise mis-read them as an
         # incomplete new edition.
         if (record := _try_json_object(data)) is not None and is_edit_submission(record):
