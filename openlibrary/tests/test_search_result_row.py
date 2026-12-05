@@ -1,14 +1,10 @@
 """The search result row, rendered through its Templetor wrapper and Jinja template."""
 
-from unittest.mock import MagicMock
-
 import pytest
 import web
 from bs4 import BeautifulSoup
 
 from infogami.utils import macro
-from openlibrary.core.jinja import render_jinja_template
-from openlibrary.plugins.upstream import loan_status
 
 
 @pytest.fixture
@@ -44,7 +40,6 @@ def test_a_solr_work_row(render_row):
 
     assert "A Work" in html
     assert "Jane Doe" in html
-    assert "bookPreview" in html
 
 
 def test_highlighting_and_librarian_extras(render_row):
@@ -71,19 +66,6 @@ def test_a_row_without_a_cover_reserves_the_placeholder_size(render_row):
     assert "avatar_book-sm.png" in html
     assert 'width="84"' in html
     assert 'height="115"' in html
-
-
-def test_a_partner_book_without_a_readable_acquisition_gets_no_button(request_context_fixture, monkeypatch):
-    request_context_fixture(lang="en")
-    monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
-    status = loan_status.build_loan_status({"key": "/books/OL1M", "title": "A Book"}, user=None, lending_state="partner")
-
-    html = render_jinja_template(
-        "LoanStatus.html.jinja", status=status, datestr=str, datetimestr_utc=str, datetime_from_isoformat=str, get_preserve_intent_attrs=dict
-    )
-
-    assert "cta-" not in html
-    assert "Learn More" not in html
 
 
 def test_the_preview_dialog_sits_inside_the_first_row(render_row):

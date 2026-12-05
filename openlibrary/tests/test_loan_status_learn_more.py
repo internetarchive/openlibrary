@@ -5,11 +5,15 @@ line. That holds for carousel cards, search results (list and grid), lists and
 the reading log alike. The book page keeps its own buttons and text.
 """
 
+from unittest.mock import MagicMock
+
 import pytest
 import web
 from bs4 import BeautifulSoup
 
 from infogami.utils import macro
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.plugins.upstream import loan_status
 
 
 def _render(render_template, monkeypatch, lending_state, book_page=False, doc=None):
@@ -105,3 +109,12 @@ def test_the_book_page_gets_the_preview_dialog(render_template, request_context_
     soup = _render(render_template, monkeypatch, "preview_only", book_page=True)
     assert soup.find(class_="preview-btn") is not None
     assert soup.find(id="bookPreview") is not None
+
+
+def test_a_partner_book_without_a_readable_acquisition_gets_no_button(request_context_fixture, monkeypatch):
+    """Not the Learn More or library lookup a book with nothing to read here would get."""
+    request_context_fixture(lang="en")
+    monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=None)))
+    status = loan_status.build_loan_status({"key": "/books/OL1M", "title": "A Book"}, user=None, lending_state="partner")
+
+    assert render_jinja_template("LoanStatus.html.jinja", status=status).strip() == ""
