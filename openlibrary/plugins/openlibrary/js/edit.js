@@ -1,7 +1,5 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import { _, fmt } from './i18n.js';
-import { init as initAutocomplete } from './autocomplete';
+import { initCsvAutocomplete, initMultiInputAutocomplete } from './autocomplete.js';
 import { RecentValueStore } from './recent-values.js';
 import { initRepeater } from './repeat.js';
 import { isValidURL } from './nonjquery_utils.js';
@@ -15,20 +13,6 @@ function showRepeatError(error, field, message) {
     error.hidden = false;
     field.focus();
     return false;
-}
-
-/**
- * This is needed because jQuery has no forEach equivalent that works with jQuery elements instead of DOM elements
- * @param selector - css selector used by jQuery
- * @returns {*[]} - array of jQuery elements
- */
-function getJqueryElements(selector) {
-    const queryResult = $(selector);
-    const jQueryElementArray = [];
-    for (let i = 0; i < queryResult.length; i++) {
-        jQueryElementArray.push(queryResult.eq(i));
-    }
-    return jQueryElementArray;
 }
 
 export function initRoleValidation() {
@@ -87,152 +71,92 @@ export function initClassificationValidation() {
 }
 
 export function initLanguageMultiInputAutocomplete() {
-    initAutocomplete();
-    $(function () {
-        getJqueryElements('.multi-input-autocomplete--language').forEach(jqueryElement => {
-            jqueryElement.setup_multi_input_autocomplete(
-                render_language_field,
-                {
-                    endpoint: '/languages/_autocomplete',
-                    sortable: true,
-                    recent_store: new RecentValueStore('languages')
-                },
-                {
-                    max: 6,
-                    formatItem: render_language_autocomplete_item
-                }
-            );
-        });
-    });
-}
-
-export function initWorksMultiInputAutocomplete() {
-    initAutocomplete();
-    $(function () {
-        getJqueryElements('.multi-input-autocomplete--works').forEach(jqueryElement => {
-            /* Values in the html passed from Python code */
-            const dataConfig = JSON.parse(jqueryElement[0].dataset.config || '{}');
-            jqueryElement.setup_multi_input_autocomplete(
-                render_work_field,
-                {
-                    endpoint: '/works/_autocomplete',
-                    addnew: dataConfig['addnew'] || false,
-                    new_name: _('-- Move to a new work'),
-                    allow_empty: dataConfig['allow_empty'] || false
-                },
-                {
-                    minChars: 2,
-                    max: 11,
-                    matchSubset: false,
-                    autoFill: true,
-                    formatItem: render_work_autocomplete_item
-                }
-            );
-        });
-    });
-
-    // Show the new work options checkboxes only if "New work" selected
-    $('input[name="works--0"]').on('autocompleteselect', function (_event, ui) {
-        $('.new-work-options').toggle(ui.item.key === '__new__');
-    });
-}
-
-export function initSeedsMultiInputAutocomplete() {
-    initAutocomplete();
-    $(function () {
-        getJqueryElements('.multi-input-autocomplete--seeds').forEach(jqueryElement => {
-            /* Values in the html passed from Python code */
-            jqueryElement.setup_multi_input_autocomplete(
-                render_seed_field,
-                {
-                    endpoint: '/works/_autocomplete',
-                    addnew: false,
-                    allow_empty: true,
-                    sortable: true
-                },
-                {
-                    minChars: 2,
-                    max: 11,
-                    matchSubset: false,
-                    autoFill: true,
-                    formatItem: render_lazy_work_preview
-                }
-            );
+    document.querySelectorAll('.multi-input-autocomplete--language').forEach(container => {
+        initMultiInputAutocomplete(container, render_language_field, {
+            endpoint: '/languages/_autocomplete',
+            max: 6,
+            formatItem: render_language_autocomplete_item,
+            requirePickMessage: _('Please choose a language from the suggestions.'),
+            sortable: true,
+            recentStore: new RecentValueStore('languages')
         });
     });
 }
 
 export function initAuthorMultiInputAutocomplete() {
-    initAutocomplete();
-    getJqueryElements('.multi-input-autocomplete--author').forEach(jqueryElement => {
-        /* Values in the html passed from Python code */
-        const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
-        jqueryElement.setup_multi_input_autocomplete(
-            render_author.bind(null, dataConfig.name_path, dataConfig.dict_path, false),
-            {
-                endpoint: '/authors/_autocomplete',
-                // Don't render "Create new author" if searching by key
-                addnew: query => !/OL\d+A/i.test(query),
-                require_pick_message: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
-                sortable: true
-            },
-            {
-                minChars: 2,
-                max: 11,
-                matchSubset: false,
-                autoFill: true,
-                formatItem: render_author_autocomplete_item
-            }
-        );
+    document.querySelectorAll('.multi-input-autocomplete--author').forEach(container => {
+        const config = JSON.parse(container.dataset.config);
+        initMultiInputAutocomplete(container, render_author.bind(null, config.name_path, config.dict_path, false), {
+            endpoint: '/authors/_autocomplete',
+            max: 11,
+            formatItem: render_author_autocomplete_item,
+            // Don't offer to create an author when searching by key.
+            addNew: query => !/OL\d+A/i.test(query),
+            requirePickMessage: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
+            sortable: true
+        });
     });
 }
 
 export function initSeriesMultiInputAutocomplete() {
-    initAutocomplete();
-    getJqueryElements('.multi-input-autocomplete--series').forEach(jqueryElement => {
-        /* Values in the html passed from Python code */
-        const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
-        jqueryElement.setup_multi_input_autocomplete(
-            render_series.bind(null, dataConfig.name_path, dataConfig.dict_path, false),
-            {
-                endpoint: '/series/_autocomplete',
-                // Don't render "Create new series" if searching by key
-                addnew: query => !/OL\d+L/i.test(query),
-                require_pick_message: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
-                sortable: true,
-                recent_store: new RecentValueStore('series')
-            },
-            {
-                minChars: 2,
-                max: 11,
-                matchSubset: false,
-                autoFill: true,
-                formatItem: render_series_autocomplete_item
+    document.querySelectorAll('.multi-input-autocomplete--series').forEach(container => {
+        const config = JSON.parse(container.dataset.config);
+        initMultiInputAutocomplete(container, render_series.bind(null, config.name_path, config.dict_path, false), {
+            endpoint: '/series/_autocomplete',
+            max: 11,
+            formatItem: render_series_autocomplete_item,
+            addNew: query => !/OL\d+L/i.test(query),
+            requirePickMessage: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
+            sortable: true,
+            recentStore: new RecentValueStore('series')
+        });
+    });
+}
+
+export function initWorksMultiInputAutocomplete() {
+    document.querySelectorAll('.multi-input-autocomplete--works').forEach(container => {
+        const config = JSON.parse(container.dataset.config || '{}');
+        initMultiInputAutocomplete(container, render_work_field, {
+            endpoint: '/works/_autocomplete',
+            max: 11,
+            formatItem: render_work_autocomplete_item,
+            addNew: config.addnew,
+            newName: _('-- Move to a new work'),
+            allowEmpty: config.allow_empty,
+            // Only an explicit selection changes the edition's parent work.
+            preserveKey: true
+        });
+        const copyOptions = container.nextElementSibling;
+        container.addEventListener('ol-autocomplete-select', event => {
+            if (event.target.name === 'works--0' && copyOptions?.matches('.new-work-options')) {
+                copyOptions.style.display = event.detail.isNew ? '' : 'none';
             }
-        );
+        });
+    });
+}
+
+export function initSeedsMultiInputAutocomplete() {
+    document.querySelectorAll('.multi-input-autocomplete--seeds').forEach(container => {
+        initMultiInputAutocomplete(container, render_seed_field, {
+            endpoint: '/works/_autocomplete',
+            max: 11,
+            formatItem: render_lazy_work_preview,
+            requirePickMessage: _('Please choose a book from the suggestions.'),
+            allowEmpty: true,
+            sortable: true
+        });
     });
 }
 
 export function initSubjectsAutocomplete() {
-    initAutocomplete();
-    getJqueryElements('.csv-autocomplete--subjects').forEach(jqueryElement => {
-        const dataConfig = JSON.parse(jqueryElement[0].dataset.config);
-        jqueryElement.setup_csv_autocomplete(
-            'textarea',
-            {
-                endpoint: `/subjects_autocomplete?type=${dataConfig.facet}`,
-                addnew: false
-            },
-            {
-                formatItem: render_subject_autocomplete_item
-            }
-        );
-    });
-
-    /* Resize textarea to fit on input */
-    $('.csv-autocomplete--subjects textarea').on('input', function () {
-        this.style.height = 'auto';
-        this.style.height = `${this.scrollHeight + 5}px`;
+    document.querySelectorAll('.csv-autocomplete--subjects').forEach(container => {
+        const { facet } = JSON.parse(container.dataset.config);
+        const input = container.querySelector('textarea');
+        initCsvAutocomplete(input, `/subjects_autocomplete?type=${facet}`, render_subject_autocomplete_item);
+        input.addEventListener('input', () => {
+            input.style.height = 'auto';
+            input.style.height = `${input.scrollHeight + 5}px`;
+        });
     });
 }
 

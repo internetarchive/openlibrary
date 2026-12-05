@@ -53,11 +53,6 @@ initAnalytics();
 
 // Initialise some things
 $(function () {
-    const $autocomplete = $('.multi-input-autocomplete');
-    if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init());
-    }
-
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
