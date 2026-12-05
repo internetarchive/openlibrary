@@ -8182,24 +8182,6 @@ msgid "Buy this book"
 msgstr ""
 
 #: contribute/parts.html.jinja
-#, python-format
-msgid "one of %(count)s editions of this work"
-msgstr ""
-
-#: contribute/parts.html.jinja
-#, python-format
-msgid "Why this book: on about %(count)s readers' shelves."
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Go to book page"
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Go to edit page"
-msgstr ""
-
-#: contribute/parts.html.jinja
 msgid "Just saved"
 msgstr ""
 
@@ -8211,6 +8193,10 @@ msgstr ""
 #: contribute/parts.html.jinja
 #, python-format
 msgid "%(field)s added"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to book page"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -8314,6 +8300,10 @@ msgstr ""
 
 #: contribute/parts.html.jinja
 msgid "View scan"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to edit page"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -9740,6 +9730,11 @@ msgstr ""
 
 #: lit/OlSnippetCard.js
 msgid "Delete snippet"
+msgstr ""
+
+#: lit/OlTaskBook.js
+#, python-format
+msgid "one of %(count)s editions of this work"
 msgstr ""
 
 #: lit/alert-dialog.js
