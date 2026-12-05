@@ -43,8 +43,9 @@
                     <div style="display: flex;
                                 justify-content: flex-end"
                          title="{{ _('This is only visible to super librarians.') }}">
-                        <label style="padding: 4px; display: inline-block" data-solr-editions-toggle>
+                        <label style="padding: 4px; display: inline-block">
                             <input type="checkbox"
+                                   data-solr-editions-toggle
                                    {% if has_solr_editions_enabled %} checked="checked"{% endif %} />
                             {{ _("Solr Editions") }}
                         </label>

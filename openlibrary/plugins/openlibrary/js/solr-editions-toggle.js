@@ -5,16 +5,13 @@
  */
 
 /**
- * @param {HTMLElement} toggle - the label element wrapping the checkbox.
+ * @param {HTMLInputElement} checkbox - the checkbox element.
  * @param {() => void} [reload] - how to reload the page; injectable because jsdom's
  *   `window.location.reload` can't be replaced.
  */
-export function initSolrEditionsToggle(toggle, reload = () => window.location.reload()) {
-    const checkbox = toggle.querySelector('input[type="checkbox"]');
-    if (!checkbox) return;
-
+export function initSolrEditionsToggle(checkbox, reload = () => window.location.reload()) {
     checkbox.addEventListener('change', () => {
-        document.cookie = `SOLR_EDITIONS=${checkbox.checked ? 'true' : 'false'}`;
+        document.cookie = `SOLR_EDITIONS=${checkbox.checked ? 'true' : 'false'}; path=/`;
         reload();
     });
 }
