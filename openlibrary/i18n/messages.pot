@@ -189,7 +189,7 @@ msgstr ""
 msgid "Added Time"
 msgstr ""
 
-#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html status.html.jinja
+#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja status.html.jinja
 msgid "Status"
 msgstr ""
 
@@ -886,93 +886,93 @@ msgstr ""
 msgid "on <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"%(link)s\">openlibrary.org</a>"
 msgstr ""
 
-#: search/authors.html.jinja search/lists.html.jinja search/subjects.html.jinja work_search.html
+#: search/authors.html.jinja search/lists.html.jinja search/subjects.html.jinja work_search.html.jinja
 msgid "Checking Search Inside matches"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Search Books"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Keywords"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "This is only visible to super librarians."
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Solr Editions"
 msgstr ""
 
-#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html work_search.html
+#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html work_search.html.jinja
 msgid "Readable Only"
 msgstr ""
 
-#: account/reading_log.html search/inside.html.jinja type/author/view.html work_search.html
+#: account/reading_log.html search/inside.html.jinja type/author/view.html work_search.html.jinja
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
-#: search-modal/constants.js search/inside.html.jinja work_search.html
+#: search-modal/constants.js search/inside.html.jinja work_search.html.jinja
 msgid "Search languages…"
 msgstr ""
 
-#: books/edit/edition.html contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py openlibrary/plugins/worksearch/languages.py search-modal/constants.js work_search.html
+#: books/edit/edition.html contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py openlibrary/plugins/worksearch/languages.py search-modal/constants.js work_search.html.jinja
 msgid "Languages"
 msgstr ""
 
-#: search/inside.html.jinja work_search.html
+#: search/inside.html.jinja work_search.html.jinja
 msgid "Filter by language"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 #, python-format
 msgid "%(start)s - %(end)s of %(total)s result"
 msgid_plural "%(start)s - %(end)s of %(total)s results"
 msgstr[0] ""
 msgstr[1] ""
 
-#: work_search.html
+#: work_search.html.jinja
 #, python-format
 msgid "%(start)s - %(end)s of over %(total)s result"
 msgid_plural "%(start)s - %(end)s of over %(total)s results"
 msgstr[0] ""
 msgstr[1] ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "The search engine returned an error."
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Solr Debugging:"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Full URL:"
 msgstr ""
 
-#: search-modal/constants.js work_search.html
+#: search-modal/constants.js work_search.html.jinja
 msgid "No matching books or authors"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html.jinja
 msgid "Books"
 msgstr ""
 
-#: work_search.html
+#: work_search.html.jinja
 #, python-format
 msgid "Searching solr took %(count)s seconds"
 msgstr ""
@@ -1049,7 +1049,7 @@ msgstr ""
 msgid "Get your free Open Library card and borrow digital books from the nonprofit Internet Archive"
 msgstr ""
 
-#: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html librarian-dashboard/index.js librarian_dashboard/data_quality_table.html search/work_search_facets.html.jinja signup.js
+#: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html librarian-dashboard/index.js librarian_dashboard/data_quality_table.html.jinja search/work_search_facets.html.jinja signup.js
 msgid "Loading..."
 msgstr ""
 
@@ -3234,7 +3234,7 @@ msgstr ""
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
 msgid "Author"
 msgstr ""
 
@@ -5167,11 +5167,11 @@ msgstr ""
 msgid "<strong>You are not <a href=\"/account/login\" title=\"Log in now\">logged in</a>.</strong> Open Library will record your IP address and include it in this page's publicly accessible edit history. If you <a href=\"/account/create\" title=\"Create an Open Library account\">create an account</a>, your IP address is concealed and you can more easily keep track of all your edits and additions."
 msgstr ""
 
-#: librarian_dashboard/data_quality_table.html
+#: librarian_dashboard/data_quality_table.html.jinja
 msgid "Data quality table"
 msgstr ""
 
-#: librarian_dashboard/data_quality_table.html
+#: librarian_dashboard/data_quality_table.html.jinja
 msgid "Quality Criteria"
 msgstr ""
 
@@ -6046,15 +6046,15 @@ msgstr ""
 msgid "No more results. Try an earlier page."
 msgstr ""
 
-#: search/layout_options.html
+#: search/layout_options.html.jinja
 msgid "View as"
 msgstr ""
 
-#: search/layout_options.html stats/lists.html.jinja
+#: search/layout_options.html.jinja stats/lists.html.jinja
 msgid "List"
 msgstr ""
 
-#: search/layout_options.html
+#: search/layout_options.html.jinja
 msgid "Grid"
 msgstr ""
 
@@ -9233,7 +9233,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js signup.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -9950,6 +9950,11 @@ msgid "That excerpt is too long."
 msgstr ""
 
 #: edit.js
+#, python-format
+msgid "From page %(pages)s."
+msgstr ""
+
+#: edit.js
 msgid "Please provide a label."
 msgstr ""
 
@@ -10064,6 +10069,10 @@ msgstr ""
 msgid "Copy embed code to clipboard:"
 msgstr ""
 
+#: signup.js
+msgid "A qualifying program must be selected"
+msgstr ""
+
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be between 3 and 20 characters"
 msgstr ""
@@ -10074,10 +10083,6 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py signup.js
 msgid "Must be a valid email address"
-msgstr ""
-
-#: signup.js
-msgid "A qualifying program must be selected"
 msgstr ""
 
 #: snippets.js

@@ -1,4 +1,4 @@
-$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, lending_state=None, cta_size='medium')
+$def with (doc, work_key=None, listen=True, is_book_page=False, check_loan_status=False, user_lists=None, analytics_override=None, lending_state=None, cta_size='medium', debug=None)
 $# Takes following parameters:
 $# * doc - Can be a Work, Edition, or solr dict.
 $# * listen - whether to display listen button
@@ -9,7 +9,10 @@ $# * lending_state - pass in when already resolved (e.g. /works and /books
 $#     pages, via prepare_book_page()) to avoid recomputing it below
 $# * cta_size - ol-button size for the buttons; ol-carousel cards pass 'small'
 $#     (the legacy .cta-btn is sized to match in buttonCta.css)
+$# * debug - whether to print the loan-status timings; the caller passes it when
+$#     rendering from outside web.py (a FastAPI page), else the ?debug param decides
 $#
+$ debug = bool(query_param('debug')) if debug is None else debug
 $# Off the book page (carousels, search results, lists, the reading log) a book
 $# always ends in a button: one that can't be read here gets one secondary
 $# "Learn More" to its page instead of a preview, a library lookup, or a status
@@ -197,7 +200,7 @@ $elif is_book_page:
 $else:
   $:learn_more()
 
-$if query_param('debug'):
+$if debug:
   $ loanstatus_end_time = time() - loanstatus_start_time
   <p>get_waiting_loan_for(ocaid) took $("%.2f" % waiting_loan_total_time) seconds</p>  $# detect-missing-i18n-skip-line
   <p>get_loan_for(ocaid) took $("%.2f" % get_loan_for_total_time) seconds</p>  $# detect-missing-i18n-skip-line
