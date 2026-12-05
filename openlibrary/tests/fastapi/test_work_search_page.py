@@ -21,12 +21,7 @@ from openlibrary.fastapi.search import SearchNav, SortLinks
 from openlibrary.fastapi.shared.site_page import get_shell_user
 from openlibrary.fastapi.work_search import pages, search_page
 from openlibrary.plugins.worksearch import code as worksearch_code
-from openlibrary.plugins.worksearch.code import (
-    SearchResponse,
-    prepare_search_input,
-    search_param,
-    search_q_list,
-)
+from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
 from openlibrary.utils.request_context import site as site_context
 
 
@@ -93,6 +88,7 @@ def test_trailing_slash_redirects(client):
         # whitespace and empty values are cleaned out
         ("/search?q=%20tolkien%20", "/search?q=tolkien"),
         ("/search?q=tolkien&foo=", "/search?q=tolkien"),
+        ("/search?q=", "/search"),
         # the plural aliases are renamed
         ("/search?authors=twain", "/search?author=twain"),
         ("/search?publishers=Penguin", "/search?publisher=Penguin"),
@@ -276,26 +272,6 @@ def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fix
 
     assert webpy_body == fastapi_body
     assert "<li>ROW</li>" in webpy_body
-
-
-@pytest.mark.parametrize(
-    ("params", "expected"),
-    [
-        ({"q": "a", "q2": "b"}, ({}, "/search?q=b+a")),
-        ({"q": "rabbit", "search-fulltext": "on"}, ({}, "/search/inside?q=rabbit")),
-        ({"q": " tolkien "}, ({}, "/search?q=tolkien")),
-        ({"q": "", "author_key": [], "language": []}, ({}, "/search")),
-        ({"authors": "twain"}, ({}, "/search?author=twain")),
-        ({"q": "OL1W"}, ({}, "/works/OL1W")),
-    ],
-)
-def test_prepare_search_input(params, expected):
-    assert prepare_search_input(params) == expected
-
-
-def test_search_param_whitelists_and_clears_a_lone_has_fulltext():
-    assert search_param({"q": "x", "foo": "bar", "has_fulltext": "true"}) == {"q": "x", "has_fulltext": "true"}
-    assert search_param({"has_fulltext": "true", "author_key": []}) == {}
 
 
 def test_search_q_list_fielded_terms():
