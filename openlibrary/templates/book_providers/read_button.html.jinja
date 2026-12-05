@@ -1,4 +1,5 @@
-{# Takes `edition_key`, `acquisition` (a book provider acquisition), `provider_name`, `analytics_attr` (a callable rendering the tracking attribute), `show_locate`, `provider_loan`, and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, plus `redirect_to` for the return form. #}
+{# Takes `edition_key`, `acquisition` (a book provider acquisition), `provider_name`, `analytics_attr` (a callable rendering the tracking attribute), `show_locate` (add a menu with a library lookup; book page only), `provider_loan` (the patron's live loan at this provider, if they hold one), and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, plus `redirect_to` for the return form.
+   `provider_loan` takes precedence over `acquisition.access`, which is harvested from the provider's feed and so is the same for every patron. #}
 {%- if acquisition is defined -%}
     {% set show_locate = show_locate and edition_key %}
     {% set group_class = "cta-button-group cta-dropper" if show_locate else "cta-button-group" %}
@@ -14,6 +15,11 @@
                 {% include "ReadingOptionsMenu.html.jinja" %}
             {% endif %}
         </div>
+        {# A Return control beside Read, matching what an Internet Archive loan shows on the book page (macros/LoanStatus.html).
+           `return_url` is the Open Library route that ends the loan via the stored token (#13909); `.get` guards a loan cached
+           before this field existed: it degrades to no button for one PROVIDER_LOANS_TTL rather than erroring, then self-heals
+           on the next fetch. This branch is book-page-only by construction: provider_loan is non-None only when
+           render_read_button is called with check_loan_status=True, which LoanStatus.html sets solely on an edition book page. #}
         {% if provider_loan.get('return_url') %}
             {% with action_url=provider_loan['return_url'], expiry=provider_loan.get('expiry'), analytics_track="LoanStatus|ReturnClick", redirect_to=redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
                 {% include "ReturnForm.html.jinja" %}
@@ -44,6 +50,13 @@
             {% endif %}
         </div>
     {% elif acquisition.access == 'borrow' %}
+        {# A loan the provider grants, not one Open Library tracks. Not Lenny-only: DirectProvider reaches here too, since
+           `access` in the edit-book form's `providers` field may be `borrow`.
+           `/-/borrow` is the href, as in the open-access branch, so the OAuth handshake that keeps the patron on Open Library
+           (#13688) has one place to land; where no node is configured, handle_borrow_async forwards to the provider.
+           `data-ol-provider` says which provider this offer came from and nothing more: provider_borrow_popup.js keeps the
+           list of providers Open Library borrows on behalf of. `target="_blank"` stays as the fallback for a blocked or
+           scriptless popup. #}
         <div class="{{ group_class }}">
             <a href="/books/{{ edition_key }}/-/borrow?action=borrow"
                title="{{ _('Borrow ebook from %(provider)s', provider=provider_name) }}"

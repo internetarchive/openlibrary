@@ -1,4 +1,5 @@
-{# Takes `edition_key`, `listen_url`, `listen_title`, `listen_track` (trusted attribute markup), and `primary`. #}
+{# The caret half of a split CTA (Read, Borrow, Join Waitlist) and its menu. Place it after the main button inside a .cta-dropper.cta-button-group.
+   Takes `edition_key`, `listen_url`, `listen_title`, `listen_track` (the rendered data-ol-link-track attribute for the Listen row), and `primary`. #}
 {%- if listen_url is defined or edition_key is defined -%}
     {% set listen_url = listen_url if listen_url is defined else none %}
     {% set listen_title = listen_title if listen_title is defined else '' %}
