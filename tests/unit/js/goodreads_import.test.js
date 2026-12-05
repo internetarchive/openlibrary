@@ -67,10 +67,30 @@ test('reports partial failures, custom shelves, and missing ISBN without stoppin
 
     await vi.waitFor(() => expect(document.querySelector('#myBar a')).not.toBeNull());
     const rows = [...document.querySelectorAll('tbody tr')];
+    expect(rows[0].querySelector('.success-imported').textContent).toBe('Imported');
+    expect(rows[0].classList.contains('import-failure')).toBe(false);
+    expect(rows[0].textContent).toContain('Warning:');
     expect(rows[0].textContent).toContain('Failed to add rating, Failed to set the read date');
     expect(rows[1].textContent).toContain('Custom shelves are not supported');
+    expect(rows[1].querySelector('.error-imported').textContent).toBe('Error');
     expect(rows[2].textContent).toContain('No ISBN');
     expect(rows[3].textContent).toContain('Imported');
     expect(rows[4].querySelector('.books-wo-isbn').classList.contains('hidden')).toBe(false);
     expect(request).toHaveBeenCalledTimes(6);
+});
+
+test('reports an error when the shelf write fails', async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(lookup())
+        .mockResolvedValueOnce(new Response(null, { status: 500 }));
+    vi.stubGlobal('fetch', request);
+    mount([{ isbn: '111', rating: '5', date: '2025/03/09' }]).click();
+
+    await vi.waitFor(() => expect(document.querySelector('#myBar a')).not.toBeNull());
+    const row = document.querySelector('tbody tr');
+    expect(row.querySelector('.error-imported').textContent).toBe('Error');
+    expect(row.textContent).toContain('Failed to add book to reading log');
+    expect(row.classList.contains('import-failure')).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
 });

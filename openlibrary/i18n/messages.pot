@@ -9987,6 +9987,10 @@ msgid "Imported"
 msgstr ""
 
 #: goodreads_import.js
+msgid "Warning"
+msgstr ""
+
+#: goodreads_import.js
 #, python-format
 msgid "%(count)s Book"
 msgid_plural "%(count)s Books"

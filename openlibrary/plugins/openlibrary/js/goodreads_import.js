@@ -20,9 +20,9 @@ async function postImport(path, body, json = false) {
 }
 
 async function importBook({ isbn, shelf, rating, readDate }) {
-    if (!isbn) return [_('No ISBN')];
+    if (!isbn) return { imported: false, failures: [_('No ISBN')] };
     const shelfId = shelves.get(shelf);
-    if (!shelfId) return [_('Custom shelves are not supported')];
+    if (!shelfId) return { imported: false, failures: [_('Custom shelves are not supported')] };
 
     let edition;
     try {
@@ -31,7 +31,7 @@ async function importBook({ isbn, shelf, rating, readDate }) {
         edition = await response.json();
         if (!edition.key || !edition.works?.[0]?.key) throw new Error('ISBN has no work');
     } catch {
-        return [_('Book not in collection')];
+        return { imported: false, failures: [_('Book not in collection')] };
     }
 
     const work = edition.works[0].key;
@@ -39,7 +39,7 @@ async function importBook({ isbn, shelf, rating, readDate }) {
     try {
         await postImport(`${work}/bookshelves.json`, { ...fields, dont_remove: true });
     } catch {
-        return [_('Failed to add book to reading log')];
+        return { imported: false, failures: [_('Failed to add book to reading log')] };
     }
 
     const failures = [];
@@ -58,7 +58,7 @@ async function importBook({ isbn, shelf, rating, readDate }) {
             failures.push(_('Failed to set the read date'));
         }
     }
-    return failures;
+    return { imported: true, failures };
 }
 
 export function initGoodreadsImport() {
@@ -112,16 +112,16 @@ export function initGoodreadsImport() {
         for (const input of books) {
             const row = input.closest('tr');
             row.classList.add('selected');
-            const failures = await importBook(input.dataset);
+            const { imported, failures } = await importBook(input.dataset);
             row.classList.remove('selected');
-            row.classList.toggle('import-failure', Boolean(failures.length));
+            row.classList.toggle('import-failure', !imported);
             const status = row.insertCell();
-            status.className = failures.length ? 'error-imported' : 'success-imported';
-            status.textContent = failures.length ? _('Error') : _('Imported');
+            status.className = imported ? 'success-imported' : 'error-imported';
+            status.textContent = imported ? _('Imported') : _('Error');
             const reason = row.insertCell();
             if (failures.length) {
                 reason.className = 'error-imported';
-                reason.textContent = failures.join(', ');
+                reason.textContent = imported ? `${_('Warning')}: ${failures.join(', ')}` : failures.join(', ');
             }
             completed++;
             bar.style.width = `${(completed / books.length) * 100}%`;
