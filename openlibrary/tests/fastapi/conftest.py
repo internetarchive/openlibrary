@@ -268,9 +268,6 @@ class FakeUser:
     def is_librarian_or_higher(self):
         return False
 
-    def is_admin(self):
-        return False
-
     def is_super_librarian_or_higher(self):
         return False
 

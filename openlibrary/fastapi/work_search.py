@@ -133,7 +133,7 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
             layout=results_layout(request),
             nav=SearchNav.from_query(request.url.path, dict(request.query_params)),
             sort_menu=sort_links.menu(search_response.sort, scheme="works"),
-            quality_criteria=get_quality_criteria(path=request.url.path, query=request.url.query) if is_librarian else [],
+            quality_criteria=get_quality_criteria() if is_librarian else [],
             is_librarian=is_librarian,
             is_admin=is_admin,
             show_librarian_extras=is_librarian,
