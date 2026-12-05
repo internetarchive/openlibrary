@@ -3,12 +3,11 @@
    production. Both render this file through render_work_search_body() in
    openlibrary/plugins/worksearch/code.py, so the two pages can't drift.
 
-   Besides q/q_param/search_response/works/param/page/rows/readable_count/author_suggestions, the
-   render call must pass the request-derived values the page shows: layout, nav, sort_menu,
+   Besides q/q_param/search_response/param/page/rows/commified_readable_count/author_suggestions,
+   the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, rows_html, facets_html, selected_facets_html, total_pages and the user's
-   is_librarian/is_admin/show_librarian_extras, plus has_solr_editions_enabled, debug,
-   debug_fulltext and passage_query. The env is StrictUndefined, so a render call missing one of
-   them raises.
+   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext and
+   passage_query. The env is StrictUndefined, so a render call missing one of them raises.
 #}
 {% from "search/searchbox.html.jinja" import searchbox %}
 {% from "search/sort_options.html.jinja" import sort_options %}

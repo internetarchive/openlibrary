@@ -982,7 +982,6 @@ class WorkSearchPageData:
     quality_criteria: list[dict[str, str]]
     is_librarian: bool
     is_admin: bool
-    show_librarian_extras: bool
     has_solr_editions_enabled: bool
     debug: bool
     debug_fulltext: bool
@@ -1008,11 +1007,9 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         q=data.q,
         q_param=data.q_param,
         search_response=data.search_response,
-        works=data.works,
         param=data.param,
         page=data.page,
         rows=data.rows,
-        readable_count=data.readable_count,
         commified_readable_count=commify(data.readable_count) if data.readable_count is not None else "",
         author_suggestions=data.author_suggestions,
         layout=data.layout,
@@ -1021,7 +1018,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         quality_criteria=data.quality_criteria,
         is_librarian=data.is_librarian,
         is_admin=data.is_admin,
-        show_librarian_extras=data.show_librarian_extras,
         has_solr_editions_enabled=data.has_solr_editions_enabled,
         debug=data.debug,
         debug_fulltext=data.debug_fulltext,
@@ -1032,7 +1028,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
             works=data.works,
             search_response=data.search_response,
             layout=data.layout,
-            show_librarian_extras=data.show_librarian_extras,
+            show_librarian_extras=data.is_librarian,
             reading_states=data.reading_states,
             debug=data.debug,
         ),
@@ -1103,7 +1099,6 @@ class search(delegate.page):
                 quality_criteria=get_quality_criteria() if is_librarian else [],
                 is_librarian=is_librarian,
                 is_admin=is_admin,
-                show_librarian_extras=bool(user and (is_admin or user.is_librarian())),
                 has_solr_editions_enabled=req_context.get().solr_editions,
                 debug=bool(params.get("debug")),
                 debug_fulltext=bool(params.get("debug_fulltext")),

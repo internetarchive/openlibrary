@@ -136,7 +136,6 @@ async def search_page(request: Request, user: CurrentUserDep, sort_links: SortLi
             quality_criteria=get_quality_criteria() if is_librarian else [],
             is_librarian=is_librarian,
             is_admin=is_admin,
-            show_librarian_extras=is_librarian,
             has_solr_editions_enabled=req_context.get().solr_editions,
             debug=bool(params.get("debug")),
             debug_fulltext=bool(params.get("debug_fulltext")),
