@@ -642,6 +642,12 @@ $(function () {
         import('./list_books').then(module => module.ListBooks.init());
     }
 
+    // Trending page period control
+    const trendingPeriods = document.querySelector('.trending-periods');
+    if (trendingPeriods) {
+        import('./trending').then(module => module.initTrendingPeriods(trendingPeriods));
+    }
+
     // Sort options popovers (results toolbars); a page can have more than one, e.g. a filter beside the sort
     const sortOptions = document.querySelectorAll('.sort-options');
     if (sortOptions.length) {
