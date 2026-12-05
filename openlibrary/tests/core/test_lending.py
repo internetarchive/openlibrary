@@ -2,7 +2,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from bs4 import BeautifulSoup
 
+from infogami.utils import macro
 from openlibrary.core import lending
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
@@ -305,3 +307,94 @@ def test_editions_for_availability_skips_the_error_of_a_failed_request():
         assert lending.editions_for_availability(answer) == {"ocaid1": edition}
     site.get.return_value.get_many.assert_called_once_with(["/books/OL1M"])
     assert edition.availability == answer["ocaid1"]
+
+
+@pytest.mark.usefixtures("request_context_fixture")
+class TestGetReadButtonState:
+    def test_an_available_book_borrows_with_a_login_intent(self):
+        button = lending.get_read_button_state("foo", borrow=True, edition_key="OL1M", book_title="Dune")
+        assert (button.action, button.label, button.analytics_action) == ("borrow", "Borrow", "Borrow")
+        assert button.intent_attrs == {"data-action": "Borrow", "data-title": "Dune", "data-type": "book", "data-resumeurl": "/books/OL1M"}
+        assert button.login_intent
+
+    def test_a_signed_in_patron_borrows_without_the_login_intent(self):
+        button = lending.get_read_button_state("foo", borrow=True, edition_key="OL1M", signed_in=True)
+        assert button.intent_attrs
+        assert not button.login_intent
+
+    def test_a_held_loan_reads_instead_of_borrowing(self):
+        button = lending.get_read_button_state("foo", borrow=True, loan={"userid": "@u1"})
+        assert (button.action, button.label) == ("read", "Read")
+        assert button.loan_userid == "@u1"
+        assert button.intent_attrs == {}
+
+    def test_print_disabled_access_wins_over_borrow(self):
+        button = lending.get_read_button_state("foo", borrow=True, printdisabled=True)
+        assert (button.action, button.label, button.analytics_action) == ("read", "Special Access", "PrintDisabled")
+
+    def test_a_custom_label_only_applies_to_borrow(self):
+        assert lending.get_read_button_state("foo", borrow=True, label="Lend me").label == "Lend me"
+        assert lending.get_read_button_state("foo", label="Lend me").label == "Read"
+
+    def test_listen_adds_the_read_aloud_link_and_menu(self):
+        button = lending.get_read_button_state("foo", listen=True)
+        assert button.listen_url == "/borrow/ia/foo?ref=ol&_autoReadAloud=show"
+        assert button.listen_analytics_action == "ReadListen"
+        assert button.show_menu
+
+    def test_carousels_get_no_menu(self):
+        assert not lending.get_read_button_state("foo", listen=True, edition_key="OL1M", in_carousel=True).show_menu
+
+    def test_a_borrow_without_an_edition_has_no_return_page(self):
+        assert "data-resumeurl" not in lending.get_read_button_state("foo", borrow=True).intent_attrs
+
+    def test_a_loan_without_a_userid_omits_it(self):
+        assert lending.get_read_button_state("foo", loan={"expiry": "2026-12-10"}).loan_userid is None
+
+
+class TestReadButtonMacro:
+    """The rendered markup, which the state tests above cannot see: the login-intent
+    class, the escaped intent attributes, and the reading-options menu."""
+
+    @pytest.fixture
+    def render(self, render_template, request_context_fixture):
+        request_context_fixture(lang="en")
+        macro.diskmacros.load_templates("openlibrary/macros")
+
+        def _render(signed_in=False, **kwargs) -> BeautifulSoup:
+            token = lending.site.set(Mock(get_user=Mock(return_value=Mock() if signed_in else None)))
+            try:
+                html = macro.macrostore["ReadButton"]("foo", lambda action: f'data-ol-link-track="CTAClick|{action}"', **kwargs)
+            finally:
+                lending.site.reset(token)
+            return BeautifulSoup(str(html), "html.parser")
+
+        return _render
+
+    def test_a_signed_out_borrow_carries_the_login_intent(self, render):
+        link = render(borrow=True, edition_key="OL1M", book_title='Say "Hi" & <bye>').select_one("a.cta-btn")
+        assert "js-login-intent" in link["class"]
+        assert link["data-title"] == 'Say "Hi" & <bye>'
+        assert link["data-resumeurl"] == "/books/OL1M"
+        assert link["data-ol-link-track"] == "CTAClick|Borrow"
+
+    def test_a_signed_in_borrow_has_no_login_intent(self, render):
+        link = render(signed_in=True, borrow=True, edition_key="OL1M").select_one("a.cta-btn")
+        assert "js-login-intent" not in link["class"]
+
+    def test_a_held_loan_reads_with_the_userid(self, render):
+        link = render(loan={"userid": "@u1"}, edition_key="OL1M").select_one("a.cta-btn")
+        assert link.get_text() == "Read"
+        assert link["data-userid"] == "@u1"
+
+    def test_listen_and_an_edition_add_the_menu(self, render):
+        html = render(listen=True, edition_key="OL1M")
+        listen = html.select_one(".cta-dropper ol-popover a[href*=_autoReadAloud]")
+        assert listen["title"] == "Read ebook from Internet Archive using Read Aloud"
+        assert listen["data-ol-link-track"] == "CTAClick|ReadListen"
+        assert html.select_one('a[href="/books/OL1M/-/borrow?action=locate"]')
+
+    def test_a_carousel_card_has_no_menu(self, render):
+        html = render(listen=True, edition_key="OL1M", in_carousel=True)
+        assert html.select_one("a.cta-btn")
+        assert not html.select_one("ol-popover")
