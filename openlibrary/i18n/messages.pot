@@ -8011,6 +8011,7 @@ msgstr ""
 msgid "Clear my rating"
 msgstr ""
 
+#. Shows the count of readers who added this book to their "Want to read" shelf, displayed on search result pages. %(want_to_read_count)s is a formatted integer (may include commas as thousands separators). Example: "2,389 Want to read".
 #: StarRatingsByline.html.jinja
 #, python-format
 msgid "%(want_to_read_count)s Want to read"
