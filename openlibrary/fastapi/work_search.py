@@ -88,10 +88,8 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     # Solr editions toggle and the row extras need. Only super-librarians or admins
     # can be admins, so only they get the admin check.
     is_librarian = bool(user and user.is_librarian)
-    full_user = await run_in_threadpool(get_current_user) if user and user.is_super_librarian else None
-    is_admin = bool(full_user and full_user.is_admin())
-    # get_current_user() asks infobase, so look the reader up off the event loop.
-    reader = await run_in_threadpool(get_current_user) if user else None
+    reader = get_current_user() if user else None
+    is_admin = bool(user and user.is_super_librarian and reader and reader.is_admin())
 
     # With the reader loaded, rendering looks nothing up (search rows don't check
     # loans), so no thread hop is needed.

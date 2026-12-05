@@ -319,8 +319,7 @@ class CarouselCardPartial:
         # Do search
         search_results = await cls._make_book_query(params)
 
-        # get_current_user() asks infobase, so look the reader up once, off the event loop.
-        user = await asyncio.to_thread(get_current_user)
+        user = get_current_user()
         # Render cards — gather data in Python, render in Jinja (like ReadingGoalProgressPartial)
         cards = []
         for index, work in enumerate(search_results):
@@ -871,8 +870,7 @@ class CarouselPartial:
             },
             layout=params.layout,
             full_path=full_path,
-            # get_current_user() asks infobase, so look the reader up once, off the event loop.
-            user=await asyncio.to_thread(get_current_user),
+            user=get_current_user(),
         )
         data = EagerQueryCarouselData(
             search=params.search,
@@ -1506,7 +1504,7 @@ class NearbyBooksPartial:
             key="nearby-books",
             layout="ol-carousel",
             full_path=full_path,
-            user=await asyncio.to_thread(get_current_user),
+            user=get_current_user(),
         )
         return {"partials": render_jinja_template("books/custom_carousel.html.jinja", **data)}
 

@@ -8,7 +8,6 @@ from typing import Annotated, Any, Literal, Self
 from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.concurrency import run_in_threadpool
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -1021,8 +1020,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
     # get_reading_states() waits on async_bridge's loop thread, which stalls every
     # other request this worker is serving for the round trip.
     reading_states = await get_reading_states_async(user, hit_editions(data))
-    # The hit rows need the full user, and get_current_user() asks infobase, so look it up once, off the event loop.
-    full_user = await run_in_threadpool(get_current_user) if user else None
+    full_user = get_current_user() if user else None
 
     body = render_inside_body(
         nav=nav,
