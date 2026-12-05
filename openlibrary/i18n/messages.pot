@@ -12005,11 +12005,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: openlibrary/plugins/openlibrary/code.py
-msgid "Assamese"
+msgid "Azerbaijani"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
-msgid "Azerbaijani"
+msgid "Indonesian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -12021,19 +12021,11 @@ msgid "Czech"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Filipino"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Croatian"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/code.py
-msgid "Indonesian"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/code.py
-msgid "Kannada"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/code.py
-msgid "Marathi"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -12045,15 +12037,11 @@ msgid "Sardinian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
-msgid "Slovenian"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/code.py
 msgid "Albanian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
-msgid "Telugu"
+msgid "Slovenian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -12061,7 +12049,19 @@ msgid "Ukrainian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
-msgid "Filipino"
+msgid "Marathi"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Assamese"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Telugu"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Kannada"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
