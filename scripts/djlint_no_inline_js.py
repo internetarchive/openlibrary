@@ -32,7 +32,6 @@ ALLOWED_FOLDERS: dict[str, str] = {
 # The only other place an inline-JS exception may live: path -> (exact number of violations, reason).
 # A count that no longer matches is an error in either direction, so the list can only shrink.
 ALLOWLIST: dict[str, tuple[int, str]] = {
-    "openlibrary/templates/borrow/provider_popup_result.html.jinja": (1, "Borrow popup result script; not yet moved to a JS module."),
     "openlibrary/templates/home/browse_stacks.html.jinja": (1, "Not yet moved to a JS module."),
     "openlibrary/templates/shell/base.html.jinja": (1, "Adds the client-js class before first paint; the deferred bundle would be too late."),
     "openlibrary/templates/shell/head.html.jinja": (3, "OL_EXPERIMENTS, Matomo and OL_SENTRY bootstrap; move to JSON data blocks read by the bundle."),
