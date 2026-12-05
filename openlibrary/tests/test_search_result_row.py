@@ -121,3 +121,13 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
     assert item.select_one(".snippet").get_text() == "match"
     assert item.select_one(".stars").get_text() == "5"
     assert item.select_one(".list-books__note em").get_text() == "note"
+
+
+def test_the_footer_is_sanitized_even_when_the_caller_did_not(render_row):
+    doc = web.storage(key="/works/OL1W", title="A Book", editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]}, availability={})
+
+    note = BeautifulSoup(render_row(doc, footer='<p onclick="steal()">Hi<script>steal()</script></p>'), "lxml").select_one(".list-books__note")
+
+    assert note.find("script") is None
+    assert not note.p.has_attr("onclick")
+    assert note.p.get_text() == "Hi"

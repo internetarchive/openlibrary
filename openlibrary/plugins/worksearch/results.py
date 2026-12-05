@@ -13,7 +13,7 @@ from urllib.parse import quote as urlquote
 from markupsafe import Markup
 
 from openlibrary.book_providers import get_book_provider, get_cover_url
-from openlibrary.core.helpers import extract_year, urlsafe
+from openlibrary.core.helpers import extract_year, sanitize, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus, build_loan_status
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
@@ -98,7 +98,7 @@ class SearchResultRow:
     extra_row: Markup | None
     decorations: Markup | None
     rating: Markup | None
-    # Trusted HTML: the caller sanitizes anything patron-written, as the list page does with a seed's notes
+    # A list seed's note: patron-written, so sanitized here whatever the caller did
     footer: Markup | None
 
 
@@ -320,5 +320,5 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         extra_row=_html(extra_row),
         decorations=_html(decorations),
         rating=_html(rating),
-        footer=_html(footer),
+        footer=Markup(sanitize(str(footer))) if footer else None,
     )
