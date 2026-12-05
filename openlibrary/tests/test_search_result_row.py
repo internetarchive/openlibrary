@@ -75,3 +75,13 @@ def test_the_preview_dialog_sits_inside_the_first_row(render_row):
 
     assert first.select_one("li.searchResultItem #bookPreview") is not None
     assert second.find(id="bookPreview") is None
+
+
+def test_a_chapter_keeps_a_space_before_the_match(render_row):
+    doc = web.storage(
+        key="/books/OL1M", title="A Book", ia=["abook00"], editions={"docs": [{"key": "/books/OL1M", "title": "A Book", "ia": ["abook00"]}]}, availability={}
+    )
+
+    html = render_row(doc, highlighting={"chapter": ["OL1M | Part One.|<em>Whale</em>|12"]})
+
+    assert BeautifulSoup(html, "lxml").select_one(".srw__chapter span").get_text() == "Part One. Whale"
