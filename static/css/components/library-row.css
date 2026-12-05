@@ -42,9 +42,9 @@
   margin: 0;
   max-width: 18ch;
   font-family: var(--font-family-title);
-  font-size: var(--font-size-headline-large);
+  font-size: var(--font-size-headline-small);
   font-weight: var(--font-weight-heading);
-  line-height: var(--line-height-display);
+  line-height: var(--line-height-heading);
   letter-spacing: -0.01em;
   color: var(--color-text-heading);
   text-wrap: balance;
@@ -243,7 +243,7 @@
   }
 
   .librarian-card__title {
-    font-size: var(--font-size-headline-small);
+    font-size: var(--font-size-title-large);
   }
 
   .librarian-card__cta {
