@@ -489,7 +489,7 @@ def test_head_renders_shell(monkeypatch, request_context_fixture):
     assert 'rel="canonical"' in html
     assert "<title>My Page | Open Library</title>" in html
     assert "Open Library is an open, editable library catalog" in html
-    assert "window.OL_EXPERIMENTS = {};" in html
+    assert '<script type="application/json" id="ol-experiments">{}</script>' in html
     assert "@licstart" in html
     assert "/static/build/css/page-user.css" in html
 
@@ -577,7 +577,7 @@ def test_head_embeds_sentry_config_when_enabled(monkeypatch, request_context_fix
     html = _render_head(monkeypatch)
     assert '<meta name="sentry-trace" content="TRACE">' in html
     assert '<meta name="baggage" content="BAGGAGE">' in html
-    assert 'window.OL_SENTRY = {"dsn": "https://x"};' in html
+    assert '<script type="application/json" id="ol-sentry-config">{"dsn": "https://x"}</script>' in html
 
 
 def test_site_shell_renders_with_real_layout_context(monkeypatch, request_context_fixture):

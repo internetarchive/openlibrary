@@ -78,7 +78,7 @@
     {% if layout.head.javascript_catalog_url %}
         <script src="{{ layout.head.javascript_catalog_url }}"></script>
     {% endif %}
-    <script>window.OL_EXPERIMENTS = {{ layout.head.experiments_json | safe }};</script>
+    <script type="application/json" id="ol-experiments">{{ layout.head.experiments_json | safe }}</script>
     <script>
  {% if not layout.is_bot and not layout.head.disable_analytics %}
    // Dimension 1 (visit-scoped): "Days Since Registration" — ID must match Matomo admin config (issue #12144)
@@ -153,6 +153,6 @@
         <meta name="sentry-trace" content="{{ layout.head.sentry.traceparent }}">
         <meta name="baggage" content="{{ layout.head.sentry.baggage }}">
         {# detect-missing-i18n-skip-line #}
-        <script>window.OL_SENTRY = {{ layout.head.sentry.frontend_config_json | safe }};</script>
+        <script type="application/json" id="ol-sentry-config">{{ layout.head.sentry.frontend_config_json | safe }}</script>
     {% endif %}
 </head>
