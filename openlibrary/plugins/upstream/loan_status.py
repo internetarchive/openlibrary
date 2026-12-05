@@ -42,7 +42,12 @@ class LoanStatus:
     cta: Cta | None
     show_preview: bool
     show_return_form: bool
-    waiting_loan: dict | None
+    # The patron's place on the waitlist, or None when they aren't on it
+    waitlist_position: int | None
+    # People on the waitlist: its full length for a patron on it, otherwise the readers already in line
+    waitlist_size: int | None
+    # The book page's waitlist button gets a menu with a library lookup
+    waitlist_menu: bool
     provider_button: ProviderReadButton | None
     ia_button: ReadButtonState | None
     borrow_link: str
@@ -150,7 +155,9 @@ def build_loan_status(
         cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=provider_button is not None),
         show_preview=show_preview,
         show_return_form=is_book_page and lending_state == "borrowed",
-        waiting_loan=waiting_loan,
+        waitlist_position=waiting_loan["position"] if waiting_loan else None,
+        waitlist_size=waiting_loan["wl_size"] if waiting_loan else availability.get("users_on_waitlist") or availability.get("num_waitlist"),
+        waitlist_menu=bool(is_book_page and edition_key),
         provider_button=provider_button,
         ia_button=ia_button,
         borrow_link=borrow_link,

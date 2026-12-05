@@ -68,6 +68,9 @@ class SearchResultRow:
     full_title: str
     full_work_title: str
     title_year: Any
+    first_publish_year: int | None
+    edition_count: int
+    ebook_count: int
     cover: str
     cover_w: int
     cover_h: int
@@ -277,6 +280,9 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         full_title=full_title,
         full_work_title=full_work_title,
         title_year=title_year,
+        first_publish_year=doc.get("first_publish_year"),
+        edition_count=doc.get("edition_count") or 0,
+        ebook_count=len(doc.get("ia") or []),
         cover=cover,
         cover_w=cover_w,
         cover_h=cover_h,

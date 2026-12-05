@@ -18,17 +18,13 @@
         {% include "book_providers/read_button.html.jinja" %}
     {% endwith %}
 {% elif status.cta == 'waitlist' %}
-    {# On the book page the waitlist button gets a menu with a library lookup. #}
-    {% set show_menu = status.is_book_page and status.edition_key %}
-    {% if status.waiting_loan %}
+    {% if status.waitlist_position %}
         {% if status.is_book_page %}
             <p class="waitinglist-message">
-                {% set spot = status.waiting_loan['position'] %}
-                {% set wlsize = status.waiting_loan['wl_size'] %}
-                {% if spot == 1 %}
+                {% if status.waitlist_position == 1 %}
                     {{ _("You are <strong>next</strong> on the waiting list") }}
                 {% else %}
-                    {{ _('You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list.', spot=spot, wlsize=wlsize) }}
+                    {{ _('You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list.', spot=status.waitlist_position, wlsize=status.waitlist_size) }}
                 {% endif %}
             </p>
         {% endif %}
@@ -36,9 +32,9 @@
               action="{{ status.borrow_link }}"
               class="leave-waitlist waitinglist-form">
             <input type="hidden" name="action" value="leave-waitinglist" />
-            <div class="cta-button-group {{ 'cta-dropper' if show_menu else '' }}">
+            <div class="cta-button-group {{ 'cta-dropper' if status.waitlist_menu else '' }}">
                 <button type="submit" class="cta-btn" {{ status.track("LeaveWaitlist") }}>{{ _("Leave waiting list") }}</button>
-                {% if show_menu %}
+                {% if status.waitlist_menu %}
                     {% with edition_key=status.edition_key, primary=false %}
                         {% include "ReadingOptionsMenu.html.jinja" %}
                     {% endwith %}
@@ -46,17 +42,16 @@
             </div>
         </form>
     {% else %}
-        {% set wlsize = status.availability.get('users_on_waitlist') or status.availability.get('num_waitlist') %}
         <form method="post"
               action="{{ status.borrow_link }}"
               class="join-waitlist waitinglist-form">
             <input type="hidden" name="action" value="join-waitinglist" />
-            <div class="cta-button-group {{ 'cta-dropper' if show_menu else '' }}">
+            <div class="cta-button-group {{ 'cta-dropper' if status.waitlist_menu else '' }}">
                 <button type="submit"
                         class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
                         {{ status.track("JoinWaitlist") }}
                         {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
-                {% if show_menu %}
+                {% if status.waitlist_menu %}
                     {% with edition_key=status.edition_key %}
                         {% include "ReadingOptionsMenu.html.jinja" %}
                     {% endwith %}
@@ -65,8 +60,8 @@
         </form>
         {% if status.is_book_page %}
             <p class="waitinglist-message">
-                {% if wlsize %}
-                    {{ _("Readers in line: %(count)s", count=wlsize) }}
+                {% if status.waitlist_size %}
+                    {{ _("Readers in line: %(count)s", count=status.waitlist_size) }}
                 {% else %}
                     {{ _("You'll be next in line.") }}
                 {% endif %}

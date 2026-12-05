@@ -9,18 +9,18 @@
 {% endmacro %}
 {% macro result_details(row) %}
     <span class="resultDetails">
-        {% if row.doc.get('first_publish_year') %}
-            <span>{{ _('First published in %(year)s', year=row.doc.get('first_publish_year')) }}</span>
+        {% if row.first_publish_year %}
+            <span>{{ _('First published in %(year)s', year=row.first_publish_year) }}</span>
             <br />
         {% endif %}
-        {% if row.doc.get('edition_count') %}
+        {% if row.edition_count %}
             <span>
-                <a href="{{ row.work_edition_all_url }}#editions-list">{{ ngettext('%(count)s edition', '%(count)s editions', row.doc.get('edition_count'), count=row.doc.get('edition_count')) }}</a>{% if row.doc.get('ia') %},{% endif %}
+                <a href="{{ row.work_edition_all_url }}#editions-list">{{ ngettext('%(count)s edition', '%(count)s editions', row.edition_count, count=row.edition_count) }}</a>{% if row.ebook_count %},{% endif %}
             </span>
         {% endif %}
-        {% if row.doc.get('ia') %}
+        {% if row.ebook_count %}
             <span>
-                <a href="{{ row.work_edition_all_url }}#editions-list">{{ ngettext('%(count)s ebook', '%(count)s ebooks', row.doc.get('ia') | length, count=row.doc.get('ia') | length) }}</a>
+                <a href="{{ row.work_edition_all_url }}#editions-list">{{ ngettext('%(count)s ebook', '%(count)s ebooks', row.ebook_count, count=row.ebook_count) }}</a>
             </span>
         {% endif %}
         {% if row.language_count %}
