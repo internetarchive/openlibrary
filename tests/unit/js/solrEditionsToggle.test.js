@@ -2,7 +2,6 @@ import { initSolrEditionsToggle } from '../../../openlibrary/plugins/openlibrary
 
 describe('initSolrEditionsToggle', () => {
     afterEach(() => {
-        vi.unstubAllGlobals();
         document.body.innerHTML = '';
         document.cookie = 'SOLR_EDITIONS=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
     });
@@ -15,8 +14,7 @@ describe('initSolrEditionsToggle', () => {
     test('remembers the choice in the SOLR_EDITIONS cookie and reloads', () => {
         const toggle = render();
         const reload = vi.fn();
-        vi.stubGlobal('window', { location: { reload } });
-        initSolrEditionsToggle(toggle);
+        initSolrEditionsToggle(toggle, reload);
 
         const checkbox = toggle.querySelector('input');
         checkbox.checked = true;
@@ -28,8 +26,7 @@ describe('initSolrEditionsToggle', () => {
 
     test('records turning it off', () => {
         const toggle = render();
-        vi.stubGlobal('window', { location: { reload: vi.fn() } });
-        initSolrEditionsToggle(toggle);
+        initSolrEditionsToggle(toggle, vi.fn());
 
         const checkbox = toggle.querySelector('input');
         checkbox.checked = false;
@@ -40,8 +37,7 @@ describe('initSolrEditionsToggle', () => {
 
     test('ignores a toggle without a checkbox', () => {
         document.body.innerHTML = '<label data-solr-editions-toggle></label>';
-        vi.stubGlobal('window', { location: { reload: vi.fn() } });
 
-        expect(() => initSolrEditionsToggle(document.querySelector('[data-solr-editions-toggle]'))).not.toThrow();
+        expect(() => initSolrEditionsToggle(document.querySelector('[data-solr-editions-toggle]'), vi.fn())).not.toThrow();
     });
 });
