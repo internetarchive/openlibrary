@@ -9667,7 +9667,7 @@ msgid_plural "On %(count)s lists"
 msgstr[0] ""
 msgstr[1] ""
 
-#: autocomplete.js lit/OlShelfActions.js
+#: catalog-combobox.js lit/OlShelfActions.js
 msgid "Recently used"
 msgstr ""
 
