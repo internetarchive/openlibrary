@@ -22,8 +22,7 @@ if TYPE_CHECKING:
 class LoanStatusData:
     """What the template needs, with every lookup already done."""
 
-    doc: Any
-    work_key: str | None
+    learn_more_url: str
     availability: dict
     ocaid: str | None
     book_title: str | None
@@ -33,10 +32,9 @@ class LoanStatusData:
     read_button: ReadButtonContext | None
     ia_read_button: ReadButtonState | None
     borrow_link: str
-    user_loan: dict | None
+    loan_expiry: str | None
     edition_key: str | None
     is_book_page: bool
-    listen: bool
     analytics_override: str | None
     cta_size: str
     debug: bool
@@ -120,8 +118,7 @@ def build_loan_status(
         )
 
     return LoanStatusData(
-        doc=doc,
-        work_key=work_key,
+        learn_more_url=work_key or key,
         availability=availability,
         ocaid=ocaid,
         book_title=book_title,
@@ -131,10 +128,9 @@ def build_loan_status(
         read_button=read_button,
         ia_read_button=ia_read_button,
         borrow_link=borrow_link,
-        user_loan=user_loan,
+        loan_expiry=user_loan["expiry"] if user_loan else None,
         edition_key=edition_key,
         is_book_page=is_book_page,
-        listen=listen,
         analytics_override=analytics_override,
         cta_size=cta_size,
         debug=debug,

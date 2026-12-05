@@ -1,9 +1,9 @@
 {# Renders a book's read/borrow call to action. Takes `status` (LoanStatusData) and the helpers `datestr`, `datetimestr_utc`, `datetime_from_isoformat`, `get_preserve_intent_attrs`. #}
 {% set analytics_override = status.analytics_override %}
 {% macro analytics_attr(action) %}data-ol-link-track="{{ analytics_override.replace('{action}', action) if analytics_override else 'CTAClick|' ~ action }}"{% endmacro %}
-    {% macro learn_more(work_key, doc_key, cta_size) %}
+    {% macro learn_more(url, cta_size) %}
         <div class="cta-button-group">
-            <ol-button variant="secondary" size="{{ cta_size }}" full-width href="{{ work_key or doc_key }}" {{ analytics_attr("LearnMore") }}>{{ _("Learn More") }}
+            <ol-button variant="secondary" size="{{ cta_size }}" full-width href="{{ url }}" {{ analytics_attr("LearnMore") }}>{{ _("Learn More") }}
             </ol-button>
         </div>
     {% endmacro %}
@@ -17,7 +17,7 @@
             {% include "ReadButton.html.jinja" %}
         {% endwith %}
         {% if status.is_book_page %}
-            {% with action_url=status.borrow_link, expiry=status.user_loan['expiry'], analytics_track="LoanStatus|ReturnClick", redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
+            {% with action_url=status.borrow_link, expiry=status.loan_expiry, analytics_track="LoanStatus|ReturnClick", redirect_to=status.redirect_to, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat %}
                 {% include "ReturnForm.html.jinja" %}
             {% endwith %}
         {% endif %}
@@ -136,7 +136,7 @@
                 <p class="waitinglist-message"><span>{{ _("Checked Out") }}</span></p>
             </div>
         {% else %}
-            {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+            {{ learn_more(status.learn_more_url, status.cta_size) }}
         {% endif %}
     {% elif status.lending_state == 'preview_only' %}
         {% if status.is_book_page %}
@@ -149,7 +149,7 @@
                 {% endwith %}
             {% endif %}
         {% else %}
-            {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+            {{ learn_more(status.learn_more_url, status.cta_size) }}
         {% endif %}
     {% elif status.edition_key %}
         {# An edition with nothing to offer here: the book page takes the library lookup, anywhere else goes to the page. #}
@@ -158,14 +158,14 @@
                 {% include "CheckWorldcat.html.jinja" %}
             {% endwith %}
         {% else %}
-            {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+            {{ learn_more(status.learn_more_url, status.cta_size) }}
         {% endif %}
     {% elif status.is_book_page %}
         {% with link=none, analytics_attribute=analytics_attr('NotInLibrary') %}
             {% include "NotInLibrary.html.jinja" %}
         {% endwith %}
     {% else %}
-        {{ learn_more(status.work_key, status.doc.key, status.cta_size) }}
+        {{ learn_more(status.learn_more_url, status.cta_size) }}
     {% endif %}
     {% if status.debug %}
         <p>get_waiting_loan_for(ocaid) took {{ "%.2f"|format(status.waiting_loan_secs) }} seconds</p>

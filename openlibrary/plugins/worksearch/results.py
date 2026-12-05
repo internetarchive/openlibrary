@@ -23,8 +23,6 @@ from openlibrary.utils.request_context import get_request_lang
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
 
-MAX_RENDERED_AUTHORS = 9
-
 
 @dataclass(frozen=True)
 class SeriesEdge:
@@ -60,17 +58,12 @@ class SearchResultRow:
     """What one row of the search results needs, with every lookup already done."""
 
     doc: Any
-    doc_type: str
-    selected_ed: Any
     ocaid: str | None
-    key: str
-    book_url: str
     work_edition_url: str
     work_edition_all_url: str
     full_title: str
     full_work_title: str
     title_year: Any
-    cover_url: str | None
     cover: str
     cover_w: int
     cover_h: int
@@ -273,17 +266,12 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     return SearchResultRow(
         doc=doc,
-        doc_type=doc_type,
-        selected_ed=selected_ed,
         ocaid=ocaid,
-        key=key,
-        book_url=book_url,
         work_edition_url=work_edition_url,
         work_edition_all_url=work_edition_all_url,
         full_title=full_title,
         full_work_title=full_work_title,
         title_year=title_year,
-        cover_url=cover_url,
         cover=cover,
         cover_w=cover_w,
         cover_h=cover_h,
