@@ -1,5 +1,6 @@
 import asyncio
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 import web
@@ -13,6 +14,7 @@ from openlibrary.plugins.worksearch.code import (
 )
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.utils.request_context import RequestContextVars, req_context
+from openlibrary.utils.request_context import site as site_context
 
 
 def test_process_facet():
@@ -180,6 +182,24 @@ def test_prepare_solr_query_params_language_mirrored_into_editions_fq():
     assert 'language:("eng" OR "spa")' in editions_fq
 
 
+@pytest.mark.parametrize(
+    "param",
+    [
+        # /search passes only the params in the URL, and web.input gives a lone value as a string.
+        {"q": "tolkien", "author_facet": "OL26320A"},
+        # /search.json passes every field, so author_key is present too, as an empty list.
+        {"q": "tolkien", "author_key": [], "author_facet": ["OL26320A"]},
+    ],
+    ids=["search-page", "search-json"],
+)
+def test_prepare_solr_query_params_author_facet_filters_by_author_key(param):
+    """author_facet is an alias for author_key. Reading the value after renaming the
+    field raised a KeyError on /search and silently dropped the filter on /search.json."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), param)
+    fqs = [v for k, v in params if k == "fq"]
+    assert 'author_key:"OL26320A"' in fqs
+
+
 def _with_req_context(fn):
     """Run `fn` with a req_context set (the readable-count query reads
     solr_editions off it)."""
@@ -196,6 +216,36 @@ def _with_req_context(fn):
         return fn()
     finally:
         req_context.reset(token)
+
+
+def test_rewrite_list_query_for_missing_list():
+    mock_site = MagicMock()
+    mock_site.get.return_value = None
+    site_token = site_context.set(mock_site)
+
+    try:
+        with (
+            patch("web.ctx") as mock_ctx,
+            patch(
+                "openlibrary.plugins.worksearch.code.cache.memcache_memoize",
+                side_effect=lambda func, *args, **kwargs: func,
+            ),
+        ):
+            mock_ctx.__contains__ = lambda self, key: key == "env"
+
+            params = {}
+            result = code.rewrite_list_query(
+                "/lists/OL999999999L",
+                page=1,
+                offset=0,
+                limit=100,
+                params=params,
+            )
+
+        assert result == ("*:*", 1, 0, 100)
+        assert params["fq"] == ["-key:*"]
+    finally:
+        site_context.reset(site_token)
 
 
 class TestRunWorkSearch:
@@ -259,27 +309,26 @@ class TestRunWorkSearch:
 
 
 def _stub_search_web_input(monkeypatch):
-    """search.GET() makes two web.input() calls: one just for q/q2, then the
-    real one with a q="hello" query and no other params set."""
+    """search.GET() reads web.input() for the page's params, the nav and the layout."""
 
     def fake_input(**defaults):
-        if "q2" in defaults:
-            return web.storage(q="", q2="")
         values = dict(defaults)
         values["q"] = "hello"
         return web.storage(**values)
 
     monkeypatch.setattr(code.web, "input", fake_input)
+    for key, value in {"path": "/search", "readable_path": "/search", "env": {"HTTP_COOKIE": "", "QUERY_STRING": "q=hello", "REQUEST_METHOD": "GET"}}.items():
+        monkeypatch.setattr(web.ctx, key, value, raising=False)
+    site_context.set(SimpleNamespace(get_user=lambda: None))
 
 
 class TestSearchAvailabilityPreparedInPython:
-    """Regression coverage for openlibrary#13419 subtask 5: work_search.html
-    used to call add_availability() itself, mid-render, for every search
-    results page -- an outbound network call from template rendering (the
-    same class of bug the LoanStatus groundtruth fallback removal fixes for
-    /works and /books). search.GET() must batch-augment availability in
-    Python before the template renders, and hand the template an
-    already-prepared `works` list instead of the raw `get_doc` function."""
+    """Regression coverage for openlibrary#13419 subtask 5: the search page used to call
+    add_availability() itself, mid-render, for every results page -- an outbound network
+    call from template rendering (the same class of bug the LoanStatus groundtruth
+    fallback removal fixes for /works and /books). search.GET() must batch-augment
+    availability in Python before the page renders and hand it an already-prepared
+    `works` list instead of the raw get_doc function."""
 
     def test_add_availability_runs_in_python_before_render_with_prepared_works(self, monkeypatch):
         _stub_search_web_input(monkeypatch)
@@ -298,9 +347,9 @@ class TestSearchAvailabilityPreparedInPython:
             call_order.append("add_availability")
             return items
 
-        def fake_render_work_search(*a, **kw):
+        def fake_render_work_search_body(data):
             call_order.append("render")
-            render_calls.append(a)
+            render_calls.append(data)
             return "rendered"
 
         def run():
@@ -308,13 +357,13 @@ class TestSearchAvailabilityPreparedInPython:
                 patch.object(code, "run_solr_query_async", return_value=search_response),
                 patch.object(code, "add_availability_async", side_effect=fake_add_availability) as mock_add_availability,
             ):
-                monkeypatch.setattr(code.render, "work_search", fake_render_work_search, raising=False)
+                monkeypatch.setattr(code, "render_work_search_body", fake_render_work_search_body)
                 return code.search().GET(), mock_add_availability
 
         result, mock_add_availability = _with_req_context(run)
 
-        assert result == "rendered"
-        # add_availability ran exactly once, before render.work_search --
+        assert str(result) == "rendered"
+        # add_availability ran exactly once, before the page renders --
         # not per-item inside the template's own render pass.
         assert call_order == ["add_availability", "render"]
         mock_add_availability.assert_called_once()
@@ -323,10 +372,8 @@ class TestSearchAvailabilityPreparedInPython:
         assert len(availability_items) == 1
         assert availability_items[0]["key"] == "/works/OL1W"
 
-        # work_search.html no longer takes the raw `get_doc` function as its
-        # 3rd positional arg -- it takes the already-get_doc()-mapped,
-        # already-availability-augmented `works` list.
-        (render_args,) = render_calls
-        works_arg = render_args[2]
-        assert works_arg == [get_doc(solr_doc)]
-        assert works_arg is not get_doc
+        # The page takes the already-get_doc()-mapped, already-availability-augmented
+        # `works` list, not the raw `get_doc` function.
+        (page_data,) = render_calls
+        assert page_data.works == [get_doc(solr_doc)]
+        assert page_data.works is not get_doc

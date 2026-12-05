@@ -1,38 +1,36 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { translate } from './utils/labels.js';
+import { _, lookup } from '../../plugins/openlibrary/js/i18n.js';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
 import './OlDialog.js';
 import './OLButton.js';
 import '@internetarchive/elements/ia-otp-form/ia-otp-form';
 
-export const DEFAULT_LABELS = {
-    heading: 'Log in or sign up',
-    signupPrompt: 'New to Open Library?',
-    signup: 'Create a free account',
-    orLogIn: 'or log in',
-    email: 'Email',
-    password: 'Password',
-    forgotPassword: 'Forgot your password?',
-    rememberMe: 'Remember me',
-    logIn: 'Log in',
-    iaHint: 'Open Library accounts are Internet Archive accounts: log in with that email and password.',
-    useCode: 'Email me a one-time code instead',
-    usePassword: 'Use a password instead',
-    otpTitle: 'Get a one-time code',
-    otpIntro: "Enter your Internet Archive email and we'll send you a login code.",
-    sendCode: 'Send code',
-    enterCode: 'Enter your code',
-    codeSent: 'We sent a 6-digit code to %(email)s.',
-    useOtherEmail: 'Use a different email',
-    continueOnLoginPage: 'Continue on the login page',
-    thirdParty: 'Sign in with a third-party account',
-    errorGeneric: 'Something went wrong. Please try again.',
-    errorNetwork: 'A network error occurred. Please try again.',
-    errorRateLimit: 'Too many attempts. Please wait a moment and try again.',
-    errorCodeSend: 'Unable to send code. Please try again.',
-    close: 'Close dialog',
-    // Read by login-session.js when it swaps the signed-out header controls.
-    myBooks: 'My Books'
+const STRINGS = {
+    heading: _('Log in or sign up'),
+    signupPrompt: _('New to Open Library?'),
+    signup: _('Create a free account'),
+    orLogIn: _('or log in'),
+    email: _('Email'),
+    password: _('Password'),
+    forgotPassword: _('Forgot your password?'),
+    rememberMe: _('Remember me'),
+    logIn: _('Log in'),
+    iaHint: _('Open Library accounts are Internet Archive accounts: log in with that email and password.'),
+    useCode: _('Email me a one-time code instead'),
+    usePassword: _('Use a password instead'),
+    otpTitle: _('Get a one-time code'),
+    otpIntro: _("Enter your Internet Archive email and we'll send you a login code."),
+    sendCode: _('Send code'),
+    enterCode: _('Enter your code'),
+    codeSent: _('We sent a 6-digit code to %(email)s.'),
+    useOtherEmail: _('Use a different email'),
+    continueOnLoginPage: _('Continue on the login page'),
+    thirdParty: _('Sign in with a third-party account'),
+    errorGeneric: _('Something went wrong. Please try again.'),
+    errorNetwork: _('A network error occurred. Please try again.'),
+    errorRateLimit: _('Too many attempts. Please wait a moment and try again.'),
+    errorCodeSend: _('Unable to send code. Please try again.'),
+    close: _('Close dialog')
 };
 
 /**
@@ -51,8 +49,7 @@ const FULL_PAGE_ERRORS = new Set(['account_not_verified', 'ia_account_not_verifi
  *
  * Open it with `olLogin()` from `login-dialog.js`, which reuses the one
  * `shell/login_dialog.html.jinja` renders for signed-out visitors. The shell
- * element carries the translated labels and the third-party iframe URL, so a
- * page script never has to.
+ * element carries the third-party iframe URL, so a page script never has to.
  *
  * On success it writes the reader's key onto `<body data-user-key>` and fires
  * `ol-login-success` at the document, so the surfaces that rendered for a
@@ -62,7 +59,7 @@ const FULL_PAGE_ERRORS = new Set(['account_not_verified', 'ia_account_not_verifi
  *
  * @prop {Boolean} open - Whether the dialog is open. Prefer `show()`, which
  *     also resolves with the outcome
- * @prop {String} heading - Dialog title. Default: the `heading` label
+ * @prop {String} heading - Dialog title. Default: "Log in or sign up"
  * @prop {String} message - Why an account is needed right now, e.g. "Log in
  *     or sign up to add books to your reading log." Shown first, under the title
  * @prop {String} redirect - Where a sign-up or one-time-code login lands
@@ -72,7 +69,6 @@ const FULL_PAGE_ERRORS = new Set(['account_not_verified', 'ia_account_not_verifi
  * @prop {String} thirdPartySrc - URL of archive.org's third-party sign-in
  *     frame. Rendered only while the dialog is open; unset hides the row.
  *     Attribute: `third-party-src`
- * @prop {Object} labels - Translated strings, merged over DEFAULT_LABELS
  *
  * @fires ol-login-success - The visitor is now logged in. detail: { userKey,
  *     method: 'password' | 'otp' | 'third-party' }. Bubbles to the document
@@ -85,7 +81,6 @@ export class OlLoginDialog extends LitElement {
         redirect: { type: String },
         signupHref: { type: String, attribute: 'signup-href' },
         thirdPartySrc: { type: String, attribute: 'third-party-src' },
-        labels: { type: Object },
         _view: { state: true },
         _busy: { state: true },
         _error: { state: true },
@@ -299,7 +294,6 @@ export class OlLoginDialog extends LitElement {
         this.redirect = '';
         this.signupHref = '/account/create';
         this.thirdPartySrc = '';
-        this.labels = {};
         this._view = 'password';
         this._busy = false;
         this._error = null;
@@ -318,7 +312,7 @@ export class OlLoginDialog extends LitElement {
     }
 
     t(key, vars) {
-        return translate(this.labels, DEFAULT_LABELS, key, vars);
+        return lookup(STRINGS, key, vars);
     }
 
     /**

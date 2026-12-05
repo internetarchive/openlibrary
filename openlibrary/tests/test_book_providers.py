@@ -8,21 +8,18 @@ emitted nothing for `borrow` before this, which for Lenny is half the catalogue
 """
 
 import logging
-from pathlib import Path
 from typing import Final
 from unittest.mock import Mock, patch
 
 import pytest
 import web
 from bs4 import BeautifulSoup
-from web.template import Template
 
 from infogami.utils import macro
 from openlibrary import book_providers
 from openlibrary.book_providers import (
     PROVIDER_ORDER,
     Acquisition,
-    AcquisitionAccessLiteral,
     EbookAccess,
     LennyProvider,
     get_book_provider,
@@ -219,48 +216,46 @@ class TestReadButtonTemplate:
     `borrow` acquisition fell off the end of the chain and rendered an empty
     string -- a provider registered and a patron shown nothing."""
 
-    @staticmethod
-    def render(
-        access: AcquisitionAccessLiteral,
-        url: str,
-        provider_name: str | None = "lenny",
-        provider_loan: dict | None = None,
-    ) -> str:
-        path = Path("openlibrary/templates/book_providers/read_button.html")
-        template = Template(
-            path.read_text(encoding="utf-8"),
-            str(path),
-            globals={"_": lambda text, *args: text % args if args else text},
-        )
-        # The real dataclass, not a `web.storage` of the fields this template
-        # happens to read today. A stub silently omitting one raises
-        # `AttributeError` the moment the template reads it, which reports as
-        # the template being broken.
-        acquisition = Acquisition(access=access, format="web", price=None, url=url, provider_name=provider_name)
-        return str(
-            template(
-                "OL46539165M",
-                acquisition,
-                "Lenny",
-                lambda action: f'data-ol-link-track="CTAClick|{action}"',
-                provider_loan=provider_loan,
-            )
-        )
+    @pytest.fixture
+    def render(self, render_template, request_context_fixture):
+        request_context_fixture(lang="en")
+        web.ctx.path = web.ctx.fullpath = "/books/OL46539165M"
+        web.template.Template.globals["request"] = web.storage(fullpath="/books/OL46539165M")
+        macro.diskmacros.load_templates("openlibrary/macros")
 
-    def test_a_held_loan_offers_read_in_its_own_window(self):
+        def _render(access, url, provider_name="lenny", provider_loan=None) -> str:
+            # The real dataclass, not a `web.storage` of the fields this template
+            # happens to read today. A stub silently omitting one raises
+            # `AttributeError` the moment the template reads it, which reports as
+            # the template being broken.
+            acquisition = Acquisition(access=access, format="web", price=None, url=url, provider_name=provider_name)
+            return str(
+                render_template(
+                    "book_providers/read_button",
+                    "OL46539165M",
+                    acquisition,
+                    "Lenny",
+                    lambda action: f'data-ol-link-track="CTAClick|{action}"',
+                    provider_loan=provider_loan,
+                )
+            )
+
+        return _render
+
+    def test_a_held_loan_offers_read_in_its_own_window(self, render):
         """Pinned rather than fixed: of the three places a Lenny reader link is
         rendered, this one was already right."""
-        html = self.render("borrow", BORROW_URL, provider_loan={"read_url": READ_URL})
+        html = render("borrow", BORROW_URL, provider_loan={"read_url": READ_URL})
         assert f'href="{READ_URL}"' in html
         assert 'target="_blank"' in html
         assert "noopener" in html
 
-    def test_a_borrow_acquisition_renders_a_button(self):
-        html = self.render("borrow", BORROW_URL)
+    def test_a_borrow_acquisition_renders_a_button(self, render):
+        html = render("borrow", BORROW_URL)
         assert "Borrow" in html
         assert 'href="/books/OL46539165M/-/borrow?action=borrow"' in html
 
-    def test_the_borrow_button_does_not_link_straight_out_to_the_node(self):
+    def test_the_borrow_button_does_not_link_straight_out_to_the_node(self, render):
         """`/-/borrow` is the href so #13688 has one place to land, and so the
         node URL is resolved server-side rather than published in the page.
 
@@ -272,32 +267,32 @@ class TestReadButtonTemplate:
         every other test in this class went red. An assertion satisfied by
         absence needs a companion that fails when nothing is rendered at all.
         """
-        html = self.render("borrow", BORROW_URL)
+        html = render("borrow", BORROW_URL)
         assert 'href="/books/OL46539165M/-/borrow?action=borrow"' in html
         assert BORROW_URL not in html
 
-    def test_an_open_access_acquisition_still_renders_read(self):
-        html = self.render("open-access", READ_URL)
+    def test_an_open_access_acquisition_still_renders_read(self, render):
+        html = render("open-access", READ_URL)
         # master's #13721 ("Button label audit") moved every CTA label into a
         # `cta-btn__label` span, so a bare `>Read</a>` no longer matches.
         assert '<span class="cta-btn__label">Read</span>' in html
         assert 'href="/books/OL46539165M/-/borrow?action=read"' in html
 
-    def test_the_borrow_button_says_which_provider_the_offer_came_from(self):
+    def test_the_borrow_button_says_which_provider_the_offer_came_from(self, render):
         """`provider_borrow_popup.js` selects on this to decide whether the
         borrow opens in a popup (#13688). Without the attribute the popup
         never opens and the patron leaves Open Library instead -- a silent
         regression, because the anchor still works."""
-        html = self.render("borrow", BORROW_URL)
+        html = render("borrow", BORROW_URL)
         assert ">Borrow</a>" in html
         assert 'data-ol-provider="lenny"' in html
 
-    def test_a_borrow_button_with_no_provider_name_still_renders(self):
+    def test_a_borrow_button_with_no_provider_name_still_renders(self, render):
         """`Acquisition.provider_name` is optional, and an edit-book
         `providers` entry need not carry one. An empty attribute matches no
         entry in the module's allow-list, so the button keeps its plain
         behaviour rather than raising here."""
-        html = self.render("borrow", BORROW_URL, provider_name=None)
+        html = render("borrow", BORROW_URL, provider_name=None)
         assert ">Borrow</a>" in html
         assert 'data-ol-provider=""' in html
 
@@ -578,3 +573,16 @@ class TestAcquisitionUrlSchemeIsValidated:
     )
     def test_is_safe_provider_url(self, url, expected):
         assert book_providers.is_safe_provider_url(url) is expected
+
+
+@pytest.mark.parametrize("legacy", ["missing", "different"])
+def test_provider_edition_lookup_uses_current_site(mock_site, monkeypatch, legacy):
+    lookup = Mock(return_value=["/books/OL1M"])
+    monkeypatch.setattr(mock_site, "things", lookup)
+    if legacy == "missing":
+        monkeypatch.delitem(web.ctx, "site")
+    else:
+        monkeypatch.setitem(web.ctx, "site", Mock())
+    provider = book_providers.ProjectGutenbergProvider()
+    assert provider.get_olids("123") == ["/books/OL1M"]
+    lookup.assert_called_once_with({"type": "/type/edition", provider.db_selector: "123"})

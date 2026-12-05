@@ -18,7 +18,8 @@ from openlibrary.core.lending import add_availability_async
 from openlibrary.core.models import Subject, Tag
 from openlibrary.solr.query_utils import query_dict_to_str
 from openlibrary.utils.async_utils import async_bridge
-from openlibrary.utils.request_context import set_context_from_legacy_web_py
+from openlibrary.utils.request_context import set_context_from_legacy_web_py, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from openlibrary.utils.solr import SolrRequestLabel
@@ -114,7 +115,7 @@ class subjects(delegate.page):
             slug = Tag.normalize(name)
 
         if tag_keys := Tag.find(slug):
-            tags = web.ctx.site.get_many(tag_keys)
+            tags = site.get().get_many(tag_keys)
             subject.disambiguations = tags
 
             if filtered_tags := [tag for tag in tags if tag.tag_type == tag_type]:
@@ -285,9 +286,13 @@ async def get_subject_async(
     request_label: SolrRequestLabel = "UNLABELLED",
     *,
     facet_fields: list[FacetSpec] | None = None,
+    raise_on_error: bool = True,
     **filters: Any,
 ) -> Subject:
     """Returns data related to a subject.
+
+    A failed Solr query raises SolrUnavailableError, unless ``raise_on_error`` is False:
+    then the subject has ``work_count=None`` and no works.
 
     By default, it returns a storage object with key, name, work_count and works.
     The offset and limit arguments are used to get the works.
@@ -358,11 +363,17 @@ async def get_subject_async(
         limit=limit,
         facet_fields=facet_fields,
         request_label=request_label,
+        raise_on_error=raise_on_error,
         **filters,
     )
 
 
-get_subject = async_bridge.wrap(get_subject_async)
+async def _get_subject_for_webpy(key: SubjectPseudoKey, *args: Any, **kwargs: Any) -> Subject:
+    # web.py has no handler for SolrUnavailableError; its callers read a missing count themselves.
+    return await get_subject_async(key, *args, raise_on_error=False, **kwargs)
+
+
+get_subject = async_bridge.wrap(_get_subject_for_webpy)
 
 
 @dataclass
@@ -383,6 +394,7 @@ class SubjectEngine:
         request_label: SolrRequestLabel = "UNLABELLED",
         *,
         facet_fields: list[FacetSpec] | None = None,
+        raise_on_error: bool = True,
         **filters: Any,
     ):
         # Circular imports are everywhere -_-
@@ -440,6 +452,9 @@ class SubjectEngine:
                 "publish_year",
             },
         )
+
+        if raise_on_error and result.num_found is None:
+            raise SolrUnavailableError(result.error or "Solr query failed", solr_select=result.solr_select)
 
         subject = Subject(
             key=key,

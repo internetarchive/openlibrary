@@ -104,13 +104,12 @@ describe('ol-login-dialog layout', () => {
         expect(q(el, '.form #login-password')).not.toBeNull();
     });
 
-    test('takes a heading per open and translated labels', async () => {
-        const el = await mount({ labels: { heading: 'Identifícate', signup: 'Crear cuenta' } });
-        await open(el, { heading: 'Guarda este libro' });
-        expect(q(el, 'ol-dialog').label).toBe('Guarda este libro');
-        expect(q(el, '.signup ol-button').textContent.trim()).toBe('Crear cuenta');
+    test('takes a heading per open', async () => {
+        const el = await mount();
+        await open(el, { heading: 'Save this book' });
+        expect(q(el, 'ol-dialog').label).toBe('Save this book');
         await open(el, { heading: '' });
-        expect(q(el, 'ol-dialog').label).toBe('Identifícate');
+        expect(q(el, 'ol-dialog').label).toBe('Log in or sign up');
     });
 
     test('renders the third-party frame only when given one, and only while open', async () => {

@@ -14,7 +14,6 @@ from openlibrary.core.shell import (
     HeaderContext,
     LayoutContext,
     PageMeta,
-    SearchModalContext,
     SentryContext,
     ShellRequest,
     ShellUser,
@@ -120,7 +119,6 @@ def test_layout_context_is_frozen():
             my_books_props={},
             browse_links=[],
             browse_featured_count=4,
-            search_modal=SearchModalContext(availability={}, strings={}),
         ),
         head=HeadContext(
             title="",
@@ -134,10 +132,10 @@ def test_layout_context_is_frozen():
             links=[],
             metatags=[],
             icon_sprite_url="",
-            days_registered_json='"visitor"',
+            days_registered="visitor",
             sentry=None,
+            javascript_catalog_url=None,
         ),
-        shelf_button_labels_json="{}",
         announcement_banner=None,
     )
     with pytest.raises((AttributeError, TypeError)):
@@ -220,13 +218,9 @@ def test_layout_build_header_user_logged_out(request_context_fixture):
 
 
 def test_layout_build_login_dialog_for_visitors_only(request_context_fixture):
-    """Signed out, the shell carries the login dialog's labels with their
-    client-side placeholders intact; signed in there is nothing to render."""
+    """Signed out, the shell renders the login dialog; signed in there is nothing to render."""
     request_context_fixture(lang="en")
-    dialog = _build().header.login_dialog
-    assert dialog is not None
-    assert dialog.labels["heading"] == "Log in or sign up"
-    assert dialog.labels["codeSent"] == "We sent a 6-digit code to %(email)s."
+    assert _build().header.login_dialog is not None
     assert _build(user=_user()).header.login_dialog is None
 
 
@@ -321,20 +315,6 @@ def test_layout_build_header_navigation(request_context_fixture):
     assert layout.ol_env in ("production", "development", "testing")
 
 
-def test_layout_build_search_modal_preserves_client_fill_placeholders(request_context_fixture):
-    """Client-fill strings must keep their ``%s`` for browser-side ``sprintf``.
-
-    Building them in Python (rather than a Jinja template) is what keeps Jinja's
-    formatting ``_`` away from placeholders it cannot fill.
-    """
-    request_context_fixture(lang="en")
-    modal = _build().header.search_modal
-    assert modal.availability["all"]["label"] == "All books"
-    assert modal.strings["seeOne"] == "See %s book"
-    assert modal.strings["resultsAnnounce"] == "Showing %s of %s results"
-    assert modal.strings["removeRecent"] == 'Remove "%s" from recent searches'
-
-
 def test_layout_build_head_defaults(request_context_fixture):
     """Head fields should have safe defaults on a bare request context."""
     request_context_fixture(lang="en")
@@ -348,7 +328,7 @@ def test_layout_build_head_defaults(request_context_fixture):
     assert head.description == ""
     assert head.links == []
     assert head.metatags == []
-    assert head.days_registered_json == '"visitor"'
+    assert head.days_registered == "visitor"
     assert head.sentry is None
     assert isinstance(head.canonical_url, str)
     assert isinstance(head.domain, str)

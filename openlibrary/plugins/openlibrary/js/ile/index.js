@@ -1,4 +1,5 @@
 // @ts-check
+// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
 import $ from 'jquery';
 import SelectionManager from './utils/SelectionManager/SelectionManager.js';
 import { renderBulkTagger } from '../bulk-tagger/index.js';

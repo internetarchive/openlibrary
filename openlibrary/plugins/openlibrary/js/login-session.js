@@ -2,8 +2,10 @@
  * After a login through the login dialog the page is still the one rendered
  * for a visitor, so the header offers Log In and Sign Up to someone who just
  * did. Swap both for a My Books link until the next page load renders the real
- * signed-in header. The label comes from the dialog's translated strings.
+ * signed-in header.
  */
+
+import { _ } from './i18n.js';
 
 const MY_BOOKS_HREF = '/account/books';
 
@@ -16,7 +18,7 @@ function myBooksLink(className, label) {
 }
 
 export function onLoginSuccess() {
-    const label = document.querySelector('ol-login-dialog')?.labels?.myBooks || 'My Books';
+    const label = _('My Books');
     const headerAuth = document.querySelector('.header-bar .auth-component');
     if (headerAuth) {
         const item = document.createElement('li');

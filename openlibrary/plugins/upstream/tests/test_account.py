@@ -8,6 +8,7 @@ import pytest
 import web
 
 from openlibrary.accounts.model import create_link_doc
+from openlibrary.core.env import get_ol_env
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 from .. import account
@@ -357,6 +358,58 @@ class TestAccountLoginRedirect:
 
 
 class TestAccountLoginJson:
+    """JSON logins without S3 keys fall back to infogami's native login only in local dev."""
+
+    @mock.patch("infogami.plugins.api.code.login")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_username_password_falls_back_in_local_dev(self, mock_web, mock_infogami_login, monkeypatch):
+        monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", True)
+        mock_web.data.return_value = json.dumps({"username": "openlibrary", "password": "secret"})
+        account.account_login_json().POST()
+        mock_infogami_login.return_value.POST.assert_called_once_with()
+
+    @mock.patch("infogami.plugins.api.code.login")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_username_password_refused_outside_local_dev(self, mock_web, mock_infogami_login, monkeypatch):
+        monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", False)
+        mock_web.data.return_value = json.dumps({"username": "openlibrary", "password": "secret"})
+        with pytest.raises(web.HTTPError) as exc_info:
+            account.account_login_json().POST()
+        assert exc_info.value.args[0] == "400 Bad Request"
+        assert json.loads(exc_info.value.data)["error"] == "undefined_error"
+        mock_infogami_login.assert_not_called()
+
+
+class TestAccountLoginOtpRedeemRedirect:
+    """The redirect returned by /account/login/otp/redeem is navigated to by the
+    OTP login component, so it must stay on this site."""
+
+    @pytest.mark.parametrize(
+        ("redirect", "expected"),
+        [
+            ("/works/OL1W", "/works/OL1W"),
+            ("/\\evil.example", "/account/books"),
+            ("//evil.example", "/account/books"),
+            ("https://evil.example", "/account/books"),
+            ("/account/login", "/account/books"),
+            ("", "/account/books"),
+        ],
+    )
+    @mock.patch("openlibrary.plugins.upstream.account._set_login_cookies")
+    @mock.patch("openlibrary.plugins.upstream.account.OpenLibraryAccount")
+    @mock.patch("openlibrary.plugins.upstream.account.audit_accounts")
+    @mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_redirect_is_sanitized(self, mock_web, mock_ia, mock_audit, mock_ol_account, mock_set_cookies, redirect, expected):
+        mock_web.ctx.env = {}
+        mock_web.input.return_value = web.storage(email="test@example.com", otp="123456", redirect=redirect)
+        mock_ia.redeem_otp.return_value = {"success": True, "values": {"s3": {"access": "a", "secret": "s"}}}
+        mock_audit.return_value = {"ia_email": "test@example.com", "ol_username": "tester"}
+        result = account.account_login_otp_redeem().POST()
+        assert json.loads(result.rawtext) == {"success": True, "redirect": expected, "user_key": "/people/tester"}
+
+
+class TestAccountLoginForm:
     """The login dialog posts the login form with Accept: application/json."""
 
     def setup_method(self):

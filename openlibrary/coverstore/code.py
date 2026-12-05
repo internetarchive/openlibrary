@@ -33,6 +33,7 @@ from openlibrary.coverstore.utils import (
     safeint,
 )
 from openlibrary.plugins.upstream.utils import setup_requests
+from openlibrary.utils.request_context import site
 
 if coverstore_config := os.getenv("COVERSTORE_CONFIG"):
     load_config(coverstore_config)
@@ -240,10 +241,17 @@ def get_details(coverid: int, size: CoverSizeLower = "") -> PartialCoverDetails 
     return db.details(coverid)
 
 
+# olcovers338-olcovers368 don't exist on archive.org (checked 2026-09-30, #13770), so the
+# covers they would hold (3,380,000-3,689,999) fall through to local lookup instead.
+MISSING_CLUSTER_ITEMS: Final = range(338, 369)
+
+
 def is_cover_in_cluster(coverid: int) -> bool:
     """Returns True if the cover is moved to archive.org cluster.
     It is found by looking at the config variable max_coveritem_index.
     """
+    if coverid // IMAGES_PER_ITEM in MISSING_CLUSTER_ITEMS:
+        return False
     try:
         return coverid < IMAGES_PER_ITEM * config.get("max_coveritem_index", 0)
     except TypeError, ValueError:
@@ -374,7 +382,7 @@ async def _serve_cover(request: Request, category: CoverCategory, key: str, valu
     try:
         from openlibrary.coverstore import archive
 
-        if d.id >= 8_000_000 and d.uploaded:
+        if d.id >= archive.MIN_ARCHIVABLE_ID and d.uploaded:
             url = archive.Cover.get_cover_url(d.id, size=size, protocol=request.url.scheme)
             # A 302 isn't cacheable unless it says so, and this one never changes.
             return RedirectResponse(url, status_code=302, headers=headers)
@@ -546,7 +554,7 @@ def render_list_preview_image(lst_key: str):
     locations to create a new image for social-card"""
     from openlibrary.core.lists.model import List
 
-    lst = cast(List, web.ctx.site.get(lst_key))
+    lst = cast(List, site.get().get(lst_key))
     five_covers = itertools.islice(
         (cover for seed in lst.get_seeds() if seed._type != "subject" and (cover := seed.get_cover())),
         0,

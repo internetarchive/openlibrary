@@ -12,9 +12,10 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 
 from infogami import config
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
     BorrowNotFound,
@@ -25,6 +26,8 @@ from openlibrary.plugins.upstream.borrow import (
 from openlibrary.utils.request_context import site
 
 router = APIRouter()
+# Routes that can return the interstitial page, which needs the site shell and its JS bundle.
+pages = APIRouter(route_class=SitePageRoute)
 
 
 async def _borrow_params_from_request(request: Request) -> BorrowParams:
@@ -49,8 +52,8 @@ def _resolve_ocaid_to_olid(ocaid: str) -> str | None:
     return edition.key.removeprefix("/books/")
 
 
-@router.get("/books/{olid}/{slug}/borrow")
-@router.post("/books/{olid}/{slug}/borrow")
+@pages.get("/books/{olid}/{slug}/borrow")
+@pages.post("/books/{olid}/{slug}/borrow")
 async def borrow(
     request: Request,
     olid: str,
@@ -58,12 +61,18 @@ async def borrow(
     params: Annotated[BorrowParams, Depends(_borrow_params_from_request)],
 ) -> Response:
     """Called when the user wants to borrow the edition. Mirrors the legacy
-    web.py borrow.GET/POST handler, passing fastapi=True so the interstitial
-    render branch knows to render itself for a standalone page (no site
-    stylesheet/JS bundle loaded) rather than for the web.py request cycle.
+    web.py borrow.GET/POST handler.
     """
     key = f"/books/{olid}"
-    result = await handle_borrow_async(key, params, s3_cookie=request.cookies.get("s3"), fastapi=True)
+    # is_post gates the state-changing actions off GET (CSRF,
+    # GHSA-f6c7-fpxc-7r63); checkout_with_ocaid_post reaches here with a POST
+    # request, so its forwarded borrows are POSTs too.
+    result = await handle_borrow_async(
+        key,
+        params,
+        s3_cookie=request.cookies.get("s3"),
+        is_post=request.method == "POST",
+    )
 
     match result:
         case BorrowNotFound():
@@ -79,11 +88,8 @@ async def borrow(
                 set_flash_cookie(response, *result.flash)
             return response
         case _:
-            # The interstitial render_template() result, returned as-is --
-            # its own inline style/script (from fastapi=True above) is all
-            # the presentation it gets, since no site stylesheet/JS bundle
-            # is loaded here.
-            return HTMLResponse(str(result))
+            # The interstitial, in the site shell as on web.py; its countdown is interstitial.js in the bundle.
+            return SitePage(str(result))
 
 
 @router.get("/borrow/ia/{ocaid}")
@@ -104,7 +110,7 @@ async def checkout_with_ocaid_get(ocaid: str, request: Request) -> Response:
     return RedirectResponse(url=url, status_code=303)
 
 
-@router.post("/borrow/ia/{ocaid}")
+@pages.post("/borrow/ia/{ocaid}")
 async def checkout_with_ocaid_post(ocaid: str, request: Request) -> Response:
     """Forwards a borrow request to the canonical /borrow route above.
     Mirrors the legacy web.py checkout_with_ocaid.POST, which does the same

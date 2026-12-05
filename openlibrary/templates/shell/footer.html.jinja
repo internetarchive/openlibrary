@@ -43,8 +43,6 @@
                     <li><a href="mailto:openlibrary@archive.org?subject=Support%20Case"
    title="{{ _('Contact') }}"
    data-contact-link
-   data-contact-note="{{ _('Please write your message above this line.') }}"
-   data-contact-privacy="{{ _('The details below help us look into your message. You can delete anything you would rather not share.') }}"
    data-contact-username="{{ layout.header.user.username if layout.header.user else '' }}">{{ _("Contact Us") }}</a></li>
                     <li><a href="/help/faq/editing" title="{{ _('Suggest Edits') }}">{{ _("Suggesting Edits") }}</a></li>
                     <li><a href="/books/add" title="{{ _('Add a new book to Open Library') }}">{{ _("Add a Book") }}</a></li>
@@ -77,7 +75,15 @@
             </div>
             <div>
                 <h2>{{ _("Change Website Language") }}</h2>
-                {% include "shell/language_list.html.jinja" %}
+                {# Native, so the languages stay reachable when the header's web component can't load. #}
+                <details class="footer-languages">
+                    <summary>
+                        {{ icon("globe", size="sm", label=_("Change Website Language")) }}
+                        <span lang="{{ layout.active_ui_lang['code'] }}">{{ layout.active_ui_lang['native'] }}</span>
+                        {{ icon("chevron-down", size="sm", extra_class="footer-languages__chevron") }}
+                    </summary>
+                    {% include "shell/language_list.html.jinja" %}
+                </details>
             </div>
         </div>
         <hr>

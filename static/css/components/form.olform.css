@@ -26,13 +26,13 @@
 }
 
 .olform .label label {
-  font-size: 1em;
+  font-size: inherit;
   font-family: var(--font-family-body);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .olform .label span {
-  font-weight: normal;
+  font-weight: var(--font-weight-regular);
 }
 
 .olform textarea {
@@ -64,9 +64,11 @@
 }
 
 .olform .mia__input .mia__reorder {
-  cursor: move;
+  cursor: grab;
   min-width: 24px;
   text-align: center;
+  touch-action: none;
+  user-select: none;
 }
 
 .olform .mia__input .mia__remove {
@@ -76,9 +78,16 @@
   text-align: center;
 }
 
-/* Weird glitch where while dragging the element is very offset */
-.olform .mia__input.ui-sortable-helper {
-  margin-top: -20px;
+.olform .mia__input.mia__dragging {
+  opacity: 0.55;
+}
+
+.olform .mia__input.mia__drop-before {
+  box-shadow: 0 -2px var(--color-focus-ring);
+}
+
+.olform .mia__input.mia__drop-after {
+  box-shadow: 0 2px var(--color-focus-ring);
 }
 
 .olform .links-form {
@@ -116,7 +125,7 @@
 .olform input[type="password"],
 .olform input[type="url"],
 .olform textarea {
-  font-size: 1em;
+  font-size: inherit;
   font-family: var(--font-family-body);
   padding: var(--spacing-inset-xs);
   max-width: 100%;
@@ -162,6 +171,17 @@
   width: auto !important;
 }
 
+/* The tag questions (fiction or nonfiction, genres): a little more room under each, as they're groups of options. */
+.olform .formElement--spaced {
+  margin-block-end: var(--spacing-stack-sm);
+}
+
+/* A row that is a fieldset so hide-when.js can disable it whole: drop the legacy fieldset box. */
+.olform fieldset.formElement {
+  padding: 0;
+  min-inline-size: 0;
+}
+
 .olform.books .TitleAuthor {
   margin-bottom: 20px;
 }
@@ -176,7 +196,7 @@
 
 /* stylelint-disable-next-line max-nesting-depth */
 .olform.books .TitleAuthor input#author {
-  font-size: 1em !important;
+  font-size: inherit !important;
   width: 100%;
 }
 /* stylelint-enable selector-max-specificity */
@@ -259,7 +279,7 @@
   transition: all 0.2s ease-out;
   top: -8px;
   left: 3px;
-  font-size: 11px;
+  font-size: var(--font-size-label-small);
   background: var(--white);
   padding: 0 var(--spacing-inset-xs);
   white-space: nowrap;
@@ -284,4 +304,39 @@
 .floating-label:focus-within:has(:placeholder-shown)
   .floating-label__input::placeholder {
   opacity: 0;
+}
+
+/* The work's tags, shown read-only on the edition tab: one small line, dot-separated. */
+.olform .edition-work-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  /* With the subtitle row's 12px below its input, this gives the divider the same space above as its padding below. */
+  margin-block: var(--spacing-stack-xs) var(--spacing-stack-md);
+  padding-block-start: var(--spacing-stack-md);
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-label-medium);
+  color: var(--color-text-secondary);
+}
+
+.olform .edition-work-tags ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.olform .edition-work-tags li + li::before {
+  content: "·";
+  margin-inline: var(--spacing-inline-sm);
+}
+
+.olform .edition-work-tags__label,
+.olform .edition-work-tags__tag {
+  color: var(--color-text);
+}
+
+.olform .edition-work-tags__tag {
+  font-weight: var(--font-weight-medium);
 }

@@ -5,6 +5,7 @@ from __future__ import annotations  # Needed for 'Loan' return types early on
 import logging
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from json import JSONDecodeError
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
@@ -16,6 +17,7 @@ from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import cache, stats
 from openlibrary.core.env import get_ol_env
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import urlencode
 from openlibrary.utils import dateutil, uniq
 from openlibrary.utils.async_utils import async_bridge
@@ -254,9 +256,7 @@ async def get_available_async(
     archive.org advancedsearch which are available, in the inlibrary
     collection, and optionally apart of an `openlibrary_subject`.
 
-    Returns a list of editions (one available edition per work). Is
-    used in such things as 'Staff Picks' carousel to retrieve a list
-    of unique available books.
+    Returns a list of editions (one available edition per work).
     """
 
     url = url or compose_ia_url(
@@ -581,14 +581,17 @@ def get_items_and_add_availability(ocaids: list[str]) -> dict[str, Edition]:
 
     Returns a dict of the form: `{"ocaid1": edition1, "ocaid2": edition2, ...}`
     """
-    ocaid_availability = get_availability("identifier", ocaids)
-    editions = site.get().get_many([f"/books/{item.get('openlibrary_edition')}" for item in ocaid_availability.values() if item.get("openlibrary_edition")])
+    return editions_for_availability(get_availability("identifier", ocaids))
 
-    # Attach availability
+
+def editions_for_availability(ocaid_availability: dict) -> dict[str, Edition]:
+    """The Open Library editions of the items in an availability answer keyed by ocaid, each with its availability."""
+    # A failed request's answer also holds "error" and "details" strings beside the items.
+    found = {ocaid: availability for ocaid, availability in ocaid_availability.items() if isinstance(availability, dict)}
+    editions = site.get().get_many([f"/books/{item['openlibrary_edition']}" for item in found.values() if item.get("openlibrary_edition")])
     for edition in editions:
-        if edition.ocaid in ocaids:
-            edition.availability = ocaid_availability.get(edition.ocaid)
-
+        if edition.ocaid in found:
+            edition.availability = found[edition.ocaid]
     return {edition.ocaid: edition for edition in editions if edition.ocaid}
 
 
@@ -810,6 +813,91 @@ class IA_Lending_API:
 
 
 ia_lending_api = IA_Lending_API()
+
+
+@dataclass(frozen=True, slots=True)
+class ReadButtonState:
+    """What an Internet Archive Read/Borrow button shows; macros/ReadButton.html.jinja renders it."""
+
+    action: Literal["read", "borrow"]
+    label: str
+    title: str
+    analytics_action: str
+    stream_url: str
+    listen_url: str | None
+    # data-* attributes that let a signed-out patron finish the borrow after logging in
+    intent_attrs: dict[str, str]
+    login_intent: bool
+    loan_userid: str | None
+    show_menu: bool
+
+    @property
+    def listen_title(self) -> str:
+        return _("%(title)s using Read Aloud", title=self.title)
+
+    @property
+    def listen_analytics_action(self) -> str:
+        return f"{self.action.capitalize()}Listen"
+
+
+@public
+def get_read_button_state(
+    ocaid: str,
+    *,
+    borrow: bool = False,
+    loan: dict | None = None,
+    printdisabled: bool = False,
+    label: str = "",
+    listen: bool = False,
+    edition_key: str | None = None,
+    book_title: str | None = "",
+    signed_in: bool = False,
+    in_carousel: bool = False,
+) -> ReadButtonState:
+    """
+    :param ocaid: the Internet Archive identifier the button reads or borrows
+    :param borrow: the patron may borrow the book (it is lendable and available)
+    :param loan: the patron's current loan of the book, if any; a held loan reads rather than borrows
+    :param printdisabled: the patron qualifies for print-disabled access
+    :param label: label for the borrow button, when the caller wants something other than "Borrow"
+    :param listen: offer Read Aloud in the reading-options menu
+    :param edition_key: the edition's OLID, for the Nearby Libraries menu item and the post-login return page
+    :param book_title: the title a signed-out patron sees on the login prompt
+    :param signed_in: the patron is logged in, so the borrow needs no login prompt
+    :param in_carousel: carousel cards have no room for the reading-options menu
+    """
+    stream_url = f"/borrow/ia/{ocaid}?ref=ol"
+    action: Literal["read", "borrow"]
+    if printdisabled:
+        action, label, title, analytics_action = (
+            "read",
+            _("Special Access"),
+            _("Special ebook access from the Internet Archive for patrons with qualifying print disabilities"),
+            "PrintDisabled",
+        )
+    elif borrow and not loan:
+        action, label, title, analytics_action = "borrow", label or _("Borrow"), _("Borrow ebook from Internet Archive"), "Borrow"
+    else:
+        action, label, title, analytics_action = "read", _("Read"), _("Read ebook from Internet Archive"), "Read"
+
+    intent_attrs = {}
+    if action == "borrow":
+        intent_attrs = {"data-action": label, "data-title": book_title or "", "data-type": "book"}
+        if edition_key:
+            intent_attrs["data-resumeurl"] = f"/books/{edition_key}"
+
+    return ReadButtonState(
+        action=action,
+        label=label,
+        title=title,
+        analytics_action=analytics_action,
+        stream_url=stream_url,
+        listen_url=f"{stream_url}&_autoReadAloud=show" if listen else None,
+        intent_attrs=intent_attrs,
+        login_intent=bool(intent_attrs) and not signed_in,
+        loan_userid=loan.get("userid") if loan else None,
+        show_menu=bool(listen or edition_key) and not in_carousel,
+    )
 
 
 @public

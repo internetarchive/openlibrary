@@ -32,6 +32,8 @@ from openlibrary.core import (
 )
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary import home_member
+from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils import dateutil
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import req_context, site
@@ -150,24 +152,36 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, fastapi: bool = False) -> BorrowOutcome:  # noqa: PLR0912, PLR0915
-    """Shared /borrow POST logic for both the web.py handler (via the
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
+    """Shared /borrow logic for both the web.py handler (via the
     handle_borrow sync bridge) and the FastAPI route (awaits directly).
 
     Returns an outcome object rather than performing the redirect/flash/
     cookie side effects itself, since those differ by framework -- except
     the interstitial render, which has no such side effect to bridge, so
-    it's rendered directly here; `fastapi` tells it which framework this
-    is, since it's the one thing this function can't otherwise infer.
+    it's rendered directly here. Each framework wraps it in the site shell.
 
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
         background thread, where web.ctx isn't populated.
+    :param is_post: Whether the request was a POST. The state-changing
+        actions run only on POST; see the guard below.
     """
     action = i.action
     edition = site.get().get(key)
     if not edition:
         return BorrowNotFound()
+
+    # Returning a loan or joining/leaving a waiting list changes state, so these
+    # actions must never run on a GET. Auth cookies are SameSite=Lax, so a
+    # browser attaches them to a top-level cross-site navigation (a link or a
+    # redirect); requiring POST is the other half of that CSRF defense, since a
+    # forged cross-site POST arrives without the cookies. The read flow
+    # (borrow/browse/read/locate) stays reachable on GET. A rejected GET is
+    # inert and bounces to the edition page, like BatchImportApprove.GET does.
+    # See GHSA-f6c7-fpxc-7r63; the templates already submit these as POST forms.
+    if action in ("return", "join-waitinglist", "leave-waitinglist") and not is_post:
+        return BorrowRedirect(edition.url())
 
     from openlibrary.book_providers import get_book_provider
 
@@ -210,7 +224,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             url=url,
             book_provider=book_provider,
             wait=5,
-            fastapi=fastapi,
         )
 
     archive_url = get_bookreader_stream_url(edition.ocaid) + "?ref=ol"
@@ -234,12 +247,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
     error_redirect = archive_url
 
-    # Strip scheme/host to prevent open-redirect attacks.
-    if i.redirect:
-        parsed = urllib.parse.urlsplit(i.redirect)
-        edition_redirect = urllib.parse.urlunsplit(("", "", parsed.path, parsed.query, parsed.fragment))
-    else:
-        edition_redirect = edition.url()
+    # Only same-site paths; anything else lands on the edition page.
+    edition_redirect = i.redirect if is_safe_redirect(i.redirect) else edition.url()
 
     user = accounts.get_current_user()
 
@@ -248,6 +257,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
         lending.get_cached_loans_of_user.memcache_delete(user.key, {})  # invalidate cache for user loans
+        home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
         return_path = f"{edition_redirect}/borrow?action={action}"
         redirect_url = f"/account/login?redirect={urllib.parse.quote(return_path, safe='')}"
@@ -272,12 +282,14 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
         stats.increment("ol.loans.joinWaitlist")
-        return BorrowRedirect(edition_redirect, permanent=True)
+        # 303, not 301: this is the result of a POST, so the redirect is
+        # per-request and must not be cached against the borrow URL.
+        return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
         lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
         stats.increment("ol.loans.leaveWaitlist")
-        return BorrowRedirect(edition_redirect, permanent=True)
+        return BorrowRedirect(edition_redirect)
 
     elif action in ("borrow", "browse") and not user.has_borrowed(edition):
         borrow_access = await user_can_borrow_edition_async(user, edition)
@@ -332,9 +344,14 @@ class borrow(delegate.page):
     path = "(/books/.*)/borrow"
 
     def GET(self, key):
-        return self.POST(key)
+        # GET is not just POST: the core keeps its state-changing actions off
+        # GET (CSRF, GHSA-f6c7-fpxc-7r63), so the method must be passed through.
+        return self._borrow(key, is_post=False)
 
     def POST(self, key):
+        return self._borrow(key, is_post=True)
+
+    def _borrow(self, key, *, is_post):
         """Called when the user wants to borrow the edition"""
 
         i = web.input(
@@ -346,7 +363,7 @@ class borrow(delegate.page):
         )
         params = BorrowParams.from_web_input(i)
         s3_cookie = web.cookies().get("s3")
-        result = handle_borrow(key, params, s3_cookie=s3_cookie)
+        result = handle_borrow(key, params, s3_cookie=s3_cookie, is_post=is_post)
 
         match result:
             case BorrowNotFound():
