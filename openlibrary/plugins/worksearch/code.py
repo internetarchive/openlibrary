@@ -1022,6 +1022,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         debug=data.debug,
         debug_fulltext=data.debug_fulltext,
         passage_query=is_passage_query(data.q),
+        fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),
         commify=commify,
         rows_html=render_search_rows(

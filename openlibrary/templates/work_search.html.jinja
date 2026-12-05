@@ -6,8 +6,9 @@
    Besides q/q_param/search_response/param/page/rows/commified_readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, rows_html, facets_html, selected_facets_html, total_pages and the user's
-   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext and
-   passage_query. The env is StrictUndefined, so a render call missing one of them raises.
+   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext,
+   passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
+   of them raises.
 #}
 {% from "search/searchbox.html.jinja" import searchbox %}
 {% from "search/sort_options.html.jinja" import sort_options %}
@@ -167,14 +168,7 @@
                     {# Only for weak results or passage-shaped queries (mirrors the modal's
                        isPassageQuery), to bound FTS load. ?debug_fulltext=true forces it on. #}
                     {% if q and (search_response.num_found <= 3 or passage_query or debug_fulltext) %}
-                        {# Jinja has no comprehensions; collect the ocaids already listed above. #}
-                        {% set exclude = [] %}
-                        {% for d in search_response.docs %}
-                            {% for ia in d.get('ia', []) %}
-                                {% set unused = exclude.append(ia) %}
-                            {% endfor %}
-                        {% endfor %}
-                        {{ fulltext_rescue(q, exclude=exclude) }}
+                        {{ fulltext_rescue(q, exclude=fulltext_exclude) }}
                     {% endif %}
                 </div>
                 <!-- /results -->
