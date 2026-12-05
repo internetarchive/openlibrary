@@ -152,6 +152,7 @@ def bulk_file(data):
         (b"00010abcde00012fghijkl", "bulk/records.mrc:0:500", (b"00010abcde", 10, 12)),  # wrong length in the locator
         (b"00010abcde00012fghijkl", "bulk/records.mrc:10:12", (b"00012fghijkl", None, None)),  # last record
         (b"00010abcde   12fghijkl", "bulk/records.mrc:0:10", (b"00010abcde", 10, 12)),  # next length padded with spaces
+        (b"00010abcde-0001", "bulk/records.mrc:0:10", (b"00010abcde", None, None)),  # not a length
     ],
 )
 def test_get_from_archive_bulk(data, locator, expected, monkeypatch):
