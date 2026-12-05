@@ -135,3 +135,30 @@ def test_urlopen_keep_trying_raises_404_without_retrying(monkeypatch):
         get_ia.urlopen_keep_trying("https://archive.org/download/missing/missing.mrc")
     assert len(calls) == 1
     assert calls[0]["timeout"] == 10
+
+
+BULK_MARC = b"00010abcde00012fghijkl"
+
+
+def fetch_bulk_range(url, headers=None, **kwargs):
+    start, end = headers["Range"].removeprefix("bytes=").split("-")
+    return MockResponse(BULK_MARC[int(start) : int(end) + 1])
+
+
+@pytest.mark.parametrize(
+    ("locator", "expected"),
+    [
+        ("marc:bulk/records.mrc:0:10", (b"00010abcde", 10, 12)),
+        ("bulk/records.mrc:0:500", (b"00010abcde", 10, 12)),  # wrong length in the locator
+        ("bulk/records.mrc:10:12", (b"00012fghijkl", None, None)),  # last record
+    ],
+)
+def test_get_from_archive_bulk(locator, expected, monkeypatch):
+    monkeypatch.setattr(get_ia, "urlopen_keep_trying", fetch_bulk_range)
+    assert get_ia.get_from_archive_bulk(locator) == expected
+
+
+def test_get_from_archive_bulk_offset_not_at_a_record(monkeypatch):
+    monkeypatch.setattr(get_ia, "urlopen_keep_trying", fetch_bulk_range)
+    with pytest.raises(BadMARC):
+        get_ia.get_from_archive_bulk("bulk/records.mrc:3:10")

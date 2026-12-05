@@ -16,7 +16,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from pymarc.exceptions import PymarcException
 
+from openlibrary.catalog.get_ia import read_bulk_record
 from openlibrary.catalog.marc import html
+from openlibrary.catalog.marc.marc_base import BadMARC
 from openlibrary.core import infobase_async
 from openlibrary.core.ia import get_async_session
 from openlibrary.core.jinja import render_jinja_template
@@ -125,14 +127,11 @@ async def show_marc(
         return archive_org_error(e)
 
     try:
-        len_in_rec = int(result[:5])
-    except ValueError:
+        len_in_rec, next_length = read_bulk_record(result, length)
+    except BadMARC:
         return SitePage("ERROR reading MARC for " + filename)
     if len_in_rec != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
-
-    following = result[length : length + NEXT_LENGTH_BYTES]
-    next_length = int(following) if len(following) == NEXT_LENGTH_BYTES and following.isdigit() else None
 
     if format == "raw":
         return Response(result[0:length], media_type="application/marc")

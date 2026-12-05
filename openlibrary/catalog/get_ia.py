@@ -5,6 +5,7 @@ import requests
 from lxml import etree
 
 from infogami import config
+from openlibrary.catalog.marc.marc_base import BadMARC
 from openlibrary.catalog.marc.marc_binary import MarcBinary
 from openlibrary.catalog.marc.marc_xml import MarcXml
 from openlibrary.core import ia
@@ -59,6 +60,19 @@ def get_marc_record_from_ia(identifier: str, ia_metadata: dict | None = None) ->
     return None
 
 
+def read_bulk_record(data: bytes, length: int) -> tuple[int, int | None]:
+    """
+    Reads bytes fetched from a bulk MARC file: a record, then the five bytes that start the next one.
+    Returns the record's length as it states it, and the next record's length (None if there isn't one).
+    """
+    try:
+        len_in_rec = int(data[:5])
+    except ValueError:
+        raise BadMARC("No MARC record at this offset")
+    next_length = data[length : length + 5]
+    return len_in_rec, int(next_length) if len(next_length) == 5 and next_length.isdigit() else None
+
+
 def get_from_archive_bulk(locator):
     """
     Gets a single binary MARC record from within an Archive.org
@@ -84,16 +98,11 @@ def get_from_archive_bulk(locator):
     data = next_offset = next_length = None
     if response:
         data = response.content
-        len_in_rec = int(data[:5])
+        len_in_rec, next_length = read_bulk_record(data, length)
         if len_in_rec != length:
             data, next_offset, next_length = get_from_archive_bulk(f"{filename}:{offset}:{len_in_rec}")
         else:
-            next_length = data[length:]
             data = data[:length]
-            if len(next_length) == 5:
-                # We have data for the next record
+            if next_length is not None:
                 next_offset = offset + len_in_rec
-                next_length = int(next_length)
-            else:
-                next_offset = next_length = None
     return data, next_offset, next_length
