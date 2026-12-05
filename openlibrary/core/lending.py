@@ -840,6 +840,14 @@ class ReadButtonState:
         return f"{self.action.capitalize()}Listen"
 
 
+def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None) -> dict[str, str]:
+    """The data-* attributes that let a signed-out patron finish `action` on a book after logging in."""
+    attrs = {"data-action": action, "data-title": title or "", "data-type": "book"}
+    if resume_url:
+        attrs["data-resumeurl"] = resume_url
+    return attrs
+
+
 @public
 def get_read_button_state(
     ocaid: str,
@@ -880,11 +888,7 @@ def get_read_button_state(
     else:
         action, label, title, analytics_action = "read", _("Read"), _("Read ebook from Internet Archive"), "Read"
 
-    intent_attrs = {}
-    if action == "borrow":
-        intent_attrs = {"data-action": label, "data-title": book_title or "", "data-type": "book"}
-        if edition_key:
-            intent_attrs["data-resumeurl"] = f"/books/{edition_key}"
+    intent_attrs = login_intent_attrs(label, book_title, edition_key and f"/books/{edition_key}") if action == "borrow" else {}
 
     return ReadButtonState(
         action=action,

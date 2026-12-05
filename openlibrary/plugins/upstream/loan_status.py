@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from markupsafe import Markup
 
 from openlibrary.book_providers import ProviderReadButton, get_book_provider
-from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
+from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state, login_intent_attrs
 from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
@@ -35,9 +35,9 @@ class LoanStatus:
     learn_more_url: str
     availability: dict
     ocaid: str | None
-    signed_in: bool
-    # data-* attributes that let a signed-out patron finish joining the waitlist after logging in
     join_waitlist_attrs: dict[str, str]
+    # Joining the waitlist sends a signed-out patron through login first
+    join_waitlist_login_intent: bool
     lending_state: str
     cta: Cta | None
     show_preview: bool
@@ -149,8 +149,8 @@ def build_loan_status(
         learn_more_url=work_key or key,
         availability=availability,
         ocaid=ocaid,
-        signed_in=bool(user),
-        join_waitlist_attrs={"data-action": _("Join Waitlist"), "data-title": book_title or "", "data-type": "book"},
+        join_waitlist_attrs=login_intent_attrs(_("Join Waitlist"), book_title),
+        join_waitlist_login_intent=not user,
         lending_state=lending_state,
         cta=_cta(lending_state, is_book_page=is_book_page, edition_key=edition_key, has_partner_button=provider_button is not None),
         show_preview=show_preview,

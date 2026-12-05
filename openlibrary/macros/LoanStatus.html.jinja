@@ -48,7 +48,7 @@
             <input type="hidden" name="action" value="join-waitinglist" />
             <div class="cta-button-group {{ 'cta-dropper' if status.waitlist_menu else '' }}">
                 <button type="submit"
-                        class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
+                        class="cta-btn cta-btn--unavailable {{ 'js-login-intent' if status.join_waitlist_login_intent else '' }}"
                         {{ status.track("JoinWaitlist") }}
                         {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
                 {% if status.waitlist_menu %}
