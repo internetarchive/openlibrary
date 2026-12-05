@@ -1,5 +1,3 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import { olConfirm } from '../../../../components/lit/alert-dialog.js';
 import { showToast } from '../../../../components/lit/toast.js';
 import { _ } from '../i18n.js';
@@ -203,8 +201,14 @@ export function addNotesPageButtonListeners(list) {
  * @param {NodeListOf<HTMLElement>} modalLinks  A collection of observations modal links.
  */
 export function initObservationsModal(modalLinks) {
-    addObservationReloadListeners($('.observations-list'));
-    addDeleteObservationsListeners($('.delete-observations-button'));
+    const listsById = new Map();
+    for (const list of document.querySelectorAll('.observations-list')) {
+        if (!listsById.has(list.id)) listsById.set(list.id, []);
+        listsById.get(list.id).push(list);
+    }
+    for (const [id, lists] of listsById) {
+        initObservationLists(id, lists);
+    }
 
     for (const link of modalLinks) {
         // Look inside the macro's wrapper, not by id: book pages render the
@@ -225,112 +229,82 @@ export function initObservationsModal(modalLinks) {
     }
 }
 
-/**
- * Adds listeners to all observation lists on a page.
- *
- * Observation lists are found in the aggregate observations
- * view, and display all observations that were submitted for
- * a work. If new observations are submitted, an 'observationReload'
- * event is fired, triggering an update of the observations list.
- *
- * @param {JQuery} $observationLists All of the observations lists on a page
- */
-function addObservationReloadListeners($observationLists) {
-    $observationLists.each(function (_i, list) {
-        $(list).on('contentReload', function () {
-            const $list = $(this);
-            const $buttonsDiv = $list.siblings('div').first();
-            const id = $list.attr('id');
-            const workOlid = `OL${id.split('-')[0]}W`;
+function initObservationLists(id, lists) {
+    const endpoint = `/works/OL${id.split('-')[0]}W/observations`;
+    const views = lists.map(list => ({
+        list,
+        button: list.closest('.observation-view')?.querySelector('.delete-observations-button')
+    }));
+    let revision = 0;
+    let deleting = false;
 
-            $list.empty();
-            $list.append(`
-                <li class="throbber-li">
-                    <div class="throbber"><h3>${_('Updating observations')}</h3></div>
-                </li>
-            `);
+    async function update(method) {
+        if (deleting) return;
+        deleting = method === 'DELETE';
+        const request = ++revision;
+        for (const { list, button } of views) {
+            list.setAttribute('aria-busy', 'true');
+            if (button) button.disabled = deleting;
+        }
 
-            $.ajax({
-                type: 'GET',
-                url: `/works/${workOlid}/observations`,
-                dataType: 'json'
-            }).done(function (data) {
-                let listItems = '';
-                for (const [category, values] of Object.entries(data)) {
-                    let observations = values.join(', ');
-                    observations = observations.charAt(0).toUpperCase() + observations.slice(1);
-
-                    listItems += `
-                    <li>
-                        <span class="observation-category">${category.charAt(0).toUpperCase() + category.slice(1)}:</span> ${observations}
-                    </li>
-                `;
+        try {
+            const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+            if (deleting) headers['Content-Type'] = 'application/json';
+            const response = await fetch(endpoint, { method, headers });
+            if (!response.ok) throw new Error(`Reviews request failed: ${response.status}`);
+            const data = await response.json();
+            const observations = deleting ? {} : data;
+            if (request !== revision) return;
+            for (const { list, button } of views) {
+                renderObservations(list, button, observations);
+            }
+        } catch {
+            if (request === revision) {
+                showToast(_('Something went wrong. Please try again.'), { type: 'error' });
+            }
+        } finally {
+            if (request === revision) {
+                deleting = false;
+                for (const { list, button } of views) {
+                    list.removeAttribute('aria-busy');
+                    if (button) button.disabled = false;
                 }
+            }
+        }
+    }
 
-                $list.empty();
-
-                if (listItems.length === 0) {
-                    listItems = `
-                    <li>
-                        ${_('No observations for this work.')}
-                    </li>
-                `;
-                    $list.addClass('no-content');
-                    $buttonsDiv.removeClass('observation-buttons');
-                    $buttonsDiv.addClass('no-content');
-                    $buttonsDiv.children().first().addClass('hidden');
-                } else {
-                    $list.removeClass('no-content');
-                    $buttonsDiv.removeClass('no-content');
-                    $buttonsDiv.addClass('observation-buttons');
-                    $buttonsDiv.children().first().removeClass('hidden');
-                }
-
-                $list.append(listItems);
-            });
-        });
-    });
+    for (const { list, button } of views) {
+        list.addEventListener('contentReload', () => update('GET'));
+        button?.addEventListener('click', () => update('DELETE'));
+    }
 }
 
-/**
- * Deletes all of a work's observations and refreshes observations view.
- *
- * Delete observation buttons are only available on the aggregate
- * observations view, beneath a list of previously submitted observations.
- * Clicking the delete button will delete all of the observations for a
- * work and update the view.
- *
- * @param {JQuery} $deleteButtons All observation delete buttons found on a page.
- */
-function addDeleteObservationsListeners($deleteButtons) {
-    $deleteButtons.each(function (_i, deleteButton) {
-        const $button = $(deleteButton);
+function renderObservations(list, button, observations) {
+    const items = document.createDocumentFragment();
+    for (const [category, values] of Object.entries(observations)) {
+        if (!values.length) continue;
+        const item = document.createElement('li');
+        const label = document.createElement('span');
+        label.className = 'observation-category';
+        label.textContent = `${capitalize(category)}:`;
+        item.append(label, ` ${capitalize(values.join(', '))}`);
+        items.append(item);
+    }
+    const empty = !items.firstChild;
+    if (empty) {
+        const item = document.createElement('li');
+        item.textContent = _('No observations for this work.');
+        items.append(item);
+    }
+    list.replaceChildren(items);
+    list.classList.toggle('no-content', empty);
+    if (button) {
+        button.parentElement.classList.toggle('no-content', empty);
+        button.parentElement.classList.toggle('observation-buttons', !empty);
+        button.classList.toggle('hidden', empty);
+    }
+}
 
-        $button.on('click', function () {
-            const workOlid = `OL${$button.prop('id').split('-')[0]}W`;
-
-            $.ajax({
-                url: `/works/${workOlid}/observations`,
-                type: 'DELETE',
-                contentType: 'application/json',
-                success: function () {
-                    // Remove observations in view
-                    const $observationsView = $button.closest('.observation-view');
-                    const $list = $observationsView.find('ul');
-
-                    $list.empty();
-                    $list.append(`
-                        <li>
-                            ${_('No observations for this work.')}
-                        </li>
-                    `);
-                    $list.addClass('no-content');
-
-                    $button.parent().removeClass('observation-buttons');
-                    $button.parent().addClass('no-content');
-                    $button.addClass('hidden');
-                }
-            });
-        });
-    });
+function capitalize(value) {
+    return value.charAt(0).toUpperCase() + value.slice(1);
 }

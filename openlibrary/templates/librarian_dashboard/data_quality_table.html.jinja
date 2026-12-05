@@ -1,0 +1,21 @@
+{# Takes `total_books` and `criteria`: the data-quality criteria, each with `name` and `queryFragment`. #}
+<details class="librarian-dashboard">
+    <summary>{{ _("Data quality table") }}</summary>
+    <table class="dq-table" data-total-books="{{ total_books }}">
+        <colgroup>
+            <col />
+            <col span="3" />
+        </colgroup>
+        <tr class="dq-table__table-header">
+            <th scope="col">{{ _("Quality Criteria") }}</th>
+            <th scope="colgroup" colspan="3">{{ _("Status") }}</th>
+        </tr>
+        {% for item in criteria %}
+            <tr class="dq-table__row"
+                data-query-fragment="{{ item.get('queryFragment') }}">
+                <td class="dq-table__criterion-cell">{{ item.get("name") }}</td>
+                <td colspan="3">{{ _("Loading...") }}</td>
+            </tr>
+        {% endfor %}
+    </table>
+</details>
