@@ -59,6 +59,8 @@ SolrRequestLabel = Literal[
     "WORK_AUTOCOMPLETE",
     # Picking the editions of a Tasks initiative, once per initiative
     "CONTRIBUTE_INITIATIVE",
+    # A Tasks tag-check page: the work's Dewey number and its editions' telling titles
+    "CONTRIBUTE_TAG_CHECK",
     "READING_LOG_SORT",
     "READING_LOG_SEARCH",
     "READING_LOG_EDITIONS",

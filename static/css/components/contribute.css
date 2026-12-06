@@ -438,7 +438,8 @@
   margin-inline: -2px;
 }
 
-.contrib-record__subject[data-lit] {
+.contrib-record__subject[data-lit],
+.contrib-record__subject--lit {
   background: var(--color-control-selected-bg);
   color: var(--color-link);
 }
@@ -508,12 +509,12 @@
 }
 
 /* One step: no number to count. */
-.contrib-steps--one > li {
-  grid-template-columns: minmax(0, 1fr);
+.contrib-steps--one {
+  padding-inline-start: 0;
 }
 
-.contrib-steps--one > li::before {
-  display: none;
+.contrib-steps--one > li {
+  list-style: none;
 }
 
 .contrib-steps__text {
@@ -1141,6 +1142,33 @@ textarea.contrib-input {
 .contrib-record__row--ask .ol-choice-list {
   width: 100%;
   max-width: 28rem;
+}
+
+/* A tag check's yardstick: the definition, then what counts and what doesn't as two short lists. */
+.contrib-counts {
+  display: grid;
+  gap: var(--spacing-stack-md);
+}
+
+.contrib-counts__definition {
+  margin: 0;
+}
+
+.contrib-counts__label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  margin: 0 0 var(--spacing-stack-xs);
+  font-size: inherit;
+  font-weight: var(--font-weight-medium);
+}
+
+.contrib-counts__label--yes {
+  color: var(--color-success-fg);
+}
+
+.contrib-counts__label--no {
+  color: var(--color-error-fg);
 }
 
 /* The record's own description, read in the help column in place of a catalog to open. */

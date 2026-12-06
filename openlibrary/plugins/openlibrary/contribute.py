@@ -15,8 +15,9 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import query_param, render_template
 from openlibrary import accounts
-from openlibrary.contribute import feed, initiatives, pitch, save, supply, tasks
+from openlibrary.contribute import feed, initiatives, pitch, save, supply, tag_checks, tasks
 from openlibrary.contribute.field_guides import AMAZON_COVER, build_link_outs, get_field_guides, is_speculative, scan_tip
+from openlibrary.contribute.tag_checks import DICTIONARY
 from openlibrary.contribute.tasks import field_values, work_of
 from openlibrary.core import admin, helpers
 from openlibrary.core.tags import (
@@ -72,6 +73,7 @@ def get_filters() -> dict[str, tuple[str, tuple[str, ...]]]:
         "identifiers": (_("Identifiers"), ("lccn", "oclc_numbers")),
         LITERARY_FORMS: (_("Fiction or nonfiction"), (LITERARY_FORMS,)),
         GENRES: (_("Genre"), (GENRES,)),
+        DICTIONARY: (_("Dictionary"), (DICTIONARY,)),
     }
 
 
@@ -87,6 +89,7 @@ def get_filter_headings() -> dict[str, str]:
         "identifiers": _("Books missing identifiers"),
         LITERARY_FORMS: _("Books not marked fiction or nonfiction"),
         GENRES: _("Books missing a genre"),
+        DICTIONARY: _("Books tagged Dictionary"),
     }
 
 
@@ -310,6 +313,72 @@ def build_work_field_rows(edition, fld: str, hits: Sequence[str] = ()) -> list[d
 UNSURE = "unsure"
 
 
+def quote_list(items: Sequence[str]) -> str:
+    return ", ".join(f"“{item}”" for item in items)
+
+
+# How many of the work's other subjects a tag check shows after the ones the tag came from.
+CHECK_SUBJECTS = 8
+
+
+def build_check_rows(edition, fld: str) -> list[dict]:
+    """The work's record as a tag check shows it: what bears on whether the tag is right, then the question.
+
+    The subjects that say what the tag says come first and stay lit, since they are why the book is on the list. Search
+    adds what the record can't: where libraries shelve the book, and the editions whose own title names a dictionary.
+    """
+    check = tag_checks.CHECKS[fld]
+    work = work_of(edition)
+    related = tag_checks.related_subjects(work, check)
+    others = [str(s) for s in work.get("subjects") or [] if str(s) not in related][:CHECK_SUBJECTS]
+    clues = tag_checks.catalog_clues(work.key, check)
+    count = clues.get("editions", 0)
+    field_guides = get_field_guides()
+    out = [{"label": _("First published"), "value": work.get("first_publish_date") or ""}]
+    out.append(
+        {
+            "label": _("Subjects"),
+            "value": ", ".join([*related, *others]),
+            "parts": [{"text": s, "hit": False, "lit": s in related} for s in [*related, *others]],
+        }
+    )
+    if shelf := tag_checks.shelf_label(clues.get("ddc", "")):
+        out.append({"label": _("Library shelf"), "value": _("%(shelf)s (Dewey %(number)s)", shelf=shelf, number=clues["ddc"])})
+    if titled := clues.get("titled"):
+        value = ungettext(
+            "%(titled)s of %(count)s names a dictionary, thesaurus or glossary: %(titles)s",
+            "%(titled)s of %(count)s name a dictionary, thesaurus or glossary: %(titles)s",
+            titled,
+            titled=helpers.commify(titled),
+            count=helpers.commify(max(count, titled)),
+            titles=quote_list(clues["titles"]),
+        )
+        out.append({"label": _("Edition titles"), "value": value})
+    else:
+        out.append({"label": _("Editions"), "value": helpers.commify(count) if count else ""})
+    out += [{"label": field_guides[f].label, "value": format_field_value(edition, f)} for f in (LITERARY_FORMS, GENRES)]
+    out = [row | {"ask": False} for row in out if row["value"]]
+    out.append({"label": field_guides[fld].label, "value": "", "ask": True})
+    return out
+
+
+YES, NO = "yes", "no"
+
+
+def build_check_choices(fld: str) -> list:
+    """A tag check's rows: yes, no and "Not sure"."""
+    return [
+        web.storage(value=YES, label=_("Yes, it's a dictionary")),
+        web.storage(value=NO, label=_("No, it's not a dictionary")),
+        web.storage(value=UNSURE, label=get_field_guides()[fld].not_found),
+    ]
+
+
+def describe_verdict(verdict: str) -> str:
+    """A tag check's answer as a receipt says it; "" for anything but a yes or a no."""
+    return {YES: _("Confirmed as a dictionary"), NO: _("Dictionary tag removed")}.get(verdict, "")
+
+
 def is_choice_list(fld: str) -> bool:
     """Whether the field's answer is one row of a choice list, where "Not sure" is a row too."""
     guide = get_field_guides()[fld]
@@ -421,6 +490,8 @@ def build_task_summary(task: tasks.Task, field_guides, back: str = "", initiativ
         "field": task.field,
         "label": field_guide.label,
         "action_label": field_guide.action,
+        # A check adds nothing to the record, so its row doesn't promise to.
+        "icon": "check" if task.field in tag_checks.CHECKS else "plus",
         "url": build_task_url(task, back, initiative),
     }
 
@@ -825,18 +896,25 @@ def build_task_context(
             speculative=field_guide.isfdb and is_speculative(genre_labels(edition)),
         ),
         "scan_tip": scan_tip(field_guide, book["scan_url"]),
-        # Without an ISBN the links search on the title and author, and the page says so.
-        "links_by_title": not book["isbn13"],
+        # Without an ISBN the links search on the title and author, and the page says so. A tag check copies nothing
+        # from them, so it has no wrong edition to warn about.
+        "links_by_title": not book["isbn13"] and task.field not in tag_checks.CHECKS,
         # Nothing to compare against when no other edition has a value.
         "siblings": siblings if any(s["value"] for s in siblings) else [],
         "sibling_total": len(others),
         "tally": tally,
         # Quick picks for the answer, only where the other editions are good evidence for this one.
         "suggestions": tally["values"][:3] if field_guide.suggest_from_siblings else [],
-        "record_fields": build_work_field_rows(edition, task.field, hits) if task.field in tasks.WORK_FIELDS else build_edition_field_rows(edition, task.field),
+        "record_fields": build_check_rows(edition, task.field)
+        if task.field in tag_checks.CHECKS
+        else build_work_field_rows(edition, task.field, hits)
+        if task.field in tasks.WORK_FIELDS
+        else build_edition_field_rows(edition, task.field),
         # A judgment: the description, when there is one, is a clue beside the lookups.
         "evidence": build_evidence(edition) if field_guide.choices else None,
-        "choices": build_choices(field_guide, reveals=companion["field"] if companion else ""),
+        "choices": build_check_choices(task.field)
+        if task.field in tag_checks.CHECKS
+        else build_choices(field_guide, reveals=companion["field"] if companion else ""),
         "many": build_many(field_guide, many, suggested=hints),
         "companion": companion,
         "not_found_label": field_guide.not_found or _("I couldn't find it"),
@@ -879,8 +957,13 @@ def build_receipt(saved: str, picked: str = "") -> dict | None:
     olid, _sep, fld = saved.partition("/")
     if fld not in get_field_guides() or not (edition := site.get().get(f"/books/{olid}")):
         return None
-    field_label, value = describe_saved(edition, fld, picked)
     cover_url = edition.get_cover_url("M")
+    if fld in tag_checks.CHECKS:
+        # A check fills nothing in, so the receipt says what was decided; ``picked`` carries the answer.
+        if not (detail := describe_verdict(picked)):
+            return None
+        return {"detail": detail, "title": edition.title, "url": edition.url(), "cover_url": cover_url}
+    field_label, value = describe_saved(edition, fld, picked)
     if not value and not (fld == "covers" and cover_url):
         return None
     return {
@@ -901,12 +984,14 @@ def get_edition_or_404(olid: str):
 
 def render_nothing_page(edition, fld: str, back: str, initiative: str = ""):
     label = get_field_guides()[fld].label
+    is_check = fld in tag_checks.CHECKS
     return render_contribute(
         "contribute/nothing.html.jinja",
-        _("Nothing to fill in here"),
+        _("Nothing to check here") if is_check else _("Nothing to fill in here"),
         book=build_book_header(edition),
         field_label=label,
         on_work=fld in tasks.WORK_FIELDS,
+        is_check=is_check,
         list_url=build_dashboard_url(back, initiative=initiative),
     )
 
@@ -975,6 +1060,14 @@ class contribute_task(delegate.page):
                 raise save.InvalidAnswer(_("Check that it matches this edition, and tick the box to say so."))
             if fld == "covers":
                 save.save_cover(edition, i.file, from_amazon=i.get("cover_choice") == "suggested", initiative=initiative.slug)
+            elif fld in tag_checks.CHECKS:
+                if i.value == YES:
+                    tag_checks.confirm(work_of(edition).key, fld, user.key)
+                elif i.value == NO:
+                    save.save_tag_removal(work_of(edition), fld, i.note, initiative=initiative.slug)
+                else:
+                    raise save.InvalidAnswer(_("Choose one of the options."))
+                picked = i.value
             elif fld in tasks.WORK_FIELDS:
                 answers = build_work_answers(edition, fld, i)
                 save.save_work_answers(work_of(edition), answers, answers_label(list(answers)), i.note, initiative=initiative.slug)
@@ -1009,6 +1102,7 @@ class contribute_done(delegate.page):
         # A work answer lands in the work's history.
         edited = work_of(edition) if fld in tasks.WORK_FIELDS and work_of(edition) else edition
         field_label, value = describe_saved(edition, fld, query_param("picked", "")) if saved else (field_guides[fld].label, "")
+        verdict = query_param("picked", "") if saved and fld in tag_checks.CHECKS else ""
         not_found_label = field_guides[fld].not_found or _("I couldn't find it")
         return render_contribute(
             "contribute/done.html.jinja",
@@ -1016,6 +1110,10 @@ class contribute_done(delegate.page):
             book=build_book_header(edition),
             field_label=field_label,
             saved=saved,
+            # A tag check's answer: what was decided, and whether the record changed, which a "yes" doesn't do.
+            verdict=describe_verdict(verdict),
+            unchanged=verdict == YES,
+            is_check=fld in tag_checks.CHECKS,
             not_found_label=not_found_label if not_found else "",
             value=value,
             cover_url=edition.get_cover_url("M") if saved and fld == "covers" else "",

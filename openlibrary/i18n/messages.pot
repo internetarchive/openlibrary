@@ -914,7 +914,7 @@ msgstr ""
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/contribute/tag_checks.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
@@ -4208,12 +4208,21 @@ msgstr ""
 
 #: contribute/done.html.jinja
 #, python-format
+msgid "%(title)s: %(verdict)s"
+msgstr ""
+
+#: contribute/done.html.jinja
+#, python-format
 msgid "%(field)s for %(title)s: %(value)s"
 msgstr ""
 
 #: contribute/done.html.jinja
 #, python-format
 msgid "%(field)s for %(title)s"
+msgstr ""
+
+#: contribute/done.html.jinja
+msgid "Nothing on the record changed. The book has been checked, so it leaves the list."
 msgstr ""
 
 #: contribute/done.html.jinja
@@ -4376,6 +4385,10 @@ msgid "Add %(field)s"
 msgstr ""
 
 #: contribute/nothing.html.jinja
+msgid "This book has already been checked"
+msgstr ""
+
+#: contribute/nothing.html.jinja
 #, python-format
 msgid "%(field)s is already filled in for this book"
 msgstr ""
@@ -4383,6 +4396,10 @@ msgstr ""
 #: contribute/nothing.html.jinja
 #, python-format
 msgid "%(field)s is already filled in on this edition"
+msgstr ""
+
+#: contribute/nothing.html.jinja
+msgid "Someone answered since the list was made, or the tag is no longer on the book. Thank you for checking."
 msgstr ""
 
 #: contribute/nothing.html.jinja
@@ -8210,6 +8227,18 @@ msgid "How this edit goes wrong"
 msgstr ""
 
 #: contribute/parts.html.jinja
+msgid "What counts"
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "Counts"
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "Doesn't count"
+msgstr ""
+
+#: contribute/parts.html.jinja
 msgid "What the record says"
 msgstr ""
 
@@ -10806,6 +10835,59 @@ msgstr ""
 msgid "Pick every genre that fits. Not sure of one? Leave it out."
 msgstr ""
 
+#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Dictionary"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Check the Dictionary tag"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Is this book a dictionary?"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "A reference book that lists words or terms from A to Z, each with its meaning."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Two-language dictionaries, like French-English"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "One field's terms, like Black's Law Dictionary"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Encyclopedias and who's who books"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Character guides and author companions"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Etymology and phrase books"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "A novel or textbook with a glossary"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "The title and the subjects usually settle it. When they don't, look inside: Google Books often has a preview."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+#, python-format
+msgid "%(link_start)sThe scan%(link_end)s shows the pages themselves."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Going by the name. A “Dictionary of National Biography” is a book of people, so it isn't a dictionary."
+msgstr ""
+
 #: openlibrary/contribute/field_guides.py
 msgid "Fill in publisher"
 msgstr ""
@@ -10992,6 +11074,14 @@ msgstr ""
 
 #: openlibrary/contribute/initiatives.py
 msgid "Mark the books people shelve most as fiction or nonfiction, and pick their genres."
+msgstr ""
+
+#: openlibrary/contribute/initiatives.py
+msgid "Check the Dictionaries"
+msgstr ""
+
+#: openlibrary/contribute/initiatives.py
+msgid "Go through the most-read books tagged Dictionary and untag the ones that aren't dictionaries."
 msgstr ""
 
 #: openlibrary/contribute/initiatives.py
@@ -11249,8 +11339,20 @@ msgstr ""
 msgid "Pick at least one genre, or choose “Not sure”."
 msgstr ""
 
-#: openlibrary/contribute/save.py
+#: openlibrary/contribute/save.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Choose one of the options."
+msgstr ""
+
+#: openlibrary/contribute/save.py
+#, python-format
+msgid "Removed the %(tag)s tag and the subject %(subjects)s from Open Library Tasks"
+msgid_plural "Removed the %(tag)s tag and the subjects %(subjects)s from Open Library Tasks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: openlibrary/contribute/save.py
+#, python-format
+msgid "Removed the %(tag)s tag from Open Library Tasks"
 msgstr ""
 
 #: openlibrary/contribute/save.py
@@ -11263,6 +11365,55 @@ msgstr ""
 
 #: openlibrary/contribute/save.py
 msgid "That isn't an image Open Library can use. Choose a JPG, GIF, PNG or WebP under 10 MB."
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "General works and computing"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Philosophy and psychology"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Religion"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Social sciences"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Science"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Technology and medicine"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Arts and recreation"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Literature"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "History and geography"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "Language dictionaries"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+msgid "General encyclopedias"
+msgstr ""
+
+#: openlibrary/contribute/tag_checks.py
+#, python-format
+msgid "%(shelf)s: dictionaries and encyclopedias"
 msgstr ""
 
 #: openlibrary/core/bookshelves.py
@@ -12123,6 +12274,10 @@ msgid "Books missing a genre"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
+msgid "Books tagged Dictionary"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
 #, python-format
 msgid "%(count)s task left"
 msgid_plural "%(count)s tasks left"
@@ -12139,6 +12294,42 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py
 msgid "First published"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Library shelf"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "%(shelf)s (Dewey %(number)s)"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "%(titled)s of %(count)s names a dictionary, thesaurus or glossary: %(titles)s"
+msgid_plural "%(titled)s of %(count)s name a dictionary, thesaurus or glossary: %(titles)s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Edition titles"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Yes, it's a dictionary"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "No, it's not a dictionary"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Confirmed as a dictionary"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Dictionary tag removed"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
@@ -12275,6 +12466,10 @@ msgid "I couldn't find it"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
+msgid "Nothing to check here"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
 msgid "Nothing to fill in here"
 msgstr ""
 
@@ -12336,10 +12531,6 @@ msgstr ""
 msgid "Medicine"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Religion"
-msgstr ""
-
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Mystery and Detective Stories"
 msgstr ""
@@ -12350,10 +12541,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Music"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Science"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_genres.py

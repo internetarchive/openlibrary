@@ -18,13 +18,19 @@ from openlibrary.utils.request_context import site
 
 LITERARY_FORMS = "literary_forms"
 GENRES = "genres"
+CONTENT_FORMATS = "content_formats"
 # The work fields that hold tag references, in the order the book page shows them.
 WORK_TAG_FIELDS = (LITERARY_FORMS, GENRES, "subgenres")
 # Fields where people pick several tags; the others take one.
 MANY = frozenset({GENRES, "subgenres"})
 # A field's tags by their ``tag_type``. Production typed tags with the plural field name first and is moving to the
 # singular (#14229), so both are read; the field name is the one the rest of the code uses.
-FIELD_TAG_TYPES = {LITERARY_FORMS: ("literary_form",), GENRES: ("genres", "genre"), "subgenres": ("subgenres", "subgenre")}
+FIELD_TAG_TYPES = {
+    LITERARY_FORMS: ("literary_form",),
+    GENRES: ("genres", "genre"),
+    "subgenres": ("subgenres", "subgenre"),
+    CONTENT_FORMATS: ("content_formats", "content_format"),
+}
 # How long a field's tag list is kept in the process before the site is asked again.
 TAGS_TTL_SECONDS = 300
 

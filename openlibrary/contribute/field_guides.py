@@ -9,6 +9,7 @@ from urllib.parse import quote, quote_plus
 
 from markupsafe import Markup
 
+from openlibrary.contribute.tag_checks import DICTIONARY
 from openlibrary.core.tags import _words
 from openlibrary.i18n import gettext as _
 
@@ -75,7 +76,7 @@ class FieldGuide:
     input_type: str = "text"
     check: str = ""  # what to look at before saving, shown under the answer
     confirm: str = ""  # a checkbox the answer can't be saved without
-    choices: str = ""  # a work tag field: the answer is one of its tags, picked rather than typed
+    choices: str = ""  # a work tag field or a tag check: the answer is one of a few rows, picked rather than typed
     many: bool = False  # choices only: any number of tags, as a row of chips rather than a list of one-pick rows
     not_found: str = ""  # the honest exit's label when it isn't "I couldn't find it"
     quick_next: bool = False  # choices only: clicking the picked row again saves and moves on
@@ -83,6 +84,10 @@ class FieldGuide:
     loc_record: bool = False  # the Library of Congress record, when the edition has an LCCN
     isfdb: bool = False  # ISFDB, when the work is science fiction or fantasy
     scan: str = ""  # what to look for in the Internet Archive scan, when the edition has one; %(link_start)s/%(link_end)s link it
+    # A tag check: what the tag means, then kinds of book that are one and kinds that get mistaken for one.
+    definition: str = ""
+    counts: list[str] = dc_field(default_factory=list)
+    not_counts: list[str] = dc_field(default_factory=list)
 
 
 def get_field_guides() -> dict[str, FieldGuide]:
@@ -208,6 +213,32 @@ def get_field_guides() -> dict[str, FieldGuide]:
             many=True,
             check=_("Pick every genre that fits. Not sure of one? Leave it out."),
             not_found=_("Not sure"),
+        ),
+        DICTIONARY: FieldGuide(
+            field=DICTIONARY,
+            label=_("Dictionary"),
+            action=_("Check the Dictionary tag"),
+            question=_("Is this book a dictionary?"),
+            definition=_("A reference book that lists words or terms from A to Z, each with its meaning."),
+            counts=[
+                _("Two-language dictionaries, like French-English"),
+                _("One field's terms, like Black's Law Dictionary"),
+            ],
+            not_counts=[
+                _("Encyclopedias and who's who books"),
+                _("Character guides and author companions"),
+                _("Etymology and phrase books"),
+                _("A novel or textbook with a glossary"),
+            ],
+            how=_("The title and the subjects usually settle it. When they don't, look inside: Google Books often has a preview."),
+            sources=[google],
+            scan=_("%(link_start)sThe scan%(link_end)s shows the pages themselves."),
+            traps=[
+                _("Going by the name. A “Dictionary of National Biography” is a book of people, so it isn't a dictionary."),
+            ],
+            choices=DICTIONARY,
+            not_found=_("Not sure"),
+            quick_next=True,
         ),
         "publishers": FieldGuide(
             field="publishers",
