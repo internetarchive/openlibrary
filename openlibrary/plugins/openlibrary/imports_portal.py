@@ -310,15 +310,15 @@ EDIT_VERBS = (
     EditVerb(
         "set",
         "A scalar field",
-        "The field still equals its based_on value.",
-        "Fails if someone changed it since based_on.",
+        "The live value equals your based_on value, or already equals your target.",
+        "Fails only if the live value differs from both your based_on value and your target.",
         "Overwrite a scalar such as the title or publish_date (for a list like isbn_13, use add/remove).",
     ),
     EditVerb(
         "unset",
         "A list or scalar field",
-        "The field still equals its based_on value.",
-        "Fails if someone changed it since based_on.",
+        "The live value equals your based_on value (or is already cleared).",
+        "Fails only if the live value differs from your based_on value and isn't already cleared.",
         "Clear a subtitle, or empty the subjects list entirely.",
     ),
 )

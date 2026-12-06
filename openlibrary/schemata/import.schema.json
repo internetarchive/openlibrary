@@ -159,7 +159,7 @@
 	},
 	"personal_name": {
 	  "type": "string",
-	  "description": "Can be identical to 'name'. TODO: provide information on the intended difference."
+	  "description": "The author's name in direct order (not inverted). Can be identical to 'name'."
 	},
 	"birth_date": {
 	  "type": "string",
