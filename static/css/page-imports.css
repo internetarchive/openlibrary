@@ -259,6 +259,16 @@ a.imports-tag {
   margin-top: var(--spacing-stack-lg);
 }
 
+/* The restricted Direct API call, kept collapsed and secondary on a Patch card. */
+.imports-cap__direct {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-cap__direct-summary {
+  cursor: pointer;
+  font-size: var(--font-size-label-medium);
+  color: var(--color-text-secondary);
+}
+
 /* Delegation callout (a Patch kind handled by another system, e.g. Merge). */
 .imports-cap__delegate {
   margin-top: var(--spacing-stack-sm);

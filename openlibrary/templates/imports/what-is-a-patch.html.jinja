@@ -36,18 +36,22 @@
                 <p class="ds-section__blurb">A Patch of this type. Add it as a line to your batch and <a href="#submitting">submit it</a>.</p>
                 {{ m.json_block(cap.example_json) }}
             {% endif %}
+            {% if cap.id in playgrounds %}
+                <h5 class="imports-cap__example-label">Validate it</h5>
+                {{ m.playground(cap.id, playgrounds[cap.id]) }}
+            {% endif %}
             {% if cap.id in examples %}
-                <h5 class="imports-cap__example-label">Send it via the Direct API <span class="imports-tag imports-tag--restricted">Restricted</span></h5>
-                <p class="ds-section__blurb imports-cap__preview-note">
-                    {% if cap.status.id != "supported" %}Preview — this endpoint isn't live yet; these show the call you'll make once it ships.
-            {% else %}The <a href="#direct-api">direct <code>/api/import</code> endpoint</a> needs import permission that isn't generally granted.{% endif %}
-            Most submissions go through a <a href="#submitting">batch</a>.
+                {# The way to submit is the batch (see Submitting). The Direct API is
+                   restricted, so keep its per-type call collapsed and secondary. #}
+                <details class="imports-cap__direct">
+                    <summary class="imports-cap__direct-summary">Direct API call <span class="imports-tag imports-tag--restricted">Restricted</span></summary>
+                    <p class="ds-section__blurb imports-cap__preview-note">
+                        {% if cap.status.id != "supported" %}Preview — this endpoint isn't live yet; these show the call you'll make once it ships.
+            {% else %}The direct <code>/api/import</code> endpoint needs import permission that isn't generally granted.{% endif %}
+            To actually submit, add the Patch above to a <a href="#submitting">batch</a>.
                 </p>
             {{ m.code_tabs(cap.id, examples[cap.id]) }}
-        {% endif %}
-        {% if cap.id in playgrounds %}
-            <h5 class="imports-cap__example-label">Validate it</h5>
-            {{ m.playground(cap.id, playgrounds[cap.id]) }}
+                </details>
         {% endif %}
     </details>
     </article>
