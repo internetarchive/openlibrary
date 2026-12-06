@@ -52,6 +52,15 @@ def test_cannot_validate_with_empty_string_values(field):
         validator.validate(invalid_values)
 
 
+@pytest.mark.parametrize("title", [".", "..", "  .  "])
+def test_cannot_validate_dot_only_titles(title):
+    invalid_values = valid_values_strong_identifier.copy()
+    invalid_values["title"] = title
+
+    with pytest.raises(ValidationError, match="Title cannot consist only of periods"):
+        validator.validate(invalid_values)
+
+
 @pytest.mark.parametrize("field", ["source_records", "authors"])
 def test_cannot_validate_with_with_empty_lists(field):
     """Ensure list values will not validate if they are empty."""

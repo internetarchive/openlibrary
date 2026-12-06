@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import pytest
 import web
 
 from openlibrary.core import helpers as h
@@ -129,6 +130,34 @@ def test_urlsafe():
 
     assert h.urlsafe("?a") == "a"
     assert h.urlsafe("a?") == "a"
+
+
+@pytest.mark.parametrize("title", [".", "..", " . ", "?.", "_.._", "/.."])
+def test_urlsafe_never_returns_a_dot_segment(title):
+    assert h.urlsafe(title) == ""
+
+
+@pytest.mark.parametrize(
+    ("title", "slug"),
+    [
+        ("...", "..."),
+        (".NET", ".NET"),
+        ("...And Justice for All", "...And_Justice_for_All"),
+        ("a.", "a."),
+    ],
+)
+def test_urlsafe_keeps_non_dot_segment_slugs(title, slug):
+    assert h.urlsafe(title) == slug
+
+
+@pytest.mark.parametrize("title", [".", "..", "...", "  ..  ", ". ."])
+def test_is_placeholder_title(title):
+    assert h.is_placeholder_title(title)
+
+
+@pytest.mark.parametrize("title", ["A title.", ".NET", "", "   ", "a . b"])
+def test_is_not_placeholder_title(title):
+    assert not h.is_placeholder_title(title)
 
 
 def test_texsafe():
