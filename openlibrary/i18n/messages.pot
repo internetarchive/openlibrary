@@ -7613,10 +7613,6 @@ msgid "View all %(count)d editions?"
 msgstr ""
 
 #: type/work/editions_datatable.html
-msgid "Editions per page"
-msgstr ""
-
-#: type/work/editions_datatable.html
 msgid "Search:"
 msgstr ""
 
@@ -10246,6 +10242,11 @@ msgstr ""
 
 #: editions-table/index.js
 msgid "Sort by editions to read"
+msgstr ""
+
+#: editions-table/index.js
+#, python-format
+msgid "Show %(menu)s entries"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js

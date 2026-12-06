@@ -97,6 +97,10 @@ export function initEditionsTable() {
     if (paginated) {
         const saved = localStorage.getItem(LS_RESULTS_LENGTH_KEY);
         length.value = Array.from(length.options).some(option => option.value === saved) ? saved : String(DEFAULT_LENGTH);
+        // Translators can place the select anywhere in the label.
+        const [before, after] = _('Show %(menu)s entries').split('%(menu)s');
+        length.before(before);
+        length.after(after ?? '');
         controls.hidden = false;
         info.hidden = false;
         search.addEventListener('input', () => {

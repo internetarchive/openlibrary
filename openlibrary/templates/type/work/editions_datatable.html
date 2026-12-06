@@ -11,7 +11,7 @@ $if (editions_limit and len(editions) > editions_limit) or (len(editions) < work
 $if editions and len(editions):
   $if len(editions) >= 4:
     <div id="editions-controls" hidden>
-      <label>$_("Editions per page")
+      <label>
         <select>
           $for length in (3, 10, 25, 50, 100):
             <option value="$length">$length</option>

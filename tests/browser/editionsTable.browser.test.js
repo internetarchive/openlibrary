@@ -11,7 +11,7 @@ function renderTable(count = 8) {
     const titles = ['Armas, gérmenes y acero', 'Guns, Germs, and Steel', 'Métal', 'Paper', 'A Work', 'Another Work', 'Another Book', 'Final Book'];
     document.body.innerHTML = `<main id="test-body-mobile">
         <div id="editions-controls" hidden>
-            <label>Editions per page <select><option value="3">3</option><option value="10">10</option><option value="-1">All</option></select></label>
+            <label><select><option value="3">3</option><option value="10">10</option><option value="-1">All</option></select></label>
             <label>Search: <input type="search"></label>
         </div>
         <table id="editions" class="editions-table--progressively-enhanced">
