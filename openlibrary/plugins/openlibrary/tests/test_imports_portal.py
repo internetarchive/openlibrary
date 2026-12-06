@@ -20,7 +20,9 @@ from openlibrary.plugins.openlibrary.imports_portal import (
     SUPPORTED,
     build_context,
     build_examples,
+    build_merges_context,
     build_playground,
+    imports_merges,
     imports_portal,
     load_schema,
 )
@@ -209,6 +211,18 @@ def test_merge_is_not_a_patch_flavor():
     assert [c.id for c in CATEGORIES] == ["create", "edit", "move", "delete"]
     assert not any(cap.id == "merge-records" for category in CATEGORIES for cap in category.capabilities)
     assert MERGE_QUEUE_URL == "/merges"
+
+
+def test_merges_has_its_own_page_not_a_redirect():
+    # The Merges tab goes to a real doc page we serve, which links out to the live
+    # queue — not a bare redirect.
+    assert imports_merges.path == "/developers/imports/merges"
+    assert (TEMPLATES / "imports" / "merges-layout.html.jinja").is_file()
+    assert (TEMPLATES / "imports_merges.html").is_file()
+    ctx = build_merges_context()
+    assert {s.id for s in ctx.merge_sections} >= {"what", "using", "api", "olclient"}
+    assert ctx.merge_queue_url == "/merges"
+    assert ctx.merges_doc_url == imports_merges.path
 
 
 def test_record_types_cover_the_three_plus_book_hybrid():

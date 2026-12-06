@@ -7,28 +7,13 @@
   shell + `data-ds-root` so the design-system JS drives the mobile nav and
   scroll-spy here too.
 #}
+{% import "imports/_macros.html.jinja" as m with context %}
 {% import "imports/what-is-a-patch.html.jinja" as s_patch with context %}
 {% import "imports/types-of-records.html.jinja" as s_records with context %}
 {% import "imports/submitting.html.jinja" as s_submitting with context %}
 {% set bodies = {"patch": s_patch, "records": s_records, "submitting": s_submitting} %}
 <div class="ds" data-ds-root>
-    <header class="ds__masthead">
-        <div class="ds__masthead-inner">
-            <div class="ds__title"><a class="ds__title-link" href="/developers/imports">Imports</a></div>
-            <nav class="ds__tabs" aria-label="Developer systems">
-                <a class="ds__tab ds__tab--current"
-                   href="/developers/imports"
-                   aria-current="page">
-                    <span>Imports</span>
-                    <span class="ds__tab-ghost" aria-hidden="true">Imports</span>
-                </a>
-                <a class="ds__tab" href="{{ merge_queue_url }}">
-                    <span>Merges</span>
-                    <span class="ds__tab-ghost" aria-hidden="true">Merges</span>
-                </a>
-            </nav>
-        </div>
-    </header>
+    {{ m.masthead("imports", merges_doc_url) }}
     <div class="ds__layout">
         <nav class="ds__sidebar" aria-label="Imports contents">
             <ol-popover class="ds__nav-popover" data-ds-nav-popover placement="bottom-start" aria-label="Imports contents">
@@ -67,7 +52,7 @@
         </nav>
         <main class="ds__main">
             <h1 class="ds__page-title">Imports</h1>
-            <p class="ds-lead">Imports is the API for contributing data into the Open Library <strong>Catalog</strong>.</p>
+            <p class="ds-lead">Imports is the API for contributing new data or edits to the Open Library <strong>Catalog</strong> using <strong>Patches</strong>.</p>
             {% for s in sections %}
                 <section class="imports-doc-section" id="{{ s.id }}">
                     <h2 class="imports-doc-section__title">{{ s.title }}</h2>

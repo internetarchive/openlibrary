@@ -46,8 +46,13 @@ S3_KEYS_URL = "https://archive.org/account/s3.php"
 # text) here. Non-admins land in needs_review; admins go straight to pending.
 BATCH_NEW_URL = "/import/batch/new"
 # Work and Author merges live in the separate Librarian Merge Queue, surfaced as a
-# top-level tab rather than a Patch flavor.
+# top-level tab rather than a Patch flavor. MERGE_QUEUE_URL is the live queue;
+# MERGES_DOC_URL is this portal's page documenting it.
 MERGE_QUEUE_URL = "/merges"
+MERGES_DOC_URL = "/developers/imports/merges"
+WORKS_MERGE_URL = "/works/merge"
+AUTHORS_MERGE_URL = "/authors/merge"
+OLCLIENT_URL = "https://github.com/internetarchive/openlibrary-client"
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,7 @@ class Section:
 # of Records" build their sub-nav from CATEGORIES and RECORD_TYPES, so they're
 # left empty here.
 SECTIONS = (
-    Section("patch", "What is a Patch"),
+    Section("patch", "Patches"),
     Section("records", "Types of Records"),
     Section(
         "submitting",
@@ -987,6 +992,7 @@ class ImportsContext:
     import_endpoint: str = IMPORT_ENDPOINT
     batch_new_url: str = BATCH_NEW_URL
     merge_queue_url: str = MERGE_QUEUE_URL
+    merges_doc_url: str = MERGES_DOC_URL
     playgrounds: dict[str, str] = field(default_factory=dict)
     examples: dict[str, list[CodeExample]] = field(default_factory=dict)
 
@@ -1013,11 +1019,46 @@ def build_context() -> ImportsContext:
     return context
 
 
+# ---------------------------------------------------------------- Merges page
+# Merges aren't a Patch flavor; they run through the Librarian Merge Queue. This
+# is its own documentation page, reached from the top "Merges" tab.
+MERGE_SECTIONS = (
+    Section("what", "What a merge is"),
+    Section("using", "Using the Merge Queue"),
+    Section("api", "The merge API"),
+    Section("olclient", "Subjects & tags (openlibrary-client)"),
+    Section("future", "Merge as a Patch (future)"),
+)
+
+
+@dataclass
+class MergesContext:
+    """Context for the standalone Merges documentation page."""
+
+    merge_sections: tuple[Section, ...] = MERGE_SECTIONS
+    merge_queue_url: str = MERGE_QUEUE_URL
+    merges_doc_url: str = MERGES_DOC_URL
+    works_merge_url: str = WORKS_MERGE_URL
+    authors_merge_url: str = AUTHORS_MERGE_URL
+    olclient_url: str = OLCLIENT_URL
+
+
+def build_merges_context() -> MergesContext:
+    return MergesContext()
+
+
 class imports_portal(delegate.page):
     path = "/developers/imports"
 
     def GET(self):
         return render_template("imports", build_context())
+
+
+class imports_merges(delegate.page):
+    path = "/developers/imports/merges"
+
+    def GET(self):
+        return render_template("imports_merges", build_merges_context())
 
 
 def setup():

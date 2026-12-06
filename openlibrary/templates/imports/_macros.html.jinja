@@ -2,6 +2,31 @@
   Shared macros for the Imports portal sections. `rich` renders inline
   `backticks` as <code>, matching the design portal's prose convention.
 #}
+{#
+  The portal masthead with its cross-system top tabs (the Imports doc and the
+  separate Merges page). `current` is "imports" or "merges".
+#}
+{% macro masthead(current, merges_doc_url) %}
+    <header class="ds__masthead">
+        <div class="ds__masthead-inner">
+            <div class="ds__title"><a class="ds__title-link" href="/developers/imports">Imports</a></div>
+            <nav class="ds__tabs" aria-label="Developer systems">
+                <a class="ds__tab{% if current == 'imports' %} ds__tab--current{% endif %}"
+                   href="/developers/imports"
+                   {% if current == 'imports' %}aria-current="page"{% endif %}>
+                    <span>Imports</span>
+                    <span class="ds__tab-ghost" aria-hidden="true">Imports</span>
+                </a>
+                <a class="ds__tab{% if current == 'merges' %} ds__tab--current{% endif %}"
+                   href="{{ merges_doc_url }}"
+                   {% if current == 'merges' %}aria-current="page"{% endif %}>
+                    <span>Merges</span>
+                    <span class="ds__tab-ghost" aria-hidden="true">Merges</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+{% endmacro %}
 {% macro status_badge(status) %}
     <span class="imports-status imports-status--{{ status.id }}">{{ status.label }}</span>
 {% endmacro %}
