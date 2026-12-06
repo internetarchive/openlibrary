@@ -95,6 +95,27 @@ class Test_fulltext_search_api:
         assert [hit.get("availability") for hit in hits] == [{"status": "open"}, {"status": "open"}]
 
 
+def test_the_editions_works_and_authors_load_in_one_batch_each(monkeypatch):
+    work_author = SimpleNamespace(author=SimpleNamespace(key="/authors/OL1A"))
+    work = SimpleNamespace(key="/works/OL1W", authors=[work_author])
+    editions = [
+        SimpleNamespace(key="/books/OL1M", works=[SimpleNamespace(key="/works/OL1W")], authors=[]),
+        SimpleNamespace(key="/books/OL2M", works=[SimpleNamespace(key="/works/OL1W")], authors=[SimpleNamespace(key="/authors/OL2A")]),
+        SimpleNamespace(key="/books/OL3M"),
+    ]
+    batches = []
+
+    def get_many(keys):
+        batches.append(keys)
+        return [work] if keys == ["/works/OL1W"] else []
+
+    monkeypatch.setattr(fulltext, "site", SimpleNamespace(get=lambda: SimpleNamespace(get_many=get_many)))
+
+    fulltext.preload_works_and_authors(editions)
+
+    assert batches == [["/works/OL1W"], ["/authors/OL1A", "/authors/OL2A"]]
+
+
 class Test_phrase_query:
     @pytest.mark.parametrize(
         ("raw", "expected"),

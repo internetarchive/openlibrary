@@ -99,6 +99,26 @@ repos:
 
   - repo: local
     hooks:
+      - id: trusted-html-in-components
+        name: Trusted HTML decided in Python, with its reason
+        description: >
+          The call-to-action and search row components get trusted HTML as
+          Markup from their builders, so their templates use no `| safe`, and
+          each Markup( in the builders says why it is safe.
+        entry: python ./scripts/check_trusted_html.py
+        language: python
+        files: |
+          (?x)^openlibrary/(
+            macros/(BookPreview|CheckWorldcat|FormatExpiry|FulltextHit|LoanStatus|NotInLibrary|PreviewSearchInside
+              |ReadButton|ReadingOptionsMenu|ReturnForm|SearchResultsWork)\.html\.jinja
+            |templates/book_providers/read_button\.html\.jinja
+            |plugins/worksearch/results\.py
+            |plugins/upstream/loan_status\.py
+            |core/fulltext\.py
+          )$
+
+  - repo: local
+    hooks:
       - id: no-legacy-site
         name: No legacy web.ctx.site access
         description: >
