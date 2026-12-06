@@ -133,10 +133,12 @@ def test_examples_use_fake_keys_and_dry_run_for_create():
     curl = next(ex.code for ex in build_examples(_cap("book-record")) if ex.id == "curl")
     assert "LOW YOUR_S3_KEY:YOUR_S3_SECRET" in curl  # obviously-fake placeholder
     assert "?preview=true" in curl  # create path is a non-destructive dry run
-    # The edit path is alpha and not a dry run, but still uses fake keys.
+    # The edit path isn't live yet, so its examples are a labelled preview — no
+    # dry-run param, and an explicit not-live caveat so they can't read as runnable.
     edit_curl = next(ex.code for ex in build_examples(_cap("edit-patch")) if ex.id == "curl")
     assert "YOUR_S3_SECRET" in edit_curl
     assert "?preview=true" not in edit_curl
+    assert "not live yet" in edit_curl
 
 
 def test_every_example_type_has_a_real_validator():

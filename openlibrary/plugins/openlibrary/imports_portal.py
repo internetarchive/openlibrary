@@ -712,10 +712,17 @@ def build_examples(cap: Capability) -> list[CodeExample]:
     if not cap.endpoint or not cap.example:
         return []
     auth = f"{_FAKE_ACCESS}:{_FAKE_SECRET}"
-    preview = cap.record_type == "import"  # dry-run is wired for the create path
-    url = f"{cap.endpoint}?preview=true" if preview else cap.endpoint
+    # Only the Book Record create path is live today; the edit endpoint isn't
+    # implemented yet, so its examples are a preview of the planned call, not a
+    # working request.
+    live = cap.record_type == "import"
+    url = f"{cap.endpoint}?preview=true" if live else cap.endpoint
     payload = json.dumps(cap.example, indent=2, ensure_ascii=False)
-    body_note = "# ?preview=true is a dry run — drop it to write for real" if preview else "# alpha: shape may change"
+    body_note = (
+        "# ?preview=true is a dry run — drop it to write for real"
+        if live
+        else "# ALPHA PREVIEW — this endpoint is not live yet; the planned call, not a working request"
+    )
     curl = f'{body_note}\ncurl -X POST "{url}" \\\n  -H "Authorization: LOW {auth}" \\\n  -H "Content-Type: application/json" \\\n  -d \'{payload}\''
     python = (
         "import json, requests\n\n"
