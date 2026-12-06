@@ -1,0 +1,118 @@
+{#
+  What is a Patch — the unit of contribution and its four flavors (create, edit,
+  move, delete), each with its cards, examples and in-browser validator. Merge is
+  not a flavor; it lives on the Merges tab. Schema field tables live under Types of
+  Records. Built from CATEGORIES in imports_portal.py.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% set record_anchor = {"import": "book", "edition": "edition", "work": "work", "author": "author"} %}
+{% macro capability(cap) %}
+    <article class="imports-cap" id="{{ cap.id }}">
+        <div class="imports-cap__header">
+            <h4 class="imports-cap__title"><span class="imports-cap__number">{{ cap.number }}</span> {{ cap.title }}</h4>
+            <div class="imports-cap__badges">
+                {{ m.status_badge(cap.status) }}
+                {{ m.schema_state_badge(cap.schema_state) }}
+            </div>
+        </div>
+        <p class="imports-cap__summary">{{ cap.summary }}</p>
+        {% if cap.cases %}
+            <ul class="ds-prose-list imports-cap__cases">
+                {% for case in cap.cases %}<li>{{ m.rich(case) }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+        {% if cap.review_required or cap.reference or record_anchor.get(cap.record_type) %}
+            <div class="imports-cap__meta">
+                {% if cap.review_required %}<span class="imports-tag imports-tag--review">Always reviewed</span>{% endif %}
+                {% if record_anchor.get(cap.record_type) %}<a class="imports-tag" href="#{{ record_anchor[cap.record_type] }}">Schema</a>{% endif %}
+                {% if cap.reference %}<a class="imports-tag" href="{{ cap.reference }}">{{ cap.reference_label or "Tracking" }}</a>{% endif %}
+            </div>
+        {% endif %}
+        <details class="imports-cap__try"
+                 {% if cap.status.id == "supported" %} open{% endif %}>
+            <summary class="imports-cap__try-summary">Try it — an example{% if cap.id in examples %} and the direct call{% endif %}, and a validator</summary>
+            {% if cap.example %}
+                <h5 class="imports-cap__example-label">Example Patch</h5>
+                <p class="ds-section__blurb">A Patch of this type. Add it as a line to your batch and <a href="#submitting">submit it</a>.</p>
+                {{ m.json_block(cap.example_json) }}
+            {% endif %}
+            {% if cap.id in playgrounds %}
+                <h5 class="imports-cap__example-label">Validate it</h5>
+                {{ m.playground(cap.id, playgrounds[cap.id]) }}
+            {% endif %}
+            {% if cap.id in examples %}
+                {# The way to submit is the batch (see Submitting). The Direct API is
+                   restricted, so keep its per-type call collapsed and secondary. #}
+                <details class="imports-cap__direct">
+                    <summary class="imports-cap__direct-summary">Direct API call <span class="imports-tag imports-tag--restricted">Restricted</span></summary>
+                    <p class="ds-section__blurb imports-cap__preview-note">
+                        {% if cap.status.id != "supported" %}Preview — this endpoint isn't live yet; these show the call you'll make once it ships.
+            {% else %}The direct <code>/api/import</code> endpoint needs import permission that isn't generally granted.{% endif %}
+            To actually submit, add the Patch above to a <a href="#submitting">batch</a>.
+                </p>
+            {{ m.code_tabs(cap.id, examples[cap.id]) }}
+                </details>
+        {% endif %}
+    </details>
+    </article>
+{% endmacro %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-section__blurb">
+            Patches are the Open Library data standard for performing single, atomic <a href="#operations">operations</a> over
+            a specific <a href="#records">record type</a>. A Patch follows a published, structured schema — not free text —
+            and never fetches and re-POSTs a whole record to change one field. Each operation's Patch types are below, grouped
+            by operation and tagged with where they stand today (see the
+            <a href="#status-labels">alpha callout</a> at the top of the page for what the labels mean).
+        </p>
+    </section>
+    {% for category in categories %}
+        <section class="ds-section" id="{{ category.id }}">
+            <h3 class="ds-section__title">{{ category.number }}. {{ category.title }}</h3>
+            <p class="ds-section__blurb">{{ category.blurb }}</p>
+            {% if category.id == "edit" %}
+                <div class="ds-table-wrap">
+                    <table class="ds-table">
+                        <thead>
+                            <tr>
+                                <th>Verb</th>
+                                <th>Applies to</th>
+                                <th>Precondition at apply</th>
+                                <th>On violation</th>
+                                <th>Example</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for verb in edit_verbs %}
+                                <tr>
+                                    <td><code>{{ verb.name }}</code></td>
+                                    <td>{{ verb.applies_to }}</td>
+                                    <td>{{ verb.precondition }}</td>
+                                    <td>{{ verb.on_violation }}</td>
+                                    <td>{{ verb.example_label }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="ds-section__blurb">
+                    A submission is a small value-based description of the change — not raw JSON Patch. The concrete
+                    <a href="https://datatracker.ietf.org/doc/html/rfc6902">RFC&nbsp;6902</a> operations are generated fresh
+                    from it against the <em>current</em> record at apply time, and validated against the published schema
+                    both at submit and at apply. The precondition is the whole conflict model: there is no three-way merge,
+                    so an edit either applies against the live record or fails without overwriting a change it did not
+                    expect. If the field already equals the value you were setting, that's a success no-op — it only fails
+                    when the live value differs from both your <code>based_on</code> value and your target.
+                </p>
+                <p class="ds-section__blurb">
+                    <strong><code>based_on</code></strong> is the record revision your edit targets. Fetch the record's JSON
+                    first — e.g. <code>GET /works/OL…W.json</code> — and read its <code>revision</code>; put that number in
+                    <code>based_on</code>. A <code>set</code> or <code>unset</code> then checks the field against its value at
+                    that revision; list <code>add</code>/<code>remove</code> apply regardless of revision. Name the record to
+                    edit with the matching key field — <code>work</code>, <code>edition</code> or <code>author</code>.
+                </p>
+            {% endif %}
+            {% for cap in category.capabilities %}{{ capability(cap) }}{% endfor %}
+        </section>
+    {% endfor %}
+{% endmacro %}

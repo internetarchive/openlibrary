@@ -1,0 +1,192 @@
+{#
+  Submitting a Patch — the live public path is a Batch of JSONL Patches POSTed to
+  /import/batch/new by a logged-in user (held for review for most accounts). Folds
+  in batch/project concepts, the admin review process (from the needs_review vs
+  pending split in code.py), monitoring (the old Checking page), and the demoted,
+  restricted /api/import "Direct API" with its real response contract.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-section__blurb">
+            You submit a <strong>Batch</strong> of Patches as <a href="https://jsonlines.org/"><code>jsonl</code></a> — one
+            Patch per line — while logged in to your Open Library account. For most accounts the Batch is
+            <strong>held for review</strong> before it applies; you get back a Batch you can monitor. Book Record creates work
+            in production today; the other Patch types are being built, and you can learn and validate their shape now under
+            <a href="#patches">Patches</a>.
+        </p>
+    </section>
+    <section class="ds-section" id="prepare">
+        <h3 class="ds-section__title">Prepare your Patches</h3>
+        <p class="ds-section__blurb">
+            Shape each Patch to its <a href="#patches">operation</a> and <a href="#records">record type</a> — open
+            <strong>Try it</strong> on a type to validate it in your browser. Put <strong>one Patch per line</strong> as
+            <code>jsonl</code>; that file (or pasted text) is your Batch. <code>source_records</code> says where the data came
+            from, as <code>yourservice:identifier</code>.
+        </p>
+        {{ m.json_block("{\"title\": \"The Wind in the Willows\", \"source_records\": [\"bookservice:9781234502935\"], \"authors\": [{\"name\": \"Kenneth Grahame\"}], \"publishers\": [\"Methuen\"], \"publish_date\": \"1908\"}\n{\"title\": \"Dubliners\", \"source_records\": [\"bookservice:9780486268705\"], \"authors\": [{\"name\": \"James Joyce\"}], \"publishers\": [\"Grant Richards\"], \"publish_date\": \"1914\"}") }}
+        <p class="ds-section__blurb">
+            <a href="/account/login">Log in</a>, then go to the <a href="{{ batch_new_url }}">Batch Import page</a>
+            (<code>{{ batch_new_url }}</code>) and upload your <code>.jsonl</code> file or paste the lines. You can also drive
+            it from code — log in for a session cookie, then POST your <code>jsonl</code> as form data:
+        </p>
+        {{ m.json_block('# 1. log in (saves a session cookie)\ncurl -c cookies.txt -X POST "https://openlibrary.org/account/login.json" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"username": "your-username", "password": "..."}\'\n\n# 2. submit the batch\ncurl -b cookies.txt -X POST "https://openlibrary.org' ~ batch_new_url ~ '" \\\n  --form-string "batchImportText=$(cat patches.jsonl)"') }}
+        <h4 class="ds-section__title imports-subhead">What you get back</h4>
+        <p class="ds-section__blurb">
+            The response is an HTML results page naming your new <strong>Batch #&lt;id&gt;</strong> and a count of records
+            <strong>submitted</strong>, <strong>queued</strong> and <strong>skipped</strong> (with the reason for any skips).
+            Note that id — it's how you <a href="#monitoring">monitor</a> the batch at
+            <code>/import/batch/&lt;id&gt;</code>. There is no JSON response or machine-readable status endpoint yet; a
+            programmatic poller reads the batch page today, and a JSON status endpoint is on the roadmap.
+        </p>
+    </section>
+    <section class="ds-section" id="batches">
+        <h3 class="ds-section__title">Batches &amp; Projects</h3>
+        <p class="ds-section__blurb">
+            A little structure keeps larger and ongoing imports manageable. Each term is tagged with where it stands today —
+            <strong>Batches</strong> are in production; <strong>Projects</strong> and automatic routing are in development.
+        </p>
+        <dl class="imports-concepts">
+            {% for concept in submit_concepts %}
+                <div class="imports-concepts__row" id="concept-{{ concept.id }}">
+                    <dt class="imports-concepts__term">{{ concept.term }} {{ m.status_badge(concept.status) }}</dt>
+                    <dd class="imports-concepts__body">
+                        {{ m.rich(concept.body) }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </section>
+    <section class="ds-section" id="projects">
+        <h3 class="ds-section__title">Creating Projects <span class="imports-status imports-status--in-progress">In progress</span></h3>
+        <p class="ds-section__blurb">
+            Projects are in development. A Project will let you name an import stream once — a
+            <em>“BookService nightly”</em> project, say — give it a <code>batch_cycle</code> (daily, weekly,
+            monthly), and submit Patches to it without naming a Batch each time; the Project routes each Patch into the right
+            Batch for the current cycle. Until Projects ship, a Batch with no Project falls to your account's default,
+            daily-cycle Project automatically.
+        </p>
+    </section>
+    <section class="ds-section" id="review">
+        <h3 class="ds-section__title">Admin review process</h3>
+        <p class="ds-section__blurb">
+            When most accounts submit a Batch, its Patches start as <code>needs_review</code> — held for a librarian or staff
+            member to approve on the <a href="#monitoring">batch page</a>. Approved Patches move to <code>pending</code> and the
+            Courier applies them on its next pass. <strong>Admin accounts are the exception</strong>: their Batches skip review
+            and start <code>pending</code>. So Create, Delete and Move are reviewed for everyone except admins.
+        </p>
+    </section>
+    <section class="ds-section" id="monitoring">
+        <h3 class="ds-section__title">Monitoring your imports</h3>
+        <p class="ds-section__blurb">
+            Open <code>/import/batch/&lt;id&gt;</code> to see every Patch in the Batch, its status, and a running count by
+            status. These are the values an <code>import_item</code> can hold as it travels from accepted to applied:
+        </p>
+        <dl class="imports-concepts">
+            {% for outcome in outcomes %}
+                <div class="imports-concepts__row" id="outcome-{{ outcome.id }}">
+                    <dt class="imports-concepts__term">
+                        <code>{{ outcome.label }}</code>
+                        {% if outcome.proposed %}<span class="imports-tag imports-tag--proposed">Proposed</span>{% endif %}
+                    </dt>
+                    <dd class="imports-concepts__body">
+                        {{ m.rich(outcome.body) }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+        <h4 class="ds-section__title imports-subhead">Why a Patch fails</h4>
+        <p class="ds-section__blurb">
+            When a Patch ends in <code>failed</code>, the batch page shows a reason. Some are about the data you sent; others
+            are specific to Patches whose source is an Internet Archive item.
+        </p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Reason</th>
+                        <th>What it means</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reason in failure_reasons %}
+                        <tr>
+                            <td><code>{{ reason.code }}</code></td>
+                            <td>{{ m.rich(reason.body) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <h4 class="ds-section__title imports-subhead">How edits &amp; structural Patches fail</h4>
+        <p class="ds-section__blurb">
+            Edit, Delete and Move Patches are still being built, so some failure semantics aren't settled. Cases marked
+            <span class="imports-tag imports-tag--proposed">Proposed</span> are our current intent, shown so you can build
+            against them and <a href="https://github.com/internetarchive/openlibrary/issues">tell us</a> if they're wrong; the
+            unmarked rows are settled.
+        </p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Patch</th>
+                        <th>If you…</th>
+                        <th>…you get</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in proposed_failures %}
+                        <tr>
+                            <td>{{ f.patch }}</td>
+                            <td>{{ m.rich(f.trigger) }}</td>
+                            <td>
+                                {% if not f.settled %}<span class="imports-tag imports-tag--proposed">Proposed</span>&nbsp;{% endif %}{{ m.rich(f.result) }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="ds-section" id="direct-api">
+        <h3 class="ds-section__title">Direct API <span class="imports-tag imports-tag--restricted">Restricted</span></h3>
+        <p class="ds-section__blurb">
+            There is a lower-level HTTP endpoint, <code>{{ import_endpoint }}</code>, that applies a single record
+            <strong>synchronously</strong>. It is <strong>restricted</strong>: it requires import permission that isn't
+            generally granted — building out the Batch and Project flow above is what replaces the need for it. It's
+            documented here for the accounts that have access. It authenticates with your archive.org
+            <a href="{{ s3_keys_url }}">S3 keys</a> (<code>Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET</code>), and
+            <code>?preview=true</code> makes it a dry run.
+        </p>
+        <details class="imports-cap__schema">
+            <summary class="imports-cap__schema-summary">The synchronous response contract</summary>
+            <p class="ds-section__blurb">
+                Unlike a Batch, this path returns the result in the HTTP response. On success you get <code>200</code> with the
+                keys of each record the Courier created, modified or matched; on rejection, <code>400</code> with a
+                machine-readable <code>error_code</code>. (<code>403</code> if the account lacks import permission.)
+            </p>
+            {% for resp in response_examples %}
+                <h4 class="imports-cap__example-label">{{ resp.label }}</h4>
+                {{ m.json_block(resp.body) }}
+            {% endfor %}
+            <div class="ds-table-wrap">
+                <table class="ds-table">
+                    <thead>
+                        <tr>
+                            <th><code>error_code</code></th>
+                            <th>Meaning</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ec in error_codes %}
+                            <tr>
+                                <td><code>{{ ec.code }}</code></td>
+                                <td>{{ m.rich(ec.body) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </section>
+{% endmacro %}

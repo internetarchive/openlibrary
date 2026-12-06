@@ -1,0 +1,76 @@
+{#
+  Types of Records — the record types a Patch operates on: Edition, Work, Author,
+  and the hybrid Book. Each folds in its published JSON Schema. Built from
+  RECORD_TYPES + the parsed schemas in imports_portal.py.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro schema_table(doc) %}
+    <div class="ds-table-wrap">
+        <table class="ds-table">
+            <thead>
+                <tr>
+                    <th>Field</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in doc.fields %}
+                    <tr>
+                        <td><code>{{ f.name }}</code></td>
+                        <td>{{ f.type }}</td>
+                        <td>{% if f.required %}<span class="imports-tag imports-tag--required">Required</span>{% else %}<span class="ds-table__muted">—</span>{% endif %}</td>
+                        <td>{{ f.description }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <details class="ds-deprecated">
+        <summary class="ds-deprecated__summary">Raw schema ({{ doc.filename }})</summary>
+        {{ m.json_block(doc.raw) }}
+    </details>
+{% endmacro %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-section__blurb">
+            Four <em>Record Types</em> are currently considered by the Import API<sup>†</sup>: the hybrid <strong>Book</strong>,
+            plus the three fundamental types — <strong>Edition</strong>, <strong>Work</strong> and <strong>Author</strong>. A
+            <code>create</code> Patch builds one of these; an <code>edit</code>, <code>move</code> or <code>delete</code> Patch
+            targets an existing one. Each links to its published JSON Schema in <code>openlibrary/schemata/</code> (folded into
+            the fields toggle). Send only content fields — omit <code>key</code>, <code>type</code>, <code>revision</code>,
+            <code>created</code> and <code>last_modified</code>, which the Catalog manages.
+        </p>
+        <p class="ds-section__blurb imports-footnote">
+            <sup>†</sup> Book is implemented in production today; the other three are planned.
+        </p>
+        <ol-banner variant="neutral">
+            <strong>A note on the schemas.</strong> These are the <em>stored-record</em> schemas, so a create example may
+            carry fields the stored schema doesn't list. Dedicated import schemas (<code>import_book</code>,
+            <code>import_work</code>, <code>import_author</code>) are an open decision we expect to settle in a v2.
+        </ol-banner>
+    </section>
+    {% for rt in record_types %}
+        <section class="ds-section" id="{{ rt.id }}">
+            <h3 class="ds-section__title">
+                {{ rt.title }}
+                {{ m.status_badge(rt.status) }}
+                {% if rt.special %}<span class="imports-tag">Hybrid</span>{% endif %}
+            </h3>
+            <p class="ds-section__blurb">{{ rt.summary }}</p>
+            {% if rt.schema in schemas %}
+                {% set doc = schemas[rt.schema] %}
+                {# Collapsed by default: the summary is enough unless you need to jump
+                   into the fields. #}
+                <details class="imports-record-fields">
+                    <summary class="imports-record-fields__summary">
+                        <code>{{ doc.fields | length }}</code> fields ·
+                        <a href="{{ schema_source_base }}{{ doc.filename }}">{{ doc.filename }}</a>
+                    </summary>
+                    {{ schema_table(doc) }}
+                </details>
+            {% endif %}
+        </section>
+    {% endfor %}
+{% endmacro %}

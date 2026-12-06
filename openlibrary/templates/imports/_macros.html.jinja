@@ -1,0 +1,100 @@
+{#
+  Shared macros for the Imports portal sections. `rich` renders inline
+  `backticks` as <code>, matching the design portal's prose convention.
+#}
+{#
+  The portal masthead with its cross-system top tabs (the Imports doc and the
+  separate Merges page). `current` is "imports" or "merges".
+#}
+{% macro masthead(current, merges_doc_url) %}
+    <header class="ds__masthead">
+        <div class="ds__masthead-inner">
+            <div class="ds__title"><a class="ds__title-link" href="/developers/imports">Imports</a></div>
+            <nav class="ds__tabs" aria-label="Developer systems">
+                <a class="ds__tab{% if current == 'imports' %} ds__tab--current{% endif %}"
+                   href="/developers/imports"
+                   {% if current == 'imports' %}aria-current="page"{% endif %}>
+                    <span>Imports</span>
+                    <span class="ds__tab-ghost" aria-hidden="true">Imports</span>
+                </a>
+                <a class="ds__tab{% if current == 'merges' %} ds__tab--current{% endif %}"
+                   href="{{ merges_doc_url }}"
+                   {% if current == 'merges' %}aria-current="page"{% endif %}>
+                    <span>Merges</span>
+                    <span class="ds__tab-ghost" aria-hidden="true">Merges</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+{% endmacro %}
+{% macro status_badge(status) %}
+    <span class="imports-status imports-status--{{ status.id }}">{{ status.label }}</span>
+{% endmacro %}
+{% macro schema_state_badge(state) %}
+    <span class="imports-schema-state imports-schema-state--{{ state.id }}"
+          title="{{ state.blurb }}">Schema: {{ state.label }}</span>
+{% endmacro %}
+{#
+  Language tabs for a Patch type's runnable examples, using the design system's
+  <ol-tabs>: tabs are `<a slot="tab" href="#panel-id">` links and panels are the
+  matching-id siblings, so without JS they're plain in-page links to panels that
+  are all visible, and on upgrade <ol-tabs> wires the full ARIA tabs pattern with
+  keyboard navigation. `uid` keeps panel ids unique across the many instances on
+  the page.
+#}
+{% macro code_tabs(uid, examples) %}
+    <ol-tabs class="imports-tabs" accessible-label="Example language">
+        {% for ex in examples %}
+            <a slot="tab" href="#{{ uid }}-{{ ex.id }}">{{ ex.label }}</a>
+        {% endfor %}
+        {% for ex in examples %}
+            <div id="{{ uid }}-{{ ex.id }}"
+                 {% if loop.first %} data-selected{% endif %}>{{ json_block(ex.code) }}</div>
+        {% endfor %}
+    </ol-tabs>
+{% endmacro %}
+{% macro json_block(text) %}
+    <div class="imports-code">
+        <pre class="imports-code__pre"><code>{{ text }}</code></pre>
+    </div>
+{% endmacro %}
+{% macro rich(text) %}
+    {%- for part in text.split("`") -%}
+        {%- if loop.index0 is odd -%}
+            <code>{{ part }}</code>
+        {%- else -%}
+            {{ part }}
+        {%- endif -%}
+    {%- endfor -%}
+{% endmacro %}
+{#
+  An embedded, editable playground for one Patch type. `spec_json` carries the
+  example and a validation `mode` (schema / edit / json); the behaviour is in
+  js/imports-portal.js, dispatched by main.js on every [data-imports-playground].
+  `uid` keeps element ids unique when several playgrounds share a page. Nothing
+  is sent to the server — this validates in the browser.
+#}
+{% macro playground(uid, spec_json) %}
+    <div class="imports-playground"
+         data-imports-playground
+         data-imports-spec="{{ spec_json }}">
+        <div class="imports-playground__toolbar">
+            <ol-button data-imports-validate variant="primary">
+                Validate
+            </ol-button>
+            <ol-button data-imports-reset>
+                Reset to example
+            </ol-button>
+        </div>
+        <label class="imports-playground__label" for="imports-pg-{{ uid }}">Try it — edit the Patch, then validate</label>
+        <textarea id="imports-pg-{{ uid }}"
+                  class="imports-playground__input"
+                  spellcheck="false"
+                  autocomplete="off"
+                  aria-describedby="imports-pg-{{ uid }}-result"></textarea>
+        <div id="imports-pg-{{ uid }}-result"
+             class="imports-playground__result"
+             role="status"
+             aria-live="polite"></div>
+    </div>
+{% endmacro %}

@@ -56,6 +56,7 @@ DYNAMIC_DISPATCH_RULES: dict[str, str] = {
     "recentchanges/": "changeset kinds (plugins/upstream/recentchanges.py)",
     "book_providers/": "provider registry (openlibrary/book_providers.py)",
     "design/": "Jinja dynamic imports + component registry (plugins/openlibrary/design.py)",
+    "imports/": "Jinja dynamic imports + section registry (plugins/openlibrary/imports_portal.py)",
 }
 
 JINJA_MACRO_DEF_RE = re.compile(r"{%-?\s*macro\s+(\w+)\s*\(")

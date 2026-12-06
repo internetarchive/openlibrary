@@ -1,0 +1,523 @@
+/**
+ * The Imports developer portal at /developers/imports. Reuses the design
+ * portal's shell and doc-content blocks (the `.ds` and `.ds-*` classes) by
+ * importing its bundle, then adds the pieces specific to this portal: status
+ * badges, the capability cards, always-visible code blocks, and the playground.
+ * Render-blocking, so keep the additions lean.
+ */
+@import "page-design.css";
+@import "components/ol-tabs.css";
+
+/* ----------------------------------------------- single-page doc structure */
+/* The portal is one document; each top-level section is an anchor target. The
+   scroll-margin keeps a section's heading clear of the sticky masthead when you
+   jump to it from the sidebar. */
+.imports-doc-section {
+  scroll-margin-top: var(--spacing-stack-lg);
+}
+.imports-doc-section + .imports-doc-section {
+  margin-top: var(--spacing-stack-xl);
+  padding-top: var(--spacing-stack-lg);
+  border-top: 1px solid var(--color-border-subtle);
+}
+/* The last .ds-section inside a top-level section already closes with its own
+   border-bottom divider; the next top-level section then adds its border-top,
+   so the boundary drew two parallel rules. Drop the inner one (and its spacing,
+   which the top-level separator supplies) so each boundary is a single rule. */
+.imports-doc-section > .ds-section:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+/* A top-level section heading sits between the page title (headline-large) and a
+   flavor/record heading (ds-section__title = headline-small), so the hierarchy
+   reads page > section > sub-section rather than inverting. */
+.imports-doc-section__title {
+  margin: 0 0 var(--spacing-stack-sm);
+  font-family: var(--font-family-serif);
+  font-size: var(--font-size-headline-medium);
+  color: var(--color-text-heading);
+}
+
+/* Sidebar index: sub-links nested under a top-level section. */
+.ds__nav-sublist {
+  margin: var(--spacing-stack-xs) 0 var(--spacing-stack-sm);
+  padding-inline-start: var(--spacing-inline-md);
+  list-style: none;
+}
+.ds__nav-sublist a {
+  font-size: var(--font-size-label-medium);
+  color: var(--color-text-secondary);
+}
+
+/* Patches sidebar: each operation (Create, Edit, …) is a collapsible row whose
+   disclosure marker is its +/- affordance; its record-specific types nest under
+   it. Matches the design portal's nav-group spacing. */
+.imports-nav-op {
+  margin-bottom: var(--spacing-stack-xs);
+}
+.imports-nav-op__summary {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: center;
+  padding: var(--spacing-2xs) var(--spacing-inset-sm);
+  border-radius: var(--border-radius-menu-row);
+  color: var(--color-text);
+  font-size: var(--font-size-label-large);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  list-style: none;
+}
+/* Replace the default disclosure triangle with a subtle, hand-drawn +/- control:
+   a muted square with a plus that becomes a minus when the section is open. */
+.imports-nav-op__summary::-webkit-details-marker {
+  display: none;
+}
+.imports-nav-op__summary::before {
+  content: "+";
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-badge);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label-medium);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+}
+.imports-nav-op[open] .imports-nav-op__summary::before {
+  content: "\2212"; /* minus sign */
+}
+@media (hover: hover) and (pointer: fine) {
+  .imports-nav-op__summary:hover {
+    background-color: var(--color-surface-sunken);
+  }
+  .imports-nav-op__summary:hover::before {
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+}
+.imports-nav-op .ds__nav-list {
+  padding-inline-start: var(--spacing-inline-md);
+}
+
+/* The collapsed alpha callout under the page title: reads as a warning banner,
+   expands to the build-status / schema-state legend. */
+.imports-callout {
+  margin: var(--spacing-stack-md) 0 var(--spacing-stack-lg);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-warning-bg);
+}
+.imports-callout__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-stack-xs);
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  color: var(--color-warning-fg);
+  cursor: pointer;
+  list-style: none;
+}
+.imports-callout__summary::-webkit-details-marker {
+  display: none;
+}
+/* Line 1: the [!] icon and the headline. */
+.imports-callout__headline {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: baseline;
+}
+/* Line 2: a disclosure triangle + the expand/collapse hint, rotating when open. */
+.imports-callout__expand {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: baseline;
+  font-size: var(--font-size-body-small);
+}
+.imports-callout__expand::before {
+  content: "\25B6"; /* ▶ */
+  font-size: 0.7em;
+}
+.imports-callout[open] .imports-callout__expand::before {
+  content: "\25BC"; /* ▼ */
+}
+.imports-callout__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: var(--border-radius-badge);
+  background-color: var(--color-warning-border);
+  color: var(--color-warning-fg);
+  font-weight: var(--font-weight-bold);
+}
+.imports-callout__body {
+  padding: 0 var(--spacing-inset-md) var(--spacing-inset-md);
+}
+/* Once open, the whole region is clickable to collapse (wired in JS). */
+.imports-callout[open] .imports-callout__body {
+  cursor: pointer;
+}
+
+/* Record type: the schema field table is collapsed by default, so the summary is
+   all you see unless you need the fields. */
+.imports-record-fields {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-record-fields__summary {
+  padding: var(--spacing-2xs) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label-medium);
+  cursor: pointer;
+}
+
+/* The Merges footnote under the operations list. */
+.imports-footnote {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+/* ------------------------------------------------------------- status badges */
+.imports-status {
+  display: inline-block;
+  padding: 2px var(--spacing-inline-sm);
+  border: var(--border-card);
+  border-radius: var(--border-radius-badge);
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  white-space: nowrap;
+}
+.imports-status--supported {
+  border-color: var(--color-success-border);
+  background-color: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+.imports-status--in-progress {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+.imports-status--planned {
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+}
+.imports-status--delegated {
+  border-color: var(--color-info-border);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+
+/* ------------------------------------------------------- schema-state badges */
+.imports-schema-state {
+  display: inline-block;
+  padding: 2px var(--spacing-inline-sm);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-badge);
+  font-size: var(--font-size-label-small);
+  white-space: nowrap;
+}
+.imports-schema-state--ratified {
+  border-color: var(--color-success-border);
+  color: var(--color-success-fg);
+}
+.imports-schema-state--beta {
+  border-color: var(--color-info-border);
+  color: var(--color-info-fg);
+}
+.imports-schema-state--alpha {
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-fg);
+}
+.imports-schema-state--proposed {
+  color: var(--color-text-secondary);
+}
+
+/* ------------------------------------------------------------------- legend */
+.imports-legend,
+.imports-concepts {
+  margin: var(--spacing-stack-md) 0 0;
+}
+.imports-legend__row,
+.imports-concepts__row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--spacing-inline-md);
+  padding: var(--spacing-stack-xs) 0;
+}
+.imports-legend__row + .imports-legend__row,
+.imports-concepts__row + .imports-concepts__row {
+  border-top: 1px solid var(--color-border-extra-subtle);
+}
+.imports-concepts__term {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-heading);
+}
+.imports-legend dd,
+.imports-concepts__body {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.imports-links li {
+  line-height: 1.6;
+}
+
+/* ------------------------------------------------------- capability cards */
+.imports-cap {
+  margin-top: var(--spacing-stack-md);
+  padding: var(--spacing-inset-md);
+  border: var(--border-card);
+  border-radius: var(--border-radius-card);
+}
+.imports-cap__header {
+  display: flex;
+  gap: var(--spacing-inline-md);
+  align-items: center;
+  justify-content: space-between;
+}
+.imports-cap__title {
+  margin: 0;
+  font-size: var(--font-size-body-medium);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-heading);
+}
+.imports-cap__number {
+  display: inline-block;
+  min-width: 2.5em;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.imports-cap__summary {
+  margin: var(--spacing-stack-xs) 0 0;
+  color: var(--color-text-secondary);
+}
+.imports-cap__cases {
+  margin-top: var(--spacing-stack-xs);
+}
+.imports-cap__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-cap__example-label {
+  margin: var(--spacing-stack-sm) 0 0;
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-muted);
+}
+.imports-cap__schema {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-cap__schema-summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+.imports-cap .imports-playground {
+  margin-top: var(--spacing-stack-sm);
+}
+
+/* ------------------------------------------------------- overview structure */
+.imports-lifecycle li {
+  padding: var(--spacing-stack-xs) 0;
+  line-height: 1.6;
+}
+.imports-pillars {
+  margin-top: var(--spacing-stack-md);
+}
+.imports-pillars__row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--spacing-inline-md);
+  padding: var(--spacing-stack-sm) 0;
+}
+.imports-pillars__row + .imports-pillars__row {
+  border-top: 1px solid var(--color-border-extra-subtle);
+}
+.imports-pillars__term {
+  font-weight: var(--font-weight-medium);
+}
+.imports-pillars__term a {
+  text-decoration: none;
+}
+.imports-pillars__body {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+@media (max-width: 768px) {
+  .imports-pillars__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-inline-xs);
+  }
+}
+
+/* --------------------------------------------------------------------- tags */
+.imports-tag {
+  display: inline-block;
+  padding: 2px var(--spacing-inline-sm);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-badge);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label-small);
+}
+a.imports-tag {
+  color: var(--color-link);
+  text-decoration: none;
+}
+.imports-tag--review {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+.imports-tag--required {
+  border-color: var(--color-info-border);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+.imports-tag--proposed {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+.imports-tag--restricted {
+  border-color: var(--color-info-border);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+
+/* A sub-heading inside a doc section (e.g. the failure tables under Monitoring). */
+.imports-subhead {
+  margin-top: var(--spacing-stack-lg);
+}
+
+/* The restricted Direct API call, kept collapsed and secondary on a Patch card. */
+.imports-cap__direct {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-cap__direct-summary {
+  cursor: pointer;
+  font-size: var(--font-size-label-medium);
+  color: var(--color-text-secondary);
+}
+
+/* Delegation callout (a Patch kind handled by another system, e.g. Merge). */
+.imports-cap__delegate {
+  margin-top: var(--spacing-stack-sm);
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  border: 1px solid var(--color-info-border);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-info-bg);
+}
+
+/* ----------------------------------------------- always-visible code blocks */
+/* `.ds-code` is toggle-gated (display: none) on the design page; here the
+   example payloads are primary content, so they use their own visible block
+   styled with the same tokens as `.ds-code__pre`. */
+.imports-code {
+  margin-top: var(--spacing-stack-xs);
+}
+.imports-code__pre {
+  margin: 0;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  overflow-x: auto;
+  border-radius: var(--border-radius-card);
+  background-color: var(--neutral-900);
+  color: var(--neutral-100);
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-label-medium);
+  line-height: 1.5;
+}
+.imports-code__pre code {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* --------------------------------------------------------------- playground */
+.imports-playground__toolbar {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  margin-bottom: var(--spacing-stack-sm);
+}
+.imports-playground__label {
+  display: block;
+  margin-bottom: var(--spacing-stack-xs);
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-muted);
+}
+.imports-playground__input {
+  display: block;
+  width: 100%;
+  min-height: 16rem;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-family-code);
+  /* 16px dodges iOS Safari auto-zoom on focus; see docs/frontend/design.md. */
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.imports-playground__result {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-playground__ok {
+  margin: 0;
+  color: var(--color-success-fg);
+  font-weight: var(--font-weight-medium);
+}
+.imports-playground__fail {
+  margin: 0;
+  color: var(--color-error-fg);
+  font-weight: var(--font-weight-medium);
+}
+.imports-playground__problems {
+  margin: var(--spacing-stack-xs) 0 0;
+  padding-inline-start: var(--spacing-inline-lg);
+}
+.imports-playground__problem {
+  padding: 2px 0;
+  list-style: disc;
+}
+.imports-playground__problem--error {
+  color: var(--color-error-fg);
+}
+
+/* ----------------------------------------------------- card badges + try box */
+.imports-cap__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  align-items: center;
+}
+.imports-cap__try {
+  margin-top: var(--spacing-stack-sm);
+  border-top: 1px solid var(--color-border-extra-subtle);
+  padding-top: var(--spacing-stack-sm);
+}
+.imports-cap__try-summary {
+  cursor: pointer;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-link);
+}
+
+/* Language examples use the design system's <ol-tabs> (styled by
+   components/ol-tabs.css, imported above); just give each instance room. */
+.imports-tabs {
+  margin-top: var(--spacing-stack-xs);
+}
