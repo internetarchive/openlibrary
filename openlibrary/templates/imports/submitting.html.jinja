@@ -10,6 +10,7 @@
         <li><a href="#authenticate">Authenticate</a></li>
         <li><a href="#format">Format your Patches</a></li>
         <li><a href="#send">Send a Book Record</a></li>
+        <li><a href="#response">What you get back</a></li>
         <li><a href="#batches">Batches &amp; uniqueness</a></li>
         <li><a href="#projects">Projects &amp; routing</a></li>
     </ul>
@@ -63,6 +64,44 @@
             Either way you get back a Batch to <a href="/developers/imports/checking">track</a>. Submitting
             <strong>Edit</strong> Patches is in alpha — see the <a href="/developers/imports/patch-types#edit-patch">Edit</a>
             type for a spec preview you can try and learn now.
+        </p>
+    </section>
+    <section class="ds-section" id="response">
+        <h2 class="ds-section__title">What you get back</h2>
+        <p class="ds-section__blurb">
+            Book Record import is <strong>synchronous</strong>: the result is in the HTTP response, so you can parse success
+            or failure straight away. On success you get <code>200</code> with the keys of every record the Courier created,
+            modified or matched — each part carries its own <code>status</code> (<code>created</code> / <code>modified</code> /
+            <code>matched</code>). On rejection you get <code>400</code> with a machine-readable <code>error_code</code> and a
+            human <code>error</code>.
+        </p>
+        {% for resp in response_examples %}
+            <h4 class="imports-cap__example-label">{{ resp.label }}</h4>
+            {{ m.json_block(resp.body) }}
+        {% endfor %}
+        <p class="ds-section__blurb">A rejected submission comes back with one of these <code>error_code</code> values:</p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th><code>error_code</code></th>
+                        <th>Meaning</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ec in error_codes %}
+                        <tr>
+                            <td><code>{{ ec.code }}</code></td>
+                            <td>{{ m.rich(ec.body) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="ds-section__blurb">
+            One more status to expect: <code>403 Forbidden</code> if your account doesn't yet have import permission.
+            Write access is granted to approved accounts — if you get a <code>403</code> on an otherwise valid request,
+            that's why. A dry run (<code>?preview=true</code>) returns the same success shape without writing anything.
         </p>
     </section>
     <section class="ds-section" id="batches">

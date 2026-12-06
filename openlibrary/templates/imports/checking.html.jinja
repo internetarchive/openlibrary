@@ -4,11 +4,20 @@
   OUTCOMES registry in imports_portal.py.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
+{% macro nav() %}
+    <ul class="ds__nav-list">
+        <li><a href="#track">Track a batch</a></li>
+        <li><a href="#outcomes">What the statuses mean</a></li>
+        <li><a href="#failures">Why a Patch fails</a></li>
+        <li><a href="#proposed-failures">How edits &amp; structural Patches fail</a></li>
+    </ul>
+{% endmacro %}
 {% macro body() %}
     <section class="ds-section">
         <p class="ds-lead">
-            When you submit, your Patches are accepted into a <strong>Batch</strong> and you get back that Batch's id.
-            That Batch is where you watch what happens next.
+            When you submit, your Patches are accepted into a <strong>Batch</strong> and you get back that Batch's id. (For a
+            Book Record, the full result is also in the <a href="/developers/imports/submitting#response">HTTP response</a>
+            right away.) That Batch is where you watch what happens next.
         </p>
     </section>
     <section class="ds-section" id="track">
@@ -21,10 +30,17 @@
     </section>
     <section class="ds-section" id="outcomes">
         <h2 class="ds-section__title">What the statuses mean</h2>
+        <p class="ds-section__blurb">
+            Each Patch carries a status as it travels from accepted to applied. These are the values an <code>import_item</code>
+            can hold:
+        </p>
         <dl class="imports-concepts">
             {% for outcome in outcomes %}
                 <div class="imports-concepts__row" id="outcome-{{ outcome.id }}">
-                    <dt class="imports-concepts__term"><code>{{ outcome.label }}</code></dt>
+                    <dt class="imports-concepts__term">
+                        <code>{{ outcome.label }}</code>
+                        {% if outcome.proposed %}<span class="imports-tag imports-tag--proposed">Proposed</span>{% endif %}
+                    </dt>
                     <dd class="imports-concepts__body">
                         {{ m.rich(outcome.body) }}
                     </dd>
@@ -32,8 +48,65 @@
             {% endfor %}
         </dl>
         <p class="ds-section__blurb">
-            A Patch that ends in <code>conflict</code> or <code>failed</code> keeps its data, so you can fix the input —
-            or, for an Edit, resubmit against the new revision — and send it again.
+            A Patch that ends in <code>failed</code> (or the proposed <code>conflict</code>) keeps its data, so you can fix
+            the input — or, for an Edit, resubmit against the new revision — and send it again.
         </p>
+    </section>
+    <section class="ds-section" id="failures">
+        <h2 class="ds-section__title">Why a Patch fails</h2>
+        <p class="ds-section__blurb">
+            When a Patch ends in <code>failed</code>, the batch page shows a reason. Some are about the data you sent; others
+            are specific to Patches whose source is an Internet Archive item.
+        </p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Reason</th>
+                        <th>What it means</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reason in failure_reasons %}
+                        <tr>
+                            <td><code>{{ reason.code }}</code></td>
+                            <td>{{ m.rich(reason.body) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="ds-section" id="proposed-failures">
+        <h2 class="ds-section__title">How edits &amp; structural Patches fail</h2>
+        <p class="ds-section__blurb">
+            Edit, Delete and Move Patches are still being built, so some of their failure semantics aren't settled.
+            The cases marked <span class="imports-tag imports-tag--proposed">Proposed</span> are our current intent, shown so
+            you can build against them and tell us if they're wrong — if a case matters to your integration,
+            <a href="https://github.com/internetarchive/openlibrary/issues">raise it</a> and staff will ratify it. The
+            unmarked rows are already settled.
+        </p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Patch</th>
+                        <th>If you…</th>
+                        <th>…you get</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in proposed_failures %}
+                        <tr>
+                            <td>{{ f.patch }}</td>
+                            <td>{{ m.rich(f.trigger) }}</td>
+                            <td>
+                                {% if not f.settled %}<span class="imports-tag imports-tag--proposed">Proposed</span>&nbsp;{% endif %}{{ m.rich(f.result) }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </section>
 {% endmacro %}

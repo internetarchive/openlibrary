@@ -76,8 +76,9 @@ class Status:
 SUPPORTED = Status("supported", "Supported", "Working in production today.")
 IN_PROGRESS = Status("in-progress", "In progress", "Being built now; the shape below may still move.")
 PLANNED = Status("planned", "Planned", "Documented intent; not yet accepted.")
+DELEGATED = Status("delegated", "Via Merge Queue", "Handled by the existing Librarian Merge Queue, not the Imports API.")
 
-STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED)
+STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED, DELEGATED)
 
 
 @dataclass(frozen=True)
@@ -127,6 +128,11 @@ class Capability:
     # Submittable types carry runnable examples; set the endpoint the examples
     # call. "" means no live endpoint yet (the example is shown static only).
     endpoint: str = ""
+    # A Patch kind that isn't part of the Imports API but has an existing home
+    # (today: Merge → the Librarian Merge Queue). When set, the card points there
+    # instead of offering an Imports payload, playground or send examples.
+    delegates_to: str = ""
+    delegates_label: str = ""
 
     @property
     def example_json(self) -> str:
@@ -163,7 +169,6 @@ _EDITION_RECORD_EXAMPLE = {
 }
 
 _WORK_RECORD_EXAMPLE = {
-    "type": {"key": "/type/work"},
     "title": "The Wind in the Willows",
     "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL25712A"}}],
     "editions": [
@@ -176,7 +181,6 @@ _WORK_RECORD_EXAMPLE = {
 }
 
 _AUTHOR_RECORD_EXAMPLE = {
-    "type": {"key": "/type/author"},
     "name": "Kenneth Grahame",
     "birth_date": "1859",
     "death_date": "1932",
@@ -358,16 +362,20 @@ MERGE = Category(
     "merge",
     "4",
     "Merge",
-    "Combine duplicates into one surviving record. Always queued for review.",
+    "Combine duplicate records into one surviving master. Open Library already has a system for this — the "
+    "Librarian Merge Queue — so Merges are not part of the Imports API; submit them there instead.",
     (
         Capability(
             "merge-records",
-            "4.a-d",
-            "Merge authors · works · editions · subjects",
-            PLANNED,
-            "Redirect one or more duplicate records into a surviving master of the same type.",
+            "4.a",
+            "Merge works & authors",
+            DELEGATED,
+            "Redirect duplicate Works or Authors into a surviving master. This runs through the existing "
+            "Librarian Merge Queue, which has its own request format and review flow — the Imports API defers "
+            "to it rather than duplicating it. (Edition merges are being added there too; see #14774.)",
             review_required=True,
-            example={"merge": {"type": "author", "master": "/authors/OL1A", "duplicates": ["/authors/OL2A", "/authors/OL3A"]}},
+            delegates_to="/merges",
+            delegates_label="Librarian Merge Queue",
         ),
     ),
 )
@@ -451,28 +459,180 @@ SUBMIT_CONCEPTS = (
 
 @dataclass(frozen=True)
 class Outcome:
-    """One terminal state a submitted Patch can reach, as the submitter sees it."""
+    """One state a submitted Patch can reach, as the submitter sees it.
+
+    The settled statuses mirror ``IMPORT_ITEM_STATUSES`` in core/imports.py — the
+    column an ``import_item`` actually carries — so this list can be audited
+    against the code (see the test). ``proposed`` marks a status whose semantics
+    staff have not yet ratified.
+    """
 
     id: str
     label: str
     body: str
+    proposed: bool = False
 
 
+# Ordered as a Patch travels: accepted -> queued -> applied (or not). Every id
+# that isn't `proposed` is a real value of import_item.status; `conflict` is the
+# proposed Edit-Patch outcome (#14750), not yet a column value.
 OUTCOMES = (
+    Outcome("staged", "staged", "Accepted and de-duplicated, but not yet queued into a Batch for the Courier to pick up."),
     Outcome(
         "needs_review",
         "needs_review",
-        "Held for a human to approve before it applies. Create, Delete, Merge and Move Patches from most accounts start here.",
+        "Held for a human to approve before it applies. Delete and Move Patches, and Creates from most accounts, start here.",
     ),
     Outcome("pending", "pending", "Approved and queued; the Courier will apply it on its next pass."),
-    Outcome("modified", "modified / created", "The Courier applied the Patch to the live Catalog."),
+    Outcome("processing", "processing", "The Courier is applying it right now."),
+    Outcome("found", "found / matched", "Matched an existing record; nothing needed to change. (Shown as `matched` on the batch page.)"),
+    Outcome("created", "created", "The Courier created one or more new records; the response names their keys."),
+    Outcome("modified", "modified", "The Courier updated an existing record."),
+    Outcome(
+        "failed",
+        "failed",
+        "Could not be applied — see the failure reason below. The input is kept, so you can fix it and resubmit.",
+    ),
     Outcome(
         "conflict",
         "conflict",
         "An Edit Patch's precondition failed — the record changed under it — so nothing was written. The data is kept so "
         "you can resubmit against the new revision.",
+        proposed=True,
     ),
-    Outcome("failed", "failed", "The Patch could not be applied: it failed validation, or referenced a record that is missing."),
+)
+
+
+@dataclass(frozen=True)
+class ResponseExample:
+    """One example HTTP response from the live /api/import endpoint."""
+
+    id: str
+    label: str
+    http_status: str
+    body: str
+
+
+# The real shapes add_book.load / importapi.error return (catalog/add_book and
+# plugins/importapi/code.py). The Book Record path is synchronous, so for it the
+# result is in the HTTP response, not only on the batch page.
+_SUCCESS_RESPONSE = {
+    "success": True,
+    "edition": {"key": "/books/OL54321M", "status": "created"},
+    "work": {"key": "/works/OL12345W", "status": "created"},
+    "authors": [{"key": "/authors/OL25712A", "status": "matched", "name": "Kenneth Grahame"}],
+}
+_ERROR_RESPONSE = {"success": False, "error_code": "missing-required-field", "error": "publishers"}
+
+RESPONSE_EXAMPLES = (
+    ResponseExample("success", "Success — 200", "200 OK", json.dumps(_SUCCESS_RESPONSE, indent=2, ensure_ascii=False)),
+    ResponseExample("error", "Rejected — 400", "400 Bad Request", json.dumps(_ERROR_RESPONSE, indent=2, ensure_ascii=False)),
+)
+
+
+@dataclass(frozen=True)
+class ErrorCode:
+    """One `error_code` the synchronous /api/import response can carry on a 400."""
+
+    code: str
+    body: str
+
+
+# Exactly the error_codes importapi.POST can return (plugins/importapi/code.py).
+ERROR_CODES = (
+    ErrorCode("missing-required-field", "A required field is absent; `error` names it."),
+    ErrorCode("invalid-value", "A field failed schema validation — wrong type, or a disallowed value."),
+    ErrorCode("bad-request", "The Catalog refused the write; `error` carries the detail."),
+    ErrorCode("type-error", "The record's structure is malformed (e.g. a field has the wrong shape)."),
+    ErrorCode("unknown-error", "The payload could not be parsed into a record at all."),
+    ErrorCode("unhandled-exception", "An unexpected server error — safe to report to us."),
+)
+
+
+@dataclass(frozen=True)
+class FailureReason:
+    """One reason the Courier marks a Patch `failed`, as shown on the batch page."""
+
+    code: str
+    body: str
+
+
+# The failure vocabulary a real batch shows (e.g. /import/batch/1693). Several are
+# specific to Patches whose source is an Internet Archive item.
+FAILURE_REASONS = (
+    FailureReason("missing-required-field", "A required field was absent."),
+    FailureReason("invalid-value", "A field failed schema validation."),
+    FailureReason("not-differentiable", "The record couldn't be matched to, or distinguished from, existing records to decide create-vs-update."),
+    FailureReason("invalid-ia-identifier", "The source Internet Archive item id is malformed or unknown."),
+    FailureReason("item-is-serial", "The source is a serial (a periodical), not a monograph."),
+    FailureReason("item-not-book", "The source isn't a book, per its MARC leader."),
+    FailureReason("bad-repub-state", "The source item's republication state blocks import."),
+    FailureReason("noindex-true", "The source item is flagged not to be indexed."),
+    FailureReason("no-imagecount", "The source item is missing required metadata (its page/image count)."),
+    FailureReason("internal-error", "An unexpected error applying the Patch — safe to retry."),
+)
+
+
+@dataclass(frozen=True)
+class FailureMode:
+    """How one kind of Patch fails. `settled` is False for semantics staff have
+    not ratified yet — rendered as a Proposed return so integrators know it may
+    change, and know to raise it for discussion."""
+
+    patch: str
+    trigger: str
+    result: str
+    settled: bool = False
+
+
+# How Edit and the structural Patches should fail. The Edit conflict model is
+# settled (#14750); the rest are proposed returns for staff to ratify — exactly
+# the cases worth pinning down before the backends land.
+PROPOSED_FAILURES = (
+    FailureMode(
+        "Edit",
+        "`set` / `unset` where the live value differs from both your `based_on` value and your target",
+        "`conflict` — nothing is written; resubmit against the new `revision`.",
+        settled=True,
+    ),
+    FailureMode(
+        "Edit",
+        "a stale `based_on`, but the field still holds the value you expected",
+        "Success — the precondition is on the field value, not the revision number, so it still applies.",
+        settled=True,
+    ),
+    FailureMode(
+        "Edit",
+        "a field that isn't in the editable allowlist",
+        "`invalid-value` at submit time — only allowlisted fields are editable.",
+        settled=True,
+    ),
+    FailureMode(
+        "Edit",
+        "`remove` a value that isn't present (or `add` one that already is)",
+        "Success no-op — list operations are idempotent, so this changes nothing and isn't an error.",
+        settled=False,
+    ),
+    FailureMode(
+        "Edit",
+        "the target record key doesn't exist",
+        "`not-found` — there is nothing to edit.",
+        settled=False,
+    ),
+    FailureMode("Delete", "the target record doesn't exist", "`not-found`.", settled=False),
+    FailureMode(
+        "Delete",
+        "the record still has dependents (e.g. a Work with Editions)",
+        "Rejected — move or resolve the dependents first.",
+        settled=False,
+    ),
+    FailureMode(
+        "Move",
+        "an edition named isn't actually under the source Work",
+        "Rejected — the move must name the current parent.",
+        settled=False,
+    ),
+    FailureMode("Move", "the destination Work doesn't exist", "`not-found`.", settled=False),
 )
 
 
@@ -564,8 +724,11 @@ def load_schema(record_type: str) -> SchemaDoc | None:
     try:
         raw = path.read_text(encoding="utf-8")
         schema = json.loads(raw)
-    except OSError, ValueError:
+    except OSError:
         logger.warning("Could not read schema %s — the Imports portal will show a gap for %r.", path, record_type)
+        return None
+    except ValueError:  # includes json.JSONDecodeError
+        logger.warning("Could not parse schema %s — the Imports portal will show a gap for %r.", path, record_type)
         return None
     required = set(schema.get("required", []))
     fields = tuple(
@@ -643,7 +806,6 @@ _MOCK_RECORD_CONTRACTS: dict[str, tuple[list[str], dict[str, str]]] = {
 _OP_MODES = {
     "delete-editions": "delete",
     "delete-work": "delete",
-    "merge-records": "merge",
     "move-editions": "move",
     "move-works": "move",
 }
@@ -665,7 +827,9 @@ def build_playground(cap: Capability) -> dict:
     ``preview`` marks a not-yet-ratified contract so the result says it may still
     change. Returns ``{}`` when there's nothing to seed (no example).
     """
-    if not cap.example:
+    if cap.delegates_to or not cap.example:
+        # Delegated kinds (e.g. Merge → the Merge Queue) aren't Imports Patches,
+        # so they get no in-browser Imports validator.
         return {}
     base: dict = {"title": cap.title, "example": cap.example, "mode": "json", "preview": cap.schema_state is not RATIFIED}
     if cap.record_type == "import" and (doc := load_schema("import")):
@@ -771,6 +935,10 @@ class ImportsContext:
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
     submit_concepts: tuple[Concept, ...] = SUBMIT_CONCEPTS
     outcomes: tuple[Outcome, ...] = OUTCOMES
+    response_examples: tuple[ResponseExample, ...] = RESPONSE_EXAMPLES
+    error_codes: tuple[ErrorCode, ...] = ERROR_CODES
+    failure_reasons: tuple[FailureReason, ...] = FAILURE_REASONS
+    proposed_failures: tuple[FailureMode, ...] = PROPOSED_FAILURES
     schema_states: tuple[SchemaState, ...] = SCHEMA_STATES
     schemas: dict[str, SchemaDoc] = field(default_factory=dict)
     schema_source_base: str = SCHEMA_SOURCE_BASE

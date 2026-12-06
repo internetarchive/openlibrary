@@ -4,11 +4,17 @@ import json
 import re
 from pathlib import Path
 
+from openlibrary.core.imports import IMPORT_ITEM_STATUSES
 from openlibrary.plugins.openlibrary.imports_portal import (
     ALPHA,
     CATEGORIES,
+    DELEGATED,
+    ERROR_CODES,
+    OUTCOMES,
     PROPOSED,
+    PROPOSED_FAILURES,
     RATIFIED,
+    RESPONSE_EXAMPLES,
     SCHEMA_FILES,
     SECTIONS,
     SUPPORTED,
@@ -105,6 +111,18 @@ def test_create_examples_only_use_fields_their_schema_allows():
                 assert not extra, f"{cap.id} example has fields not in the {cap.record_type} schema: {extra}"
 
 
+def test_examples_omit_the_catalog_managed_fields():
+    # The page tells developers to send only content fields and omit the fields
+    # the Catalog manages. The examples beside that instruction must obey it, or
+    # they contradict the page's own stated rule (caught `type` on work/author).
+    managed = {"key", "type", "revision", "created", "last_modified"}
+    for category in CATEGORIES:
+        for cap in category.capabilities:
+            if cap.example:
+                leaked = managed & set(cap.example)
+                assert not leaked, f"{cap.id} example carries Catalog-managed field(s): {leaked}"
+
+
 def test_work_record_example_authors_use_the_author_role_wrapper():
     # work.schema.json's author_role requires the {type, author} wrapper.
     for entry in _cap("work-record").example["authors"]:
@@ -116,7 +134,7 @@ def test_schema_states_are_assigned_as_expected():
     assert _cap("book-record").schema_state is RATIFIED
     assert _cap("edit-patch").schema_state is ALPHA
     # Everything not yet built is Proposed.
-    for cap_id in ("edition-record", "work-record", "author-record", "delete-work", "merge-records", "move-works"):
+    for cap_id in ("edition-record", "work-record", "author-record", "delete-work", "move-works"):
         assert _cap(cap_id).schema_state is PROPOSED
 
 
@@ -151,7 +169,6 @@ def test_every_example_type_has_a_real_validator():
                 assert spec, cap.id
                 assert spec["mode"] != "json", cap.id
     assert build_playground(_cap("delete-work"))["mode"] == "delete"
-    assert build_playground(_cap("merge-records"))["mode"] == "merge"
     assert build_playground(_cap("move-editions"))["mode"] == "move"
     # Ratified contracts aren't flagged preview; proposed/alpha ones are.
     assert build_playground(_cap("book-record"))["preview"] is False
@@ -173,3 +190,47 @@ def test_build_context_loads_only_what_a_section_needs():
     assert "book-record" in patch_types.examples
     assert "edit-patch" in patch_types.examples
     assert "edition-record" not in patch_types.examples
+
+
+def test_merge_delegates_to_the_librarian_merge_queue():
+    # Merge is not an Imports Patch: it defers to the existing Merge Queue, so it
+    # carries a delegation pointer and gets no Imports validator or send examples.
+    merge = _cap("merge-records")
+    assert merge.status is DELEGATED
+    assert merge.delegates_to == "/merges"
+    assert merge.delegates_label
+    assert merge.example is None
+    assert build_playground(merge) == {}
+    assert build_examples(merge) == []
+
+
+def test_outcomes_cover_every_real_import_item_status():
+    # The lifecycle statuses the page documents must stay in sync with the actual
+    # import_item.status enum — a new status in the code shouldn't go undocumented.
+    documented = {o.id for o in OUTCOMES if not o.proposed}
+    assert set(IMPORT_ITEM_STATUSES) <= documented
+    # `conflict` is the one documented status that isn't a column value yet.
+    assert any(o.id == "conflict" and o.proposed for o in OUTCOMES)
+
+
+def test_live_response_contract_matches_the_endpoint():
+    # Success body carries per-part keys+status; error body carries error_code.
+    success = next(r for r in RESPONSE_EXAMPLES if r.id == "success")
+    assert success.http_status == "200 OK"
+    body = json.loads(success.body)
+    assert body["success"] is True
+    assert {"edition", "work", "authors"} <= set(body)
+    assert body["edition"]["status"] in {"created", "modified", "matched"}
+    error = next(r for r in RESPONSE_EXAMPLES if r.id == "error")
+    assert json.loads(error.body)["success"] is False
+    # The documented error_codes are the ones importapi.POST can actually return.
+    assert {"missing-required-field", "invalid-value", "bad-request"} <= {e.code for e in ERROR_CODES}
+
+
+def test_proposed_failures_answer_the_edit_edge_cases():
+    # The remove-nonexistent case Mek asked about is documented as a proposed
+    # no-op; the conflict model is settled; Merge has no rows (it's delegated).
+    remove = next(f for f in PROPOSED_FAILURES if "remove" in f.trigger.lower())
+    assert remove.settled is False
+    assert any(f.patch == "Edit" and "conflict" in f.result and f.settled for f in PROPOSED_FAILURES)
+    assert not any(f.patch == "Merge" for f in PROPOSED_FAILURES)

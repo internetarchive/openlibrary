@@ -15,7 +15,7 @@
         <h2 class="ds-section__title">What a Patch is</h2>
         <p class="ds-section__blurb">
             A <strong>Patch</strong> is one unit of contribution: a single, self-contained change. One Patch might create
-            a book, correct a title, add a cover, remove a wrong publisher, or merge two duplicate authors. Every Patch
+            a book, correct a title, add a cover, remove a wrong publisher, or move an edition to the right work. Every Patch
             follows a published schema for its kind, so you send structured data — not free text — and you never have to
             fetch and re-POST a whole record to change one field.
         </p>
@@ -25,7 +25,7 @@
         <ol class="ds-prose-list ds-prose-list--numbered imports-lifecycle">
             <li><strong>You submit</strong> one or more Patches, each following the schema for its type.</li>
             <li><strong>They land in a Batch</strong> — a group used for review, retry and de-duplication, so the same record isn't queued twice.</li>
-            <li><strong>Review, where it's needed.</strong> Create, Delete, Merge and Move are held for a human; routine edits can apply directly.</li>
+            <li><strong>Review, where it's needed.</strong> Create, Delete and Move are held for a human; routine edits can apply directly.</li>
             <li><strong>The Courier applies them.</strong> It generates the concrete change against the live record and writes it to the <strong>Catalog</strong> — Open Library's Works, Editions and Authors.</li>
             <li><strong>You check the outcome</strong> — applied, held for review, in conflict, or failed.</li>
         </ol>
@@ -40,7 +40,7 @@
             <div class="imports-pillars__row">
                 <dt class="imports-pillars__term"><a href="/developers/imports/patch-types">1 · Patch types</a></dt>
                 <dd class="imports-pillars__body">
-                    Everything a Patch can do — create, edit, delete, merge, move — with its schema and an editable example you can try. Each is tagged supported, in progress or planned.
+                    Everything a Patch can do — create, edit, delete, move (plus merges, via the Librarian Merge Queue) — with its schema and an editable example you can try. Each is tagged for where it stands today.
                 </dd>
             </div>
             <div class="imports-pillars__row">

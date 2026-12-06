@@ -52,7 +52,7 @@
             <h3 class="imports-cap__title"><span class="imports-cap__number">{{ cap.number }}</span> {{ cap.title }}</h3>
             <div class="imports-cap__badges">
                 {{ m.status_badge(cap.status) }}
-                {{ m.schema_state_badge(cap.schema_state) }}
+                {% if not cap.delegates_to %}{{ m.schema_state_badge(cap.schema_state) }}{% endif %}
             </div>
         </div>
         <p class="imports-cap__summary">{{ cap.summary }}</p>
@@ -67,26 +67,36 @@
                 {% if cap.reference %}<a class="imports-tag" href="{{ cap.reference }}">{{ cap.reference_label or "Tracking" }}</a>{% endif %}
             </div>
         {% endif %}
-        {% if cap.record_type in schemas %}{{ schema_detail(schemas[cap.record_type]) }}{% endif %}
-        <details class="imports-cap__try"
-                 {% if cap.status.id == "supported" %} open{% endif %}>
-            <summary class="imports-cap__try-summary">Try it — example{% if cap.id in examples %}, how to send it,{% endif %} and validate</summary>
-            {% if cap.example %}
-                <h4 class="imports-cap__example-label">Example Patch</h4>
-                {{ m.json_block(cap.example_json) }}
-            {% endif %}
-            {% if cap.id in examples %}
-                <h4 class="imports-cap__example-label">Send it</h4>
-                {% if cap.status.id != "supported" %}
-                    <p class="ds-section__blurb imports-cap__preview-note">Preview — this endpoint isn't live yet; these show the call you'll make once it ships.</p>
+        {% if cap.delegates_to %}
+            <p class="ds-section__blurb imports-cap__delegate">
+                Submit these through the <a href="{{ cap.delegates_to }}"><strong>{{ cap.delegates_label }}</strong></a>, not
+                the Imports API — merge requests have their own format and review flow there. Start a merge from a record's
+                page, or from <a href="/works/merge">/works/merge</a> and <a href="/authors/merge">/authors/merge</a>; the
+                queue itself is at <a href="{{ cap.delegates_to }}"><code>{{ cap.delegates_to }}</code></a>. Fuller docs for
+                that system are coming.
+            </p>
+        {% else %}
+            {% if cap.record_type in schemas %}{{ schema_detail(schemas[cap.record_type]) }}{% endif %}
+            <details class="imports-cap__try"
+                     {% if cap.status.id == "supported" %} open{% endif %}>
+                <summary class="imports-cap__try-summary">Try it — example{% if cap.id in examples %}, how to send it,{% endif %} and validate</summary>
+                {% if cap.example %}
+                    <h4 class="imports-cap__example-label">Example Patch</h4>
+                    {{ m.json_block(cap.example_json) }}
                 {% endif %}
-                {{ m.code_tabs(cap.id, examples[cap.id]) }}
-            {% endif %}
-            {% if cap.id in playgrounds %}
-                <h4 class="imports-cap__example-label">Validate it</h4>
-                {{ m.playground(cap.id, playgrounds[cap.id]) }}
-            {% endif %}
-        </details>
+                {% if cap.id in examples %}
+                    <h4 class="imports-cap__example-label">Send it</h4>
+                    {% if cap.status.id != "supported" %}
+                        <p class="ds-section__blurb imports-cap__preview-note">Preview — this endpoint isn't live yet; these show the call you'll make once it ships.</p>
+                    {% endif %}
+                    {{ m.code_tabs(cap.id, examples[cap.id]) }}
+                {% endif %}
+                {% if cap.id in playgrounds %}
+                    <h4 class="imports-cap__example-label">Validate it</h4>
+                    {{ m.playground(cap.id, playgrounds[cap.id]) }}
+                {% endif %}
+            </details>
+        {% endif %}
     </article>
 {% endmacro %}
 {% macro body() %}
