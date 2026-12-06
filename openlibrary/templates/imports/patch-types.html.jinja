@@ -87,6 +87,14 @@
                 </div>
             {% endfor %}
         </dl>
+        <ol-banner variant="neutral">
+            <strong>About the schemas shown here.</strong>
+            Each type folds in its published JSON Schema from <code>openlibrary/schemata/</code>. For the Planned record
+            types these are the <em>stored-record</em> schemas, so a create example may carry fields the stored schema
+            doesn't list — the dedicated import schemas are an open decision we expect to settle in a v2
+            (<code>import_book</code>, <code>import_work</code>, <code>import_author</code>; directory vs. filename prefix
+            still to be decided). The examples here follow the current schemas.
+        </ol-banner>
     </section>
     {% for category in categories %}
         <section class="ds-section" id="{{ category.id }}">

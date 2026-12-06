@@ -83,6 +83,26 @@ def test_planned_types_fall_back_to_a_json_check():
     assert spec["example"]
 
 
+def test_create_examples_only_use_fields_their_schema_allows():
+    # Regression for examples contradicting the schema rendered beside them: when
+    # a record schema forbids extra properties, the example must not carry a field
+    # that schema does not define (caught _AUTHOR_RECORD_EXAMPLE's stray `works`).
+    for category in CATEGORIES:
+        for cap in category.capabilities:
+            doc = load_schema(cap.record_type) if cap.record_type in SCHEMA_FILES else None
+            if doc and cap.example and not doc.additional_properties:
+                allowed = set(json.loads(doc.raw).get("properties", {}))
+                extra = set(cap.example) - allowed
+                assert not extra, f"{cap.id} example has fields not in the {cap.record_type} schema: {extra}"
+
+
+def test_work_record_example_authors_use_the_author_role_wrapper():
+    # work.schema.json's author_role requires the {type, author} wrapper.
+    for entry in _cap("work-record").example["authors"]:
+        assert entry["type"]["key"] == "/type/author_role"
+        assert "author" in entry
+
+
 def test_build_context_loads_only_what_a_section_needs():
     assert not build_context("overview").schemas
     patch_types = build_context("patch-types")

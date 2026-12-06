@@ -114,8 +114,6 @@ class Category:
     capabilities: tuple[Capability, ...]
 
 
-# --- 1. Create ----------------------------------------------------------------
-
 _BOOK_RECORD_EXAMPLE = {
     "title": "The Wind in the Willows",
     "source_records": ["bookspace:9781234567897"],
@@ -137,7 +135,7 @@ _EDITION_RECORD_EXAMPLE = {
 _WORK_RECORD_EXAMPLE = {
     "type": {"key": "/type/work"},
     "title": "The Wind in the Willows",
-    "authors": [{"author": {"key": "/authors/OL25712A"}}],
+    "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL25712A"}}],
     "editions": [
         {
             "title": "The Wind in the Willows",
@@ -152,7 +150,6 @@ _AUTHOR_RECORD_EXAMPLE = {
     "name": "Kenneth Grahame",
     "birth_date": "1859",
     "death_date": "1932",
-    "works": [{"title": "The Wind in the Willows"}],
 }
 
 CREATE = Category(
@@ -213,9 +210,6 @@ CREATE = Category(
 )
 
 
-# --- 2. Edit ------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class EditVerb:
     """One of the four edit verbs, with the precondition that is its conflict check."""
@@ -254,10 +248,10 @@ EDIT_VERBS = (
     ),
     EditVerb(
         "unset",
-        "A scalar field",
+        "A list or scalar field",
         "The field still equals its based_on value.",
         "Fails if someone changed it since based_on.",
-        "Clear a subtitle; drop an ISBN that is not required.",
+        "Clear a subtitle, or empty the subjects list entirely.",
     ),
 )
 
@@ -295,8 +289,6 @@ EDIT = Category(
     ),
 )
 
-
-# --- 3-5. Delete, Merge, Move -------------------------------------------------
 
 DELETE = Category(
     "delete",
@@ -373,9 +365,6 @@ MOVE = Category(
 CATEGORIES = (CREATE, EDIT, DELETE, MERGE, MOVE)
 
 
-# --- Submitting: Batches & Projects -------------------------------------------
-
-
 @dataclass(frozen=True)
 class Concept:
     """A term in the Batches & Projects model, for the glossary-style section."""
@@ -423,9 +412,6 @@ SUBMIT_CONCEPTS = (
 )
 
 
-# --- Checking: submission outcomes --------------------------------------------
-
-
 @dataclass(frozen=True)
 class Outcome:
     """One terminal state a submitted Patch can reach, as the submitter sees it."""
@@ -451,9 +437,6 @@ OUTCOMES = (
     ),
     Outcome("failed", "failed", "The Patch could not be applied: it failed validation, or referenced a record that is missing."),
 )
-
-
-# --- Schemata (derived from disk) ---------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -571,11 +554,6 @@ def load_schema(record_type: str) -> SchemaDoc | None:
     )
 
 
-def schemas_by_type() -> dict[str, SchemaDoc]:
-    """Every readable record schema, keyed by record type, for inline display."""
-    return {record_type: doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))}
-
-
 def build_playground(cap: Capability) -> dict:
     """A compact, browser-checkable spec seeding this Patch type's playground.
 
@@ -606,9 +584,6 @@ def build_playground(cap: Capability) -> dict:
     return base
 
 
-# --- Context and routes -------------------------------------------------------
-
-
 @dataclass
 class ImportsContext:
     """Everything the shell and one section's body need to render."""
@@ -636,7 +611,8 @@ def build_context(section_id: str) -> ImportsContext:
     section = next(candidate for candidate in SECTIONS if candidate.id == section_id)
     context = ImportsContext(section=section)
     if section_id == "patch-types":
-        context.schemas = schemas_by_type()
+        # Every readable record schema, keyed by record type, for inline display.
+        context.schemas = {record_type: doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))}
         context.playgrounds = {
             cap.id: json.dumps(spec, ensure_ascii=False) for category in CATEGORIES for cap in category.capabilities if (spec := build_playground(cap))
         }
