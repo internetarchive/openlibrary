@@ -31,8 +31,9 @@
         </p>
         {{ m.json_block("Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET") }}
         <p class="ds-section__blurb">
-            Keep your secret key private — treat it like a password, and never commit it. Submissions are held for review
-            before they apply.
+            <code>LOW</code> is archive.org's S3 auth scheme — send your access key and secret key separated by a colon.
+            Keep the secret private: treat it like a password, and never commit it. Submissions are held for review before
+            they apply.
         </p>
     </section>
     <section class="ds-section" id="format">
@@ -40,7 +41,9 @@
         <p class="ds-section__blurb">
             Shape each Patch to the schema for its <a href="/developers/imports/patch-types">type</a> — open
             <strong>Try it</strong> on that type to see the payload, send it in curl / Python / openlibrary-client / JS,
-            and validate it in your browser. For many records at once, put <strong>one Patch per line</strong> as
+            and validate it in your browser. <code>source_records</code> says where the data came from, as
+            <code>yourservice:identifier</code> (an ISBN or your own id). For many records at once, put
+            <strong>one Patch per line</strong> as
             <a href="https://jsonlines.org/"><code>jsonl</code></a>. Need help mapping your source data? An AI assistant
             can draft the mapping, or <a href="https://github.com/internetarchive/openlibrary/issues">open a GitHub issue</a>
             describing your source.

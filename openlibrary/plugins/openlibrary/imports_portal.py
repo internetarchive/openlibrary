@@ -146,7 +146,7 @@ class Category:
 
 _BOOK_RECORD_EXAMPLE = {
     "title": "The Wind in the Willows",
-    "source_records": ["bookspace:9781234567897"],
+    "source_records": ["bookservice:9781234567897"],
     "authors": [{"name": "Kenneth Grahame"}],
     "publishers": ["Methuen"],
     "publish_date": "1908",
@@ -156,7 +156,7 @@ _BOOK_RECORD_EXAMPLE = {
 _EDITION_RECORD_EXAMPLE = {
     "works": [{"key": "/works/OL123W"}],
     "title": "The Wind in the Willows",
-    "source_records": ["bookspace:9781234567897"],
+    "source_records": ["bookservice:9781234567897"],
     "publishers": ["Methuen"],
     "publish_date": "1913",
     "isbn_13": ["9781234567897"],
@@ -169,7 +169,7 @@ _WORK_RECORD_EXAMPLE = {
     "editions": [
         {
             "title": "The Wind in the Willows",
-            "source_records": ["bookspace:9781234567897"],
+            "source_records": ["bookservice:9781234567897"],
             "publish_date": "1908",
         }
     ],
@@ -591,24 +591,83 @@ def load_schema(record_type: str) -> SchemaDoc | None:
     )
 
 
+# Mock validation contracts for the types whose real submission schema isn't
+# settled yet, so every Patch type can be exercised in the browser before its
+# backend exists. Each is ``(required, fields)`` for the schema validator; they
+# are deliberately lenient (additionalProperties allowed) so you can experiment,
+# and marked ``preview`` so the result says the contract may still change. When a
+# backend lands in another PR, the real schema replaces the mock here.
+_MOCK_RECORD_CONTRACTS: dict[str, tuple[list[str], dict[str, str]]] = {
+    "edition-record": (
+        ["works", "title", "source_records"],
+        {
+            "works": "array",
+            "title": "string",
+            "subtitle": "string",
+            "source_records": "array",
+            "publishers": "array",
+            "publish_date": "string",
+            "isbn_10": "array",
+            "isbn_13": "array",
+            "number_of_pages": "integer",
+            "physical_format": "string",
+        },
+    ),
+    "work-record": (
+        ["title"],
+        {
+            "type": "object",
+            "title": "string",
+            "subtitle": "string",
+            "authors": "array",
+            "editions": "array",
+            "subjects": "array",
+            "description": "string",
+        },
+    ),
+    "author-record": (
+        ["name"],
+        {
+            "type": "object",
+            "name": "string",
+            "personal_name": "string",
+            "birth_date": "string",
+            "death_date": "string",
+            "bio": "string",
+            "alternate_names": "array",
+        },
+    ),
+}
+
+# Operation types validate their envelope shape rather than a record schema.
+_OP_MODES = {
+    "delete-editions": "delete",
+    "delete-work": "delete",
+    "merge-records": "merge",
+    "move-editions": "move",
+    "move-works": "move",
+}
+
+
 def build_playground(cap: Capability) -> dict:
-    """A compact, browser-checkable spec seeding this Patch type's playground.
+    """A compact, browser-checkable contract seeding this Patch type's validator.
 
-    The ``mode`` tells the browser how hard to check, so the page never claims
-    validation it can't honestly do:
+    Every Patch type gets a real validator so the page is a working test-bed for
+    the contract, not just a JSON linter. The ``mode`` tells the browser how to
+    check it:
 
-      * ``schema`` — the Book Record (import) schema is the one true submission
-        schema today, so its fields and ``required`` are enforced.
-      * ``edit`` — the Edit IR has no record schema; the envelope (a target key,
-        ``based_on``, and at least one verb) is checked instead.
-      * ``json`` — a type whose submission schema isn't settled yet: the payload
-        is only checked for well-formed JSON, labelled as a structural check.
+      * ``schema`` — required fields + field types (Book Record uses the real
+        published schema; the other create types use a mock contract until their
+        import schema is ratified).
+      * ``edit`` — the Edit IR envelope: a target key, ``based_on``, ≥1 verb.
+      * ``delete`` / ``merge`` / ``move`` — the operation envelope's shape.
 
-    Returns ``{}`` when there's nothing to seed (no example).
+    ``preview`` marks a not-yet-ratified contract so the result says it may still
+    change. Returns ``{}`` when there's nothing to seed (no example).
     """
     if not cap.example:
         return {}
-    base: dict = {"title": cap.title, "example": cap.example, "mode": "json"}
+    base: dict = {"title": cap.title, "example": cap.example, "mode": "json", "preview": cap.schema_state is not RATIFIED}
     if cap.record_type == "import" and (doc := load_schema("import")):
         base.update(
             mode="schema",
@@ -618,6 +677,11 @@ def build_playground(cap: Capability) -> dict:
         )
     elif cap.id == "edit-patch":
         base.update(mode="edit", targets=["work", "edition", "author"], verbs=["set", "add", "remove", "unset"])
+    elif cap.id in _MOCK_RECORD_CONTRACTS:
+        required, fields = _MOCK_RECORD_CONTRACTS[cap.id]
+        base.update(mode="schema", required=required, additionalProperties=True, fields=fields)
+    elif cap.id in _OP_MODES:
+        base.update(mode=_OP_MODES[cap.id])
     return base
 
 

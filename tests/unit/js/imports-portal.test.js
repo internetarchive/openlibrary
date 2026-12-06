@@ -150,3 +150,40 @@ describe('validate (json structural mode)', () => {
         expect(messages(validate([], { mode: 'json' }))).toEqual(['A Patch must be a JSON object.']);
     });
 });
+
+describe('validate (operation envelopes)', () => {
+    test('a valid delete passes', () => {
+        expect(validate({ delete: { work: '/works/OL1W' } }, { mode: 'delete' })).toEqual([]);
+        expect(validate({ delete: { editions: ['/books/OL1M'] } }, { mode: 'delete' })).toEqual([]);
+    });
+
+    test('a delete with neither editions nor work is reported', () => {
+        expect(messages(validate({ delete: {} }, { mode: 'delete' }))).toContain('Name editions (an array of keys) or work (a work key) to delete.');
+    });
+
+    test('a valid merge passes', () => {
+        const patch = { merge: { type: 'author', master: '/authors/OL1A', duplicates: ['/authors/OL2A'] } };
+        expect(validate(patch, { mode: 'merge' })).toEqual([]);
+    });
+
+    test('a merge with a bad type and empty duplicates is reported', () => {
+        const msgs = messages(validate({ merge: { type: 'nope', master: '/authors/OL1A', duplicates: [] } }, { mode: 'merge' }));
+        expect(msgs).toContain('merge.type must be one of: author, work, edition, subject.');
+        expect(msgs).toContain('merge.duplicates must be a non-empty array of record keys.');
+    });
+
+    test('a valid move passes for both directions', () => {
+        expect(validate({ move: { editions: ['/books/OL1M'], to_work: '/works/OL2W' } }, { mode: 'move' })).toEqual([]);
+        expect(validate({ move: { works: ['/works/OL1W'], to_author: '/authors/OL2A' } }, { mode: 'move' })).toEqual([]);
+    });
+
+    test('moving editions without to_work is reported', () => {
+        expect(messages(validate({ move: { editions: ['/books/OL1M'] } }, { mode: 'move' }))).toContain('Moving editions needs to_work (a work key).');
+    });
+
+    test('a preview contract adds a may-change note on success', () => {
+        const problems = validate({ delete: { work: '/works/OL1W' } }, { mode: 'delete', preview: true, title: 'Delete a work' });
+        expect(problems.every(p => p.severity !== 'error')).toBe(true);
+        expect(problems.some(p => p.severity === 'note' && /not yet ratified/.test(p.message))).toBe(true);
+    });
+});

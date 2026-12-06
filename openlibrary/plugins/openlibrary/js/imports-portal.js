@@ -87,18 +87,110 @@ function validateEdit(patch, spec) {
  * Check one parsed Patch against its type's spec.
  * Returns a list of {severity, message}; an empty list means it validates.
  */
+/** Check a delete envelope: {delete: {editions: [...]} | {work: "/works/..."}}. */
+function validateDelete(patch) {
+    const problems = [];
+    const d = patch.delete;
+    if (!isObject(d)) {
+        return [{ severity: 'error', message: 'A delete Patch needs a "delete" object.' }];
+    }
+    const hasEditions = Array.isArray(d.editions) && d.editions.length > 0;
+    const hasWork = typeof d.work === 'string';
+    if (!hasEditions && !hasWork) {
+        problems.push({ severity: 'error', message: 'Name editions (an array of keys) or work (a work key) to delete.' });
+    }
+    if (d.editions !== undefined && !Array.isArray(d.editions)) {
+        problems.push({ severity: 'error', message: 'delete.editions must be an array of edition keys.' });
+    }
+    if (d.work !== undefined && typeof d.work !== 'string') {
+        problems.push({ severity: 'error', message: 'delete.work must be a work key, e.g. "/works/OL123W".' });
+    }
+    for (const name of Object.keys(patch)) {
+        if (name !== 'delete') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+    }
+    return problems;
+}
+
+/** Check a merge envelope: {merge: {type, master, duplicates: [...]}}. */
+function validateMerge(patch) {
+    const problems = [];
+    const m = patch.merge;
+    if (!isObject(m)) {
+        return [{ severity: 'error', message: 'A merge Patch needs a "merge" object.' }];
+    }
+    const types = ['author', 'work', 'edition', 'subject'];
+    if (!types.includes(m.type)) {
+        problems.push({ severity: 'error', message: `merge.type must be one of: ${types.join(', ')}.` });
+    }
+    if (typeof m.master !== 'string') {
+        problems.push({ severity: 'error', message: 'merge.master must be the surviving record key.' });
+    }
+    if (!Array.isArray(m.duplicates) || m.duplicates.length === 0) {
+        problems.push({ severity: 'error', message: 'merge.duplicates must be a non-empty array of record keys.' });
+    }
+    for (const name of Object.keys(patch)) {
+        if (name !== 'merge') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+    }
+    return problems;
+}
+
+/** Check a move envelope: editions→to_work, or works→to_author. */
+function validateMove(patch) {
+    const problems = [];
+    const mv = patch.move;
+    if (!isObject(mv)) {
+        return [{ severity: 'error', message: 'A move Patch needs a "move" object.' }];
+    }
+    if (Array.isArray(mv.editions)) {
+        if (typeof mv.to_work !== 'string') {
+            problems.push({ severity: 'error', message: 'Moving editions needs to_work (a work key).' });
+        }
+    } else if (Array.isArray(mv.works)) {
+        if (typeof mv.to_author !== 'string') {
+            problems.push({ severity: 'error', message: 'Moving works needs to_author (an author key).' });
+        }
+    } else {
+        problems.push({ severity: 'error', message: 'Name editions (with to_work) or works (with to_author) to move.' });
+    }
+    const known = new Set(['editions', 'works', 'to_work', 'to_author']);
+    for (const name of Object.keys(mv)) {
+        if (!known.has(name)) problems.push({ severity: 'error', message: `Unknown move field: ${name}` });
+    }
+    for (const name of Object.keys(patch)) {
+        if (name !== 'move') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+    }
+    return problems;
+}
+
+const VALIDATORS = {
+    edit: validateEdit,
+    delete: validateDelete,
+    merge: validateMerge,
+    move: validateMove,
+    schema: validateSchema
+};
+
+/**
+ * Check one parsed Patch against its type's spec. Returns {severity, message}[];
+ * no errors means it validates. A ``preview`` spec is a proposed contract, so a
+ * clean result says it may still change.
+ */
 export function validate(patch, spec) {
     if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
         return [{ severity: 'error', message: 'A Patch must be a JSON object.' }];
     }
-    if (spec.mode === 'edit') {
-        return validateEdit(patch, spec);
-    }
     if (spec.mode === 'json') {
-        // No settled submission schema yet: well-formed JSON is the whole check.
-        return [{ severity: 'note', message: 'Well-formed JSON. Full schema validation for this type ships with the capability.' }];
+        return [{ severity: 'note', message: 'Well-formed JSON. A validator for this type ships with the capability.' }];
     }
-    return validateSchema(patch, spec);
+    const validator = VALIDATORS[spec.mode] || validateSchema;
+    const problems = validator(patch, spec);
+    if (!problems.some(p => p.severity === 'error') && spec.preview) {
+        problems.push({
+            severity: 'note',
+            message: `Valid against the proposed ${spec.title || 'contract'} — this contract is not yet ratified and may change.`
+        });
+    }
+    return problems;
 }
 
 function render(resultEl, problems) {

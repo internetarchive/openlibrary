@@ -81,9 +81,14 @@ def test_edit_playground_checks_the_ir_envelope_not_a_schema():
     assert set(spec["verbs"]) == {"set", "add", "remove", "unset"}
 
 
-def test_planned_types_fall_back_to_a_json_check():
+def test_planned_create_types_get_a_mock_schema_validator():
+    # Not-yet-ratified create types validate against a lenient mock contract so
+    # they can be exercised before the backend exists — marked preview.
     spec = build_playground(_cap("edition-record"))
-    assert spec["mode"] == "json"
+    assert spec["mode"] == "schema"
+    assert "works" in spec["required"]
+    assert spec["additionalProperties"] is True
+    assert spec["preview"] is True
     assert spec["example"]
 
 
@@ -132,6 +137,24 @@ def test_examples_use_fake_keys_and_dry_run_for_create():
     edit_curl = next(ex.code for ex in build_examples(_cap("edit-patch")) if ex.id == "curl")
     assert "YOUR_S3_SECRET" in edit_curl
     assert "?preview=true" not in edit_curl
+
+
+def test_every_example_type_has_a_real_validator():
+    # The page is a contract test-bed: every Patch type with an example gets a
+    # concrete validator, never the bare JSON fallback.
+    for category in CATEGORIES:
+        for cap in category.capabilities:
+            if cap.example:
+                spec = build_playground(cap)
+                assert spec, cap.id
+                assert spec["mode"] != "json", cap.id
+    assert build_playground(_cap("delete-work"))["mode"] == "delete"
+    assert build_playground(_cap("merge-records"))["mode"] == "merge"
+    assert build_playground(_cap("move-editions"))["mode"] == "move"
+    # Ratified contracts aren't flagged preview; proposed/alpha ones are.
+    assert build_playground(_cap("book-record"))["preview"] is False
+    assert build_playground(_cap("author-record"))["preview"] is True
+    assert build_playground(_cap("edit-patch"))["preview"] is True
 
 
 def test_build_context_loads_only_what_a_section_needs():
