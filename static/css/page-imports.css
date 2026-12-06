@@ -41,6 +41,80 @@
   color: var(--color-text-secondary);
 }
 
+/* Patches sidebar: each operation (Create, Edit, …) is a collapsible row whose
+   disclosure marker is its +/- affordance; its record-specific types nest under
+   it. Matches the design portal's nav-group spacing. */
+.imports-nav-op {
+  margin-bottom: var(--spacing-stack-xs);
+}
+.imports-nav-op__summary {
+  padding: var(--spacing-2xs) var(--spacing-inset-sm);
+  border-radius: var(--border-radius-menu-row);
+  color: var(--color-text);
+  font-size: var(--font-size-label-large);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  list-style-position: inside;
+}
+@media (hover: hover) and (pointer: fine) {
+  .imports-nav-op__summary:hover {
+    background-color: var(--color-surface-sunken);
+  }
+}
+.imports-nav-op .ds__nav-list {
+  padding-inline-start: var(--spacing-inline-md);
+}
+
+/* The collapsed alpha callout under the page title: reads as a warning banner,
+   expands to the build-status / schema-state legend. */
+.imports-callout {
+  margin: var(--spacing-stack-md) 0 var(--spacing-stack-lg);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--border-radius-card);
+  background-color: var(--color-warning-bg);
+}
+.imports-callout__summary {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: baseline;
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  color: var(--color-warning-fg);
+  cursor: pointer;
+}
+.imports-callout__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: var(--border-radius-badge);
+  background-color: var(--color-warning-border);
+  color: var(--color-warning-fg);
+  font-weight: var(--font-weight-bold);
+}
+.imports-callout__body {
+  padding: 0 var(--spacing-inset-md) var(--spacing-inset-md);
+}
+
+/* Record type: the schema field table is collapsed by default, so the summary is
+   all you see unless you need the fields. */
+.imports-record-fields {
+  margin-top: var(--spacing-stack-sm);
+}
+.imports-record-fields__summary {
+  padding: var(--spacing-2xs) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label-medium);
+  cursor: pointer;
+}
+
+/* The Merges footnote under the operations list. */
+.imports-footnote {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
 /* ------------------------------------------------------------- status badges */
 .imports-status {
   display: inline-block;

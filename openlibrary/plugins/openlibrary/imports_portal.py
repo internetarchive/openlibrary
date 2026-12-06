@@ -78,12 +78,12 @@ class Section:
     subnav: tuple[NavItem, ...] = ()
 
 
-# The single-page doc's sections, in reading order. "What is a Patch" and "Types
-# of Records" build their sub-nav from CATEGORIES and RECORD_TYPES, so they're
-# left empty here.
+# The single-page doc's sections, in reading order. "Record Types" and "Patches"
+# build their sub-nav from RECORD_TYPES and CATEGORIES, so they're left empty here.
 SECTIONS = (
-    Section("patch", "Patches"),
-    Section("records", "Types of Records"),
+    Section("operations", "Operations"),
+    Section("records", "Record Types"),
+    Section("patches", "Patches"),
     Section(
         "submitting",
         "Submitting a Patch",
@@ -96,6 +96,29 @@ SECTIONS = (
             NavItem("direct-api", "Direct API"),
         ),
     ),
+)
+
+
+@dataclass(frozen=True)
+class Operation:
+    """One of the four verbs the Import API defines, for the Operations overview.
+
+    ``anchor`` points at the matching Patches sub-section (the detailed cards).
+    """
+
+    verb: str
+    anchor: str
+    summary: str
+
+
+# The four operations, as a quick overview. Each links down to its detailed Patch
+# cards under Patches. Merge is deliberately not here (see the footnote in the
+# Operations body): it runs through the separate Librarian Merge Queue.
+OPERATIONS = (
+    Operation("create", "create", "Add a new Book, Edition, Work or Author record."),
+    Operation("edit", "edit", "Change fields on an existing record."),
+    Operation("move", "move", "Re-parent a record (Editions between Works, Works between Authors)."),
+    Operation("delete", "delete", "Remove a record."),
 )
 
 
@@ -153,6 +176,9 @@ class Capability:
     status: Status
     summary: str
     schema_state: SchemaState = PROPOSED
+    # A short label for the left-sidebar index, where the full title is too long
+    # (e.g. "Book" for "Book Record"). Falls back to the title when empty.
+    nav_label: str = ""
     cases: tuple[str, ...] = ()
     record_type: str = ""
     review_required: bool = False
@@ -234,6 +260,7 @@ CREATE = Category(
             SUPPORTED,
             "A hybrid of work, edition and author data for a single book. The Courier matches or creates each part, so one Patch can seed a whole book.",
             schema_state=RATIFIED,
+            nav_label="Book",
             cases=(
                 "Create a new Work and Edition, matching or creating the author.",
                 "Update or augment an existing Edition.",
@@ -250,6 +277,7 @@ CREATE = Category(
             PLANNED,
             "An Edition for an existing Work, naming the parent Work by key.",
             schema_state=PROPOSED,
+            nav_label="Edition",
             cases=("Add an Edition under the Work named in `works`.",),
             record_type="edition",
             example=_EDITION_RECORD_EXAMPLE,
@@ -261,6 +289,7 @@ CREATE = Category(
             PLANNED,
             "A Work together with one or more Editions.",
             schema_state=PROPOSED,
+            nav_label="Work",
             cases=(
                 "An existing Work is found by `key` and the Editions in `editions` are created as needed.",
                 "A Work `type` is given without a key, with required work-level data, and its Editions are added.",
@@ -275,6 +304,7 @@ CREATE = Category(
             PLANNED,
             "An Author, optionally with one or more Works.",
             schema_state=PROPOSED,
+            nav_label="Author",
             cases=("Create a new Author.",),
             record_type="author",
             example=_AUTHOR_RECORD_EXAMPLE,
@@ -355,6 +385,7 @@ EDIT = Category(
             "merge, so an edit either applies against the live record or fails without overwriting a change it "
             "did not expect.",
             schema_state=ALPHA,
+            nav_label="Verbs",
             record_type="edit",
             example=_EDIT_PATCH_EXAMPLE,
             reference="https://github.com/internetarchive/openlibrary/issues/14750",
@@ -377,6 +408,7 @@ MOVE = Category(
             "Move editions to another work",
             PLANNED,
             "Move one or more Editions from their current Work to another Work.",
+            nav_label="Editions → Work",
             review_required=True,
             example={"move": {"editions": ["/books/OL1M"], "to_work": "/works/OL456W"}},
         ),
@@ -386,6 +418,7 @@ MOVE = Category(
             "Move works between authors",
             PLANNED,
             "Move one or more Works from one Author to another.",
+            nav_label="Works → Author",
             review_required=True,
             example={"move": {"works": ["/works/OL123W"], "to_author": "/authors/OL456A"}},
         ),
@@ -404,6 +437,7 @@ DELETE = Category(
             "Delete editions",
             PLANNED,
             "Remove one or more Editions from an existing Work.",
+            nav_label="Editions",
             review_required=True,
             example={"delete": {"editions": ["/books/OL1M", "/books/OL2M"]}},
         ),
@@ -413,6 +447,7 @@ DELETE = Category(
             "Delete a work",
             PLANNED,
             "Remove a Work and all of its Editions.",
+            nav_label="Work",
             review_required=True,
             example={"delete": {"work": "/works/OL123W"}},
         ),
@@ -704,19 +739,31 @@ class RecordType:
     schema: str
     summary: str
     special: bool = False
+    status: Status = PLANNED
 
 
+# Book first: it's the one implemented in production and the entry point most
+# importers use. The other three are planned. Each is shown as its summary, with
+# the schema field table folded into a collapsed details.
 RECORD_TYPES = (
-    RecordType("edition", "Edition", "edition", "One published edition of a book — a single physical or digital manifestation."),
-    RecordType("work", "Work", "work", "A creative work, independent of edition. A Work contains a set of Editions."),
-    RecordType("author", "Author", "author", "A person or entity credited on a work. An Author is linked from the Works they created."),
     RecordType(
         "book",
         "Book",
         "import",
-        "A hybrid record that lets you describe an Edition, its Work and its Authors together in one Patch — the "
-        "Courier matches or creates each part. The quickest way to add a whole book.",
+        "A special, abstract, synthetic hybrid Record type that accepts a combination of Work, Edition and Author "
+        'information (how one might describe a single "book") and submits to the Catalog to ultimately create, or '
+        "match an existing, Edition, Work and Author.",
         special=True,
+        status=SUPPORTED,
+    ),
+    RecordType("edition", "Edition", "edition", "One published edition of a book — a single physical or digital manifestation.", status=PLANNED),
+    RecordType("work", "Work", "work", "A creative work, independent of edition. A Work contains a set of Editions.", status=PLANNED),
+    RecordType(
+        "author",
+        "Author",
+        "author",
+        "A person or entity credited on a work. An Author is linked from the Works they created.",
+        status=PLANNED,
     ),
 )
 
@@ -976,6 +1023,7 @@ class ImportsContext:
 
     sections: tuple[Section, ...] = SECTIONS
     statuses: tuple[Status, ...] = STATUSES
+    operations: tuple[Operation, ...] = OPERATIONS
     categories: tuple[Category, ...] = CATEGORIES
     record_types: tuple[RecordType, ...] = RECORD_TYPES
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS

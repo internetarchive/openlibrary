@@ -1,17 +1,19 @@
 {#
-  Shell for /developers/imports: one coherent document with a left-sidebar index.
-  A top tab bar carries cross-system links — the Imports doc (here) and the
-  separate Librarian Merge Queue. The sidebar indexes this doc's sections (What is
-  a Patch expands to its flavors, Types of Records to its record types); the main
-  column renders each section's body in order. Reuses the design portal's `ds`
-  shell + `data-ds-root` so the design-system JS drives the mobile nav and
-  scroll-spy here too.
+  Shell for /developers/imports: one coherent document with a left-sidebar index,
+  built the same way as the design portal (ds__nav-group + the overline
+  ds__nav-group-title). A top tab bar carries cross-system links — the Imports doc
+  (here) and the separate Librarian Merge Queue. The sidebar indexes this doc's
+  sections (Record Types lists its record types; Patches lists each operation and,
+  under Create, its record-specific types); the main column renders each section's
+  body in order. Reuses the design portal's `ds` shell + `data-ds-root` so the
+  design-system JS drives the mobile nav and scroll-spy here too.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
-{% import "imports/what-is-a-patch.html.jinja" as s_patch with context %}
+{% import "imports/operations.html.jinja" as s_operations with context %}
 {% import "imports/types-of-records.html.jinja" as s_records with context %}
+{% import "imports/what-is-a-patch.html.jinja" as s_patches with context %}
 {% import "imports/submitting.html.jinja" as s_submitting with context %}
-{% set bodies = {"patch": s_patch, "records": s_records, "submitting": s_submitting} %}
+{% set bodies = {"operations": s_operations, "records": s_records, "patches": s_patches, "submitting": s_submitting} %}
 <div class="ds" data-ds-root>
     {{ m.masthead("imports", merges_doc_url) }}
     <div class="ds__layout">
@@ -22,37 +24,76 @@
                 </ol-button>
             </ol-popover>
             <div class="ds__nav" data-ds-nav>
-                <ul class="ds__nav-list">
-                    {% for s in sections %}
-                        <li>
-                            <a href="#{{ s.id }}">{{ s.title }}</a>
-                            {% if s.id == "patch" %}
-                                <ul class="ds__nav-sublist">
-                                    {% for category in categories %}
-                                        <li><a href="#{{ category.id }}">{{ category.number }}. {{ category.title }}</a></li>
-                                    {% endfor %}
-                                </ul>
-                            {% elif s.id == "records" %}
-                                <ul class="ds__nav-sublist">
-                                    {% for rt in record_types %}
-                                        <li><a href="#{{ rt.id }}">{{ rt.title }}</a></li>
-                                    {% endfor %}
-                                </ul>
-                            {% elif s.subnav %}
-                                <ul class="ds__nav-sublist">
-                                    {% for item in s.subnav %}
-                                        <li><a href="#{{ item.anchor }}">{{ item.label }}</a></li>
-                                    {% endfor %}
-                                </ul>
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
+                {% for s in sections %}
+                    <div class="ds__nav-group">
+                        <a class="ds__nav-group-title" href="#{{ s.id }}">{{ s.title }}</a>
+                        {% if s.id == "records" %}
+                            <ul class="ds__nav-list">
+                                {% for rt in record_types %}
+                                    <li><a href="#{{ rt.id }}">{{ rt.title }}</a></li>
+                                {% endfor %}
+                            </ul>
+                        {% elif s.id == "patches" %}
+                            {% for category in categories %}
+                                <details class="imports-nav-op" open>
+                                    <summary class="imports-nav-op__summary">{{ category.title }}</summary>
+                                    <ul class="ds__nav-list">
+                                        {% for cap in category.capabilities %}
+                                            <li><a href="#{{ cap.id }}">{{ cap.nav_label or cap.title }}</a></li>
+                                        {% endfor %}
+                                    </ul>
+                                </details>
+                            {% endfor %}
+                        {% elif s.subnav %}
+                            <ul class="ds__nav-list">
+                                {% for item in s.subnav %}
+                                    <li><a href="#{{ item.anchor }}">{{ item.label }}</a></li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                    </div>
+                {% endfor %}
             </div>
         </nav>
         <main class="ds__main">
             <h1 class="ds__page-title">Imports</h1>
-            <p class="ds-lead">Imports is the API for contributing new data or edits to the Open Library <strong>Catalog</strong> using <strong>Patches</strong>.</p>
+            <details class="imports-callout" id="status-labels">
+                <summary class="imports-callout__summary">
+                    <span class="imports-callout__icon" aria-hidden="true">!</span>
+                    <span><strong>The Imports API is alpha and under active development.</strong> Expand to learn more about
+                    which features are implemented versus planned.</span>
+                </summary>
+                <div class="imports-callout__body">
+                    <p class="ds-section__blurb">
+                        Each Patch type carries two labels — a <strong>build status</strong> (can you use it yet) and a
+                        <strong>schema state</strong> (how settled its contract is) — so you can tell what's in production from
+                        what's planned:
+                    </p>
+                    <dl class="imports-legend">
+                        {% for status in statuses %}
+                            <div class="imports-legend__row">
+                                <dt>{{ m.status_badge(status) }}</dt>
+                                <dd>
+                                    {{ status.blurb }}
+                                </dd>
+                            </div>
+                        {% endfor %}
+                        {% for state in schema_states %}
+                            <div class="imports-legend__row">
+                                <dt>{{ m.schema_state_badge(state) }}</dt>
+                                <dd>
+                                    {{ state.blurb }}
+                                </dd>
+                            </div>
+                        {% endfor %}
+                    </dl>
+                </div>
+            </details>
+            <p class="ds-lead">
+                The <strong>Import API</strong> is the canonical interface for submitting <code>write</code> requests to the
+                Open Library <strong>Catalog</strong>. All Import API catalog writes are submitted as <strong>Patches</strong>:
+                JSON objects that describe atomic <em>operations</em> on catalog <em>records</em>.
+            </p>
             {% for s in sections %}
                 <section class="imports-doc-section" id="{{ s.id }}">
                     <h2 class="imports-doc-section__title">{{ s.title }}</h2>

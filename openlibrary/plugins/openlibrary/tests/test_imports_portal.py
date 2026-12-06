@@ -9,7 +9,9 @@ from openlibrary.plugins.openlibrary.imports_portal import (
     CATEGORIES,
     ERROR_CODES,
     MERGE_QUEUE_URL,
+    OPERATIONS,
     OUTCOMES,
+    PLANNED,
     PROPOSED,
     PROPOSED_FAILURES,
     RATIFIED,
@@ -37,8 +39,9 @@ def _cap(cap_id):
 # Section id -> the body template layout.html.jinja imports for it (the portal is
 # one page; section ids and template names aren't always identical).
 SECTION_TEMPLATES = {
-    "patch": "what-is-a-patch",
+    "operations": "operations",
     "records": "types-of-records",
+    "patches": "what-is-a-patch",
     "submitting": "submitting",
 }
 
@@ -256,6 +259,31 @@ def test_live_response_contract_matches_the_endpoint():
     assert json.loads(error.body)["success"] is False
     # The documented error_codes are the ones importapi.POST can actually return.
     assert {"missing-required-field", "invalid-value", "bad-request"} <= {e.code for e in ERROR_CODES}
+
+
+def test_operations_overview_matches_the_patch_categories():
+    # The Operations section is the quick overview of the four verbs; each must
+    # map to a real Patches category so its "jump to detail" anchor resolves.
+    assert [op.verb for op in OPERATIONS] == ["create", "edit", "move", "delete"]
+    category_ids = {c.id for c in CATEGORIES}
+    for op in OPERATIONS:
+        assert op.anchor in category_ids, op.verb
+
+
+def test_book_record_type_is_the_supported_one():
+    # Book is implemented in production; the other three record types are planned.
+    by_id = {rt.id: rt for rt in RECORD_TYPES}
+    assert by_id["book"].status is SUPPORTED
+    assert RECORD_TYPES[0].id == "book"  # Book is listed first
+    for rt_id in ("edition", "work", "author"):
+        assert by_id[rt_id].status is PLANNED
+
+
+def test_create_capabilities_have_short_sidebar_labels():
+    # The left-sidebar index shows Book/Edition/Work/Author under Create, not the
+    # longer card titles ("Book Record", …).
+    create = next(c for c in CATEGORIES if c.id == "create")
+    assert [cap.nav_label for cap in create.capabilities] == ["Book", "Edition", "Work", "Author"]
 
 
 def test_proposed_failures_answer_the_edit_edge_cases():
