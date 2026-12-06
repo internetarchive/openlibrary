@@ -7,6 +7,7 @@ from pathlib import Path
 from openlibrary.core.imports import IMPORT_ITEM_STATUSES
 from openlibrary.plugins.openlibrary.imports_portal import (
     ALPHA,
+    API_ENDPOINTS,
     CATEGORIES,
     ERROR_CODES,
     MERGE_QUEUE_URL,
@@ -282,13 +283,47 @@ def test_operations_overview_matches_the_patch_categories():
         assert op.anchor in category_ids, op.verb
 
 
-def test_book_record_type_is_the_supported_one():
-    # Book is implemented in production; the other three record types are planned.
-    by_id = {rt.id: rt for rt in RECORD_TYPES}
-    assert by_id["book"].status is SUPPORTED
-    assert RECORD_TYPES[0].id == "book"  # Book is listed first
-    for rt_id in ("edition", "work", "author"):
-        assert by_id[rt_id].status is PLANNED
+def test_record_types_carry_no_build_status():
+    # A Record Type is a Catalog shape, not a build milestone: Editions, Works and
+    # Authors all exist today, so none of them is "planned". Build status belongs on
+    # the Patch (an operation on a type), never on the type — guard the conflation
+    # from creeping back.
+    assert not hasattr(RECORD_TYPES[0], "status")
+    assert RECORD_TYPES[0].id == "book"  # Book (the hybrid) is listed first
+
+
+def test_build_status_lives_on_the_create_patches_not_the_record_types():
+    # "Create a Book" is Supported today; "Create an Edition/Work/Author" are Planned.
+    # That status is expressed on the create Capabilities, which is where a reader
+    # looks for what they can actually do.
+    create = next(c for c in CATEGORIES if c.id == "create")
+    by_record = {cap.record_type: cap for cap in create.capabilities}
+    assert by_record["import"].status is SUPPORTED  # the Book Record create path
+    for record_type in ("edition", "work", "author"):
+        assert by_record[record_type].status is PLANNED
+
+
+def test_imports_api_contract_is_the_settled_shape():
+    # The queue-routed JSON API is the settled contract (Planned — not built yet);
+    # the only live endpoint is the legacy /api/import, the single Supported +
+    # legacy row, so the page never implies the new API is live.
+    by_path = {(ep.method, ep.path) for ep in API_ENDPOINTS}
+    legacy = [ep for ep in API_ENDPOINTS if ep.legacy]
+    assert [ep.path for ep in legacy] == ["/api/import"]
+    assert legacy[0].status is SUPPORTED
+    assert all(ep.status is PLANNED for ep in API_ENDPOINTS if not ep.legacy)
+    # Patches submit to a resource and hang off Batches/Projects as a
+    # sub-collection (refinement #1), not posted to a member URL.
+    assert ("POST", "/api/import/patches") in by_path  # default-project fast path
+    assert ("POST", "/api/import/batches/{batch_id}/patches") in by_path
+    assert ("POST", "/api/import/projects/{project_id}/patches") in by_path
+    assert ("GET", "/api/import/batches/{batch_id}") in by_path  # the batch itself
+    assert ("GET", "/api/import/batches/{batch_id}/patches") in by_path  # its patches
+    # A member URL is never itself a submit target.
+    assert ("POST", "/api/import/batches/{batch_id}") not in by_path
+    # The in-page jump links (#api, "api" subnav) must resolve.
+    submitting = next(s for s in SECTIONS if s.id == "submitting")
+    assert "api" in {item.anchor for item in submitting.subnav}
 
 
 def test_create_capabilities_have_short_sidebar_labels():

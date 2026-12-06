@@ -93,6 +93,7 @@ SECTIONS = (
             NavItem("projects", "Creating Projects"),
             NavItem("review", "Admin review process"),
             NavItem("monitoring", "Monitoring your imports"),
+            NavItem("api", "The Imports API"),
             NavItem("direct-api", "Direct API"),
         ),
     ),
@@ -327,7 +328,7 @@ EDIT_VERBS = (
         "add",
         "A list field, or an empty scalar field",
         "List: none — appends to the live list. Scalar: the field is still empty.",
-        "List: always applies. Scalar: fails if the field was filled since based_on.",
+        "List: always applies. Scalar: fails if the field was filled since your base_revision.",
         "Add a subject; add a title only if one is still absent.",
     ),
     EditVerb(
@@ -340,22 +341,22 @@ EDIT_VERBS = (
     EditVerb(
         "set",
         "A scalar field",
-        "The live value equals your based_on value, or already equals your target.",
-        "Fails only if the live value differs from both your based_on value and your target.",
+        "The live value equals its value at your base_revision, or already equals your target.",
+        "Fails only if the live value differs from both its value at your base_revision and your target.",
         "Overwrite a scalar such as the title or publish_date (for a list like isbn_13, use add/remove).",
     ),
     EditVerb(
         "unset",
         "A list or scalar field",
-        "The live value equals your based_on value (or is already cleared).",
-        "Fails only if the live value differs from your based_on value and isn't already cleared.",
+        "The live value equals its value at your base_revision (or is already cleared).",
+        "Fails only if the live value differs from its value at your base_revision and isn't already cleared.",
         "Clear a subtitle, or empty the subjects list entirely.",
     ),
 )
 
 _EDIT_PATCH_EXAMPLE = {
     "work": "/works/OL123W",
-    "based_on": 2,
+    "base_revision": 2,
     "set": {"title": "The Wind in the Willows"},
     "add": {"subjects": ["Animals", "Friendship"]},
     "remove": {"subjects": ["Duplicate subject"]},
@@ -601,6 +602,108 @@ ERROR_CODES = (
 
 
 @dataclass(frozen=True)
+class ApiEndpoint:
+    """One endpoint in the Imports HTTP API.
+
+    The queue-routed JSON API (``/api/import/patches|batches|projects``) is the
+    settled contract: a developer POSTs one or many Patches as
+    ``application/json``, they enter a Batch under review, and the GET endpoints
+    report status as JSON. It follows web conventions — a Patch is a resource you
+    create (``201`` + ``Location``) and poll, Patches hang off a Batch/Project as
+    a sub-collection, and ``?scope=all`` (not a role-switched body) widens a
+    listing for privileged accounts. It is documented here before it is built
+    (this page is an RFC — see #13775), so the shape is reviewable. ``/api/import``
+    is the one live endpoint: the legacy admin path that writes a record straight
+    to the Catalog, bypassing the review queue, kept for the accounts that have it.
+    """
+
+    method: str
+    path: str
+    summary: str
+    status: Status = PLANNED
+    legacy: bool = False
+
+
+# The settled contract. Grouped by resource — Patches (the unit), Batches (a
+# grouping), Projects (a cycling stream of Batches) — then the legacy direct path
+# last. Submit endpoints take one Patch or many in a single request. All are
+# Planned (not built yet) except the legacy /api/import, which is live (Supported)
+# but superseded.
+API_ENDPOINTS = (
+    ApiEndpoint(
+        "POST",
+        "/api/import/patches",
+        "Submit one or many Patches to your account's default Project — routed to its current-cycle Batch. The general write "
+        "path: any authenticated account, held for review unless your role is review-exempt. `201` with the queued Patch(es).",
+    ),
+    ApiEndpoint("GET", "/api/import/patches", "Query your Patches by status, `uuid` or Project (`?scope=all` for everyone's, if privileged)."),
+    ApiEndpoint(
+        "GET",
+        "/api/import/patches/{patch_id}",
+        "Fetch one Patch — its status, outcome and any failure reason — as JSON.",
+    ),
+    ApiEndpoint("POST", "/api/import/batches", "Create a Batch; returns its `batch_id`."),
+    ApiEndpoint("GET", "/api/import/batches", "List your Batches (`?scope=all` if privileged)."),
+    ApiEndpoint(
+        "GET",
+        "/api/import/batches/{batch_id}",
+        "Fetch one Batch — its status and a count of Patches by status. The machine-readable monitor.",
+    ),
+    ApiEndpoint("GET", "/api/import/batches/{batch_id}/patches", "List the Patches in a Batch; filter with `?status=`."),
+    ApiEndpoint("POST", "/api/import/batches/{batch_id}/patches", "Submit one or many Patches to a specific Batch."),
+    ApiEndpoint("POST", "/api/import/projects", "Create a Project (optionally with a `batch_cycle`)."),
+    ApiEndpoint("GET", "/api/import/projects", "List your Projects (`?scope=all` if privileged)."),
+    ApiEndpoint("GET", "/api/import/projects/{project_id}", "Fetch a Project and its Batches."),
+    ApiEndpoint(
+        "POST",
+        "/api/import/projects/{project_id}/patches",
+        "Submit one or many Patches to a Project — routed to its current-cycle Batch; the receipt names the Batch.",
+    ),
+    ApiEndpoint(
+        "POST",
+        "/api/import",
+        "Legacy admin path: applies a single record synchronously, straight to the Catalog — it skips the review queue. "
+        "Restricted to bot/admin accounts; superseded by the queue-routed endpoints above.",
+        status=SUPPORTED,
+        legacy=True,
+    ),
+)
+
+# The request/response for POST /api/import/patches. The record content rides in
+# `patch`; routing (`uuid`, target Batch/Project) is the envelope around it, so
+# the record body keeps validating against its own schema. A create Patch (shown)
+# is settled; how an *edit* Patch encodes its change — JSON Patch vs a value-based
+# IR — and the auth scheme are still open (see the page note). Bulk submit sends
+# one JSON object per line (jsonl).
+_PROPOSED_PATCH_SUBMISSION = {
+    "uuid": "bookservice:9781234567897",
+    "patch": _BOOK_RECORD_EXAMPLE,
+}
+_PROPOSED_PATCH_RECEIPT = {
+    "patch_id": "a1b2c3d4",
+    "batch_id": 1837,
+    "project": "bookservice-default",
+    "status": "needs_review",
+}
+
+# The version of the Batch Imports API contract this page documents. The system is
+# "Imports"; this is v1.0 of its HTTP API.
+API_VERSION = "1.0"
+
+# Errors on the v1.0 API are standard problem+json (RFC 9457): an HTTP status plus
+# a typed, human-readable body — one shape for every failure, rather than the
+# legacy /api/import's bespoke {success, error_code, error}. `type` dereferences to
+# the error's docs; per-Patch failures in a bulk submit carry the Patch's `uuid`.
+_API_ERROR_EXAMPLE = {
+    "type": "https://openlibrary.org/dev/imports/errors/missing-required-field",
+    "title": "Missing required field",
+    "status": 422,
+    "detail": "publishers is required for a Book Record.",
+    "uuid": "bookservice:9781234567897",
+}
+
+
+@dataclass(frozen=True)
 class FailureReason:
     """One reason the Courier marks a Patch `failed`, as shown on the batch page."""
 
@@ -642,13 +745,13 @@ class FailureMode:
 PROPOSED_FAILURES = (
     FailureMode(
         "Edit",
-        "`set` / `unset` where the live value differs from both your `based_on` value and your target",
+        "`set` / `unset` where the live value differs from both its value at your `base_revision` and your target",
         "`conflict` — nothing is written; resubmit against the new `revision`.",
         settled=True,
     ),
     FailureMode(
         "Edit",
-        "a stale `based_on`, but the field still holds the value you expected",
+        "a stale `base_revision` / `If-Match`, but the field still holds the value you expected",
         "Success — the precondition is on the field value, not the revision number, so it still applies.",
         settled=True,
     ),
@@ -728,7 +831,12 @@ SCHEMA_TITLES = {
 
 @dataclass(frozen=True)
 class RecordType:
-    """One kind of record a Patch operates on, for the "Types of Records" section.
+    """One kind of record a Patch operates on, for the "Record Types" section.
+
+    A Record Type is a *shape* in the Catalog, not a build milestone: Editions,
+    Works and Authors all exist today. What is Supported or Planned is the
+    **Patch** — an operation on a record type, e.g. "Create a Work" — so the build
+    status lives on the Capabilities under Operations/Patches, never here.
 
     ``schema`` is the key into SCHEMA_FILES / load_schema; ``special`` marks the
     hybrid Book record, which isn't a stored type but a convenient shape for
@@ -740,12 +848,12 @@ class RecordType:
     schema: str
     summary: str
     special: bool = False
-    status: Status = PLANNED
 
 
-# Book first: it's the one implemented in production and the entry point most
-# importers use. The other three are planned. Each is shown as its summary, with
-# the schema field table folded into a collapsed details.
+# Book first: it's the hybrid entry point most importers use. Each is shown as its
+# summary, with the schema field table folded into a collapsed details. No build
+# status here — these are Catalog shapes; which *Patches* over them are live is
+# shown under Operations and Patches.
 RECORD_TYPES = (
     RecordType(
         "book",
@@ -755,16 +863,14 @@ RECORD_TYPES = (
         'information (how one might describe a single "book") and submits to the Catalog to ultimately create, or '
         "match an existing, Edition, Work and Author.",
         special=True,
-        status=SUPPORTED,
     ),
-    RecordType("edition", "Edition", "edition", "One published edition of a book — a single physical or digital manifestation.", status=PLANNED),
-    RecordType("work", "Work", "work", "A creative work, independent of edition. A Work contains a set of Editions.", status=PLANNED),
+    RecordType("edition", "Edition", "edition", "One published edition of a book — a single physical or digital manifestation."),
+    RecordType("work", "Work", "work", "A creative work, independent of edition. A Work contains a set of Editions."),
     RecordType(
         "author",
         "Author",
         "author",
         "A person or entity credited on a work. An Author is linked from the Works they created.",
-        status=PLANNED,
     ),
 )
 
@@ -915,7 +1021,7 @@ def build_playground(cap: Capability) -> dict:
       * ``schema`` — required fields + field types (Book Record uses the real
         published schema; the other create types use a mock contract until their
         import schema is ratified).
-      * ``edit`` — the Edit IR envelope: a target key, ``based_on``, ≥1 verb.
+      * ``edit`` — the Edit IR envelope: a target key, an optional ``base_revision``, ≥1 verb.
       * ``delete`` / ``move`` — the operation envelope's shape.
 
     ``preview`` marks a not-yet-ratified contract so the result says it may still
@@ -1028,6 +1134,11 @@ class ImportsContext:
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
     submit_concepts: tuple[Concept, ...] = SUBMIT_CONCEPTS
     outcomes: tuple[Outcome, ...] = OUTCOMES
+    api_version: str = API_VERSION
+    api_endpoints: tuple[ApiEndpoint, ...] = API_ENDPOINTS
+    api_patch_request: str = field(default_factory=lambda: json.dumps(_PROPOSED_PATCH_SUBMISSION, indent=2, ensure_ascii=False))
+    api_patch_response: str = field(default_factory=lambda: json.dumps(_PROPOSED_PATCH_RECEIPT, indent=2, ensure_ascii=False))
+    api_error_example: str = field(default_factory=lambda: json.dumps(_API_ERROR_EXAMPLE, indent=2, ensure_ascii=False))
     response_examples: tuple[ResponseExample, ...] = RESPONSE_EXAMPLES
     error_codes: tuple[ErrorCode, ...] = ERROR_CODES
     failure_reasons: tuple[FailureReason, ...] = FAILURE_REASONS

@@ -37,7 +37,8 @@
             <strong>submitted</strong>, <strong>queued</strong> and <strong>skipped</strong> (with the reason for any skips).
             Note that id — it's how you <a href="#monitoring">monitor</a> the batch at
             <code>/import/batch/&lt;id&gt;</code>. There is no JSON response or machine-readable status endpoint yet; a
-            programmatic poller reads the batch page today, and a JSON status endpoint is on the roadmap.
+            programmatic poller reads the batch page today. A JSON submit-and-monitor contract is the
+            <a href="#api">Proposed Imports API</a> below.
         </p>
     </section>
     <section class="ds-section" id="batches">
@@ -80,7 +81,8 @@
         <h3 class="ds-section__title">Monitoring your imports</h3>
         <p class="ds-section__blurb">
             Open <code>/import/batch/&lt;id&gt;</code> to see every Patch in the Batch, its status, and a running count by
-            status. These are the values an <code>import_item</code> can hold as it travels from accepted to applied:
+            status — a machine-readable <a href="#api"><code>GET /api/import/batches/{batch_id}</code></a> is Proposed. These
+            are the values an <code>import_item</code> can hold as it travels from accepted to applied:
         </p>
         <dl class="imports-concepts">
             {% for outcome in outcomes %}
@@ -148,45 +150,115 @@
             </table>
         </div>
     </section>
-    <section class="ds-section" id="direct-api">
-        <h3 class="ds-section__title">Direct API <span class="imports-tag imports-tag--restricted">Restricted</span></h3>
+    <section class="ds-section" id="api">
+        <h3 class="ds-section__title">
+            The Imports API <span class="imports-tag">Batch Imports v{{ api_version }}</span>
+            <span class="imports-status imports-status--planned">Planned</span>
+        </h3>
         <p class="ds-section__blurb">
-            There is a lower-level HTTP endpoint, <code>{{ import_endpoint }}</code>, that applies a single record
-            <strong>synchronously</strong>. It is <strong>restricted</strong>: it requires import permission that isn't
-            generally granted — building out the Batch and Project flow above is what replaces the need for it. It's
-            documented here for the accounts that have access. It authenticates with your archive.org
-            <a href="{{ s3_keys_url }}">S3 keys</a> (<code>Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET</code>), and
-            <code>?preview=true</code> makes it a dry run.
+            The path above (log in, POST <code>jsonl</code> as form data, read an HTML page back) is what works
+            <em>today</em>. The <strong>Imports API</strong> (the <em>Batch Imports</em> API, v{{ api_version }}) is where it's
+            going, and the contract below is <strong>settled</strong> — it's being built. You <code>POST</code> Patches as
+            <code>application/json</code> — you can, and are expected to, send <strong>many in one request</strong>, though a
+            <strong>Patch stays the discrete unit</strong>; each enters a <a href="#batches">Batch</a> under
+            <a href="#review">review</a> and you get JSON back. It follows web conventions rather than inventing its own: a Patch
+            is a resource you create (<code>201</code> + a <code>Location</code> to poll), Patches hang off a Batch or Project as
+            a sub-collection, conflicts use the standard <code>ETag</code>/<code>If-Match</code> revision precondition, errors are
+            <a href="https://www.rfc-editor.org/rfc/rfc9457.html"><code>problem+json</code></a>, and <code>?scope=all</code>
+            widens a listing for privileged accounts. Nothing here is live yet except the legacy
+            <a href="#direct-api"><code>/api/import</code></a>.
         </p>
-        <details class="imports-cap__schema">
-            <summary class="imports-cap__schema-summary">The synchronous response contract</summary>
-            <p class="ds-section__blurb">
-                Unlike a Batch, this path returns the result in the HTTP response. On success you get <code>200</code> with the
-                keys of each record the Courier created, modified or matched; on rejection, <code>400</code> with a
-                machine-readable <code>error_code</code>. (<code>403</code> if the account lacks import permission.)
-            </p>
-            {% for resp in response_examples %}
-                <h4 class="imports-cap__example-label">{{ resp.label }}</h4>
-                {{ m.json_block(resp.body) }}
-            {% endfor %}
-            <div class="ds-table-wrap">
-                <table class="ds-table">
-                    <thead>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Method</th>
+                        <th>Endpoint</th>
+                        <th>Purpose</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ep in api_endpoints %}
                         <tr>
-                            <th><code>error_code</code></th>
-                            <th>Meaning</th>
+                            <td><code>{{ ep.method }}</code></td>
+                            <td>
+                                <code>{{ ep.path }}</code>
+                                {% if ep.legacy %}<span class="imports-tag">Legacy</span>
+{% else %}<span class="imports-status imports-status--planned">Planned</span>{% endif %}
+    </td>
+<td>{{ m.rich(ep.summary) }}</td>
+    </tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<h4 class="ds-section__title imports-subhead">Submitting a Patch</h4>
+<p class="ds-section__blurb">
+    Submit one Patch, or many in one request as <a href="https://jsonlines.org/"><code>jsonl</code></a> (one per line). A Patch
+    is an envelope: the record content rides in <code>patch</code>, while routing — an optional <code>uuid</code> idempotency
+    key, and the target <a href="#batches">Batch or Project</a> (named in the URL, or your account default for
+    <code>/api/import/patches</code>) — sits <em>around</em> it, so the record keeps validating against its own
+    <a href="#records">schema</a>.
+</p>
+{{ m.json_block("POST /api/import/patches\nContent-Type: application/json\nAuthorization: <your-credentials>\n\n" ~ api_patch_request) }}
+<p class="ds-section__blurb">
+    You get <code>201 Created</code> with the queued Patch as JSON (a <code>jsonl</code> submit returns one receipt per line) —
+    note the <code>status</code> and the ids you poll at <code>/api/import/patches/{patch_id}</code>:
+</p>
+{{ m.json_block(api_patch_response) }}
+<p class="ds-section__blurb">
+    On failure you get an HTTP error status and a <a href="https://www.rfc-editor.org/rfc/rfc9457.html"><code>problem+json</code></a>
+    body — one shape for every error, with a dereferenceable <code>type</code>; in a bulk submit, a per-Patch failure names the
+    Patch's <code>uuid</code>:
+</p>
+{{ m.json_block(api_error_example) }}
+<p class="ds-section__blurb imports-footnote">
+    One part of this contract is still being decided and we want comments: the <strong>authentication</strong> scheme — a scoped
+    token rather than the legacy S3 keys. (The <a href="#edit">edit</a> payload is a value-based
+    <code>add</code>/<code>remove</code>/<code>set</code>/<code>unset</code> form, not raw
+    <a href="https://www.rfc-editor.org/rfc/rfc6902.html">JSON Patch</a> — chosen for lower cognitive load; we may also accept
+    JSON Patch for power users later.) Tell us on the <a href="{{ merges_doc_url }}">RFC</a>.
+</p>
+</section>
+<section class="ds-section" id="direct-api">
+    <h3 class="ds-section__title">Direct API <span class="imports-tag">Legacy</span> <span class="imports-tag imports-tag--restricted">Restricted</span></h3>
+    <p class="ds-section__blurb">
+        <code>{{ import_endpoint }}</code> is the <strong>legacy</strong> path: it applies a single record
+        <strong>synchronously and straight to the Catalog</strong>, bypassing the review queue. It is
+        <strong>restricted</strong> to bot and admin accounts — the queue-routed <a href="#api">Imports API</a> above is what
+        replaces it for everyone else. It's documented here for the accounts that still have access. It authenticates with
+        your archive.org <a href="{{ s3_keys_url }}">S3 keys</a>
+        (<code>Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET</code>), and <code>?preview=true</code> makes it a dry run.
+    </p>
+    <details class="imports-cap__schema">
+        <summary class="imports-cap__schema-summary">The synchronous response contract</summary>
+        <p class="ds-section__blurb">
+            Unlike a Batch, this path returns the result in the HTTP response. On success you get <code>200</code> with the
+            keys of each record the Courier created, modified or matched; on rejection, <code>400</code> with a
+            machine-readable <code>error_code</code>. (<code>403</code> if the account lacks import permission.)
+        </p>
+        {% for resp in response_examples %}
+            <h4 class="imports-cap__example-label">{{ resp.label }}</h4>
+            {{ m.json_block(resp.body) }}
+        {% endfor %}
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th><code>error_code</code></th>
+                        <th>Meaning</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ec in error_codes %}
+                        <tr>
+                            <td><code>{{ ec.code }}</code></td>
+                            <td>{{ m.rich(ec.body) }}</td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        {% for ec in error_codes %}
-                            <tr>
-                                <td><code>{{ ec.code }}</code></td>
-                                <td>{{ m.rich(ec.body) }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </details>
-    </section>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>
 {% endmacro %}
