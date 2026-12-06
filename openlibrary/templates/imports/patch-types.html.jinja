@@ -5,13 +5,6 @@
   internal checklist; built from the registries in imports_portal.py.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
-{% macro nav() %}
-    <ul class="ds__nav-list">
-        {% for category in categories %}
-            <li><a href="#{{ category.id }}">{{ category.number }}. {{ category.title }}</a></li>
-        {% endfor %}
-    </ul>
-{% endmacro %}
 {% macro schema_detail(doc) %}
     <details class="imports-cap__schema">
         <summary class="imports-cap__schema-summary">
@@ -82,21 +75,27 @@
                 <summary class="imports-cap__try-summary">Try it — example{% if cap.id in examples %}, how to send it,{% endif %} and validate</summary>
                 {% if cap.example %}
                     <h4 class="imports-cap__example-label">Example Patch</h4>
+                    <p class="ds-section__blurb">
+                        A Patch of this type. Add it as a line to your batch and
+                        <a href="#submitting">submit it</a>.
+                    </p>
                     {{ m.json_block(cap.example_json) }}
                 {% endif %}
                 {% if cap.id in examples %}
-                    <h4 class="imports-cap__example-label">Send it</h4>
-                    {% if cap.status.id != "supported" %}
-                        <p class="ds-section__blurb imports-cap__preview-note">Preview — this endpoint isn't live yet; these show the call you'll make once it ships.</p>
-                    {% endif %}
-                    {{ m.code_tabs(cap.id, examples[cap.id]) }}
-                {% endif %}
-                {% if cap.id in playgrounds %}
-                    <h4 class="imports-cap__example-label">Validate it</h4>
-                    {{ m.playground(cap.id, playgrounds[cap.id]) }}
-                {% endif %}
+                    <h4 class="imports-cap__example-label">Send it via the Direct API <span class="imports-status imports-status--delegated">Restricted</span></h4>
+                    <p class="ds-section__blurb imports-cap__preview-note">
+                        {% if cap.status.id != "supported" %}Preview — this endpoint isn't live yet; these show the call you'll make once it ships.
+                {% else %}The <a href="#direct-api">direct <code>/api/import</code> endpoint</a> needs import permission that isn't generally granted.{% endif %}
+                Most submissions go through a <a href="#submitting">batch</a>.
+                    </p>
+                {{ m.code_tabs(cap.id, examples[cap.id]) }}
+            {% endif %}
+            {% if cap.id in playgrounds %}
+                <h4 class="imports-cap__example-label">Validate it</h4>
+                {{ m.playground(cap.id, playgrounds[cap.id]) }}
+            {% endif %}
             </details>
-        {% endif %}
+    {% endif %}
     </article>
 {% endmacro %}
 {% macro body() %}

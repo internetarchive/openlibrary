@@ -1,0 +1,56 @@
+{#
+  "What Imports is" — the opening of the single-page Imports doc. Says plainly
+  what Imports is and names the handful of concepts the rest of the page builds
+  on. No "Overview", no internal Tasks-vs-Imports framing.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-lead">
+            <strong>Imports</strong> is the API for submitting data to the Open Library <strong>Catalog</strong> — its
+            Works, Editions and Authors. You describe each change as a <strong>Patch</strong>, submit a batch of them, and
+            Open Library reviews and applies them.
+        </p>
+        <p class="ds-section__blurb">
+            This page is the one place to learn Imports: what a Patch is, the types of Patch you can make, how to submit
+            them, and how to check what happened. Parts of the system are live today and parts are still being built —
+            everything is tagged so you know what you can use now and what to plan for.
+            <strong>{{ supported_count }} of {{ total_count }}</strong> Patch types work in production today.
+        </p>
+    </section>
+    <section class="ds-section">
+        <h2 class="ds-section__title">The pieces</h2>
+        <dl class="imports-concepts">
+            <div class="imports-concepts__row">
+                <dt class="imports-concepts__term">Patch</dt>
+                <dd class="imports-concepts__body">
+                    One unit of contribution — a single, self-contained change, following a published schema.
+                </dd>
+            </div>
+            <div class="imports-concepts__row">
+                <dt class="imports-concepts__term">Batch</dt>
+                <dd class="imports-concepts__body">
+                    A group of Patches you submit together, used for review, retry and de-duplication.
+                </dd>
+            </div>
+            <div class="imports-concepts__row">
+                <dt class="imports-concepts__term">Project</dt>
+                <dd class="imports-concepts__body">
+                    A label that organizes an ongoing import stream into its Batches. In development.
+                </dd>
+            </div>
+            <div class="imports-concepts__row">
+                <dt class="imports-concepts__term">the Courier</dt>
+                <dd class="imports-concepts__body">
+                    What applies approved Patches to the Catalog, generating each concrete change against the live record.
+                </dd>
+            </div>
+            <div class="imports-concepts__row">
+                <dt class="imports-concepts__term">the Catalog</dt>
+                <dd class="imports-concepts__body">
+                    Open Library itself — the Works, Editions and Authors your Patches change.
+                </dd>
+            </div>
+        </dl>
+    </section>
+{% endmacro %}

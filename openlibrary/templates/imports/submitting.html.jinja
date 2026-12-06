@@ -1,120 +1,59 @@
 {#
-  Submitting — authenticate with your own archive.org account S3 keys (there are
-  no separate bot API keys), shape your Patches, send them, and organize larger
-  imports with Batches (in production) and Projects (in development). Per-type,
-  multi-language examples live on the Patch types page; this page is the mechanics.
+  Submitting a Patch — the live public path is a Batch of JSONL Patches POSTed to
+  /import/batch/new by a logged-in user (held for review for most accounts). The
+  privileged /api/import endpoint is documented but demoted to "Direct API",
+  since it requires import permission that isn't generally granted. Concepts
+  (Batches, Projects) come from SUBMIT_CONCEPTS; the response contract is the real
+  shape from add_book.load / importapi.POST.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
-{% macro nav() %}
-    <ul class="ds__nav-list">
-        <li><a href="#authenticate">Authenticate</a></li>
-        <li><a href="#format">Format your Patches</a></li>
-        <li><a href="#send">Send a Book Record</a></li>
-        <li><a href="#response">What you get back</a></li>
-        <li><a href="#batches">Batches &amp; uniqueness</a></li>
-        <li><a href="#projects">Projects &amp; routing</a></li>
-    </ul>
-{% endmacro %}
 {% macro body() %}
     <section class="ds-section">
-        <p class="ds-lead">
-            You contribute with your <strong>own Open Library account</strong> — there are no separate bot API keys to
-            request. Authenticate with your account's archive.org S3 keys, shape your data to a
-            <a href="/developers/imports/patch-types">Patch type</a>, and send it.
+        <p class="ds-section__blurb">
+            You submit a <strong>Batch</strong> of Patches as <a href="https://jsonlines.org/"><code>jsonl</code></a> — one
+            Patch per line — while logged in to your Open Library account. For most accounts the Batch is
+            <strong>held for review</strong> before it applies; you get back a Batch you can
+            <a href="#checking">track</a>. Book Record creates work in production today; the other Patch types are being
+            built, and you can learn and validate their shape now on <a href="#patch-types">Patch types</a>.
         </p>
     </section>
-    <section class="ds-section" id="authenticate">
-        <h2 class="ds-section__title">Authenticate</h2>
+    <section class="ds-section" id="prepare">
+        <h2 class="ds-section__title">Prepare your Patches</h2>
         <p class="ds-section__blurb">
-            <a href="/account/create">Register for a free account</a> and <a href="/account/login">log in</a>. Your
-            account's <strong>S3 keys</strong> are what authenticate API calls — get them from your
-            <a href="{{ s3_keys_url }}">archive.org account S3 page</a> and send them in the request header:
+            Shape each Patch to the schema for its <a href="#patch-types">type</a> — open <strong>Try it</strong> on a type
+            to see the payload and validate it in your browser. Put <strong>one Patch per line</strong> as
+            <code>jsonl</code>; that file (or pasted text) is your Batch. <code>source_records</code> says where the data
+            came from, as <code>yourservice:identifier</code> (an ISBN or your own id). Send only content fields — omit
+            <code>key</code>, <code>type</code>, <code>revision</code>, <code>created</code> and <code>last_modified</code>,
+            which the Catalog manages.
         </p>
-        {{ m.json_block("Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET") }}
-        <p class="ds-section__blurb">
-            <code>LOW</code> is archive.org's S3 auth scheme — send your access key and secret key separated by a colon.
-            Keep the secret private: treat it like a password, and never commit it. Submissions are held for review before
-            they apply.
-        </p>
+        {{ m.json_block("{\"title\": \"The Wind in the Willows\", \"source_records\": [\"bookservice:9781234502935\"], \"authors\": [{\"name\": \"Kenneth Grahame\"}], \"publishers\": [\"Methuen\"], \"publish_date\": \"1908\"}\n{\"title\": \"Dubliners\", \"source_records\": [\"bookservice:9780486268705\"], \"authors\": [{\"name\": \"James Joyce\"}], \"publishers\": [\"Grant Richards\"], \"publish_date\": \"1914\"}") }}
     </section>
-    <section class="ds-section" id="format">
-        <h2 class="ds-section__title">Format your Patches</h2>
+    <section class="ds-section" id="submit">
+        <h2 class="ds-section__title">Submit a batch</h2>
         <p class="ds-section__blurb">
-            Shape each Patch to the schema for its <a href="/developers/imports/patch-types">type</a> — open
-            <strong>Try it</strong> on that type to see the payload, send it in curl / Python / openlibrary-client / JS,
-            and validate it in your browser. <code>source_records</code> says where the data came from, as
-            <code>yourservice:identifier</code> (an ISBN or your own id). For many records at once, put
-            <strong>one Patch per line</strong> as
-            <a href="https://jsonlines.org/"><code>jsonl</code></a>. Need help mapping your source data? An AI assistant
-            can draft the mapping, or <a href="https://github.com/internetarchive/openlibrary/issues">open a GitHub issue</a>
-            describing your source.
+            <a href="/account/login">Log in</a>, then go to the <a href="{{ batch_new_url }}">Batch Import page</a>
+            (<code>{{ batch_new_url }}</code>) and either upload your <code>.jsonl</code> file or paste the lines into the
+            text area. You get back a <strong>Batch</strong>; most accounts' Batches start as <code>needs_review</code> and
+            wait for a librarian or staff member to approve them, after which the Courier applies them. Track it on the
+            <a href="#checking">batch page</a>.
         </p>
-    </section>
-    <section class="ds-section" id="send">
-        <h2 class="ds-section__title">Send a Book Record</h2>
         <p class="ds-section__blurb">
-            Book Record import works in production today. POST a single record to <code>{{ import_endpoint }}</code>;
-            <code>?preview=true</code> makes it a dry run (nothing is written), so you can test freely. Full examples in
-            four languages are on the <a href="/developers/imports/patch-types#book-record">Book Record</a> type — the
-            shortest version:
+            You can also drive the same page from code — log in to get a session cookie, then POST your <code>jsonl</code> as
+            form data:
         </p>
-        {{ m.json_block('curl -X POST "' ~ import_endpoint ~ '?preview=true" \\\n  -H "Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"title": "The Wind in the Willows", "source_records": ["bookservice:9781234567897"], "authors": [{"name": "Kenneth Grahame"}], "publishers": ["Methuen"], "publish_date": "1908"}\'') }}
-        <p class="ds-section__blurb">
-            Prefer the browser? Paste or upload <code>jsonl</code> on the <a href="/import/batch/new">Batch Import page</a>.
-            Either way you get back a Batch to <a href="/developers/imports/checking">track</a>. Submitting
-            <strong>Edit</strong> Patches is in alpha — see the <a href="/developers/imports/patch-types#edit-patch">Edit</a>
-            type for a spec preview you can try and learn now.
-        </p>
-    </section>
-    <section class="ds-section" id="response">
-        <h2 class="ds-section__title">What you get back</h2>
-        <p class="ds-section__blurb">
-            Book Record import is <strong>synchronous</strong>: the result is in the HTTP response, so you can parse success
-            or failure straight away. On success you get <code>200</code> with the keys of every record the Courier created,
-            modified or matched — each part carries its own <code>status</code> (<code>created</code> / <code>modified</code> /
-            <code>matched</code>). On rejection you get <code>400</code> with a machine-readable <code>error_code</code> and a
-            human <code>error</code>.
-        </p>
-        {% for resp in response_examples %}
-            <h4 class="imports-cap__example-label">{{ resp.label }}</h4>
-            {{ m.json_block(resp.body) }}
-        {% endfor %}
-        <p class="ds-section__blurb">A rejected submission comes back with one of these <code>error_code</code> values:</p>
-        <div class="ds-table-wrap">
-            <table class="ds-table">
-                <thead>
-                    <tr>
-                        <th><code>error_code</code></th>
-                        <th>Meaning</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for ec in error_codes %}
-                        <tr>
-                            <td><code>{{ ec.code }}</code></td>
-                            <td>{{ m.rich(ec.body) }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <p class="ds-section__blurb">
-            One more status to expect: <code>403 Forbidden</code> if your account doesn't yet have import permission.
-            Write access is granted to approved accounts — if you get a <code>403</code> on an otherwise valid request,
-            that's why. A dry run (<code>?preview=true</code>) returns the same success shape without writing anything.
-        </p>
+        {{ m.json_block('# 1. log in (saves a session cookie)\ncurl -c cookies.txt -X POST "https://openlibrary.org/account/login.json" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"username": "you@example.com", "password": "..."}\'\n\n# 2. submit the batch\ncurl -b cookies.txt -X POST "https://openlibrary.org' ~ batch_new_url ~ '" \\\n  --form-string "batchImportText=$(cat patches.jsonl)"') }}
     </section>
     <section class="ds-section" id="batches">
         <h2 class="ds-section__title">Batches &amp; Projects</h2>
         <p class="ds-section__blurb">
-            A little structure keeps larger and ongoing imports manageable. Each term is tagged with where it stands
-            today — <strong>Batches</strong> are in production; <strong>Projects</strong> and automatic routing are in
-            development, documented here so you can plan for them.
+            A little structure keeps larger and ongoing imports manageable. Each term is tagged with where it stands today —
+            <strong>Batches</strong> are in production; <strong>Projects</strong> and automatic routing are in development,
+            documented here so you can plan for them.
         </p>
         <dl class="imports-concepts">
             {% for concept in submit_concepts %}
-                <div class="imports-concepts__row"
-                     id="{{ 'projects' if concept.id == 'project' else concept.id }}">
+                <div class="imports-concepts__row" id="{{ concept.id }}">
                     <dt class="imports-concepts__term">{{ concept.term }} {{ m.status_badge(concept.status) }}</dt>
                     <dd class="imports-concepts__body">
                         {{ m.rich(concept.body) }}
@@ -122,5 +61,46 @@
                 </div>
             {% endfor %}
         </dl>
+    </section>
+    <section class="ds-section" id="direct-api">
+        <h2 class="ds-section__title">Direct API <span class="imports-status imports-status--delegated">Restricted</span></h2>
+        <p class="ds-section__blurb">
+            There is a lower-level HTTP endpoint, <code>{{ import_endpoint }}</code>, that applies a single record
+            <strong>synchronously</strong>. It is <strong>restricted</strong>: it requires import permission that isn't
+            generally granted — building out the Batch and Project flow above is what replaces the need for it. It's
+            documented here for the accounts that have access. It authenticates with your archive.org
+            <a href="{{ s3_keys_url }}">S3 keys</a> (<code>Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET</code>), and
+            <code>?preview=true</code> makes it a dry run.
+        </p>
+        <details class="imports-cap__schema">
+            <summary class="imports-cap__schema-summary">The synchronous response contract</summary>
+            <p class="ds-section__blurb">
+                Unlike a Batch, this path returns the result in the HTTP response. On success you get <code>200</code> with
+                the keys of each record the Courier created, modified or matched; on rejection, <code>400</code> with a
+                machine-readable <code>error_code</code>. (<code>403</code> if the account lacks import permission.)
+            </p>
+            {% for resp in response_examples %}
+                <h4 class="imports-cap__example-label">{{ resp.label }}</h4>
+                {{ m.json_block(resp.body) }}
+            {% endfor %}
+            <div class="ds-table-wrap">
+                <table class="ds-table">
+                    <thead>
+                        <tr>
+                            <th><code>error_code</code></th>
+                            <th>Meaning</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ec in error_codes %}
+                            <tr>
+                                <td><code>{{ ec.code }}</code></td>
+                                <td>{{ m.rich(ec.body) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </details>
     </section>
 {% endmacro %}

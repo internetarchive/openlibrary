@@ -42,25 +42,58 @@ SCHEMATA_DIR = Path(__file__).parents[2] / "schemata"
 # separate bot API keys. Append ?preview=true for a dry run.
 IMPORT_ENDPOINT = "https://openlibrary.org/api/import"
 S3_KEYS_URL = "https://archive.org/account/s3.php"
+# The public submission path today: a logged-in user POSTs JSONL (file or pasted
+# text) here. Non-admins land in needs_review; admins go straight to pending.
+BATCH_NEW_URL = "/import/batch/new"
+
+
+@dataclass(frozen=True)
+class NavItem:
+    """One in-section anchor, listed under its section in the sidebar index."""
+
+    anchor: str
+    label: str
 
 
 @dataclass(frozen=True)
 class Section:
-    """One tab of the Imports portal.
+    """One top-level section of the single-page Imports doc.
 
-    ``has_nav`` gates the contents sidebar; a short section is just scrolled.
+    The whole portal is one document indexed by a left sidebar (not tabs); each
+    Section is a sidebar entry and an ``id`` anchor in the page. ``subnav`` are the
+    anchors shown beneath it. Patch types derives its subnav from the categories,
+    so it's left empty here.
     """
 
     id: str
     title: str
-    has_nav: bool = True
+    subnav: tuple[NavItem, ...] = ()
 
 
 SECTIONS = (
-    Section("overview", "Overview", has_nav=False),
+    Section("imports", "What Imports is"),
+    Section("patch", "What is a Patch"),
     Section("patch-types", "Patch types"),
-    Section("submitting", "Submitting"),
-    Section("checking", "Checking submissions", has_nav=False),
+    Section(
+        "submitting",
+        "Submitting a Patch",
+        (
+            NavItem("prepare", "Prepare your Patches"),
+            NavItem("submit", "Submit a batch"),
+            NavItem("batches", "Batches & Projects"),
+            NavItem("direct-api", "Direct API"),
+        ),
+    ),
+    Section(
+        "checking",
+        "Checking your submission",
+        (
+            NavItem("track", "Track a batch"),
+            NavItem("statuses", "What the statuses mean"),
+            NavItem("failures", "Why a Patch fails"),
+            NavItem("proposed-failures", "Edits & structural Patches"),
+        ),
+    ),
 )
 
 
@@ -926,9 +959,8 @@ def build_examples(cap: Capability) -> list[CodeExample]:
 
 @dataclass
 class ImportsContext:
-    """Everything the shell and one section's body need to render."""
+    """Everything the single-page Imports doc needs to render."""
 
-    section: Section
     sections: tuple[Section, ...] = SECTIONS
     statuses: tuple[Status, ...] = STATUSES
     categories: tuple[Category, ...] = CATEGORIES
@@ -944,6 +976,7 @@ class ImportsContext:
     schema_source_base: str = SCHEMA_SOURCE_BASE
     s3_keys_url: str = S3_KEYS_URL
     import_endpoint: str = IMPORT_ENDPOINT
+    batch_new_url: str = BATCH_NEW_URL
     playgrounds: dict[str, str] = field(default_factory=dict)
     examples: dict[str, list[CodeExample]] = field(default_factory=dict)
 
@@ -953,19 +986,20 @@ class ImportsContext:
 
     @property
     def total_count(self) -> int:
-        return sum(len(category.capabilities) for category in self.categories)
+        # The denominator is the Imports-API Patch types; delegated kinds (Merge)
+        # aren't Imports Patches, so they don't count toward "N of M work today".
+        return sum(1 for category in self.categories for cap in category.capabilities if cap.status is not DELEGATED)
 
 
-def build_context(section_id: str) -> ImportsContext:
-    section = next(candidate for candidate in SECTIONS if candidate.id == section_id)
-    context = ImportsContext(section=section)
-    if section_id == "patch-types":
-        # Every readable record schema, keyed by record type, for inline display.
-        context.schemas = {record_type: doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))}
-        context.playgrounds = {
-            cap.id: json.dumps(spec, ensure_ascii=False) for category in CATEGORIES for cap in category.capabilities if (spec := build_playground(cap))
-        }
-        context.examples = {cap.id: examples for category in CATEGORIES for cap in category.capabilities if (examples := build_examples(cap))}
+def build_context() -> ImportsContext:
+    """Build the whole doc's context: all schemas, playgrounds and examples."""
+    context = ImportsContext()
+    # Every readable record schema, keyed by record type, for inline display.
+    context.schemas = {record_type: doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))}
+    context.playgrounds = {
+        cap.id: json.dumps(spec, ensure_ascii=False) for category in CATEGORIES for cap in category.capabilities if (spec := build_playground(cap))
+    }
+    context.examples = {cap.id: examples for category in CATEGORIES for cap in category.capabilities if (examples := build_examples(cap))}
     return context
 
 
@@ -973,14 +1007,7 @@ class imports_portal(delegate.page):
     path = "/developers/imports"
 
     def GET(self):
-        return render_template("imports", build_context("overview"))
-
-
-class imports_portal_section(delegate.page):
-    path = r"/developers/imports/(overview|patch-types|submitting|checking)"
-
-    def GET(self, section_id):
-        return render_template("imports", build_context(section_id))
+        return render_template("imports", build_context())
 
 
 def setup():

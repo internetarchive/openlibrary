@@ -1,0 +1,26 @@
+{#
+  "What is a Patch" — the unit of contribution, and its lifecycle from submit to
+  applied. Carried over from the old overview; the pillar links are gone (the
+  sidebar is the index now).
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-section__blurb">
+            A <strong>Patch</strong> is one unit of contribution: a single, self-contained change. One Patch might create
+            a book, correct a title, add a cover, remove a wrong publisher, or move an edition to the right Work. Every
+            Patch follows a published schema for its kind, so you send structured data — not free text — and you never have
+            to fetch and re-POST a whole record to change one field.
+        </p>
+    </section>
+    <section class="ds-section">
+        <h2 class="ds-section__title">What happens to a Patch</h2>
+        <ol class="ds-prose-list ds-prose-list--numbered imports-lifecycle">
+            <li><strong>You submit</strong> one or more Patches as a Batch, each following the schema for its type.</li>
+            <li><strong>They land in a Batch</strong> — a group used for review, retry and de-duplication, so the same record isn't queued twice.</li>
+            <li><strong>Review, where it's needed.</strong> Most submissions are held for a human to approve; some trusted accounts' routine edits can apply directly.</li>
+            <li><strong>The Courier applies them.</strong> It generates the concrete change against the live record and writes it to the <strong>Catalog</strong> — Open Library's Works, Editions and Authors.</li>
+            <li><strong>You check the outcome</strong> — created, modified, matched, held for review, or failed.</li>
+        </ol>
+    </section>
+{% endmacro %}

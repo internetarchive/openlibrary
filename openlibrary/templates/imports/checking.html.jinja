@@ -4,20 +4,11 @@
   OUTCOMES registry in imports_portal.py.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
-{% macro nav() %}
-    <ul class="ds__nav-list">
-        <li><a href="#track">Track a batch</a></li>
-        <li><a href="#outcomes">What the statuses mean</a></li>
-        <li><a href="#failures">Why a Patch fails</a></li>
-        <li><a href="#proposed-failures">How edits &amp; structural Patches fail</a></li>
-    </ul>
-{% endmacro %}
 {% macro body() %}
     <section class="ds-section">
-        <p class="ds-lead">
-            When you submit, your Patches are accepted into a <strong>Batch</strong> and you get back that Batch's id. (For a
-            Book Record, the full result is also in the <a href="/developers/imports/submitting#response">HTTP response</a>
-            right away.) That Batch is where you watch what happens next.
+        <p class="ds-section__blurb">
+            When you submit, your Patches are accepted into a <strong>Batch</strong> and you get back that Batch's id. That
+            Batch is where you watch what happens next.
         </p>
     </section>
     <section class="ds-section" id="track">
@@ -28,7 +19,7 @@
             Courier applies them and the status moves on.
         </p>
     </section>
-    <section class="ds-section" id="outcomes">
+    <section class="ds-section" id="statuses">
         <h2 class="ds-section__title">What the statuses mean</h2>
         <p class="ds-section__blurb">
             Each Patch carries a status as it travels from accepted to applied. These are the values an <code>import_item</code>

@@ -1,43 +1,62 @@
 {#
-  Shell for /developers/imports: tabs and sidebar, then the section template,
-  which supplies a `body()` macro and, when the section has a sidebar, a `nav()`
-  macro. It reuses the design portal's `ds` shell classes and `data-ds-root`, so
-  the design-system JS drives the mobile nav popover and scroll-spy here too.
+  Shell for /developers/imports: one coherent document with a left-sidebar index
+  (not tabs). The sidebar lists every section from the SECTIONS registry (Patch
+  types expands to its categories); the main column renders each section's body in
+  order. Reuses the design portal's `ds` shell classes and `data-ds-root`, so the
+  design-system JS drives the mobile nav popover and scroll-spy here too.
 #}
-{% set section = section or {"id": "overview", "title": "", "has_nav": false} %}
-{% import "imports/" + section.id + ".html.jinja" as page with context %}
+{% import "imports/what-imports-is.html.jinja" as s_imports with context %}
+{% import "imports/what-is-a-patch.html.jinja" as s_patch with context %}
+{% import "imports/patch-types.html.jinja" as s_types with context %}
+{% import "imports/submitting.html.jinja" as s_submitting with context %}
+{% import "imports/checking.html.jinja" as s_checking with context %}
+{% set bodies = {"imports": s_imports, "patch": s_patch, "patch-types": s_types, "submitting": s_submitting, "checking": s_checking} %}
 <div class="ds" data-ds-root>
     <header class="ds__masthead">
         <div class="ds__masthead-inner">
             <div class="ds__title"><a class="ds__title-link" href="/developers/imports">Imports</a></div>
-            <nav class="ds__tabs" aria-label="Imports portal sections">
-                {% for candidate in sections %}
-                    <a class="ds__tab{% if candidate.id == section.id %} ds__tab--current{% endif %}"
-                       href="/developers/imports/{{ candidate.id }}"
-                       {% if candidate.id == section.id %}aria-current="page"{% endif %}>
-                        <span>{{ candidate.title }}</span>
-                        <span class="ds__tab-ghost" aria-hidden="true">{{ candidate.title }}</span>
-                    </a>
-                {% endfor %}
-            </nav>
         </div>
     </header>
     <div class="ds__layout">
-        {% if section.has_nav %}
-            <nav class="ds__sidebar" aria-label="{{ section.title }} contents">
-                {# Below 768px the contents list is a popover instead of a wrapped row
-                   of links. JS moves this one nav into it; with no JS the row stays. #}
-                <ol-popover class="ds__nav-popover" data-ds-nav-popover placement="bottom-start" aria-label="{{ section.title }} contents">
-                    <ol-button slot="trigger">
-                        Jump to
-                    </ol-button>
-                </ol-popover>
-                <div class="ds__nav" data-ds-nav>{{ page.nav() }}</div>
-            </nav>
-        {% endif %}
+        <nav class="ds__sidebar" aria-label="Imports contents">
+            {# Below 768px the index is a popover instead of a column; JS moves this
+               one nav into it, so there is a single set of links either way. #}
+            <ol-popover class="ds__nav-popover" data-ds-nav-popover placement="bottom-start" aria-label="Imports contents">
+                <ol-button slot="trigger">
+                    Jump to
+                </ol-button>
+            </ol-popover>
+            <div class="ds__nav" data-ds-nav>
+                <ul class="ds__nav-list">
+                    {% for s in sections %}
+                        <li>
+                            <a href="#{{ s.id }}">{{ s.title }}</a>
+                            {% if s.id == "patch-types" %}
+                                <ul class="ds__nav-sublist">
+                                    {% for category in categories %}
+                                        <li><a href="#{{ category.id }}">{{ category.number }}. {{ category.title }}</a></li>
+                                    {% endfor %}
+                                </ul>
+                            {% elif s.subnav %}
+                                <ul class="ds__nav-sublist">
+                                    {% for item in s.subnav %}
+                                        <li><a href="#{{ item.anchor }}">{{ item.label }}</a></li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </nav>
         <main class="ds__main">
-            {% if section.title %}<h1 class="ds__page-title">{{ section.title }}</h1>{% endif %}
-            {{ page.body() }}
+            <h1 class="ds__page-title">Imports</h1>
+            {% for s in sections %}
+                <section class="imports-doc-section" id="{{ s.id }}">
+                    <h2 class="imports-doc-section__title">{{ s.title }}</h2>
+                    {{ bodies[s.id].body() }}
+                </section>
+            {% endfor %}
         </main>
     </div>
 </div>

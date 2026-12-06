@@ -8,6 +8,36 @@
 @import "page-design.css";
 @import "components/ol-tabs.css";
 
+/* ----------------------------------------------- single-page doc structure */
+/* The portal is one document; each top-level section is an anchor target. The
+   scroll-margin keeps a section's heading clear of the sticky masthead when you
+   jump to it from the sidebar. */
+.imports-doc-section {
+  scroll-margin-top: var(--spacing-stack-lg);
+}
+.imports-doc-section + .imports-doc-section {
+  margin-top: var(--spacing-stack-xl);
+  padding-top: var(--spacing-stack-lg);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.imports-doc-section__title {
+  margin: 0 0 var(--spacing-stack-sm);
+  font-size: var(--font-size-heading-small);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-heading);
+}
+
+/* Sidebar index: sub-links nested under a top-level section. */
+.ds__nav-sublist {
+  margin: var(--spacing-stack-xs) 0 var(--spacing-stack-sm);
+  padding-inline-start: var(--spacing-inline-md);
+  list-style: none;
+}
+.ds__nav-sublist a {
+  font-size: var(--font-size-label-medium);
+  color: var(--color-text-secondary);
+}
+
 /* ------------------------------------------------------------- status badges */
 .imports-status {
   display: inline-block;

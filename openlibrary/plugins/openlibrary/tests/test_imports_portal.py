@@ -1,7 +1,6 @@
 """Tests for the registries behind /developers/imports."""
 
 import json
-import re
 from pathlib import Path
 
 from openlibrary.core.imports import IMPORT_ITEM_STATUSES
@@ -21,7 +20,7 @@ from openlibrary.plugins.openlibrary.imports_portal import (
     build_context,
     build_examples,
     build_playground,
-    imports_portal_section,
+    imports_portal,
     load_schema,
 )
 
@@ -32,10 +31,24 @@ def _cap(cap_id):
     return next(cap for category in CATEGORIES for cap in category.capabilities if cap.id == cap_id)
 
 
-def test_every_section_has_a_template_and_a_route():
+# Section id -> the body template layout.html.jinja imports for it (the portal is
+# one page; section ids and template names aren't always identical).
+SECTION_TEMPLATES = {
+    "imports": "what-imports-is",
+    "patch": "what-is-a-patch",
+    "patch-types": "patch-types",
+    "submitting": "submitting",
+    "checking": "checking",
+}
+
+
+def test_the_portal_is_one_page_with_a_template_per_section():
+    # One route, no per-section routes; every section has a body template.
+    assert imports_portal.path == "/developers/imports"
+    assert {s.id for s in SECTIONS} == set(SECTION_TEMPLATES)
     for section in SECTIONS:
-        assert (TEMPLATES / "imports" / f"{section.id}.html.jinja").is_file()
-        assert re.fullmatch(imports_portal_section.path, f"/developers/imports/{section.id}")
+        template = SECTION_TEMPLATES[section.id]
+        assert (TEMPLATES / "imports" / f"{template}.html.jinja").is_file()
 
 
 def test_capability_ids_and_numbers_are_unique():
@@ -176,9 +189,8 @@ def test_every_example_type_has_a_real_validator():
     assert build_playground(_cap("edit-patch"))["preview"] is True
 
 
-def test_build_context_loads_only_what_a_section_needs():
-    assert not build_context("overview").schemas
-    patch_types = build_context("patch-types")
+def test_build_context_loads_schemas_playgrounds_and_examples():
+    patch_types = build_context()
     assert patch_types.schemas
     # The schemas are keyed by record type for inline display, and every type's
     # playground is pre-serialized to embeddable JSON.
