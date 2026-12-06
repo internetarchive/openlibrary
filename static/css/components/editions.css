@@ -52,7 +52,7 @@ table#editions thead tr th.title:focus,
 }
 /* stylelint-enable max-nesting-depth */
 
-#editions-controls:not([hidden]) {
+.editions-table__controls:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -60,14 +60,14 @@ table#editions thead tr th.title:focus,
   gap: var(--spacing-inline-sm);
 }
 
-#editions-info:not([hidden]) {
+.editions-table__info:not([hidden]) {
   display: block;
   clear: both;
   padding-block: var(--spacing-inset-xs);
 }
 
-#editions.editions-table--progressively-enhanced th {
-  padding: 0;
+.editions-table--progressively-enhanced {
+  --editions-table-heading-padding: 0;
 }
 
 .editions-table--progressively-enhanced th button {
@@ -109,7 +109,7 @@ table#editions th,
   text-transform: uppercase;
   line-height: normal;
   text-align: left;
-  padding: var(--spacing-inset-sm);
+  padding: var(--editions-table-heading-padding, var(--spacing-inset-sm));
   outline: none;
   cursor: pointer;
 }

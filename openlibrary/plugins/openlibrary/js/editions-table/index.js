@@ -60,8 +60,6 @@ export function initEditionsTable() {
         }
 
         table.dispatchEvent(new Event('editions-table-draw', { bubbles: true }));
-        // Older librarian tool instances still refresh through this method.
-        window.ILE?.selectionManager.refreshEditionRows?.();
     }
 
     function updateSort() {
@@ -108,6 +106,7 @@ export function initEditionsTable() {
             page = 1;
             render();
         });
+        let sizeBeforeChange = Number(length.value);
         length.addEventListener('change', () => {
             const previousStart = (page - 1) * sizeBeforeChange;
             sizeBeforeChange = Number(length.value);
@@ -115,7 +114,6 @@ export function initEditionsTable() {
             localStorage.setItem(LS_RESULTS_LENGTH_KEY, length.value);
             render();
         });
-        let sizeBeforeChange = Number(length.value);
         pagination.addEventListener('ol-pagination-change', event => {
             event.preventDefault();
             page = event.detail.page;

@@ -45,7 +45,6 @@ afterEach(() => {
     document.body.classList.remove('ile-toolbar-open');
     localStorage.removeItem(lengthKey);
     sessionStorage.removeItem('ile-items');
-    delete window.ILE;
 });
 
 test('sorts both columns, searches titles and secondary ISBNs, and remembers the display length', async () => {
@@ -94,7 +93,6 @@ test('retains librarian selections across pages and filter changes', async () =>
     initEditionsTable();
     const ile = new IntegratedLibrarianEnvironment();
     ile.selectionManager = new SelectionManager(ile, '/works/OL1W');
-    window.ILE = ile;
     ile.init();
 
     await page.elementLocator(document.querySelector('#edition-8 .published')).click();

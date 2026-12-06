@@ -10,7 +10,7 @@ $if (editions_limit and len(editions) > editions_limit) or (len(editions) < work
   </p>
 $if editions and len(editions):
   $if len(editions) >= 4:
-    <div id="editions-controls" hidden>
+    <div id="editions-controls" class="editions-table__controls" hidden>
       <label>
         <select>
           $for length in (3, 10, 25, 50, 100):
@@ -52,7 +52,7 @@ $if editions and len(editions):
       </tbody>
   </table>
   $if len(editions) >= 4:
-    <output id="editions-info" hidden></output>
+    <output id="editions-info" class="editions-table__info" hidden></output>
   $# Hidden until there is more than one page of results.
   <div id="editions-pagination" class="ol-pagination-wrapper" hidden>
       <ol-pagination
