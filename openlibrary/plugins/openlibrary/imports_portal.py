@@ -168,7 +168,7 @@ CREATE = Category(
             cases=(
                 "Create a new Work and Edition, matching or creating the author.",
                 "Update or augment an existing Edition.",
-                "Add an Edition to an existing Work.",
+                "Add an Edition to an existing Work (matched automatically from the data — to name a Work by key, use the Edition Record).",
             ),
             record_type="import",
             example=_BOOK_RECORD_EXAMPLE,
@@ -244,7 +244,7 @@ EDIT_VERBS = (
         "A scalar field",
         "The field still equals its based_on value.",
         "Fails if someone changed it since based_on.",
-        "Set or overwrite the title or an ISBN.",
+        "Overwrite a scalar such as the title or publish_date (for a list like isbn_13, use add/remove).",
     ),
     EditVerb(
         "unset",

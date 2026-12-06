@@ -62,12 +62,11 @@
             </div>
         {% endif %}
         {% if cap.record_type in schemas %}{{ schema_detail(schemas[cap.record_type]) }}{% endif %}
-        {% if cap.id in playgrounds %}
-            {{ m.playground(cap.id, playgrounds[cap.id]) }}
-        {% elif cap.example %}
+        {% if cap.example %}
             <h4 class="imports-cap__example-label">Example Patch</h4>
             {{ m.json_block(cap.example_json) }}
         {% endif %}
+        {% if cap.id in playgrounds %}{{ m.playground(cap.id, playgrounds[cap.id]) }}{% endif %}
     </article>
 {% endmacro %}
 {% macro body() %}
@@ -93,7 +92,9 @@
             types these are the <em>stored-record</em> schemas, so a create example may carry fields the stored schema
             doesn't list — the dedicated import schemas are an open decision we expect to settle in a v2
             (<code>import_book</code>, <code>import_work</code>, <code>import_author</code>; directory vs. filename prefix
-            still to be decided). The examples here follow the current schemas.
+            still to be decided). The examples here follow the current schemas. For an import, send only the content
+            fields — omit <code>key</code>, <code>type</code>, <code>revision</code>, <code>created</code> and
+            <code>last_modified</code>, which the Catalog manages.
         </ol-banner>
     </section>
     {% for category in categories %}
@@ -134,6 +135,14 @@
                     change it did not expect. If the field already equals the value you were setting, that's a success
                     no-op — it only fails when the live value differs from both your <code>based_on</code> value and your
                     target.
+                </p>
+                <p class="ds-section__blurb">
+                    <strong><code>based_on</code></strong> is the record revision your edit targets. Fetch the record's
+                    JSON first — e.g. <code>GET /works/OL…W.json</code> — and read its <code>revision</code>; put that
+                    number in <code>based_on</code>. A <code>set</code> or <code>unset</code> then checks the field against
+                    its value at that revision; list <code>add</code>/<code>remove</code> apply regardless of revision.
+                    Name the record to edit with the matching key field — <code>work</code>, <code>edition</code> or
+                    <code>author</code> — as in the example below.
                 </p>
             {% endif %}
             {% for cap in category.capabilities %}{{ capability(cap) }}{% endfor %}

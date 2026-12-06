@@ -9,6 +9,7 @@
         <li><a href="#account">Get an account</a></li>
         <li><a href="#format">Format your Patches</a></li>
         <li><a href="#send">Send them</a></li>
+        <li><a href="#quickstart">Quickstart</a></li>
         <li><a href="#batches">Batches &amp; uniqueness</a></li>
         <li><a href="#projects">Projects &amp; routing</a></li>
     </ul>
@@ -49,6 +50,25 @@
         <p class="ds-section__blurb">
             Either way your Patches are accepted into a Batch and you get back a Batch to
             <a href="/developers/imports/checking">track</a>.
+        </p>
+    </section>
+    <section class="ds-section" id="quickstart">
+        <h2 class="ds-section__title">Quickstart — submit a Book Record</h2>
+        <p class="ds-section__blurb">
+            The path that works in production today. POST a single Book Record to <code>/api/import</code>. The endpoint is
+            write-gated, so authenticate as an account with import rights (a bot or admin account); HTTP Basic auth is
+            supported:
+        </p>
+        {{ m.json_block("curl -X POST https://openlibrary.org/api/import \\\n  -u \"$OL_USER:$OL_PASSWORD\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"title\": \"The Wind in the Willows\",\n    \"source_records\": [\"bookservice:9781234567897\"],\n    \"authors\": [{\"name\": \"Kenneth Grahame\"}],\n    \"publishers\": [\"Methuen\"],\n    \"publish_date\": \"1908\",\n    \"isbn_13\": [\"9781234567897\"]\n  }'") }}
+        <p class="ds-section__blurb">
+            For many records at once, send newline-delimited <code>jsonl</code> — one Book Record per line — through the
+            <a href="/import/batch/new">Batch Import page</a>. Submissions from non-admin accounts are queued for review
+            before they apply.
+        </p>
+        <p class="ds-section__blurb">
+            Submitting <strong>Edit</strong> Patches programmatically is in progress
+            (<a href="https://github.com/internetarchive/openlibrary/issues/14750">#14750</a>); the endpoint and request
+            body for edits will be documented here as it lands.
         </p>
     </section>
     <section class="ds-section" id="batches">
