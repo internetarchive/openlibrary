@@ -1,26 +1,36 @@
 {#
-  Shell for /developers/imports: one coherent document with a left-sidebar index
-  (not tabs). The sidebar lists every section from the SECTIONS registry (Patch
-  types expands to its categories); the main column renders each section's body in
-  order. Reuses the design portal's `ds` shell classes and `data-ds-root`, so the
-  design-system JS drives the mobile nav popover and scroll-spy here too.
+  Shell for /developers/imports: one coherent document with a left-sidebar index.
+  A top tab bar carries cross-system links — the Imports doc (here) and the
+  separate Librarian Merge Queue. The sidebar indexes this doc's sections (What is
+  a Patch expands to its flavors, Types of Records to its record types); the main
+  column renders each section's body in order. Reuses the design portal's `ds`
+  shell + `data-ds-root` so the design-system JS drives the mobile nav and
+  scroll-spy here too.
 #}
-{% import "imports/what-imports-is.html.jinja" as s_imports with context %}
 {% import "imports/what-is-a-patch.html.jinja" as s_patch with context %}
-{% import "imports/patch-types.html.jinja" as s_types with context %}
+{% import "imports/types-of-records.html.jinja" as s_records with context %}
 {% import "imports/submitting.html.jinja" as s_submitting with context %}
-{% import "imports/checking.html.jinja" as s_checking with context %}
-{% set bodies = {"imports": s_imports, "patch": s_patch, "patch-types": s_types, "submitting": s_submitting, "checking": s_checking} %}
+{% set bodies = {"patch": s_patch, "records": s_records, "submitting": s_submitting} %}
 <div class="ds" data-ds-root>
     <header class="ds__masthead">
         <div class="ds__masthead-inner">
             <div class="ds__title"><a class="ds__title-link" href="/developers/imports">Imports</a></div>
+            <nav class="ds__tabs" aria-label="Developer systems">
+                <a class="ds__tab ds__tab--current"
+                   href="/developers/imports"
+                   aria-current="page">
+                    <span>Imports</span>
+                    <span class="ds__tab-ghost" aria-hidden="true">Imports</span>
+                </a>
+                <a class="ds__tab" href="{{ merge_queue_url }}">
+                    <span>Merges</span>
+                    <span class="ds__tab-ghost" aria-hidden="true">Merges</span>
+                </a>
+            </nav>
         </div>
     </header>
     <div class="ds__layout">
         <nav class="ds__sidebar" aria-label="Imports contents">
-            {# Below 768px the index is a popover instead of a column; JS moves this
-               one nav into it, so there is a single set of links either way. #}
             <ol-popover class="ds__nav-popover" data-ds-nav-popover placement="bottom-start" aria-label="Imports contents">
                 <ol-button slot="trigger">
                     Jump to
@@ -31,10 +41,16 @@
                     {% for s in sections %}
                         <li>
                             <a href="#{{ s.id }}">{{ s.title }}</a>
-                            {% if s.id == "patch-types" %}
+                            {% if s.id == "patch" %}
                                 <ul class="ds__nav-sublist">
                                     {% for category in categories %}
                                         <li><a href="#{{ category.id }}">{{ category.number }}. {{ category.title }}</a></li>
+                                    {% endfor %}
+                                </ul>
+                            {% elif s.id == "records" %}
+                                <ul class="ds__nav-sublist">
+                                    {% for rt in record_types %}
+                                        <li><a href="#{{ rt.id }}">{{ rt.title }}</a></li>
                                     {% endfor %}
                                 </ul>
                             {% elif s.subnav %}
@@ -51,6 +67,7 @@
         </nav>
         <main class="ds__main">
             <h1 class="ds__page-title">Imports</h1>
+            <p class="ds-lead">Imports is the API for contributing data into the Open Library <strong>Catalog</strong>.</p>
             {% for s in sections %}
                 <section class="imports-doc-section" id="{{ s.id }}">
                     <h2 class="imports-doc-section__title">{{ s.title }}</h2>

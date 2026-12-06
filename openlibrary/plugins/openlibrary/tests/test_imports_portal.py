@@ -7,12 +7,13 @@ from openlibrary.core.imports import IMPORT_ITEM_STATUSES
 from openlibrary.plugins.openlibrary.imports_portal import (
     ALPHA,
     CATEGORIES,
-    DELEGATED,
     ERROR_CODES,
+    MERGE_QUEUE_URL,
     OUTCOMES,
     PROPOSED,
     PROPOSED_FAILURES,
     RATIFIED,
+    RECORD_TYPES,
     RESPONSE_EXAMPLES,
     SCHEMA_FILES,
     SECTIONS,
@@ -34,11 +35,9 @@ def _cap(cap_id):
 # Section id -> the body template layout.html.jinja imports for it (the portal is
 # one page; section ids and template names aren't always identical).
 SECTION_TEMPLATES = {
-    "imports": "what-imports-is",
     "patch": "what-is-a-patch",
-    "patch-types": "patch-types",
+    "records": "types-of-records",
     "submitting": "submitting",
-    "checking": "checking",
 }
 
 
@@ -204,16 +203,22 @@ def test_build_context_loads_schemas_playgrounds_and_examples():
     assert "edition-record" not in patch_types.examples
 
 
-def test_merge_delegates_to_the_librarian_merge_queue():
-    # Merge is not an Imports Patch: it defers to the existing Merge Queue, so it
-    # carries a delegation pointer and gets no Imports validator or send examples.
-    merge = _cap("merge-records")
-    assert merge.status is DELEGATED
-    assert merge.delegates_to == "/merges"
-    assert merge.delegates_label
-    assert merge.example is None
-    assert build_playground(merge) == {}
-    assert build_examples(merge) == []
+def test_merge_is_not_a_patch_flavor():
+    # Merge is not one of the four Patch flavors: it lives in the separate Merge
+    # Queue, surfaced as a top tab, so it isn't a category at all.
+    assert [c.id for c in CATEGORIES] == ["create", "edit", "move", "delete"]
+    assert not any(cap.id == "merge-records" for category in CATEGORIES for cap in category.capabilities)
+    assert MERGE_QUEUE_URL == "/merges"
+
+
+def test_record_types_cover_the_three_plus_book_hybrid():
+    by_id = {rt.id: rt for rt in RECORD_TYPES}
+    assert set(by_id) == {"edition", "work", "author", "book"}
+    # Each maps to a schema we actually ship, and only Book is the hybrid.
+    for rt in RECORD_TYPES:
+        assert rt.schema in SCHEMA_FILES
+    assert by_id["book"].special is True
+    assert by_id["book"].schema == "import"
 
 
 def test_outcomes_cover_every_real_import_item_status():

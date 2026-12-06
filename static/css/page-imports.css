@@ -245,6 +245,16 @@ a.imports-tag {
   background-color: var(--color-warning-bg);
   color: var(--color-warning-fg);
 }
+.imports-tag--restricted {
+  border-color: var(--color-info-border);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+
+/* A sub-heading inside a doc section (e.g. the failure tables under Monitoring). */
+.imports-subhead {
+  margin-top: var(--spacing-stack-lg);
+}
 
 /* Delegation callout (a Patch kind handled by another system, e.g. Merge). */
 .imports-cap__delegate {

@@ -45,6 +45,9 @@ S3_KEYS_URL = "https://archive.org/account/s3.php"
 # The public submission path today: a logged-in user POSTs JSONL (file or pasted
 # text) here. Non-admins land in needs_review; admins go straight to pending.
 BATCH_NEW_URL = "/import/batch/new"
+# Work and Author merges live in the separate Librarian Merge Queue, surfaced as a
+# top-level tab rather than a Patch flavor.
+MERGE_QUEUE_URL = "/merges"
 
 
 @dataclass(frozen=True)
@@ -70,28 +73,22 @@ class Section:
     subnav: tuple[NavItem, ...] = ()
 
 
+# The single-page doc's sections, in reading order. "What is a Patch" and "Types
+# of Records" build their sub-nav from CATEGORIES and RECORD_TYPES, so they're
+# left empty here.
 SECTIONS = (
-    Section("imports", "What Imports is"),
     Section("patch", "What is a Patch"),
-    Section("patch-types", "Patch types"),
+    Section("records", "Types of Records"),
     Section(
         "submitting",
         "Submitting a Patch",
         (
             NavItem("prepare", "Prepare your Patches"),
-            NavItem("submit", "Submit a batch"),
             NavItem("batches", "Batches & Projects"),
+            NavItem("projects", "Creating Projects"),
+            NavItem("review", "Admin review process"),
+            NavItem("monitoring", "Monitoring your imports"),
             NavItem("direct-api", "Direct API"),
-        ),
-    ),
-    Section(
-        "checking",
-        "Checking your submission",
-        (
-            NavItem("track", "Track a batch"),
-            NavItem("statuses", "What the statuses mean"),
-            NavItem("failures", "Why a Patch fails"),
-            NavItem("proposed-failures", "Edits & structural Patches"),
         ),
     ),
 )
@@ -109,9 +106,8 @@ class Status:
 SUPPORTED = Status("supported", "Supported", "Working in production today.")
 IN_PROGRESS = Status("in-progress", "In progress", "Being built now; the shape below may still move.")
 PLANNED = Status("planned", "Planned", "Documented intent; not yet accepted.")
-DELEGATED = Status("delegated", "Via Merge Queue", "Handled by the existing Librarian Merge Queue, not the Imports API.")
 
-STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED, DELEGATED)
+STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED)
 
 
 @dataclass(frozen=True)
@@ -364,64 +360,15 @@ EDIT = Category(
 )
 
 
-DELETE = Category(
-    "delete",
-    "3",
-    "Delete",
-    "Remove records from the Catalog. Always queued for review.",
-    (
-        Capability(
-            "delete-editions",
-            "3.a",
-            "Delete editions",
-            PLANNED,
-            "Remove one or more Editions from an existing Work.",
-            review_required=True,
-            example={"delete": {"editions": ["/books/OL1M", "/books/OL2M"]}},
-        ),
-        Capability(
-            "delete-work",
-            "3.b",
-            "Delete a work",
-            PLANNED,
-            "Remove a Work and all of its Editions.",
-            review_required=True,
-            example={"delete": {"work": "/works/OL123W"}},
-        ),
-    ),
-)
-
-MERGE = Category(
-    "merge",
-    "4",
-    "Merge",
-    "Combine duplicate records into one surviving master. Open Library already has a system for this — the "
-    "Librarian Merge Queue — so Merges are not part of the Imports API; submit them there instead.",
-    (
-        Capability(
-            "merge-records",
-            "4.a",
-            "Merge works & authors",
-            DELEGATED,
-            "Redirect duplicate Works or Authors into a surviving master. This runs through the existing "
-            "Librarian Merge Queue, which has its own request format and review flow — the Imports API defers "
-            "to it rather than duplicating it. (Edition merges are being added there too; see #14774.)",
-            review_required=True,
-            delegates_to="/merges",
-            delegates_label="Librarian Merge Queue",
-        ),
-    ),
-)
-
 MOVE = Category(
     "move",
-    "5",
-    "Move",
-    "Re-parent records without deleting them. Always queued for review.",
+    "3",
+    "Move a record",
+    "Re-parent a record without deleting it — move Editions to another Work, or Works to another Author. Always queued for review.",
     (
         Capability(
             "move-editions",
-            "5.a",
+            "3.a",
             "Move editions to another work",
             PLANNED,
             "Move one or more Editions from their current Work to another Work.",
@@ -430,7 +377,7 @@ MOVE = Category(
         ),
         Capability(
             "move-works",
-            "5.b",
+            "3.b",
             "Move works between authors",
             PLANNED,
             "Move one or more Works from one Author to another.",
@@ -440,7 +387,37 @@ MOVE = Category(
     ),
 )
 
-CATEGORIES = (CREATE, EDIT, DELETE, MERGE, MOVE)
+DELETE = Category(
+    "delete",
+    "4",
+    "Delete a record",
+    "Remove records from the Catalog. Always queued for review.",
+    (
+        Capability(
+            "delete-editions",
+            "4.a",
+            "Delete editions",
+            PLANNED,
+            "Remove one or more Editions from an existing Work.",
+            review_required=True,
+            example={"delete": {"editions": ["/books/OL1M", "/books/OL2M"]}},
+        ),
+        Capability(
+            "delete-work",
+            "4.b",
+            "Delete a work",
+            PLANNED,
+            "Remove a Work and all of its Editions.",
+            review_required=True,
+            example={"delete": {"work": "/works/OL123W"}},
+        ),
+    ),
+)
+
+# Merge is deliberately NOT a Patch flavor: Work and Author merges go through the
+# separate Librarian Merge Queue (its own UI + API). It's surfaced as a top-level
+# tab, not a left-sidebar Patch type. We may fold it in as a 5th flavor later.
+CATEGORIES = (CREATE, EDIT, MOVE, DELETE)
 
 
 @dataclass(frozen=True)
@@ -708,6 +685,37 @@ SCHEMA_TITLES = {
 }
 
 
+@dataclass(frozen=True)
+class RecordType:
+    """One kind of record a Patch operates on, for the "Types of Records" section.
+
+    ``schema`` is the key into SCHEMA_FILES / load_schema; ``special`` marks the
+    hybrid Book record, which isn't a stored type but a convenient shape for
+    creating an Edition, its Work and its Authors together.
+    """
+
+    id: str
+    title: str
+    schema: str
+    summary: str
+    special: bool = False
+
+
+RECORD_TYPES = (
+    RecordType("edition", "Edition", "edition", "One published edition of a book — a single physical or digital manifestation."),
+    RecordType("work", "Work", "work", "A creative work, independent of edition. A Work contains a set of Editions."),
+    RecordType("author", "Author", "author", "A person or entity credited on a work. An Author is linked from the Works they created."),
+    RecordType(
+        "book",
+        "Book",
+        "import",
+        "A hybrid record that lets you describe an Edition, its Work and its Authors together in one Patch — the "
+        "Courier matches or creates each part. The quickest way to add a whole book.",
+        special=True,
+    ),
+)
+
+
 def _field_type(spec: dict) -> str:
     """A short, human type label for one JSON Schema property."""
     if "$ref" in spec:
@@ -964,6 +972,7 @@ class ImportsContext:
     sections: tuple[Section, ...] = SECTIONS
     statuses: tuple[Status, ...] = STATUSES
     categories: tuple[Category, ...] = CATEGORIES
+    record_types: tuple[RecordType, ...] = RECORD_TYPES
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
     submit_concepts: tuple[Concept, ...] = SUBMIT_CONCEPTS
     outcomes: tuple[Outcome, ...] = OUTCOMES
@@ -977,6 +986,7 @@ class ImportsContext:
     s3_keys_url: str = S3_KEYS_URL
     import_endpoint: str = IMPORT_ENDPOINT
     batch_new_url: str = BATCH_NEW_URL
+    merge_queue_url: str = MERGE_QUEUE_URL
     playgrounds: dict[str, str] = field(default_factory=dict)
     examples: dict[str, list[CodeExample]] = field(default_factory=dict)
 
@@ -986,9 +996,9 @@ class ImportsContext:
 
     @property
     def total_count(self) -> int:
-        # The denominator is the Imports-API Patch types; delegated kinds (Merge)
-        # aren't Imports Patches, so they don't count toward "N of M work today".
-        return sum(1 for category in self.categories for cap in category.capabilities if cap.status is not DELEGATED)
+        # The denominator is the Imports-API Patch types. Merge isn't one (it's the
+        # separate Merge Queue), so it isn't in CATEGORIES and doesn't count here.
+        return sum(len(category.capabilities) for category in self.categories)
 
 
 def build_context() -> ImportsContext:
