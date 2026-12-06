@@ -234,22 +234,31 @@ def new_book_editors(days, **kargs):
 
 TASKS_SAVES = "SELECT tx_id FROM transaction_index WHERE key = 'source' AND value = $tasks_source"
 
+# Where a Tasks save was made. A save from the book page's drawer names its door (`openlibrary.contribute.book_page.DOOR`);
+# one from a Tasks page names none. The `tasks_*` keys count every door.
+DOORS = {
+    "book_page": " AND t.data::json->>'door' = 'book-page'",
+    "tasks_page": " AND t.data::json->>'door' IS NULL",
+}
 
-def _count_tasks_editors(db, since, end):
-    sql = f"SELECT count(DISTINCT t.author_id) AS count FROM transaction t WHERE t.created >= $since AND t.created < $end AND t.id IN ({TASKS_SAVES})"
+
+def _count_tasks_editors(db, since, end, door=""):
+    where = DOORS[door] if door else ""
+    sql = f"SELECT count(DISTINCT t.author_id) AS count FROM transaction t WHERE t.created >= $since AND t.created < $end AND t.id IN ({TASKS_SAVES}){where}"
     return db.query(sql, vars={"since": since, "end": end, "tasks_source": TASKS_SOURCE})[0].count
 
 
-def tasks_editors(days, **kargs):
-    "Accounts that saved from the Tasks page in the `days` before `end`."
-    db, since, end = _window_args(f"admin_range__tasks_editors_{days}d", kargs, days)
-    return _count_tasks_editors(db, since, end)
+def tasks_editors(days, door="", **kargs):
+    "Accounts that saved a task in the `days` before `end`, from any door or only `door`."
+    db, since, end = _window_args(f"admin_range__{door or 'tasks'}_editors_{days}d", kargs, days)
+    return _count_tasks_editors(db, since, end, door)
 
 
-def tasks_saves(days, **kargs):
-    "Saves made from the Tasks page in the `days` before `end`."
-    db, since, end = _window_args(f"admin_range__tasks_saves_{days}d", kargs, days)
-    return _count_transactions(db, since, end, f" AND t.id IN ({TASKS_SAVES})", tasks_source=TASKS_SOURCE)
+def tasks_saves(days, door="", **kargs):
+    "Tasks saves in the `days` before `end`, from any door or only `door`."
+    db, since, end = _window_args(f"admin_range__{door or 'tasks'}_saves_{days}d", kargs, days)
+    where = f" AND t.id IN ({TASKS_SAVES})" + (DOORS[door] if door else "")
+    return _count_transactions(db, since, end, where, tasks_source=TASKS_SOURCE)
 
 
 # The `_1d` keys are what a bar-per-day chart plots; the 7d and 28d windows stay for the headline numbers, and a
@@ -265,18 +274,32 @@ admin_range__tasks_editors_7d = functools.partial(tasks_editors, 7)
 admin_range__tasks_editors_28d = functools.partial(tasks_editors, 28)
 admin_range__tasks_saves_1d = functools.partial(tasks_saves, 1)
 admin_range__tasks_saves_28d = functools.partial(tasks_saves, 28)
+# Book-page saves; a Tasks page's own are the `tasks_*` count less these. Editors don't subtract, so each door has its own.
+admin_range__book_page_saves_1d = functools.partial(tasks_saves, 1, "book_page")
+admin_range__book_page_saves_28d = functools.partial(tasks_saves, 28, "book_page")
+admin_range__book_page_editors_1d = functools.partial(tasks_editors, 1, "book_page")
+admin_range__book_page_editors_7d = functools.partial(tasks_editors, 7, "book_page")
+admin_range__book_page_editors_28d = functools.partial(tasks_editors, 28, "book_page")
+admin_range__tasks_page_editors_1d = functools.partial(tasks_editors, 1, "tasks_page")
+admin_range__tasks_page_editors_7d = functools.partial(tasks_editors, 7, "tasks_page")
+admin_range__tasks_page_editors_28d = functools.partial(tasks_editors, 28, "tasks_page")
 
 
-def admin_range__tasks_saves_by_field_1d(**kargs):
-    "The day's Tasks saves by the field they filled, e.g. `{'number_of_pages': 7, 'covers': 2}`. Stored as a dict."
-    db, start, end = _range_args("admin_range__tasks_saves_by_field_1d", kargs)
+def saves_by_field(door="", **kargs):
+    "The day's Tasks saves by the field they filled, e.g. `{'number_of_pages': 7, 'covers': 2}`, from any door or only `door`."
+    db, start, end = _range_args(f"admin_range__{door or 'tasks'}_saves_by_field_1d", kargs)
     sql = f"""
         SELECT t.data::json->>'field' AS field, count(*) AS count FROM transaction t
-        WHERE t.created >= $start AND t.created < $end AND t.id IN ({TASKS_SAVES})
+        WHERE t.created >= $start AND t.created < $end AND t.id IN ({TASKS_SAVES}){DOORS[door] if door else ""}
         GROUP BY 1
     """
     rows = db.query(sql, vars={"start": start, "end": end, "tasks_source": TASKS_SOURCE})
     return {row.field: row.count for row in rows if row.field}
+
+
+# Stored as dicts.
+admin_range__tasks_saves_by_field_1d = functools.partial(saves_by_field, "")
+admin_range__book_page_saves_by_field_1d = functools.partial(saves_by_field, "book_page")
 
 
 def admin_range__tasks_saves_by_initiative_1d(**kargs):
@@ -389,6 +412,13 @@ def admin_range__tasks_saves_undone_28d(**kargs):
     return db.query(sql, vars={"since": since, "end": end, "tasks_source": TASKS_SOURCE})[0].count
 
 
+def admin_range__book_page_saves_undone_28d(**kargs):
+    "Of `book_page_saves_28d`, the values the record no longer holds, checked like `tasks_saves_undone_28d`."
+    db, since, end = _window_args("admin_range__book_page_saves_undone_28d", kargs, 28)
+    sql = f"SELECT count(*) AS count {TASKS_SAVES_UNDONE}{DOORS['book_page']}"
+    return db.query(sql, vars={"since": since, "end": end, "tasks_source": TASKS_SOURCE})[0].count
+
+
 def admin_range__tasks_saves_by_initiative_28d(**kargs):
     """Each initiative's Tasks saves in the 28 days before `end`, as `{slug: {"saves": n, "undone": n}}`: how many, and how
     many of those the record no longer holds, counted as `tasks_saves_undone_28d` does. Stored as a dict."""
@@ -447,6 +477,33 @@ def _other_fills(kargs) -> dict[str, int]:
         row = db.query(sql, vars=vars)[0]
         _cached_other_fills[(since, end)] = {"filled": row.filled, "undone": row.undone}
     return _cached_other_fills[(since, end)]
+
+
+_cached_not_found: dict[tuple[str, str], dict[str, int]] = {}
+
+
+def _not_found_by_door(kargs) -> dict[str, int]:
+    """People who said they couldn't find a detail between `start` and `end`, by door. One store scan serves both keys."""
+    _db, start, end = _range_args("admin_range__tasks_page_not_found_1d", kargs)
+    if (start, end) not in _cached_not_found:
+        counts = {"book_page": 0, "tasks_page": 0}
+        for doc in site.get().store.values(type=_initiative().NOT_FOUND_TYPE, limit=100_000):
+            for mark in (doc.get("marks") or {}).values():
+                # `at` is an ISO timestamp, so it compares as text with the window's ends.
+                if start <= mark["at"].replace("T", " ") < end:
+                    counts["book_page" if mark.get("door") == "book-page" else "tasks_page"] += 1
+        _cached_not_found[(start, end)] = counts
+    return _cached_not_found[(start, end)]
+
+
+def admin_range__book_page_not_found_1d(**kargs):
+    "The day's \"I couldn't find it\" answers given in the book page's drawer."
+    return _not_found_by_door(kargs)["book_page"]
+
+
+def admin_range__tasks_page_not_found_1d(**kargs):
+    "The day's \"I couldn't find it\" answers given on a Tasks page."
+    return _not_found_by_door(kargs)["tasks_page"]
 
 
 def admin_range__other_fills_28d(**kargs):
