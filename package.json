@@ -106,7 +106,7 @@
     "@vue/server-renderer": "3.5.45",
     "minimatch": "^11.0.1",
     "bundlesize2": {
-      "glob": "^13.0.7"
+      "glob": "^14.0.0"
     }
   },
   "browserslist": [
