@@ -15,7 +15,7 @@ function renderTable(count = 8) {
             <label>Search: <input type="search"></label>
         </div>
         <table id="editions" class="editions-table--progressively-enhanced">
-            <thead><tr><th><button type="button" disabled>Edition</button></th><th><button type="button" disabled>Availability</button></th></tr></thead>
+            <thead><tr><th scope="col"><button type="button" disabled>Edition</button></th><th scope="col"><button type="button" disabled>Availability</button></th></tr></thead>
             <tbody>${titles
                 .slice(0, count)
                 .map(
