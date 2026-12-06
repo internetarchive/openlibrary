@@ -19,12 +19,11 @@ from openlibrary.core.fulltext import (
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.upstream.mybooks import get_reading_states
-from openlibrary.plugins.worksearch.results import FulltextHit, build_search_result_row
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
 from openlibrary.utils.async_utils import async_bridge
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
-    from openlibrary.core.fulltext import FulltextRow
     from openlibrary.core.reading_state import ReadingState
     from openlibrary.fastapi.search import InsideNav, SearchNav
 
@@ -58,32 +57,6 @@ def hit_editions(data: dict) -> list[Any]:
     return [row.edition for row in fulltext_page(data)[0] if row.edition]
 
 
-def build_hits(rows: list[FulltextRow], reading_states: dict[str, ReadingState], user: User | None) -> list[FulltextHit]:
-    """Build each hit's search row.
-
-    `reading_states` is the page's single lookup and `user` the reader, both passed
-    in so no row looks anything up. Rendering does no I/O, so FastAPI may call this
-    on its event loop.
-    """
-    return [
-        FulltextHit(
-            row,
-            build_search_result_row(
-                row.edition,
-                user=user,
-                availability=row.availability,
-                include_dropper=True,
-                reading_states=reading_states,
-                seq_index=seq_index,
-                show_title_year=True,
-            )
-            if row.edition
-            else None,
-        )
-        for seq_index, row in enumerate(rows)
-    ]
-
-
 def render_inside_body(
     *,
     nav: SearchNav,
@@ -96,6 +69,7 @@ def render_inside_body(
     data: dict,
     reading_states: dict[str, ReadingState],
     user: User | None,
+    debug: bool = False,
 ) -> str:
     """Render /search/inside's page body from an FTS response, for either server.
 
@@ -114,7 +88,7 @@ def render_inside_body(
         q=query,
         page=page,
         results_per_page=RESULTS_PER_PAGE,
-        hits=build_hits(rows, reading_states, user) if rows else [],
+        hits=build_fulltext_hits(rows, user=user, reading_states=reading_states, include_dropper=True, debug=debug) if rows else [],
         snippet_phrase=snippet_phrase,
         total=total,
         commified_total=commify(total),
@@ -136,7 +110,7 @@ class search_inside(delegate.page):
     path = "/search/inside"
 
     def GET(self):
-        i = web.input(q="", page=1, language=[], readable="", phrase="true")
+        i = web.input(q="", page=1, language=[], readable="", phrase="true", debug="")
         query = i.q
         page = max(1, safeint(i.page, 1))
         readable = i.readable == "true"
@@ -177,6 +151,7 @@ class search_inside(delegate.page):
             # web.py renders on its own thread, so the sync lookup is fine here.
             reading_states=get_reading_states(user, hit_editions(data)),
             user=user,
+            debug=bool(i.debug),
         )
         context.setdefault("bodyclass", []).append("search-page")
         # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.

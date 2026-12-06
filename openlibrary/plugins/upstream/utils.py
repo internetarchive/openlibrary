@@ -611,16 +611,18 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context.share_links = links
 
 
+def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None, item_type: str = "book") -> dict[str, str]:
+    """The data-* attributes that let a signed-out patron finish `action` (the button's label) after logging in."""
+    attrs = {"data-action": action, "data-title": title or "", "data-type": item_type}
+    if resume_url:
+        attrs["data-resumeurl"] = resume_url
+    return attrs
+
+
 @public
 def get_preserve_intent_attrs(action: str, title: str, item_type: str = "book", resume_url: str = "") -> str:
-    """
-    Generates data attributes for login-intent buttons.
-    Used for intent-preservation across login redirects.
-    """
-    attr = f'data-action="{web.websafe(action)}" data-title="{web.websafe(title)}" data-type="{web.websafe(item_type)}"'
-    if resume_url:
-        attr += f' data-resumeurl="{web.websafe(resume_url)}"'
-    return attr
+    """`login_intent_attrs` as an escaped attribute string, for Templetor."""
+    return " ".join(f'{name}="{web.websafe(value)}"' for name, value in login_intent_attrs(action, title, resume_url, item_type).items())
 
 
 def safeget[T](func: Callable[[], T], default=None) -> T:

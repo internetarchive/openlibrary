@@ -18,7 +18,7 @@ from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import cache, stats
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.upstream.utils import urlencode
+from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
 from openlibrary.utils import dateutil, uniq
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import (
@@ -840,14 +840,6 @@ class ReadButtonState:
         return f"{self.action.capitalize()}Listen"
 
 
-def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None) -> dict[str, str]:
-    """The data-* attributes that let a signed-out patron finish `action` on a book after logging in."""
-    attrs = {"data-action": action, "data-title": title or "", "data-type": "book"}
-    if resume_url:
-        attrs["data-resumeurl"] = resume_url
-    return attrs
-
-
 def get_read_button_state(
     ocaid: str | None,
     *,
@@ -904,8 +896,11 @@ def get_read_button_state(
 
 
 @public
-def get_lending_state(doc, user=None, check_loan_status=False) -> str:
+def get_lending_state(doc, user=None, check_loan_status=False, *, user_known: bool = False) -> str:
     """Resolves the user-facing lending/availability state of a document (Work, Edition, or Solr dict).
+
+    `user_known` says `user` is the reader already looked up, so None is a visitor
+    rather than a reason to look the reader up.
 
     Returns one of: "borrowed", "partner", "open", "printdisabled", "borrowable", "waitlist", "checkedout", "preview_only", "locate"
     """
@@ -936,7 +931,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 4. Defer checking DB for user active loan
     if not user_loan and check_loan_status and ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -947,7 +942,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 5. Check print-disabled user
     if ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -961,7 +956,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
         is_waiting = False
         if not availability.get("available_to_waitlist") and check_loan_status and ocaid:
-            if user is None:
+            if user is None and not user_known:
                 from openlibrary.accounts import get_current_user
 
                 user = get_current_user()

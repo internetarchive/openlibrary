@@ -29,7 +29,6 @@ from openlibrary.plugins.openlibrary.partials import (
     _carousel_card_book,
     _carousel_card_format,
     _solr_query_to_subject_key,
-    build_fulltext_band_hit,
     build_nearby_books_placeholder_config,
     build_stores,
     gather_nearby_books_async,
@@ -40,6 +39,7 @@ from openlibrary.plugins.openlibrary.partials import (
 from openlibrary.plugins.upstream import utils
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.yearly_reading_goals import YearlyGoal
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
 from openlibrary.utils.solr import Solr
 
 
@@ -803,10 +803,7 @@ def test_the_fulltext_band_renders_each_hits_quotes_as_html(request_context_fixt
     request_context_fixture(lang="en")
     macro.load_macros("openlibrary", lazy=True)
     with_edition = FulltextRow(ocaid="a", snippets=[Snippet([("the ", False), ("whale", True)])], edition=web.storage(key="/books/OL1M", title="A"))
-    hits = [
-        build_fulltext_band_hit(with_edition, 0),
-        build_fulltext_band_hit(FulltextRow(ocaid="b", snippets=[Snippet([("whale", True)])], title="No OL record"), 1),
-    ]
+    hits = build_fulltext_hits([with_edition, FulltextRow(ocaid="b", snippets=[Snippet([("whale", True)])], title="No OL record")], user=None, cta=False)
 
     html = render_jinja_template("FulltextSearchSuggestion.html.jinja", hits=hits, phrase='"whale"', num_found="2", total=2, see_all_url="/search/inside?q=whale")
 

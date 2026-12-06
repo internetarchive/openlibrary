@@ -74,18 +74,55 @@ CTA_EXAMPLES = {
     "not_in_library": {"doc": _work(), "lending_state": "unavailable", "is_book_page": True},
 }
 
+# What each call to action draws, and the tracking name of its click
+CTA_MARKUP = {
+    "ia_button": ("a.cta-btn--borrow", "CTAClick|Borrow"),
+    "partner": ("a.cta-btn--read", "CTAClick|Read"),
+    "waitlist": ("form.join-waitlist button", "CTAClick|JoinWaitlist"),
+    "learn_more": ('ol-button[href="/books/OL1M"]', "CTAClick|LearnMore"),
+    "worldcat": ('ol-button[href="/books/OL1M/-/borrow?action=locate"]', "CTAClick|Locate"),
+    "checked_out": ("p.waitinglist-message", None),
+    "not_in_library": ("p.waitinglist-message", None),
+}
 
-@pytest.mark.parametrize("cta", get_args(Cta.__value__))
-def test_every_cta_renders(cta, monkeypatch):
+
+def _partner_button(monkeypatch):
     acquisition = Acquisition(access="open-access", format="web", price=None, url="https://www.gutenberg.org/ebooks/1")
     button = ProviderReadButton(acquisition, "Project Gutenberg", None)
     monkeypatch.setattr(loan_status, "get_book_provider", lambda doc: MagicMock(read_button_context=MagicMock(return_value=button)))
+
+
+@pytest.mark.parametrize("cta", get_args(Cta.__value__))
+def test_every_cta_renders(cta, monkeypatch):
+    _partner_button(monkeypatch)
     example = CTA_EXAMPLES[cta]
+    selector, track_name = CTA_MARKUP[cta]
 
     status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"], is_book_page=example.get("is_book_page", False))
 
     assert status.cta == cta
-    assert _render(status).find(["a", "button", "ol-button", "p"]) is not None
+    element = _render(status).select_one(selector)
+    assert element is not None
+    assert element.get("data-ol-link-track") == track_name
+
+
+@pytest.mark.parametrize("cta", ["ia_button", "partner", "waitlist", "learn_more"])
+def test_a_carousels_tracking_name_replaces_the_default(cta, monkeypatch):
+    _partner_button(monkeypatch)
+    example = CTA_EXAMPLES[cta]
+    status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"], analytics_override="BookCarousel|{action}Click|t")
+
+    element = _render(status).select_one(CTA_MARKUP[cta][0])
+
+    assert element["data-ol-link-track"] == CTA_MARKUP[cta][1].replace("CTAClick|", "BookCarousel|") + "Click|t"
+
+
+def test_a_visitor_is_not_looked_up_again(monkeypatch):
+    """The caller passes the reader it looked up; None is a visitor, not a reason to look again."""
+    monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("looked the reader up"))
+    doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "availability": {"is_lendable": True, "available_to_borrow": True}}
+
+    assert LoanStatus.build(doc, user=None).cta == "ia_button"
 
 
 def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatch):

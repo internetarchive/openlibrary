@@ -5,11 +5,13 @@
 {% from "ReadingOptionsMenu.html.jinja" import reading_options_menu %}
 {% from "ReturnForm.html.jinja" import return_form %}
 {% macro provider_read_button(button, edition_key, track_pattern, show_locate, redirect_to) %}
+    {# The menu's library lookup needs an edition. #}
+    {% set show_locate = show_locate and edition_key %}
     {% set acquisition = button.acquisition %}
     {% set group_class = "cta-button-group cta-dropper" if show_locate else "cta-button-group" %}
     {% if button.provider_loan %}
         <div class="{{ group_class }}">
-            <a href="{{ button.provider_loan['read_url'] }}"
+            <a href="{{ button.read_url }}"
                title="{{ _('Read your loan from %(provider)s', provider=button.provider_name) }}"
                class="cta-btn cta-btn--available cta-btn--read cta-btn--external"
                target="_blank"
@@ -17,13 +19,10 @@
                data-ol-link-track="{{ track_pattern | replace('{action}', 'Read') }}">{{ _("Read") }}</a>
             {% if show_locate %}{{ reading_options_menu(edition_key) }}{% endif %}
         </div>
-        {# A Return control beside Read, matching what an Internet Archive loan shows on the book page.
-           `return_url` is the Open Library route that ends the loan via the stored token; `.get` guards a loan cached
-           before this field existed: it degrades to no button for one PROVIDER_LOANS_TTL rather than erroring, then self-heals
-           on the next fetch. This branch is book-page-only by construction: provider_loan is non-None only when
-           read_button_context is called with check_loan_status=True, which LoanStatus.build does solely on an edition book page. #}
-        {% if button.provider_loan.get('return_url') %}
-            {{ return_form(button.provider_loan['return_url'], button.loan_expiry, redirect_to, "LoanStatus|ReturnClick") }}
+        {# A Return control beside Read, as an Internet Archive loan has. Only the book page looks up the patron's loan,
+           so only it reaches this branch. #}
+        {% if button.return_url %}
+            {{ return_form(button.return_url, button.loan_expiry, redirect_to, "LoanStatus|ReturnClick") }}
         {% endif %}
     {% elif acquisition.access == 'open-access' %}
         <div class="{{ group_class }}">

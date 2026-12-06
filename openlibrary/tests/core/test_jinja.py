@@ -475,12 +475,6 @@ def _sample_search_row() -> dict[str, Any]:
     return {"row": build_search_result_row(work, user=None, highlighting=highlighting, show_librarian_extras=True)}
 
 
-# Templates that compute from their inputs (arithmetic, ranges, numeric filters)
-# can't render from RenderableUndefined alone, so they get representative data:
-# a dict, or a function that builds one inside the test's request context.
-SAMPLE_CONTEXTS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {}
-
-
 def _sample_read_button() -> dict[str, Any]:
     button = get_read_button_state("abook00", borrow=True, listen=True, edition_key="OL1M", book_title="A Book")
     return {"button": button, "edition_key": "OL1M", "track_pattern": "CTAClick|{action}"}
@@ -553,20 +547,26 @@ def test_every_sampled_macro_renders_valid_html(request_context_fixture, subtest
             assert_valid_html(str(output))
 
 
+# Where shared component macros live. The design and contribute pages' own macro files are not shared, so not scanned.
+COMPONENT_DIRS = (MACROS_DIR, TEMPLATES_DIR / "book_providers")
+
+
 def _public_macros_of_macro_only_files() -> list[tuple[str, str]]:
-    """Every exported macro in a macros/ file that holds only definitions and imports."""
+    """Every exported macro in a component file that holds only definitions and imports."""
     env = get_jinja_env()
     found = []
-    for path in sorted(MACROS_DIR.glob("*.jinja")):
-        body = [
-            node
-            for node in env.parse(path.read_text()).body
-            if not (isinstance(node, jinja2.nodes.Output) and all(isinstance(n, jinja2.nodes.TemplateData) and not n.data.strip() for n in node.nodes))
-        ]
-        if any(isinstance(node, jinja2.nodes.Macro) for node in body) and all(
-            isinstance(node, jinja2.nodes.Macro | jinja2.nodes.FromImport | jinja2.nodes.Import) for node in body
-        ):
-            found += [(path.name, node.name) for node in body if isinstance(node, jinja2.nodes.Macro) and not node.name.startswith("_")]
+    for directory in COMPONENT_DIRS:
+        for path in sorted(directory.glob("*.jinja")):
+            body = [
+                node
+                for node in env.parse(path.read_text()).body
+                if not (isinstance(node, jinja2.nodes.Output) and all(isinstance(n, jinja2.nodes.TemplateData) and not n.data.strip() for n in node.nodes))
+            ]
+            if any(isinstance(node, jinja2.nodes.Macro) for node in body) and all(
+                isinstance(node, jinja2.nodes.Macro | jinja2.nodes.FromImport | jinja2.nodes.Import) for node in body
+            ):
+                name = path.relative_to(MACROS_DIR if directory == MACROS_DIR else TEMPLATES_DIR).as_posix()
+                found += [(name, node.name) for node in body if isinstance(node, jinja2.nodes.Macro) and not node.name.startswith("_")]
     return found
 
 
@@ -594,8 +594,7 @@ def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests
     for path in sorted(macros):
         with subtests.test(template=path.name):
             tpl = env.get_template(path.name)
-            context = SAMPLE_CONTEXTS.get(path.name, {})
-            output = tpl.render(**(context() if callable(context) else context))
+            output = tpl.render()
             assert_valid_html(output)
 
     for path in sorted(templates):

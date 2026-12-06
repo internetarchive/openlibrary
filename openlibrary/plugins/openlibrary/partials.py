@@ -19,7 +19,7 @@ from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
 from openlibrary.core import cache
 from openlibrary.core.follows import PubSub
-from openlibrary.core.fulltext import FulltextRow, all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
+from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
@@ -55,7 +55,7 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
-from openlibrary.plugins.worksearch.results import FulltextHit, build_search_result_row
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -696,16 +696,6 @@ class FullTextSuggestionsPartialResult:
     has_error: bool = False
 
 
-def build_fulltext_band_hit(row: FulltextRow, seq_index: int) -> FulltextHit:
-    """One band hit. Its search row has no reader and no read/borrow button."""
-    if not row.edition:
-        return FulltextHit(row, None)
-    return FulltextHit(
-        row,
-        build_search_result_row(row.edition, user=None, cta=False, availability=row.availability, seq_index=seq_index, show_title_year=True),
-    )
-
-
 class FullTextSuggestionsPartial:
     """Handler for rendering full-text search suggestions."""
 
@@ -722,7 +712,7 @@ class FullTextSuggestionsPartial:
             macro = render_jinja_template(
                 "FulltextSearchSuggestion.html.jinja",
                 num_found=commify(total),
-                hits=[build_fulltext_band_hit(row, i) for i, row in enumerate(rows[:3])],
+                hits=build_fulltext_hits(rows[:3], user=None, cta=False),
                 phrase=all_words_query(query) if data.get("all_words_fallback") else phrase_query(query),
                 see_all_url="/search/inside?" + urlencode({"q": query}),
                 total=total,

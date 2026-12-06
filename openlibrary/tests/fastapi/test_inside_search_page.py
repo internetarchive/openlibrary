@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.inside import code as inside_code
+from openlibrary.plugins.worksearch import results
 from openlibrary.plugins.worksearch.results import FulltextHit
 
 
@@ -49,7 +50,7 @@ def patched_search(stack: ExitStack, data: dict, titles: tuple[str, ...] = ("ROW
     """Patch the FTS call and the hit builder; the builder has its own test."""
     fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
     fts.return_value = data
-    hits = stack.enter_context(patch("openlibrary.plugins.inside.code.build_hits", autospec=True))
+    hits = stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True))
     hits.return_value = _hits(*titles)
     return fts, hits
 
@@ -105,7 +106,7 @@ def test_inside_page_results(client):
     rows.assert_called_once()
     # The scan links search for the phrase FTS was sent; no reader, so no reading states
     assert "?q=%22dogs%22" in html
-    assert rows.call_args.args[1] == {}
+    assert rows.call_args.kwargs["reading_states"] == {}
 
 
 def test_inside_page_awaits_the_reading_state_lookup(client):
@@ -128,7 +129,7 @@ def test_inside_page_awaits_the_reading_state_lookup(client):
     fts.assert_awaited_once()
     async_states.assert_awaited_once()
     blocking.assert_not_called()
-    assert rows.call_args.args[1] == states
+    assert rows.call_args.kwargs["reading_states"] == states
 
 
 def test_inside_page_single_hit_uses_the_singular_form(client):
@@ -292,8 +293,8 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
     with ExitStack() as stack:
         fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
         fts.side_effect = lambda q, **kwargs: _fts_response(f"{q}-ocaid", total=1)
-        hits = stack.enter_context(patch("openlibrary.plugins.inside.code.build_hits", autospec=True))
-        hits.side_effect = lambda rows, reading_states, user: _hits(*(row.ocaid for row in rows))
+        hits = stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True))
+        hits.side_effect = lambda rows, **kwargs: _hits(*(row.ocaid for row in rows))
         responses = fetch_concurrently(site_page_app(pages), [(f"/search/inside?q=query-{i}", {}) for i in range(n)])
 
     for i, response in enumerate(responses):
@@ -305,12 +306,12 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert not any(f">query-{j}-ocaid</a>" in html for j in range(n) if j != i)
 
 
-def test_build_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch, request_context_fixture):
+def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch, request_context_fixture):
     """Building takes the page's reading states and looks nothing up itself, so the
     route can call it on the event loop.
     """
     request_context_fixture(lang="en")
-    monkeypatch.setattr(inside_code, "get_current_user", lambda: pytest.fail("building looked the reader up"))
+    monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("building looked the reader up"))
     reader = object()
     edition = {"key": "/books/OL1M"}
     rows = [
@@ -319,9 +320,9 @@ def test_build_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatc
     ]
     states = {"/works/OL1W": {"shelf": "want_to_read"}}
     build = MagicMock(return_value="built-row")
-    monkeypatch.setattr(inside_code, "build_search_result_row", build)
+    monkeypatch.setattr(results, "build_search_result_row", build)
 
-    hits = inside_code.build_hits(rows, states, reader)
+    hits = results.build_fulltext_hits(rows, user=reader, reading_states=states, include_dropper=True)
 
     assert build.call_args.args == (edition,)
     assert build.call_args.kwargs["include_dropper"] is True
@@ -348,7 +349,7 @@ def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fix
     with ExitStack() as stack:
         fts = stack.enter_context(patch("openlibrary.plugins.inside.code.fulltext_search_async", new_callable=AsyncMock))
         fts.return_value = _fts_response("a", total=45)
-        stack.enter_context(patch("openlibrary.plugins.inside.code.build_hits", autospec=True, return_value=_hits("row")))
+        stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True, return_value=_hits("row")))
         result = inside_code.search_inside().GET()
 
     assert result.title == "rabbit - Full-text search"  # web.py's layout reads the title from here

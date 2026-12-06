@@ -67,7 +67,7 @@ def register_jinja_helpers(env: Environment) -> None:
     env.filters["datestr"] = datestr
     env.filters["datetimestr_utc"] = datetimestr_utc
     # Items may be Markup (links); plain strings are escaped, so the list is safe HTML.
-    env.filters["commify_list"] = lambda items: Markup(commify_list(_markupsafe_escape(x) for x in items))
+    env.filters["commify_list"] = lambda items: Markup(commify_list([_markupsafe_escape(x) for x in items]))
     env.filters["extract_year"] = extract_year
 
     # A force-escape filter that works even under autoescape=True.

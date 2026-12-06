@@ -9,12 +9,12 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from datetime import datetime
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
 
 from openlibrary.book_providers import ProviderReadButton, get_book_provider
-from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state, login_intent_attrs
+from openlibrary.core.lending import ReadButtonState, get_lending_state, get_read_button_state
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.upstream.utils import login_intent_attrs
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
@@ -40,7 +40,8 @@ class LoanTimings:
 class LoanStatus:
     """A book's read/borrow call to action. The fields are its inputs and finished lookups; the properties derive the rest."""
 
-    key: str
+    # The OLID when the doc is an edition; None for a work
+    edition_key: str | None
     lending_state: str
     is_book_page: bool
     signed_in: bool
@@ -84,7 +85,7 @@ class LoanStatus:
         edition_key = _edition_key(key)
 
         if lending_state is None:
-            lending_state = get_lending_state(doc, user=user, check_loan_status=check_loan_status)
+            lending_state = get_lending_state(doc, user=user, check_loan_status=check_loan_status, user_known=True)
 
         waiting_loan_secs = 0.0
         waiting_loan: dict | None = None
@@ -126,7 +127,7 @@ class LoanStatus:
             )
 
         return cls(
-            key=key,
+            edition_key=edition_key,
             lending_state=lending_state,
             is_book_page=is_book_page,
             signed_in=bool(user),
@@ -145,10 +146,6 @@ class LoanStatus:
         )
 
     @property
-    def edition_key(self) -> str | None:
-        return _edition_key(self.key)
-
-    @cached_property
     def cta(self) -> Cta | None:
         return _cta(self.lending_state, is_book_page=self.is_book_page, edition_key=self.edition_key, has_partner_button=self.provider_button is not None)
 

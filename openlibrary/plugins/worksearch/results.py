@@ -387,3 +387,38 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         rating=_html(rating),
         footer=Markup(sanitize(str(footer))) if footer else None,
     )
+
+
+def build_fulltext_hits(
+    rows: list[FulltextRow],
+    *,
+    user: User | None,
+    reading_states: dict | None = None,
+    cta: bool = True,
+    include_dropper: bool = False,
+    debug: bool = False,
+) -> list[FulltextHit]:
+    """Each search-inside hit with its book's search row.
+
+    `user` and `reading_states` are the page's own lookups, so building looks
+    nothing up and FastAPI may call it on its event loop.
+    """
+    return [
+        FulltextHit(
+            row,
+            build_search_result_row(
+                row.edition,
+                user=user,
+                cta=cta,
+                availability=row.availability,
+                include_dropper=include_dropper,
+                reading_states=reading_states,
+                seq_index=seq_index,
+                show_title_year=True,
+                debug=debug,
+            )
+            if row.edition
+            else None,
+        )
+        for seq_index, row in enumerate(rows)
+    ]

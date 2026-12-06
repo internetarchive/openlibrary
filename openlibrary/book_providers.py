@@ -210,6 +210,15 @@ class ProviderReadButton:
         expiry = self.provider_loan.get("expiry") if self.provider_loan else None
         return datetime.fromisoformat(expiry) if expiry else None
 
+    @property
+    def read_url(self) -> str | None:
+        return self.provider_loan["read_url"] if self.provider_loan else None
+
+    @property
+    def return_url(self) -> str | None:
+        """The Open Library route that ends the loan; a loan cached before it was stored has none."""
+        return self.provider_loan.get("return_url") if self.provider_loan else None
+
 
 class IALiteMetadata(TypedDict):
     boxid: set[str]
