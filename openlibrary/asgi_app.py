@@ -21,7 +21,7 @@ from openlibrary.fastapi import proxy
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
-from openlibrary.utils import prometheus, prometheus_multiprocess, saturation_metrics, server_timing
+from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
 from openlibrary.utils.request_context import set_context_from_fastapi
 from openlibrary.utils.sentry import Sentry, init_sentry
@@ -313,6 +313,13 @@ def create_app() -> FastAPI | None:
         response = await call_next(request)
         if "X-Served-By" not in response.headers:
             response.headers["X-Served-By"] = "FastAPI"
+        return response
+
+    @app.middleware("http")
+    async def add_content_security_policy(request: Request, call_next):
+        """Sends the report-only policy in openlibrary/utils/csp.py; pages proxied from web.py already carry it."""
+        response = await call_next(request)
+        response.headers.setdefault(csp.HEADER, csp.POLICY)
         return response
 
     # Add prometheus metrics. web.py records the same ones; see openlibrary/utils/prometheus.py
