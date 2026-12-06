@@ -48,17 +48,47 @@
   margin-bottom: var(--spacing-stack-xs);
 }
 .imports-nav-op__summary {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: center;
   padding: var(--spacing-2xs) var(--spacing-inset-sm);
   border-radius: var(--border-radius-menu-row);
   color: var(--color-text);
   font-size: var(--font-size-label-large);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
-  list-style-position: inside;
+  list-style: none;
+}
+/* Replace the default disclosure triangle with a subtle, hand-drawn +/- control:
+   a muted square with a plus that becomes a minus when the section is open. */
+.imports-nav-op__summary::-webkit-details-marker {
+  display: none;
+}
+.imports-nav-op__summary::before {
+  content: "+";
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-badge);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label-medium);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+}
+.imports-nav-op[open] .imports-nav-op__summary::before {
+  content: "\2212"; /* minus sign */
 }
 @media (hover: hover) and (pointer: fine) {
   .imports-nav-op__summary:hover {
     background-color: var(--color-surface-sunken);
+  }
+  .imports-nav-op__summary:hover::before {
+    border-color: var(--color-border);
+    color: var(--color-text);
   }
 }
 .imports-nav-op .ds__nav-list {

@@ -35,7 +35,7 @@
                             </ul>
                         {% elif s.id == "patches" %}
                             {% for category in categories %}
-                                <details class="imports-nav-op" open>
+                                <details class="imports-nav-op">
                                     <summary class="imports-nav-op__summary">{{ category.title }}</summary>
                                     <ul class="ds__nav-list">
                                         {% for cap in category.capabilities %}
