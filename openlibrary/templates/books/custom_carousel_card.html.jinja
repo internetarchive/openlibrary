@@ -86,7 +86,8 @@
         </div>
     {% endif %}
     <div class="ol-action-row">
-        <div class="ol-macro-wrapper">{{ loan_status_cta(loan_status) }}</div>
+        {# Only ol-carousel rows (the cards with a book cover) shrink .cta-btn to match (buttonCta.css); grid rows stay medium. #}
+        <div class="ol-macro-wrapper">{{ loan_status_cta(loan_status, size="small" if book_cover else "medium", track="BookCarousel|{action}Click|" ~ key) }}</div>
         {% if loan and loan.get('resource_type') == 'bookreader' %}
             <div class="ol-return-wrapper cta-button-group">
                 <form action="/borrow/ia/{{ loan.get('ocaid') }}"

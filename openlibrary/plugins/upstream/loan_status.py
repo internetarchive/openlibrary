@@ -54,9 +54,6 @@ class LoanStatus:
     # The patron's place in line ({"position", "wl_size"}), when they are on the waitlist
     waiting_loan: dict | None = None
     loan_expiry: datetime | None = None
-    analytics_override: str | None = None
-    cta_size: str = "medium"
-    redirect_to: str = ""
     timings: LoanTimings | None = None
 
     @classmethod
@@ -69,12 +66,9 @@ class LoanStatus:
         listen: bool = True,
         is_book_page: bool = False,
         check_loan_status: bool = False,
-        analytics_override: str | None = None,
         in_carousel: bool = False,
         lending_state: str | None = None,
-        cta_size: str = "medium",
         debug: bool = False,
-        redirect_to: str = "",
     ) -> LoanStatus:
         """Do the lookups for `doc`'s call to action.
 
@@ -84,12 +78,9 @@ class LoanStatus:
         :param listen: offer Listen in the reading-options menu.
         :param is_book_page: the /works and /books pages, which add the preview, the library lookup and status lines.
         :param check_loan_status: look up the reader's own loan and place in line.
-        :param analytics_override: the tracking name of a click, with `{action}` for the action.
         :param in_carousel: a carousel card, which has no room for the reading-options menu.
         :param lending_state: the state when the caller already has it (the book page), so it is not worked out again.
-        :param cta_size: the Learn More button's size; ol-carousel cards pass "small", and buttonCta.css sizes .cta-btn to match.
         :param debug: keep how long the lookups took, to print.
-        :param redirect_to: where a return form comes back to.
         """
         started = time.time()
         availability = (doc.availability or {}) if hasattr(doc, "availability") else doc.get("availability", {})
@@ -153,9 +144,6 @@ class LoanStatus:
             provider_button=provider_button,
             waiting_loan=waiting_loan,
             loan_expiry=datetime.fromisoformat(user_loan["expiry"]) if user_loan and user_loan.get("expiry") else None,
-            analytics_override=analytics_override,
-            cta_size=cta_size,
-            redirect_to=redirect_to,
             timings=LoanTimings(waiting_loan_secs, get_loan_secs, time.time() - started) if debug else None,
         )
 
@@ -203,11 +191,6 @@ class LoanStatus:
     @property
     def join_waitlist_attrs(self) -> dict[str, str]:
         return login_intent_attrs(_("Join Waitlist"), self.book_title)
-
-    @property
-    def track_pattern(self) -> str:
-        """The data-ol-link-track name for a click, with `{action}` where the action goes."""
-        return self.analytics_override or "CTAClick|{action}"
 
 
 def _cta(lending_state: str, *, is_book_page: bool, edition_key: str | None, has_partner_button: bool) -> Cta | None:
