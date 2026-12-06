@@ -83,6 +83,7 @@ def test_now_renders_the_page(row_macro, trending_data):
         "seq_index": 0,
         "include_dropper": True,
         "reading_states": {},
+        "debug": False,
     }
 
 

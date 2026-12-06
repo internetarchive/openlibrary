@@ -142,6 +142,7 @@ def _rows(logged_books: list[Any], period: str, periods: dict[str, str], user: U
             seq_index=seq_index,
             include_dropper=True,
             reading_states=reading_states,
+            debug=False,
         )
         rows.append(Markup(str(rendered["__body__"])))
     return rows
