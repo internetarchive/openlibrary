@@ -4,8 +4,8 @@ import builtins
 import io
 import json
 import pathlib
-import textwrap
-from datetime import date
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 import jinja2
@@ -16,16 +16,22 @@ from bs4 import BeautifulSoup
 from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
 from markupsafe import Markup
-from markupsafe import escape as _markupsafe_escape
 
+from infogami.utils import macro
 from openlibrary import i18n as i18n_module
+from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.fulltext import FulltextRow, Snippet
+from openlibrary.core.helpers import commify, format_decimal
+from openlibrary.core.jinja import get_jinja_env, register_jinja_helpers
+from openlibrary.core.lending import get_read_button_state
 from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
+from openlibrary.plugins.upstream.loan_status import LoanStatus
+from openlibrary.plugins.worksearch.results import FulltextHit, TrendingBadge, build_search_result_row
 from openlibrary.utils.request_context import req_context
 
 MACROS_DIR = pathlib.Path(__file__).resolve().parents[3] / "openlibrary" / "macros"
@@ -114,10 +120,7 @@ def _create_validation_env() -> jinja2.Environment:
     # static_url is a true Jinja global (like icon) — used by many templates.
     # For validation, stub it so it does not require built files on disk.
     env.globals["static_url"] = lambda path: f"/static/{path}"
-
-    env.filters["force_escape"] = lambda s: _markupsafe_escape(str(s).strip())
-
-    env.filters["dedent"] = lambda s: textwrap.dedent(str(s)).strip()
+    register_jinja_helpers(env)
 
     return env
 
@@ -301,6 +304,19 @@ class TestGetJinjaEnv:
         upstream_static_url.cache_clear()
         get_jinja_env.cache_clear()
 
+    def test_commify_and_format_decimal_use_request_context_lang(self, monkeypatch, request_context_fixture):
+        """commify and format_decimal read req_context.lang rather than web.ctx.lang."""
+        monkeypatch.setattr(web, "ctx", web.storage())
+        request_context_fixture(lang="de")
+        assert commify(1234) == "1.234"
+        assert format_decimal(3.5) == "3,5"
+
+    def test_commify_list_escapes_text_and_keeps_markup(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        template = get_jinja_env().from_string("{{ items | commify_list }}")
+        rendered = template.render(items=["<b>Ann</b>", Markup('<a href="/a">Bo</a>')])
+        assert rendered == '&lt;b&gt;Ann&lt;/b&gt; and <a href="/a">Bo</a>'
+
     def test_has_autoescape_enabled(self):
         """Should have autoescaping enabled."""
         env = get_jinja_env()
@@ -442,23 +458,122 @@ def test_ngettext_formats_named_placeholders(request_context_fixture):
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3, num=7) }}").render() == "7 books"
 
 
-# Templates that compute from their inputs (arithmetic, ranges, numeric filters)
-# can't render from RenderableUndefined alone, so they get representative data.
-SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
-    "BookByline.html.jinja": {
-        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A"}, {"name": "Anonymous"}],
+def _sample_search_row() -> dict[str, Any]:
+    """A row with every optional part, built the way the page builds it."""
+    work = {
+        "key": "/works/OL1W",
+        "title": "A Book",
+        "author_key": ["OL21594A"],
+        "author_name": ["Jane Austen"],
+        "first_publish_year": 1813,
+        "edition_count": 2,
+        "ia": ["abook00", "abook01"],
+        "editions": {"docs": [{"key": "/books/OL1M", "title": "A Book", "ia": ["abook00"]}]},
+        "availability": {"is_lendable": True, "available_to_borrow": True},
+    }
+    highlighting = {"subject": ["<em>Fiction</em>"], "chapter": ["OL1M | 1|<em>Chapter</em>|12"]}
+    return {"row": build_search_result_row(work, user=None, highlighting=highlighting, show_librarian_extras=True)}
+
+
+def _sample_read_button() -> dict[str, Any]:
+    button = get_read_button_state("abook00", borrow=True, listen=True, edition_key="OL1M", book_title="A Book")
+    return {"button": button, "edition_key": "OL1M", "track_pattern": "CTAClick|{action}"}
+
+
+def _sample_provider_read_button() -> dict[str, Any]:
+    acquisition = Acquisition(access="borrow", format="web", price=None, url="https://lenny.example/borrow", provider_name="lenny")
+    loan = {"read_url": "https://lenny.example/read", "return_url": "/borrow/lenny/OL1M/return", "expiry": "2026-12-05T00:00:00"}
+    return {
+        "button": ProviderReadButton(acquisition, "Lenny", loan),
+        "edition_key": "OL1M",
+        "track_pattern": "CTAClick|{action}",
+        "show_locate": True,
+        "redirect_to": "/books/OL1M",
+    }
+
+
+def _sample_loan_status() -> dict[str, Any]:
+    doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "loan": {"expiry": "2026-12-05T00:00:00"}}
+    return {"status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True)}
+
+
+def _sample_fulltext_hit() -> dict[str, Any]:
+    row = FulltextRow(ocaid="abook00", snippets=[Snippet([("the ", False), ("whale", True)])], edition={"key": "/books/OL1M", "title": "A Book"})
+    return {"hit": FulltextHit(row, build_search_result_row(row.edition, user=None, cta=False)), "phrase": '"whale"'}
+
+
+# Macro files hold only definitions, so each macro is called with representative arguments.
+SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str, Any]]] = {
+    ("BookByline.html.jinja", "book_byline"): {
+        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A", "birth_date": "1775"}, {"name": "Anonymous"}],
         "limit": 1,
         "overflow_url": "/works/OL66554W",
-        "attrs": "",
-        "show_years": False,
-        "commify_list": ", ".join,
+        "show_years": True,
     },
-    "StarRatingsComponent.html.jinja": {"ratings_count": 3, "ratings_average": 3.5, "cls": "", "microdata": True},
-    "TrendingBadge.html.jinja": {
-        "doc": {"trending_z_score": 1.5, "trending_score_hourly_sum": 4, "trending_score_daily_0": 2},
-        "today": lambda: date(2026, 12, 5),
+    ("BookPreview.html.jinja", "book_preview"): {"ocaid": "abook00"},
+    ("CarouselSkeleton.html.jinja", "carousel_skeleton"): {"title": "Trending", "title_link": True, "header": True, "see_all": True},
+    ("CheckWorldcat.html.jinja", "check_worldcat"): {"edition_key": "OL1M"},
+    ("CodeBlock.html.jinja", "code_block"): {"caller": lambda: "<p>An example</p>"},
+    ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
+    ("FulltextHit.html.jinja", "fulltext_hit"): _sample_fulltext_hit,
+    ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,
+    ("NotInLibrary.html.jinja", "not_in_library"): {},
+    ("PreviewSearchInside.html.jinja", "preview_search_inside"): {"ocaid": "abook00"},
+    ("ReadButton.html.jinja", "read_button"): _sample_read_button,
+    ("ReadingOptionsMenu.html.jinja", "reading_options_menu"): {"edition_key": "OL1M", "listen_url": "/listen", "listen_track_name": "CTAClick|Listen"},
+    ("ReturnForm.html.jinja", "return_form"): {
+        "action_url": "/borrow/ia/abook00",
+        "expiry": datetime(2026, 12, 5),
+        "redirect_to": "/books/OL1M",
+        "track_name": "LoanStatus|ReturnClick",
     },
+    ("SearchResultsWork.html.jinja", "search_result"): _sample_search_row,
+    ("StarRatingsByline.html.jinja", "star_ratings_byline"): {"ratings_count": 3, "ratings_average": 3.5, "want_to_read_count": 1200},
+    ("StarRatingsComponent.html.jinja", "star_ratings"): {"ratings_count": 3, "ratings_average": 3.5},
+    ("TrendingBadge.html.jinja", "trending_badge"): {"badge": TrendingBadge(1.5, [2, 0, 0, 0, 0, 0, 0, 4])},
+    ("TruncateString.html.jinja", "truncate_string"): {"s": "A long title", "n": 5},
+    ("book_providers/read_button.html.jinja", "provider_read_button"): _sample_provider_read_button,
 }
+
+
+def test_every_sampled_macro_renders_valid_html(request_context_fixture, subtests):
+    request_context_fixture(lang="en")
+    macro.load_macros("openlibrary", lazy=True)
+    env = get_jinja_env()
+    for (template, name), args in SAMPLE_MACRO_CALLS.items():
+        with subtests.test(macro=f"{template}:{name}"):
+            output = getattr(env.get_template(template).module, name)(**(args() if callable(args) else args))
+            assert output.strip()
+            assert_valid_html(str(output))
+
+
+# Where shared component macros live. The design and contribute pages' own macro files are not shared, so not scanned.
+COMPONENT_DIRS = (MACROS_DIR, TEMPLATES_DIR / "book_providers")
+
+
+def _public_macros_of_macro_only_files() -> list[tuple[str, str]]:
+    """Every exported macro in a component file that holds only definitions and imports."""
+    env = get_jinja_env()
+    found = []
+    for directory in COMPONENT_DIRS:
+        for path in sorted(directory.glob("*.jinja")):
+            body = [
+                node
+                for node in env.parse(path.read_text()).body
+                if not (isinstance(node, jinja2.nodes.Output) and all(isinstance(n, jinja2.nodes.TemplateData) and not n.data.strip() for n in node.nodes))
+            ]
+            if any(isinstance(node, jinja2.nodes.Macro) for node in body) and all(
+                isinstance(node, jinja2.nodes.Macro | jinja2.nodes.FromImport | jinja2.nodes.Import) for node in body
+            ):
+                name = path.relative_to(MACROS_DIR if directory == MACROS_DIR else TEMPLATES_DIR).as_posix()
+                found += [(name, node.name) for node in body if isinstance(node, jinja2.nodes.Macro) and not node.name.startswith("_")]
+    return found
+
+
+def test_every_macro_in_a_macro_file_has_a_sample_call():
+    """A macro-only file renders nothing on its own, so only a sample call checks its HTML."""
+    missing = [macro for macro in _public_macros_of_macro_only_files() if macro not in SAMPLE_MACRO_CALLS]
+    assert not missing, f"Add these to SAMPLE_MACRO_CALLS: {missing}"
 
 
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):
@@ -479,7 +594,7 @@ def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests
     for path in sorted(macros):
         with subtests.test(template=path.name):
             tpl = env.get_template(path.name)
-            output = tpl.render(**SAMPLE_CONTEXTS.get(path.name, {}))
+            output = tpl.render()
             assert_valid_html(output)
 
     for path in sorted(templates):
