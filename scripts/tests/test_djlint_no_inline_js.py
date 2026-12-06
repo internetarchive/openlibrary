@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.djlint_no_inline_js import ALLOWED_FOLDERS, ALLOWLIST, CODE, check, find_inline_js
+from scripts.djlint_no_inline_js import ALLOWED_FOLDERS, CODE, check, find_inline_js
 
 REPO = Path(__file__).resolve().parents[2]
 TEMPLATES = sorted(path for folder in ("openlibrary/templates", "openlibrary/macros") for path in (REPO / folder).rglob("*.html.jinja"))
@@ -55,15 +55,6 @@ def test_reports_position_after_jinja_comment():
     assert [(line, column) for line, column, _ in find_inline_js(source)] == [(4, 2)]
 
 
-def test_allowlist_must_match_exact_count():
-    path, (count, _reason) = next(iter(ALLOWLIST.items()))
-    script = "<script>x()</script>\n"
-    assert check(script * count, path) == []
-    assert len(check(script * (count + 1), path)) == count + 1
-    [(_line, _column, message)] = check(script * (count - 1), path)
-    assert "remove it" in message or "set its count" in message
-
-
 @pytest.mark.parametrize("template", TEMPLATES, ids=lambda path: path.relative_to(REPO).as_posix())
 def test_template_has_no_unlisted_inline_js(template):
     path = template.relative_to(REPO).as_posix()
@@ -71,18 +62,10 @@ def test_template_has_no_unlisted_inline_js(template):
     assert violations == [], "\n".join(f"{path}:{line}:{column}: {reason}" for line, column, reason in violations)
 
 
-def test_allowlist_only_names_existing_templates():
-    assert [path for path in ALLOWLIST if not (REPO / path).is_file()] == []
-
-
 @pytest.mark.parametrize("folder", ALLOWED_FOLDERS)
 def test_allowed_folder_still_has_inline_js(folder):
     templates = [path for path in TEMPLATES if path.relative_to(REPO).as_posix().startswith(folder)]
     assert any(find_inline_js(path.read_text(encoding="utf-8")) for path in templates), f"No inline JS left in {folder}: remove it from ALLOWED_FOLDERS"
-
-
-def test_allowed_folder_is_not_also_in_allowlist():
-    assert [path for path in ALLOWLIST if path.startswith(tuple(ALLOWED_FOLDERS))] == []
 
 
 def test_rule_cannot_be_switched_off_in_djlint_config():
