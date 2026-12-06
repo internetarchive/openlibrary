@@ -48,7 +48,9 @@ def _render(status) -> BeautifulSoup:
         ("open", True, "OL1M", False, "ia_button"),
         ("printdisabled", False, None, False, "ia_button"),
         ("borrowable", False, None, False, "ia_button"),
-        ("partner", False, None, True, "partner"),
+        ("partner", False, "OL1M", True, "partner"),
+        ("partner", False, None, True, "learn_more"),
+        ("partner", True, None, True, None),
         ("partner", True, "OL1M", False, None),
         ("waitlist", False, None, False, "waitlist"),
         ("preview_only", False, "OL1M", False, "learn_more"),
@@ -123,6 +125,18 @@ def test_a_visitor_is_not_looked_up_again(monkeypatch):
     doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "availability": {"is_lendable": True, "available_to_borrow": True}}
 
     assert LoanStatus.build(doc, user=None).cta == "ia_button"
+
+
+@pytest.mark.parametrize(
+    ("template", "macro_name", "argument"),
+    [
+        ("BookPreview.html.jinja", "book_preview", "ocaid"),
+        ("PreviewSearchInside.html.jinja", "preview_search_inside", "ocaid"),
+        ("CheckWorldcat.html.jinja", "check_worldcat", "edition_key"),
+    ],
+)
+def test_a_button_without_its_scan_or_edition_renders_nothing(template, macro_name, argument):
+    assert render_jinja_macro(template, macro_name, **{argument: None}).strip() == ""
 
 
 def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatch):

@@ -42,7 +42,7 @@ def render_jinja_macro(template_name: str, macro_name: str, /, **kwargs: Any) ->
 
     For Templetor and Python callers of a reusable piece; a Jinja template imports
     the macro instead. Usage in a Templetor template:
-        $:render_jinja_macro("ReturnForm.html.jinja", "return_form", action_url=url, expiry=None)
+        $:render_jinja_macro("ReturnForm.html.jinja", "return_form", action_url=url, expiry=None, redirect_to=request.fullpath)
     """
     macro = getattr(get_jinja_env().get_template(template_name).module, macro_name)
     with server_timing.timed_render("render-jinja"):

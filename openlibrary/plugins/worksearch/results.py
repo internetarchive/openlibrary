@@ -163,10 +163,6 @@ def _html(value: CallerHtml) -> Markup | None:
     return escape(value)
 
 
-def _feed_entry(log: dict | None) -> FeedEntry | None:
-    return FeedEntry(log["username"], log["shelf"], log["updated"]) if log else None
-
-
 def _trending_badge(doc: Any) -> TrendingBadge:
     weekday = today().weekday()
     daily = [doc.get(f"trending_score_daily_{day % 7}", 0) for day in range(weekday, weekday - 7, -1)]
@@ -259,6 +255,21 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     layout: str | None = None,
     debug: bool = False,
 ) -> SearchResultRow:
+    """One search result row's data, with every lookup done.
+
+    :param doc: a Solr or Infogami work or edition.
+    :param user: the reader, already looked up; None for a visitor.
+    :param decorations: caller HTML (see `CallerHtml`), as are `extra`, `attrs`, `rating` and `footer`; a plain string is escaped.
+    :param cta: build the read/borrow call to action.
+    :param availability: the doc's availability, when the caller fetched it.
+    :param highlighting: Solr's highlighting for the doc, for its subject and chapter matches.
+    :param include_dropper: show the shelf button.
+    :param reading_states: `get_reading_states()` for the whole page, keyed by work key, so a page is one round of
+        queries; left out, the shelf button looks its own up.
+    :param seq_index: the row's place on the page; covers after the fourth load lazily.
+    :param layout: "grid" puts the shelf button on the cover.
+    :param debug: keep how long the loan lookups took, to print.
+    """
     doc_type = (
         "infogami_work"
         if doc.get("type", {}).get("key") == "/type/work"
@@ -357,7 +368,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         cover=cover,
         cover_w=cover_w,
         cover_h=cover_h,
-        log=_feed_entry(doc.get("log")),
+        log=FeedEntry(log["username"], log["shelf"], log["updated"]) if (log := doc.get("log")) else None,
         series=_series_edge(doc, doc_type),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
@@ -400,8 +411,8 @@ def build_fulltext_hits(
 ) -> list[FulltextHit]:
     """Each search-inside hit with its book's search row.
 
-    `user` and `reading_states` are the page's own lookups, so building looks
-    nothing up and FastAPI may call it on its event loop.
+    `user` and `reading_states` are the page's own lookups, so no row looks up the
+    reader or their shelves. The editions' works are still read from Infobase.
     """
     return [
         FulltextHit(

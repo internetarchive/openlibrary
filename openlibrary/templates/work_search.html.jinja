@@ -5,7 +5,7 @@
 
    Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
-   quality_criteria, result_rows (SearchResultRows), facets_html, selected_facets_html, total_pages and the user's
+   quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext,
    passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.

@@ -1050,7 +1050,7 @@ def get_loan_history_data(username: str, page: int, s3_cookie: str | None) -> di
 
     # Create 'placeholders' dicts for items in the Internet Archive loan history,
     # but absent from Open Library, and then add loan history.
-    # ia_only['loan'] isn't set because `LoanStatus.html` reads it as a current
+    # ia_only['loan'] isn't set because `LoanStatus.build` reads it as a current
     # loan. No apparently way to distinguish between current and past loans with
     # this API call.
     ia_only_loans = [{"ocaid": ocaid} for ocaid in ocaids if ocaid not in editions_map]

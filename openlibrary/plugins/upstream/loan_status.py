@@ -76,13 +76,27 @@ class LoanStatus:
         debug: bool = False,
         redirect_to: str = "",
     ) -> LoanStatus:
-        """Do the lookups for `doc`'s call to action."""
+        """Do the lookups for `doc`'s call to action.
+
+        :param doc: a Work, an Edition or a Solr dict.
+        :param user: the reader, already looked up; None for a visitor, who is not looked up again.
+        :param work_key: where Learn More goes instead of `doc`'s own page.
+        :param listen: offer Listen in the reading-options menu.
+        :param is_book_page: the /works and /books pages, which add the preview, the library lookup and status lines.
+        :param check_loan_status: look up the reader's own loan and place in line.
+        :param analytics_override: the tracking name of a click, with `{action}` for the action.
+        :param in_carousel: a carousel card, which has no room for the reading-options menu.
+        :param lending_state: the state when the caller already has it (the book page), so it is not worked out again.
+        :param cta_size: the Learn More button's size; ol-carousel cards pass "small", and buttonCta.css sizes .cta-btn to match.
+        :param debug: keep how long the lookups took, to print.
+        :param redirect_to: where a return form comes back to.
+        """
         started = time.time()
         availability = (doc.availability or {}) if hasattr(doc, "availability") else doc.get("availability", {})
         ocaid = doc.get("ocaid") or availability.get("identifier")
         book_title = doc.get("title") if hasattr(doc, "get") else getattr(doc, "title", None)
         key = doc["key"]
-        edition_key = _edition_key(key)
+        edition_key = key.split("/")[2] if key.startswith("/books/") else None
 
         if lending_state is None:
             lending_state = get_lending_state(doc, user=user, check_loan_status=check_loan_status, user_known=True)
@@ -196,19 +210,19 @@ class LoanStatus:
         return self.analytics_override or "CTAClick|{action}"
 
 
-def _edition_key(key: str) -> str | None:
-    """The OLID of an edition key like /books/OL1M; None for a work."""
-    parts = key.split("/")
-    return parts[2] if parts[1] == "books" else None
-
-
 def _cta(lending_state: str, *, is_book_page: bool, edition_key: str | None, has_partner_button: bool) -> Cta | None:
-    """Off the book page a book always ends in a button; one that can't be read here links to its page."""
+    """Which call to action a book gets. Off the book page, one that can be read or borrowed here gets its button,
+    and one that can't links to its page."""
     if lending_state in IA_BUTTON_STATES:
         return "ia_button"
     if lending_state == "partner":
         # A provider with no readable acquisition gets no button at all, not the fallbacks below.
-        return "partner" if has_partner_button else None
+        if not has_partner_button:
+            return None
+        if edition_key:
+            return "partner"
+        # The partner's buttons link through an edition (/books/<OLID>/-/borrow), so a work links to its page.
+        return None if is_book_page else "learn_more"
     if lending_state == "waitlist":
         return "waitlist"
     if not is_book_page:
