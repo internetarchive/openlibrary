@@ -1,32 +1,12 @@
-"""The Content-Security-Policy that HTML pages are sent with, in report-only mode.
+"""The report-only Content-Security-Policy sent with every response.
 
-Browsers block nothing. They log each script the policy would block to the console and
-fire a `securitypolicyviolation` event, so inline JS shows up as a problem in DevTools
+Browsers block nothing. On the pages they render, they log each script the policy would block
+to the console and fire a `securitypolicyviolation` event, so inline JS shows up in DevTools
 and in browser tests. There is no report-uri, so nothing is sent anywhere.
 """
 
 HEADER = "Content-Security-Policy-Report-Only"
 
-SCRIPT_SOURCES = (
-    "'self'",
-    # Matomo's Tag Manager container (apollo), and donate.js when ?dev_host= points at an IA host.
-    "https://*.archive.org",
-    # reCAPTCHA on the signup form loads from recaptcha.net, then pulls its code from gstatic.
-    "https://www.recaptcha.net",
-    "https://www.gstatic.com",
-)
-
-POLICY = "; ".join(
-    [
-        f"script-src {' '.join(SCRIPT_SOURCES)}",
-        "object-src 'none'",
-        "base-uri 'self'",
-    ]
-)
-
-
-def applies_to(content_type: str | None) -> bool:
-    """Whether a response with this Content-Type gets the policy; None means none was set."""
-    if content_type is None:
-        return True
-    return content_type.split(";")[0].strip().lower() == "text/html"
+# *.archive.org: Matomo's container (apollo), and donate.js when ?dev_host= names an IA host.
+# reCAPTCHA on the signup form loads from recaptcha.net, then pulls its code from gstatic.
+POLICY = "script-src 'self' https://*.archive.org https://www.recaptcha.net https://www.gstatic.com; object-src 'none'; base-uri 'self'"

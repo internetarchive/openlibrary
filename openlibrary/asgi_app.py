@@ -315,13 +315,9 @@ def create_app() -> FastAPI | None:
 
     @app.middleware("http")
     async def add_content_security_policy(request: Request, call_next):
-        """Sends HTML pages with the report-only policy in openlibrary/utils/csp.py.
-
-        Pages proxied from web.py already carry it.
-        """
+        """Sends the report-only policy in openlibrary/utils/csp.py; pages proxied from web.py already carry it."""
         response = await call_next(request)
-        if csp.HEADER not in response.headers and csp.applies_to(response.headers.get("content-type")):
-            response.headers[csp.HEADER] = csp.POLICY
+        response.headers.setdefault(csp.HEADER, csp.POLICY)
         return response
 
     # Add prometheus metrics. web.py records the same ones; see openlibrary/utils/prometheus.py

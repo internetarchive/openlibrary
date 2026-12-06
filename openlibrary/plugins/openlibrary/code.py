@@ -56,6 +56,7 @@ from openlibrary.core.lending import get_availability
 from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary import processors
 from openlibrary.plugins.openlibrary.stats import increment_error_count
+from openlibrary.utils import csp
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
 
@@ -90,8 +91,7 @@ delegate.app.add_processor(
 )
 delegate.app.add_processor(processors.PreferenceProcessor())
 delegate.app.add_processor(processors.ExperimentsProcessor())
-# First, so it runs outside infogami's layout processor, which sets a page's real Content-Type on the way out.
-delegate.app.processors.insert(0, processors.ContentSecurityPolicyProcessor())
+delegate.app.add_processor(web.loadhook(lambda: web.header(csp.HEADER, csp.POLICY)))
 # Refer to https://github.com/internetarchive/openlibrary/pull/10005 to force patron's to login
 # delegate.app.add_processor(processors.RequireLogoutProcessor())
 
