@@ -45,11 +45,11 @@
         <p class="ds-section__blurb imports-footnote">
             <sup>†</sup> Book is implemented in production today; the other three are planned.
         </p>
-        <ol-banner variant="neutral">
+        <p class="imports-note">
             <strong>A note on the schemas.</strong> These are the <em>stored-record</em> schemas, so a create example may
             carry fields the stored schema doesn't list. Dedicated import schemas (<code>import_book</code>,
             <code>import_work</code>, <code>import_author</code>) are an open decision we expect to settle in a v2.
-        </ol-banner>
+        </p>
     </section>
     {% for rt in record_types %}
         <section class="ds-section" id="{{ rt.id }}">
