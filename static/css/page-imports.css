@@ -20,6 +20,15 @@
   padding-top: var(--spacing-stack-lg);
   border-top: 1px solid var(--color-border-subtle);
 }
+/* The last .ds-section inside a top-level section already closes with its own
+   border-bottom divider; the next top-level section then adds its border-top,
+   so the boundary drew two parallel rules. Drop the inner one (and its spacing,
+   which the top-level separator supplies) so each boundary is a single rule. */
+.imports-doc-section > .ds-section:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 /* A top-level section heading sits between the page title (headline-large) and a
    flavor/record heading (ds-section__title = headline-small), so the hierarchy
    reads page > section > sub-section rather than inverting. */
@@ -105,11 +114,35 @@
 }
 .imports-callout__summary {
   display: flex;
-  gap: var(--spacing-inline-sm);
-  align-items: baseline;
+  flex-direction: column;
+  gap: var(--spacing-stack-xs);
   padding: var(--spacing-inset-sm) var(--spacing-inset-md);
   color: var(--color-warning-fg);
   cursor: pointer;
+  list-style: none;
+}
+.imports-callout__summary::-webkit-details-marker {
+  display: none;
+}
+/* Line 1: the [!] icon and the headline. */
+.imports-callout__headline {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: baseline;
+}
+/* Line 2: a disclosure triangle + the expand/collapse hint, rotating when open. */
+.imports-callout__expand {
+  display: flex;
+  gap: var(--spacing-inline-sm);
+  align-items: baseline;
+  font-size: var(--font-size-body-small);
+}
+.imports-callout__expand::before {
+  content: "\25B6"; /* ▶ */
+  font-size: 0.7em;
+}
+.imports-callout[open] .imports-callout__expand::before {
+  content: "\25BC"; /* ▼ */
 }
 .imports-callout__icon {
   display: inline-flex;
@@ -125,6 +158,10 @@
 }
 .imports-callout__body {
   padding: 0 var(--spacing-inset-md) var(--spacing-inset-md);
+}
+/* Once open, the whole region is clickable to collapse (wired in JS). */
+.imports-callout[open] .imports-callout__body {
+  cursor: pointer;
 }
 
 /* Record type: the schema field table is collapsed by default, so the summary is

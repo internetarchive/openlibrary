@@ -253,3 +253,16 @@ export function initImportsPlayground(root) {
         });
     }
 }
+
+/**
+ * The alpha callout under the page title: the native <summary> toggle opens it;
+ * once open, a click anywhere in the callout (outside the summary, whose own
+ * click already toggles) collapses it again.
+ */
+export function initImportsCallout(callout) {
+    callout.addEventListener('click', event => {
+        if (callout.open && !event.target.closest('summary')) {
+            callout.open = false;
+        }
+    });
+}

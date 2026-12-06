@@ -1,4 +1,4 @@
-import { validate } from '../../../openlibrary/plugins/openlibrary/js/imports-portal.js';
+import { validate, initImportsCallout } from '../../../openlibrary/plugins/openlibrary/js/imports-portal.js';
 
 // Mirrors the compact Book Record (import) spec that build_playground()
 // emits in imports_portal.py.
@@ -185,5 +185,33 @@ describe('validate (operation envelopes)', () => {
         const problems = validate({ delete: { work: '/works/OL1W' } }, { mode: 'delete', preview: true, title: 'Delete a work' });
         expect(problems.every(p => p.severity !== 'error')).toBe(true);
         expect(problems.some(p => p.severity === 'note' && /not yet ratified/.test(p.message))).toBe(true);
+    });
+});
+
+describe('initImportsCallout', () => {
+    function build() {
+        const details = document.createElement('details');
+        details.className = 'imports-callout';
+        details.open = true;
+        const summary = document.createElement('summary');
+        const body = document.createElement('div');
+        body.className = 'imports-callout__body';
+        details.append(summary, body);
+        document.body.append(details);
+        initImportsCallout(details);
+        return { details, summary, body };
+    }
+
+    test('a click in the open body collapses the callout', () => {
+        const { details, body } = build();
+        body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(details.open).toBe(false);
+    });
+
+    test('a body click while already closed does not reopen it', () => {
+        const { details, body } = build();
+        details.open = false;
+        body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(details.open).toBe(false);
     });
 });
