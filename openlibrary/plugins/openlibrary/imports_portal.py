@@ -328,7 +328,7 @@ EDIT_VERBS = (
         "add",
         "A list field, or an empty scalar field",
         "List: none — appends to the live list. Scalar: the field is still empty.",
-        "List: always applies. Scalar: fails if the field was filled since your base_revision.",
+        "List: always applies. Scalar: fails if the field was filled since based_on.",
         "Add a subject; add a title only if one is still absent.",
     ),
     EditVerb(
@@ -341,22 +341,22 @@ EDIT_VERBS = (
     EditVerb(
         "set",
         "A scalar field",
-        "The live value equals its value at your base_revision, or already equals your target.",
-        "Fails only if the live value differs from both its value at your base_revision and your target.",
+        "The live value equals your based_on value, or already equals your target.",
+        "Fails only if the live value differs from both your based_on value and your target.",
         "Overwrite a scalar such as the title or publish_date (for a list like isbn_13, use add/remove).",
     ),
     EditVerb(
         "unset",
         "A list or scalar field",
-        "The live value equals its value at your base_revision (or is already cleared).",
-        "Fails only if the live value differs from its value at your base_revision and isn't already cleared.",
+        "The live value equals your based_on value (or is already cleared).",
+        "Fails only if the live value differs from your based_on value and isn't already cleared.",
         "Clear a subtitle, or empty the subjects list entirely.",
     ),
 )
 
 _EDIT_PATCH_EXAMPLE = {
     "work": "/works/OL123W",
-    "base_revision": 2,
+    "based_on": 2,
     "set": {"title": "The Wind in the Willows"},
     "add": {"subjects": ["Animals", "Friendship"]},
     "remove": {"subjects": ["Duplicate subject"]},
@@ -745,13 +745,13 @@ class FailureMode:
 PROPOSED_FAILURES = (
     FailureMode(
         "Edit",
-        "`set` / `unset` where the live value differs from both its value at your `base_revision` and your target",
+        "`set` / `unset` where the live value differs from both your `based_on` value and your target",
         "`conflict` — nothing is written; resubmit against the new `revision`.",
         settled=True,
     ),
     FailureMode(
         "Edit",
-        "a stale `base_revision` / `If-Match`, but the field still holds the value you expected",
+        "a stale `based_on`, but the field still holds the value you expected",
         "Success — the precondition is on the field value, not the revision number, so it still applies.",
         settled=True,
     ),
@@ -1021,7 +1021,7 @@ def build_playground(cap: Capability) -> dict:
       * ``schema`` — required fields + field types (Book Record uses the real
         published schema; the other create types use a mock contract until their
         import schema is ratified).
-      * ``edit`` — the Edit IR envelope: a target key, an optional ``base_revision``, ≥1 verb.
+      * ``edit`` — the Edit IR envelope: a target key, ``based_on``, ≥1 verb.
       * ``delete`` / ``move`` — the operation envelope's shape.
 
     ``preview`` marks a not-yet-ratified contract so the result says it may still

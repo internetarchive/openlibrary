@@ -163,7 +163,7 @@
             <strong>Patch stays the discrete unit</strong>; each enters a <a href="#batches">Batch</a> under
             <a href="#review">review</a> and you get JSON back. It follows web conventions rather than inventing its own: a Patch
             is a resource you create (<code>201</code> + a <code>Location</code> to poll), Patches hang off a Batch or Project as
-            a sub-collection, conflicts use the standard <code>ETag</code>/<code>If-Match</code> revision precondition, errors are
+            a sub-collection, edit conflicts use a <code>based_on</code> revision precondition, errors are
             <a href="https://www.rfc-editor.org/rfc/rfc9457.html"><code>problem+json</code></a>, and <code>?scope=all</code>
             widens a listing for privileged accounts. Nothing here is live yet except the legacy
             <a href="#direct-api"><code>/api/import</code></a>.

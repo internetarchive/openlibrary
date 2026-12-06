@@ -326,6 +326,22 @@ def test_imports_api_contract_is_the_settled_shape():
     assert "api" in {item.anchor for item in submitting.subnav}
 
 
+def test_edit_example_keys_match_the_shipped_validator():
+    # The Edit "Try it" playground is pre-filled with this example and checked by
+    # validateEdit (imports-portal.js), which requires an integer `based_on`, a
+    # target, >=1 verb, and rejects any key outside {targets, verbs, based_on,
+    # comment}. Keep the example in sync so the UNTOUCHED default validates clean.
+    # Regression guard: a `based_on` -> `base_revision` rename broke this once.
+    edit = next(c for c in CATEGORIES if c.id == "edit")
+    cap = next(c for c in edit.capabilities if c.id == "edit-patch")
+    spec = build_playground(cap)
+    allowed = set(spec["targets"]) | set(spec["verbs"]) | {"based_on", "comment"}
+    assert set(cap.example) <= allowed, f"example has keys the validator rejects: {set(cap.example) - allowed}"
+    assert isinstance(cap.example.get("based_on"), int)
+    assert any(target in cap.example for target in spec["targets"])
+    assert any(verb in cap.example for verb in spec["verbs"])
+
+
 def test_create_capabilities_have_short_sidebar_labels():
     # The left-sidebar index shows Book/Edition/Work/Author under Create, not the
     # longer card titles ("Book Record", …).
