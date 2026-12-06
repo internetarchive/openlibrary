@@ -52,26 +52,52 @@ table#editions thead tr th.title:focus,
 }
 /* stylelint-enable max-nesting-depth */
 
-/* One icon per sort state, shown by the sorting class DataTables sets on the th.
-   Before the table upgrades no state class exists, so no indicator renders.
-   These have to sit here rather than in the DataTables stylesheet, which only
-   arrives with the lazily-imported editions-table chunk. */
+#editions-controls:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+}
+
+#editions-info:not([hidden]) {
+  display: block;
+  clear: both;
+  padding-block: var(--spacing-inset-xs);
+}
+
+#editions.editions-table--progressively-enhanced th {
+  padding: 0;
+}
+
+.editions-table--progressively-enhanced th button {
+  width: 100%;
+  padding: var(--spacing-inset-sm);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.editions-table--progressively-enhanced th button:disabled {
+  cursor: default;
+}
+
 .editions-table th .sort-indicator__icon {
   display: none;
   margin-left: var(--spacing-inline-xs);
 }
 
-/* This DataTables version keeps the base `sorting` class when a direction
-   class is added, so the unsorted icon must exclude both. */
-.editions-table
-  th.sorting:not(.sorting_asc, .sorting_desc)
-  .sort-indicator__icon--none {
+.editions-table th:not([aria-sort]) button:enabled .sort-indicator__icon--none {
   display: inline-block;
   color: var(--color-icon-muted);
 }
 
-.editions-table th.sorting_asc .sort-indicator__icon--asc,
-.editions-table th.sorting_desc .sort-indicator__icon--desc {
+.editions-table th[aria-sort="ascending"] .sort-indicator__icon--asc,
+.editions-table th[aria-sort="descending"] .sort-indicator__icon--desc {
   display: inline-block;
 }
 

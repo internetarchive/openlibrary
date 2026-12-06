@@ -124,7 +124,6 @@ describe('ILE edition selection', () => {
     }
 
     afterEach(() => {
-        if ($.fn.DataTable.isDataTable('#editions')) $('#editions').DataTable().destroy();
         delete window.ILE;
         document.body.innerHTML = '';
         sessionStorage.clear();
@@ -153,20 +152,27 @@ describe('ILE edition selection', () => {
         expect(sm.selectedItems.edition).toEqual([]);
     });
 
-    test('selects all eight editions when DataTables initializes first', () => {
+    test('selects all eight editions when the table initializes first', () => {
         document.body.innerHTML = `<main id="test-body-mobile">
-            <table id="editions">
-                <thead><tr><th class="title">Edition</th><th class="read">Availability</th></tr></thead>
+            <div id="editions-controls" hidden>
+                <label>Search: <input type="search"></label>
+                <select><option value="3">3</option></select>
+            </div>
+            <table id="editions" class="editions-table--progressively-enhanced">
+                <thead><tr><th class="title"><button>Edition</button></th><th class="read"><button>Availability</button></th></tr></thead>
                 <tbody>${Array.from({ length: 8 }, (_, i) => editionRow(i + 1)).join('')}</tbody>
             </table>
+            <output id="editions-info"></output>
+            <div id="editions-pagination"><ol-pagination></ol-pagination></div>
         </main>`;
         initEditionsTable();
-        const table = $('#editions').DataTable();
+        const pager = document.querySelector('#editions-pagination ol-pagination');
+        const turnPage = page => pager.dispatchEvent(new CustomEvent('ol-pagination-change', { detail: { page } }));
         expect(document.querySelectorAll('#editions .book')).toHaveLength(3);
         const sm = initILE('/works/OL1W');
 
-        for (let page = 0; page < 3; page++) {
-            table.page(page).draw('page');
+        for (let page = 1; page <= 3; page++) {
+            turnPage(page);
             for (const edition of document.querySelectorAll('#editions .book')) {
                 expect(edition.classList.contains('ile-selectable')).toBe(true);
                 edition.click();
@@ -175,16 +181,16 @@ describe('ILE edition selection', () => {
         }
         expect(sm.selectedItems.edition).toEqual(Array.from({ length: 8 }, (_, i) => `OL${i + 1}M`));
 
-        table.page(1).draw('page');
+        turnPage(2);
         expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(3);
         sm.clearSelectedItems();
-        table.page(0).draw('page');
+        turnPage(1);
         for (const edition of document.querySelectorAll('#editions .book')) {
             expect(edition.classList.contains('ile-selected')).toBe(false);
             expect(edition.draggable).toBe(false);
         }
 
-        table.page(1).draw('page');
+        turnPage(2);
         const [first, , last] = document.querySelectorAll('#editions .book');
         first.click();
         last.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
