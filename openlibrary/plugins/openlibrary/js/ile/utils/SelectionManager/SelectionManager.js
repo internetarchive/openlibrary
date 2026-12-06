@@ -57,6 +57,7 @@ export default class SelectionManager {
                         const cell = event.target instanceof Element && event.target.closest(EDITION_CELL_SELECTOR);
                         if (cell instanceof HTMLElement) this.processClick(event, cell);
                     });
+                    table.addEventListener('editions-table-draw', () => this.refreshEditionRows());
                 }
                 this.refreshEditionRows();
                 continue;
