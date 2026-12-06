@@ -156,6 +156,30 @@ class hooks(client.hook):
             elif page.type.key != "/type/author" and books:
                 raise ValidationException("Changing type of author pages is not allowed.")
 
+        page_type = getattr(page.get("type"), "key", None)
+        if page_type == "/type/edition" and not (user and user.is_super_librarian_or_higher()):
+            existing = s.get(page.key)
+            if existing:
+                old_works = _get_work_keys(existing.get("works"))
+                if old_works and old_works != _get_work_keys(page.get("works")):
+                    raise ValidationException(_("Only super librarians and admins can modify 'What work is this an edition of?'"))
+
+
+def _get_work_keys(works_list) -> list[str]:
+    if not works_list:
+        return []
+    if not isinstance(works_list, list):
+        works_list = [works_list]
+    keys = []
+    for w in works_list:
+        if isinstance(w, str):
+            keys.append(w)
+        elif hasattr(w, "key"):
+            keys.append(w.key)
+        elif isinstance(w, dict) and "key" in w:
+            keys.append(w["key"])
+    return sorted(keys)
+
 
 @infogami.action
 def sampledump():
