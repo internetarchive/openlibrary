@@ -90,6 +90,8 @@ delegate.app.add_processor(
 )
 delegate.app.add_processor(processors.PreferenceProcessor())
 delegate.app.add_processor(processors.ExperimentsProcessor())
+# First, so it runs outside infogami's layout processor, which sets a page's real Content-Type on the way out.
+delegate.app.processors.insert(0, processors.ContentSecurityPolicyProcessor())
 # Refer to https://github.com/internetarchive/openlibrary/pull/10005 to force patron's to login
 # delegate.app.add_processor(processors.RequireLogoutProcessor())
 

@@ -14,6 +14,7 @@ from openlibrary.core.experiments import evaluate_experiments_for_request
 from openlibrary.core.processors import (
     ReadableUrlProcessor,  # noqa: F401 side effects may be needed
 )
+from openlibrary.utils import csp
 
 urlsafe = h.urlsafe
 _safepath = h.urlsafe
@@ -180,3 +181,18 @@ if __name__ == "__main__":
     import doctest
 
     doctest.testmod()
+
+
+class ContentSecurityPolicyProcessor:
+    """Sends HTML pages, error pages included, with the report-only policy in openlibrary/utils/csp.py.
+
+    web.py often sets no Content-Type for a page, so only a non-HTML one opts a response out.
+    """
+
+    def __call__(self, handler):
+        try:
+            return handler()
+        finally:
+            content_type = next((value for name, value in web.ctx.get("headers", []) if name.lower() == "content-type"), None)
+            if csp.applies_to(content_type):
+                web.header(csp.HEADER, csp.POLICY)
