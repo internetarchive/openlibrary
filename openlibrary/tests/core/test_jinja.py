@@ -511,6 +511,7 @@ def test_head_renders_shell(monkeypatch, request_context_fixture):
     assert "Open Library is an open, editable library catalog" in html
     assert '<script type="application/json" id="ol-experiments">{}</script>' in html
     assert '<script src="/static/build/js/matomoSetup.js"' in html
+    assert '<script src="/static/build/js/clientJs.js"></script>' in html
     assert 'data-days-registered="visitor"' in html
     assert "/static/build/css/page-user.css" in html
 
@@ -547,7 +548,10 @@ def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
 def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):
     """Bots must not get the Matomo setup."""
     request_context_fixture(lang="en", is_bot=True)
-    assert "matomoSetup.js" not in _render_head(monkeypatch)
+    html = _render_head(monkeypatch)
+    assert "matomoSetup.js" not in html
+    # Bots still get the pre-paint layout that CSS keys on client-js.
+    assert "clientJs.js" in html
 
 
 def test_head_omits_analytics_when_the_page_disables_it(monkeypatch, request_context_fixture):
@@ -619,8 +623,6 @@ def test_site_shell_renders_with_real_layout_context(monkeypatch, request_contex
     assert "<title>Shell Test | Open Library</title>" in html
     assert '<meta name="ol-icon-sprite"' in html
     assert "<p>hi</p>" in html
-    # The licence notice for the page's inline JS, shown to every visitor, bots included.
-    assert "@licstart" in html
 
 
 def test_third_party_scripts_load_async(monkeypatch, request_context_fixture):

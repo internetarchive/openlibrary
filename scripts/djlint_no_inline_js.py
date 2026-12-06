@@ -33,10 +33,6 @@ ALLOWED_FOLDERS: dict[str, str] = {
 # A count that no longer matches is an error in either direction, so the list can only shrink.
 ALLOWLIST: dict[str, tuple[int, str]] = {
     "openlibrary/templates/home/browse_stacks.html.jinja": (1, "Not yet moved to a JS module."),
-    "openlibrary/templates/shell/base.html.jinja": (
-        1,
-        "Adds the client-js class before first paint, which the deferred bundle would be too late for, and carries the page's JS licence notice.",
-    ),
 }
 
 DATA_SCRIPT_TYPES = {"application/json", "application/ld+json"}
