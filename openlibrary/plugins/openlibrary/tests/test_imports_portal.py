@@ -1,6 +1,7 @@
 """Tests for the registries behind /developers/imports."""
 
 import json
+import re
 from pathlib import Path
 
 from openlibrary.core.imports import IMPORT_ITEM_STATUSES
@@ -116,9 +117,8 @@ def test_planned_create_types_get_a_mock_schema_validator():
 
 
 def test_create_examples_only_use_fields_their_schema_allows():
-    # Regression for examples contradicting the schema rendered beside them: when
-    # a record schema forbids extra properties, the example must not carry a field
-    # that schema does not define (caught _AUTHOR_RECORD_EXAMPLE's stray `works`).
+    # When a record schema forbids extra properties, the example rendered beside
+    # it must not carry a field that schema does not define.
     for category in CATEGORIES:
         for cap in category.capabilities:
             doc = load_schema(cap.record_type) if cap.record_type in SCHEMA_FILES else None
@@ -131,7 +131,7 @@ def test_create_examples_only_use_fields_their_schema_allows():
 def test_examples_omit_the_catalog_managed_fields():
     # The page tells developers to send only content fields and omit the fields
     # the Catalog manages. The examples beside that instruction must obey it, or
-    # they contradict the page's own stated rule (caught `type` on work/author).
+    # they contradict the page's own stated rule.
     managed = {"key", "type", "revision", "created", "last_modified"}
     for category in CATEGORIES:
         for cap in category.capabilities:
@@ -247,8 +247,10 @@ def test_outcomes_cover_every_real_import_item_status():
     assert any(o.id == "conflict" and o.proposed for o in OUTCOMES)
 
 
-def test_live_response_contract_matches_the_endpoint():
-    # Success body carries per-part keys+status; error body carries error_code.
+def test_documented_response_examples_are_well_formed():
+    # Self-consistency of the example bodies we render: success carries per-part
+    # keys + status, error carries error_code. (Drift against the live endpoint's
+    # error vocabulary is covered separately by the test below.)
     success = next(r for r in RESPONSE_EXAMPLES if r.id == "success")
     assert success.http_status == "200 OK"
     body = json.loads(success.body)
@@ -257,8 +259,18 @@ def test_live_response_contract_matches_the_endpoint():
     assert body["edition"]["status"] in {"created", "modified", "matched"}
     error = next(r for r in RESPONSE_EXAMPLES if r.id == "error")
     assert json.loads(error.body)["success"] is False
-    # The documented error_codes are the ones importapi.POST can actually return.
-    assert {"missing-required-field", "invalid-value", "bad-request"} <= {e.code for e in ERROR_CODES}
+
+
+def test_documented_error_codes_exist_in_importapi():
+    # Real drift check: every fixed error_code the page documents must appear as a
+    # self.error("<code>", ...) literal in importapi's POST handler, so the table
+    # can't quietly fall out of sync with what /api/import actually returns. The
+    # "(parse error)" row is the one dynamic, non-token case and is exempt.
+    source = (Path(__file__).parents[3] / "plugins" / "importapi" / "code.py").read_text(encoding="utf-8")
+    real = set(re.findall(r'self\.error\(\s*"([a-z][a-z-]+)"', source))
+    documented = {e.code for e in ERROR_CODES if e.code != "(parse error)"}
+    missing = documented - real
+    assert not missing, f"documented error_codes not emitted by importapi.POST: {missing}"
 
 
 def test_operations_overview_matches_the_patch_categories():

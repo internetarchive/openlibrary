@@ -1,9 +1,9 @@
 {#
   Submitting a Patch — the live public path is a Batch of JSONL Patches POSTed to
-  /import/batch/new by a logged-in user (held for review for most accounts). Folds
-  in batch/project concepts, the admin review process (from the needs_review vs
-  pending split in code.py), monitoring (the old Checking page), and the demoted,
-  restricted /api/import "Direct API" with its real response contract.
+  /import/batch/new by a logged-in user (held for review for most accounts).
+  Covers batch/project concepts, the admin review process (the needs_review vs
+  pending split), monitoring, and the restricted /api/import "Direct API" with its
+  response contract.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
 {% macro body() %}

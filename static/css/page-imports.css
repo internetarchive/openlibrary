@@ -39,17 +39,6 @@
   color: var(--color-text-heading);
 }
 
-/* Sidebar index: sub-links nested under a top-level section. */
-.ds__nav-sublist {
-  margin: var(--spacing-stack-xs) 0 var(--spacing-stack-sm);
-  padding-inline-start: var(--spacing-inline-md);
-  list-style: none;
-}
-.ds__nav-sublist a {
-  font-size: var(--font-size-label-medium);
-  color: var(--color-text-secondary);
-}
-
 /* Patches sidebar: each operation (Create, Edit, …) is a collapsible row whose
    disclosure marker is its +/- affordance; its record-specific types nest under
    it. Matches the design portal's nav-group spacing. */
@@ -215,11 +204,6 @@
   background-color: var(--color-surface-sunken);
   color: var(--color-text-secondary);
 }
-.imports-status--delegated {
-  border-color: var(--color-info-border);
-  background-color: var(--color-info-bg);
-  color: var(--color-info-fg);
-}
 
 /* ------------------------------------------------------- schema-state badges */
 .imports-schema-state {
@@ -270,10 +254,6 @@
 .imports-concepts__body {
   margin: 0;
   color: var(--color-text-secondary);
-}
-
-.imports-links li {
-  line-height: 1.6;
 }
 
 /* ------------------------------------------------------- capability cards */
@@ -333,40 +313,6 @@
   margin-top: var(--spacing-stack-sm);
 }
 
-/* ------------------------------------------------------- overview structure */
-.imports-lifecycle li {
-  padding: var(--spacing-stack-xs) 0;
-  line-height: 1.6;
-}
-.imports-pillars {
-  margin-top: var(--spacing-stack-md);
-}
-.imports-pillars__row {
-  display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: var(--spacing-inline-md);
-  padding: var(--spacing-stack-sm) 0;
-}
-.imports-pillars__row + .imports-pillars__row {
-  border-top: 1px solid var(--color-border-extra-subtle);
-}
-.imports-pillars__term {
-  font-weight: var(--font-weight-medium);
-}
-.imports-pillars__term a {
-  text-decoration: none;
-}
-.imports-pillars__body {
-  margin: 0;
-  color: var(--color-text-secondary);
-}
-@media (max-width: 768px) {
-  .imports-pillars__row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--spacing-inline-xs);
-  }
-}
-
 /* --------------------------------------------------------------------- tags */
 .imports-tag {
   display: inline-block;
@@ -414,15 +360,6 @@ a.imports-tag {
   cursor: pointer;
   font-size: var(--font-size-label-medium);
   color: var(--color-text-secondary);
-}
-
-/* Delegation callout (a Patch kind handled by another system, e.g. Merge). */
-.imports-cap__delegate {
-  margin-top: var(--spacing-stack-sm);
-  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
-  border: 1px solid var(--color-info-border);
-  border-radius: var(--border-radius-card);
-  background-color: var(--color-info-bg);
 }
 
 /* ----------------------------------------------- always-visible code blocks */

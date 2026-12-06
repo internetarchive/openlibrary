@@ -188,11 +188,6 @@ class Capability:
     # Submittable types carry runnable examples; set the endpoint the examples
     # call. "" means no live endpoint yet (the example is shown static only).
     endpoint: str = ""
-    # A Patch kind that isn't part of the Imports API but has an existing home
-    # (today: Merge → the Librarian Merge Queue). When set, the card points there
-    # instead of offering an Imports payload, playground or send examples.
-    delegates_to: str = ""
-    delegates_label: str = ""
 
     @property
     def example_json(self) -> str:
@@ -588,14 +583,18 @@ class ErrorCode:
     body: str
 
 
-# Exactly the error_codes importapi.POST can return (plugins/importapi/code.py).
+# The fixed error_codes importapi.POST returns (plugins/importapi/code.py). One
+# case is not a fixed token: a request body that isn't valid JSON returns the
+# parser's own message as the code (with error "Failed to parse import data"),
+# documented as the last row so the table doesn't claim to be exhaustive of tokens.
 ERROR_CODES = (
     ErrorCode("missing-required-field", "A required field is absent; `error` names it."),
     ErrorCode("invalid-value", "A field failed schema validation — wrong type, or a disallowed value."),
     ErrorCode("bad-request", "The Catalog refused the write; `error` carries the detail."),
     ErrorCode("type-error", "The record's structure is malformed (e.g. a field has the wrong shape)."),
-    ErrorCode("unknown-error", "The payload could not be parsed into a record at all."),
+    ErrorCode("unknown-error", "The payload parsed but produced no record."),
     ErrorCode("unhandled-exception", "An unexpected server error — safe to report to us."),
+    ErrorCode("(parse error)", "The request body wasn't valid JSON; the parser's message is returned in place of a fixed code."),
 )
 
 
@@ -915,14 +914,12 @@ def build_playground(cap: Capability) -> dict:
         published schema; the other create types use a mock contract until their
         import schema is ratified).
       * ``edit`` — the Edit IR envelope: a target key, ``based_on``, ≥1 verb.
-      * ``delete`` / ``merge`` / ``move`` — the operation envelope's shape.
+      * ``delete`` / ``move`` — the operation envelope's shape.
 
     ``preview`` marks a not-yet-ratified contract so the result says it may still
     change. Returns ``{}`` when there's nothing to seed (no example).
     """
-    if cap.delegates_to or not cap.example:
-        # Delegated kinds (e.g. Merge → the Merge Queue) aren't Imports Patches,
-        # so they get no in-browser Imports validator.
+    if not cap.example:
         return {}
     base: dict = {"title": cap.title, "example": cap.example, "mode": "json", "preview": cap.schema_state is not RATIFIED}
     if cap.record_type == "import" and (doc := load_schema("import")):
@@ -1055,8 +1052,14 @@ class ImportsContext:
         return sum(len(category.capabilities) for category in self.categories)
 
 
+@cache
 def build_context() -> ImportsContext:
-    """Build the whole doc's context: all schemas, playgrounds and examples."""
+    """Build the whole doc's context: all schemas, playgrounds and examples.
+
+    Cached like ``load_schema``: the page is derived entirely from the static
+    registries and the shipped schema files, so it can't change without a
+    restart, and the templates only read the context.
+    """
     context = ImportsContext()
     # Every readable record schema, keyed by record type, for inline display.
     context.schemas = {record_type: doc for record_type in SCHEMA_FILES if (doc := load_schema(record_type))}
@@ -1067,7 +1070,6 @@ def build_context() -> ImportsContext:
     return context
 
 
-# ---------------------------------------------------------------- Merges page
 # Merges aren't a Patch flavor; they run through the Librarian Merge Queue. This
 # is its own documentation page, reached from the top "Merges" tab.
 MERGE_SECTIONS = (
