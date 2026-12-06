@@ -583,18 +583,20 @@ class ErrorCode:
     body: str
 
 
-# The fixed error_codes importapi.POST returns (plugins/importapi/code.py). One
-# case is not a fixed token: a request body that isn't valid JSON returns the
-# parser's own message as the code (with error "Failed to parse import data"),
-# documented as the last row so the table doesn't claim to be exhaustive of tokens.
+# The error_codes importapi.POST returns (plugins/importapi/code.py). Most come
+# from self.error("<code>", ...); the three parse codes are raised as
+# DataError("<code>") and surface as the error_code via
+# `except (DataError, …) as e: self.error(str(e), …)`.
 ERROR_CODES = (
     ErrorCode("missing-required-field", "A required field is absent; `error` names it."),
     ErrorCode("invalid-value", "A field failed schema validation — wrong type, or a disallowed value."),
     ErrorCode("bad-request", "The Catalog refused the write; `error` carries the detail."),
     ErrorCode("type-error", "The record's structure is malformed (e.g. a field has the wrong shape)."),
-    ErrorCode("unknown-error", "The payload parsed but produced no record."),
+    ErrorCode("unrecognised-import-format", "The payload isn't XML, a JSON object or a MARC binary record."),
+    ErrorCode("unrecognized-XML-format", "The XML payload's root isn't RDF, Atom (OPDS) or MARCXML."),
+    ErrorCode("no-marc-record", "A MARC binary payload's declared record length didn't match the data sent."),
+    ErrorCode("unknown-error", "The payload could not be parsed into a record at all."),
     ErrorCode("unhandled-exception", "An unexpected server error — safe to report to us."),
-    ErrorCode("(parse error)", "The request body wasn't valid JSON; the parser's message is returned in place of a fixed code."),
 )
 
 
@@ -1093,10 +1095,6 @@ class MergesContext:
     olclient_url: str = OLCLIENT_URL
 
 
-def build_merges_context() -> MergesContext:
-    return MergesContext()
-
-
 class imports_portal(delegate.page):
     path = "/developers/imports"
 
@@ -1108,7 +1106,7 @@ class imports_merges(delegate.page):
     path = "/developers/imports/merges"
 
     def GET(self):
-        return render_template("imports_merges", build_merges_context())
+        return render_template("imports_merges", MergesContext())
 
 
 def setup():

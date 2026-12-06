@@ -21,9 +21,9 @@ from openlibrary.plugins.openlibrary.imports_portal import (
     SCHEMA_FILES,
     SECTIONS,
     SUPPORTED,
+    MergesContext,
     build_context,
     build_examples,
-    build_merges_context,
     build_playground,
     imports_merges,
     imports_portal,
@@ -222,7 +222,7 @@ def test_merges_has_its_own_page_not_a_redirect():
     assert imports_merges.path == "/developers/imports/merges"
     assert (TEMPLATES / "imports" / "merges-layout.html.jinja").is_file()
     assert (TEMPLATES / "imports_merges.html").is_file()
-    ctx = build_merges_context()
+    ctx = MergesContext()
     assert {s.id for s in ctx.merge_sections} >= {"what", "using", "api", "olclient"}
     assert ctx.merge_queue_url == "/merges"
     assert ctx.merges_doc_url == imports_merges.path
@@ -262,15 +262,15 @@ def test_documented_response_examples_are_well_formed():
 
 
 def test_documented_error_codes_exist_in_importapi():
-    # Real drift check: every fixed error_code the page documents must appear as a
-    # self.error("<code>", ...) literal in importapi's POST handler, so the table
-    # can't quietly fall out of sync with what /api/import actually returns. The
-    # "(parse error)" row is the one dynamic, non-token case and is exempt.
+    # Real drift check: every error_code the page documents must appear as a string
+    # literal in importapi's code — either passed to self.error("<code>", ...) or
+    # raised as DataError/BookImportError("<code>") (those surface as the error_code
+    # via `except (DataError, …) as e: self.error(str(e), …)`). Keeps the table from
+    # quietly falling out of sync with what /api/import actually returns.
     source = (Path(__file__).parents[3] / "plugins" / "importapi" / "code.py").read_text(encoding="utf-8")
-    real = set(re.findall(r'self\.error\(\s*"([a-z][a-z-]+)"', source))
-    documented = {e.code for e in ERROR_CODES if e.code != "(parse error)"}
-    missing = documented - real
-    assert not missing, f"documented error_codes not emitted by importapi.POST: {missing}"
+    real = set(re.findall(r'(?:self\.error|DataError|BookImportError)\(\s*"([a-z][a-zA-Z-]+)"', source))
+    missing = {e.code for e in ERROR_CODES} - real
+    assert not missing, f"documented error_codes not emitted by importapi: {missing}"
 
 
 def test_operations_overview_matches_the_patch_categories():
