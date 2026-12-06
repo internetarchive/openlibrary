@@ -494,7 +494,12 @@ def _sample_provider_read_button() -> dict[str, Any]:
 
 def _sample_loan_status() -> dict[str, Any]:
     doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "loan": {"expiry": "2026-12-05T00:00:00"}}
-    return {"status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True)}
+    return {
+        "status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True),
+        "size": "small",
+        "track": "BookCarousel|{action}Click|trending",
+        "redirect_to": "/books/OL1M",
+    }
 
 
 def _sample_fulltext_hit() -> dict[str, Any]:

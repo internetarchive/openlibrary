@@ -701,7 +701,8 @@ def shelf_button_for(
     async_load: bool = False,
     size: str | None = None,
     slot: str | None = None,
-    user_key: str | None = None,
+    user: User | None = None,
+    user_known: bool = False,
 ) -> str:
     """The `<ol-shelf-button>` for a doc, Solr or Infogami: a work or an edition to shelve, or an
     author or orphaned edition that can only join a list (`lists-only`). Empty for anything else.
@@ -711,20 +712,17 @@ def shelf_button_for(
     per-reader (carousel cards, which are cached or fetched lazily); book-state.js fills both in.
     `size="large"` is the `icon` badge for a book page's big cover.
     `slot` places the button in a host's named slot, e.g. `<ol-book-cover>`'s "overlay".
-    `user_key` is the reader's key ("" for a visitor), for a caller that already has the
-    reader; left out, the button looks the reader up. A visitor has no reading states to look up.
+    `user` is the reader, when the caller has them; `user_known` says a None `user` is a
+    visitor rather than a reason to look the reader up. A visitor has no reading states to look up.
     """
     work_key = work_key_of(doc)
     seed_key = work_key or list_seed_of(doc)
     if not seed_key:
         return ""
-    user = None
     if async_load:
-        user_key = ""
-    elif user_key is None or (reading_states is None and user_key):
+        user = None
+    elif user is None and not user_known:
         user = accounts.get_current_user()
-        if user_key is None:
-            user_key = user.key if user else ""
     state: ReadingState | dict[str, Any] = {}
     if work_key and not async_load:
         states = reading_states if reading_states is not None else get_reading_states(user, [doc])
@@ -736,7 +734,7 @@ def shelf_button_for(
         work_key=seed_key,
         title=_shelf_title_of(doc),
         edition_key=edition_key_of(doc) if work_key else None,
-        user_key=user_key,
+        user_key=user.key if user else "",
         state=state,
         hydrated=not async_load,
         lists_only=not work_key,

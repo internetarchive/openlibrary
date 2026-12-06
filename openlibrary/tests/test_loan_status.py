@@ -37,8 +37,8 @@ def _work():
     return {"key": "/works/OL1W", "title": "A Work", "availability": {}}
 
 
-def _render(status) -> BeautifulSoup:
-    return BeautifulSoup(render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status), "lxml")
+def _render(status, **presentation) -> BeautifulSoup:
+    return BeautifulSoup(render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status, **presentation), "lxml")
 
 
 @pytest.mark.parametrize(
@@ -112,9 +112,9 @@ def test_every_cta_renders(cta, monkeypatch):
 def test_a_carousels_tracking_name_replaces_the_default(cta, monkeypatch):
     _partner_button(monkeypatch)
     example = CTA_EXAMPLES[cta]
-    status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"], analytics_override="BookCarousel|{action}Click|t")
+    status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"])
 
-    element = _render(status).select_one(CTA_MARKUP[cta][0])
+    element = _render(status, track="BookCarousel|{action}Click|t").select_one(CTA_MARKUP[cta][0])
 
     assert element["data-ol-link-track"] == CTA_MARKUP[cta][1].replace("CTAClick|", "BookCarousel|") + "Click|t"
 
@@ -150,9 +150,9 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatc
 def test_a_borrowed_book_on_the_book_page_renders_its_return_form():
     doc = _edition()
     doc["loan"] = {"expiry": "2026-10-01T00:00:00", "userid": "ol:patron"}
-    status = LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, redirect_to="/books/OL1M")
+    status = LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True)
 
-    soup = _render(status)
+    soup = _render(status, redirect_to="/books/OL1M")
 
     form = soup.select_one("form.return-form")
     assert form is not None
