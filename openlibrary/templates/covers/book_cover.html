@@ -40,8 +40,8 @@ $if preload:
     </div>
     <div class="SRPCoverBlank" style="display: $cond(not cover_url, 'block', 'none');">
         <div class="innerBorder">
-            <div class="BookTitle">$:render_jinja_template("TruncateString.html.jinja", s=title, n=45)
-                <div class="Author">$:render_jinja_template("TruncateString.html.jinja", s=author_names, n=30)</div>
+            <div class="BookTitle">$:render_jinja_macro("TruncateString.html.jinja", "truncate_string", s=title, n=45)
+                <div class="Author">$:render_jinja_macro("TruncateString.html.jinja", "truncate_string", s=author_names, n=30)</div>
             </div>
         </div>
     </div>

@@ -3,8 +3,9 @@ import logging
 import sys
 import time
 import typing
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, TypedDict, TypeIs, TypeVar, cast, override
 from urllib import parse
 
@@ -195,6 +196,30 @@ class Acquisition:
         )
 
 
+@dataclass(frozen=True)
+class ProviderReadButton:
+    """What a provider's read button renders from, with its lookups already done."""
+
+    acquisition: Acquisition
+    provider_name: str
+    provider_loan: dict[str, typing.Any] | None
+
+    @property
+    def loan_expiry(self) -> datetime | None:
+        """When the patron's loan ends, as naive UTC (lenny.provider_loans normalises it)."""
+        expiry = self.provider_loan.get("expiry") if self.provider_loan else None
+        return datetime.fromisoformat(expiry) if expiry else None
+
+    @property
+    def read_url(self) -> str | None:
+        return self.provider_loan["read_url"] if self.provider_loan else None
+
+    @property
+    def return_url(self) -> str | None:
+        """The Open Library route that ends the loan; a loan cached before it was stored has none."""
+        return self.provider_loan.get("return_url") if self.provider_loan else None
+
+
 class IALiteMetadata(TypedDict):
     boxid: set[str]
     collection: set[str]
@@ -264,34 +289,19 @@ class AbstractBookProvider[TProviderMetadata]:
         readable = [p for p in self.get_acquisitions(ed_or_solr) if p.ebook_access >= EbookAccess.PRINTDISABLED]
         return max(readable, key=lambda p: p.ebook_access, default=None)
 
-    def render_read_button(
-        self,
-        edition_key: str,
-        ed_or_solr: Edition | dict,
-        analytics_attr: Callable[[str], str],
-        show_locate: bool = False,
-        check_loan_status: bool = False,
-    ) -> TemplateResult | str:
-        if not (acquisition := self.get_read_acquisition(ed_or_solr)):
-            return ""
+    def read_button_context(self, ed_or_solr: Edition | dict, check_loan_status: bool = False) -> ProviderReadButton | None:
+        """The data the provider's read button renders from, or None when it has no acquisition.
 
-        # Asked here rather than in the template so the lookup needs no template
-        # global, and only when the caller says this page is worth asking on --
-        # see LoanStatus.html, which keeps it off carousels and search results.
+        The provider loan lookup only runs when the caller says this page is worth asking on
+        (book pages), which keeps the Return control off carousels, lists and search results.
+        """
+        if not (acquisition := self.get_read_acquisition(ed_or_solr)):
+            return None
         provider_loan = get_provider_loan(ed_or_solr.get("key"), None) if check_loan_status else None
         # pre-process acquisition.url so ParseResult.netloc is always the domain. Only netloc is used.
         url = "https://" + acquisition.url if not acquisition.url.startswith("http") else acquisition.url
-        parsed_url = parse.urlparse(url)
-        domain = parsed_url.netloc
-        return render_template(
-            "book_providers/read_button.html",
-            edition_key,
-            acquisition,
-            self.long_name or domain,
-            analytics_attr,
-            show_locate=show_locate,
-            provider_loan=provider_loan,
-        )
+        domain = parse.urlparse(url).netloc
+        return ProviderReadButton(acquisition, self.long_name or domain, provider_loan)
 
     def render_download_options(self, edition: Edition, extra_args: list | None = None) -> TemplateResult:
         return render_template(
