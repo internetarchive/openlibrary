@@ -557,7 +557,7 @@ msgstr ""
 msgid "Please enter your <a href=\"https://archive.org\">Internet Archive</a> email and password to access your Open Library account."
 msgstr ""
 
-#: login.html openlibrary/plugins/upstream/forms.py
+#: lit/OlLoginDialog.js login.html openlibrary/plugins/upstream/forms.py
 msgid "Email"
 msgstr ""
 
@@ -565,7 +565,7 @@ msgstr ""
 msgid "Forgot your Internet Archive email?"
 msgstr ""
 
-#: account/email/forgot-ia.html.jinja login.html openlibrary/plugins/upstream/forms.py
+#: account/email/forgot-ia.html.jinja lit/OlLoginDialog.js login.html openlibrary/plugins/upstream/forms.py
 msgid "Password"
 msgstr ""
 
@@ -577,7 +577,7 @@ msgstr ""
 msgid "Toggle Password Visibility"
 msgstr ""
 
-#: login.html
+#: lit/OlLoginDialog.js login.html
 msgid "Remember me"
 msgstr ""
 
@@ -1143,7 +1143,7 @@ msgstr ""
 msgid "There is nothing to see here yet."
 msgstr ""
 
-#: account/ia_thirdparty_logins.html
+#: account/ia_thirdparty_logins.html lit/OlLoginDialog.js
 msgid "Sign in with a third-party account"
 msgstr ""
 
@@ -1609,7 +1609,7 @@ msgstr ""
 msgid "My %(shelf_name)s Stats"
 msgstr ""
 
-#: account/readinglog_stats.html account/sidebar.html.jinja openlibrary/core/shell/header.py openlibrary/plugins/upstream/mybooks.py shell/header.html.jinja
+#: account/readinglog_stats.html account/sidebar.html.jinja login-session.js openlibrary/core/shell/header.py openlibrary/plugins/upstream/mybooks.py shell/header.html.jinja
 msgid "My Books"
 msgstr ""
 
@@ -9213,7 +9213,7 @@ msgstr ""
 msgid "Removed from %(name)s"
 msgstr ""
 
-#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js signup.js
+#: book-state.js lists/ListViewBody.js lit/OlBookLists.js lit/OlLoginDialog.js lit/OlShelfActions.js modals/index.js signup.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -9482,8 +9482,85 @@ msgstr ""
 msgid "Photo updated"
 msgstr ""
 
-#: lit/OlDialog.js
+#: lit/OlDialog.js lit/OlLoginDialog.js
 msgid "Close dialog"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Log in or sign up"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "New to Open Library?"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Create a free account"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "or log in"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Forgot your password?"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Log in"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Open Library accounts are Internet Archive accounts: log in with that email and password."
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Email me a one-time code instead"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Use a password instead"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Get a one-time code"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Enter your Internet Archive email and we'll send you a login code."
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Send code"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Enter your code"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+#, python-format
+msgid "We sent a 6-digit code to %(email)s."
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Use a different email"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Continue on the login page"
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "A network error occurred. Please try again."
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Too many attempts. Please wait a moment and try again."
+msgstr ""
+
+#: lit/OlLoginDialog.js
+msgid "Unable to send code. Please try again."
 msgstr ""
 
 #: lit/OlOptionsPopover.js lit/OlSelectPopover.js
@@ -9708,6 +9785,14 @@ msgstr ""
 #: lit/OlShelfButton.js
 #, python-format
 msgid "Add %(title)s to a list"
+msgstr ""
+
+#: lit/OlShelfButton.js
+msgid "Log in or sign up to add books to your reading log."
+msgstr ""
+
+#: lit/OlShelfButton.js
+msgid "Log in or sign up to add books to a list."
 msgstr ""
 
 #: lit/OlSnippetCard.js openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
