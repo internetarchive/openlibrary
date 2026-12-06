@@ -107,9 +107,9 @@ describe('SelectionManager', () => {
 describe('ILE edition selection', () => {
     function editionRow(number, title = true) {
         const href = `/books/OL${number}M`;
-        return `<tr><td class="book">
+        return `<tr><td class="book" data-isbns="${number === 8 ? '0143038257 0-545-01022-5 9780306406157' : ''}">
             <div class="cover"><a href="${href}">Cover</a></div>
-            <div class="title">${title ? `<a href="${href}">Edition ${number}</a>` : ''}</div>
+            <div class="title">${title ? `<a href="${href}">${number === 8 ? 'Édition spéciale' : `Edition ${number}`}</a>` : ''}</div>
         </td><td></td></tr>`;
     }
 
@@ -195,6 +195,20 @@ describe('ILE edition selection', () => {
         first.click();
         last.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
         expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M']);
+
+        const search = document.querySelector('#editions-controls input');
+        for (const query of ['edition speciale', '0545010225', '0-545-01022-5']) {
+            search.value = query;
+            search.dispatchEvent(new Event('input'));
+            expect(document.querySelectorAll('#editions td.book')).toHaveLength(1);
+            expect(document.querySelector('#editions .cover a').getAttribute('href')).toBe('/books/OL8M');
+        }
+        document.querySelector('#editions .book').click();
+        expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M', 'OL8M']);
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        turnPage(3);
+        expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(1);
     });
 });
 
