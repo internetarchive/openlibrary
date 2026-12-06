@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Query, status
 from fastapi.responses import RedirectResponse
-from markupsafe import Markup
 from pydantic import BaseModel, field_validator
 
+from openlibrary.accounts import get_current_user
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.helpers import datestr
 from openlibrary.core.jinja import render_jinja_template
@@ -21,7 +21,7 @@ from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SiteP
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream.mybooks import get_reading_states
-from openlibrary.plugins.upstream.utils import render_macro
+from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.views.loanstats import (
     DEFAULT_TRENDING_SHELF_IDS,
     SINCE_DAYS,
@@ -32,7 +32,6 @@ from openlibrary.views.loanstats import (
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
-    from openlibrary.core.shell.user import ShellUser
 
 pages = APIRouter(route_class=SitePageRoute)
 
@@ -59,7 +58,8 @@ def trending_index() -> RedirectResponse:
 
 def _trending_page(period: str) -> Callable[..., SitePage]:
     def page(form: Annotated[TrendingQuery, Query()], user: CurrentUserDep) -> SitePage:
-        return SitePage(render_trending(period, form.page, user))
+        # The row needs the full account (print-disabled status), not the shell's summary of it.
+        return SitePage(render_trending(period, form.page, get_current_user() if user else None))
 
     page.__name__ = f"trending_{period}"
     return page
@@ -82,7 +82,7 @@ def period_labels() -> dict[str, str]:
     }
 
 
-def render_trending(period: str, page: int, user: User | ShellUser | None) -> str:
+def render_trending(period: str, page: int, user: User | None) -> str:
     """The page body for `period`, which web.py's handler renders too while both servers serve the path."""
     periods = period_labels()
     limit = TRENDING_NOW_LIMIT
@@ -105,15 +105,8 @@ def render_trending(period: str, page: int, user: User | ShellUser | None) -> st
     )
 
 
-def _rows(logged_books: list[Any], period: str, periods: dict[str, str], user: User | ShellUser | None) -> list[Markup]:
-    """One rendered search-result row per logged book, newest first.
-
-    `SearchResultsWork` is still Templetor (8 other callers, each with its own
-    request state), so it renders through the same bridge as /search's full
-    text band (`partials.render_fulltext_suggestion_row`). The row reads no
-    request state itself: the reader's states and the row's `extra` line are
-    passed in.
-    """
+def _rows(logged_books: list[Any], period: str, periods: dict[str, str], user: User | None) -> list[SearchResultRow]:
+    """One search-result row per logged book, newest first."""
     shelf_labels = {1: _("Want to Read"), 2: _("Currently Reading"), 3: _("Read"), 4: _("Stopped Reading")}
     entries = [entry for entry in logged_books if entry.get("work")]
     reading_states = get_reading_states(user, [entry["work"] for entry in entries])
@@ -134,15 +127,15 @@ def _rows(logged_books: list[Any], period: str, periods: dict[str, str], user: U
                 count=entry["cnt"],
                 time_unit=periods[period],
             )
-        rendered = render_macro(
-            "SearchResultsWork",
-            (work,),
-            extra=extra,
-            availability=work.get("availability"),
-            seq_index=seq_index,
-            include_dropper=True,
-            reading_states=reading_states,
-            debug=False,
+        rows.append(
+            build_search_result_row(
+                work,
+                user=user,
+                extra=extra,
+                availability=work.get("availability"),
+                seq_index=seq_index,
+                include_dropper=True,
+                reading_states=reading_states,
+            )
         )
-        rows.append(Markup(str(rendered["__body__"])))
     return rows

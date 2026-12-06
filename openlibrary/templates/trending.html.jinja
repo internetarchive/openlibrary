@@ -1,5 +1,6 @@
-{# Takes `period` (one of `periods`), `periods` (the period labels by URL slug), `page`, and `rows` (the search result rows' HTML). #}
+{# Takes `period` (one of `periods`), `periods` (the period labels by URL slug), `page`, and `rows` (the search result rows). #}
 {% from "OlPagination.html.jinja" import ol_pagination %}
+{% from "SearchResultsWork.html.jinja" import search_result %}
 <div id="contentBody">
     <h1>{{ _("Trending Books") }}: {{ periods[period] }}</h1>
     <p>{{ _("See what readers from the community are adding to their bookshelves") }}</p>
@@ -15,9 +16,7 @@
     </ul>
     <div class="mybooks-list">
         <ul class="list-books">
-            {% for row in rows %}
-                {{ row }}
-            {% endfor %}
+            {% for row in rows %}{{ search_result(row) }}{% endfor %}
         </ul>
     </div>
     {{ ol_pagination(page, 200 // 20) }}
