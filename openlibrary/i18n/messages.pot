@@ -964,11 +964,11 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js shell/footer.html.jinja work_search.html.jinja
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js shell/footer.html.jinja work_search.html.jinja
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js work_search.html.jinja
 msgid "Books"
 msgstr ""
 
@@ -4150,7 +4150,7 @@ msgstr ""
 msgid "Getting the list ready…"
 msgstr ""
 
-#: contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py tasks_stats.js
+#: contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py shell/footer.html.jinja tasks_stats.js
 msgid "Tasks"
 msgstr ""
 
@@ -5969,7 +5969,7 @@ msgstr ""
 msgid "Person"
 msgstr ""
 
-#: SearchNavigation.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/search.py openlibrary/plugins/worksearch/code.py search/advancedsearch.html.jinja shell/footer.html.jinja
+#: SearchNavigation.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/search.py openlibrary/plugins/worksearch/code.py search/advancedsearch.html.jinja
 msgid "Advanced Search"
 msgstr ""
 
@@ -6187,7 +6187,51 @@ msgid "Got a minute? Help with a community project"
 msgstr ""
 
 #: shell/footer.html.jinja
-msgid "Vision"
+msgid "One web page for every book ever published, built by the people who use it."
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Open Library on Bluesky"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Bluesky"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Open Library on X"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "X (Twitter)"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Open Library on GitHub"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "GitHub"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Footer"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Discover"
+msgstr ""
+
+#: shell/footer.html.jinja shell/header.html.jinja
+msgid "Contribute"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Recent Edits"
+msgstr ""
+
+#: shell/footer.html.jinja shell/header.html.jinja
+msgid "Librarians Portal"
 msgstr ""
 
 #: shell/footer.html.jinja
@@ -6195,11 +6239,51 @@ msgid "Volunteer"
 msgstr ""
 
 #: shell/footer.html.jinja
-msgid "Partner With Us"
+msgid "Develop"
+msgstr ""
+
+#: shell/footer.html.jinja shell/header.html.jinja
+msgid "Developer Center"
 msgstr ""
 
 #: shell/footer.html.jinja
-msgid "Jobs"
+msgid "API Documentation"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Bulk Data Dumps"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Writing Bots"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Release Notes"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Help Center"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Editing Guide"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Contact Us"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "About"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Vision"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Partner With Us"
 msgstr ""
 
 #: shell/footer.html.jinja
@@ -6211,147 +6295,11 @@ msgid "Blog"
 msgstr ""
 
 #: shell/footer.html.jinja
+msgid "An initiative of the <a href=\"https://archive.org/\">Internet Archive</a>, a 501(c)(3) non-profit."
+msgstr ""
+
+#: shell/footer.html.jinja
 msgid "Terms of Service"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Discover"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Go home"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Home"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Explore Books"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Explore authors"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Explore subjects"
-msgstr ""
-
-#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py shell/footer.html.jinja subjects/notfound.html type/author/view.html type/list/view_body.html
-msgid "Subjects"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Explore collections"
-msgstr ""
-
-#: openlibrary/core/shell/nav.py shell/footer.html.jinja type/page/view.html
-msgid "Collections"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Navigate to top of this page"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Return to Top"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Develop"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Explore Open Library Developer Center"
-msgstr ""
-
-#: shell/footer.html.jinja shell/header.html.jinja
-msgid "Developer Center"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Explore Open Library APIs"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "API Documentation"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Bulk Open Library data"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Bulk Data Dumps"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Write a bot"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Writing Bots"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Help Center"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Contact"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Contact Us"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Suggest Edits"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Suggesting Edits"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Add a new book to Open Library"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Release Notes"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Bluesky"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Open Library on Bluesky"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Twitter"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Open Library on Twitter"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "GitHub"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Open Library on GitHub"
-msgstr ""
-
-#: shell/footer.html.jinja shell/header.html.jinja type/list/embed.html
-msgid "Open Library logo"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Open Library is an initiative of the <a href=\"//archive.org/\">Internet Archive</a>, a 501(c)(3) non-profit, building a digital library of Internet sites and other cultural artifacts in  digital form. Other <a href=\"//archive.org/projects/\">projects</a> include the <a href=\"//archive.org/web/\">Wayback Machine</a>, <a href=\"//archive.org/\">archive.org</a> and <a href=\"//archive-it.org\">archive-it.org</a>"
 msgstr ""
 
 #: shell/footer.html.jinja
@@ -6365,6 +6313,10 @@ msgstr ""
 
 #: shell/header.html.jinja
 msgid "The Internet Archive's Open Library: One page for every book"
+msgstr ""
+
+#: shell/header.html.jinja type/list/embed.html
+msgid "Open Library logo"
 msgstr ""
 
 #: shell/header.html.jinja
@@ -6396,10 +6348,6 @@ msgid "Log out"
 msgstr ""
 
 #: shell/header.html.jinja
-msgid "Contribute"
-msgstr ""
-
-#: shell/header.html.jinja
 msgid "Improve the Catalog"
 msgstr ""
 
@@ -6413,10 +6361,6 @@ msgstr ""
 
 #: shell/header.html.jinja
 msgid "Help & Support"
-msgstr ""
-
-#: shell/header.html.jinja
-msgid "Librarians Portal"
 msgstr ""
 
 #: shell/stats.html.jinja
@@ -6765,6 +6709,10 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 msgid "Edit and editor totals start on the day they were first counted, so longer ranges may begin partway through."
+msgstr ""
+
+#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py subjects/notfound.html type/author/view.html type/list/view_body.html
+msgid "Subjects"
 msgstr ""
 
 #: subjects/notfound.html
@@ -7356,6 +7304,10 @@ msgstr ""
 
 #: type/page/edit.html
 msgid "Document Body:"
+msgstr ""
+
+#: openlibrary/core/shell/nav.py type/page/view.html
+msgid "Collections"
 msgstr ""
 
 #: type/page/view.html
