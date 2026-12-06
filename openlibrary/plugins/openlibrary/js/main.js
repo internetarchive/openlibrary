@@ -348,12 +348,8 @@ $(function () {
     }
 
     const importsPlaygrounds = document.querySelectorAll('[data-imports-playground]');
-    const importsTabs = document.querySelectorAll('[data-imports-tabs]');
-    if (importsPlaygrounds.length || importsTabs.length) {
-        import('./imports-portal').then(module => {
-            importsPlaygrounds.forEach(module.initImportsPlayground);
-            importsTabs.forEach(module.initImportsTabs);
-        });
+    if (importsPlaygrounds.length) {
+        import('./imports-portal').then(module => importsPlaygrounds.forEach(module.initImportsPlayground));
     }
 
     // Author-suggestion avatars request photos with ?default=false, so a missing

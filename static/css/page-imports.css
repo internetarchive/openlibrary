@@ -6,6 +6,7 @@
  * Render-blocking, so keep the additions lean.
  */
 @import "page-design.css";
+@import "components/ol-tabs.css";
 
 /* ------------------------------------------------------------- status badges */
 .imports-status {
@@ -302,29 +303,8 @@ a.imports-tag {
   color: var(--color-link);
 }
 
-/* --------------------------------------------------------- code example tabs */
-.imports-tabs__bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-inline-xs);
+/* Language examples use the design system's <ol-tabs> (styled by
+   components/ol-tabs.css, imported above); just give each instance room. */
+.imports-tabs {
   margin-top: var(--spacing-stack-xs);
-}
-.imports-tabs__tab {
-  padding: 2px var(--spacing-inline-sm);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--border-radius-badge);
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--font-size-label-small);
-  cursor: pointer;
-}
-.imports-tabs__tab.is-active {
-  border-color: var(--color-link);
-  color: var(--color-link);
-}
-/* Without JS every panel shows (each labeled by its own tab row); with JS only
-   the active one does. */
-.imports-tabs--js .imports-tabs__panel.is-hidden {
-  display: none;
 }

@@ -10,32 +10,23 @@
           title="{{ state.blurb }}">Schema: {{ state.label }}</span>
 {% endmacro %}
 {#
-  Light language tabs for a Patch type's runnable examples. One tab per language;
-  JS (initImportsTabs, dispatched on [data-imports-tabs]) toggles panels. Without
-  JS the first panel shows and the rest are revealed too (progressive), so every
-  example is still readable.
+  Language tabs for a Patch type's runnable examples, using the design system's
+  <ol-tabs>: tabs are `<a slot="tab" href="#panel-id">` links and panels are the
+  matching-id siblings, so without JS they're plain in-page links to panels that
+  are all visible, and on upgrade <ol-tabs> wires the full ARIA tabs pattern with
+  keyboard navigation. `uid` keeps panel ids unique across the many instances on
+  the page.
 #}
 {% macro code_tabs(uid, examples) %}
-    <div class="imports-tabs" data-imports-tabs>
-        <div class="imports-tabs__bar"
-             role="tablist"
-             aria-label="Example language">
-            {% for ex in examples %}
-                <button type="button"
-                        class="imports-tabs__tab{% if loop.first %} is-active{% endif %}"
-                        role="tab"
-                        aria-selected="{{ 'true' if loop.first else 'false' }}"
-                        aria-controls="{{ uid }}-{{ ex.id }}"
-                        data-imports-tab="{{ uid }}-{{ ex.id }}">{{ ex.label }}</button>
-            {% endfor %}
-        </div>
+    <ol-tabs class="imports-tabs" accessible-label="Example language">
         {% for ex in examples %}
-            <div class="imports-tabs__panel{% if not loop.first %} is-hidden{% endif %}"
-                 role="tabpanel"
-                 id="{{ uid }}-{{ ex.id }}"
-                 data-imports-panel="{{ uid }}-{{ ex.id }}">{{ json_block(ex.code) }}</div>
+            <a slot="tab" href="#{{ uid }}-{{ ex.id }}">{{ ex.label }}</a>
         {% endfor %}
-    </div>
+        {% for ex in examples %}
+            <div id="{{ uid }}-{{ ex.id }}"
+                 {% if loop.first %} data-selected{% endif %}>{{ json_block(ex.code) }}</div>
+        {% endfor %}
+    </ol-tabs>
 {% endmacro %}
 {% macro json_block(text) %}
     <div class="imports-code">
