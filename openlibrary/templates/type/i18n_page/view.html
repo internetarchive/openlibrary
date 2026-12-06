@@ -3,6 +3,9 @@ $def with (page)
 $ i18n_page = get_i18n_page(page)
 
 $if i18n_page:
+    $# One path serves every language, so point search engines at the others.
+    $ ctx.setdefault("links", [])
+    $ ctx.links.extend(i18n_alternate_links(page.key))
     $ view = thingview(i18n_page)
     $ title = view.title
     $:view
