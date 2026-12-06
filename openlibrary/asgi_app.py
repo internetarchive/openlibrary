@@ -320,7 +320,7 @@ def create_app() -> FastAPI | None:
         Pages proxied from web.py already carry it.
         """
         response = await call_next(request)
-        if csp.HEADER not in response.headers and csp.applies_to(response.headers.get("content-type", "")):
+        if csp.HEADER not in response.headers and csp.applies_to(response.headers.get("content-type")):
             response.headers[csp.HEADER] = csp.POLICY
         return response
 

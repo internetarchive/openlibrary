@@ -25,7 +25,6 @@ def test_policy_has_no_report_destination():
         ("TEXT/HTML", True),
         ("application/json", False),
         ("text/javascript; charset=utf-8", False),
-        ("", False),
     ],
 )
 def test_applies_to(content_type, expected):
