@@ -261,6 +261,15 @@ export function initImportsPlayground(root) {
  */
 export function initImportsCallout(callout) {
     callout.addEventListener('click', event => {
+        const link = event.target.closest('a');
+        if (link) {
+            // A link inside the <summary> would otherwise toggle the callout as a
+            // side effect of the click. Suppress the native toggle and follow the
+            // link ourselves so clicking it just navigates.
+            event.preventDefault();
+            window.open(link.href, link.target || '_self', 'noopener');
+            return;
+        }
         if (callout.open && !event.target.closest('summary')) {
             callout.open = false;
         }

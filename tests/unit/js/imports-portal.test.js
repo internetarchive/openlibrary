@@ -194,12 +194,16 @@ describe('initImportsCallout', () => {
         details.className = 'imports-callout';
         details.open = true;
         const summary = document.createElement('summary');
+        const link = document.createElement('a');
+        link.href = 'https://example.com/pr';
+        link.target = '_blank';
+        summary.append(link);
         const body = document.createElement('div');
         body.className = 'imports-callout__body';
         details.append(summary, body);
         document.body.append(details);
         initImportsCallout(details);
-        return { details, summary, body };
+        return { details, summary, body, link };
     }
 
     test('a click in the open body collapses the callout', () => {
@@ -213,5 +217,16 @@ describe('initImportsCallout', () => {
         details.open = false;
         body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(details.open).toBe(false);
+    });
+
+    test('clicking a link navigates without toggling the callout', () => {
+        const { details, link } = build();
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true); // native toggle suppressed
+        expect(open).toHaveBeenCalledWith('https://example.com/pr', '_blank', 'noopener');
+        expect(details.open).toBe(true); // unchanged by the link click
+        open.mockRestore();
     });
 });
