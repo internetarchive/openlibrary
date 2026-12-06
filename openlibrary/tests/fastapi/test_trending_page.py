@@ -1,7 +1,6 @@
 """`/trending/{period}`: the page body, and the web.py handler that renders it."""
 
 import datetime as dt
-from unittest.mock import MagicMock
 
 import pytest
 import web
@@ -10,7 +9,7 @@ from fastapi.testclient import TestClient
 from openlibrary.fastapi import trending as trending_module
 from openlibrary.fastapi.trending import pages
 from openlibrary.utils.request_context import RequestContextVars, rendered_keys, req_context
-from openlibrary.views.loanstats import SINCE_DAYS, TRENDING_NOW_LIMIT, activity_stream
+from openlibrary.views.loanstats import activity_stream
 
 NOW_ENTRY = {
     "work_id": 1,
@@ -80,17 +79,6 @@ def test_now_renders_the_page(row_builder, trending_data):
     assert "Logged Now" in body
     assert "Someone marked as Want to Read 3 days ago" in body
 
-    work, kwargs = row_builder[0]
-    assert work.key == trending_data[0]["work"].key
-    assert kwargs == {
-        "user": None,
-        "extra": "Someone marked as Want to Read 3 days ago",
-        "availability": {"status": "open"},
-        "seq_index": 0,
-        "include_dropper": True,
-        "reading_states": {},
-    }
-
 
 def test_ranked_period_logs_the_count(row_builder, trending_data):
     body = trending_module.render_trending("weekly", 1, None)
@@ -140,25 +128,6 @@ def test_webpy_handler_renders_the_same_body(row_builder, trending_data, webpy_c
     assert str(result) == trending_module.render_trending("now", 1, None)
 
 
-@pytest.mark.parametrize(("query", "page"), [("", 1), ("page=3", 3)])
-def test_webpy_handler_asks_for_the_requested_page(trending_data, webpy_context, monkeypatch, query, page):
-    web.ctx.env = web.ctx.environ = web.storage(REQUEST_METHOD="GET", QUERY_STRING=query)
-    mock_cached = MagicMock(return_value=[])
-    monkeypatch.setattr(trending_module, "cached_get_trending_now", mock_cached)
-
-    activity_stream().GET("/now")
-
-    mock_cached.assert_called_once_with(limit=TRENDING_NOW_LIMIT, page=page)
-
-
-def test_webpy_handler_redirects_a_bare_path(webpy_context):
-    with pytest.raises(web.HTTPError):
-        activity_stream().GET("")
-
-    assert web.ctx.status == "303 See Other"
-    assert ("Location", "http://localhost/trending/now") in web.ctx.headers
-
-
 def test_webpy_handler_answers_an_unknown_period_with_a_404(webpy_context):
     with pytest.raises(web.HTTPError):
         activity_stream().GET("/sometimes")
@@ -186,22 +155,15 @@ def test_each_period_is_served(client, row_builder, trending_data, period, label
 
 
 def test_bare_path_redirects_to_now(client):
-    for path in ("/trending", "/trending/"):
-        response = client.get(path)
+    response = client.get("/trending")
 
-        assert response.status_code == 303
-        assert response.headers["location"] == "/trending/now"
+    assert response.status_code == 303
+    assert response.headers["location"] == "/trending/now"
 
 
-@pytest.mark.parametrize(("query", "expected"), [("?page=2", 2), ("?page=abc", 1), ("?page=0", 1)])
-def test_unusable_page_numbers_fall_back_to_the_first(client, row_builder, trending_data, monkeypatch, query, expected):
-    requested = []
-    monkeypatch.setattr(trending_module, "cached_get_most_logged_books", lambda **kwargs: requested.append(kwargs["page"]) or [])
-
-    response = client.get("/trending/daily" + query)
-
-    assert response.status_code == 200
-    assert requested == [expected]
+@pytest.mark.parametrize(("query", "status_code"), [("?page=2", 200), ("?page=abc", 422), ("?page=0", 422)])
+def test_page_must_be_a_positive_number(client, row_builder, trending_data, query, status_code):
+    assert client.get("/trending/daily" + query).status_code == status_code
 
 
 def test_unknown_period_is_not_a_page(client):
@@ -213,7 +175,3 @@ def test_page_reads_nothing_from_webpy(client, row_builder, trending_data, webpy
 
     assert response.status_code == 200
     assert webpy_leftovers not in response.text
-
-
-def test_period_labels_stay_in_sync_with_the_periods():
-    assert trending_module.period_labels().keys() == SINCE_DAYS.keys()

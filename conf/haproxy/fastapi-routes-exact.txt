@@ -76,13 +76,6 @@ GET /tasks/faq
 GET /tasks/feed.json
 GET /tasks/rows
 GET /trending
-GET /trending/
-GET /trending/daily
-GET /trending/forever
-GET /trending/monthly
-GET /trending/now
-GET /trending/weekly
-GET /trending/yearly
 GET /verify_human
 POST /account/anonymize.json
 POST /account/login

@@ -6,12 +6,10 @@ same page while both servers serve the path.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, field_validator
 
 from openlibrary.accounts import get_current_user
 from openlibrary.core.bookshelves import Bookshelves
@@ -36,43 +34,22 @@ if TYPE_CHECKING:
 pages = APIRouter(route_class=SitePageRoute)
 
 
-class TrendingQuery(BaseModel):
-    """The page's query params. A page number the page can't use falls back to the first."""
-
-    page: int = 1
-
-    @field_validator("page", mode="before")
-    @classmethod
-    def first_page(cls, value: Any) -> int:
-        try:
-            return max(int(value), 1)
-        except ValueError, TypeError:
-            return 1
-
-
 @pages.get("/trending")
-@pages.get("/trending/")
 def trending_index() -> RedirectResponse:
     return RedirectResponse("/trending/now", status_code=status.HTTP_303_SEE_OTHER)
 
 
-def _trending_page(period: str) -> Callable[..., SitePage]:
-    def page(form: Annotated[TrendingQuery, Query()], user: CurrentUserDep) -> SitePage:
-        # The row needs the full account (print-disabled status), not the shell's summary of it.
-        return SitePage(render_trending(period, form.page, get_current_user() if user else None))
-
-    page.__name__ = f"trending_{period}"
-    return page
-
-
-# A route per period, so an unknown one keeps falling through to web.py's notfound page.
-for _period in SINCE_DAYS:
-    pages.add_api_route(f"/trending/{_period}", _trending_page(_period), methods=["GET"])
+@pages.get("/trending/{period}")
+def trending_page(period: str, user: CurrentUserDep, page: Annotated[int, Query(ge=1)] = 1) -> SitePage:
+    if period not in SINCE_DAYS:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    # The row needs the full account (print-disabled status), not the shell's summary of it.
+    return SitePage(render_trending(period, page, get_current_user() if user else None))
 
 
-def period_labels() -> dict[str, str]:
-    """The period's label on the page's tab bar, keyed by its URL slug."""
-    return {
+def render_trending(period: str, page: int, user: User | None) -> str:
+    """The page body for `period`, which web.py's handler renders too while both servers serve the path."""
+    periods = {
         "now": _("Now"),
         "daily": _("Today"),
         "weekly": _("This Week"),
@@ -80,11 +57,6 @@ def period_labels() -> dict[str, str]:
         "yearly": _("This Year"),
         "forever": _("All Time"),
     }
-
-
-def render_trending(period: str, page: int, user: User | None) -> str:
-    """The page body for `period`, which web.py's handler renders too while both servers serve the path."""
-    periods = period_labels()
     limit = TRENDING_NOW_LIMIT
     if period == "now":
         logged_books = cached_get_trending_now(limit=limit, page=page)
@@ -132,7 +104,6 @@ def _rows(logged_books: list[Any], period: str, periods: dict[str, str], user: U
                 work,
                 user=user,
                 extra=extra,
-                availability=work.get("availability"),
                 seq_index=seq_index,
                 include_dropper=True,
                 reading_states=reading_states,
