@@ -88,8 +88,8 @@ class edit(core.edit):
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
         is_profile = re.match("/people/[^/]+", key)
-        if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+        if reason := spamcheck.spam_reason(web.input(), allow_privileged_edits=not is_profile):
+            return spamcheck.render_rejection(reason)
         return core.edit.POST(self, key)
 
 

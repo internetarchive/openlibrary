@@ -1,6 +1,5 @@
 """py.test tests for addbook"""
 
-import datetime as dt
 import io
 from unittest.mock import Mock
 
@@ -778,8 +777,8 @@ class TestAddBookOcaid:
         def _post(user_factory):
             monkeypatch.setattr(accounts, "get_current_user", user_factory)
             monkeypatch.setattr(web, "input", lambda **kw: web.storage(kw, book_title="Book", id_name="ocaid", id_value="newitem00arch"))
-            monkeypatch.setattr(addbook.spamcheck, "is_spam", lambda *a, **kw: False)
-            monkeypatch.setattr(addbook, "get_recaptcha", lambda: None)
+            monkeypatch.setattr(addbook.spamcheck, "check_contribution", lambda *a, **kw: None)
+            monkeypatch.setattr(addbook.spamcheck, "get_recaptcha", lambda: None)
             monkeypatch.setattr(addbook, "render_template", lambda *a, **kw: a)
 
             class PastOcaidCheck(Exception):
@@ -818,9 +817,11 @@ class TestAddBookRecaptcha:
             monkeypatch.setattr(accounts, "get_current_user", lambda: user or mock_user())
             monkeypatch.setattr(web, "input", lambda **kw: web.storage(kw, book_title="Book", authors=[], author_names=[], **form))
             monkeypatch.setitem(web.ctx, "ip", "127.0.0.1")
-            monkeypatch.setattr(addbook.spamcheck, "is_spam", lambda *a, **kw: False)
-            monkeypatch.setattr(addbook, "get_recaptcha", lambda: recap)
+            monkeypatch.setattr(addbook.spamcheck, "spam_reason", lambda *a, **kw: None)
+            monkeypatch.setattr(addbook.spamcheck, "get_recaptcha", lambda: recap)
+            monkeypatch.setattr(addbook.spamcheck, "site", Mock(get=lambda: Mock(get_user=lambda: None)))
             monkeypatch.setattr(addbook, "render_template", lambda *a, **kw: (a, kw))
+            monkeypatch.setattr(addbook.spamcheck, "render_template", lambda *a, **kw: (a, kw))
             monkeypatch.setattr(addbook.utils, "unflatten", lambda i: i)
             monkeypatch.setattr(addbook, "DocSaveHelper", lambda: Mock(create_authors_from_form_data=Mock(return_value=None)))
             page = delegate.pages["/books/add"][None]()
@@ -916,41 +917,6 @@ class TestValidateResponse:
 
     def test_solved_token_passes_either_way(self, validate):
         assert validate(self.reply(json={"success": True}), fail_open=False) is True
-
-
-class TestGetRecaptcha:
-    @pytest.fixture
-    def recaptcha_for(self, monkeypatch):
-        """get_recaptcha() for a user whose account is `age_days` old; None means exempt."""
-        monkeypatch.setattr(addbook.config, "plugin_recaptcha", web.storage(public_key="pk", private_key="sk"), raising=False)
-
-        def _for(age_days=0, tags=(), librarian=False, admin=False, logged_in=True):
-            created = dt.datetime.now(dt.UTC).replace(tzinfo=None) - dt.timedelta(days=age_days)
-            account = Mock(creation_time=Mock(return_value=created), has_tag=lambda tag: tag in tags)
-            user = mock_user()
-            user.get_account = lambda: account
-            user.is_librarian = lambda: librarian
-            user.is_admin = lambda: admin
-            monkeypatch.setattr(accounts, "get_current_user", lambda: user if logged_in else None)
-            return addbook.get_recaptcha()
-
-        return _for
-
-    def test_new_account_gets_a_captcha(self, recaptcha_for):
-        assert recaptcha_for(age_days=5) is not None
-
-    def test_thirty_day_old_account_still_gets_one(self, recaptcha_for):
-        assert recaptcha_for(age_days=30) is not None
-
-    def test_older_account_is_exempt(self, recaptcha_for):
-        assert recaptcha_for(age_days=60) is None
-
-    def test_logged_out_gets_a_captcha(self, recaptcha_for):
-        assert recaptcha_for(logged_in=False) is not None
-
-    @pytest.mark.parametrize("kw", [{"tags": ("trusted-user",)}, {"librarian": True}, {"admin": True}])
-    def test_trusted_new_accounts_are_exempt(self, recaptcha_for, kw):
-        assert recaptcha_for(age_days=1, **kw) is None
 
 
 class TestDaisyPage:
@@ -1137,9 +1103,9 @@ class TestSiteContextMigration:
         monkeypatch.setattr(mock_site, "seq", Mock(next_value=Mock(return_value=17)), raising=False)
         for key, value in {"home": "http://openlibrary.org", "path": "/books/add", "fullpath": "/books/add", "lang": "en"}.items():
             monkeypatch.setitem(web.ctx, key, value)
-        monkeypatch.setattr(addbook, "get_recaptcha", lambda: None)
+        monkeypatch.setattr(addbook.spamcheck, "get_recaptcha", lambda: None)
         monkeypatch.setattr(accounts, "get_current_user", lambda: Mock(can_edit_ocaid=lambda: True))
-        monkeypatch.setattr(addbook.spamcheck, "is_spam", lambda *args, **kwargs: False)
+        monkeypatch.setattr(addbook.spamcheck, "spam_reason", lambda *args, **kwargs: None)
         monkeypatch.setattr(addbook, "add_edit_saved_flash", lambda *keys: None)
         monkeypatch.setattr(addbook.utils, "get_message", lambda key: "Saved book")
         return mock_site

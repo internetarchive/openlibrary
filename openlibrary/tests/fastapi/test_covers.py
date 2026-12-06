@@ -8,6 +8,7 @@ import web
 from PIL import Image as PILImage
 
 from infogami.infobase import client
+from openlibrary.plugins.upstream import spamcheck
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 STATE: dict = {
@@ -26,8 +27,11 @@ def doc(monkeypatch):
     fake_site.can_write.return_value = True
     site.set(fake_site)
     req_context.set(RequestContextVars(x_forwarded_for="1.2.3.4", user_agent=None, lang="en", solr_editions=True, print_disabled=False))
-    user = MagicMock(key="/people/testuser", displayname="Test User")
+    user = MagicMock(key="/people/testuser", displayname="Test User", type=web.storage(key="/type/user"))
     user.is_read_only.return_value = False
+    user.get_email.return_value = "testuser@example.com"
+    user.get_account.return_value = {"status": "active"}
+    monkeypatch.setattr("openlibrary.plugins.upstream.spamcheck.get_spam_domains", list)
     monkeypatch.setattr("openlibrary.fastapi.covers.get_current_user", lambda: user)
     monkeypatch.setattr("openlibrary.fastapi.covers.cover_manager_state", lambda d: STATE)
     return edition
@@ -92,6 +96,11 @@ def test_read_only_patrons_cannot_save(fastapi_client, mock_authenticated_user, 
     user = MagicMock()
     user.is_read_only.return_value = True
     monkeypatch.setattr("openlibrary.fastapi.covers.get_current_user", lambda: user)
+    assert save(fastapi_client, {"image_id": 1}).status_code == 403
+
+
+def test_blocked_patrons_cannot_save(fastapi_client, mock_authenticated_user, doc, monkeypatch):
+    monkeypatch.setattr("openlibrary.plugins.upstream.spamcheck.account_restriction", lambda user: spamcheck.SpamReason.BLOCKED)
     assert save(fastapi_client, {"image_id": 1}).status_code == 403
 
 

@@ -69,6 +69,7 @@ def setup(monkeypatch, render_template, request_context_fixture):
     web.ctx.ip = "127.0.0.1"
     user = MagicMock(key="/people/bwbimportbot", is_read_only=lambda: False)
     monkeypatch.setattr(covers.accounts, "get_current_user", lambda: user)
+    monkeypatch.setattr(covers.spamcheck, "account_restriction", lambda user: None)
     monkeypatch.setattr(Image, "info", lambda self, fetch_author=True: web.storage(author=None, created=dt.datetime(2026, 1, 1), source_url=None))
 
     uploads = []
