@@ -41,12 +41,6 @@ export function initEditionsTable() {
 
     function render() {
         const filtered = rows.filter(row => terms.every(term => row.search.includes(term)));
-        filtered.sort((left, right) => {
-            const a = left.sort[column];
-            const b = right.sort[column];
-            if (a === b) return 0;
-            return (a < b ? -1 : 1) * (ascending ? 1 : -1);
-        });
         const size = paginated && length.value !== '-1' ? Number(length.value) : Math.max(1, rows.length);
         const pages = Math.ceil(filtered.length / size);
         page = Math.min(page, Math.max(1, pages));
@@ -71,6 +65,12 @@ export function initEditionsTable() {
     }
 
     function updateSort() {
+        rows.sort((left, right) => {
+            const a = left.sort[column];
+            const b = right.sort[column];
+            if (a === b) return 0;
+            return (a < b ? -1 : 1) * (ascending ? 1 : -1);
+        });
         const titles = [
             column !== 0 ? _('Sort by publish date') : ascending ? _('Sort latest to earliest') : _('Sort earliest to latest'),
             column !== 1 ? _('Available to read') : ascending ? _('Push readable versions to the bottom') : _('Sort by editions to read')

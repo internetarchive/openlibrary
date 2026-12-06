@@ -39,7 +39,7 @@ $if editions and len(editions):
           $ editions = editions or work.get_sorted_editions()
           $ index_padding = len(str(len(editions)))
           $for book in editions:
-                  $ edition_sort_key = str(loop.index0+1).zfill(index_padding)
+              $ edition_sort_key = str(loop.index0+1).zfill(index_padding)
               $if book.key == edition.key:
                 <tr class="highlight">
                   $# This enables us to always render a select edition first in the table (default)

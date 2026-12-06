@@ -107,7 +107,7 @@ describe('SelectionManager', () => {
 describe('ILE edition selection', () => {
     function editionRow(number, title = true) {
         const href = `/books/OL${number}M`;
-        return `<tr><td class="book" data-isbns="${number === 8 ? '0143038257 0-545-01022-5 9780306406157' : ''}">
+        return `<tr><td class="book" data-sort="${number}" data-isbns="${number === 8 ? '0143038257 0-545-01022-5 9780306406157' : ''}">
             <div class="cover"><a href="${href}">Cover</a></div>
             <div class="title">${title ? `<a href="${href}">${number === 8 ? 'Édition spéciale' : `Edition ${number}`}</a>` : ''}</div>
         </td><td></td></tr>`;
@@ -209,6 +209,14 @@ describe('ILE edition selection', () => {
         search.dispatchEvent(new Event('input'));
         turnPage(3);
         expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(1);
+
+        const editionSort = document.querySelector('#editions th.title button');
+        editionSort.click();
+        expect(document.querySelector('#editions th.title').getAttribute('aria-sort')).toBe('ascending');
+        editionSort.click();
+        expect(document.querySelector('#editions .cover a').getAttribute('href')).toBe('/books/OL8M');
+        document.querySelector('#editions th.read button').click();
+        expect(document.querySelector('#editions .cover a').getAttribute('href')).toBe('/books/OL8M');
     });
 });
 

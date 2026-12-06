@@ -26,7 +26,7 @@ function renderTable(count = 8) {
                         <div class="title"><a href="/books/OL${index + 1}M">${title}</a></div>
                         <span class="published">Publisher</span>
                     </td>
-                    <td data-sort="${String(count - index).padStart(2, '0')}">Learn More</td>
+                    <td data-sort="${String(count - (index === 1 ? 0 : index)).padStart(2, '0')}">Learn More</td>
                 </tr>`
                 )
                 .join('')}</tbody>
@@ -83,6 +83,10 @@ test('sorts both columns, searches titles and secondary ISBNs, and remembers the
     initEditionsTable();
     expect(visibleIds()).toHaveLength(8);
     await expect.element(page.getByRole('combobox')).toHaveValue('10');
+    await edition.getByRole('button').click();
+    await edition.getByRole('button').click();
+    await availability.getByRole('button').click();
+    expect(visibleIds().slice(-2)).toEqual(['edition-2', 'edition-1']);
 });
 
 test('retains librarian selections across pages and filter changes', async () => {
