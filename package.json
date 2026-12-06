@@ -41,7 +41,7 @@
     "@custom-elements-manifest/analyzer": "^0.11.0",
     "@ericblade/quagga2": "^1.7.4",
     "@eslint/js": "^10.0.1",
-    "@internetarchive/elements": "^0.2.5",
+    "@internetarchive/elements": "^0.4.1",
     "@playwright/test": "^1.65.1",
     "@sentry/browser": "^10.60.0",
     "@tiptap/core": "^3.30.4",
