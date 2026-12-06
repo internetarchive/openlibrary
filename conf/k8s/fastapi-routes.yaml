@@ -48,6 +48,8 @@ fastapiRoutes:
     - POST /tasks/admin/{slug}/stop
     - POST /tasks/admin/{slug}/unhide
     - GET /tasks/faq
+    - GET /trending
+    - GET /trending/{period}
     - GET /verify_human
     # JSON / API
     - POST /account/anonymize.json
