@@ -14,7 +14,10 @@
 {% endmacro %}
 {% macro schema_detail(doc) %}
     <details class="imports-cap__schema">
-        <summary class="imports-cap__schema-summary">Schema — <code>{{ doc.fields | length }}</code> fields from <code>openlibrary/schemata/{{ doc.filename }}</code></summary>
+        <summary class="imports-cap__schema-summary">
+            Schema — <code>{{ doc.fields | length }}</code> fields ·
+            <a href="{{ schema_source_base }}{{ doc.filename }}">{{ doc.filename }}</a>
+        </summary>
         <div class="ds-table-wrap">
             <table class="ds-table">
                 <thead>
@@ -47,7 +50,10 @@
     <article class="imports-cap" id="{{ cap.id }}">
         <div class="imports-cap__header">
             <h3 class="imports-cap__title"><span class="imports-cap__number">{{ cap.number }}</span> {{ cap.title }}</h3>
-            {{ m.status_badge(cap.status) }}
+            <div class="imports-cap__badges">
+                {{ m.status_badge(cap.status) }}
+                {{ m.schema_state_badge(cap.schema_state) }}
+            </div>
         </div>
         <p class="imports-cap__summary">{{ cap.summary }}</p>
         {% if cap.cases %}
@@ -62,19 +68,34 @@
             </div>
         {% endif %}
         {% if cap.record_type in schemas %}{{ schema_detail(schemas[cap.record_type]) }}{% endif %}
-        {% if cap.example %}
-            <h4 class="imports-cap__example-label">Example Patch</h4>
-            {{ m.json_block(cap.example_json) }}
-        {% endif %}
-        {% if cap.id in playgrounds %}{{ m.playground(cap.id, playgrounds[cap.id]) }}{% endif %}
+        <details class="imports-cap__try"
+                 {% if cap.status.id == "supported" %} open{% endif %}>
+            <summary class="imports-cap__try-summary">Try it — example{% if cap.id in examples %}, how to send it,{% endif %} and validate</summary>
+            {% if cap.example %}
+                <h4 class="imports-cap__example-label">Example Patch</h4>
+                {{ m.json_block(cap.example_json) }}
+            {% endif %}
+            {% if cap.id in examples %}
+                <h4 class="imports-cap__example-label">Send it</h4>
+                {{ m.code_tabs(cap.id, examples[cap.id]) }}
+            {% endif %}
+            {% if cap.id in playgrounds %}
+                <h4 class="imports-cap__example-label">Validate it</h4>
+                {{ m.playground(cap.id, playgrounds[cap.id]) }}
+            {% endif %}
+        </details>
     </article>
 {% endmacro %}
 {% macro body() %}
     <section class="ds-section">
         <p class="ds-lead">
             Everything a Patch can do, and where each stands. A Patch targets one record type and one operation; the
-            status on each tells you what you can submit in production today. Edit the example on any type and validate it
-            right here — nothing is sent to Open Library.
+            status on each tells you what you can submit in production today. Open <strong>Try it</strong> on any type to
+            see the Patch, how to send it, and a validator — nothing is sent to Open Library from here.
+        </p>
+        <p class="ds-section__blurb">
+            Two labels sit on each type: a <strong>build status</strong> (can you use it yet) and a
+            <strong>schema state</strong> (how settled the contract is).
         </p>
         <dl class="imports-legend">
             {% for status in statuses %}
@@ -82,6 +103,14 @@
                     <dt>{{ m.status_badge(status) }}</dt>
                     <dd>
                         {{ status.blurb }}
+                    </dd>
+                </div>
+            {% endfor %}
+            {% for state in schema_states %}
+                <div class="imports-legend__row">
+                    <dt>{{ m.schema_state_badge(state) }}</dt>
+                    <dd>
+                        {{ state.blurb }}
                     </dd>
                 </div>
             {% endfor %}

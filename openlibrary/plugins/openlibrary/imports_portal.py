@@ -37,6 +37,12 @@ logger = logging.getLogger("openlibrary.imports_portal")
 
 SCHEMATA_DIR = Path(__file__).parents[2] / "schemata"
 
+# Where a submittable Patch is POSTed. Authentication is the developer's own
+# archive.org account S3 keys (Authorization: LOW access:secret); there are no
+# separate bot API keys. Append ?preview=true for a dry run.
+IMPORT_ENDPOINT = "https://openlibrary.org/api/import"
+S3_KEYS_URL = "https://archive.org/account/s3.php"
+
 
 @dataclass(frozen=True)
 class Section:
@@ -75,6 +81,26 @@ STATUSES = (SUPPORTED, IN_PROGRESS, PLANNED)
 
 
 @dataclass(frozen=True)
+class SchemaState:
+    """The maturity of a Patch type's schema/contract, shown separately from the
+    build status: a contract can be stable while the tooling around it is still
+    being built, or proposed while nothing is built yet. The ``id`` is a CSS
+    modifier."""
+
+    id: str
+    label: str
+    blurb: str
+
+
+RATIFIED = SchemaState("ratified", "Ratified", "Stable and in production — safe to build against.")
+BETA = SchemaState("beta", "Beta", "Usable, but the shape may still change before it's ratified.")
+ALPHA = SchemaState("alpha", "Alpha", "Under active development — try it and learn it, but expect changes.")
+PROPOSED = SchemaState("proposed", "Proposed", "A proposed contract; not yet built. Documented so you can plan for it.")
+
+SCHEMA_STATES = (RATIFIED, BETA, ALPHA, PROPOSED)
+
+
+@dataclass(frozen=True)
 class Capability:
     """One type of Patch: a reference entry and a checklist line in one.
 
@@ -91,12 +117,16 @@ class Capability:
     title: str
     status: Status
     summary: str
+    schema_state: SchemaState = PROPOSED
     cases: tuple[str, ...] = ()
     record_type: str = ""
     review_required: bool = False
     example: dict | None = None
     reference: str = ""
     reference_label: str = ""
+    # Submittable types carry runnable examples; set the endpoint the examples
+    # call. "" means no live endpoint yet (the example is shown static only).
+    endpoint: str = ""
 
     @property
     def example_json(self) -> str:
@@ -165,6 +195,7 @@ CREATE = Category(
             "Book Record",
             SUPPORTED,
             "A hybrid of work, edition and author data for a single book. The Courier matches or creates each part, so one Patch can seed a whole book.",
+            schema_state=RATIFIED,
             cases=(
                 "Create a new Work and Edition, matching or creating the author.",
                 "Update or augment an existing Edition.",
@@ -172,6 +203,7 @@ CREATE = Category(
             ),
             record_type="import",
             example=_BOOK_RECORD_EXAMPLE,
+            endpoint=IMPORT_ENDPOINT,
         ),
         Capability(
             "edition-record",
@@ -179,6 +211,7 @@ CREATE = Category(
             "Edition Record",
             PLANNED,
             "An Edition for an existing Work, naming the parent Work by key.",
+            schema_state=PROPOSED,
             cases=("Add an Edition under the Work named in `works`.",),
             record_type="edition",
             example=_EDITION_RECORD_EXAMPLE,
@@ -189,6 +222,7 @@ CREATE = Category(
             "Work Record",
             PLANNED,
             "A Work together with one or more Editions.",
+            schema_state=PROPOSED,
             cases=(
                 "An existing Work is found by `key` and the Editions in `editions` are created as needed.",
                 "A Work `type` is given without a key, with required work-level data, and its Editions are added.",
@@ -202,6 +236,7 @@ CREATE = Category(
             "Author Record",
             PLANNED,
             "An Author, optionally with one or more Works.",
+            schema_state=PROPOSED,
             cases=("Create a new Author.",),
             record_type="author",
             example=_AUTHOR_RECORD_EXAMPLE,
@@ -281,10 +316,12 @@ EDIT = Category(
             "The four edit verbs. The precondition on each verb is the conflict check: there is no three-way "
             "merge, so an edit either applies against the live record or fails without overwriting a change it "
             "did not expect.",
+            schema_state=ALPHA,
             record_type="edit",
             example=_EDIT_PATCH_EXAMPLE,
             reference="https://github.com/internetarchive/openlibrary/issues/14750",
             reference_label="#14750",
+            endpoint=IMPORT_ENDPOINT,
         ),
     ),
 )
@@ -394,7 +431,7 @@ SUBMIT_CONCEPTS = (
     Concept(
         "project",
         "Project",
-        PLANNED,
+        IN_PROGRESS,
         'A flexible label that organizes an import stream or use case — a "BookSpace Covers Writeback" '
         "project, say. A Project may set a `batch_cycle` (daily, weekly, monthly); submit Patches to the "
         "Project and they are routed to the right Batch for the current cycle window, so you need not name a "
@@ -403,7 +440,7 @@ SUBMIT_CONCEPTS = (
     Concept(
         "default-routing",
         "Default routing",
-        PLANNED,
+        IN_PROGRESS,
         "If you submit a Patch without naming a Batch, it will go to a default, account-level (namespaced) "
         "Project running a daily cycle: the Patch joins today's Batch for that Project, or opens a new one for "
         "today if none exists yet. You can override this by submitting to a Batch of your own, or to a named "
@@ -584,6 +621,74 @@ def build_playground(cap: Capability) -> dict:
     return base
 
 
+# Obviously-fake placeholders for the account S3 keys in every example. A reader
+# swaps in the keys from their own archive.org account (S3_KEYS_URL).
+_FAKE_ACCESS = "YOUR_S3_KEY"
+_FAKE_SECRET = "YOUR_S3_SECRET"
+
+SCHEMA_SOURCE_BASE = "https://github.com/internetarchive/openlibrary/blob/master/openlibrary/schemata/"
+
+
+@dataclass(frozen=True)
+class CodeExample:
+    """One language tab of a Patch type's runnable example."""
+
+    id: str
+    label: str
+    code: str
+
+
+def build_examples(cap: Capability) -> list[CodeExample]:
+    """Runnable submission examples for a Patch type, one per language.
+
+    Only types with a live endpoint get these; a Proposed type shows its static
+    example instead. The Book Record path is non-destructive by default
+    (``?preview=true`` — a dry run); drop it to actually write.
+    """
+    if not cap.endpoint or not cap.example:
+        return []
+    auth = f"{_FAKE_ACCESS}:{_FAKE_SECRET}"
+    preview = cap.record_type == "import"  # dry-run is wired for the create path
+    url = f"{cap.endpoint}?preview=true" if preview else cap.endpoint
+    payload = json.dumps(cap.example, indent=2, ensure_ascii=False)
+    body_note = "# ?preview=true is a dry run — drop it to write for real" if preview else "# alpha: shape may change"
+    curl = f'{body_note}\ncurl -X POST "{url}" \\\n  -H "Authorization: LOW {auth}" \\\n  -H "Content-Type: application/json" \\\n  -d \'{payload}\''
+    python = (
+        "import json, requests\n\n"
+        f"record = {payload}\n\n"
+        f'resp = requests.post(\n    "{url}",\n'
+        f'    headers={{"Authorization": "LOW {auth}"}},\n'
+        "    data=json.dumps(record),\n)\n"
+        "print(resp.json())"
+    )
+    olclient = (
+        "# openlibrary-client wraps the same endpoint with your S3 keys\n"
+        "from olclient.openlibrary import OpenLibrary\n\n"
+        "ol = OpenLibrary()\n"
+        f'ol.session.headers["Authorization"] = "LOW {auth}"\n'
+        f'resp = ol.session.post(\n    "{url}",\n    json={payload},\n)\n'
+        "print(resp.json())"
+    )
+    js = (
+        f"const record = {payload};\n\n"
+        f'const resp = await fetch("{url}", {{\n'
+        '  method: "POST",\n'
+        "  headers: {\n"
+        f'    "Authorization": "LOW {auth}",\n'
+        '    "Content-Type": "application/json",\n'
+        "  },\n"
+        "  body: JSON.stringify(record),\n"
+        "});\n"
+        "console.log(await resp.json());"
+    )
+    return [
+        CodeExample("curl", "curl", curl),
+        CodeExample("python", "Python", python),
+        CodeExample("olclient", "openlibrary-client", olclient),
+        CodeExample("js", "JavaScript", js),
+    ]
+
+
 @dataclass
 class ImportsContext:
     """Everything the shell and one section's body need to render."""
@@ -595,8 +700,13 @@ class ImportsContext:
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
     submit_concepts: tuple[Concept, ...] = SUBMIT_CONCEPTS
     outcomes: tuple[Outcome, ...] = OUTCOMES
+    schema_states: tuple[SchemaState, ...] = SCHEMA_STATES
     schemas: dict[str, SchemaDoc] = field(default_factory=dict)
+    schema_source_base: str = SCHEMA_SOURCE_BASE
+    s3_keys_url: str = S3_KEYS_URL
+    import_endpoint: str = IMPORT_ENDPOINT
     playgrounds: dict[str, str] = field(default_factory=dict)
+    examples: dict[str, list[CodeExample]] = field(default_factory=dict)
 
     @property
     def supported_count(self) -> int:
@@ -616,6 +726,7 @@ def build_context(section_id: str) -> ImportsContext:
         context.playgrounds = {
             cap.id: json.dumps(spec, ensure_ascii=False) for category in CATEGORIES for cap in category.capabilities if (spec := build_playground(cap))
         }
+        context.examples = {cap.id: examples for category in CATEGORIES for cap in category.capabilities if (examples := build_examples(cap))}
     return context
 
 

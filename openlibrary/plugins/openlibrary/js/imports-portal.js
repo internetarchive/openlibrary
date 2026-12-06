@@ -127,6 +127,34 @@ function render(resultEl, problems) {
     resultEl.append(list);
 }
 
+/**
+ * Light language tabs for a Patch type's examples. Shows one panel at a time;
+ * progressive — without this bundle every panel is visible (CSS reveals them).
+ */
+export function initImportsTabs(root) {
+    const tabs = [...root.querySelectorAll('[data-imports-tab]')];
+    const panels = [...root.querySelectorAll('[data-imports-panel]')];
+    if (!tabs.length || !panels.length) return;
+    // JS is present, so collapse to the active panel (CSS shows all without JS).
+    root.classList.add('imports-tabs--js');
+
+    function select(id) {
+        for (const tab of tabs) {
+            const on = tab.dataset.importsTab === id;
+            tab.classList.toggle('is-active', on);
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        }
+        for (const panel of panels) {
+            panel.classList.toggle('is-hidden', panel.dataset.importsPanel !== id);
+        }
+    }
+
+    for (const tab of tabs) {
+        tab.addEventListener('click', () => select(tab.dataset.importsTab));
+    }
+    select(tabs[0].dataset.importsTab);
+}
+
 export function initImportsPlayground(root) {
     const input = root.querySelector('.imports-playground__input');
     const resultEl = root.querySelector('.imports-playground__result');

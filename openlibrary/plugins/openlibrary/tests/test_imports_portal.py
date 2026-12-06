@@ -5,11 +5,15 @@ import re
 from pathlib import Path
 
 from openlibrary.plugins.openlibrary.imports_portal import (
+    ALPHA,
     CATEGORIES,
+    PROPOSED,
+    RATIFIED,
     SCHEMA_FILES,
     SECTIONS,
     SUPPORTED,
     build_context,
+    build_examples,
     build_playground,
     imports_portal_section,
     load_schema,
@@ -103,6 +107,33 @@ def test_work_record_example_authors_use_the_author_role_wrapper():
         assert "author" in entry
 
 
+def test_schema_states_are_assigned_as_expected():
+    assert _cap("book-record").schema_state is RATIFIED
+    assert _cap("edit-patch").schema_state is ALPHA
+    # Everything not yet built is Proposed.
+    for cap_id in ("edition-record", "work-record", "author-record", "delete-work", "merge-records", "move-works"):
+        assert _cap(cap_id).schema_state is PROPOSED
+
+
+def test_only_live_endpoints_get_runnable_examples():
+    # Book Record (ratified) and Edit (alpha) have a live endpoint; the rest show
+    # a static example only.
+    assert {ex.id for ex in build_examples(_cap("book-record"))} == {"curl", "python", "olclient", "js"}
+    assert {ex.id for ex in build_examples(_cap("edit-patch"))} == {"curl", "python", "olclient", "js"}
+    assert build_examples(_cap("edition-record")) == []
+    assert build_examples(_cap("delete-work")) == []
+
+
+def test_examples_use_fake_keys_and_dry_run_for_create():
+    curl = next(ex.code for ex in build_examples(_cap("book-record")) if ex.id == "curl")
+    assert "LOW YOUR_S3_KEY:YOUR_S3_SECRET" in curl  # obviously-fake placeholder
+    assert "?preview=true" in curl  # create path is a non-destructive dry run
+    # The edit path is alpha and not a dry run, but still uses fake keys.
+    edit_curl = next(ex.code for ex in build_examples(_cap("edit-patch")) if ex.id == "curl")
+    assert "YOUR_S3_SECRET" in edit_curl
+    assert "?preview=true" not in edit_curl
+
+
 def test_build_context_loads_only_what_a_section_needs():
     assert not build_context("overview").schemas
     patch_types = build_context("patch-types")
@@ -113,3 +144,7 @@ def test_build_context_loads_only_what_a_section_needs():
     assert "book-record" in patch_types.playgrounds
     assert "edit-patch" in patch_types.playgrounds
     assert json.loads(patch_types.playgrounds["book-record"])["mode"] == "schema"
+    # Runnable examples are built for the live-endpoint types only.
+    assert "book-record" in patch_types.examples
+    assert "edit-patch" in patch_types.examples
+    assert "edition-record" not in patch_types.examples

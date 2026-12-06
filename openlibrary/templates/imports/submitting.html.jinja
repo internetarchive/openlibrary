@@ -1,15 +1,15 @@
 {#
-  Submitting — how to send Patches (account, format, tools) and how Batches and
-  Projects organize them, including the default routing rule. The routing concepts
-  carry their own status so the page can't over-promise what isn't built yet.
+  Submitting — authenticate with your own archive.org account S3 keys (there are
+  no separate bot API keys), shape your Patches, send them, and organize larger
+  imports with Batches (in production) and Projects (in development). Per-type,
+  multi-language examples live on the Patch types page; this page is the mechanics.
 #}
 {% import "imports/_macros.html.jinja" as m with context %}
 {% macro nav() %}
     <ul class="ds__nav-list">
-        <li><a href="#account">Get an account</a></li>
+        <li><a href="#authenticate">Authenticate</a></li>
         <li><a href="#format">Format your Patches</a></li>
-        <li><a href="#send">Send them</a></li>
-        <li><a href="#quickstart">Quickstart</a></li>
+        <li><a href="#send">Send a Book Record</a></li>
         <li><a href="#batches">Batches &amp; uniqueness</a></li>
         <li><a href="#projects">Projects &amp; routing</a></li>
     </ul>
@@ -17,65 +17,57 @@
 {% macro body() %}
     <section class="ds-section">
         <p class="ds-lead">
-            Submitting a Patch takes three steps — an account, your data in the right shape, and one request — plus a
-            little vocabulary for organizing larger imports.
+            You contribute with your <strong>own Open Library account</strong> — there are no separate bot API keys to
+            request. Authenticate with your account's archive.org S3 keys, shape your data to a
+            <a href="/developers/imports/patch-types">Patch type</a>, and send it.
         </p>
     </section>
-    <section class="ds-section" id="account">
-        <h2 class="ds-section__title">Get an account</h2>
+    <section class="ds-section" id="authenticate">
+        <h2 class="ds-section__title">Authenticate</h2>
         <p class="ds-section__blurb">
-            <a href="/account/create">Register for a free account</a> and <a href="/account/login">log in</a>. For most
-            contributors an account is all you need. Submissions from non-admin accounts are held for review before they
-            apply; if you're running a larger or ongoing import, a
-            <a href="https://docs.openlibrary.org/developers/backend/writing-bots.html#writing-bots">bot account</a> can be
-            granted extra permissions.
+            <a href="/account/create">Register for a free account</a> and <a href="/account/login">log in</a>. Your
+            account's <strong>S3 keys</strong> are what authenticate API calls — get them from your
+            <a href="{{ s3_keys_url }}">archive.org account S3 page</a> and send them in the request header:
+        </p>
+        {{ m.json_block("Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET") }}
+        <p class="ds-section__blurb">
+            Keep your secret key private — treat it like a password, and never commit it. Submissions are held for review
+            before they apply.
         </p>
     </section>
     <section class="ds-section" id="format">
         <h2 class="ds-section__title">Format your Patches</h2>
         <p class="ds-section__blurb">
-            Shape each Patch to the schema for its <a href="/developers/imports/patch-types">type</a> — you can try an
-            example against the schema on that page. For a batch, put <strong>one Patch per line</strong> as
+            Shape each Patch to the schema for its <a href="/developers/imports/patch-types">type</a> — open
+            <strong>Try it</strong> on that type to see the payload, send it in curl / Python / openlibrary-client / JS,
+            and validate it in your browser. For many records at once, put <strong>one Patch per line</strong> as
             <a href="https://jsonlines.org/"><code>jsonl</code></a>. Need help mapping your source data? An AI assistant
             can draft the mapping, or <a href="https://github.com/internetarchive/openlibrary/issues">open a GitHub issue</a>
             describing your source.
         </p>
     </section>
     <section class="ds-section" id="send">
-        <h2 class="ds-section__title">Send them</h2>
-        <ul class="ds-prose-list imports-links">
-            <li><a href="https://github.com/internetarchive/openlibrary-client">openlibrary-client</a> — submit from the command line or your own code.</li>
-            <li><a href="/import/batch/new">Batch Import page</a> — paste or upload your <code>jsonl</code> in the browser.</li>
-        </ul>
+        <h2 class="ds-section__title">Send a Book Record</h2>
         <p class="ds-section__blurb">
-            Either way your Patches are accepted into a Batch and you get back a Batch to
-            <a href="/developers/imports/checking">track</a>.
+            Book Record import works in production today. POST a single record to <code>{{ import_endpoint }}</code>;
+            <code>?preview=true</code> makes it a dry run (nothing is written), so you can test freely. Full examples in
+            four languages are on the <a href="/developers/imports/patch-types#book-record">Book Record</a> type — the
+            shortest version:
         </p>
-    </section>
-    <section class="ds-section" id="quickstart">
-        <h2 class="ds-section__title">Quickstart — submit a Book Record</h2>
+        {{ m.json_block('curl -X POST "' ~ import_endpoint ~ '?preview=true" \\\n  -H "Authorization: LOW YOUR_S3_KEY:YOUR_S3_SECRET" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"title": "The Wind in the Willows", "source_records": ["bookservice:9781234567897"], "authors": [{"name": "Kenneth Grahame"}], "publishers": ["Methuen"], "publish_date": "1908"}\'') }}
         <p class="ds-section__blurb">
-            The path that works in production today. POST a single Book Record to <code>/api/import</code>. The endpoint is
-            write-gated, so authenticate as an account with import rights (a bot or admin account); HTTP Basic auth is
-            supported:
-        </p>
-        {{ m.json_block("curl -X POST https://openlibrary.org/api/import \\\n  -u \"$OL_USER:$OL_PASSWORD\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"title\": \"The Wind in the Willows\",\n    \"source_records\": [\"bookservice:9781234567897\"],\n    \"authors\": [{\"name\": \"Kenneth Grahame\"}],\n    \"publishers\": [\"Methuen\"],\n    \"publish_date\": \"1908\",\n    \"isbn_13\": [\"9781234567897\"]\n  }'") }}
-        <p class="ds-section__blurb">
-            For many records at once, send newline-delimited <code>jsonl</code> — one Book Record per line — through the
-            <a href="/import/batch/new">Batch Import page</a>. Submissions from non-admin accounts are queued for review
-            before they apply.
-        </p>
-        <p class="ds-section__blurb">
-            Submitting <strong>Edit</strong> Patches programmatically is in progress
-            (<a href="https://github.com/internetarchive/openlibrary/issues/14750">#14750</a>); the endpoint and request
-            body for edits will be documented here as it lands.
+            Prefer the browser? Paste or upload <code>jsonl</code> on the <a href="/import/batch/new">Batch Import page</a>.
+            Either way you get back a Batch to <a href="/developers/imports/checking">track</a>. Submitting
+            <strong>Edit</strong> Patches is in alpha — see the <a href="/developers/imports/patch-types#edit-patch">Edit</a>
+            type for a spec preview you can try and learn now.
         </p>
     </section>
     <section class="ds-section" id="batches">
         <h2 class="ds-section__title">Batches &amp; Projects</h2>
         <p class="ds-section__blurb">
-            A little structure keeps larger and ongoing imports manageable. Each term below is tagged with where it stands
-            today.
+            A little structure keeps larger and ongoing imports manageable. Each term is tagged with where it stands
+            today — <strong>Batches</strong> are in production; <strong>Projects</strong> and automatic routing are in
+            development, documented here so you can plan for them.
         </p>
         <dl class="imports-concepts">
             {% for concept in submit_concepts %}

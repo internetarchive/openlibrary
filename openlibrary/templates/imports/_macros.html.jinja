@@ -5,6 +5,38 @@
 {% macro status_badge(status) %}
     <span class="imports-status imports-status--{{ status.id }}">{{ status.label }}</span>
 {% endmacro %}
+{% macro schema_state_badge(state) %}
+    <span class="imports-schema-state imports-schema-state--{{ state.id }}"
+          title="{{ state.blurb }}">Schema: {{ state.label }}</span>
+{% endmacro %}
+{#
+  Light language tabs for a Patch type's runnable examples. One tab per language;
+  JS (initImportsTabs, dispatched on [data-imports-tabs]) toggles panels. Without
+  JS the first panel shows and the rest are revealed too (progressive), so every
+  example is still readable.
+#}
+{% macro code_tabs(uid, examples) %}
+    <div class="imports-tabs" data-imports-tabs>
+        <div class="imports-tabs__bar"
+             role="tablist"
+             aria-label="Example language">
+            {% for ex in examples %}
+                <button type="button"
+                        class="imports-tabs__tab{% if loop.first %} is-active{% endif %}"
+                        role="tab"
+                        aria-selected="{{ 'true' if loop.first else 'false' }}"
+                        aria-controls="{{ uid }}-{{ ex.id }}"
+                        data-imports-tab="{{ uid }}-{{ ex.id }}">{{ ex.label }}</button>
+            {% endfor %}
+        </div>
+        {% for ex in examples %}
+            <div class="imports-tabs__panel{% if not loop.first %} is-hidden{% endif %}"
+                 role="tabpanel"
+                 id="{{ uid }}-{{ ex.id }}"
+                 data-imports-panel="{{ uid }}-{{ ex.id }}">{{ json_block(ex.code) }}</div>
+        {% endfor %}
+    </div>
+{% endmacro %}
 {% macro json_block(text) %}
     <div class="imports-code">
         <pre class="imports-code__pre"><code>{{ text }}</code></pre>
