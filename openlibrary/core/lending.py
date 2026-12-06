@@ -201,8 +201,6 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
         else:
             logger.error("Availability request timed out in non-LOCAL_DEV environment. Re-raising the exception.")
             raise  # Re-raise the timeout exception if not in LOCAL_DEV
-    except httpx.HTTPError:
-        pass  # TODO: Handle unexpected responses from the availability server.
     try:
         data = response.json().get("lending_status", {})
     except JSONDecodeError:
