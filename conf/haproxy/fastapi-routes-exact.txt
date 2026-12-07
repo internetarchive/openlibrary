@@ -8,6 +8,7 @@ GET /account/loans.json
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
+GET /api/import/patches
 GET /api/monthly_logins.json
 GET /authors
 GET /availability/v2
@@ -80,6 +81,7 @@ GET /verify_human
 POST /account/anonymize.json
 POST /account/login
 POST /account/logout
+POST /api/import/patches
 POST /api/link
 POST /api/unlink
 POST /authors/merge.json
