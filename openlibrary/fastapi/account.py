@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlencode, urlparse
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from infogami import config
@@ -33,6 +33,7 @@ from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError
+from openlibrary.core.models import User
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import (
     AuthenticatedUser,
@@ -136,6 +137,13 @@ def followers(username: str, request: Request, page: Annotated[str, Query()] = "
 @pages.get("/people/{username}/following")
 def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
     return _follows_page(username, "following", page, request)
+
+
+@pages.get("/people/{username}/avatar")
+def avatar(username: str) -> RedirectResponse:
+    if not (url := User.get_avatar_url(username)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return RedirectResponse(url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 class AccountLoansResponse(BaseModel):

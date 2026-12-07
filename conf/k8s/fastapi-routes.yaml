@@ -13,6 +13,7 @@ fastapiRoutes:
     - GET /explore
     - GET /languages
     - GET /lists
+    - GET /people/{username}/avatar
     - GET /people/{username}/followers
     - GET /people/{username}/following
     - GET /publishers
