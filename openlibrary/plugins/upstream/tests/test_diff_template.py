@@ -22,17 +22,22 @@ def make_site() -> MockSite:
     return site
 
 
-def make_work(site: MockSite, revision: int, links: list[tuple[str, str]]):
-    return site.new(
-        "/works/OL1W",
-        {
-            "key": "/works/OL1W",
-            "type": {"key": "/type/work"},
-            "title": "A Work",
-            "revision": revision,
-            "links": [{"url": url, "title": title, "type": {"key": "/type/link"}} for url, title in links],
-        },
-    )
+def make_work(
+    site: MockSite,
+    revision: int,
+    links: list[tuple[str, str]],
+    covers: list[int] | None = None,
+):
+    data = {
+        "key": "/works/OL1W",
+        "type": {"key": "/type/work"},
+        "title": "A Work",
+        "revision": revision,
+        "links": [{"url": url, "title": title, "type": {"key": "/type/link"}} for url, title in links],
+    }
+    if covers is not None:
+        data["covers"] = covers
+    return site.new("/works/OL1W", data)
 
 
 class TestDiffTemplate:
@@ -53,6 +58,24 @@ class TestDiffTemplate:
         html = self.render(render_template, a, b)
 
         assert "Both the revisions are identical." not in html
+        assert "https://example.com/old" in html
+        assert "https://example.com/new" in html
+
+    def test_changed_link_with_unchanged_cover_is_shown(self, render_template):
+        """A changed link is shown even when the work also has a cover (#3414).
+
+        This is the "empty diff" symptom in #3414: the page rendered nothing at
+        all, not even the "identical" message. The link change was hidden by the
+        same key-equality bug, while the work's unchanged ``covers`` list emitted
+        a blank diff row that suppressed the "identical" fallback. Only works that
+        carry a cover hit this variant.
+        """
+        site = make_site()
+        a = make_work(site, 1, [("https://example.com/old", "Old link")], covers=[123])
+        b = make_work(site, 2, [("https://example.com/new", "New link")], covers=[123])
+
+        html = self.render(render_template, a, b)
+
         assert "https://example.com/old" in html
         assert "https://example.com/new" in html
 
