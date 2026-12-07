@@ -64,7 +64,7 @@
                     </ul>
                 </div>
                 <div>
-                    <h2 class="site-footer__heading">{{ _("Help") }}</h2>
+                    <h2 class="site-footer__heading">{{ _("Support") }}</h2>
                     <ul class="site-footer__list">
                         {{ footer_link("/help", _("Help Center"), "HelpCenter") }}
                         {{ footer_link("/help/faq/editing", _("Editing Guide"), "EditingGuide") }}
@@ -102,18 +102,22 @@
                         {{ _('version <a href="https://github.com/internetarchive/openlibrary/commit/%(git_rev_hash)s">%(git_rev_hash)s</a>', git_rev_hash=layout.git_rev_hash) | safe }}
                     </p>
                 {% endif %}
-                {# Native, so the languages stay reachable when the header's web component can't load. #}
-                <details class="footer-languages">
-                    <summary class="ol-button-static ol-button-static--small"
-                             data-ol-link-track="Footer|LanguageMenu">
+                <ol-popover class="language-popover" placement="top-end" aria-label="{{ _('Change Website Language') }}">
+                    <button type="button"
+                            slot="trigger"
+                            class="ol-button-static ol-button-static--small"
+                            data-ol-link-track="Footer|LanguageMenu">
                         {{ icon("globe", size="sm", label=_("Change Website Language"), extra_class="ol-button-static__icon") }}
                         <span lang="{{ layout.active_ui_lang['code'] }}">{{ layout.active_ui_lang['native'] }}</span>
-                        {{ icon("chevron-down", size="sm", extra_class="footer-languages__chevron") }}
-                    </summary>
-                    {% with classes="footer-languages__list", track_prefix="Footer" %}
-                        {% include "shell/language_list.html.jinja" %}
-                    {% endwith %}
-                </details>
+                        {{ icon("chevron-down", size="sm", extra_class="language-popover__chevron") }}
+                    </button>
+                    <div class="language-popover__panel">
+                        <p class="language-popover__heading" aria-hidden="true">{{ _("Change Website Language") }}</p>
+                        {% with classes="language-popover__list", track_prefix="Footer" %}
+                            {% include "shell/language_list.html.jinja" %}
+                        {% endwith %}
+                    </div>
+                </ol-popover>
             </div>
         </div>
     </div>

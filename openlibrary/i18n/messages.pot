@@ -3560,7 +3560,7 @@ msgstr ""
 msgid "E.g. Harry Potter, The Sword of Truth"
 msgstr ""
 
-#: books/edit.html books/edit/edition.html shell/footer.html.jinja
+#: books/edit.html books/edit/edition.html
 msgid "Help"
 msgstr ""
 
@@ -6260,6 +6260,10 @@ msgstr ""
 
 #: shell/footer.html.jinja
 msgid "Release Notes"
+msgstr ""
+
+#: shell/footer.html.jinja
+msgid "Support"
 msgstr ""
 
 #: shell/footer.html.jinja
