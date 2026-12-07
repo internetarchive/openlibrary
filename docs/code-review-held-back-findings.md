@@ -52,6 +52,11 @@ in, and the repo's Node. Set `HELD_BACK_KEY` if you keep the key somewhere else.
 
 The files are kept for 90 days, the most GitHub allows on a public repo.
 
+## Finding them
+
+While a held-back part blocks, the PR has the `Needs: Held-back Review` label. To list them:
+[`is:pr is:open label:"Needs: Held-back Review"`](https://github.com/internetarchive/openlibrary/pulls?q=is%3Apr+is%3Aopen+label%3A%22Needs%3A+Held-back+Review%22).
+
 ## Clearing them
 
 While a held-back part blocks, the PR's `code-review` check fails with "Feedback withheld for
@@ -62,7 +67,8 @@ scripts/show_held_back_findings.mjs 14858 --dismiss "Checked: the token is a tes
 ```
 
 It dismisses each of the bot's reviews that still blocks on a held-back part, with your reason, and
-comments `@openlibrary-bot review` so the bot refreshes the check without reviewing again. You need
+removes the label, and comments `@openlibrary-bot review` so the bot refreshes the check without
+reviewing again. You need
 permission to dismiss reviews, which maintainers have. The reason is public, so don't describe the
 concern in it. Dismissing the review on GitHub and commenting `@openlibrary-bot review` yourself does
 the same.

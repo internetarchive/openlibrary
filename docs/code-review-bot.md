@@ -194,7 +194,8 @@ blocks. If it isn't sure which kind a concern is, it holds it back.
 
 When part of a review is held back, the rest is still posted, with a note saying some of it was
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
-with "Feedback withheld for maintainer review." It stays failed through later reviews, until a
+with "Feedback withheld for maintainer review." The PR also gets the `Needs: Held-back Review` label,
+so maintainers can find these PRs with a label search. Both stay through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
 refresh the check (`scripts/show_held_back_findings.mjs <PR number> --dismiss "<why>"` does both).
 Until then, the bot keeps requesting changes, even when a later review finds
@@ -411,7 +412,8 @@ flowchart LR
   comment from the same checked copy.
 - **`resolve`** resolves the threads `post` lists, with a token that exists only while that job
   runs.
-- **`status`** decides the `code-review` check from the posted review and the PR's live threads.
+- **`status`** decides the `code-review` check from the posted review and the PR's live threads,
+  and adds or removes the `Needs: Held-back Review` label.
 
 A weekly report on how the bot is doing runs on Sundays. It opens an issue only when something
 needs attention, and always writes its numbers to the workflow run's summary.

@@ -18,6 +18,7 @@ const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', '.github', '
 // The bot's own code, so this reads the files and reviews exactly as the bot writes them.
 const { isPrivateKey, open } = require(join(SCRIPTS, 'held_back.cjs'));
 const { botReviews, heldBackBlocking } = require(join(SCRIPTS, 'shared.cjs'));
+const { HELD_BACK_LABEL } = require(join(SCRIPTS, 'held_back_label.cjs'));
 
 const REPO = 'internetarchive/openlibrary';
 const KEY = process.env.HELD_BACK_KEY || join(homedir(), '.config', 'openlibrary', 'held-back-key.pem');
@@ -163,6 +164,8 @@ function dismiss(pr, reason) {
         dismissed++;
     }
     if (dismissed) {
+        // The bot also removes it when it refreshes the check; this is only sooner.
+        if (dismissed === blocking.length) canGh(['api', '-X', 'DELETE', `repos/${REPO}/issues/${pr}/labels/${encodeURIComponent(HELD_BACK_LABEL)}`]);
         gh(['api', `repos/${REPO}/issues/${pr}/comments`, '-f', 'body=@openlibrary-bot review']);
         console.log('Asked the bot to refresh the code-review check. It should update within a few minutes.');
     }
