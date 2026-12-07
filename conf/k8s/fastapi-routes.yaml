@@ -9,6 +9,13 @@ fastapiRoutes:
     - GET /authors
     - GET /barcodescanner
     - GET POST /books/{olid}/{slug}/borrow
+    - GET /bookworm/feeds
+    - POST /bookworm/feeds/register
+    - POST /bookworm/feeds/{feed_id}/cursor
+    - POST /bookworm/feeds/{feed_id}/harvest
+    - POST /bookworm/feeds/{feed_id}/preview
+    - POST /bookworm/feeds/{feed_id}/status
+    - POST /bookworm/feeds/{feed_id}/url
     - POST /borrow/ia/{ocaid}
     - GET /explore
     - GET /languages
