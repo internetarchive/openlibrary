@@ -15,15 +15,15 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote
 
 import web
-
 from infogami import config
 from infogami.utils import delegate
 from infogami.utils.delegate import create_site
 
 if TYPE_CHECKING:
     from fastapi import Request
-
     from infogami.infobase.client import Site
+
+    from openlibrary.core.bearer_auth import BearerIdentity
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,42 @@ class Visitor:
 
 visitor: ContextVar[Visitor | None] = ContextVar("visitor", default=None)
 
+# The resolved OAuth2 bearer identity for this request, if the caller presented
+# a valid ``Authorization: Bearer`` token. None for cookie/S3/anonymous
+# requests. Endpoints that enforce token scopes read this; most code never needs
+# it, because the seam also logs the patron into the site connection so
+# ``get_current_user()`` works transparently. See openlibrary/core/bearer_auth.py.
+bearer_identity: ContextVar[BearerIdentity | None] = ContextVar("bearer_identity", default=None)
+
+
+def _resolve_bearer(authorization_header: str | None) -> BearerIdentity | None:
+    """Resolve an ``Authorization: Bearer <token>`` header to a patron identity.
+
+    Returns None (fail closed) when the header is absent/non-bearer or the token
+    does not validate. Never raises into request setup.
+    """
+    if not authorization_header:
+        return None
+    scheme, _, token = authorization_header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    from openlibrary.core.bearer_auth import authenticate_bearer_token  # noqa: PLC0415
+
+    try:
+        return authenticate_bearer_token(token.strip())
+    except Exception:  # noqa: BLE001 - auth must never 500 request setup
+        return None
+
+
+def _login_connection_as(conn, username: str) -> None:
+    """Mint an OL session token for ``username`` and set it on the infobase
+    connection, so the bearer-authenticated request is logged in exactly like a
+    cookie request — every downstream ``get_current_user()`` / ``site`` call
+    sees the patron, with zero per-endpoint wiring."""
+    from openlibrary.accounts.model import generate_login_code_for_user  # noqa: PLC0415
+
+    conn.set_auth_token(generate_login_code_for_user(username))
+
 
 def _visitor(cookie_value: str | None, is_bot: bool) -> Visitor:
     """The visitor for a session cookie. Only checks the cookie's signature; looks nothing up."""
@@ -80,6 +116,11 @@ def _visitor(cookie_value: str | None, is_bot: bool) -> Visitor:
 
     user = authenticate_user_from_cookie(cookie_value)
     return Visitor(user_key=user.user_key if user else None, is_bot=is_bot)
+
+
+def _bearer_visitor(bearer: BearerIdentity | None, is_bot: bool) -> Visitor:
+    """The visitor for a bearer-authenticated request."""
+    return Visitor(user_key=bearer.user_key if bearer else None, is_bot=is_bot)
 
 
 USER_AGENT_BOTS = [line for line in Path(__file__).with_name("bot_user_agents.txt").read_text().splitlines() if line and not line.startswith("#")]
@@ -167,9 +208,17 @@ def set_context_from_legacy_web_py() -> None:
         hhcl=web.ctx.env.get("HTTP_X_HHCL"),
     )
 
+    cookie_value = web.cookies().get(config.get("login_cookie_name", "session"))
+    bearer = None
+    if not cookie_value and (bearer := _resolve_bearer(web.ctx.env.get("HTTP_AUTHORIZATION"))):
+        # web.ctx.conn is the per-request infobase connection the cookie path
+        # would have carried the session token on; log the bearer patron in there.
+        _login_connection_as(web.ctx.conn, bearer.username)
+
     site.set(web.ctx.site)
+    bearer_identity.set(bearer)
     rendered_keys.set(set())
-    visitor.set(_visitor(web.cookies().get(config.get("login_cookie_name", "session")), is_bot))
+    visitor.set(_visitor(cookie_value, is_bot) if cookie_value else _bearer_visitor(bearer, is_bot))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=web.ctx.env.get("HTTP_X_FORWARDED_FOR"),
@@ -233,12 +282,18 @@ def set_context_from_fastapi(request: Request) -> None:
 
     s = create_site()
     cookie_name = config.get("login_cookie_name", "session")
-    if cookie_value := request.cookies.get(cookie_name):
+    cookie_value = request.cookies.get(cookie_name)
+    bearer = None
+    if cookie_value:
+        # Cookie wins when both are present (a browser session is explicit).
         s._conn.set_auth_token(unquote(cookie_value))
+    elif bearer := _resolve_bearer(request.headers.get("Authorization")):
+        _login_connection_as(s._conn, bearer.username)
 
     site.set(s)
+    bearer_identity.set(bearer)
     rendered_keys.set(set())
-    visitor.set(_visitor(cookie_value, is_bot))
+    visitor.set(_visitor(cookie_value, is_bot) if cookie_value else _bearer_visitor(bearer, is_bot))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=request.headers.get("X-Forwarded-For"),

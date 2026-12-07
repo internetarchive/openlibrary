@@ -1,0 +1,44 @@
+# OAuth2 resource-server configuration (PROOF OF CONCEPT) — see issue #14962
+# and docs/design/oauth2-resource-server.md.
+#
+# Merge this block into the infogami config (the same YAML that holds
+# `infobase`, `login_cookie_name`, etc.). When absent or empty, bearer-token
+# auth is entirely dormant — no behavior change.
+#
+# Each issuer is tried per its `method`. Everything fails CLOSED: an unknown
+# issuer, bad signature, expired token, wrong audience, or unresolvable patron
+# yields an anonymous request.
+
+oauth2_resource_server:
+  issuers:
+    # 1. Archive.org as the token ISSUER, Open Library as the RESOURCE SERVER.
+    #    IA mints tokens; OL verifies them against IA's JWKS and maps the token
+    #    subject (an IA screenname/itemname) to the linked OL account.
+    - issuer: "https://archive.org"
+      method: "jwt_jwks"
+      jwks_uri: "https://archive.org/.well-known/jwks.json"   # placeholder
+      algorithms: ["RS256"]
+      audience: "https://openlibrary.org"       # OL must be in the token `aud`
+      subject_type: "ia_itemname"               # sub -> internetarchive_itemname
+      subject_claim: "sub"
+
+    # 2. Opaque IA tokens validated by introspection (RFC 7662) instead of JWKS.
+    #    Use when the issuer does not expose verifiable JWTs.
+    # - issuer: "https://archive.org"
+    #   method: "introspection"
+    #   introspection_endpoint: "https://archive.org/services/token/introspect"
+    #   introspection_auth:
+    #     client_id: "openlibrary-resource-server"
+    #     client_secret: "${OL_IA_INTROSPECTION_SECRET}"   # from olsystem, not here
+    #   audience: "https://openlibrary.org"
+    #   subject_type: "ia_itemname"
+
+    # 3. OL-native issuer (the #11814 authorization-server path), symmetric
+    #    HS256 for local dev ONLY. Never use a shared symmetric secret in prod;
+    #    an OL-native prod issuer should publish a JWKS and use RS256.
+    - issuer: "https://openlibrary.org"
+      method: "jwt_hs256"
+      hs256_secret: "${OL_OAUTH2_DEV_SECRET}"   # dev only
+      audience: "https://openlibrary.org"
+      subject_type: "ol_username"
+      subject_claim: "sub"
