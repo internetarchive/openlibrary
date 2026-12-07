@@ -34,8 +34,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import requests
-from infogami import config
 
+from infogami import config
 from openlibrary.core import cache
 
 logger = logging.getLogger("openlibrary.bearer_auth")

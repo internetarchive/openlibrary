@@ -15,14 +15,15 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote
 
 import web
+
 from infogami import config
 from infogami.utils import delegate
 from infogami.utils.delegate import create_site
 
 if TYPE_CHECKING:
     from fastapi import Request
-    from infogami.infobase.client import Site
 
+    from infogami.infobase.client import Site
     from openlibrary.core.bearer_auth import BearerIdentity
 
 
