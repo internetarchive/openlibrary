@@ -102,6 +102,30 @@ class TestValidateEditSubmission:
     def test_boolean_based_on_is_rejected(self):
         assert any("based_on" in e for e in validate_edit_submission({"work": "/works/OL1W", "based_on": True, "set": {"title": "x"}}))
 
+    # --- author validation (Mek's scope: update-Author must be covered) ---
+    def test_author_valid_set_scalar(self):
+        assert validate_edit_submission({"author": "/authors/OL1A", "based_on": 2, "set": {"name": "Jane Doe"}}) == []
+
+    def test_author_valid_list_ops_without_based_on(self):
+        rec = {"author": "/authors/OL1A", "add": {"alternate_names": ["J. Doe"]}, "remove": {"alternate_names": ["Old"]}}
+        assert validate_edit_submission(rec) == []
+
+    def test_author_non_editable_field_rejected(self):
+        errors = validate_edit_submission({"author": "/authors/OL1A", "based_on": 1, "set": {"latest_revision": 9}})
+        assert any("editable field" in e for e in errors)
+
+    def test_author_set_on_list_field_rejected(self):
+        errors = validate_edit_submission({"author": "/authors/OL1A", "based_on": 1, "set": {"alternate_names": ["x"]}})
+        assert any("scalar-only" in e for e in errors)
+
+    def test_author_remove_on_scalar_field_rejected(self):
+        errors = validate_edit_submission({"author": "/authors/OL1A", "based_on": 1, "remove": {"name": "x"}})
+        assert any("list fields only" in e for e in errors)
+
+    def test_author_wrong_key_prefix_is_rejected(self):
+        errors = validate_edit_submission({"author": "/works/OL1W", "based_on": 1, "set": {"name": "x"}})
+        assert any("/authors/" in e for e in errors)
+
 
 class TestApplyPatchVerbs:
     """The pure apply seam: verb x field-kind x conflict, on plain dicts."""
@@ -282,3 +306,61 @@ class TestApplyEditSubmission:
         result = apply_edit_submission({"work": "/works/OL1W", "set": {"title": "no based_on"}})
         assert result.outcome == EditOutcome.INVALID
         assert mock_site.get("/works/OL1W").revision == 1
+
+
+@pytest.mark.usefixtures("mock_site")
+class TestApplyEditSubmissionAuthor:
+    """Update-Author end-to-end against real infobase versioning (Mek's scope)."""
+
+    def _save_author(self, mock_site, key="/authors/OL1A", **fields):
+        mock_site.save({"key": key, "type": {"key": "/type/author"}, **fields})
+
+    def test_set_scalar_applies_when_live_matches_based_on(self, mock_site):
+        self._save_author(mock_site, name="Jane Doe")  # rev 1
+        result = apply_edit_submission({"author": "/authors/OL1A", "based_on": 1, "set": {"name": "Jane A. Doe"}})
+        assert result.outcome == EditOutcome.APPLIED
+        doc = mock_site.get("/authors/OL1A")
+        assert doc.name == "Jane A. Doe"
+        assert doc.revision == 2
+
+    def test_set_scalar_conflicts_when_live_drifted(self, mock_site):
+        self._save_author(mock_site, name="Jane Doe")  # rev 1
+        self._save_author(mock_site, name="Jane Smith")  # rev 2
+        result = apply_edit_submission({"author": "/authors/OL1A", "based_on": 1, "set": {"name": "Jane A. Doe"}})
+        assert result.outcome == EditOutcome.CONFLICT
+        assert mock_site.get("/authors/OL1A").name == "Jane Smith"  # untouched
+
+    def test_add_scalar_conflicts_when_filled_since_based_on(self, mock_site):
+        self._save_author(mock_site, name="Jane")  # rev 1, no birth_date
+        self._save_author(mock_site, name="Jane", birth_date="1900")  # rev 2, filled
+        result = apply_edit_submission({"author": "/authors/OL1A", "based_on": 1, "add": {"birth_date": "1901"}})
+        assert result.outcome == EditOutcome.CONFLICT
+        assert mock_site.get("/authors/OL1A").birth_date == "1900"
+
+    def test_add_list_survives_a_version_bump(self, mock_site):
+        self._save_author(mock_site, name="J", alternate_names=["J. Doe"])  # rev 1
+        self._save_author(mock_site, name="J", alternate_names=["J. Doe", "Concurrent"])  # rev 2
+        result = apply_edit_submission({"author": "/authors/OL1A", "based_on": 1, "add": {"alternate_names": ["Janie"]}})
+        assert result.outcome == EditOutcome.APPLIED
+        assert mock_site.get("/authors/OL1A").alternate_names == ["J. Doe", "Concurrent", "Janie"]
+
+    def test_remove_list_takes_value_out(self, mock_site):
+        self._save_author(mock_site, name="J", alternate_names=["Keep", "Drop"])  # rev 1
+        result = apply_edit_submission({"author": "/authors/OL1A", "add": {"alternate_names": []}, "remove": {"alternate_names": ["Drop"]}})
+        assert result.outcome == EditOutcome.APPLIED
+        assert mock_site.get("/authors/OL1A").alternate_names == ["Keep"]
+
+    def test_unset_scalar_removes_field(self, mock_site):
+        self._save_author(mock_site, name="J", birth_date="1900")  # rev 1
+        result = apply_edit_submission({"author": "/authors/OL1A", "based_on": 1, "unset": {"birth_date": None}})
+        assert result.outcome == EditOutcome.APPLIED
+        assert "birth_date" not in mock_site.get("/authors/OL1A").dict()
+
+    def test_missing_author_is_reported(self, mock_site):
+        result = apply_edit_submission({"author": "/authors/OL404A", "based_on": 1, "set": {"name": "x"}})
+        assert result.outcome == EditOutcome.MISSING
+
+    def test_wrong_live_type_is_invalid(self, mock_site):
+        mock_site.save({"key": "/authors/OL1A", "type": {"key": "/type/redirect"}, "location": "/authors/OL2A"})
+        result = apply_edit_submission({"author": "/authors/OL1A", "based_on": 1, "set": {"name": "x"}})
+        assert result.outcome == EditOutcome.INVALID
