@@ -67,8 +67,10 @@
   display: inline-block;
   flex: 0 0 auto;
   width: 0.9em;
+  /* Muted + regular weight so the +/- reads lighter than the medium-weight label
+     next to it. */
   color: var(--color-text-muted);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   text-align: center;
 }
 .imports-nav-op[open] .imports-nav-op__summary::before {
