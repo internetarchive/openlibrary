@@ -4131,6 +4131,14 @@ msgid "auth config key"
 msgstr ""
 
 #: bookworm/feeds.html.jinja
+msgid "created"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "updated"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
 msgid "Edit URL"
 msgstr ""
 
@@ -4173,10 +4181,6 @@ msgstr ""
 
 #: bookworm/feeds.html.jinja
 msgid "staged"
-msgstr ""
-
-#: bookworm/feeds.html.jinja
-msgid "created"
 msgstr ""
 
 #: bookworm/feeds.html.jinja
@@ -11876,6 +11880,11 @@ msgid "Preview of %(name)s: %(n)s record on the first page (nothing written, cur
 msgid_plural "Preview of %(name)s: %(n)s records on the first page (nothing written, cursor unchanged)."
 msgstr[0] ""
 msgstr[1] ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "A harvest of %(name)s is already running; refresh to see its run stats."
+msgstr ""
 
 #: openlibrary/fastapi/bookworm.py
 #, python-format

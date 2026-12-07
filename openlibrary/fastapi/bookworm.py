@@ -63,6 +63,10 @@ FEEDS_PATH = "/bookworm/feeds"
 # quickly -- and, being a dry run, it never advances the cursor regardless.
 PREVIEW_MAX_PAGES = 1
 
+# Feed ids with an admin-triggered harvest in flight in this process, so a
+# double-click cannot launch two concurrent harvests of the same feed.
+_harvesting: set[int] = set()
+
 
 # ---------------------------------------------------------------------------
 # Gates: admin-only, and CSRF same-origin on mutations
@@ -125,7 +129,6 @@ class FeedView:
     updated: dt.datetime | None
     id_strategy: str
     cursor_style: str
-    supports_modified_since: bool
     auth_config_key: str | None
     stats: admin.FeedRunStats
 
@@ -148,7 +151,6 @@ async def _load_feed_views() -> list[FeedView]:
             updated=feed.get("updated"),
             id_strategy=feed.id_strategy,
             cursor_style=feed.cursor_style,
-            supports_modified_since=feed.supports_modified_since,
             auth_config_key=feed.auth_config_key,
             stats=stats.get(batch_by_feed[feed.id], admin.FeedRunStats()),
         )
@@ -334,6 +336,14 @@ async def trigger_feed_harvest(
     feed's run stats on the next page load.
     """
     feed = await _get_feed_or_404(feed_id)
+    # Guard against a double-click launching two concurrent harvests of the same
+    # feed: staging is idempotent, but two runs would race the final cursor
+    # advance (one can advance to `now` mid-crawl, skipping the other's pages).
+    # In-process only -- it does not coordinate with the cron or another worker,
+    # which the "off-cron, one feed" use case does not require.
+    if feed_id in _harvesting:
+        return _redirect_with_flash("note", _("A harvest of %(name)s is already running; refresh to see its run stats.") % {"name": feed.provider_name})
+    _harvesting.add(feed_id)
     background.add_task(_run_single_harvest, feed_id)
     return _redirect_with_flash(
         "note",
@@ -359,3 +369,5 @@ def _run_single_harvest(feed_id: int) -> None:
         logger.info("admin-triggered harvest of %s complete: %s", feed.provider_name, result)
     except Exception:
         logger.exception("admin-triggered harvest failed for feed id %d", feed_id)
+    finally:
+        _harvesting.discard(feed_id)

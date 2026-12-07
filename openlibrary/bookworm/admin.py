@@ -21,6 +21,8 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
+from psycopg.errors import UniqueViolation
+
 from openlibrary.core import async_db
 
 
@@ -141,18 +143,32 @@ async def set_feed_url(feed_id: int, provider_name: str, url: str) -> None:
 
     Raises :class:`FeedUrlConflict` if a *different* row already holds
     ``(provider_name, url)`` (the ``UNIQUE`` constraint would reject the update).
+    The pre-check names the conflicting row in the common case; the UPDATE is
+    still wrapped so a writer that grabbed the URL *between* the two statements
+    (a TOCTOU race) surfaces the same ``FeedUrlConflict``, not an opaque 500.
     """
+    clash = await _conflicting_feed_id(feed_id, provider_name, url)
+    if clash is not None:
+        raise FeedUrlConflict(clash)
+
+    try:
+        await async_db.execute(
+            "UPDATE feed_registry SET url = %(u)s, updated = %(now)s WHERE id = %(id)s",
+            {"u": url, "now": dt.datetime.now(dt.UTC).replace(tzinfo=None), "id": feed_id},
+        )
+    except UniqueViolation:
+        # Lost the race: another writer took (provider_name, url) after the check.
+        clash = await _conflicting_feed_id(feed_id, provider_name, url)
+        raise FeedUrlConflict(clash if clash is not None else -1) from None
+
+
+async def _conflicting_feed_id(feed_id: int, provider_name: str, url: str) -> int | None:
+    """The id of another row already holding ``(provider_name, url)``, or None."""
     clash = await async_db.fetch_val(
         "SELECT id FROM feed_registry WHERE provider_name = %(p)s AND url = %(u)s AND id <> %(id)s",
         {"p": provider_name, "u": url, "id": feed_id},
     )
-    if clash is not None:
-        raise FeedUrlConflict(int(clash))
-
-    await async_db.execute(
-        "UPDATE feed_registry SET url = %(u)s, updated = %(now)s WHERE id = %(id)s",
-        {"u": url, "now": dt.datetime.now(dt.UTC).replace(tzinfo=None), "id": feed_id},
-    )
+    return int(clash) if clash is not None else None
 
 
 async def set_feed_cursor(feed_id: int, last_updated: dt.datetime | None) -> None:

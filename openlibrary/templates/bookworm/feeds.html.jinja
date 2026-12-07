@@ -53,6 +53,10 @@
                                     · {{ _("auth config key") }}: <code>{{ feed.auth_config_key }}</code>
                                 {% endif %}
                             </div>
+                            <div class="bw-muted">
+                                {% if feed.created %}{{ _("created") }}: {{ feed.created.isoformat() }}{% endif %}
+                                {% if feed.updated %}· {{ _("updated") }}: {{ feed.updated.isoformat() }}{% endif %}
+                            </div>
                             <details>
                                 <summary>{{ _("Edit URL") }}</summary>
                                 <form class="bw-inline-form"

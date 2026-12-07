@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.errors import UniqueViolation
 
 from openlibrary.bookworm import admin as admin_mod
 from openlibrary.bookworm.admin import FeedRunStats, FeedUrlConflict
@@ -76,6 +77,14 @@ def client(site_page_app, monkeypatch):
     test_client = TestClient(site_page_app(bookworm.pages), follow_redirects=False)
     test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
     return test_client
+
+
+@pytest.fixture(autouse=True)
+def _clear_inflight():
+    """The harvest in-flight guard is a module global; keep it from leaking across tests."""
+    bookworm._harvesting.clear()
+    yield
+    bookworm._harvesting.clear()
 
 
 # --- auth gating (S1) ------------------------------------------------------
@@ -153,6 +162,9 @@ def test_monitor_lists_feeds_with_status_and_cursor(client, monkeypatch):
     # cursor shown for the seeded feed, and the unseeded one flagged.
     assert "2026-09-01" in html
     assert "full backfill" in html
+    # created/updated are shown (M1 lists them).
+    assert "2026-01-01" in html  # created
+    assert "2026-01-02" in html  # updated
 
 
 def test_auth_config_key_name_shows_but_secret_never_does(client, monkeypatch):
@@ -343,6 +355,58 @@ def test_single_harvest_never_bounds_with_max_pages(monkeypatch):
     bookworm._run_single_harvest(9)
     assert "max_pages" not in captured["kwargs"]
     assert "dry_run" not in captured["kwargs"]
+
+
+def test_harvest_rejects_concurrent_duplicate(client, monkeypatch):
+    """A double-click must not launch two concurrent harvests of one feed."""
+    monkeypatch.setattr(bookworm.FeedRegistry, "get_by_id", staticmethod(lambda feed_id: fake_feed(id=feed_id)))
+    run = Mock()
+    monkeypatch.setattr(bookworm, "_run_single_harvest", run)
+    bookworm._harvesting.add(9)  # pretend one is already in flight
+
+    response = client.post(f"{FEEDS}/9/harvest", headers=SAME_ORIGIN)
+    assert response.status_code == 303
+    assert "already running" in _flash(response)
+    run.assert_not_called()  # no second harvest scheduled
+
+
+def test_single_harvest_clears_inflight_guard(monkeypatch):
+    """The in-flight guard is released even when the harvest raises."""
+    monkeypatch.setattr(bookworm.FeedRegistry, "get_by_id", staticmethod(lambda feed_id: fake_feed(id=feed_id)))
+    monkeypatch.setattr(bookworm, "setup_requests", lambda: None)
+
+    def _boom(feed, **kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(bookworm.harvest, "harvest_feed", _boom)
+    bookworm._harvesting.add(9)
+    bookworm._run_single_harvest(9)  # swallows the error
+    assert 9 not in bookworm._harvesting
+
+
+# --- set_feed_url race (TOCTOU) --------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_set_feed_url_translates_unique_violation(monkeypatch):
+    """If a writer grabs the target URL between the check and the UPDATE, the
+    UNIQUE violation surfaces as FeedUrlConflict, not an opaque 500."""
+    # Pre-check sees no clash; the post-UPDATE re-check finds the racing row #42.
+    calls = {"n": 0}
+
+    async def _fetch_val(query, params=None):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else 42
+
+    async def _execute(query, params=None):
+        raise UniqueViolation("duplicate key")
+
+    monkeypatch.setattr(admin_mod.async_db, "fetch_val", _fetch_val)
+    monkeypatch.setattr(admin_mod.async_db, "execute", _execute)
+
+    with pytest.raises(FeedUrlConflict) as exc:
+        await admin_mod.set_feed_url(1, "lenny", "https://taken/opds")
+    assert exc.value.existing_id == 42
 
 
 # --- per-feed stats join + aggregation -------------------------------------
