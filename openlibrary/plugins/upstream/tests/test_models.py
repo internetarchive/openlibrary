@@ -144,6 +144,15 @@ class TestGetAvatarUrl:
         url = models.User.get_avatar_url("testuser")
         assert url == "https://archive.org/services/img/@testuser-archive"
 
+    def test_returns_none_for_an_unknown_member(self):
+        assert models.User.get_avatar_url("nobody") is None
+
+    def test_does_not_cache_an_unknown_member(self):
+        assert models.User.get_avatar_url("latecomer") is None
+        site_context.get().save({"key": "/people/latecomer", "type": {"key": "/type/user"}})
+        site_context.get().store["account/latecomer"] = {"internetarchive_itemname": "@latecomer-archive"}
+        assert models.User.get_avatar_url("latecomer") == "https://archive.org/services/img/@latecomer-archive"
+
     def test_caches_result_for_same_username(self, monkeypatch):
         site_context.get().save({"key": "/people/cachetest_user", "type": {"key": "/type/user"}})
         site_context.get().store["account/cachetest_user"] = {

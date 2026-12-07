@@ -1036,11 +1036,13 @@ class User(Thing):
         engine="memcache",
         key=lambda cls, username: f"user-avatar-{username}",
         expires=24 * 3600,
-        cacheable=lambda key, value: not value.endswith("/None"),
+        cacheable=lambda key, value: value is not None and not value.endswith("/None"),
     )
-    def get_avatar_url(cls, username: str) -> str:
+    def get_avatar_url(cls, username: str) -> str | None:
+        """The member's archive.org avatar, or None if there is no such member."""
         username = username.rsplit("/people/", maxsplit=1)[-1]
-        user = site.get().get(f"/people/{username}")
+        if not (user := site.get().get(f"/people/{username}")):
+            return None
         itemname = user.get_account().get("internetarchive_itemname")
 
         return f"https://archive.org/services/img/{itemname}"
