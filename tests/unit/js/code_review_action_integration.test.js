@@ -1104,7 +1104,9 @@ test('post: the one-line footer gives the next step, and asks for no comments', 
     ]) {
         writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
         writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
-        const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }) });
+        // An earlier review, so each pass is a re-review and writes the summary comment.
+        const earlier = { id: 1, user: { login: 'openlibrary-bot' }, state: 'COMMENTED', commit_id: SHA('c'), body: '<!-- ol-pr-review-bot f=0 -->' };
+        const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: [earlier] }) });
         const env = { PR: '1', HEAD_SHA: head, BASE_SHA: SHA('b'), INCREMENTAL: 'false', PUSH_REVIEW_MINUTES: minutes, GITHUB_WORKSPACE: dir };
         await runScript(post.validateAndPost, { github, context, env, cwd: dir });
         bodies.push(calls.createReview[0].body);
