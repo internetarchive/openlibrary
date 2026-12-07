@@ -102,7 +102,7 @@ def parse_data(data: bytes) -> tuple[dict | None, str | None]:
         edition_builder = import_edition_builder.import_edition_builder(init_dict=edition)
         format = "marc"
     else:
-        raise DataError("unrecognised-import-format")
+        raise DataError("unrecognized-import-format")
 
     parse_meta_headers(edition_builder)
     return edition_builder.get_dict(), format

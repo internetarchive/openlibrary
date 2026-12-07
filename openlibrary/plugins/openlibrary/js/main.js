@@ -347,6 +347,16 @@ $(function () {
         import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
+    const importsPlaygrounds = document.querySelectorAll('[data-imports-playground]');
+    if (importsPlaygrounds.length) {
+        import('./imports-portal').then(module => importsPlaygrounds.forEach(module.initImportsPlayground));
+    }
+
+    const importsCallout = document.querySelector('[data-imports-callout]');
+    if (importsCallout) {
+        import('./imports-portal').then(module => module.initImportsCallout(importsCallout));
+    }
+
     // Author-suggestion avatars request photos with ?default=false, so a missing
     // photo 404s; hide the broken <img> to reveal the placeholder icon behind it
     // (mirrors the header search modal's _onAvatarError).

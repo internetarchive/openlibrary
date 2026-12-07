@@ -1,0 +1,106 @@
+{#
+  /developers/imports/merges — documents the Librarian Merge Queue, the system
+  Work and Author merges go through (separate from the Imports API). Same shell as
+  the Imports doc, with the Merges top tab current. Content is static; the sidebar
+  indexes the sections from MERGE_SECTIONS.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+<div class="ds" data-ds-root>
+    {{ m.masthead("merges", merges_doc_url) }}
+    <div class="ds__layout">
+        <nav class="ds__sidebar" aria-label="Merges contents">
+            <ol-popover class="ds__nav-popover" data-ds-nav-popover placement="bottom-start" aria-label="Merges contents">
+                <ol-button slot="trigger">
+                    Jump to
+                </ol-button>
+            </ol-popover>
+            <div class="ds__nav" data-ds-nav>
+                <ul class="ds__nav-list">
+                    {% for s in merge_sections %}
+                        <li><a href="#{{ s.id }}">{{ s.title }}</a></li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </nav>
+        <main class="ds__main">
+            <h1 class="ds__page-title">Merges</h1>
+            <p class="ds-lead">
+                Merging combines duplicate records into one surviving master. It runs through the
+                <strong>Librarian Merge Queue</strong> — a separate system from the Imports API, with its own review flow.
+            </p>
+            <section class="imports-doc-section" id="what">
+                <h2 class="imports-doc-section__title">What a merge is</h2>
+                <section class="ds-section">
+                    <p class="ds-section__blurb">
+                        When two records describe the same thing — two Works for one book, or two Authors for one person — a
+                        <strong>merge</strong> keeps one as the master and redirects the duplicates into it, carrying their
+                        editions, links and identifiers across so nothing is lost. Open Library supports merging
+                        <strong>Works</strong> and <strong>Authors</strong> today.
+                    </p>
+                    <p class="ds-section__blurb">
+                        Merges aren't part of the <a href="/developers/imports">Imports API</a>: Open Library already has a
+                        dedicated librarian workflow for them, so Imports points here rather than duplicating it.
+                    </p>
+                </section>
+            </section>
+            <section class="imports-doc-section" id="using">
+                <h2 class="imports-doc-section__title">Using the Merge Queue</h2>
+                <section class="ds-section">
+                    <p class="ds-section__blurb">
+                        Start a merge from the records themselves — most editors use the merge UI reached from a Work or
+                        Author page, or directly:
+                    </p>
+                    <ul class="ds-prose-list">
+                        <li><a href="{{ works_merge_url }}"><code>{{ works_merge_url }}?records=OL…W,OL…W</code></a> — choose a primary Work and merge the rest into it.</li>
+                        <li><a href="{{ authors_merge_url }}"><code>{{ authors_merge_url }}?records=OL…A,OL…A</code></a> — merge duplicate Authors.</li>
+                    </ul>
+                    <p class="ds-section__blurb">
+                        A proposed merge becomes a request in the <a href="{{ merge_queue_url }}">Merge Queue</a>
+                        (<code>{{ merge_queue_url }}</code>), where a librarian reviews it; once approved, the redirects are
+                        applied. Trusted accounts can have their merges apply directly.
+                    </p>
+                </section>
+            </section>
+            <section class="imports-doc-section" id="api">
+                <h2 class="imports-doc-section__title">The merge API</h2>
+                <section class="ds-section">
+                    <p class="ds-section__blurb">
+                        The queue is also scriptable. Logged-in accounts with librarian access POST a request to
+                        <code>{{ merge_queue_url }}</code>:
+                    </p>
+                    {{ m.json_block('curl -b cookies.txt -X POST "https://openlibrary.org' ~ merge_queue_url ~ '" \\\n  -H "Content-Type: application/json" \\\n  -d \'{\n    "rtype": "create-request",\n    "action": "create-pending",\n    "mr_type": 1,\n    "olids": "OL1W,OL2W",\n    "primary": "OL1W",\n    "comment": "Same work, duplicate records"\n  }\'') }}
+                    <p class="ds-section__blurb">
+                        <code>mr_type</code> is <code>1</code> for a Work merge or <code>2</code> for an Author merge;
+                        <code>olids</code> is the comma-separated list to merge and <code>primary</code> the one to keep
+                        (Works). <code>action</code> is <code>create-pending</code> to queue for review, or
+                        <code>create-merged</code> where the account may merge directly. The response carries the new
+                        request's <code>id</code>, which you can follow in the <a href="{{ merge_queue_url }}">queue</a>.
+                        This is a librarian-facing endpoint, not general import access.
+                    </p>
+                </section>
+            </section>
+            <section class="imports-doc-section" id="olclient">
+                <h2 class="imports-doc-section__title">Subjects &amp; tags (openlibrary-client)</h2>
+                <section class="ds-section">
+                    <p class="ds-section__blurb">
+                        Beyond record merges, the <a href="{{ olclient_url }}">openlibrary-client</a> offers helpers for
+                        reconciling a record's <strong>subjects</strong> and <strong>tags</strong> — deduping and merging the
+                        subject/tag values on Works — which is often what you actually want when two records differ only in
+                        how they were classified. Fuller documentation of these helpers is coming; for now see the
+                        <a href="{{ olclient_url }}">openlibrary-client</a> repository.
+                    </p>
+                </section>
+            </section>
+            <section class="imports-doc-section" id="future">
+                <h2 class="imports-doc-section__title">Merge as a Patch (future)</h2>
+                <section class="ds-section">
+                    <p class="ds-section__blurb">
+                        We may fold merging into the Imports API as a fifth Patch flavor, so that a merge can be submitted and
+                        reviewed the same way as a <a href="/developers/imports#patches">create, edit, move or delete</a>. Until
+                        then, use the Merge Queue above.
+                    </p>
+                </section>
+            </section>
+        </main>
+    </div>
+</div>

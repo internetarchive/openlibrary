@@ -1,0 +1,10 @@
+$def with (data)
+
+$# /developers/imports/merges — a thin shim into the Jinja Merges page.
+$# `data` is the MergesContext built in openlibrary/plugins/openlibrary/imports_portal.py.
+$# This page is developer-facing and intentionally English-only — no i18n.
+$ _x = ctx.setdefault('cssfile', 'imports')
+$ bodyclass = ctx.setdefault('bodyclass', [])
+$ bodyclass.append('full-width')
+
+$:render_jinja_template("imports/merges-layout.html.jinja", merge_sections=data.merge_sections, merge_queue_url=data.merge_queue_url, merges_doc_url=data.merges_doc_url, works_merge_url=data.works_merge_url, authors_merge_url=data.authors_merge_url, olclient_url=data.olclient_url)

@@ -1315,6 +1315,7 @@ def setup():
         design,
         events,
         home,
+        imports_portal,
         partials,
         sentry,
         stats,
@@ -1332,6 +1333,7 @@ def setup():
     sentry.setup()
     home.setup()
     design.setup()
+    imports_portal.setup()
     contribute.setup()
     stats.setup()
     events.setup()
