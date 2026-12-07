@@ -604,9 +604,9 @@ msgid "Permission of"
 msgstr "アクセス権限："
 
 #: permission.html
-#, fuzzy
+
 msgid "Permission"
-msgstr ""
+msgstr "権限"
 
 #: permission.html
 msgid "Child Permission"
@@ -854,11 +854,11 @@ msgid "See all works"
 msgstr "すべての作品を表示"
 
 #: merge/authors.html publishers/view.html subjects.html type/author/view.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)d work"
 msgid_plural "%(count)d works"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d 件の作品"
+msgstr[1] "%(count)d 件の作品"
 
 #: subjects.html
 #, python-format
@@ -947,11 +947,11 @@ msgid "Someone marked as %(shelf)s %(k_hours_ago)s"
 msgstr "%(k_hours_ago)sに%(shelf)sとしてマークされました"
 
 #: trending.html
-#, fuzzy, python-format
+#, python-format
 msgid "Logged %(count)i time %(time_unit)s"
 msgid_plural "Logged %(count)i times %(time_unit)s"
-msgstr[0] "%(time_unit)sに%(count)i回記録されました"
-msgstr[1] ""
+msgstr[0] "%(time_unit)sあたり %(count)i 回記録"
+msgstr[1] "%(time_unit)sあたり %(count)i 回記録"
 
 #: verify_human.html
 msgid "Human Verification"
@@ -1035,18 +1035,18 @@ msgid "This is only visible to super librarians."
 msgstr "これはスーパーライブラリアンにのみ表示されます。"
 
 #: work_search.html
-#, fuzzy
+
 msgid "Solr Editions"
-msgstr ""
+msgstr "Solr 版"
 
 #: design/toggle.html openlibrary/plugins/worksearch/code.py
 #: search/availability_i18n.html work_search.html
-#, fuzzy
+
 msgid "Readable Only"
-msgstr "プレビューのみ"
+msgstr "閲覧可能なもののみ"
 
 #: work_search.html
-#, fuzzy
+
 msgid "Filter by availability"
 msgstr "電子書籍の利用可否で結果をフィルター"
 
@@ -1056,7 +1056,7 @@ msgid "Language"
 msgstr "言語"
 
 #: search/search_modal_i18n.html work_search.html
-#, fuzzy
+
 msgid "Search languages…"
 msgstr "この言語を選択"
 
@@ -1066,7 +1066,7 @@ msgid "Languages"
 msgstr "言語"
 
 #: work_search.html
-#, fuzzy
+
 msgid "Filter by language"
 msgstr "言語"
 
@@ -1097,11 +1097,11 @@ msgstr "検索内の一致を確認中"
 
 #: account/reading_log.html search/authors.html search/lists.html
 #: search/subjects.html work_search.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)s hit"
 msgid_plural "%(count)s hits"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)s 件の一致"
+msgstr[1] "%(count)s 件の一致"
 
 #: work_search.html
 #, python-format
@@ -1292,9 +1292,9 @@ msgid "File size limit 10MB and .csv file type only"
 msgstr "ファイルサイズは10MB以下、.csvファイルのみ"
 
 #: account/import.html
-#, fuzzy
+
 msgid "Load Books"
-msgstr ""
+msgstr "本を読み込む"
 
 #: account/import.html
 msgid "Export your Reading Log"
@@ -1365,9 +1365,9 @@ msgid "Importing..."
 msgstr "インポート中..."
 
 #: account/import.html
-#, fuzzy
+
 msgid "Reason"
-msgstr ""
+msgstr "理由"
 
 #: account/import.html
 msgid "No ISBN"
@@ -1386,11 +1386,11 @@ msgid "You've not checked out any books at this moment."
 msgstr "現在、借りている本はありません。"
 
 #: account/loans.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)d Current Loan"
 msgid_plural "%(count)d Current Loans"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "現在の貸出 %(count)d 件"
+msgstr[1] "現在の貸出 %(count)d 件"
 
 #: account/loans.html admin/loans_table.html
 msgid "Loan Expires"
@@ -1398,14 +1398,14 @@ msgstr "ローン有効期限"
 
 #: account/loans.html
 msgid "Loan actions"
-msgstr "ローンアクション"
+msgstr "貸出操作"
 
 #: account/loans.html
-#, fuzzy, python-format
+#, python-format
 msgid "There is %(count)d person waiting for this book."
 msgid_plural "There are %(count)d people waiting for this book."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "この本を %(count)d 人が待っています。"
+msgstr[1] "この本を %(count)d 人が待っています。"
 
 #: ManageLoansButtons.html account/loans.html
 msgid "Not yet downloaded."
@@ -1440,11 +1440,11 @@ msgstr "<br/><strong>TITLE</strong>の順番待ちリストを離れてもよい
 #: ProlificAuthors.html account/loans.html authors/index.html
 #: lists/list_follow.html lists/showcase.html publishers/view.html
 #: search/authors.html search/publishers.html search/subjects.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)d book"
 msgid_plural "%(count)d books"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d 冊の本"
+msgstr[1] "%(count)d 冊の本"
 
 #: RecentChangesAdmin.html account/loans.html admin/loans_table.html
 msgid "Actions"
@@ -1454,8 +1454,8 @@ msgstr "アクション"
 #, python-format
 msgid "Waiting for 1 day"
 msgid_plural "Waiting for %(count)d days"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "1日順番待ち中"
+msgstr[1] "1日順番待ち中"
 
 #: account/loans.html
 msgid "You are the next person to receive this book."
@@ -1465,8 +1465,8 @@ msgstr "あなたは次にこの本を受け取る方です。"
 #, python-format
 msgid "There is one person ahead of you in the waiting list."
 msgid_plural "There are %(count)d people ahead of you in the waiting list."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "順番待ちリストであなたの前に1人います。"
+msgstr[1] "順番待ちリストであなたの前に1人います。"
 
 #: ManageWaitlistButton.html account/loans.html
 msgid "You have less than an hour to borrow it."
@@ -1476,8 +1476,8 @@ msgstr "借りるまで1時間未満です。"
 #, python-format
 msgid "You have one more hour to borrow it."
 msgid_plural "You have %(hours)d more hours to borrow it."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "借りられるまであと1時間です。"
+msgstr[1] "借りられるまであと1時間です。"
 
 #: ManageWaitlistButton.html account/loans.html
 msgid "Borrow Now"
@@ -1550,9 +1550,9 @@ msgid "My Notes"
 msgstr "私のノート"
 
 #: account/mybooks.html account/sidebar.html
-#, fuzzy
+
 msgid "My Reviews"
-msgstr ""
+msgstr "私のレビュー"
 
 #: account/mybooks.html account/sidebar.html
 msgid "Import & Export Options"
@@ -1788,19 +1788,19 @@ msgid "Search your reading log"
 msgstr "読書記録を検索"
 
 #: account/reading_log.html type/author/view.html
-#, fuzzy, python-format
+#, python-format
 msgid "— Show <a href=\"%(url)s\">only ebooks</a>?"
-msgstr ""
+msgstr "— <a href=\"%(url)s\">電子書籍のみ</a>を表示しますか？"
 
 #: account/reading_log.html
-#, fuzzy, python-format
+#, python-format
 msgid "— Show <a href=\"%(url)s\">everything</a> in this shelf?"
-msgstr ""
+msgstr "— この本棚の<a href=\"%(url)s\">すべて</a>を表示しますか？"
 
 #: account/reading_log.html
-#, fuzzy
+
 msgid "No results found in this shelf"
-msgstr ""
+msgstr "この本棚には結果がありません"
 
 #: account/reading_log.html
 #, python-format
@@ -1924,9 +1924,9 @@ msgstr "バーをクリックして一致する作品を表示"
 
 #: account/sidebar.html books/mybooks_breadcrumb_select.html
 #: openlibrary/plugins/upstream/mybooks.py
-#, fuzzy
+
 msgid "My Feed"
-msgstr ""
+msgstr "私のフィード"
 
 #: account/sidebar.html
 #, python-format
@@ -1962,9 +1962,9 @@ msgid "Create a list"
 msgstr "リストを作成"
 
 #: account/sidebar.html
-#, fuzzy
+
 msgid "Untitled list"
-msgstr ""
+msgstr "無題のリスト"
 
 #: account/topmenu.html
 msgid "Import & Export"
@@ -2439,9 +2439,9 @@ msgid "Works Added"
 msgstr "追加された作品"
 
 #: admin/index.html
-#, fuzzy
+
 msgid "Editions Added"
-msgstr ""
+msgstr "追加された版"
 
 #: admin/index.html
 msgid "Authors Added"
@@ -2556,8 +2556,8 @@ msgstr "現在の貸し出しはありません。"
 #, python-format
 msgid "%d Current Loan"
 msgid_plural "%d Current Loans"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "現在の貸出 %d 件"
+msgstr[1] "現在の貸出 %d 件"
 
 #: RecentChanges.html RecentChangesUsers.html admin/ip/view.html
 #: admin/loans_table.html admin/people/edits.html recentchanges/render.html
@@ -2734,7 +2734,7 @@ msgid ""
 "For example, if you want to prevent edits containing the domain "
 "<code>t.co</code>, add <code>(|https://|http://)t\\.co</code> to the "
 "spamwords list."
-msgstr ""
+msgstr "例えば、ドメイン <code>t.co</code> を含む編集を防ぎたい場合は、<code>(\\b|https://|http://)t\\\\.co</code> をスパムワードリストに追加してください。"
 
 #: admin/spamwords.html
 msgid "Spam Domains"
@@ -2780,9 +2780,9 @@ msgid "remove"
 msgstr "削除"
 
 #: admin/sync.html
-#, fuzzy
+
 msgid "Update edition"
-msgstr ""
+msgstr "版を更新"
 
 #: admin/sync.html
 msgid ""
@@ -3076,9 +3076,9 @@ msgid "Not available"
 msgstr "利用不可"
 
 #: admin/people/view.html
-#, fuzzy
+
 msgid "# Edits"
-msgstr ""
+msgstr "編集数"
 
 #: admin/people/view.html
 msgid "Member Since:"
@@ -3114,9 +3114,9 @@ msgid "Account not activated yet."
 msgstr "アカウントはまだアクティブ化されていません。"
 
 #: admin/people/view.html
-#, fuzzy
+
 msgid "Waiting Loans"
-msgstr ""
+msgstr "貸出待ち"
 
 #: admin/people/view.html
 #, python-format
@@ -3409,8 +3409,8 @@ msgstr "こちらもおすすめ"
 #: books/RelatedWorksCarousel.html
 msgid "More by this author"
 msgid_plural "More by these authors"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "この著者の他の作品"
+msgstr[1] "この著者の他の作品"
 
 #: books/add.html books/check.html
 msgid "Add a book"
@@ -3604,11 +3604,11 @@ msgstr "この本を選択"
 
 #: SearchResultsWork.html books/check.html merge/authors.html
 #: publishers/view.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)s edition"
 msgid_plural "%(count)s editions"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)s 件の版"
+msgstr[1] "%(count)s 件の版"
 
 #: books/check.html
 #, python-format
@@ -3801,9 +3801,9 @@ msgid "Unknown publisher edition"
 msgstr "出版社不明の版"
 
 #: books/edit.html
-#, fuzzy
+
 msgid "This Work"
-msgstr ""
+msgstr "この作品"
 
 #: books/edit.html
 msgid ""
@@ -4206,9 +4206,9 @@ msgid "Anything about the book that may be of interest."
 msgstr "本について興味深いことがあれば。"
 
 #: books/edit/edition.html
-#, fuzzy
+
 msgid "A Plume Book"
-msgstr ""
+msgstr "A Plume Book"
 
 #: books/edit/edition.html
 msgid "Is it known by any other titles?"
@@ -4735,7 +4735,7 @@ msgstr ""
 "を切り替え %(event)s を発火します。"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Default"
 msgstr "結果"
 
@@ -4747,7 +4747,7 @@ msgid ""
 msgstr "シンプルなトグル：スイッチ、太字の %(label)s、オプションのグレー %(sublabel)s のみ。"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Card variant"
 msgstr "クロアチア語"
 
@@ -4762,7 +4762,7 @@ msgstr ""
 "と同様に、ソリッドなプライマリブルーの背景と白いテキストで塗りつぶされます。"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Custom label content"
 msgstr "目次"
 
@@ -4778,7 +4778,7 @@ msgstr ""
 "を指定してスイッチのアクセシブル名を確保してください。"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Dark mode"
 msgstr "詳細を見る"
 
@@ -4787,7 +4787,7 @@ msgid "easier on the eyes"
 msgstr "目に優しい"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Disabled"
 msgstr "無効にする"
 
@@ -4797,7 +4797,7 @@ msgid "Add %(disabled)s to block interaction."
 msgstr "%(disabled)s を追加してインタラクションを無効にします。"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Change event"
 msgstr "変更"
 
@@ -4807,7 +4807,7 @@ msgid "Toggling fires %(event)s with the new state in %(detail)s."
 msgstr "トグル操作で %(detail)s に新しい状態を含む %(event)s が発火します。"
 
 #: design/toggle.html
-#, fuzzy
+
 msgid "Checked:"
 msgstr "貸し出し中"
 
@@ -4868,11 +4868,11 @@ msgid "Browse by Subject"
 msgstr "サブジェクトで閲覧"
 
 #: home/categories.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)s Book"
 msgid_plural "%(count)s Books"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)s 冊の本"
+msgstr[1] "%(count)s 冊の本"
 
 #: home/index.html home/welcome.html
 msgid "Welcome to Open Library"
@@ -4920,8 +4920,8 @@ msgid ""
 msgid_plural ""
 "You can still <a href=\"/subjects/in_library#ebooks=true\">borrow</a> "
 "%(count)d more books until you've hit the limit!"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "上限に達するまで、あと1冊<a href=\"/subjects/in_library#ebooks=true\">借りる</a>ことができます！"
+msgstr[1] "上限に達するまで、あと %(count)d 冊<a href=\"/subjects/in_library#ebooks=true\">借りる</a>ことができます！"
 
 #: home/loans.html
 msgid ""
@@ -5060,28 +5060,28 @@ msgid "Select this work"
 msgstr "この作品を選択"
 
 #: jsdef/LazyWorkPreview.html
-#, fuzzy
+
 msgid "1 edition"
-msgstr ""
+msgstr "1 件の版"
 
 #: jsdef/LazyWorkPreview.html
-#, fuzzy
+
 msgid "editions"
-msgstr ""
+msgstr "版"
 
 #: languages/index.html
-#, fuzzy, python-format
+#, python-format
 msgid "%s work"
 msgid_plural "%s works"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%s 件の作品"
+msgstr[1] "%s 件の作品"
 
 #: languages/index.html
-#, fuzzy, python-format
+#, python-format
 msgid "%s ebook edition"
 msgid_plural "%s ebook editions"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%s 件の電子書籍版"
+msgstr[1] "%s 件の電子書籍版"
 
 #: languages/notfound.html
 #, python-format
@@ -5161,11 +5161,11 @@ msgid "Created %(date)s"
 msgstr "%(date)s作成"
 
 #: lib/history.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)d revision"
 msgid_plural "%(count)d revisions"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d 回目の改訂"
+msgstr[1] "%(count)d 回目の改訂"
 
 #: lib/history.html
 msgid "an anonymous user"
@@ -5537,9 +5537,9 @@ msgid "See all"
 msgstr "すべて見る"
 
 #: lists/export_as_html.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(list)s - Editions"
-msgstr ""
+msgstr "%(list)s - 版"
 
 #: lists/export_as_html.html type/list/embed.html type/list/view_body.html
 msgid "Unknown authors"
@@ -5566,36 +5566,36 @@ msgstr "<a href=\"%(href)s\">%(name)s</a> / リスト"
 #, python-format
 msgid "This author is on <strong>1 list</strong>."
 msgid_plural "This author is on <strong>%(count)s lists</strong>."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "この著者は <strong>1 件のリスト</strong> に登録されています。"
+msgstr[1] "この著者は <strong>1 件のリスト</strong> に登録されています。"
 
 #: lists/header.html
 #, python-format
 msgid "This is edition is on <strong>1 list</strong>."
 msgid_plural "This edition is on <strong>%(count)s lists</strong>."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "この版は <strong>1 件のリスト</strong> に登録されています。"
+msgstr[1] "この版は <strong>1 件のリスト</strong> に登録されています。"
 
 #: lists/header.html
 #, python-format
 msgid "This work is on <strong>1 list</strong>."
 msgid_plural "This work is on <strong>%(count)s lists</strong>."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "この作品は <strong>1 件のリスト</strong> に登録されています。"
+msgstr[1] "この作品は <strong>1 件のリスト</strong> に登録されています。"
 
 #: lists/header.html
 #, python-format
 msgid "%(name)s has 1 list."
 msgid_plural "%(name)s has %(count)s lists."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(name)s には 1 件のリストがあります。"
+msgstr[1] "%(name)s には 1 件のリストがあります。"
 
 #: lists/header.html
 #, python-format
 msgid "This subject is on <strong>1 list</strong>."
 msgid_plural "This subject is on <strong>%(count)s lists</strong>."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "このサブジェクトは <strong>1 件のリスト</strong> に登録されています。"
+msgstr[1] "このサブジェクトは <strong>1 件のリスト</strong> に登録されています。"
 
 #: lists/header.html
 msgid "Hm. Can't find it."
@@ -5635,11 +5635,11 @@ msgstr "<a href=\"%(key)s\">%(owner)s</a>より"
 
 #: lists/home.html lists/preview.html lists/snippet.html type/list/embed.html
 #: type/list/view_body.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)d item"
 msgid_plural "%(count)d items"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d 件のアイテム"
+msgstr[1] "%(count)d 件のアイテム"
 
 #: lists/home.html lists/preview.html lists/snippet.html
 #, python-format
@@ -5683,9 +5683,9 @@ msgid "OpenLibrary Logo"
 msgstr "OpenLibraryのロゴ"
 
 #: lists/list_follow.html
-#, fuzzy
+
 msgid "Community List"
-msgstr ""
+msgstr "コミュニティリスト"
 
 #: lists/list_overview.html lists/widget.html my_books/dropdown_content.html
 msgid "See this list"
@@ -6214,16 +6214,16 @@ msgid "Publisher"
 msgstr "出版社"
 
 #: SearchResultsWork.html publishers/view.html
-#, fuzzy, python-format
+#, python-format
 msgid "%(count)s ebook"
 msgid_plural "%(count)s ebooks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)s 冊の電子書籍"
+msgstr[1] "%(count)s 冊の電子書籍"
 
 #: publishers/view.html
-#, fuzzy
+
 msgid "0 ebooks"
-msgstr ""
+msgstr "電子書籍 0 冊"
 
 #: PublishingHistory.html publishers/view.html
 msgid "Publishing History"
@@ -6404,8 +6404,8 @@ msgstr "<a href=\"%s\">詳細</a>を見る。"
 #, python-format
 msgid "Merged %(count)d duplicate %(type)s record into this primary."
 msgid_plural "Merged %(count)d duplicate %(type)s records into this primary."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "重複した %(type)s レコード %(count)d 件をこのプライマリに統合しました。"
+msgstr[1] "重複した %(type)s レコード %(count)d 件をこのプライマリに統合しました。"
 
 #: recentchanges/merge/comment.html
 msgid "Marked as duplicate."
@@ -6420,15 +6420,15 @@ msgstr "%(page_type)sをプライマリの%(record_type)sレコードに統合�
 #, python-format
 msgid "%(who)s merged one duplicate of %(master)s"
 msgid_plural "%(who)s merged %(count)d duplicates of %(master)s"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(who)s が %(master)s の重複を1件統合しました"
+msgstr[1] "%(who)s が %(master)s の重複を1件統合しました"
 
 #: recentchanges/merge/message.html
 #, python-format
 msgid "one duplicate of %(master)s was merged anonymously"
 msgid_plural "%(count)d duplicates of %(master)s were merged anonymously"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(master)s の重複1件が匿名で統合されました"
+msgstr[1] "%(master)s の重複1件が匿名で統合されました"
 
 #: recentchanges/merge/view.html
 msgid "This merge has been undone."
@@ -6446,8 +6446,8 @@ msgstr "重複"
 #, python-format
 msgid "%(count)d record modified."
 msgid_plural "%(count)d records modified."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d 件のレコードが変更されました。"
+msgstr[1] "%(count)d 件のレコードが変更されました。"
 
 #: recentchanges/undo/view.html
 #, python-format
@@ -6505,7 +6505,7 @@ msgid "No <strong>authors</strong> directly matched your search"
 msgstr "検索に直接一致する<strong>著者</strong>は見つかりませんでした"
 
 #: openlibrary/plugins/worksearch/code.py search/availability_i18n.html
-#, fuzzy
+
 msgid "All books"
 msgstr "本"
 
@@ -6514,7 +6514,7 @@ msgid "Free to read now"
 msgstr "今すぐ無料で読む"
 
 #: openlibrary/plugins/worksearch/code.py search/availability_i18n.html
-#, fuzzy
+
 msgid "Borrow online"
 msgstr "今すぐ借りる"
 
@@ -6533,18 +6533,18 @@ msgid "No <strong>Search Inside</strong> text matched your search"
 msgstr "検索に一致する<strong>本文検索</strong>のテキストは見つかりませんでした"
 
 #: search/inside.html
-#, fuzzy, python-format
+#, python-format
 msgid "About %(count)s result found"
 msgid_plural "About %(count)s results found"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "約 %(count)s 件の結果が見つかりました"
+msgstr[1] "約 %(count)s 件の結果が見つかりました"
 
 #: search/inside.html
 #, python-format
 msgid "in %(seconds)s second"
 msgid_plural "in %(seconds)s seconds"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(seconds)s 秒"
+msgstr[1] "%(seconds)s 秒"
 
 #: EditionNavBar.html search/layout_options.html site/stats.html
 msgid "Details"
@@ -6575,27 +6575,27 @@ msgid "Publishers Search"
 msgstr "出版社を検索"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Search Open Library"
 msgstr "Open Libraryを検索"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Search books and authors…"
-msgstr "著者を検索"
+msgstr "本と著者を検索…"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Close search"
-msgstr "出版社を検索"
+msgstr "検索を閉じる"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Clear search"
-msgstr "出版社を検索"
+msgstr "検索をクリア"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "See all results"
 msgstr "検索結果"
 
@@ -6610,12 +6610,12 @@ msgid "See all %s results"
 msgstr "%s 件の結果をすべて見る"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Clear all"
-msgstr "すべて見る"
+msgstr "すべてクリア"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Search filters"
 msgstr "検索結果"
 
@@ -6624,12 +6624,12 @@ msgid "Availability"
 msgstr "利用可否"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Searching…"
-msgstr "検索"
+msgstr "検索中…"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "No results found"
 msgstr "結果が見つかりません。"
 
@@ -6639,27 +6639,27 @@ msgid "Showing %s of %s results"
 msgstr "%s 件中 %s 件を表示中"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Top results"
-msgstr "結果"
+msgstr "上位の結果"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Untitled"
-msgstr "タイトル"
+msgstr "無題"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Readable"
-msgstr "有効にする"
+msgstr "閲覧可能"
 
 #: search/search_modal_i18n.html
-#, fuzzy, python-format
+#, python-format
 msgid "In %s"
-msgstr "%sの差分"
+msgstr "%s で"
 
 #: search/search_modal_i18n.html
-#, fuzzy
+
 msgid "Recent searches"
 msgstr "最近の変更"
 
@@ -6907,11 +6907,11 @@ msgid "Most Wanted Books (This Month)"
 msgstr "最も読みたい本（今月）"
 
 #: stats/readinglog.html
-#, fuzzy, python-format
+#, python-format
 msgid "Added %(count)d time"
 msgid_plural "Added %(count)d times"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d 回追加"
+msgstr[1] "%(count)d 回追加"
 
 #: stats/readinglog.html
 msgid "Most Wanted Books (All Time)"
@@ -7080,9 +7080,9 @@ msgid "Search %(author)s books"
 msgstr "%(author)sの本を検索"
 
 #: type/author/view.html
-#, fuzzy, python-format
+#, python-format
 msgid "— Show <a href=\"%(url)s\">everything</a> by this author?"
-msgstr ""
+msgstr "— この著者の<a href=\"%(url)s\">すべて</a>を表示しますか？"
 
 #: RelatedSubjects.html SubjectTags.html openlibrary/plugins/worksearch/code.py
 #: type/author/view.html type/list/view_body.html
@@ -7154,9 +7154,9 @@ msgid "View Book on Archive.org"
 msgstr "Archive.orgで本を表示"
 
 #: SearchResultsWork.html type/edition/admin_bar.html
-#, fuzzy
+
 msgid "Orphaned Edition"
-msgstr ""
+msgstr "孤立した版"
 
 #: databarHistory.html databarView.html type/edition/compact_title.html
 msgid "Edit this page"
@@ -7167,9 +7167,9 @@ msgid "Review"
 msgstr "レビュー"
 
 #: type/edition/modal_links.html
-#, fuzzy
+
 msgid "reviewing"
-msgstr ""
+msgstr "レビュー中"
 
 #: type/edition/modal_links.html
 msgid "adding notes to"
@@ -7185,9 +7185,9 @@ msgid "First published in %s"
 msgstr "%sに初出版"
 
 #: type/edition/title_and_author.html
-#, fuzzy, python-format
+#, python-format
 msgid "Book %s"
-msgstr ""
+msgstr "本 %s"
 
 #: type/edition/view.html type/work/view.html
 msgid "Read More"
@@ -7855,8 +7855,8 @@ msgstr "タイトルがありません"
 #, python-format
 msgid "Showing %(count)d featured edition."
 msgid_plural "Showing %(count)d featured editions."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "注目の版を %(count)d 件表示しています。"
+msgstr[1] "注目の版を %(count)d 件表示しています。"
 
 #: type/work/editions_datatable.html
 #, python-format
@@ -7881,7 +7881,7 @@ msgid "Look for this edition for sale at %(store)s"
 msgstr "%(store)sでこの版を購入"
 
 #: AffiliateLinks.html.jinja
-#, fuzzy
+
 msgid "When you buy books using these links the Internet Archive may earn a"
 msgstr ""
 "これらのリンクを使用して本を購入すると、Internet Archiveが<a class=\"nostyle\" "
@@ -7903,8 +7903,8 @@ msgstr "保留中のインポート"
 #, python-format
 msgid "%(n)s other"
 msgid_plural "%(n)s others"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "他 %(n)s 件"
+msgstr[1] "他 %(n)s 件"
 
 #: BookByline.html
 msgid "by an <em>unknown author</em>"
@@ -7933,18 +7933,18 @@ msgid "Overview"
 msgstr "概要"
 
 #: EditionNavBar.html
-#, fuzzy, python-format
+#, python-format
 msgid "View %(count)s Edition"
 msgid_plural "View %(count)s Editions"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)s 件の版を表示"
+msgstr[1] "%(count)s 件の版を表示"
 
 #: EditionNavBar.html
 #, python-format
 msgid "%(reviews)s Review"
 msgid_plural "%(reviews)s Reviews"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(reviews)s 件のレビュー"
+msgstr[1] "%(reviews)s 件のレビュー"
 
 #: EditionNavBar.html
 msgid "Related Books"
@@ -8052,22 +8052,22 @@ msgstr "場所を調べる"
 #, python-format
 msgid "There is one person waiting for this book."
 msgid_plural "There are %(n)s people waiting for this book."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "この本を1人が待っています。"
+msgstr[1] "この本を1人が待っています。"
 
 #: ManageWaitlistButton.html
-#, fuzzy, python-format
+#, python-format
 msgid "Waiting for %d day"
 msgid_plural "Waiting for %d days"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d 日順番待ち中"
+msgstr[1] "%d 日順番待ち中"
 
 #: ManageWaitlistButton.html
-#, fuzzy, python-format
+#, python-format
 msgid "You have %(count)d more hour to borrow it."
 msgid_plural "You have %(count)d more hours to borrow it."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "借りられるまであと %(count)d 時間です。"
+msgstr[1] "借りられるまであと %(count)d 時間です。"
 
 #: NotInLibrary.html
 msgid "Not in Library"
@@ -8193,9 +8193,9 @@ msgid "view"
 msgstr "表示"
 
 #: RecentChangesAdmin.html
-#, fuzzy
+
 msgid "edit"
-msgstr ""
+msgstr "編集"
 
 #: RecentChangesAdmin.html RecentChangesUsers.html
 msgid "No edit history available."
@@ -8239,8 +8239,8 @@ msgstr "版%(id)sの表紙"
 #, python-format
 msgid "in <a class=\"hoverlink\" title=\"%(langs)s\">%(count)d language</a>"
 msgid_plural "in <a class=\"hoverlink\" title=\"%(langs)s\">%(count)d languages</a>"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "<a class=\"hoverlink\" title=\"%(langs)s\">%(count)d 言語</a> で"
+msgstr[1] "<a class=\"hoverlink\" title=\"%(langs)s\">%(count)d 言語</a> で"
 
 #: SearchResultsWork.html TrendingBadge.html
 msgid "This is only visible to librarians."
@@ -8328,8 +8328,8 @@ msgstr "%(want_to_read_count)s人が読みたい"
 #, python-format
 msgid "%(average)s (%(count)s rating)"
 msgid_plural "%(average)s (%(count)s ratings)"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(average)s（%(count)s 件の評価）"
+msgstr[1] "%(average)s（%(count)s 件の評価）"
 
 #. Short label displayed next to the count of readers who want to read this
 #. book, shown in the stats bar on a book page. Example: "2,389 Want to read".
@@ -8604,9 +8604,9 @@ msgid "Medicine"
 msgstr "医学"
 
 #: openlibrary/plugins/openlibrary/home.py
-#, fuzzy
+
 msgid "Religion"
-msgstr ""
+msgstr "宗教"
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Mystery and Detective Stories"
@@ -8633,9 +8633,9 @@ msgid "At least 1 author"
 msgstr "少なくとも1人の著者"
 
 #: openlibrary/plugins/openlibrary/librarian_dashboard.py
-#, fuzzy
+
 msgid "At least 1 edition"
-msgstr ""
+msgstr "少なくとも1件の版"
 
 #: openlibrary/plugins/openlibrary/librarian_dashboard.py
 msgid "Has work (orphaned)"
@@ -8658,9 +8658,9 @@ msgid "Has publisher"
 msgstr "出版社あり"
 
 #: openlibrary/plugins/openlibrary/librarian_dashboard.py
-#, fuzzy
+
 msgid "At least 2 editions"
-msgstr ""
+msgstr "少なくとも2件の版"
 
 #: openlibrary/plugins/openlibrary/librarian_dashboard.py
 msgid "Has dewey decimal"
@@ -8821,9 +8821,9 @@ msgid "Notification preferences have been updated successfully."
 msgstr "通知設定が正常に更新されました。"
 
 #: openlibrary/plugins/upstream/borrow.py
-#, fuzzy
+
 msgid "this book"
-msgstr ""
+msgstr "この本"
 
 #: openlibrary/plugins/upstream/borrow.py
 #, python-format
