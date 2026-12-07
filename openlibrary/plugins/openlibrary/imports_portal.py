@@ -41,7 +41,14 @@ SCHEMATA_DIR = Path(__file__).parents[2] / "schemata"
 # archive.org account S3 keys (Authorization: LOW access:secret); there are no
 # separate bot API keys. Append ?preview=true for a dry run.
 IMPORT_ENDPOINT = "https://openlibrary.org/api/import"
+# The v1.0 queue-routed write endpoint (Planned) — where edit/move/delete Patches
+# are headed, and the general JSON write path.
+IMPORT_API_PATCHES_URL = "https://openlibrary.org/api/import/patches"
 S3_KEYS_URL = "https://archive.org/account/s3.php"
+LOGIN_URL = "https://openlibrary.org/account/login.json"
+# The general Open Library developer API docs — shared usage guidelines and the
+# User-Agent / rate-limit policy this portal points at rather than duplicating.
+DEVELOPERS_API_URL = "/developers/api"
 # The public submission path today: a logged-in user POSTs JSONL (file or pasted
 # text) here. Non-admins land in needs_review; admins go straight to pending.
 BATCH_NEW_URL = "/import/batch/new"
@@ -88,7 +95,8 @@ SECTIONS = (
         "submitting",
         "Submitting a Patch",
         (
-            NavItem("prepare", "Prepare your Patches"),
+            NavItem("auth", "Authentication"),
+            NavItem("prepare", "Make your first call"),
             NavItem("batches", "Batches & Projects"),
             NavItem("projects", "Creating Projects"),
             NavItem("review", "Admin review process"),
@@ -386,7 +394,9 @@ EDIT = Category(
             example=_EDIT_PATCH_EXAMPLE,
             reference="https://github.com/internetarchive/openlibrary/issues/14750",
             reference_label="#14750",
-            endpoint=IMPORT_ENDPOINT,
+            # Edits are headed for the v1.0 queue endpoint, not the create-only
+            # legacy /api/import — so the (not-live) preview shows the right URL.
+            endpoint=IMPORT_API_PATCHES_URL,
         ),
     ),
 )
@@ -477,7 +487,7 @@ SUBMIT_CONCEPTS = (
         SUPPORTED,
         "A logical grouping of Patches, used for review, retry, isolating problem records, and tracking "
         "progress. A Batch also enforces uniqueness: identical records are not requeued within the batch "
-        "window. Each Patch may carry a `uuid` (unique on `(batch_id, uuid)`) — a usually-unique key such as "
+        "window. Through the v1.0 API, each Patch carries a `uuid` in its submit envelope (unique on `(batch_id, uuid)`) — a usually-unique key such as "
         "an ISBN, ASIN, OLID or Goodreads id — so a record that recurs across a large dataset is queued once. "
         "When several distinct Patches should apply to the same `uuid`, a content SHA of the Patch joins the "
         "identifier, so identical Patches are ignored while distinct ones are kept.",
@@ -1147,6 +1157,8 @@ class ImportsContext:
     schemas: dict[str, SchemaDoc] = field(default_factory=dict)
     schema_source_base: str = SCHEMA_SOURCE_BASE
     s3_keys_url: str = S3_KEYS_URL
+    login_url: str = LOGIN_URL
+    developers_api_url: str = DEVELOPERS_API_URL
     import_endpoint: str = IMPORT_ENDPOINT
     batch_new_url: str = BATCH_NEW_URL
     merge_queue_url: str = MERGE_QUEUE_URL

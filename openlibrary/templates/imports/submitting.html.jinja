@@ -16,8 +16,47 @@
             <a href="#patches">Patches</a>.
         </p>
     </section>
+    <section class="ds-section" id="auth">
+        <h3 class="ds-section__title">Authentication</h3>
+        <p class="ds-section__blurb">
+            Every write is tied to an Open Library account. Two schemes work today; a third is coming. Whichever you use, follow
+            the general <a href="{{ developers_api_url }}">API usage guidelines</a> — identify your app with a
+            <code>User-Agent</code> and a contact email to earn the higher rate limit.
+        </p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Scheme</th>
+                        <th>Who can use it</th>
+                        <th>Used for</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Session cookie</strong></td>
+                        <td>Any logged-in account</td>
+                        <td>
+                            The Batch path — <strong>your first call</strong>. POST to <code>{{ login_url }}</code> for a session
+                            cookie, then send it with your submit (worked example under <a href="#prepare">Make your first call</a>).
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><strong>S3 keys</strong> <code>Authorization: LOW KEY:SECRET</code></td>
+                        <td>Approved accounts only (bot/admin)</td>
+                        <td>The legacy <a href="#direct-api">Direct API</a>. Get your keys at <a href="{{ s3_keys_url }}">archive.org S3 keys</a>.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>OAuth2 token</strong> <span class="imports-status imports-status--planned">Planned</span></td>
+                        <td>—</td>
+                        <td>Coming this year; the Open Library APIs will accept OAuth2 tokens, replacing cookie-and-keys for automation.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
     <section class="ds-section" id="prepare">
-        <h3 class="ds-section__title">Prepare your Patches</h3>
+        <h3 class="ds-section__title">Make your first call <span class="imports-status imports-status--supported">Supported</span></h3>
         <p class="ds-section__blurb">
             Shape each Patch to its <a href="#patches">operation</a> and <a href="#records">record type</a> — open
             <strong>Try it</strong> on a type to validate it in your browser. Put <strong>one Patch per line</strong> as
@@ -158,9 +197,10 @@
         <p class="ds-section__blurb">
             The path above (log in, POST <code>jsonl</code> as form data, read an HTML page back) is what works
             <em>today</em>. The <strong>Imports API</strong> (the <em>Batch Imports</em> API, v{{ api_version }}) is where it's
-            going, and the contract below is <strong>settled</strong> — it's being built. You <code>POST</code> Patches as
-            <code>application/json</code> — you can, and are expected to, send <strong>many in one request</strong>, though a
-            <strong>Patch stays the discrete unit</strong>; each enters a <a href="#batches">Batch</a> under
+            going, and the contract below is <strong>settled</strong> — it's being built. You <code>POST</code> a Patch as
+            <code>application/json</code>, or many at once as <code>application/x-ndjson</code> (one Patch per line) —
+            <strong>bulk is expected</strong>, though a <strong>Patch stays the discrete unit</strong>; each enters a
+            <a href="#batches">Batch</a> under
             <a href="#review">review</a> and you get JSON back. It follows web conventions rather than inventing its own: a Patch
             is a resource you create (<code>201</code> + a <code>Location</code> to poll), Patches hang off a Batch or Project as
             a sub-collection, edit conflicts use a <code>based_on</code> revision precondition, errors are
@@ -194,7 +234,8 @@
 </div>
 <h4 class="ds-section__title imports-subhead">Submitting a Patch</h4>
 <p class="ds-section__blurb">
-    Submit one Patch, or many in one request as <a href="https://jsonlines.org/"><code>jsonl</code></a> (one per line). A Patch
+    Submit one Patch as <code>application/json</code>, or many at once as <code>application/x-ndjson</code>
+    (<a href="https://jsonlines.org/"><code>jsonl</code></a> — one Patch per line). A Patch
     is an envelope: the record content rides in <code>patch</code>, while routing — an optional <code>uuid</code> idempotency
     key, and the target <a href="#batches">Batch or Project</a> (named in the URL, or your account default for
     <code>/api/import/patches</code>) — sits <em>around</em> it, so the record keeps validating against its own
@@ -202,8 +243,8 @@
 </p>
 {{ m.json_block("POST /api/import/patches\nContent-Type: application/json\nAuthorization: <your-credentials>\n\n" ~ api_patch_request) }}
 <p class="ds-section__blurb">
-    You get <code>201 Created</code> with the queued Patch as JSON (a <code>jsonl</code> submit returns one receipt per line) —
-    note the <code>status</code> and the ids you poll at <code>/api/import/patches/{patch_id}</code>:
+    You get <code>201 Created</code> with the queued Patch as JSON (an <code>application/x-ndjson</code> submit returns one
+    receipt per line) — note the <code>status</code> and the ids you poll at <code>/api/import/patches/{patch_id}</code>:
 </p>
 {{ m.json_block(api_patch_response) }}
 <p class="ds-section__blurb">
@@ -217,7 +258,10 @@
     token rather than the legacy S3 keys. (The <a href="#edit">edit</a> payload is a value-based
     <code>add</code>/<code>remove</code>/<code>set</code>/<code>unset</code> form, not raw
     <a href="https://www.rfc-editor.org/rfc/rfc6902.html">JSON Patch</a> — chosen for lower cognitive load; we may also accept
-    JSON Patch for power users later.) Tell us on the <a href="{{ merges_doc_url }}">RFC</a>.
+    JSON Patch for power users later.) Tell us on the
+    <a href="https://github.com/internetarchive/openlibrary/pull/14944"
+       target="_blank"
+       rel="noopener">RFC</a>.
 </p>
 </section>
 <section class="ds-section" id="direct-api">
