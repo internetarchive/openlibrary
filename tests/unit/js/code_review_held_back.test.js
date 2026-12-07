@@ -441,13 +441,6 @@ test('script --dismiss: dismisses only the bot reviews that still block on a hel
             ''
         ].join('\n')
     );
-    assert.ok(!res.calls.some(c => c.includes('DELETE')), 'one review still blocks, so the label stays');
-    const all = runScript(['7', '--dismiss', 'fine'], dir => ({ FAKE_REVIEWS: fixtures(dir, { 'r.json': JSON.stringify([reviews[0]]) })['r.json'] }));
-    assert.deepEqual(
-        all.calls.filter(c => c.includes('DELETE')),
-        [['api', '-X', 'DELETE', 'repos/internetarchive/openlibrary/issues/7/labels/Needs%3A%20Held-back%20Review']]
-    );
-    assert.deepEqual(all.calls.at(-1), ['api', 'repos/internetarchive/openlibrary/issues/7/comments', '-f', 'body=@openlibrary-bot review']);
     const none = runScript(['7', '--dismiss', 'fine'], dir => ({
         FAKE_REVIEWS: fixtures(dir, { 'r.json': JSON.stringify([reviews[1], reviews[5]]) })['r.json']
     }));

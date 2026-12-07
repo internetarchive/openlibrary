@@ -412,8 +412,7 @@ flowchart LR
   comment from the same checked copy.
 - **`resolve`** resolves the threads `post` lists, with a token that exists only while that job
   runs.
-- **`status`** decides the `code-review` check from the posted review and the PR's live threads,
-  and adds or removes the `Needs: Held-back Review` label.
+- **`status`** decides the `code-review` check from the posted review and the PR's live threads.
 
 A weekly report on how the bot is doing runs on Sundays. It opens an issue only when something
 needs attention, and always writes its numbers to the workflow run's summary.
