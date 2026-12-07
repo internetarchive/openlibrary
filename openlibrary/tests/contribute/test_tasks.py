@@ -52,7 +52,7 @@ def test_genres_are_a_task_until_the_work_has_some_or_is_nonfiction():
 
 def test_the_genres_follow_the_literary_form_as_its_companion():
     assert tasks.COMPANIONS == {"literary_forms": "genres"}
-    assert {"literary_forms", "genres"} == tasks.WORK_FIELDS
+    assert {"literary_forms", "genres", "dictionary"} == tasks.WORK_FIELDS
 
 
 def test_a_cover_is_missing_with_only_deleted_covers_but_not_on_a_scanned_book():

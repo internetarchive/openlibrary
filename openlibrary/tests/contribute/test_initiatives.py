@@ -71,7 +71,8 @@ def test_the_initiatives_have_their_own_slugs_and_fields_tasks_knows():
     assert len({i.slug for i in initiatives.BUILTIN}) == len(initiatives.BUILTIN)
     for initiative in initiatives.BUILTIN:
         assert set(initiative.fields) <= set(tasks.POINTS)
-        assert initiatives.get(initiative.slug) is initiative
+        # One with no start date is a draft, on no public page until someone starts it.
+        assert initiatives.get(initiative.slug) is (initiative if initiative.starts_at else None)
     assert initiatives.get("not-an-initiative") is None
     assert initiatives.headline() is initiatives.MOST_READ
     assert initiatives.TAGS.fields == ("literary_forms", "genres")
@@ -515,8 +516,8 @@ def slugs(found):
 
 def test_drafts_and_scheduled_initiatives_are_nowhere_public(stored):
     stored(definition("draft", starts_at=None), definition("later", starts_at="2999-01-01"))
-    assert slugs(initiatives.every()) == [initiatives.MOST_READ.slug, initiatives.TAGS.slug, "later", "draft"]
-    assert slugs(initiatives.started()) == slugs(initiatives.BUILTIN)
+    assert slugs(initiatives.every()) == [*slugs(initiatives.BUILTIN), "later", "draft"]
+    assert slugs(initiatives.started()) == [initiatives.MOST_READ.slug, initiatives.TAGS.slug]
     assert initiatives.get("later") is None
     assert initiatives.get("later", hidden=True) is None
 
