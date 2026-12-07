@@ -117,6 +117,18 @@ class ImportProjects:
         query = f"SELECT {_COLUMN_LIST} FROM {cls.TABLENAME} WHERE owner = %(owner)s ORDER BY id DESC"
         return await fetch_all(query, {"owner": owner}, row_factory=class_row(ImportProject))
 
+    @classmethod
+    async def select_batches_by_project(cls, project_id: int) -> list[dict[str, Any]]:
+        """A project's Batches, newest first -- its *history*, for ``GET /api/import/projects/{id}``.
+
+        The ``current_batch_id`` pointer only ever names the current open Batch;
+        this reverse lookup (``import_batch.project_id``) is how past-cycle Batches
+        are enumerated once the pointer has rolled. Returns plain ``import_batch``
+        dict rows (that table has no model of its own on the async path).
+        """
+        query = "SELECT id, name, submitter, project_id, submit_time FROM import_batch WHERE project_id = %(project_id)s ORDER BY id DESC"
+        return await fetch_all(query, {"project_id": project_id})
+
     # --- Writes ---------------------------------------------------------------
 
     @classmethod
@@ -248,6 +260,14 @@ class ImportProjects:
                 return project.current_batch_id, project
 
             batch_id = await mint_batch(project, conn)
+            # Stamp the reverse link so the project can enumerate its batch history
+            # later (the pointer below only ever names the *current* open batch).
+            # Done here, not in mint_batch, so the link holds whatever the injected
+            # minter does. Same transaction -> batch, link, and pointer commit together.
+            await conn.execute(
+                "UPDATE import_batch SET project_id = %(project_id)s WHERE id = %(batch_id)s",
+                {"project_id": project.id, "batch_id": batch_id},
+            )
             update = await conn.execute(
                 f"UPDATE {cls.TABLENAME}"
                 f" SET current_batch_id = %(batch_id)s,"

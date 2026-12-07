@@ -79,12 +79,17 @@ def get_schema():
         id serial primary key,
         name text,
         submitter text,
+        -- Imports v1 (#14961): the import_projects.id this batch belongs to, or
+        -- NULL for legacy / non-project batches. Not an FK (import_projects is in
+        -- a separate DDL file). See openlibrary/core/infobase_schema.sql.
+        project_id integer default null,
         submit_time timestamp without time zone default (current_timestamp at time zone 'utc')
     );
 
     CREATE INDEX import_batch_name ON import_batch(name);
     CREATE INDEX import_batch_submitter_idx ON import_batch(submitter);
     CREATE INDEX import_batch_submit_time_idx ON import_batch(submit_time);
+    CREATE INDEX import_batch_project_id_idx ON import_batch(project_id);
 
     CREATE TABLE import_item (
         id serial primary key,

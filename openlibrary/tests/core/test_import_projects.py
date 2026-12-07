@@ -23,6 +23,8 @@ from openlibrary.core.import_projects import ImportProject, ImportProjects
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCHEMA_SQL = _REPO_ROOT / "openlibrary" / "core" / "schema.sql"
+_INFOBASE_SCHEMA_SQL = _REPO_ROOT / "openlibrary" / "core" / "infobase_schema.sql"
+_SCHEMA_PY = _REPO_ROOT / "openlibrary" / "core" / "schema.py"
 _MIGRATION_SQL = _REPO_ROOT / "scripts" / "migrations" / "0001_create_import_projects.sql"
 
 #: ``import_batch`` is defined in the infobase schema, not ``schema.sql`` (which
@@ -33,6 +35,7 @@ CREATE TABLE import_batch (
     id serial primary key,
     name text,
     submitter text,
+    project_id integer default null,
     submit_time timestamp without time zone default (current_timestamp at time zone 'utc')
 );
 """
@@ -102,6 +105,19 @@ async def test_select_by_owner_orders_newest_first(helpers):
     assert "WHERE owner = %(owner)s" in query
     assert query.rstrip().endswith("ORDER BY id DESC")
     assert params == {"owner": "/people/alice"}
+
+
+@pytest.mark.asyncio
+async def test_select_batches_by_project(helpers):
+    helpers.fetch_all.return_value = []
+
+    await ImportProjects.select_batches_by_project(7)
+
+    (query, params), _ = helpers.fetch_all.await_args
+    assert query.startswith("SELECT id, name, submitter, project_id, submit_time FROM import_batch")
+    assert "WHERE project_id = %(project_id)s" in query
+    assert query.rstrip().endswith("ORDER BY id DESC")
+    assert params == {"project_id": 7}
 
 
 @pytest.mark.asyncio
@@ -229,6 +245,18 @@ class TestMigrationDrift:
         # Reverse (undo) path is documented for the operator.
         assert "DROP TABLE IF EXISTS import_projects" in migration
 
+    def test_import_batch_project_id_present_everywhere(self):
+        """The reverse-link column must be in the migration AND both canonical
+        import_batch DDLs (infobase_schema.sql + schema.py), or an operator-run DB
+        and a fresh init would disagree on import_batch's shape.
+        """
+        migration = _MIGRATION_SQL.read_text()
+        assert "ALTER TABLE import_batch ADD COLUMN IF NOT EXISTS project_id" in migration
+        assert "ALTER TABLE import_batch DROP COLUMN IF EXISTS project_id" in migration  # reversible
+        # Canonical copies both declare the column.
+        assert "project_id integer default null" in _INFOBASE_SCHEMA_SQL.read_text()
+        assert "project_id integer default null" in _SCHEMA_PY.read_text()
+
 
 # --- Integration tests (real postgres) -----------------------------------------
 
@@ -316,6 +344,11 @@ class TestResolveCurrentBatchIntegration:
         assert project.current_cycle_started is not None
         assert calls == [batch_id]  # exactly one Batch minted
 
+        # Reverse link stamped: the Batch carries its project_id.
+        batches = await ImportProjects.select_batches_by_project(project.id)
+        assert [b["id"] for b in batches] == [batch_id]
+        assert batches[0]["project_id"] == project.id
+
     @pytest.mark.asyncio
     async def test_same_cycle_submits_join_the_same_batch(self, pg_db):
         await async_execute(_IMPORT_BATCH_DDL)
@@ -350,6 +383,12 @@ class TestResolveCurrentBatchIntegration:
         assert batch_2 != batch_1  # a new cycle opened a new Batch
         assert project_2.current_batch_id == batch_2
         assert calls == [batch_1, batch_2]
+
+        # History enumeration: BOTH batches are discoverable via the reverse link,
+        # even though the pointer now only names the current (second) Batch.
+        history = await ImportProjects.select_batches_by_project(project.id)
+        assert [b["id"] for b in history] == [batch_2, batch_1]  # newest first
+        assert all(b["project_id"] == project.id for b in history)
 
     @pytest.mark.asyncio
     async def test_short_cycle_opens_a_new_batch_each_submit(self, pg_db):

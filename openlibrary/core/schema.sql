@@ -215,16 +215,19 @@ CREATE TABLE provider_tokens (
 -- instead of minting one Batch per submit. Every account gets a default project
 -- (name `default`) on its first unbatched submit.
 --
--- The project → batches link is kept as a *pointer* on the project row
--- (`current_batch_id` + `current_cycle_started`), not a column on `import_batch`:
--- routing only needs the current open Batch, and this keeps the change additive
--- (no touch to the shared `import_batch` table). `batch_cycle_seconds` is an
--- integer so the cycle window is portable arithmetic; `config` is a free JSON
--- blob for per-project settings. `current_batch_id` is intentionally NOT a
--- foreign key to `import_batch`: that table lives in the infobase schema
--- (`openlibrary/core/infobase_schema.sql`), a separate DDL file, and a
--- cross-file FK would not resolve when this file is loaded on its own (e.g. the
--- async integration-test template).
+-- The project → batches link has two additive halves, both leaving existing
+-- `import_batch` rows valid (no data rewrite):
+--   * `current_batch_id` + `current_cycle_started` here -- the O(1) "which Batch
+--     is open right now" pointer the routing hot path reads.
+--   * `import_batch.project_id` (added in `openlibrary/core/infobase_schema.sql`)
+--     -- the reverse lookup that enumerates a project's batch HISTORY once the
+--     pointer has rolled to a new cycle (`GET /api/import/projects/{id}`).
+-- `batch_cycle_seconds` is an integer so the cycle window is portable
+-- arithmetic; `config` is a free JSON blob for per-project settings.
+-- `current_batch_id` is intentionally NOT a foreign key to `import_batch`: that
+-- table lives in the infobase schema (`openlibrary/core/infobase_schema.sql`), a
+-- separate DDL file, and a cross-file FK would not resolve when this file is
+-- loaded on its own (e.g. the async integration-test template).
 --
 -- Like the other feature tables above, this file is applied at database INIT
 -- only; Open Library has no DDL-migration mechanism. An existing database gets

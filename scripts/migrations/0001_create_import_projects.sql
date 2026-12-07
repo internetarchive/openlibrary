@@ -37,15 +37,25 @@ CREATE TABLE IF NOT EXISTS import_projects (
 
 CREATE INDEX IF NOT EXISTS import_projects_owner ON import_projects (owner);
 
+-- Reverse link: a project enumerates its batch HISTORY via import_batch.project_id
+-- (the current_batch_id pointer only finds the open batch). Additive and
+-- data-loss-safe: a new NULLable column, so every existing import_batch row keeps
+-- project_id NULL (= legacy / non-project batch). Not a foreign key:
+-- import_projects lives in a separate DDL file (openlibrary/core/schema.sql).
+ALTER TABLE import_batch ADD COLUMN IF NOT EXISTS project_id integer default null;
+CREATE INDEX IF NOT EXISTS import_batch_project_id_idx ON import_batch (project_id);
+
 COMMIT;
 
 -- ---------------------------------------------------------------------------
 -- Reverse migration (undo). The table is only populated by v1 default-project
 -- routing; dropping it discards projects and their cycle pointers but TOUCHES NO
--- import_batch / import_item rows (batches and patches outlive their project
--- pointer). Run the two statements below by hand to reverse:
+-- import_item rows, and only clears the additive import_batch.project_id column
+-- (batches and patches outlive their project link). Run by hand to reverse:
 --
 --   BEGIN;
+--   DROP INDEX IF EXISTS import_batch_project_id_idx;
+--   ALTER TABLE import_batch DROP COLUMN IF EXISTS project_id;
 --   DROP INDEX IF EXISTS import_projects_owner;
 --   DROP TABLE IF EXISTS import_projects;
 --   COMMIT;
