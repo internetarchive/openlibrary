@@ -12,6 +12,8 @@ $code:
     ("stopped-reading", _("Stopped Reading")),
   ]
   SHELF_IDS = shelf_ids()
+  # The page's owner is `user`; the cards' Borrow buttons need whoever is reading.
+  reader = get_current_user()
 
   def shelf_data(key, title, url, show_count=True):
     return {
@@ -26,6 +28,7 @@ $code:
         url=url,
         key=key,
         full_path=request.fullpath,
+        user=reader,
       ) if mybooks[key] else None,
     }
 

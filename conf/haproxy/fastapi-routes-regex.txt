@@ -47,6 +47,7 @@
 ^GET /subjects/.+\.json$
 ^GET /tasks/admin/[^/]+$
 ^GET /tasks/fill/[^/]+/[^/]+$
+^GET /trending/[^/]+$
 ^GET /trending/[^/]+\.json$
 ^GET /works/OL[^/]+W/bookshelves\.json$
 ^GET /works/OL[^/]+W/editions\.json$

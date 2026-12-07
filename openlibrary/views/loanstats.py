@@ -200,18 +200,13 @@ class activity_stream(app.view):
         if not mode:
             raise web.seeother("/trending/now")
         mode = mode[1:]  # remove slash
-        limit = TRENDING_NOW_LIMIT
-        if mode == "now":
-            logged_books = cached_get_trending_now(limit=limit, page=page)
-        else:
-            logged_books = cached_get_most_logged_books(
-                shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
-                since_days=SINCE_DAYS[mode],
-                limit=limit,
-                page=page,
-            )
-        Bookshelves.add_solr_works(logged_books)
-        return app.render_template("trending", logged_books=logged_books, mode=mode)
+        if mode not in SINCE_DAYS:
+            raise web.notfound()
+        # Local import: the FastAPI module builds the same body from the same data.
+        from openlibrary.accounts import get_current_user  # noqa: PLC0415
+        from openlibrary.fastapi.trending import render_trending  # noqa: PLC0415
+
+        return web.template.TemplateResult(__body__=render_trending(mode, page, get_current_user()))
 
 
 class readinglog_stats(app.view):
