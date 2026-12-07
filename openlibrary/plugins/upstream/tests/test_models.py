@@ -147,6 +147,10 @@ class TestGetAvatarUrl:
     def test_returns_none_for_an_unknown_member(self):
         assert models.User.get_avatar_url("nobody") is None
 
+    def test_returns_none_for_a_member_without_an_account(self):
+        site_context.get().save({"key": "/people/noaccount", "type": {"key": "/type/user"}})
+        assert models.User.get_avatar_url("noaccount") is None
+
     def test_does_not_cache_an_unknown_member(self):
         assert models.User.get_avatar_url("latecomer") is None
         site_context.get().save({"key": "/people/latecomer", "type": {"key": "/type/user"}})

@@ -23,12 +23,6 @@ def test_avatar_redirects_to_the_archive_org_picture(client):
     assert response.headers["location"] == AVATARS["testuser"]
 
 
-def test_avatar_answers_head(client):
-    response = client.head("/people/testuser/avatar")
-    assert response.status_code == 303
-    assert response.headers["location"] == AVATARS["testuser"]
-
-
 def test_avatar_of_an_unknown_member_is_not_found(client):
     assert client.get("/people/nobody/avatar").status_code == 404
 

@@ -1039,11 +1039,13 @@ class User(Thing):
         cacheable=lambda key, value: value is not None and not value.endswith("/None"),
     )
     def get_avatar_url(cls, username: str) -> str | None:
-        """The member's archive.org avatar, or None if there is no such member."""
+        """The member's archive.org avatar, or None if there is no such member or account."""
         username = username.rsplit("/people/", maxsplit=1)[-1]
         if not (user := site.get().get(f"/people/{username}")):
             return None
-        itemname = user.get_account().get("internetarchive_itemname")
+        if not (account := user.get_account()):
+            return None
+        itemname = account.get("internetarchive_itemname")
 
         return f"https://archive.org/services/img/{itemname}"
 
