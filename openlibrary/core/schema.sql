@@ -207,3 +207,42 @@ CREATE TABLE provider_tokens (
     updated timestamp without time zone default (current_timestamp at time zone 'utc'),
     UNIQUE (username, provider_name)
 );
+
+-- Imports v1 projects (#14961, epic #13775). A submission *Project* owns a
+-- stream of import Batches for one account, so submits to
+-- `POST /api/import/patches` with no explicit batch/project group into the
+-- current open Batch per the project's `batch_cycle_seconds` (daily by default)
+-- instead of minting one Batch per submit. Every account gets a default project
+-- (name `default`) on its first unbatched submit.
+--
+-- The project → batches link is kept as a *pointer* on the project row
+-- (`current_batch_id` + `current_cycle_started`), not a column on `import_batch`:
+-- routing only needs the current open Batch, and this keeps the change additive
+-- (no touch to the shared `import_batch` table). `batch_cycle_seconds` is an
+-- integer so the cycle window is portable arithmetic; `config` is a free JSON
+-- blob for per-project settings. `current_batch_id` is intentionally NOT a
+-- foreign key to `import_batch`: that table lives in the infobase schema
+-- (`openlibrary/core/infobase_schema.sql`), a separate DDL file, and a
+-- cross-file FK would not resolve when this file is loaded on its own (e.g. the
+-- async integration-test template).
+--
+-- Like the other feature tables above, this file is applied at database INIT
+-- only; Open Library has no DDL-migration mechanism. An existing database gets
+-- this table (and its reverse) from the idempotent statements in
+-- scripts/migrations/0001_create_import_projects.sql, which an operator runs by
+-- hand. A test in openlibrary/tests/core/test_import_projects.py asserts the
+-- migration DDL and this canonical copy have not drifted apart.
+CREATE TABLE import_projects (
+    id serial primary key,
+    owner text not null,
+    name text not null,
+    batch_cycle_seconds integer not null default 86400,
+    config jsonb not null default '{}'::jsonb,
+    current_batch_id integer default null,
+    current_cycle_started timestamp without time zone default null,
+    created timestamp without time zone default (current_timestamp at time zone 'utc'),
+    updated timestamp without time zone default (current_timestamp at time zone 'utc'),
+    UNIQUE (owner, name)
+);
+
+CREATE INDEX import_projects_owner ON import_projects (owner);
