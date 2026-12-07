@@ -27,8 +27,6 @@ def setup():
     import openlibrary.plugins.upstream.code
     import openlibrary.plugins.importapi.code  # noqa: F401 registers endpoints
 
-    load_views()
-
     # load actions
     from . import actions  # noqa: F401 side effects may be needed
 
@@ -44,11 +42,6 @@ def setup_logging():
     except Exception as e:
         print("Unable to set logging configuration:", str(e), file=sys.stderr)
         raise
-
-
-def load_views():
-    """Registers all views by loading all view modules."""
-    from .views import showmarc  # noqa: F401 side effects may be needed
 
 
 setup()

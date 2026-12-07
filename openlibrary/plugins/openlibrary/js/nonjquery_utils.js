@@ -68,3 +68,16 @@ export function maxBy(items, keyFn) {
     });
     return best;
 }
+
+/**
+ * Checks whether the string can be parsed as an absolute URL.
+ * @param {string} url
+ */
+export function isValidURL(url) {
+    try {
+        new URL(url);
+        return true;
+    } catch {
+        return false;
+    }
+}

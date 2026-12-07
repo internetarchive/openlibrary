@@ -1,0 +1,9 @@
+{# djlint:off H021 #}
+{# Draw the page's one #bookPreview dialog. #}
+{%- if render_once("book-preview-floater") -%}
+    <ol-dialog id="bookPreview" label="{{ _('Preview Book') }}" width="large">
+        <div class="book-preview">
+            <iframe width="100%" style="border: 0;" title="{{ _('Book Preview') }}"></iframe>
+        </div>
+    </ol-dialog>
+{%- endif -%}

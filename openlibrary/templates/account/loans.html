@@ -4,9 +4,9 @@ $ _x = ctx.setdefault('bodyclass', []).append('account-loans-page')
 
 <section class="active-loans-section">
 <header>
-    <h1 class="details-title">
+    <h2 class="details-title">
         $ungettext("Active Loan (%(count)d)", "Active Loans (%(count)d)", len(loans), count=len(loans))
-    </h1>
+    </h2>
 </header>
 
 $# A library that could not be read is said so, rather than its loans just being
@@ -80,7 +80,7 @@ $if provider_unauthorized:
 
 <section class="waiting-list-section">
 <header>
-    <h1 class="details-title">$_("Books You're Waiting For")</h1>
+    <h2 class="details-title">$_("Books You're Waiting For")</h2>
 </header>
 
 <div>
@@ -167,7 +167,7 @@ $if provider_unauthorized:
 
 <section class="loan-history-section">
 <header>
-    <h1 class="details-title">$_("Loan History")</h1>
+    <h2 class="details-title">$_("Loan History")</h2>
 </header>
 
 <div class="mybooks-list">

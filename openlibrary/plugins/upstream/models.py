@@ -529,7 +529,7 @@ class Author(models.Author):
     async def get_work_count(self):
         """Returns the number of works by this author."""
         # TODO: avoid duplicate works_by_author calls
-        result = await works_by_author_async(self.get_olid(), rows=0)
+        result = await works_by_author_async(self.get_olid(), rows=0, request_label="AUTHOR_WORK_COUNT")
         return result.num_found
 
     def as_fake_solr_record(self):
@@ -758,11 +758,16 @@ class Work(models.Work):
 
     first_publish_year = property(lambda self: self._solr_data.get("first_publish_year"))
 
-    def get_edition_covers(self):
+    def get_edition_covers(self) -> list[tuple[Edition, Image]]:
+        """Each edition's cover that the work doesn't have itself, with the edition it came from."""
         editions = site.get().get_many(site.get().things({"type": "/type/edition", "works": self.key, "limit": 1000}))
-        existing = {int(c.id) for c in self.get_covers()}
-        covers = [e.get_cover() for e in editions]
-        return [c for c in covers if c and int(c.id) not in existing]
+        seen = {int(c.id) for c in self.get_covers(use_solr=False)}
+        found = []
+        for edition in editions:
+            if (cover := edition.get_cover()) and int(cover.id) not in seen:
+                seen.add(int(cover.id))
+                found.append((edition, cover))
+        return found
 
     def as_fake_solr_record(self):
         record = {

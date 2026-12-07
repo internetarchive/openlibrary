@@ -200,18 +200,13 @@ class activity_stream(app.view):
         if not mode:
             raise web.seeother("/trending/now")
         mode = mode[1:]  # remove slash
-        limit = TRENDING_NOW_LIMIT
-        if mode == "now":
-            logged_books = cached_get_trending_now(limit=limit, page=page)
-        else:
-            logged_books = cached_get_most_logged_books(
-                shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
-                since_days=SINCE_DAYS[mode],
-                limit=limit,
-                page=page,
-            )
-        Bookshelves.add_solr_works(logged_books)
-        return app.render_template("trending", logged_books=logged_books, mode=mode)
+        if mode not in SINCE_DAYS:
+            raise web.notfound()
+        # Local import: the FastAPI module builds the same body from the same data.
+        from openlibrary.accounts import get_current_user  # noqa: PLC0415
+        from openlibrary.fastapi.trending import render_trending  # noqa: PLC0415
+
+        return web.template.TemplateResult(__body__=render_trending(mode, page, get_current_user()))
 
 
 class readinglog_stats(app.view):
@@ -225,7 +220,7 @@ class readinglog_stats(app.view):
         stats = get_cached_reading_log_stats(limit)
 
         all_keys = {f"/works/OL{item['work_id']}W" for leaderboard in stats["leaderboard"].values() for item in leaderboard}
-        solr_docs = get_solr_works(all_keys)
+        solr_docs = get_solr_works(all_keys, request_label="LOAN_STATS")
 
         # Batch-fetch any works Solr missed in a single call instead of
         # one site.get().get() per work (N+1).
