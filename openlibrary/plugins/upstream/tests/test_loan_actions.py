@@ -5,7 +5,7 @@ this macro existed the dispatch lived inline in
 `templates/account/loans.html`, where the only way to reach it was to render
 the whole loans page -- a mock site, covers, a waiting list -- so nothing
 reached it. #13690 is what that costs: an unhandled acquisition fell off the
-end of the if/elif chain in `book_providers/read_button.html` and rendered the
+end of the if/elif chain in `book_providers/read_button.html.jinja` and rendered the
 empty string, with the provider correctly registered and the patron shown
 nothing.
 """

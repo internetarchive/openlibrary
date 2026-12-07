@@ -50,6 +50,10 @@ repos:
     hooks:
       - id: djlint-reformat-jinja
       - id: djlint-jinja
+        # `python -m` puts the repo root on sys.path so .djlint_rules.yaml can load scripts.djlint_no_inline_js.
+        # A plain `djlint` command (or an editor plugin) linting from the repo root fails with
+        # "No module named 'scripts'"; run `python -m djlint` there too.
+        entry: python -m djlint --profile=jinja
 
   - repo: https://github.com/abravalheri/validate-pyproject
     rev: v0.25

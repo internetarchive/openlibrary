@@ -1,7 +1,22 @@
 import * as Sentry from '@sentry/browser';
 
+/**
+ * The browser config from the #ol-sentry-config JSON block, which the head
+ * renders only when Sentry is enabled.
+ *
+ * @returns {object|null}
+ */
+function sentryConfig() {
+    const block = document.getElementById('ol-sentry-config');
+    try {
+        return block ? JSON.parse(block.textContent) : null;
+    } catch {
+        return null;
+    }
+}
+
 export default function initSentry() {
-    const config = window.OL_SENTRY;
+    const config = sentryConfig();
     if (!config || !config.dsn) return;
 
     Sentry.init({

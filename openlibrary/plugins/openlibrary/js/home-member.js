@@ -63,13 +63,6 @@ async function loadPart(section, part) {
         return false;
     }
     placeholder.replaceWith(content);
-    // The heading comes with each half; the first to arrive supplies it.
-    const head = section.querySelector('.home-now__head');
-    const fetchedHead = fetched.content.querySelector('.home-now__head');
-    if (fetchedHead && head.hasAttribute('aria-hidden')) {
-        head.replaceWith(fetchedHead);
-        section.setAttribute('aria-labelledby', 'home-now-title');
-    }
     // Seen, for the share of readers who go on to click.
     trackEvent('HomeMember', 'View', part);
     return true;

@@ -1,0 +1,8 @@
+{# Takes `url` (the record's page at the bookseller or Google Books) and `title`. #}
+{# e.g. /show-records/amazon:0803226616 #}
+<div id="contentHead">
+    <h1>{{ title }}</h1>
+</div>
+<div id="contentBody">
+    <p>{{ _("This record came from") }} <a href="{{ url }}">{{ url }}</a>.</p>
+</div>
