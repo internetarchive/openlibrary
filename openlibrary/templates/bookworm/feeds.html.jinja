@@ -1,0 +1,181 @@
+{# BookWorm feed-registry admin page. Takes `feeds` (list[FeedView]), `cursor_styles`,
+   `active_status`, `pending_status`; all built in openlibrary/fastapi/bookworm.py.
+   Admin-gated upstream. Shows only the auth config-key NAME, never a secret. #}
+<style>
+  .bw-feeds { margin: 0 auto; max-width: 1100px; }
+  .bw-feeds table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
+  .bw-feeds th, .bw-feeds td { border: 1px solid var(--grey-fa, #e7e7e7); padding: 0.5em; text-align: left; vertical-align: top; }
+  .bw-feeds th { background: var(--light-beige, #f0f0f0); }
+  .bw-badge { border-radius: 0.25em; padding: 0.1em 0.5em; font-size: 0.85em; font-weight: bold; }
+  .bw-badge--active { background: var(--green, #107d10); color: var(--white, #fff); }
+  .bw-badge--pending { background: var(--yellow, #f6c343); color: var(--black, #000); }
+  .bw-feeds .bw-url { word-break: break-all; font-family: monospace; }
+  .bw-feeds details { margin-top: 0.35em; }
+  .bw-feeds summary { cursor: pointer; color: var(--link-blue, #0376b8); }
+  .bw-feeds .bw-inline-form { margin-top: 0.4em; display: flex; gap: 0.35em; flex-wrap: wrap; align-items: center; }
+  .bw-feeds .bw-muted { color: var(--grey, #767676); }
+  .bw-feeds .bw-error { color: var(--red, #e74848); }
+  .bw-register { margin-top: 2em; padding: 1em; border: 1px solid var(--grey-fa, #e7e7e7); }
+  .bw-register label { display: inline-block; min-width: 9em; }
+  .bw-register .formElement { margin-bottom: 0.5em; }
+</style>
+<div id="contentHead">
+    <h1>{{ _("BookWorm Feed Registry") }}</h1>
+</div>
+<div id="contentBody" class="bw-feeds">
+    <p class="bw-muted">
+        {{ _("Provider feeds the BookWorm harvester ingests. A %(pending)s feed is registered but NOT harvested by the scheduled cron; only %(active)s feeds are.", pending=pending_status, active=active_status) }}
+    </p>
+    {% if not feeds %}
+        <p>{{ _("No feeds are registered yet. Use the form below to register one.") }}</p>
+    {% else %}
+        <table>
+            <thead>
+                <tr>
+                    <th>{{ _("Feed") }}</th>
+                    <th>{{ _("Status") }}</th>
+                    <th>{{ _("Cursor") }}</th>
+                    <th>{{ _("Last run") }}</th>
+                    <th>{{ _("Actions") }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for feed in feeds %}
+                    <tr>
+                        <td>
+                            <b>{{ feed.provider_name }}</b>
+                            <span class="bw-muted">#{{ feed.id }} · {{ feed.feed_type }}</span>
+                            <div class="bw-url">{{ feed.url }}</div>
+                            <div class="bw-muted">
+                                {{ _("id strategy") }}: {{ feed.id_strategy }} ·
+                                {{ _("cursor style") }}: {{ feed.cursor_style }}
+                                {% if feed.auth_config_key %}
+                                    · {{ _("auth config key") }}: <code>{{ feed.auth_config_key }}</code>
+                                {% endif %}
+                            </div>
+                            <details>
+                                <summary>{{ _("Edit URL") }}</summary>
+                                <form class="bw-inline-form"
+                                      method="post"
+                                      action="/bookworm/feeds/{{ feed.id }}/url">
+                                    <input type="url" name="url" value="{{ feed.url }}" size="50" required>
+                                    <button type="submit">{{ _("Move URL") }}</button>
+                                </form>
+                                <p class="bw-muted">{{ _("Moves the row in place (keeps id and cursor); refused if another feed already uses that URL.") }}</p>
+                            </details>
+                        </td>
+                        <td>
+                            {% if feed.is_active %}
+                                <span class="bw-badge bw-badge--active">{{ active_status }}</span>
+                            {% else %}
+                                <span class="bw-badge bw-badge--pending">{{ pending_status }}</span>
+                                <div class="bw-muted">{{ _("not on cron") }}</div>
+                            {% endif %}
+                            <form class="bw-inline-form"
+                                  method="post"
+                                  action="/bookworm/feeds/{{ feed.id }}/status">
+                                {% if feed.is_active %}
+                                    <input type="hidden" name="feed_status" value="{{ pending_status }}">
+                                    <button type="submit">{{ _("Deactivate") }}</button>
+                                {% else %}
+                                    <input type="hidden" name="feed_status" value="{{ active_status }}">
+                                    <button type="submit">{{ _("Activate") }}</button>
+                                {% endif %}
+                            </form>
+                        </td>
+                        <td>
+                            {% if feed.cursor %}
+                                <span class="bw-url">{{ feed.cursor.isoformat() }}</span>
+                            {% else %}
+                                <span class="bw-muted">{{ _("unset (full backfill)") }}</span>
+                            {% endif %}
+                            <details>
+                                <summary>{{ _("Reseed") }}</summary>
+                                <form class="bw-inline-form"
+                                      method="post"
+                                      action="/bookworm/feeds/{{ feed.id }}/cursor">
+                                    <input type="text"
+                                           name="cursor"
+                                           value=""
+                                           placeholder="YYYY-MM-DD"
+                                           pattern="\d{4}-\d{2}-\d{2}">
+                                    <button type="submit">{{ _("Set") }}</button>
+                                </form>
+                                <p class="bw-muted">{{ _("Empty value clears the cursor (re-harvest from the start).") }}</p>
+                            </details>
+                        </td>
+                        <td>
+                            {% set s = feed.stats %}
+                            {% if s.total %}
+                                {{ _("staged") }}: {{ s.staged }} ·
+                                {{ _("created") }}: {{ s.created }} ·
+                                <span class="{{ 'bw-error' if s.failed else '' }}">{{ _("failed") }}: {{ s.failed }}</span>
+                                <div class="bw-muted">{{ _("total queued") }}: {{ s.total }}</div>
+                                {% if s.last_harvest %}
+                                    <div class="bw-muted">{{ _("last harvest") }}: {{ s.last_harvest.isoformat() }}</div>
+                                {% endif %}
+                                {% if s.last_error %}
+                                    <div class="bw-error">{{ _("last error") }}: {{ s.last_error }}</div>
+                                {% endif %}
+                            {% else %}
+                                <span class="bw-muted">{{ _("no items staged yet") }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form class="bw-inline-form"
+                                  method="post"
+                                  action="/bookworm/feeds/{{ feed.id }}/preview">
+                                <button type="submit">{{ _("Preview (dry run)") }}</button>
+                            </form>
+                            <form class="bw-inline-form"
+                                  method="post"
+                                  action="/bookworm/feeds/{{ feed.id }}/harvest">
+                                <button type="submit">{{ _("Harvest now") }}</button>
+                            </form>
+                            <p class="bw-muted">{{ _("Harvest runs in the background and does NOT add the feed to cron.") }}</p>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+    <div class="bw-register">
+        <h2>{{ _("Register a new feed") }}</h2>
+        <p class="bw-muted">{{ _("New feeds start as %(pending)s and are not harvested until activated.", pending=pending_status) }}</p>
+        <form method="post" action="/bookworm/feeds/register">
+            <div class="formElement">
+                <label for="bw-provider">{{ _("Provider name") }}</label>
+                <input type="text" id="bw-provider" name="provider_name" required>
+            </div>
+            <div class="formElement">
+                <label for="bw-url">{{ _("Feed URL") }}</label>
+                <input type="url" id="bw-url" name="url" size="50" required>
+            </div>
+            <div class="formElement">
+                <label for="bw-feed-type">{{ _("Feed type") }}</label>
+                <input type="text" id="bw-feed-type" name="feed_type" value="opds">
+            </div>
+            <div class="formElement">
+                <label for="bw-id-strategy">{{ _("ID strategy") }}</label>
+                <input type="text" id="bw-id-strategy" name="id_strategy" value="isbn">
+            </div>
+            <div class="formElement">
+                <label for="bw-cursor-style">{{ _("Cursor style") }}</label>
+                <select id="bw-cursor-style" name="cursor_style">
+                    {% for style in cursor_styles %}
+                        <option value="{{ style }}">{{ style }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="formElement">
+                <label for="bw-auth-key">{{ _("Auth config key") }}</label>
+                <input type="text"
+                       id="bw-auth-key"
+                       name="username_from_config"
+                       placeholder="{{ _('optional config-key name') }}">
+                <span class="bw-muted">{{ _("Name of the openlibrary.yml key holding credentials — the name only, never a secret.") }}</span>
+            </div>
+            <button type="submit" class="cta-btn">{{ _("Register feed") }}</button>
+        </form>
+    </div>
+</div>

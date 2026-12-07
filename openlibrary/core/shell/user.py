@@ -28,6 +28,7 @@ class ShellUser:
     is_librarian: bool  # librarian, super-librarian or admin
     is_super_librarian: bool  # super-librarian or admin
     open_merges_count: int  # only looked up for super-librarians, who see it in the header
+    is_admin: bool = False  # admin usergroup only (narrower than is_super_librarian)
 
 
 def load_shell_user() -> ShellUser | None:
@@ -54,4 +55,5 @@ def load_shell_user() -> ShellUser | None:
         is_librarian=_safe(lambda: bool(user.is_librarian_or_higher()), False),
         is_super_librarian=is_super_librarian,
         open_merges_count=_safe(lambda: int(cached_get_counts_by_mode(mode="open") or 0), 0) if is_super_librarian else 0,
+        is_admin=_safe(lambda: bool(user.is_admin()), False),
     )

@@ -245,6 +245,9 @@ class MockUser:
     def is_super_librarian_or_higher(self):
         return self.super_librarian
 
+    def is_admin(self):
+        return False
+
 
 def test_load_shell_user(monkeypatch):
     """load_shell_user() does every lookup the shell needs, so building the shell does none."""

@@ -189,7 +189,7 @@ msgstr ""
 msgid "Added Time"
 msgstr ""
 
-#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja status.html.jinja
+#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html bookworm/feeds.html.jinja contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja status.html.jinja
 msgid "Status"
 msgstr ""
 
@@ -1261,7 +1261,7 @@ msgid_plural "%(count)d books"
 msgstr[0] ""
 msgstr[1] ""
 
-#: TestingEnvironment/utils.js account/loans.html admin/loans_table.html
+#: TestingEnvironment/utils.js account/loans.html admin/loans_table.html bookworm/feeds.html.jinja
 msgid "Actions"
 msgstr ""
 
@@ -4091,6 +4091,169 @@ msgstr ""
 
 #: books/edit/web.html
 msgid "\"Good\" means no spammy links, please. Keep them relevant to the book. Irrelevant sites may be removed. Blatant spam will be deleted without remorse."
+msgstr ""
+
+#: bookworm/feeds.html.jinja openlibrary/fastapi/bookworm.py
+msgid "BookWorm Feed Registry"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+#, python-format
+msgid "Provider feeds the BookWorm harvester ingests. A %(pending)s feed is registered but NOT harvested by the scheduled cron; only %(active)s feeds are."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "No feeds are registered yet. Use the form below to register one."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Feed"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Cursor"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Last run"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "id strategy"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "cursor style"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "auth config key"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Edit URL"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Move URL"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Moves the row in place (keeps id and cursor); refused if another feed already uses that URL."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "not on cron"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Deactivate"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Activate"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "unset (full backfill)"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Reseed"
+msgstr ""
+
+#. The button that adds the identifier typed in the box.
+#: IdentifiersInput.vue bookworm/feeds.html.jinja
+msgid "Set"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Empty value clears the cursor (re-harvest from the start)."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "staged"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "created"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "failed"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "total queued"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "last harvest"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "last error"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "no items staged yet"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Preview (dry run)"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Harvest now"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Harvest runs in the background and does NOT add the feed to cron."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Register a new feed"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+#, python-format
+msgid "New feeds start as %(pending)s and are not harvested until activated."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Provider name"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Feed URL"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Feed type"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "ID strategy"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Cursor style"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Auth config key"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "optional config-key name"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Name of the openlibrary.yml key holding credentials — the name only, never a secret."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Register feed"
 msgstr ""
 
 #: borrow/provider_popup_result.html.jinja
@@ -8331,11 +8494,6 @@ msgstr ""
 msgid "You do not have permission to edit this identifier"
 msgstr ""
 
-#. The button that adds the identifier typed in the box.
-#: IdentifiersInput.vue
-msgid "Set"
-msgstr ""
-
 #: IdentifiersInput.vue
 msgid "Only one Internet Archive ID is allowed per edition."
 msgstr ""
@@ -11633,6 +11791,95 @@ msgstr ""
 
 #: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
 msgid "Barcode Scanner (Beta)"
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+msgid "Provider name and URL are required."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Unknown cursor style %(style)s."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Failed to register feed %(name)s."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "%(name)s is already registered at that URL (#%(id)s); its config was left unchanged."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Registered %(name)s (#%(id)s) as pending."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Unknown status %(status)s."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Activated %(name)s; scheduled runs will now harvest it."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Deactivated %(name)s; scheduled runs will skip it."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+msgid "URL is required."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "URL unchanged for %(name)s."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Cannot move %(name)s to that URL: feed #%(id)s already uses it. Delete that row first."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Updated the URL for %(name)s (cursor preserved)."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Cleared the cursor for %(name)s; its next run backfills from the start."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+msgid "Cursor must be YYYY-MM-DD (or empty to clear)."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Set the cursor for %(name)s to %(date)s."
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Preview failed for %(name)s: %(err)s"
+msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Preview of %(name)s: %(n)s record on the first page (nothing written, cursor unchanged)."
+msgid_plural "Preview of %(name)s: %(n)s records on the first page (nothing written, cursor unchanged)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Started a harvest of %(name)s in the background; refresh to see its run stats."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py
