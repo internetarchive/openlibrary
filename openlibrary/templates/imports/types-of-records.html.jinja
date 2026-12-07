@@ -47,7 +47,10 @@
         </p>
         <p class="imports-note">
             <strong>A note on the schemas.</strong> These are the <em>stored-record</em> schemas, so a create example may
-            carry fields the stored schema doesn't list. Dedicated import schemas (<code>import_book</code>,
+            carry fields the stored schema doesn't list — for instance a Work create takes an <code>editions</code> array (to
+            create children in one Patch), and an author entry carries a nested role <code>type</code>, neither of which is a
+            stored-Work property. (That nested role <code>type</code> is the one exception to “omit <code>type</code>”;
+            you still omit the top-level record <code>type</code>.) Dedicated import schemas (<code>import_book</code>,
             <code>import_work</code>, <code>import_author</code>) are an open decision we expect to settle in a v2.
         </p>
     </section>

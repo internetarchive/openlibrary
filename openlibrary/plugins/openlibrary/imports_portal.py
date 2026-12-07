@@ -26,6 +26,7 @@ honest as the system grows:
 
 import json
 import logging
+import pprint
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -537,11 +538,11 @@ OUTCOMES = (
     Outcome(
         "needs_review",
         "needs_review",
-        "Held for a human to approve before it applies. Delete and Move Patches, and Creates from most accounts, start here.",
+        "Held for a human to approve before it applies. Edit, Delete and Move Patches, and Creates from most accounts, start here.",
     ),
     Outcome("pending", "pending", "Approved and queued; the Courier will apply it on its next pass."),
     Outcome("processing", "processing", "The Courier is applying it right now."),
-    Outcome("found", "found / matched", "Matched an existing record; nothing needed to change. (Shown as `matched` on the batch page.)"),
+    Outcome("found", "matched", "Matched an existing record; nothing needed to change."),
     Outcome("created", "created", "The Courier created one or more new records; the response names their keys."),
     Outcome("modified", "modified", "The Courier updated an existing record."),
     Outcome(
@@ -603,7 +604,7 @@ ERROR_CODES = (
     ErrorCode("invalid-value", "A field failed schema validation — wrong type, or a disallowed value."),
     ErrorCode("bad-request", "The Catalog refused the write; `error` carries the detail."),
     ErrorCode("type-error", "The record's structure is malformed (e.g. a field has the wrong shape)."),
-    ErrorCode("unrecognised-import-format", "The payload isn't XML, a JSON object or a MARC binary record."),
+    ErrorCode("unrecognized-import-format", "The payload isn't XML, a JSON object or a MARC binary record."),
     ErrorCode("unrecognized-XML-format", "The XML payload's root isn't RDF, Atom (OPDS) or MARCXML."),
     ErrorCode("no-marc-record", "A MARC binary payload's declared record length didn't match the data sent."),
     ErrorCode("unknown-error", "The payload could not be parsed into a record at all."),
@@ -874,7 +875,12 @@ RECORD_TYPES = (
         "match an existing, Edition, Work and Author.",
         special=True,
     ),
-    RecordType("edition", "Edition", "edition", "One published edition of a book — a single physical or digital manifestation."),
+    RecordType(
+        "edition",
+        "Edition",
+        "edition",
+        "One published edition of a book — a single physical or digital manifestation. An Edition's key lives under /books/ (e.g. /books/OL…M), not /editions/.",
+    ),
     RecordType("work", "Work", "work", "A creative work, independent of edition. A Work contains a set of Editions."),
     RecordType(
         "author",
@@ -1089,7 +1095,11 @@ def build_examples(cap: Capability) -> list[CodeExample]:
     # working request.
     live = cap.record_type == "import"
     url = f"{cap.endpoint}?preview=true" if live else cap.endpoint
+    # curl/JS consume JSON; Python/olclient consume a Python literal. Splicing the
+    # JSON form into Python would render None/True/False as null/true/false and
+    # raise NameError when run (e.g. the Edit example's `"unset": {"subtitle": None}`).
     payload = json.dumps(cap.example, indent=2, ensure_ascii=False)
+    py_payload = pprint.pformat(cap.example, indent=2, sort_dicts=False, width=88)
     body_note = (
         "# ?preview=true is a dry run — drop it to write for real"
         if live
@@ -1098,7 +1108,7 @@ def build_examples(cap: Capability) -> list[CodeExample]:
     curl = f'{body_note}\ncurl -X POST "{url}" \\\n  -H "Authorization: LOW {auth}" \\\n  -H "Content-Type: application/json" \\\n  -d \'{payload}\''
     python = (
         "import json, requests\n\n"
-        f"record = {payload}\n\n"
+        f"record = {py_payload}\n\n"
         f'resp = requests.post(\n    "{url}",\n'
         f'    headers={{"Authorization": "LOW {auth}"}},\n'
         "    data=json.dumps(record),\n)\n"
@@ -1109,7 +1119,7 @@ def build_examples(cap: Capability) -> list[CodeExample]:
         "from olclient.openlibrary import OpenLibrary\n\n"
         "ol = OpenLibrary()\n"
         f'ol.session.headers["Authorization"] = "LOW {auth}"\n'
-        f'resp = ol.session.post(\n    "{url}",\n    json={payload},\n)\n'
+        f'resp = ol.session.post(\n    "{url}",\n    json={py_payload},\n)\n'
         "print(resp.json())"
     )
     js = (

@@ -30,7 +30,7 @@
         {% endif %}
         <details class="imports-cap__try"
                  {% if cap.status.id == "supported" %} open{% endif %}>
-            <summary class="imports-cap__try-summary">Try it — an example{% if cap.id in examples %} and the direct call{% endif %}, and a validator</summary>
+            <summary class="imports-cap__try-summary">Validate — an example{% if cap.id in examples %} and the direct call{% endif %}, and a browser shape-check (doesn't submit)</summary>
             {% if cap.example %}
                 <h5 class="imports-cap__example-label">Example Patch</h5>
                 <p class="ds-section__blurb">A Patch of this type. Add it as a line to your batch and <a href="#submitting">submit it</a>.</p>
@@ -115,7 +115,8 @@
                     <code>revision</code>, and put that integer in <code>based_on</code>. A <code>set</code> or <code>unset</code>
                     then checks the field against its value at that revision; list <code>add</code>/<code>remove</code> apply
                     regardless. Name the record to edit with the matching key field — <code>work</code>, <code>edition</code> or
-                    <code>author</code>.
+                    <code>author</code>. To clear a field, <code>unset</code> it with a <code>null</code> value — the value is a
+                    placeholder and is ignored; the key is what says “clear this.”
                 </p>
             {% endif %}
             {% for cap in category.capabilities %}{{ capability(cap) }}{% endfor %}

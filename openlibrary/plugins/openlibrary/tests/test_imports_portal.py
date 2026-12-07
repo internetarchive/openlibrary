@@ -1,5 +1,6 @@
 """Tests for the registries behind /developers/imports."""
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -324,6 +325,19 @@ def test_imports_api_contract_is_the_settled_shape():
     # The in-page jump links (#api, "api" subnav) must resolve.
     submitting = next(s for s in SECTIONS if s.id == "submitting")
     assert "api" in {item.anchor for item in submitting.subnav}
+
+
+def test_language_code_examples_are_valid_python():
+    # build_examples splices the example payload into Python source for the python
+    # and olclient tabs. A JSON value like null/true/false (from None/True/False)
+    # would make that invalid Python and raise NameError if run. Parse every such
+    # snippet. Regression guard: the Edit example's `"unset": {"subtitle": None}`
+    # once rendered as `null` and broke the python/olclient tabs.
+    for category in CATEGORIES:
+        for cap in category.capabilities:
+            for example in build_examples(cap):
+                if example.id in {"python", "olclient"}:
+                    ast.parse(example.code)  # raises SyntaxError/NameError-shape on invalid Python
 
 
 def test_edit_example_keys_match_the_shipped_validator():

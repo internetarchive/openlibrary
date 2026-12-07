@@ -59,7 +59,7 @@
         <h3 class="ds-section__title">Make your first call <span class="imports-status imports-status--supported">Supported</span></h3>
         <p class="ds-section__blurb">
             Shape each Patch to its <a href="#patches">operation</a> and <a href="#records">record type</a> — open
-            <strong>Try it</strong> on a type to validate it in your browser. Put <strong>one Patch per line</strong> as
+            <strong>Validate</strong> a type in your browser (shape-check only — it does not submit). Put <strong>one Patch per line</strong> as
             <code>jsonl</code>; that file (or pasted text) is your Batch. <code>source_records</code> says where the data came
             from, as <code>yourservice:identifier</code>.
         </p>
@@ -113,7 +113,7 @@
             When most accounts submit a Batch, its Patches start as <code>needs_review</code> — held for a librarian or staff
             member to approve on the <a href="#monitoring">batch page</a>. Approved Patches move to <code>pending</code> and the
             Courier applies them on its next pass. <strong>Admin accounts are the exception</strong>: their Batches skip review
-            and start <code>pending</code>. So Create, Delete and Move are reviewed for everyone except admins.
+            and start <code>pending</code>. So Create, Edit, Delete and Move are reviewed for everyone except admins.
         </p>
     </section>
     <section class="ds-section" id="monitoring">
@@ -121,7 +121,7 @@
         <p class="ds-section__blurb">
             Open <code>/import/batch/&lt;id&gt;</code> to see every Patch in the Batch, its status, and a running count by
             status — a machine-readable <a href="#api"><code>GET /api/import/batches/{batch_id}</code></a> is Proposed. These
-            are the values an <code>import_item</code> can hold as it travels from accepted to applied:
+            are the values an <code>import_item</code> can hold as it travels from submission to its final outcome:
         </p>
         <dl class="imports-concepts">
             {% for outcome in outcomes %}
@@ -253,6 +253,20 @@
     Patch's <code>uuid</code>:
 </p>
 {{ m.json_block(api_error_example) }}
+<h4 class="ds-section__title imports-subhead">One error vocabulary</h4>
+<p class="ds-section__blurb">
+    There is a single set of error codes; where a code <em>surfaces</em> depends on the path. The v1.0 API returns it as the
+    <code>problem+json</code> <code>type</code>; the legacy <a href="#direct-api">Direct API</a> returns it synchronously as
+    <code>error_code</code> (full table there); and the async <a href="#monitoring">Batch</a> shows it as a failure reason on the
+    batch page (table under Monitoring). <code>missing-required-field</code> and <code>invalid-value</code> are shared across all
+    three; the rest are specific to <em>parse</em> time (the synchronous codes) or <em>apply</em> time (the batch failure reasons).
+</p>
+<h4 class="ds-section__title imports-subhead">Limits <span class="imports-status imports-status--planned">Planned</span></h4>
+<p class="ds-section__blurb">
+    Per-request Patch count, maximum Batch size, and list-endpoint pagination are being finalized and will be published here
+    before v1.0 ships. Request rate follows the shared <a href="{{ developers_api_url }}">API usage policy</a> — roughly one
+    request per second, three if you identify your app with a <code>User-Agent</code> and contact email.
+</p>
 <p class="ds-section__blurb imports-footnote">
     One part of this contract is still being decided and we want comments: the <strong>authentication</strong> scheme — a scoped
     token rather than the legacy S3 keys. (The <a href="#edit">edit</a> payload is a value-based
