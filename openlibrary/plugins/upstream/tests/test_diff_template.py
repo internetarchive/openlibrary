@@ -41,11 +41,11 @@ def make_work(
 
 
 class TestDiffTemplate:
-    def render(self, render_template, a, b):
-        web.template.Template.globals["get_version"] = lambda key, revision: None
+    def render(self, render_template, monkeypatch, a, b):
+        monkeypatch.setitem(web.template.Template.globals, "get_version", lambda key, revision: None)
         return render_template("diff", a, b, show_header=False)
 
-    def test_changed_link_is_shown(self, render_template):
+    def test_changed_link_is_shown(self, render_template, monkeypatch):
         """Changing a link's URL and title is a difference (#3414).
 
         Links are embedded objects without a key, and Thing equality compares keys,
@@ -55,13 +55,13 @@ class TestDiffTemplate:
         a = make_work(site, 1, [("https://example.com/old", "Old link")])
         b = make_work(site, 2, [("https://example.com/new", "New link")])
 
-        html = self.render(render_template, a, b)
+        html = self.render(render_template, monkeypatch, a, b)
 
         assert "Both the revisions are identical." not in html
         assert "https://example.com/old" in html
         assert "https://example.com/new" in html
 
-    def test_changed_link_with_unchanged_cover_is_shown(self, render_template):
+    def test_changed_link_with_unchanged_cover_is_shown(self, render_template, monkeypatch):
         """A changed link is shown even when the work also has a cover (#3414).
 
         This is the "empty diff" symptom in #3414: the page rendered nothing at
@@ -74,16 +74,16 @@ class TestDiffTemplate:
         a = make_work(site, 1, [("https://example.com/old", "Old link")], covers=[123])
         b = make_work(site, 2, [("https://example.com/new", "New link")], covers=[123])
 
-        html = self.render(render_template, a, b)
+        html = self.render(render_template, monkeypatch, a, b)
 
         assert "https://example.com/old" in html
         assert "https://example.com/new" in html
 
-    def test_identical_revisions(self, render_template):
+    def test_identical_revisions(self, render_template, monkeypatch):
         site = make_site()
         a = make_work(site, 1, [("https://example.com/same", "Same link")])
         b = make_work(site, 2, [("https://example.com/same", "Same link")])
 
-        html = self.render(render_template, a, b)
+        html = self.render(render_template, monkeypatch, a, b)
 
         assert "Both the revisions are identical." in html
