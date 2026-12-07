@@ -56,6 +56,11 @@
 ^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$
 ^POST /books/[^/]+/covers\.json$
+^POST /bookworm/feeds/[^/]+/cursor$
+^POST /bookworm/feeds/[^/]+/harvest$
+^POST /bookworm/feeds/[^/]+/preview$
+^POST /bookworm/feeds/[^/]+/status$
+^POST /bookworm/feeds/[^/]+/url$
 ^POST /borrow/ia/[^/]+$
 ^POST /lists/[^/]+/delete\.json$
 ^POST /lists/[^/]+/seeds\.json$

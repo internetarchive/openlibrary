@@ -184,6 +184,18 @@ class FeedRegistry(web.storage):
         return (self.data or {}).get("cursor_style", CURSOR_CLIENT)
 
     @property
+    def auth_config_key(self) -> str | None:
+        """The NAME of the config key holding this feed's credentials, if any.
+
+        This is a *key name*, never a credential: the harvester resolves the
+        actual username/password from ``openlibrary.yml`` at fetch time and they
+        are never stored on the row. Returning the name lets an admin see that a
+        feed is authenticated, and against which config entry, without any secret
+        ever leaving the config file. See the no-secret rule in the admin UI.
+        """
+        return (self.data or {}).get("username_from_config") or None
+
+    @property
     def status(self) -> str:
         return (self.data or {}).get("status", STATUS_ACTIVE)
 
