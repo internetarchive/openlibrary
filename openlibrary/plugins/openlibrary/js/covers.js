@@ -48,12 +48,13 @@ export function initCoversChange() {
     });
 }
 
-// Point every enlarged preview dialog, and its trigger's fallback link, at the newly saved image.
-// Author pages render two (`seeImage-mobile`, `seeImage-desktop`); book pages one (`seeImage`).
+// Point every enlarging lightbox, and its trigger's fallback link, at the newly saved image.
+// Author pages render two (mobile and desktop infoboxes); book pages one.
 function updateCoverPreview(largeUrl) {
-    document.querySelectorAll('.coverLook[aria-controls^="seeImage"]').forEach(link => {
-        link.href = largeUrl;
-        const preview = document.getElementById(link.getAttribute('aria-controls'))?.querySelector('img.cover-preview');
-        if (preview) preview.src = largeUrl;
+    document.querySelectorAll('ol-lightbox').forEach(lightbox => {
+        lightbox.src = largeUrl;
+        lightbox.querySelectorAll('a.coverLook').forEach(link => {
+            link.href = largeUrl;
+        });
     });
 }
