@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from openlibrary.core.helpers import datestr
 from openlibrary.core.shell._util import _safe
+from openlibrary.core.shell.login_dialog import LoginDialogContext, build_login_dialog_context
 from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, NavLink, browse_links
 from openlibrary.utils.request_context import get_request_lang
 
@@ -85,6 +86,8 @@ class HeaderContext:
     my_books_props: dict[str, Any]
     browse_links: list[NavLink]
     browse_featured_count: int
+    # For shell/login_dialog.html.jinja; None when signed in, so nothing renders.
+    login_dialog: LoginDialogContext | None = None
 
     @classmethod
     def build(cls, *, req: ShellRequest, user: ShellUser | None) -> HeaderContext:
@@ -102,4 +105,5 @@ class HeaderContext:
             my_books_props=_extract_my_books_props(req.homepath),
             browse_links=links,
             browse_featured_count=BROWSE_FEATURED_COUNT,
+            login_dialog=None if user else build_login_dialog_context(req),
         )
