@@ -250,12 +250,79 @@ class TestFetch:
         assert response.status_code == 404
 
 
+class TestErrorsAreProblemJson:
+    """Regression: every failure is problem+json, never a bare 500 (reviewer MAJOR + minors)."""
+
+    def test_wrong_typed_field_is_422_not_500(self, as_account, mock_create):
+        # source_records=[123] trips a validator's `.split(":")` with AttributeError,
+        # which pydantic does NOT wrap in ValidationError — must still be 422 problem+json.
+        client = as_account()
+        bad = {**VALID_RECORD, "source_records": [123]}
+        response = client.post("/api/import/patches", json={"patch": bad})
+        assert response.status_code == 422
+        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.json()["type"].endswith("/invalid-value")
+        assert mock_create["create"] == []
+
+    def test_non_list_source_records_is_422(self, as_account, mock_create):
+        client = as_account()
+        bad = {**VALID_RECORD, "source_records": 123}
+        response = client.post("/api/import/patches", json={"patch": bad})
+        assert response.status_code == 422
+        assert response.headers["content-type"].startswith("application/problem+json")
+
+    def test_non_utf8_body_is_400(self, as_account, mock_create):
+        client = as_account()
+        response = client.post(
+            "/api/import/patches",
+            content=b"\xff\xfe not utf-8",
+            headers={"content-type": "application/json"},
+        )
+        assert response.status_code == 400
+        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.json()["type"].endswith("/bad-request")
+
+    def test_preview_unexpected_error_is_500_without_leaking_internals(self, as_account, mock_create, monkeypatch):
+        client = as_account()
+
+        def boom(rec, save=True):
+            raise RuntimeError("secret internal detail")
+
+        monkeypatch.setattr("openlibrary.fastapi.import_patches.add_book.load", boom)
+        response = client.post("/api/import/patches?preview=true", json={"patch": VALID_RECORD})
+        assert response.status_code == 500
+        assert response.headers["content-type"].startswith("application/problem+json")
+        body = response.json()
+        assert body["type"].endswith("/unhandled-exception")
+        # The internal exception text must not reach the client.
+        assert "secret internal detail" not in json.dumps(body)
+
+    def test_s3_auth_transport_error_is_503(self, fastapi_client, monkeypatch):
+        monkeypatch.setattr("openlibrary.fastapi.import_patches.get_current_user", lambda: None)
+
+        def unreachable(access, secret):
+            raise ConnectionError("auth service down")
+
+        monkeypatch.setattr(
+            "openlibrary.accounts.model.InternetArchiveAccount.s3auth",
+            staticmethod(unreachable),
+        )
+        response = fastapi_client.post(
+            "/api/import/patches",
+            json={"patch": VALID_RECORD},
+            headers={"authorization": "LOW abc:def"},
+        )
+        assert response.status_code == 503
+        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.json()["type"].endswith("/service-unavailable")
+
+
 class TestList:
     def test_list_scopes_to_caller(self, as_account, monkeypatch):
         client = as_account(username="bookservice")
         captured = {}
 
-        def fake_list(submitter, status=None, scope_all=False, limit=50, offset=0):
+        def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
             captured.update(submitter=submitter, scope_all=scope_all, status=status)
             return 2, [
                 {"patch_id": "1", "batch_id": 1, "status": "needs_review", "uuid": "a"},
@@ -283,7 +350,7 @@ class TestList:
         client = as_account(privileged=True)
         captured = {}
 
-        def fake_list(submitter, status=None, scope_all=False, limit=50, offset=0):
+        def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
             captured["scope_all"] = scope_all
             return 0, []
 
@@ -293,14 +360,15 @@ class TestList:
         assert response.json()["scope"] == "all"
         assert captured["scope_all"] is True
 
-    def test_status_filter_passed_through(self, as_account, monkeypatch):
+    def test_status_and_uuid_filters_passed_through(self, as_account, monkeypatch):
         client = as_account()
         captured = {}
 
-        def fake_list(submitter, status=None, scope_all=False, limit=50, offset=0):
-            captured["status"] = status
+        def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
+            captured.update(status=status, uuid=uuid)
             return 0, []
 
         monkeypatch.setattr("openlibrary.core.import_patches.list_patches", fake_list)
-        client.get("/api/import/patches?status=needs_review")
+        client.get("/api/import/patches?status=needs_review&uuid=bookservice:978")
         assert captured["status"] == "needs_review"
+        assert captured["uuid"] == "bookservice:978"

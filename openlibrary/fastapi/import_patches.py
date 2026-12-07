@@ -54,6 +54,7 @@ _ERROR_TITLES = {
     "not-authenticated": "Authentication required",
     "forbidden": "Insufficient permissions",
     "not-found": "Not found",
+    "service-unavailable": "Service temporarily unavailable",
     "unhandled-exception": "Unexpected server error",
 }
 
@@ -176,7 +177,13 @@ def _account_from_s3(request: Request) -> ImportAccount | None:
     except ValueError:
         raise ImportsProblem(400, "bad-request", "Malformed Authorization header; expected 'LOW access:secret'.")
 
-    xauth = InternetArchiveAccount.s3auth(access, secret)
+    try:
+        xauth = InternetArchiveAccount.s3auth(access, secret)
+    except Exception as e:  # noqa: BLE001
+        # s3auth handles 4xx/JSON errors itself; a transport failure (the IA auth
+        # service unreachable) would otherwise escape as a bare 500.
+        logger.warning("S3 auth service unreachable: %r", e)
+        raise ImportsProblem(503, "service-unavailable", "Could not verify S3 credentials right now; please retry.")
     if "error" in xauth:
         return None
     ol_account = OpenLibraryAccount.get_by_link(xauth.get("itemname", ""))
@@ -212,7 +219,10 @@ def _parse_envelopes(body: bytes, content_type: str) -> list[dict]:
     An ndjson body is one envelope per non-blank line; any other body is a single
     JSON envelope. A JSON array is also accepted as a bulk submit, for ergonomics.
     """
-    text = body.decode("utf-8")
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ImportsProblem(400, "bad-request", "Request body is not valid UTF-8.")
     if NDJSON_MEDIA_TYPE in content_type or "ndjson" in content_type or "jsonl" in content_type:
         envelopes = []
         for lineno, line in enumerate(text.splitlines(), start=1):
@@ -249,7 +259,14 @@ def _record_and_uuid(envelope: Any) -> tuple[dict, str | None]:
 
 
 def _validate_record(record: dict, uuid: str | None) -> None:
-    """Validate a Book Record the way the create path does, as a problem+json gate."""
+    """Validate a Book Record the way the create path does, as a problem+json gate.
+
+    ``import_validator().validate`` runs pydantic model-validators that assume the
+    field types they inspect (``source_record.split(":")``, iterating ``authors``).
+    A wrong-typed field makes those raise ``TypeError``/``AttributeError``, which
+    pydantic does NOT wrap in ``ValidationError`` — so catch broadly and map every
+    rejection to a 422 problem+json rather than letting it escape as a bare 500.
+    """
     try:
         import_validator().validate(record)
     except ValidationError as e:
@@ -260,6 +277,10 @@ def _validate_record(record: dict, uuid: str | None) -> None:
         else:
             field, msg = "record", "failed validation"
         raise ImportsProblem(422, "invalid-value", f"{field}: {msg}.", uuid=uuid)
+    except TypeError, AttributeError, ValueError:
+        # A field of the wrong type tripped a validator before schema checks.
+        # Don't surface the internal exception text to the caller.
+        raise ImportsProblem(422, "invalid-value", "A field in the record has the wrong type.", uuid=uuid)
 
 
 # --- endpoints --------------------------------------------------------------
@@ -345,8 +366,11 @@ def _preview(pairs: list[tuple[dict, str | None]], bulk: bool) -> Response:
             results.append(add_book.load(dict(record), save=False))
         except add_book.RequiredFields as e:
             raise ImportsProblem(422, "missing-required-field", str(e), uuid=uuid)
-        except Exception as e:  # noqa: BLE001
-            raise ImportsProblem(422, "unhandled-exception", repr(e), uuid=uuid)
+        except Exception:
+            # The record already passed validation, so a failure here is on our
+            # side: 500, and don't echo the internal exception to the caller.
+            logger.exception("preview add_book.load failed")
+            raise ImportsProblem(500, "unhandled-exception", "Could not generate a preview for this record.", uuid=uuid)
     if bulk:
         return _ndjson(results, status_code=200)
     return JSONResponse(status_code=200, content=results[0])
@@ -381,13 +405,14 @@ def get_patch(patch_id: str, account: ImportAccountDep) -> Patch:
 def list_patches(
     account: ImportAccountDep,
     status: Annotated[str | None, Query(description="Filter by status, e.g. `needs_review`.")] = None,
+    uuid: Annotated[str | None, Query(description="Filter by your idempotency key (the Patch `uuid`).")] = None,
     scope: Annotated[str, Query(description="`mine` (default) or `all` (privileged — everyone's Patches).")] = "mine",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PatchList:
-    """Query your Patches by status; `?scope=all` widens it for privileged accounts."""
+    """Query your Patches by status or `uuid`; `?scope=all` widens it for privileged accounts."""
     scope_all = scope == "all"
     if scope_all and not account.is_privileged:
         raise ImportsProblem(403, "forbidden", "`?scope=all` requires a librarian or higher account.")
-    total, patches = import_patches.list_patches(account.username, status=status, scope_all=scope_all, limit=limit, offset=offset)
+    total, patches = import_patches.list_patches(account.username, status=status, uuid=uuid, scope_all=scope_all, limit=limit, offset=offset)
     return PatchList(total=total, scope="all" if scope_all else "mine", patches=[Patch(**p) for p in patches])

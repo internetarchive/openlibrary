@@ -177,3 +177,12 @@ class TestListPatches:
         _, patches = import_patches.list_patches("alice")
         # a2 was inserted after a1, so it has the higher id and comes first.
         assert patches[0]["uuid"] == "a2"
+
+    def test_uuid_filter(self, import_db):
+        self._seed(import_db)
+        total, patches = import_patches.list_patches("alice", uuid="a1")
+        assert total == 1
+        assert patches[0]["uuid"] == "a1"
+        # The uuid filter respects the submitter scope: bob's "b1" is invisible to alice.
+        total_other, _ = import_patches.list_patches("alice", uuid="b1")
+        assert total_other == 0

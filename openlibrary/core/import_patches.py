@@ -170,6 +170,7 @@ def get_patch(patch_id: int) -> dict | None:
 def list_patches(
     submitter: str,
     status: str | None = None,
+    uuid: str | None = None,
     scope_all: bool = False,
     limit: int = 50,
     offset: int = 0,
@@ -177,8 +178,8 @@ def list_patches(
     """List Patches as ``(total, patches)``.
 
     Scoped to ``submitter`` unless ``scope_all`` (the privileged wide listing,
-    gated at the endpoint). Optionally filtered by ``status``. Ordered newest
-    first by ``id``.
+    gated at the endpoint). Optionally filtered by ``status`` and/or ``uuid``
+    (the submitter's idempotency key). Ordered newest first by ``id``.
     """
     conditions = ["1=1"]
     sql_vars: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -188,6 +189,9 @@ def list_patches(
     if status:
         conditions.append("status=$status")
         sql_vars["status"] = status
+    if uuid:
+        conditions.append("ia_id=$uuid")
+        sql_vars["uuid"] = uuid
     where = " AND ".join(conditions)
 
     total = db.query(f"SELECT COUNT(*) AS count FROM import_item WHERE {where}", vars=sql_vars)[0].count
