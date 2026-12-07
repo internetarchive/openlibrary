@@ -101,11 +101,11 @@
   "overrides": {
     "@ericblade/quagga2": {
       "form-data": "4.0.6",
-      "qs": "6.16.1"
+      "qs": "6.17.1"
     },
-    "shell-quote": "1.11.0",
-    "@vue/server-renderer": "3.5.45",
-    "minimatch": "^11.0.1",
+    "shell-quote": "1.12.0",
+    "@vue/server-renderer": "3.5.46",
+    "minimatch": "^11.0.9",
     "bundlesize2": {
       "glob": "^13.0.7"
     }
