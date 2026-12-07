@@ -90,6 +90,7 @@ fastapiRoutes:
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
     - GET HEAD /openapi.json
+    - GET HEAD /opensearch.xml
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json
     - GET /partials/CarouselLoadMore.json
