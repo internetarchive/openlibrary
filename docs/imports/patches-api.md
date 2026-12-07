@@ -17,7 +17,7 @@ A Patch is submitted the same way a new-record import is, and is distinguished b
 | **Auth** | Same authorization as the import API (Open Library import/write credentials). Unauthenticated requests get `403`. |
 | **Preview** | Add `?preview=true` to `/api/import` to validate a Patch without applying it. |
 
-> ⚠️ **Naming note (unreconciled):** epic #13775 refers to a dedicated `/api/import/patches`. As implemented, Patches ride the existing `/api/import` endpoint (detected by payload shape). This doc describes what is wired. The dedicated path is a pending reconciliation for the maintainers.
+> ⚠️ **Endpoint in transition:** the self-serve API has settled on a dedicated **`POST /api/import/patches`** (built in the create-patches workstream, PR #14957) as the home for Patches. Until this branch rebases onto that endpoint, Patches ride the existing `/api/import` (detected by payload shape); the apply engine is identical either way. This doc describes the current wiring and will switch to `/api/import/patches` on rebase.
 
 ## The Patch IR
 
