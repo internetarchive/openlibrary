@@ -273,7 +273,7 @@ issues in later pushes", updates the summary comment, and the `code-review` chec
 usual. Merging needs the check, not a review, so another review would only send everyone another
 notification. For example:
 
-- After an approval, a clean re-review adds to that approval.
+- After an approval, a clean re-review adds to the bot's latest review.
 - While the bot requests changes, because a finding is still open or an earlier review held part of
   itself back, a re-review that finds nothing new adds to the review that requested them.
 - Once the last finding is fixed, the bot approves, with no text, since that changes its verdict.

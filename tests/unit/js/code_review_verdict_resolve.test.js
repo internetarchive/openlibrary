@@ -1292,6 +1292,34 @@ test('post: suggestions after a standing approval are a COMMENT that clears the 
     }
 });
 
+test('post: an approval still stands after a COMMENT, so the next pass with suggestions is a COMMENT too', async () => {
+    const d = setup(reviewWith([{ dimension: 'styleguide', severity: 'low', confidence: 8, title: 'Nit', body: 'details' }]));
+    try {
+        const comment = {
+            ...cleanApproval(8, SHA('d')),
+            state: 'COMMENTED',
+            body: '**No blocking findings** · 1 suggestion on `ddddddd`\n\n<!-- ol-pr-review-bot f=0 -->'
+        };
+        const { github, calls } = mockGitHub({ priorReviews: [cleanApproval(), comment] });
+        await runScript(post.validateAndPost, { github, context, env: baseEnv(d), cwd: d });
+        assert.equal(calls.createReview[0].event, 'COMMENT');
+    } finally {
+        teardown();
+    }
+});
+
+test("latestVerdict: the bot's latest approval or request for changes, skipping COMMENTs", () => {
+    const find = reviews => post.latestVerdict({ reviews, botLogin: 'openlibrary-bot' });
+    const approval = cleanApproval();
+    const comment = { ...cleanApproval(8), state: 'COMMENTED' };
+    const changes = { ...cleanApproval(9), state: 'CHANGES_REQUESTED', body: '**1 finding** on `ccccccc`\n\n<!-- ol-pr-review-bot f=1 -->' };
+    assert.equal(find([approval, comment]), approval);
+    assert.equal(find([approval, changes, comment]), changes);
+    assert.equal(find([approval, { ...cleanApproval(10), state: 'DISMISSED' }]).state, 'DISMISSED');
+    assert.equal(find([comment]), null);
+    assert.equal(find([{ ...approval, user: { login: 'someone' } }]), null);
+});
+
 test('post: a review that requests changes only for a held-back part says so in its status line', async () => {
     const d = setup(reviewWith([{ dimension: 'styleguide', severity: 'low', confidence: 8, title: 'Nit', body: 'details' }]));
     try {
@@ -1357,9 +1385,9 @@ test('post: when editing the approval fails, the review is posted instead, once'
         const res = await runScript(post.validateAndPost, { github, context, env: { ...baseEnv(d) }, cwd: d });
         assert.equal(res.failed, null);
         assert.equal(calls.createReview.length, 1);
-        assert.equal(calls.createReview[0].event, 'APPROVE');
+        assert.equal(calls.createReview[0].event, 'COMMENT', 'the approval still stands');
         assert.ok(res.warnings.some(w => /Could not add/.test(w)));
-        assert.deepEqual(calls.removedTeams, [], 'the posted APPROVE clears the request itself');
+        assert.deepEqual(calls.removedTeams, ['openlibrary-agentic-code-reviewer'], 'a COMMENT does not clear the request, so post does');
     } finally {
         teardown();
     }

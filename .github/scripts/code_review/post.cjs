@@ -62,6 +62,19 @@ const standingReview = ({ reviews, botLogin, event }) => {
     if (!last) return null;
     return event === 'COMMENT' || STATE_FOR_EVENT[event] === last.state ? last : null;
 };
+// The bot's latest review that gave or lost a verdict, skipping COMMENTs, which never change one.
+const latestVerdict = ({ reviews, botLogin }) => {
+    const ours = (reviews || []).filter(
+        r =>
+            r &&
+            r.user &&
+            r.user.login === botLogin &&
+            ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state) &&
+            /<!-- ol-pr-review-bot f=/.test(String(r.body || '')) &&
+            !supersededCommit(r.body)
+    );
+    return ours.length ? ours[ours.length - 1] : null;
+};
 // Whether a review body has nothing visible: only hidden markers and whitespace.
 const onlyMarkers = body => {
     let rest = String(body || '').trim();
@@ -705,6 +718,12 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         return;
     }
     const quiet = !superseded && nothingNew;
+    // An approval stands until the bot's verdict changes, so a later pass that would approve again
+    // comments instead: one with suggestions or notes is posted as a COMMENT, a clean one adds to the
+    // bot's latest review.
+    const standingVerdict = superseded ? null : latestVerdict({ reviews: earlier, botLogin: 'openlibrary-bot' });
+    const approvedAlready = event === 'APPROVE' && standingVerdict !== null && standingVerdict.state === 'APPROVED';
+    if (approvedAlready) event = 'COMMENT';
     // An approval with nothing to show is posted bare: GitHub shows "approved these changes" and the
     // summary comment has the rest. The body keeps only the hidden marker that range and status read.
     // The first review has no summary comment to point to, so it keeps its text.
@@ -738,12 +757,6 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             return;
         }
     }
-
-    // An approval stands until the bot's verdict changes, so a later pass with only suggestions or notes
-    // comments instead of approving the PR again.
-    const approvedAlready =
-        !superseded && !nothingNew && event === 'APPROVE' && standingReview({ reviews: earlier, botLogin: 'openlibrary-bot', event }) !== null;
-    if (approvedAlready) event = 'COMMENT';
 
     // One batched review. POST /pulls/{n}/comments returns 422 `pull_request_review_thread.base`
     // in practice (cli/cli#13358), while the same anchors in a batched review work. On a 422,
@@ -953,6 +966,7 @@ module.exports = {
     selectReviewEvent,
     shouldDismissTeamRequest,
     standingReview,
+    latestVerdict,
     rereviewedBody,
     onlyMarkers,
     threadsToResolve,
