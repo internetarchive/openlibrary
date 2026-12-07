@@ -110,9 +110,14 @@ test('upsertSummaryComment: creates the comment the first time, with the history
     assert.deepEqual(sc.parseHistory(calls.create[0].body), [entry('a')]);
 });
 
+test('upsertSummaryComment: a new comment starts its history from the seed, keeping only lines in the shape post writes', async () => {
+    const { calls } = await run({ input: { body: rendered(), entry: entry('b'), seed: [entry('a'), '- <img src=x>', 7] } });
+    assert.deepEqual(sc.parseHistory(calls.create[0].body), [entry('b'), entry('a')]);
+});
+
 test("upsertSummaryComment: edits the bot's existing comment, keeping its history", async () => {
     const existing = { id: 41, user: { login: 'openlibrary-bot' }, body: sc.withHistory(rendered(), entry('a'), null) };
-    const { calls } = await run({ input: { body: rendered(), entry: entry('b') }, comments: [existing] });
+    const { calls } = await run({ input: { body: rendered(), entry: entry('b'), seed: [entry('c')] }, comments: [existing] });
     assert.equal(calls.create.length, 0);
     assert.equal(calls.update[0].comment_id, 41);
     assert.deepEqual(sc.parseHistory(calls.update[0].body), [entry('b'), entry('a')]);
