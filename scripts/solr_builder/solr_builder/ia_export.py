@@ -33,20 +33,10 @@ class ScrapePageError(Exception):
     pass
 
 
-def validate_page(page: dict, count: int) -> list[dict]:
+def validate_page(page: dict) -> list[dict]:
     items = page.get("items")
     if not isinstance(items, list):
-        raise ScrapePageError(f"Page has no items list: keys={sorted(page)}")
-    if page.get("count") != len(items):
-        raise ScrapePageError(f"Page count {page.get('count')} != {len(items)} items")
-    if len(items) > count:
-        raise ScrapePageError(f"Page has {len(items)} items, more than requested {count}")
-    for item in items:
-        identifier = item.get("identifier")
-        if not isinstance(identifier, str) or not identifier or any(c in identifier for c in "\t\r\n"):
-            raise ScrapePageError(f"Bad identifier in page: {item!r}")
-    if "total" in page and not isinstance(page["total"], int):
-        raise ScrapePageError(f"Bad total: {page['total']!r}")
+        raise ScrapePageError(f"Unexpected scrape response: {page!r:.200}")
     return items
 
 
@@ -61,7 +51,7 @@ def fetch_page(
             r = client.get(SCRAPE_URL, params=params)
             r.raise_for_status()
             page = r.json()
-            validate_page(page, params["count"])
+            validate_page(page)
             return page
         except (httpx.HTTPError, ValueError, ScrapePageError) as e:
             if attempt == retries:

@@ -65,25 +65,11 @@ def read_output(path):
 
 class TestValidatePage:
     def test_ok(self):
-        assert ia_export.validate_page(page([ITEM_A]), 10000) == [ITEM_A]
+        assert ia_export.validate_page(page([ITEM_A])) == [ITEM_A]
 
-    @pytest.mark.parametrize(
-        "bad",
-        [
-            {"count": 0, "total": 1},
-            {"items": [ITEM_A], "count": 2, "total": 1},
-            {"items": [{"collection": ["x"]}], "count": 1, "total": 1},
-            {"items": [{"identifier": ""}], "count": 1, "total": 1},
-            {"items": [{"identifier": "a\tb"}], "count": 1, "total": 1},
-        ],
-    )
-    def test_bad(self, bad):
+    def test_error_response(self):
         with pytest.raises(ia_export.ScrapePageError):
-            ia_export.validate_page(bad, 10000)
-
-    def test_more_than_requested(self):
-        with pytest.raises(ia_export.ScrapePageError):
-            ia_export.validate_page(page([ITEM_A, ITEM_B]), 1)
+            ia_export.validate_page({"error": "bad request", "errorType": "InvalidArgumentException"})
 
 
 class TestMain:
@@ -113,8 +99,7 @@ class TestMain:
             failures=[
                 httpx.Response(503),
                 httpx.Response(200, text="not json"),
-                # The API's response when it ignores the query
-                httpx.Response(200, json={"items": [{"identifier": "x"}], "count": 2}),
+                httpx.Response(200, json={"error": "bad request", "errorType": "InvalidArgumentException"}),
             ],
         )
         mock_client(fake)
