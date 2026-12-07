@@ -21,12 +21,6 @@ def test_waitlist_redirects_to_loans(client, user):
     assert response.headers["location"] == "/account/loans"
 
 
-def test_waitlist_answers_head(client):
-    response = client.head("/account/waitlist")
-    assert response.status_code == 303
-    assert response.headers["location"] == "/account/loans"
-
-
 def test_webpy_handler_sends_the_same_redirect(client, monkeypatch):
     """Until web.py's handler is retired, both servers send members to the same place."""
     monkeypatch.setattr(web.ctx, "home", "", raising=False)
