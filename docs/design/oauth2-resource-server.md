@@ -116,6 +116,17 @@ with no change, and can add `require_capability("import")` if desired.)
 
 ## Security considerations
 
+- **⚠️ Scope posture is default-ALLOW on existing endpoints (the headline
+  tradeoff).** Because the seam logs a bearer-authed request in *exactly like a
+  cookie*, a valid bearer token grants **full patron access on every endpoint
+  that does not opt into `require_capability`**. Scope enforcement is
+  **default-deny only where a capability check is added**, and **default-allow
+  everywhere else.** For this PoC that is acceptable (it proves the seam and
+  keeps the blast radius to whatever the patron could already do with a cookie).
+  **Productionizing MUST flip this**: define the default posture — ideally
+  **default-deny for bearer tokens**, with endpoints explicitly opting into the
+  scopes they permit — alongside a real scope taxonomy. Until then, a token's
+  scope is advisory except at the few endpoints that check it.
 - **Audience (`aud`).** When an issuer config names an `audience`, the token MUST
   carry it or validation fails closed. This is what stops an IA token minted for
   some other IA service from being replayed at OL.
@@ -134,6 +145,12 @@ with no change, and can add `require_capability("import")` if desired.)
 
 ## What productionizing requires
 
+0. **Decide the default scope posture — the key tradeoff.** The PoC is
+   default-allow (a bearer token works on every endpoint that doesn't check a
+   capability, exactly like a cookie). Production should move to **default-deny
+   for bearer**: a token is accepted only for the scopes it was granted, and
+   endpoints opt into the scopes they permit. This is the single biggest
+   difference between the PoC and a shippable design.
 1. Agree the IA token format with Archive.org: JWKS URL + claims (`sub`, `aud`,
    `scope`, `exp`), or an introspection endpoint + client credentials (stored in
    `olsystem`, not in-repo).
