@@ -57,6 +57,37 @@
   margin-block-start: calc(-1 * var(--spacing-inset-xs));
 }
 
+/* Held back a beat, so a form that arrives quickly replaces an empty drawer instead of flashing the placeholder. */
+.book-fill__placeholder {
+  animation: book-fill-placeholder-in var(--duration-fast) var(--duration-fast)
+    both;
+}
+
+.book-fill__head .book-fill__placeholder {
+  flex: 1;
+}
+
+@keyframes book-fill-placeholder-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Each bar is the height of the line it stands for. */
+.book-fill__placeholder-question {
+  width: 82%;
+  height: calc(var(--font-size-title-large) * var(--line-height-heading));
+}
+
+.book-fill__placeholder-scope {
+  width: 58%;
+  height: calc(var(--font-size-body-medium) * var(--line-height-body));
+}
+
+.book-fill__placeholder-answer {
+  height: var(--control-height-large);
+}
+
 .book-fill__heading {
   display: grid;
   gap: var(--spacing-stack-xs);

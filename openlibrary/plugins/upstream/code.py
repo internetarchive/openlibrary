@@ -249,6 +249,7 @@ class BookPageContext:
     lending_state: str
     # The empty fields this page offers the reader to fill in, each with its "Add" button's name. See contribute/book_page.py.
     fill_slots: dict[str, str]
+    fill_url: str = book_page.URL
 
 
 def _resolve_work(page):

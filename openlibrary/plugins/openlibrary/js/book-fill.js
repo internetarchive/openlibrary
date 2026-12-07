@@ -9,6 +9,7 @@
  * next open field under a receipt for the last one. Each panel carries the run's
  * `trail` (`field.outcome,…`), which the next request sends back.
  */
+import { focusNoteOnOpen } from './note-disclosure.js';
 import { trackEvent } from './ol.analytics.js';
 
 /** Matches the drawer's sheet breakpoint: no focus into a text field there, or the keyboard covers the sheet. */
@@ -29,17 +30,6 @@ function focusAnswer(body) {
     // A Lit control (the language picker) renders its focusable after the markup lands; a frame later it's there.
     if (answer.localName.includes('-')) requestAnimationFrame(() => answer.focus({ preventScroll: true }));
     else answer.focus({ preventScroll: true });
-}
-
-/**
- * Opening "Add a comment about your edit" is a request to type one, so put the cursor in it.
- * Keyed to the summary's click, not `toggle`, which also fires for a box rendered open.
- * @param {HTMLDetailsElement} details
- * @returns {void}
- */
-function focusNoteOnOpen(details) {
-    if (details.open) return;
-    details.addEventListener('toggle', () => details.open && details.querySelector('textarea')?.focus(), { once: true });
 }
 
 /**
@@ -111,6 +101,7 @@ function unsettleSlot(field) {
  */
 function initDrawer(drawer) {
     const body = drawer.querySelector('[data-book-fill-body]');
+    const loading = drawer.querySelector('template[data-book-fill-loading]');
     // Not in the top layer, so it sits on <body>, clear of any transformed ancestor.
     document.body.appendChild(drawer);
     /** Bumped per request, so a slow response can't overwrite the field opened after it. */
@@ -156,7 +147,7 @@ function initDrawer(drawer) {
 
     const open = async field => {
         const mine = ++request;
-        body.replaceChildren();
+        body.replaceChildren(loading.content.cloneNode(true));
         drawer.setAttribute('aria-busy', 'true');
         drawer.open = true;
         try {

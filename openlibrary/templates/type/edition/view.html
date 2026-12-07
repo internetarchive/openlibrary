@@ -504,7 +504,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
     $ component_times['NearbyBooksCarousel'] = time() - component_times['NearbyBooksCarousel']
 
   $if fill_slots:
-    $:render_jinja_template("books/fill/drawer.html.jinja", olid=edition.key.split("/")[-1], url="/tasks/fill")
+    $:render_jinja_template("books/fill/drawer.html.jinja", olid=edition.key.split("/")[-1], url=book_page_context.fill_url)
 
   $:render_template("lib/exports", page)
   $ component_times['TotalTime'] = time() - component_times['TotalTime']
