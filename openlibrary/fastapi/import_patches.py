@@ -54,6 +54,7 @@ _ERROR_TITLES = {
     "not-authenticated": "Authentication required",
     "forbidden": "Insufficient permissions",
     "not-found": "Not found",
+    "not-implemented": "Not implemented yet",
     "service-unavailable": "Service temporarily unavailable",
     "unhandled-exception": "Unexpected server error",
 }
@@ -296,6 +297,7 @@ def _validate_record(record: dict, uuid: str | None) -> None:
         400: _PROBLEM_RESPONSE,
         401: _PROBLEM_RESPONSE,
         422: _PROBLEM_RESPONSE,
+        501: {**_PROBLEM_RESPONSE, "description": "An edit or move Patch — reserved, not implemented in v1 yet."},
     },
 )
 async def submit_patches(
@@ -326,15 +328,34 @@ def _ndjson(records: list[dict], status_code: int) -> Response:
     return Response(content=body, status_code=status_code, media_type=NDJSON_MEDIA_TYPE)
 
 
+def _reject_unimplemented_kind(kind: str, uuid: str | None) -> None:
+    """Reserved dispatch seams for the other Patch kinds (one endpoint, one dispatch).
+
+    These are intentionally not implemented in P1 — they keep create, edit and move
+    on a single endpoint so the later workstreams drop in without refactoring this
+    handler.
+    """
+    if kind == import_patches.KIND_EDIT:
+        # TODO(#14750 edits): dispatch to
+        # openlibrary.core.edit_submissions.apply_edit_submission(record, comment),
+        # landing the edit Patch in needs_review like a create. The apply engine is
+        # HTTP-agnostic, so this stays a thin call.
+        raise ImportsProblem(501, "not-implemented", "Edit Patches are not available on this endpoint yet (#14750).", uuid=uuid)
+    # TODO(#13775 move / P4): formalize Move under the patches API.
+    raise ImportsProblem(501, "not-implemented", "Move Patches are not available on this endpoint yet (#13775, P4).", uuid=uuid)
+
+
 def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview: bool) -> Response:
     envelopes = _parse_envelopes(body, content_type)
     bulk = _is_bulk(content_type, len(envelopes))
 
-    # Validate everything up front: a bad Patch fails the whole submit (no
-    # partial writes in v1), naming each offending `uuid`.
+    # Dispatch each envelope by Patch kind, then validate the creates up front: a
+    # bad Patch fails the whole submit (no partial writes in v1), naming its `uuid`.
     pairs = []
     for envelope in envelopes:
         record, uuid = _record_and_uuid(envelope)
+        if (kind := import_patches.detect_patch_kind(record)) != import_patches.KIND_CREATE:
+            _reject_unimplemented_kind(kind, uuid)
         _validate_record(record, uuid)
         pairs.append((record, uuid))
 

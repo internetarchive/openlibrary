@@ -66,6 +66,22 @@ class TestRouting:
         assert batch1.submitter == "bookservice"
 
 
+class TestDetectPatchKind:
+    def test_book_record_is_create(self):
+        assert import_patches.detect_patch_kind(book_record()) == "create"
+
+    def test_based_on_is_edit(self):
+        assert import_patches.detect_patch_kind({"work": "/works/OL1W", "based_on": 3, "set": {"title": "x"}}) == "edit"
+
+    def test_value_ops_are_edit(self):
+        for op in ("set", "add", "remove", "unset"):
+            assert import_patches.detect_patch_kind({op: {"title": "x"}}) == "edit"
+
+    def test_explicit_op_wins(self):
+        assert import_patches.detect_patch_kind({"op": "move", "anything": 1}) == "move"
+        assert import_patches.detect_patch_kind({"op": "create", "based_on": 3}) == "create"
+
+
 class TestCreatePatch:
     def test_real_write_lands_in_needs_review(self, import_db):
         batch, _ = import_patches.resolve_batch("bookservice")

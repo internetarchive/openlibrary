@@ -34,6 +34,34 @@ if TYPE_CHECKING:
 #: Courier applies it. Review-by-default is the whole point of the patches path.
 REVIEW_STATUS: Final = "needs_review"
 
+#: The Patch operations the ``/api/import/patches`` endpoint dispatches on. Only
+#: ``create`` is implemented in P1; ``edit`` (#14750) and ``move`` (#13775, P4)
+#: are reserved so the endpoint is one dispatch point, not three endpoints.
+KIND_CREATE: Final = "create"
+KIND_EDIT: Final = "edit"
+KIND_MOVE: Final = "move"
+
+#: Keys that mark an *edit* Patch's value-based change (the settled #14750 IR).
+_EDIT_KEYS: Final = frozenset({"based_on", "set", "add", "remove", "unset"})
+
+
+def detect_patch_kind(record: dict) -> str:
+    """Classify a Patch's `patch` body as ``create``, ``edit`` or ``move``.
+
+    An explicit ``op`` wins (forward-compatible with a typed envelope); otherwise
+    the shape decides, matching the edit workstream's convention — an edit carries
+    a ``based_on`` precondition and/or value-based ``set``/``add``/``remove``/
+    ``unset`` ops. Anything else is a create (a Book Record body). ``move`` has no
+    settled shape yet, so it is only reached via an explicit ``op: "move"``.
+    """
+    op = record.get("op")
+    if op in (KIND_CREATE, KIND_EDIT, KIND_MOVE):
+        return op
+    if _EDIT_KEYS & record.keys():
+        return KIND_EDIT
+    return KIND_CREATE
+
+
 #: Columns of ``import_item`` the Patch receipt/fetch surfaces.
 _PATCH_COLUMNS: Final = (
     "id",

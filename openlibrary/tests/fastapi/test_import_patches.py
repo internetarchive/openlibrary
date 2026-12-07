@@ -250,6 +250,42 @@ class TestFetch:
         assert response.status_code == 404
 
 
+class TestPatchKindDispatch:
+    """create works; edit/move are reserved 501 seams (one endpoint, one dispatch)."""
+
+    def test_edit_patch_is_501(self, as_account, mock_create):
+        client = as_account()
+        edit = {"work": "/works/OL1W", "based_on": 3, "set": {"title": "x"}}
+        response = client.post("/api/import/patches", json={"uuid": "e1", "patch": edit})
+        assert response.status_code == 501
+        assert response.headers["content-type"].startswith("application/problem+json")
+        body = response.json()
+        assert body["type"].endswith("/not-implemented")
+        assert body["uuid"] == "e1"
+        assert mock_create["create"] == []
+
+    def test_move_patch_is_501(self, as_account, mock_create):
+        client = as_account()
+        response = client.post("/api/import/patches", json={"patch": {"op": "move", "from": "/works/OL1W"}})
+        assert response.status_code == 501
+        assert response.json()["type"].endswith("/not-implemented")
+        assert mock_create["create"] == []
+
+    def test_create_still_works_alongside_dispatch(self, as_account, mock_create):
+        client = as_account()
+        response = client.post("/api/import/patches", json={"patch": VALID_RECORD})
+        assert response.status_code == 201
+
+    def test_mixed_bulk_with_an_edit_fails_whole_submit(self, as_account, mock_create):
+        client = as_account()
+        edit = {"based_on": 1, "set": {"title": "x"}}
+        payload = "\n".join([json.dumps({"uuid": "ok", "patch": VALID_RECORD}), json.dumps({"uuid": "e", "patch": edit})])
+        response = client.post("/api/import/patches", content=payload, headers={"content-type": "application/x-ndjson"})
+        assert response.status_code == 501
+        assert response.json()["uuid"] == "e"
+        assert mock_create["create"] == []
+
+
 class TestErrorsAreProblemJson:
     """Regression: every failure is problem+json, never a bare 500 (reviewer MAJOR + minors)."""
 
