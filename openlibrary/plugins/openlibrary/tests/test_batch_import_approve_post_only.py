@@ -1,7 +1,7 @@
 """Regression tests for the batch-import approval CSRF fix (GHSA-wq89-ph2h-pp44).
 
 Approving a batch import used to run as a side-effecting GET on
-``/import/batch/approve/<id>``, so a crawler, a prefetch, or a link an admin was
+``/imports/batches/approve/<id>``, so a crawler, a prefetch, or a link an admin was
 tricked into visiting could silently approve a batch (CSRF). The fix is minimal:
 the state change moves to a POST that keeps the existing admin check, and the GET
 is made inert.

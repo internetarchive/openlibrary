@@ -1,12 +1,12 @@
-"""Authorization guards for ``POST /import/batch/new`` (GHSA-wq89-ph2h-pp44).
+"""Authorization guards for ``POST /imports/batches/new`` (GHSA-wq89-ph2h-pp44).
 
-``/import/batch/new`` is the second CSRF sink flagged alongside the approve
+``/imports/batches/new`` is the second CSRF sink flagged alongside the approve
 endpoint: an admin's forged cross-site POST would create a batch with status
 ``pending`` (queued for import, skipping ``needs_review``) rather than the
 ``needs_review`` a normal user gets.
 
 The actual CSRF control for this sink is the *same* one that protects
-``/import/batch/approve``: the auth cookie (``config.login_cookie_name`` ->
+``/imports/batches/approve``: the auth cookie (``config.login_cookie_name`` ->
 ``session``) is ``SameSite=Lax``, so a forged cross-site POST never carries the
 admin's session -- ``user_key`` is then ``None`` and the handler raises
 ``Forbidden`` before any batch is created. That cookie attribute is guarded by

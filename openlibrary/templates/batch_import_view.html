@@ -5,7 +5,7 @@ $putctx("cssfile", "admin")
 <div id="contentHead">
     $# The all-batches listing is admin-only; submitters can still view their own batch.
     $if ctx.user and ctx.user.is_admin():
-        <div class="breadcrumbs"><a href="/import/batch">$_("All Batches")</a> /</div>
+        <div class="breadcrumbs"><a href="/imports/batches">$_("All Batches")</a> /</div>
     <h1>$_("Batch #%(id)s", id=batch.id)</h1>
 </div>
 <div id="contentBody" class="batchImportStatus">
@@ -36,13 +36,13 @@ $putctx("cssfile", "admin")
             $if status_count.status == "needs_review":
               $# Approval changes state, so it is a POST form, not a GET link (CSRF). Shown only to admins; the server re-checks.
               $if ctx.user and ctx.user.is_admin():
-                <li>$:status_count_label(status_count.status, status_count.count) (<form method="post" action="/import/batch/approve/$batch.id" class="batch-approve-form" style="display: inline;"><button type="submit">$_('Approve')</button></form>)</li>
+                <li>$:status_count_label(status_count.status, status_count.count) (<form method="post" action="/imports/batches/approve/$batch.id" class="batch-approve-form" style="display: inline;"><button type="submit">$_('Approve')</button></form>)</li>
               $else:
                 <li>$:status_count_label(status_count.status, status_count.count)</li>
             $elif status_count.status == "pending" and ctx.user and ctx.user.is_admin():
               <li>
                 $:status_count_label(status_count.status, status_count.count)
-                <form method="POST" action="/import/batch/pause/$batch.id" style="display: inline;">
+                <form method="POST" action="/imports/batches/pause/$batch.id" style="display: inline;">
                   <button type="submit">$_('Pause')</button>
                 </form>
               </li>
@@ -50,7 +50,7 @@ $putctx("cssfile", "admin")
               <li>
                 $:status_count_label(status_count.status, status_count.count)
                 $if ctx.user and ctx.user.is_admin():
-                  <form method="POST" action="/import/batch/retry_failed/$batch.id" style="display: inline;">
+                  <form method="POST" action="/imports/batches/retry_failed/$batch.id" style="display: inline;">
                     <button type="submit">$_('Retry failed')</button>
                   </form>
                 $if error_counts:
@@ -90,14 +90,14 @@ $putctx("cssfile", "admin")
                         $row.data
                         $if row.data and row.data.strip().startswith('{'):
                             $# POST, since a record can be too long for a URL.
-                            <form method="POST" action="/import/preview" target="_blank" style="display: inline;">
+                            <form method="POST" action="/imports/preview" target="_blank" style="display: inline;">
                                 <input type="hidden" name="provider" value="json">
                                 <input type="hidden" name="identifier" value="$row.data">
                                 <button type="submit">$_("Preview")</button>
                             </form>
                         $elif row.ia_id and (':' not in row.ia_id or row.ia_id.split(':', 1)[0] in ('amazon', 'project_gutenberg')):
                             $# A bare id is an archive.org item; these prefixes match the import preview's provider names.
-                            <form method="POST" action="/import/preview" target="_blank" style="display: inline;">
+                            <form method="POST" action="/imports/preview" target="_blank" style="display: inline;">
                                 <input type="hidden" name="source" value="$(row.ia_id if ':' in row.ia_id else 'ia:' + row.ia_id)">
                                 <button type="submit">$_("Preview")</button>
                             </form>
