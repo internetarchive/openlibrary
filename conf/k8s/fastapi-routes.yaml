@@ -88,6 +88,7 @@ fastapiRoutes:
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
     - GET /openapi.json
+    - GET /opensearch.xml
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json
     - GET /partials/CarouselLoadMore.json
