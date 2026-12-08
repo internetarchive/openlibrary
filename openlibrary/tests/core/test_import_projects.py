@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from psycopg.errors import UniqueViolation
 
 from openlibrary.core.async_db import execute as async_execute
 from openlibrary.core.import_projects import ImportProject, ImportProjects
@@ -202,6 +203,18 @@ async def test_update_config_both_fields(helpers):
 
 
 @pytest.mark.asyncio
+async def test_update_config_renames(helpers):
+    helpers.fetch_one.return_value = _sample(name="imports")
+
+    await ImportProjects.update_config(1, name="imports")
+
+    (query, params), _ = helpers.fetch_one.await_args
+    assert "name = %(name)s" in query
+    assert "batch_cycle_seconds =" not in query  # cycle untouched when not passed
+    assert params == {"id": 1, "name": "imports"}
+
+
+@pytest.mark.asyncio
 async def test_update_config_requires_a_field(helpers):
     with pytest.raises(ValueError, match="at least one"):
         await ImportProjects.update_config(1)
@@ -306,6 +319,22 @@ class TestImportProjectsIntegration:
         assert updated.config == {"mode": "fast"}
         # Persisted.
         assert (await ImportProjects.get(project.id)).batch_cycle_seconds == 3600
+
+    @pytest.mark.asyncio
+    async def test_update_config_renames_project(self, pg_db):
+        project = await ImportProjects.create("/people/alice")
+        updated = await ImportProjects.update_config(project.id, name="imports")
+        assert updated is not None
+        assert updated.name == "imports"
+        assert (await ImportProjects.get(project.id)).name == "imports"
+
+    @pytest.mark.asyncio
+    async def test_update_config_rename_collision_raises(self, pg_db):
+        await ImportProjects.create("/people/alice", name="default")
+        other = await ImportProjects.create("/people/alice", name="imports")
+        # Renaming to a name the owner already uses violates UNIQUE (owner, name).
+        with pytest.raises(UniqueViolation):
+            await ImportProjects.update_config(other.id, name="default")
 
     @pytest.mark.asyncio
     async def test_update_config_missing_project_returns_none(self, pg_db):

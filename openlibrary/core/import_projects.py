@@ -95,7 +95,7 @@ class ImportProjects:
     #: hard-coded column identifiers from this set -- never from caller input --
     #: so there is no SQL-injection surface (cf. the /merges ``order=`` bug,
     #: PR #12460). Values are always parameterised.
-    _UPDATABLE: ClassVar[tuple[str, ...]] = ("batch_cycle_seconds", "config")
+    _UPDATABLE: ClassVar[tuple[str, ...]] = ("name", "batch_cycle_seconds", "config")
 
     # --- Reads ----------------------------------------------------------------
 
@@ -184,6 +184,7 @@ class ImportProjects:
     async def update_config(
         cls,
         project_id: int,
+        name: str | None = None,
         batch_cycle_seconds: int | None = None,
         config: dict | None = None,
     ) -> ImportProject | None:
@@ -192,9 +193,16 @@ class ImportProjects:
         Updates only the fields passed (``None`` leaves a field unchanged) and
         bumps ``updated``. Returns the updated Project, or ``None`` if no Project
         has ``project_id``. Raises ``ValueError`` if nothing was passed to change.
+
+        Renaming to a name the owner already uses violates ``UNIQUE (owner, name)``
+        and raises ``psycopg.errors.UniqueViolation`` (the endpoint maps it to a
+        409).
         """
         set_clauses: list[str] = []
         params: dict[str, Any] = {"id": project_id}
+        if name is not None:
+            set_clauses.append("name = %(name)s")
+            params["name"] = name
         if batch_cycle_seconds is not None:
             set_clauses.append("batch_cycle_seconds = %(batch_cycle_seconds)s")
             params["batch_cycle_seconds"] = batch_cycle_seconds
@@ -202,7 +210,7 @@ class ImportProjects:
             set_clauses.append("config = %(config)s::jsonb")
             params["config"] = json.dumps(config)
         if not set_clauses:
-            raise ValueError("update_config needs at least one of batch_cycle_seconds or config")
+            raise ValueError("update_config needs at least one of name, batch_cycle_seconds or config")
         set_clauses.append("updated = (current_timestamp at time zone 'utc')")
 
         query = f"UPDATE {cls.TABLENAME} SET {', '.join(set_clauses)} WHERE id = %(id)s RETURNING {_COLUMN_LIST}"
