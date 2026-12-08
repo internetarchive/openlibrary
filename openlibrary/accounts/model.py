@@ -260,8 +260,12 @@ def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:
     session_cookie_name = config.get("login_cookie_name", "session")
     session = cookies.get(session_cookie_name)
     session_ok = bool(session and verify_session_cookie(session))
+    # Only a genuine signed OL session overrides a failing ``vf``. An unknown-format
+    # cookie passes ``verify_session_cookie`` (we don't invalidate cookies we didn't
+    # issue), so it must not be allowed to launder a forged ``vf`` into a pass.
+    authenticated_session = bool(session and session.startswith("/people/") and session_ok)
     if vf := cookies.get("vf"):
-        if verify_verification_cookie(vf) or session_ok:
+        if verify_verification_cookie(vf) or authenticated_session:
             return HumanCookieCheck(verified=True)
         return HumanCookieCheck(spoofed="vf")
     if session:

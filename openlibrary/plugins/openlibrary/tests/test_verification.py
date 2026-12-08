@@ -96,6 +96,21 @@ class TestCookieValidationProcessor:
         assert result == "ok"
         assert called
 
+    def test_forged_vf_with_unknown_session_rechallenges(self, monkeypatch):
+        """An unknown-format session must not launder a forged vf into a pass: only a
+        genuine signed /people/ session overrides a failing vf."""
+        cleared = []
+        monkeypatch.setattr(web, "cookies", lambda: {"vf": "spoofed_value", "session": "some-other-format-token"})
+        monkeypatch.setattr(web, "setcookie", lambda *a, **kw: cleared.append((a, kw)))
+        monkeypatch.setattr(web, "seeother", FakeSeeOther)
+        handler, called = self._make_handler()
+        with pytest.raises(FakeSeeOther) as exc_info:
+            self.processor(handler)
+        assert not called
+        assert "/verify_human" in exc_info.value.url
+        assert cleared
+        assert cleared[0][0][0] == "vf"
+
     def test_invalid_vf_cookie_on_verify_human_passes_through(self, monkeypatch):
         web.ctx.path = "/verify_human"
         monkeypatch.setattr(web, "cookies", lambda: {"vf": "spoofed_value"})
