@@ -1,3 +1,7 @@
+from unittest.mock import MagicMock
+
+from openlibrary.core.env import get_ol_env
+from openlibrary.plugins import ol_infobase
 from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
 
 
@@ -39,3 +43,21 @@ class TestFixTableOfContents:
 
     def test_drops_empty_rows(self):
         assert fix_table_of_contents(["", {}, {"type": {"key": "/type/toc_item"}}]) == []
+
+
+def test_in_process_writes_skip_legacy_write_listeners(monkeypatch):
+    site = MagicMock()
+    infobase = MagicMock()
+    monkeypatch.setattr(get_ol_env(), "OL_IN_PROCESS_WRITES", True)
+    monkeypatch.setattr(ol_infobase.config, "errorlog", None, raising=False)
+    monkeypatch.setattr(ol_infobase.config, "writelog", "/tmp/infobase-writelog", raising=False)
+    monkeypatch.setattr(ol_infobase.config, "http_listeners", ["http://listener"], raising=False)
+    monkeypatch.setattr(ol_infobase.server, "get_site", lambda _: site)
+    monkeypatch.setattr(ol_infobase.server, "_infobase", infobase, raising=False)
+    monkeypatch.setattr(ol_infobase.server.app, "add_mapping", lambda *args: None)
+    monkeypatch.setattr(ol_infobase, "setup_logging", lambda: None)
+
+    ol_infobase.init_plugin()
+
+    infobase.add_event_listener.assert_called_once_with(ol_infobase.invalidate_most_recent_change)
+    site.add_trigger.assert_not_called()

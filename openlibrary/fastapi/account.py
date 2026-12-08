@@ -408,6 +408,11 @@ def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
         return audit_accounts(**kwargs)
 
 
+def _login_sync(client_ip: str, cookie_header: str, username: str, password: str) -> None:
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        site.get().login(username, password)
+
+
 async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
     # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
     return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
@@ -452,7 +457,7 @@ async def _login_json(request: Request, client_ip: str) -> Response:
     username = body.get("username", "")
     password = body.get("password", "")
     try:
-        site.get().login(username, password)
+        await run_in_threadpool(_login_sync, client_ip, request.headers.get("cookie", ""), username, password)
     except Exception as e:  # noqa: BLE001 - mirror web.py, which 400s on any login failure
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     response = Response(status_code=status.HTTP_200_OK)
