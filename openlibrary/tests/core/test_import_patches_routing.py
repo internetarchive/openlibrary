@@ -56,19 +56,14 @@ CREATE TABLE import_item (
 @pytest_asyncio.fixture
 async def import_pg(pg_db, monkeypatch):
     """``pg_db`` plus import_batch / import_item, with BOTH the sync web.py ``db``
-    (P1's ``create_patch`` / ``submit_patches``) and the async pool (the routing
-    model) pointed at the SAME database -- exactly as in production.
+    and the async pool pointed at the same database (as in production).
 
-    The sync handle is a fresh ``web.database`` on the test's ephemeral db (the same
-    pattern as ``test_imports_refresh.pg_import_db``). A process-wide ``get_db`` whose
-    connection has been closed would still serve a bare ``.query`` (web.py reconnects)
-    but not ``transaction()``, which reuses the live ctx connection -- so the sync
-    handle must be established here.
-
-    ``resolve_batch`` reaches the async model through ``async_bridge`` (a separate
-    persistent loop with its own pool), which ``pg_db`` -- scoped to the test loop --
-    does not close. Shut it down here so the bridge pool does not outlive this test's
-    ephemeral database (otherwise: "Task was destroyed but it is pending").
+    Two gotchas: (1) the sync handle is a fresh ``web.database`` on the ephemeral db
+    (like ``test_imports_refresh.pg_import_db``) -- a stale process-wide ``get_db``
+    serves a bare ``.query`` (web.py reconnects) but not ``transaction()``, which
+    reuses the live ctx connection. (2) ``resolve_batch`` reaches the async pool via
+    ``async_bridge`` (a separate loop ``pg_db`` doesn't close), so close it here or it
+    outlives the ephemeral db ("Task was destroyed but it is pending").
     """
     oldb = web.database(**web.config.db_parameters)
     monkeypatch.setattr(core_db, "get_db", lambda: oldb)
@@ -169,12 +164,10 @@ class TestResolveBatchSwap:
 class TestSubmitPatchesTransaction:
     """``submit_patches``'s transaction contract against real postgres (#14961 swap).
 
-    Patch atomicity is **sacred**: a mid-submit failure rolls back ALL ``import_item``
-    rows, so a partial submit never leaves orphan Patches. Batch rollback is weaker *by
-    design*: the async routing commits the Batch mint on a separate connection before
-    the sync submit transaction, so on the MINT path a failed submit leaves one empty,
-    self-healing Batch. The reuse path orphans nothing. See
-    ``import_patches.submit_patches``/``resolve_batch`` and issue #14961.
+    Patch atomicity is sacred -- a mid-submit failure rolls back all ``import_item``
+    rows. Batch rollback is weaker by design: the async routing commits the Batch
+    before the sync submit transaction, so the mint path can leave one empty,
+    self-healing Batch (the reuse path orphans nothing).
     """
 
     @pytest.mark.asyncio
@@ -190,14 +183,10 @@ class TestSubmitPatchesTransaction:
 
     @pytest.mark.asyncio
     async def test_write_failure_rolls_back_all_patches_benign_orphan_batch(self, import_pg, monkeypatch):
-        """Mid-submit failure: ALL Patches roll back (sacred); the mint-path Batch is a benign orphan.
-
-        ``import_item == 0`` is the **sacred** guarantee -- the orphan-Patch bug stays
-        closed. ``import_batch == 1`` is the accepted post-swap edge: the async
-        ``FOR UPDATE`` routing committed the Batch *before* the sync transaction, which
-        cannot roll it back. The orphan holds no items, so the Courier applies nothing
-        and the admin review queue (#14993) never counts it; the Project still points at
-        it, so the next same-cycle submit reuses it (self-healing).
+        """Mid-submit failure: all Patches roll back (sacred ``import_item == 0``); the
+        mint-path Batch persists as a benign empty orphan (async-committed before the
+        sync txn, so not rolled back). The Project still points at it -> reused next
+        same-cycle submit.
         """
         real_create = import_patches.create_patch
         calls = {"n": 0}
@@ -225,12 +214,9 @@ class TestSubmitPatchesTransaction:
 
     @pytest.mark.asyncio
     async def test_orphan_batch_is_benign_not_applyable_and_not_counted(self, import_pg, monkeypatch):
-        """The orphan empty Batch applies nothing and is absent from the review queue.
-
-        Proves the weakened batch-rollback guarantee is harmless end to end: an empty
-        Batch has no ``import_item`` rows, so the Courier (which only processes items)
-        has nothing to apply, and ``Batch.list_summaries(status='needs_review')`` -- the
-        admin red-bubble source (#14993) -- does not list it.
+        """The orphan empty Batch applies nothing (no items for the Courier) and is
+        absent from ``Batch.list_summaries(status='needs_review')`` -- the admin
+        red-bubble source (#14993).
         """
 
         def boom(batch, record, submitter, uuid=None):

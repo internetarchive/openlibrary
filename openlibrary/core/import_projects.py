@@ -1,33 +1,13 @@
 """Async model for Imports v1 **Projects** (``import_projects``).
 
-A **Project** is an account's submission stream. Submits to
-``POST /api/import/patches`` with no explicit batch/project group into the
-Project's *current open* :class:`~openlibrary.core.imports.Batch` -- a new Batch
-opens only when the previous one's ``batch_cycle`` has elapsed (one day by
-default) -- instead of minting a fresh Batch per submit. Every account gets a
-**default** Project (name :data:`ImportProjects.DEFAULT_NAME`) on its first
-unbatched submit.
+A Project is an account's submission stream: unbatched submits to
+``POST /api/import/patches`` group into the Project's current open Batch, and a
+new Batch opens only once ``batch_cycle_seconds`` (one day default) elapses.
+Every account gets a ``default`` Project on its first unbatched submit.
 
-Shape: **project -> batches -> patches**. A Patch is an ``import_item``
-(``batch_id`` -> ``import_batch``); this module only owns the *project* layer and
-the pointer to a project's current open Batch (``current_batch_id`` +
-``current_cycle_started``). The pointer -- rather than a ``project_id`` column on
-``import_batch`` -- keeps the change additive: routing needs only the current open
-Batch, and the shared ``import_batch`` table is left untouched.
-
-New-code DB rules (``docs/core/database.md``): async psycopg3 pool
-(``openlibrary/core/async_db.py``), modelled on
-``openlibrary/core/yearly_reading_goals.py``. ``config`` is written as a JSON
-string cast to ``jsonb`` (psycopg3 has no default dict adapter) and read back as a
-``dict`` (psycopg3 decodes ``jsonb`` automatically).
-
-**Routing seam.** :meth:`ImportProjects.resolve_current_batch` is the home of
-default-project, current-cycle routing. It is wired into P1's
-``core.import_patches.resolve_batch`` seam (PR #14957) only *after* that PR
-merges; until then the endpoint keeps P1's one-Batch-per-submit behaviour. The
-method is written so that wiring is purely additive -- it takes an injected
-``mint_batch`` callable so this module never depends on the sync
-:class:`~openlibrary.core.imports.Batch`.
+New-code async DB (``docs/core/database.md``), modelled on
+``yearly_reading_goals``. ``config`` is written as a JSON string cast to ``jsonb``
+(psycopg3 has no dict adapter) and read back as a ``dict``.
 """
 
 from __future__ import annotations
@@ -45,10 +25,9 @@ if TYPE_CHECKING:
 
     from psycopg import AsyncConnection
 
-    #: Opens the Batch an unbatched submit lands in, within the routing
-    #: transaction, and returns its ``import_batch`` id. Runs on the SAME
-    #: connection (``conn``) that holds the Project's row lock, so the new Batch
-    #: and the Project's pointer update commit atomically.
+    #: Opens the Batch an unbatched submit lands in and returns its import_batch
+    #: id. Runs on ``conn`` (which holds the Project's row lock), so Batch and
+    #: pointer commit atomically.
     MintBatch = Callable[["ImportProject", "AsyncConnection[Any]"], Awaitable[int]]
 
 #: Columns of ``import_projects`` every read selects, in table order.
@@ -87,14 +66,10 @@ class ImportProjects:
     #: The name of the per-account default Project (one per owner).
     DEFAULT_NAME: Final = "default"
 
-    #: Default batch cycle: one day. A submit joins the current open Batch until
-    #: this many seconds have passed since the cycle opened, then a new Batch opens.
+    #: Default batch cycle: one day, in seconds.
     DEFAULT_BATCH_CYCLE_SECONDS: Final = 86400
 
-    #: Fields :meth:`update_config` may set. Names only ever reach the SQL as
-    #: hard-coded column identifiers from this set -- never from caller input --
-    #: so there is no SQL-injection surface (cf. the /merges ``order=`` bug,
-    #: PR #12460). Values are always parameterised.
+    #: The fields update_config may set (hard-coded column identifiers, never caller input).
     _UPDATABLE: ClassVar[tuple[str, ...]] = ("name", "batch_cycle_seconds", "config")
 
     # --- Reads ----------------------------------------------------------------
@@ -119,12 +94,9 @@ class ImportProjects:
 
     @classmethod
     async def select_batches_by_project(cls, project_id: int) -> list[dict[str, Any]]:
-        """A project's Batches, newest first -- its *history*, for ``GET /api/import/projects/{id}``.
+        """A project's Batches, newest first -- its history, for ``GET /api/import/projects/{id}``.
 
-        The ``current_batch_id`` pointer only ever names the current open Batch;
-        this reverse lookup (``import_batch.project_id``) is how past-cycle Batches
-        are enumerated once the pointer has rolled. Returns plain ``import_batch``
-        dict rows (that table has no model of its own on the async path).
+        Returns plain ``import_batch`` dict rows (that table has no async model).
         """
         query = "SELECT id, name, submitter, project_id, submit_time FROM import_batch WHERE project_id = %(project_id)s ORDER BY id DESC"
         return await fetch_all(query, {"project_id": project_id})
@@ -141,9 +113,8 @@ class ImportProjects:
     ) -> ImportProject:
         """Create a Project and return it.
 
-        ``(owner, name)`` is UNIQUE; creating a duplicate raises
-        ``psycopg.errors.UniqueViolation`` (use :meth:`get_or_create_default` for
-        the idempotent default-project path).
+        ``(owner, name)`` is UNIQUE -- a duplicate raises ``psycopg.errors.UniqueViolation``
+        (use :meth:`get_or_create_default` for the idempotent default-project path).
         """
         query = (
             f"INSERT INTO {cls.TABLENAME} (owner, name, batch_cycle_seconds, config)"
@@ -164,11 +135,8 @@ class ImportProjects:
     async def get_or_create_default(cls, owner: str) -> ImportProject:
         """``owner``'s default Project, creating it on first call.
 
-        Idempotent and race-safe: the ``ON CONFLICT (owner, name) DO NOTHING``
-        insert cannot create a duplicate, and the following read returns the row
-        whether this call or a concurrent one created it. The common case (the
-        Project already exists) still does a cheap insert-attempt that writes
-        nothing; it does **not** bump ``updated``.
+        Idempotent and race-safe via ``ON CONFLICT (owner, name) DO NOTHING``; does
+        not bump ``updated``.
         """
         if project := await cls.get_by_owner_and_name(owner, cls.DEFAULT_NAME):
             return project
@@ -188,15 +156,11 @@ class ImportProjects:
         batch_cycle_seconds: int | None = None,
         config: dict | None = None,
     ) -> ImportProject | None:
-        """Reconfigure a Project (the ``PUT /api/import/projects/{id}`` body).
+        """Reconfigure a Project (the ``PUT`` body); returns it, or ``None`` if ``project_id`` is unknown.
 
-        Updates only the fields passed (``None`` leaves a field unchanged) and
-        bumps ``updated``. Returns the updated Project, or ``None`` if no Project
-        has ``project_id``. Raises ``ValueError`` if nothing was passed to change.
-
-        Renaming to a name the owner already uses violates ``UNIQUE (owner, name)``
-        and raises ``psycopg.errors.UniqueViolation`` (the endpoint maps it to a
-        409).
+        Updates only the fields passed (``None`` = unchanged) and bumps ``updated``.
+        Raises ``ValueError`` if nothing was passed; a duplicate name raises
+        ``psycopg.errors.UniqueViolation`` (endpoint -> 409).
         """
         set_clauses: list[str] = []
         params: dict[str, Any] = {"id": project_id}
@@ -216,7 +180,7 @@ class ImportProjects:
         query = f"UPDATE {cls.TABLENAME} SET {', '.join(set_clauses)} WHERE id = %(id)s RETURNING {_COLUMN_LIST}"
         return await fetch_one(query, params, row_factory=class_row(ImportProject))
 
-    # --- Routing (P1 ``resolve_batch`` seam; wired after #14957 merges) --------
+    # --- Routing (P1 ``resolve_batch`` seam) ----------------------------------
 
     @classmethod
     async def resolve_current_batch(
@@ -224,29 +188,17 @@ class ImportProjects:
         owner: str,
         mint_batch: MintBatch,
     ) -> tuple[int, ImportProject]:
-        """Route an unbatched submit to ``owner``'s default Project's open Batch.
+        """Route an unbatched submit to ``owner``'s default Project's open Batch; returns ``(batch_id, project)``.
 
-        Returns ``(batch_id, project)``. The default Project is created on first
-        call. Within one locked transaction:
-
-        * If the Project's current Batch is still inside its ``batch_cycle``
-          window, reuse it -- so same-cycle submits join the **same** Batch
-          (fixing one-Batch-per-submit proliferation).
-        * Otherwise open a new Batch via ``mint_batch`` and point the Project at
-          it, starting a fresh cycle.
-
-        ``mint_batch(project, conn)`` creates the ``import_batch`` row on the
-        locked transaction's connection and returns its id, so the new Batch and
-        the pointer update commit atomically. Injecting it keeps this module free
-        of the sync ``Batch`` model; the deferred P1 wiring supplies a
-        ``mint_batch`` that inserts the Batch (bridged from ``Batch.new``).
-
-        ``SELECT ... FOR UPDATE`` serialises concurrent submits for the same
-        account so two racing submits cannot each open a Batch.
+        In one ``SELECT ... FOR UPDATE`` transaction (serialising concurrent
+        submits for the account): reuse the Project's current Batch if still inside
+        its ``batch_cycle``, else open a new one via ``mint_batch`` and point the
+        Project at it. ``mint_batch(project, conn)`` creates the ``import_batch``
+        row on the locked connection, so Batch, reverse link, and pointer commit
+        atomically; injecting it keeps this module off the sync ``Batch`` model.
         """
         async with connection() as conn:
-            # Ensure the default Project exists before locking it. ON CONFLICT
-            # DO NOTHING is safe under the row lock a concurrent submit may hold.
+            # Ensure the row exists before we lock it.
             await conn.execute(
                 f"INSERT INTO {cls.TABLENAME} (owner, name) VALUES (%(owner)s, %(name)s) ON CONFLICT (owner, name) DO NOTHING",
                 {"owner": owner, "name": cls.DEFAULT_NAME},
@@ -268,10 +220,7 @@ class ImportProjects:
                 return project.current_batch_id, project
 
             batch_id = await mint_batch(project, conn)
-            # Stamp the reverse link so the project can enumerate its batch history
-            # later (the pointer below only ever names the *current* open batch).
-            # Done here, not in mint_batch, so the link holds whatever the injected
-            # minter does. Same transaction -> batch, link, and pointer commit together.
+            # Stamp the reverse link (batch history); same txn as the pointer update below.
             await conn.execute(
                 "UPDATE import_batch SET project_id = %(project_id)s WHERE id = %(batch_id)s",
                 {"project_id": project.id, "batch_id": batch_id},

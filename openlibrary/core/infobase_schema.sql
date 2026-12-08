@@ -527,12 +527,7 @@ CREATE TABLE import_batch (
     id serial primary key,
     name text,
     submitter text,
-    -- Imports v1 (#14961): the import_projects.id this batch belongs to, or NULL
-    -- for legacy / non-project batches. Lets a project enumerate its batch
-    -- HISTORY (SELECT ... WHERE project_id = X) once the current-batch pointer has
-    -- rolled to a new cycle. Not a foreign key: import_projects lives in
-    -- openlibrary/core/schema.sql, a separate DDL file, so a cross-file FK would
-    -- not resolve when this schema is loaded on its own.
+    -- Reverse link to import_projects (#14961); NULL = legacy/non-project batch.
     project_id integer default null,
     submit_time timestamp without time zone default (current_timestamp at time zone 'utc')
 );

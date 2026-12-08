@@ -4,12 +4,10 @@ These run against a real in-memory SQLite ``import_batch`` / ``import_item``
 schema (the same fixture shape as :mod:`test_imports_refresh`), so a "real write
 landing in needs_review" is exercised end to end — no DB mock.
 
-**Routing is proved elsewhere.** Since #14961, ``resolve_batch`` routes through the
-async ``import_projects`` postgres pool, so the create/get/list units here mint a
-Batch directly (``_mint_batch``) instead of calling ``resolve_batch`` — they test
-Patch writes, not routing. Default-project / current-cycle routing and the
-``submit_patches`` transaction contract (including the benign orphan-Batch edge) are
-proved against real postgres in ``test_import_patches_routing.py``.
+Since #14961 ``resolve_batch`` routes through the async ``import_projects`` postgres
+pool, so the create/get/list units here mint a Batch directly (``_mint_batch``)
+rather than call it; routing and the ``submit_patches`` transaction contract are
+proved against postgres in ``test_import_patches_routing.py``.
 """
 
 from __future__ import annotations
@@ -58,14 +56,7 @@ def book_record(title: str = "The Wind in the Willows") -> dict:
 
 
 def _mint_batch(submitter: str = "bookservice") -> Batch:
-    """Mint a Batch directly for the non-routing unit tests.
-
-    These tests write/get/list Patches against a real SQLite row; they do NOT
-    exercise routing. Since #14961 ``resolve_batch`` routes through the async
-    ``import_projects`` postgres pool, so calling it here would require postgres —
-    the real routing is proved in ``test_import_patches_routing.py``. Here we just
-    need *a* Batch to land Patches in.
-    """
+    """Mint a Batch directly for the non-routing units (``resolve_batch`` needs postgres since #14961)."""
     return Batch.new(f"test:{submitter}", submitter=submitter)
 
 
@@ -74,10 +65,9 @@ class TestRouting:
         assert import_patches.project_label("/people/bookservice") == "bookservice-default"
         assert import_patches.project_label("bookservice") == "bookservice-default"
 
-    # resolve_batch's routing (default-project, current-cycle reuse, lazy-create,
-    # the returned project label) now needs the async postgres pool and is proved in
-    # test_import_patches_routing.py. The old sqlite "one Batch per submit" test was
-    # dropped: same-cycle submits now REUSE the Project's open Batch by design.
+    # resolve_batch's routing now needs the async postgres pool -> proved in
+    # test_import_patches_routing.py (the old sqlite "one Batch per submit" test was
+    # dropped: same-cycle submits now reuse the Project's open Batch).
 
 
 class TestDetectPatchKind:
@@ -143,11 +133,8 @@ class TestCreatePatch:
         assert exc.value.uuid == "u1"
 
 
-# ``submit_patches`` resolves a Batch via ``resolve_batch`` (async postgres routing
-# since #14961), so its transaction contract — Patches all-or-nothing, and the benign
-# empty orphan-Batch on the mint path — is proved against real postgres in
-# test_import_patches_routing.py (TestSubmitPatchesTransaction there). The import_item
-# atomicity assertion (0 rows on a mid-submit failure) is SACRED and preserved there.
+# ``submit_patches``'s transaction contract (Patches all-or-nothing + the benign
+# orphan-Batch edge) needs postgres routing -> proved in test_import_patches_routing.py.
 
 
 class TestGetPatch:

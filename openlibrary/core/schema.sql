@@ -208,31 +208,9 @@ CREATE TABLE provider_tokens (
     UNIQUE (username, provider_name)
 );
 
--- Imports v1 projects (#14961, epic #13775). A submission *Project* owns a
--- stream of import Batches for one account, so submits to
--- `POST /api/import/patches` with no explicit batch/project group into the
--- current open Batch per the project's `batch_cycle_seconds` (daily by default)
--- instead of minting one Batch per submit. Every account gets a default project
--- (name `default`) on its first unbatched submit.
---
--- The project → batches link has two additive halves, both leaving existing
--- `import_batch` rows valid (no data rewrite):
---   * `current_batch_id` + `current_cycle_started` here -- the O(1) "which Batch
---     is open right now" pointer the routing hot path reads.
---   * `import_batch.project_id` (added in `openlibrary/core/infobase_schema.sql`)
---     -- the reverse lookup that enumerates a project's batch HISTORY once the
---     pointer has rolled to a new cycle (`GET /api/import/projects/{id}`).
--- `batch_cycle_seconds` is an integer so the cycle window is portable
--- arithmetic; `config` is a free JSON blob for per-project settings.
--- `current_batch_id` is intentionally NOT a foreign key to `import_batch`: that
--- table lives in the infobase schema (`openlibrary/core/infobase_schema.sql`), a
--- separate DDL file, and a cross-file FK would not resolve when this file is
--- loaded on its own (e.g. the async integration-test template).
---
--- Like the other feature tables above, this file is applied at database INIT
--- only; Open Library has no DDL-migration mechanism. From-scratch builds get
--- this table (and its reverse link import_batch.project_id) from these canonical
--- schema files; on an existing production database the DDL is applied by hand.
+-- Imports v1: per-account submission Projects; unbatched submits group into the
+-- current open Batch per batch_cycle_seconds (#14961). current_batch_id is not a
+-- cross-file FK (import_batch is in infobase_schema.sql).
 CREATE TABLE import_projects (
     id serial primary key,
     owner text not null,

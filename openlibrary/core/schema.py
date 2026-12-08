@@ -79,9 +79,7 @@ def get_schema():
         id serial primary key,
         name text,
         submitter text,
-        -- Imports v1 (#14961): the import_projects.id this batch belongs to, or
-        -- NULL for legacy / non-project batches. Not an FK (import_projects is in
-        -- a separate DDL file). See openlibrary/core/infobase_schema.sql.
+        -- Reverse link to import_projects (#14961); NULL = legacy/non-project batch.
         project_id integer default null,
         submit_time timestamp without time zone default (current_timestamp at time zone 'utc')
     );

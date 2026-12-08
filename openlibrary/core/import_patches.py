@@ -8,14 +8,10 @@ Courier (``manage-imports``) applies it on a later pass. This is distinct from
 the legacy privileged ``POST /api/import``, which writes straight to the Catalog
 and is left untouched.
 
-**Batch routing is behind a seam.** :func:`resolve_batch` routes an unbatched
-submit into the account's **default Project** and that Project's *current open
-Batch* per the Project's ``batch_cycle`` (one day by default) -- so same-cycle
-submits join the same Batch instead of each minting a fresh one. That routing
-is owned by the ``import_projects`` workstream (#14961,
-:mod:`openlibrary.core.import_projects`); only :func:`resolve_batch` changed to
-adopt it -- the endpoint and the receipt shape did not. See issue #14956 and
-epic #13775.
+Batch routing is behind the :func:`resolve_batch` seam: an unbatched submit joins
+the account's default Project's current open Batch (per ``batch_cycle``) rather
+than minting a fresh Batch each time. Routing lives in
+:mod:`openlibrary.core.import_projects` (#14961).
 """
 
 from __future__ import annotations
@@ -111,41 +107,24 @@ def project_label(submitter: str) -> str:
 def resolve_batch(submitter: str) -> tuple[Batch, str]:
     """Pick the Batch a submit lands in; return ``(batch, project_label)``.
 
-    **Default-project, current-cycle routing** (#14961). An unbatched submit
-    routes into the submitting account's **default Project** and that Project's
-    *current open Batch*: same-cycle submits join the **same** Batch, and a new
-    Batch opens only once the Project's ``batch_cycle`` (one day by default) has
-    elapsed. This fixes the proliferation bug where every submit minted a fresh
-    Batch.
+    Routes an unbatched submit into the account's default Project's current open
+    Batch (lazy-creating the Project on first submit) via
+    :meth:`ImportProjects.resolve_current_batch`; same-cycle submits join the same
+    Batch (#14961).
 
-    The default Project is **lazy-created** on first use: an account with no
-    Project gets one (and its first Batch) here, on its first submit. There is no
-    pre-seed or backfill, and an account without a Project is never an error --
-    :meth:`ImportProjects.resolve_current_batch` creates it in the same locked
-    transaction that opens the Batch.
-
-    **Transaction boundary (since #14961).** Routing runs on the async
-    ``import_projects`` pool in its own ``FOR UPDATE`` transaction, which commits the
-    Batch mint and Project pointer *before* returning. It therefore does **not**
-    participate in the caller's sync :func:`submit_patches` ``transaction()``: a submit
-    that fails after routing leaves the minted Batch in place — an empty, self-healing
-    orphan on the mint path (see :func:`submit_patches`). The Patch rows themselves
-    stay all-or-nothing.
-
-    Only this function changed; the endpoint and the receipt shape did not. The
-    returned :class:`Batch` carries the resolved ``batch_id`` (all
-    :func:`create_patch` reads), and the label is the display ``project_label``.
+    Transaction boundary: routing commits the Batch mint on the async pool's
+    ``FOR UPDATE`` transaction *before* returning, so it is NOT rolled back by the
+    caller's sync :func:`submit_patches` transaction -- a submit that fails after
+    routing leaves an empty, self-healing orphan Batch on the mint path. The Patch
+    rows stay all-or-nothing (see :func:`submit_patches`).
     """
 
     async def mint_batch(project: ImportProject, conn: AsyncConnection[Any]) -> int:
-        """Open a new Batch for ``project`` on the routing transaction's connection.
+        """Open a new Batch on the routing transaction's connection; return its id.
 
-        Runs inside :meth:`ImportProjects.resolve_current_batch`'s
-        ``SELECT ... FOR UPDATE`` transaction, so the Batch, its
-        ``import_batch.project_id`` link, and the Project's pointer all commit
-        together (or roll back together) as one routing transaction — separate from,
-        and committed before, the caller's sync submit transaction. Keeps the sync
-        :class:`Batch` model out of the async routing path.
+        Runs inside :meth:`ImportProjects.resolve_current_batch`'s ``FOR UPDATE``
+        transaction (committed before the sync submit transaction), keeping the
+        sync :class:`Batch` model off the async path.
         """
         name = f"patches:{submitter.removeprefix('/people/')}:{project.id}:{uuid_lib.uuid4()}"
         cursor = await conn.execute(
@@ -157,7 +136,7 @@ def resolve_batch(submitter: str) -> tuple[Batch, str]:
         return row["id"]
 
     batch_id, _project = ImportProjects.resolve_current_batch_sync(submitter, mint_batch)
-    # create_patch only reads batch.id; the Batch row itself is already committed.
+    # create_patch only reads batch.id; the row is already committed.
     return Batch({"id": batch_id}), project_label(submitter)
 
 
@@ -212,23 +191,16 @@ def create_patch(
 def submit_patches(submitter: str, pairs: list[tuple[dict, str | None]]) -> list[dict]:
     """Resolve a Batch and create every Patch of one submit in a SINGLE transaction.
 
-    **Patch atomicity (the v1 contract, sacred).** Every ``create_patch`` write runs
-    inside one ``oldb.transaction()`` on the sync :func:`db.get_db` connection, so if
-    any Patch fails, *all* the submit's ``import_item`` rows roll back — a partial
-    submit never leaves orphan Patches. This is the one write seam the endpoint calls.
+    Patch atomicity (the v1 contract): every ``create_patch`` runs inside one sync
+    ``oldb.transaction()``, so if any Patch fails, *all* the submit's ``import_item``
+    rows roll back -- a partial submit never leaves orphan Patches.
 
-    **Batch rollback is weaker, by design, since #14961.** ``resolve_batch`` now
-    routes through the async ``import_projects`` pool
-    (:meth:`ImportProjects.resolve_current_batch`), whose ``SELECT ... FOR UPDATE``
-    runs on a *separate* connection and **commits its Batch mint + Project pointer
-    before** this sync transaction's writes. The sync ``transaction()`` cannot roll
-    that back. So on the *mint* path (new cycle / first submit) a failed submit leaves
-    one **empty, self-healing Batch**: it holds no ``import_item`` rows, so the Courier
-    applies nothing and the admin review queue (#14993) never counts it, and the next
-    same-cycle submit reuses it. On the *reuse* path (same cycle) nothing new is
-    minted, so nothing is orphaned. The proper fix — unify ``create_patch`` onto the
-    async pool so one async transaction spans the whole submit (full rollback incl.
-    Batch) — is tracked as a fast-follow. See :func:`resolve_batch` and issue #14961.
+    The minted Batch is NOT covered by that rollback: ``resolve_batch`` commits it on
+    the async pool before this transaction (see :func:`resolve_batch`). So a submit
+    that fails on the mint path leaves one empty, self-healing Batch (no items ->
+    Courier applies nothing, not counted by the review queue #14993, reused next
+    same-cycle submit). Unifying ``create_patch`` onto the async pool for full
+    rollback is a tracked fast-follow.
     """
     oldb = db.get_db()
     receipts: list[dict] = []

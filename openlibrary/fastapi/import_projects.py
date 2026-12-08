@@ -1,22 +1,14 @@
 """FastAPI endpoints for the v1 Imports *Projects* API (``/api/import/projects``).
 
-A **Project** is an account's submission stream: a plain submit to
-``POST /api/import/patches`` groups into the account's default Project's current
-open Batch per the Project's ``batch_cycle`` (see
-:mod:`openlibrary.core.import_projects` and ``core.import_patches.resolve_batch``).
+A **Project** is an account's submission stream (see
+:mod:`openlibrary.core.import_projects`). ``GET`` returns a Project and its Batch
+history; ``PUT`` reconfigures its ``name`` and ``batch_cycle_seconds``.
 
-``PUT /api/import/projects/{project_id}`` **reconfigures** a Project -- its
-``name`` and ``batch_cycle_seconds``. Authorisation mirrors the Patches API's
-privilege split (``?scope=all``): you may reconfigure **your own** Project;
-**librarian+/admin** may reconfigure anyone's. A Project you may not touch (or
-that does not exist) returns **404** -- the same probe-proof hiding
-``GET /api/import/patches/{id}`` uses, so a stranger cannot discover which
-Project ids exist. Errors are ``problem+json`` (RFC 9457).
-
-This endpoint is async and calls the async model directly. It reuses the Patches
-API's authentication dependency and problem+json machinery (the app-level
-:class:`~openlibrary.fastapi.import_patches.ImportsProblem` handler renders every
-error here too).
+Authorisation mirrors the Patches API: you may touch your own Project, librarian+/
+admin may touch anyone's, and a Project you may not touch -- or that does not
+exist -- returns the same probe-proof **404** (as ``GET /api/import/patches/{id}``
+does). Errors are ``problem+json``; reuses the Patches API's auth dependency and
+problem handler.
 """
 
 from __future__ import annotations
@@ -42,11 +34,7 @@ router = APIRouter(tags=["import"])
 
 
 class ProjectReconfigure(BaseModel):
-    """The ``PUT`` body: the reconfigurable Project fields (all optional).
-
-    At least one must be present. ``name`` and ``batch_cycle_seconds`` are the
-    only reconfigurable fields in v1.
-    """
+    """The ``PUT`` body: the reconfigurable Project fields (all optional; at least one required)."""
 
     name: str | None = Field(default=None, min_length=1, description="A new name for the Project (unique per owner).")
     batch_cycle_seconds: int | None = Field(
@@ -57,11 +45,7 @@ class ProjectReconfigure(BaseModel):
 
 
 class Project(BaseModel):
-    """A Project resource.
-
-    ``batch_cycle_seconds`` is the SAME field PUT accepts, so a client can round
-    trip exactly what GET returns.
-    """
+    """A Project resource (``batch_cycle_seconds`` is the same field PUT accepts, so GET round-trips)."""
 
     project_id: int
     owner: str
@@ -100,9 +84,8 @@ def _to_resource(project: ImportProject) -> Project:
 def _authorize(project: ImportProject | None, account, project_id: int) -> ImportProject:
     """Return ``project`` if the account may touch it, else raise a hiding 404.
 
-    A missing Project and one the caller may not touch return the SAME 404, so a
-    non-owner cannot probe which Project ids exist (as ``GET`` Patch does). You
-    may touch your own Project; librarian+/admin may touch anyone's.
+    A missing Project and one the caller may not touch return the SAME 404, so ids
+    cannot be probed. You may touch your own; librarian+/admin may touch anyone's.
     """
     if project is None or (project.owner != account.username and not account.is_privileged):
         raise ImportsProblem(404, "not-found", f"No Project {project_id}.")
@@ -119,11 +102,7 @@ async def get_project(
     project_id: Annotated[int, Path(description="The Project's id.")],
     account: ImportAccountDep,
 ) -> ProjectDetail:
-    """Fetch a Project -- its config and its Batches (history, newest first).
-
-    You may fetch your own Project; librarians may fetch any. A Project you may
-    not see returns 404 (hidden, not 403, so ids cannot be probed).
-    """
+    """Fetch a Project -- its config and its Batches (history, newest first)."""
     project = _authorize(await ImportProjects.get(project_id), account, project_id)
     batch_rows = await ImportProjects.select_batches_by_project(project.id)
     batches = [Batch(batch_id=row["id"], name=row.get("name"), submitter=row.get("submitter"), submit_time=row.get("submit_time")) for row in batch_rows]
@@ -147,12 +126,7 @@ async def reconfigure_project(
     body: ProjectReconfigure,
     account: ImportAccountDep,
 ) -> Project:
-    """Reconfigure your Project's ``name`` and/or ``batch_cycle_seconds``.
-
-    You may reconfigure your own Project; librarians may reconfigure any. A
-    Project you may not touch returns 404 (it is hidden, not 403, so ids cannot
-    be probed).
-    """
+    """Reconfigure your Project's ``name`` and/or ``batch_cycle_seconds``."""
     _authorize(await ImportProjects.get(project_id), account, project_id)
 
     if body.name is None and body.batch_cycle_seconds is None:
