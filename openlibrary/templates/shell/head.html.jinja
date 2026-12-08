@@ -49,6 +49,7 @@
        client JS (<ol-icon>) reads the hashed URL from. Deliberately not a rel=preload:
        an as=image preload isn't credited against the <use> fetch, so it double-fetches. #}
     <meta name="ol-icon-sprite" content="{{ layout.head.icon_sprite_url }}">
+    <script src="{{ static_url('build/js/clientJs.js') }}"></script>
     {# Loaded separately from page-*.css so they cache once and serve every page from cache. #}
     <link href="{{ static_url('build/css/tokens.css') }}"
           rel="stylesheet"

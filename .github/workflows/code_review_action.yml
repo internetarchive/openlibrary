@@ -639,3 +639,17 @@ jobs:
           script: |
             const { postStatus } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/status.cjs`);
             await postStatus({ github, context, core, process });
+
+      # "Needs: Held-back Review" while a held-back part blocks, so maintainers can search for these PRs.
+      # Here because a dismissal ends with `@openlibrary-bot review`, which reaches this job but not `post`.
+      - name: Sync the held-back label
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR: ${{ needs.analyze.outputs.pr || needs.pending.outputs.pr }}
+        with:
+          # Labelling a PR needs Issues: write, which OL_BOT_PR_PAT has (see `pending`).
+          github-token: ${{ secrets.OL_BOT_PR_PAT }}
+          script: |
+            const { syncHeldBackLabel } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/held_back_label.cjs`);
+            await syncHeldBackLabel({ github, context, core, process });
