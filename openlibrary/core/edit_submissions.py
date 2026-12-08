@@ -170,6 +170,31 @@ def _field_kind(target: str, field: str) -> str | None:
     return "list" if resolved.get("type") == "array" else "scalar"
 
 
+@cache
+def _list_item_kind(target: str, field: str) -> str | None:
+    """``"object"`` or ``"scalar"`` for a list field's items, or None.
+
+    Resolves the item schema (following an internal ``#/definitions`` ref, which
+    anchors to the target's own schema file). ``"object"`` means each entry is a
+    structured object (``authors``, ``languages``, ``links``) whose identity is a
+    subset of its fields; ``"scalar"`` means strings/numbers (``subjects``,
+    ``isbn_13`` -- a string-pattern ref). See :func:`validate_edit_submission`.
+    """
+    prop = _schema_contents(_SCHEMA_FILES[target]).get("properties", {}).get(field)
+    if prop is None:
+        return None
+    resolved = _deref(prop["$ref"]) if "$ref" in prop else prop
+    if resolved.get("type") != "array":
+        return None
+    items = resolved.get("items") or {}
+    if "$ref" in items:
+        ref = items["$ref"]
+        if ref.startswith("#"):  # internal ref -> anchor to this type's schema file
+            ref = _SCHEMA_FILES[target] + ref
+        items = _deref(ref)
+    return "object" if (items.get("type") == "object" or "properties" in items) else "scalar"
+
+
 def _value_errors(target: str, field: str, value: object) -> list[str]:
     """Validate a verb value against the field's published schema shape."""
     validator = jsonschema.Draft4Validator({"$ref": f"{_SCHEMA_FILES[target]}#/properties/{field}"}, registry=_registry())
@@ -296,7 +321,14 @@ def validate_edit_submission(record: dict) -> list[str]:
                 errors.append(f"remove.{field}: remove applies to list fields only")
                 continue
             if verb == "unset":
-                continue  # value ignored; only the field matters
+                continue  # value ignored; only the field matters (empties to [])
+            if verb in ("add", "remove") and kind == "list" and _list_item_kind(target, field) == "object":
+                # Guillermo #4: a generic list-add would dedup object entries only by
+                # full-value equality, so a same-identity/different-shape entry would
+                # silently duplicate on retry. v1 ships scalar + scalar-list; object
+                # arrays need identity-based dedup (fast-follow), so fail loud here.
+                errors.append(f"{verb}.{field}: add/remove on object-array fields requires a defined identity key; not yet supported for {field}")
+                continue
             if verb == "add" and kind == "list" and not isinstance(value, list):
                 errors.append(f"add.{field}: a list field takes a list of values to append")
                 continue

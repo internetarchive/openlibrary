@@ -126,6 +126,32 @@ class TestValidateEditSubmission:
         errors = validate_edit_submission({"author": "/works/OL1W", "based_on": 1, "set": {"name": "x"}})
         assert any("/authors/" in e for e in errors)
 
+    # --- object-array guard (Guillermo #4: idempotent add must not duplicate
+    # object entries). v1 ships scalar + scalar-list; object arrays are guarded
+    # (fail loud) until identity-based dedup lands. ---
+    def test_add_on_object_array_languages_is_rejected(self):
+        errors = validate_edit_submission({"edition": "/books/OL1M", "add": {"languages": [{"key": "/languages/eng"}]}})
+        assert any("languages" in e and "identity" in e for e in errors)
+
+    def test_add_on_object_array_work_authors_is_rejected(self):
+        rec = {"work": "/works/OL1W", "add": {"authors": [{"author": {"key": "/authors/OL1A"}, "type": {"key": "/type/author_role"}}]}}
+        assert any("authors" in e and "identity" in e for e in validate_edit_submission(rec))
+
+    def test_remove_on_object_array_links_is_rejected(self):
+        rec = {"author": "/authors/OL1A", "remove": {"links": [{"url": "http://x", "title": "x"}]}}
+        assert any("links" in e and "identity" in e for e in validate_edit_submission(rec))
+
+    def test_add_on_isbn_scalar_ref_array_is_allowed(self):
+        # isbn_13 items resolve to a string def -> scalar list -> stays editable.
+        assert validate_edit_submission({"edition": "/books/OL1M", "add": {"isbn_13": ["9780000000001"]}}) == []
+
+    def test_add_on_scalar_string_list_is_allowed(self):
+        assert validate_edit_submission({"work": "/works/OL1W", "add": {"subjects": ["Fiction"]}}) == []
+
+    def test_unset_on_object_array_is_allowed(self):
+        # unset empties the whole field (-> []); no duplication risk, so allowed.
+        assert validate_edit_submission({"edition": "/books/OL1M", "based_on": 1, "unset": {"languages": None}}) == []
+
 
 class TestApplyPatchVerbs:
     """The pure apply seam: verb x field-kind x conflict, on plain dicts."""
@@ -277,6 +303,16 @@ class TestApplyEditSubmission:
         result = apply_edit_submission({"work": "/works/OL1W", "based_on": 1, "add": {"subjects": ["B"]}})
         assert result.outcome == EditOutcome.APPLIED
         assert mock_site.get("/works/OL1W").subjects == ["A", "Concurrent", "B"]
+
+    def test_scalar_list_add_is_idempotent_on_resubmit(self, mock_site):
+        # Guillermo #4: resubmitting the same add must not grow the list.
+        self._save_work(mock_site, subjects=["A"])  # rev 1
+        first = apply_edit_submission({"work": "/works/OL1W", "add": {"subjects": ["B"]}})
+        assert first.outcome == EditOutcome.APPLIED
+        assert mock_site.get("/works/OL1W").subjects == ["A", "B"]
+        second = apply_edit_submission({"work": "/works/OL1W", "add": {"subjects": ["B"]}})
+        assert second.outcome == EditOutcome.APPLIED  # no-op success
+        assert mock_site.get("/works/OL1W").subjects == ["A", "B"]  # not ["A","B","B"]
 
     def test_comment_is_recorded(self, mock_site):
         self._save_work(mock_site, title="Old")

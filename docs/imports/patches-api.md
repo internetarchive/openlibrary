@@ -47,6 +47,8 @@ A Patch is submitted the same way a new-record import is, and is distinguished b
 
 To replace a whole list, `unset` it then `add` the new values. (`set` on a list is rejected in v1.)
 
+**v1 edits scalars and scalar lists.** `add`/`remove` apply to scalar fields and lists of strings/numbers (`subjects`, `isbn_13`, `publishers`, …). **Object-array** fields — `authors`, `languages`, `links` — are **not yet editable** via `add`/`remove`: a plain append would silently duplicate an entry submitted in a slightly different shape on retry, so until identity-based dedup lands they are rejected with a clear error. (`unset` on them is allowed — it clears the whole field.)
+
 ## Versioning and outcomes — what you get back
 
 `based_on` is the revision you saw. At apply time each verb checks a **precondition** against the *current* record; that check is the conflict detection:
@@ -111,4 +113,4 @@ Clear a field entirely:
 
 ## Scope (v1)
 
-Verbs `set`/`add`/`remove`/`unset`; types `work`/`edition`/`author`; a conflict **fails** (no auto-rebase — resubmit against the new revision). Deferred: 3-way merge/auto-rebase, `move`/`copy`, per-field trust tiers, whole-list `set`.
+Verbs `set`/`add`/`remove`/`unset`; types `work`/`edition`/`author`; scalar and scalar-list fields; a conflict **fails** (no auto-rebase — resubmit against the new revision). Deferred: identity-based dedup for object-array fields (`authors`/`languages`/`links`), 3-way merge/auto-rebase, `move`/`copy`, per-field trust tiers, whole-list `set`.
