@@ -185,6 +185,61 @@ stats.ol-covers.http_status.http_200 2 1741054377
             assert f.read().strip() == expected_output
 
 
+def _accept_error_events(error_log: str) -> list[str]:
+    """Run log_recent_nginx_accept_errors against an error.log fixture, returning what it sent to graphite."""
+    with (
+        tempfile.NamedTemporaryFile(mode="w", delete_on_close=False) as aliases_fp,
+        tempfile.NamedTemporaryFile(mode="w", delete_on_close=False) as log_fp,
+        tempfile.NamedTemporaryFile(delete_on_close=False) as nc_fp,
+    ):
+        log_fp.write(error_log)
+        log_fp.close()
+        aliases_fp.write(f"""
+                obfi_in_docker() {{
+                    cat {log_fp.name}
+                }}
+                export -f obfi_in_docker
+
+                nc() {{
+                    cat >> {nc_fp.name}
+                }}
+                export -f nc
+
+                date() {{
+                    case "$*" in
+                        *%Y/%m/%d*) echo "2026/12/08 17:29" ;;
+                        *) echo "1741054377" ;;
+                    esac
+                }}
+            """)
+        aliases_fp.close()
+        nc_fp.close()
+
+        bash_run(
+            "log_recent_nginx_accept_errors stats.ol.nginx_errors",
+            sources=["../obfi.sh", aliases_fp.name, "utils.sh"],
+        )
+
+        with open(nc_fp.name) as f:
+            return f.read().strip().splitlines()
+
+
+def test_log_recent_nginx_accept_errors():
+    error_log = """\
+2026/12/08 17:28:59 [crit] 777233#777233: accept4() failed (24: Too many open files)
+2026/12/08 17:29:00 [crit] 777233#777233: accept4() failed (24: Too many open files)
+2026/12/08 17:29:31 [error] 777234#777234: *1 upstream timed out while reading response header
+2026/12/08 17:29:58 [crit] 777235#777235: accept4() failed (24: Too many open files)
+2026/12/08 17:30:01 [crit] 777233#777233: accept4() failed (24: Too many open files)
+"""
+    assert _accept_error_events(error_log) == ["stats.ol.nginx_errors.accept4_failed 2 1741054377"]
+
+
+def test_log_recent_nginx_accept_errors_sends_zero():
+    error_log = "2026/12/08 17:29:31 [error] 777234#777234: *1 upstream timed out\n"
+    assert _accept_error_events(error_log) == ["stats.ol.nginx_errors.accept4_failed 0 1741054377"]
+
+
 def _bot_statuses_events(fixture: str) -> list[str]:
     """Run log_recent_bot_statuses against a log fixture, returning what it sent to graphite."""
     with (

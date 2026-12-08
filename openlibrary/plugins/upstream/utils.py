@@ -12,7 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator, MutableMapping
 from html import unescape
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import (
     parse_qs,
     quote,
@@ -252,10 +252,6 @@ def icon_sprite_url() -> str:
     except OSError:
         logger.warning("Icon sprite not found at static/icons/sprite.svg; run `make icons`")
         return "/static/icons/sprite.svg"
-
-
-def render_macro(name, args, **kwargs):
-    return dict(web.template.Template.globals["macros"][name](*args, **kwargs))
 
 
 def get_message(name: str, *args) -> str:
@@ -522,34 +518,6 @@ def get_locale():
         return babel.Locale("en")
 
 
-class HasGetKeyRevision(Protocol):
-    key: str
-    revision: int
-
-    def get(self, item) -> Any: ...
-
-
-@public
-def process_version(v: HasGetKeyRevision) -> HasGetKeyRevision:
-    """Looks at the version and adds machine_comment required for showing "View MARC" link."""
-    comments = [
-        "found a matching marc record",
-        "add publisher and source",
-    ]
-
-    if v.key.startswith("/books/") and not v.get("machine_comment"):
-        thing = v.get("thing") or request_context.site.get().get(v.key, v.revision)
-        if (thing.source_records and v.revision == 1) or (
-            v.comment and v.comment.lower() in comments  # type: ignore [attr-defined]
-        ):
-            marc = thing.source_records[-1]
-            if marc.startswith("marc:"):
-                v.machine_comment = marc[len("marc:") :]  # type: ignore [attr-defined]
-            else:
-                v.machine_comment = marc  # type: ignore [attr-defined]
-    return v
-
-
 @public
 def is_thing(t) -> bool:
     return isinstance(t, Thing)
@@ -643,16 +611,18 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context.share_links = links
 
 
+def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None, item_type: str = "book") -> dict[str, str]:
+    """The data-* attributes that let a signed-out patron finish `action` (the button's label) after logging in."""
+    attrs = {"data-action": action, "data-title": title or "", "data-type": item_type}
+    if resume_url:
+        attrs["data-resumeurl"] = resume_url
+    return attrs
+
+
 @public
 def get_preserve_intent_attrs(action: str, title: str, item_type: str = "book", resume_url: str = "") -> str:
-    """
-    Generates data attributes for login-intent buttons.
-    Used for intent-preservation across login redirects.
-    """
-    attr = f'data-action="{web.websafe(action)}" data-title="{web.websafe(title)}" data-type="{web.websafe(item_type)}"'
-    if resume_url:
-        attr += f' data-resumeurl="{web.websafe(resume_url)}"'
-    return attr
+    """`login_intent_attrs` as an escaped attribute string, for Templetor."""
+    return " ".join(f'{name}="{web.websafe(value)}"' for name, value in login_intent_attrs(action, title, resume_url, item_type).items())
 
 
 def safeget[T](func: Callable[[], T], default=None) -> T:

@@ -15,33 +15,3 @@
            hidden>{{ _("Verification failed. Please try again.") }}</p>
     </div>
 </div>
-<script>
-(function() {
-    const btn = document.getElementById('verify-human-btn');
-    const err = document.getElementById('verify-human-error');
-    const next = btn.dataset.next;
-    const verifyingText = {{ _("Verifying...")|tojson }};
-    const origText = btn.textContent;
-
-    btn.addEventListener('click', function() {
-        btn.disabled = true;
-        btn.textContent = verifyingText;
-        err.hidden = true;
-
-        fetch('/verify_human', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json'}
-        })
-        .then(function(r) {
-            if (r.ok) { location.replace(next); }
-            else { throw new Error(); }
-        })
-        .catch(function() {
-            btn.disabled = false;
-            btn.textContent = origText;
-            err.hidden = false;
-        });
-    });
-})();
-</script>

@@ -71,6 +71,12 @@ def _record_changed(stored: str | None, incoming: str | None) -> bool:
         return False
 
 
+def name_to_like_pattern(name: str) -> str:
+    """Turn a batch-name search, where ``*`` is a wildcard, into a SQL LIKE pattern (escape ``\\``)."""
+    pattern = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_").replace("*", "%")
+    return pattern if "*" in name else f"%{pattern}%"
+
+
 class Batch(web.storage):
     def __init__(self, mapping, *requires, **defaults):
         """
@@ -335,6 +341,7 @@ class Batch(web.storage):
     @staticmethod
     def list_summaries(
         status: str | None = None,
+        name: str | None = None,
         sort: str = "added_time",
         order: str = "desc",
         limit: int = 10,
@@ -345,6 +352,10 @@ class Batch(web.storage):
         With ``status``, only batches holding at least one item of that status
         are listed. ``status_counts`` always cover all of a batch's items.
 
+        With ``name``, only batches whose name matches it, ignoring case: ``*``
+        matches any run of characters, and a name with no ``*`` matches
+        anywhere in the batch name.
+
         Batches are driven from ``import_batch`` rather than by grouping
         ``import_item``, which has far too many rows to aggregate in full on
         every page view; items are only counted for the batches on the page.
@@ -354,8 +365,13 @@ class Batch(web.storage):
         if sort not in BATCH_SORT_COLUMNS or order not in ("asc", "desc"):
             raise ValueError(f"invalid sort: {sort!r} {order!r}")
 
-        where = "b.id IN (SELECT batch_id FROM import_item WHERE status = $status)" if status else "1=1"
-        sql_vars = {"status": status, "limit": limit, "offset": offset}
+        conditions = ["1=1"]
+        if status:
+            conditions.append("b.id IN (SELECT batch_id FROM import_item WHERE status = $status)")
+        if name:
+            conditions.append("LOWER(b.name) LIKE LOWER($name_pattern) ESCAPE '\\'")
+        where = " AND ".join(conditions)
+        sql_vars = {"status": status, "name_pattern": name and name_to_like_pattern(name), "limit": limit, "offset": offset}
         total = db.query(f"SELECT COUNT(*) AS count FROM import_batch b WHERE {where}", vars=sql_vars)[0].count
         batches = list(
             db.query(

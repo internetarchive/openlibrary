@@ -17,7 +17,7 @@ See [analytics-events](events.md) for the mechanics of client-side event wiring,
 | **Athena** | IA-wide pageview + custom event pings | `athena.archive.org/0.gif` | Blockable; **ignores DNT** |
 | **Matomo** (+ MTM) | OL's own analytics: visits, events, custom dimensions | `apollo.archive.org` (tracking + MTM), `matomo.archive.org` (Reporting API) | Blockable; **respects DNT** |
 | **statsd → Graphite** | Server-side counters and gauges | `stats.increment(...)` in Python | **No — server-side, lossless** |
-| **Sentry** | Frontend and backend errors | `window.OL_SENTRY` | Not an analytics system; don't use for counting |
+| **Sentry** | Frontend and backend errors | `#ol-sentry-config` JSON block in the page head | Not an analytics system; don't use for counting |
 
 **The rule of thumb:** if a number must be *correct* (funnel conversion, "did this feature work"), it has to come from **statsd**. Both client-side systems undercount by an unknown, variable factor. Use Matomo for behavioural shape and segmentation, not for ground truth.
 
@@ -25,18 +25,14 @@ See [analytics-events](events.md) for the mechanics of client-side event wiring,
 
 ## Athena
 
-IA's shared, organisation-wide analytics. Loaded in the footer as a **blocking** script:
+IA's shared, organisation-wide analytics. The site shell loads `/cdn/archive.org/athena.js`
+asynchronously from `templates/shell/base.html.jinja`.
 
-```html
-<script src="/cdn/archive.org/athena.js"></script>   <!-- footer.html:23 -->
-<script src="/static/build/js/all.js"></script>       <!-- footer.html:25 -->
-```
+It exposes `window.archive_analytics`. Open Library wraps it in `js/ol.analytics.js`.
 
-It exposes `window.archive_analytics`. OL wraps it in `js/ol.analytics.js`:
-
-- `initAnalytics()` — guards on `if (window.archive_analytics)`, calls `set_up_event_tracking()`, defines
-  `ol_send_event_ping()`, sends the pageview, and registers the delegated click handler for
-  `[data-ol-link-track]`.
+- `initAnalytics()` initializes Athena immediately when available or waits for the script's
+  `load` event. It defines `ol_send_event_ping()`, sends the pageview, and registers a native
+  document click listener that calls `trackEvent()` for `[data-ol-link-track]` elements.
 - `ol_send_event_ping({category, action, label})` → `archive_analytics.send_ping({service:'ol', kind:'event', ec, ea, el, ev, ...})` → a `POST` to `athena.archive.org/0.gif`.
 
 Note the param names are Athena's: **`ec` / `ea` / `el`**. Matomo's are `e_c` / `e_a` / `e_n`. This is
@@ -143,8 +139,8 @@ Every one of these has cost real investigation time.
   'object'` instead.
 - **A `_paq.push` spy can miss MTM-fired events.** MTM's tags may call the tracker directly rather
   than going through the queue, so wrapping `push` is not a reliable observer. Watch the network.
-- **MTM's container is `async`; Athena's script is blocking.** Athena's click handler is bound during
-  page load; MTM's may not be. A fast click on an above-the-fold CTA can reach Athena and miss Matomo.
+- **Athena and MTM load asynchronously.** Open Library registers its delegated click listener
+  when Athena initializes. MTM tags initialize independently.
 - **The MTM container config is not in the repo.** Tags, triggers, and variables live server-side and
   can only be read in the Matomo UI. Never infer them from code — see [analytics-events](events.md) for the
   confirmed contents.
