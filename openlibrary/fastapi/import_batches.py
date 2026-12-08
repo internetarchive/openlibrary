@@ -49,7 +49,14 @@ class BatchResource(BaseModel):
     project_id: int | None = Field(default=None, description="The Project this Batch belongs to (the stable reference).")
     project: str | None = Field(default=None, description="The Project's current name (a human label; mutable).")
     submitter: str | None = Field(default=None, description="The account that created the Batch.")
-    status: str = Field(description="A rollup of the items: `empty`, `needs_review`, `processing`, `failed` or `complete`.")
+    status: str = Field(
+        description=(
+            "A batch-level rollup of the items. `needs_review`, `processing` and `failed` are"
+            " item statuses (from IMPORT_ITEM_STATUSES); `empty` (no items) and `complete`"
+            " (all items a terminal success) are derived batch-level tokens, not item statuses."
+            " `counts` is the authoritative per-status breakdown."
+        )
+    )
     counts: dict[str, int] = Field(default_factory=dict, description="Item count per status (the source of truth for `status`).")
     added_time: str | None = Field(default=None, description="When the Batch was created (ISO 8601).")
 
