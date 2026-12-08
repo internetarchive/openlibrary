@@ -52,7 +52,7 @@ async def infobase_db(infobase_proc, monkeypatch):
                 async_db._entries.clear()
 
 
-def save(conn, docs: list[dict], created: dt.datetime | None = None) -> int:
+def save(conn, docs: list[dict], created: dt.datetime | None = None, author: str | None = None) -> int:
     """Write docs the way Infobase's SaveImpl does (without committing): thing, transaction, version, data."""
     changes, rows = [], []
     for doc in docs:
@@ -64,9 +64,13 @@ def save(conn, docs: list[dict], created: dt.datetime | None = None) -> int:
             thing_id = conn.execute("INSERT INTO thing (key) VALUES (%s) RETURNING id", (doc["key"],)).fetchone()[0]
         changes.append({"key": doc["key"], "revision": revision})
         rows.append((thing_id, revision, doc))
+    author_id = None
+    if author:
+        author_row = conn.execute("SELECT id FROM thing WHERE key = %s", (author,)).fetchone()
+        author_id = author_row[0] if author_row else conn.execute("INSERT INTO thing (key) VALUES (%s) RETURNING id", (author,)).fetchone()[0]
     tx_id = conn.execute(
-        "INSERT INTO transaction (action, changes, created) VALUES ('save_many', %s, %s) RETURNING id",
-        (json.dumps(changes), created or dt.datetime.now(dt.UTC).replace(tzinfo=None)),
+        "INSERT INTO transaction (action, author_id, changes, created) VALUES ('save_many', %s, %s, %s) RETURNING id",
+        (author_id, json.dumps(changes), created or dt.datetime.now(dt.UTC).replace(tzinfo=None)),
     ).fetchone()[0]
     for thing_id, revision, doc in rows:
         conn.execute("INSERT INTO version (thing_id, revision, transaction_id) VALUES (%s, %s, %s)", (thing_id, revision, tx_id))
@@ -74,9 +78,9 @@ def save(conn, docs: list[dict], created: dt.datetime | None = None) -> int:
     return tx_id
 
 
-def commit_save(connect, docs: list[dict], created: dt.datetime | None = None) -> int:
+def commit_save(connect, docs: list[dict], created: dt.datetime | None = None, author: str | None = None) -> int:
     with connect() as conn:
-        return save(conn, docs, created)
+        return save(conn, docs, created, author)
 
 
 def work(n: int) -> dict:
@@ -119,6 +123,19 @@ async def test_transaction_that_commits_late_is_not_skipped(infobase_db):
     slow.close()
 
     assert await poll(log) == ["/works/OL1W"]
+    assert log.offset == last_id
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_excluded_edits_are_skipped_but_still_advance_the_offset(infobase_db):
+    commit_save(infobase_db, [work(1)], author="/people/SomeBot")
+    commit_save(infobase_db, [work(2)], author="/people/SomeBotTwo")
+    last_id = commit_save(infobase_db, [{**work(3), "notes": "Mentions /people/SomeBot in passing"}], author="/people/someone")
+    log = TransactionLog(0, exclude='"/people/SomeBot"')
+
+    # The quotes match that account's key exactly, not longer keys or free text mentioning it.
+    assert await poll(log) == ["/works/OL2W", "/works/OL3W"]
     assert log.offset == last_id
 
 

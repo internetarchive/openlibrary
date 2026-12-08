@@ -67,10 +67,15 @@ class TransactionLog:
     ``offset`` is what to save: every transaction at or below it has been read or
     will never commit. Restarting from it may re-read a few transactions above it,
     which only reindexes those keys again.
+
+    ``exclude`` skips every transaction whose author, IP, action, comment or saved
+    documents contain that text, like ``--exclude-edits-containing`` does for the
+    Infobase log, e.g. ``"/people/SomeBot"`` (quotes included) for one account's edits.
     """
 
-    def __init__(self, offset: int, batch_size: int = 100):
+    def __init__(self, offset: int, batch_size: int = 100, exclude: str | None = None):
         self.batch_size = batch_size
+        self.exclude = exclude
         # The highest transaction id read so far; the next batch starts after it.
         self.highest_seen_id = offset
         # Ids below highest_seen_id that weren't visible yet, mapped to the snapshot
@@ -94,7 +99,7 @@ class TransactionLog:
                     txid_snapshot_xmax(txid_current_snapshot()) AS xmax
             ),
             tx AS (
-                SELECT id, created, changes
+                SELECT id, created, changes, action, author_id, ip, comment
                 FROM transaction
                 WHERE id > %(highest_seen_id)s OR id = ANY(%(missing_ids)s)
                 ORDER BY id
@@ -105,11 +110,16 @@ class TransactionLog:
                 snap.xmax,
                 tx.id,
                 tx.created,
+                tx.action,
+                author.key AS author,
+                host(tx.ip) AS ip,
+                tx.comment,
                 changed.key AS changed_key,
                 current_data.data AS current_data,
                 previous_data.data AS previous_data
             FROM snap
             LEFT JOIN tx ON true
+            LEFT JOIN thing AS author ON author.id = tx.author_id
             LEFT JOIN LATERAL jsonb_to_recordset(tx.changes::jsonb)
                 AS changed(key text, revision integer) ON true
             LEFT JOIN thing ON thing.key = changed.key
@@ -135,9 +145,10 @@ class TransactionLog:
         # Every transaction that could have held these ids has finished, so they were rolled back.
         self.missing_ids = {tx_id: xmax_when_missed for tx_id, xmax_when_missed in self.missing_ids.items() if xmin < xmax_when_missed}
 
+        excluded_ids = self._find_excluded_ids(rows)
         keys = []
         for row in rows:
-            if row["changed_key"] is None:
+            if row["changed_key"] is None or row["id"] in excluded_ids:
                 continue
             self.last_created_at = row["created"]
             keys.append(row["changed_key"])
@@ -147,6 +158,16 @@ class TransactionLog:
                 before = set(find_keys(json.loads(row["previous_data"])))
                 keys.extend(before - set(find_keys(json.loads(row["current_data"]))))
         return list(dict.fromkeys(keys)), len(read_ids)
+
+    def _find_excluded_ids(self, rows: list[dict]) -> set[int]:
+        if not self.exclude:
+            return set()
+        excluded_ids = set()
+        for row in rows:
+            details = json.dumps({"action": row["action"], "author": row["author"], "ip": row["ip"], "comment": row["comment"]})
+            if self.exclude in details or self.exclude in (row["current_data"] or ""):
+                excluded_ids.add(row["id"])
+        return excluded_ids
 
 
 async def find_transaction_id_at(when: dt.datetime) -> int:

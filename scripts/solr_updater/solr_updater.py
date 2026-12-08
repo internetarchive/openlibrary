@@ -206,7 +206,7 @@ async def main(
     - OL_SOLR_NEXT: Set to true if running with next version of Solr/schema
 
     :param debugger: Wait for a debugger to attach before beginning
-    :param exclude_edits_containing: Don't index matching edits (Infobase source only)
+    :param exclude_edits_containing: Don't index edits whose record contains this text
     :param solr_url: If wanting to override what's in the config file
     :param initial_state: Where to start if there's no saved state: an Infobase offset (``2026-11-03:1234``),
         or with ``--source database`` also a UTC date or datetime. Defaults to the beginning of today.
@@ -217,9 +217,6 @@ async def main(
     FORMAT = "%(asctime)-15s %(levelname)s %(message)s"
     logging.basicConfig(level=logging.INFO, format=FORMAT)
     logger.info("BEGIN solr_updater")
-
-    if source == "database" and exclude_edits_containing:
-        raise ValueError("--exclude-edits-containing is supported only with --source infobase")
 
     if debugger:
         import debugpy  # noqa: T100
@@ -241,7 +238,7 @@ async def main(
     init_sentry(getattr(infogami.config, "sentry", {}))
 
     if source == "database":
-        await run_from_transactions(state_file, initial_state)
+        await run_from_transactions(state_file, initial_state, exclude_edits_containing)
     else:
         await run_from_infobase_log(state_file, initial_state, exclude_edits_containing)
 
@@ -294,7 +291,7 @@ def find_transactions_start(transactions_offset_file: Path, log_offset_file: Pat
     return dt.datetime.combine(dt.datetime.now(dt.UTC).date(), dt.time())
 
 
-async def run_from_transactions(state_file: str, initial_state: str | None) -> None:
+async def run_from_transactions(state_file: str, initial_state: str | None, exclude_edits_containing: str | None = None) -> None:
     """Index keys from the ``transaction`` table, forever, saving the offset next to the Infobase log's."""
     log_offset_file = Path(state_file)
     transactions_offset_file = get_transactions_offset_file(log_offset_file)
@@ -303,7 +300,7 @@ async def run_from_transactions(state_file: str, initial_state: str | None) -> N
         start = TransactionsOffset(transaction=await find_transaction_id_at(start), force_update=await find_force_update_seq_at(start))
     logger.info("Reading transactions after id %s and admin force-updates after %s", start.transaction, start.force_update)
 
-    log = TransactionLog(start.transaction)
+    log = TransactionLog(start.transaction, exclude=exclude_edits_containing)
     force_updates = ForceUpdates(start.force_update)
     while True:
         forced = await force_updates.read()
