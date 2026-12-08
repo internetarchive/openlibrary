@@ -1,4 +1,5 @@
 import { initCatalogCombobox } from './catalog-combobox.js';
+import { initEditorRowReorder } from './editor-row-reorder.js';
 import { _, fmt } from './i18n.js';
 
 /**
@@ -202,9 +203,7 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             addChangedRowsToRecentValues(container, recentStore);
         });
     }
-    if (sortable && container.querySelector('.mia__reorder')) {
-        import('./catalog-sortable.js').then(({ initCatalogSortable }) => initCatalogSortable(container, updateIndices));
-    }
+    if (sortable) initEditorRowReorder(container, rows, updateIndices);
 
     container.addEventListener('click', event => {
         const action = event.target.closest('.mia__add, .mia__remove, .mia__move');

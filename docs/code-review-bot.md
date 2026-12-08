@@ -194,7 +194,9 @@ blocks. If it isn't sure which kind a concern is, it holds it back.
 
 When part of a review is held back, the rest is still posted, with a note saying some of it was
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
-with "Feedback withheld for maintainer review." It stays failed through later reviews, until a
+with "Feedback withheld for maintainer review." The `security-review` check is pending, which
+starts a security review of the held-back part. The PR also gets the `Needs: Held-back Review` label,
+so maintainers can find these PRs with a label search. Both stay through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
 refresh the check (`scripts/show_held_back_findings.mjs <PR number> --dismiss "<why>"` does both).
 Until then, the bot keeps requesting changes, even when a later review finds
@@ -211,8 +213,9 @@ The full instructions the bot follows are in
 
 ## What you'll see
 
-**The summary comment.** The bot keeps one comment on the PR and edits it after every review,
-so its overview isn't repeated each time you push. It shows:
+**The summary comment.** From its second review on a PR, the bot keeps one comment on the PR and
+edits it after every review, so its overview isn't repeated each time you push. The first review
+carries the overview itself, so one review doesn't post the same result twice. The comment shows:
 
 - The result of the latest review, with a link to that review.
 - What happened to the bot's earlier findings, for example "Earlier findings: 2 addressed, 1 still
@@ -222,7 +225,8 @@ so its overview isn't repeated each time you push. It shows:
 - A note while part of a review is held back (see the security note above).
 - **🎫 Linked issues**, collapsed, when the PR links to issues: which of their requirements the PR
   meets.
-- **Review history**, collapsed: each commit the bot reviewed, when, and what it found.
+- **Review history**, collapsed: each commit the bot reviewed, when, and what it found. Reviews
+  from before the comment was posted are listed by their verdict.
 - A last line with the next step: address the feedback before a maintainer reviews the PR, that a
   maintainer will review it next, or, while an earlier held-back review is open, that it's waiting
   for a maintainer to check it.
@@ -230,8 +234,11 @@ so its overview isn't repeated each time you push. It shows:
 GitHub notifies you when the comment is first posted, not when it's edited.
 
 **The review.** It carries what that review found. A re-review that finds nothing new isn't
-posted, and an approval with nothing to say has no text at all; see below. A review opens with one
-status line, such as "**2 findings** · 1 suggestion on `abc1234`". Then:
+posted, and a later approval with nothing to say has no text at all; see below. A review opens with one
+status line, such as "**2 findings** · 1 suggestion on `abc1234`". When the only thing keeping the
+PR from approval is a part held back for a maintainer, it opens with "**Held for a maintainer**"
+instead. A PR's first review then has the bot's overview of the PR and the linked issues, which
+later go in the summary comment. Then:
 
 - **Inline comments** for findings that should be fixed before merging, each headed with its
   severity and area, for example **MEDIUM · Correctness — …**. Where the fix is small, the comment
@@ -254,11 +261,12 @@ status line, such as "**2 findings** · 1 suggestion on `abc1234`". Then:
 **The verdict.** The review is one of:
 
 - **Request changes** when there is at least one finding that blocks.
-- **Approve** when there are none and none of the bot's earlier comments are still open. If the
-  review found nothing at all, the approval has no text: the timeline shows "approved these
+- **Approve** when there are none and none of the bot's earlier comments are still open. If a
+  re-review found nothing at all, the approval has no text: the timeline shows "approved these
   changes", and the summary comment has the result.
-- **Comment** otherwise, and always on PRs the bot wrote itself and on a superseded review (one
-  of a commit the PR moved past during the review).
+- **Comment** otherwise. It's also a comment when the bot has already approved and a re-review has
+  only suggestions or notes, since the approval still stands. It's always a comment on PRs the bot
+  wrote itself and on a superseded review (one of a commit the PR moved past during the review).
 
 **Re-reviews with nothing new.** When a re-review finds
 nothing new (no findings, suggestions or notes), and posting it wouldn't change the bot's verdict,
@@ -267,7 +275,7 @@ issues in later pushes", updates the summary comment, and the `code-review` chec
 usual. Merging needs the check, not a review, so another review would only send everyone another
 notification. For example:
 
-- After an approval, a clean re-review adds to that approval.
+- After an approval, a clean re-review adds to the bot's latest review.
 - While the bot requests changes, because a finding is still open or an earlier review held part of
   itself back, a re-review that finds nothing new adds to the review that requested them.
 - Once the last finding is fixed, the bot approves, with no text, since that changes its verdict.
@@ -298,6 +306,11 @@ no review thread on the PR is unresolved, including threads people opened. A thr
 a later push changed (GitHub marks it "outdated") doesn't count, and neither does one of the bot's
 **Suggestion (won't block)** comments. After each new push, the check
 waits for that commit's review.
+
+**The `security-review` check.** The bot sets it with `code-review` on each commit it reviews:
+pending while part of a review is held back (see the security note above), which starts a security
+review, and success on a PR that never had a held-back part. Once a held review is dismissed, the bot
+leaves it to the security review. It isn't required to merge.
 
 ## Responding to a finding
 

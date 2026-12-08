@@ -3,7 +3,6 @@ import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
-import { initHeaderDropdowns } from './header-dropdowns.js';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
@@ -56,6 +55,11 @@ $(function () {
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
+    }
+
+    // Empty fields a reader can fill in from the book page
+    if (document.querySelector('[data-book-fill-drawer]')) {
+        import('./book-fill').then(module => module.init());
     }
 
     // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
@@ -433,7 +437,9 @@ $(function () {
         });
     });
 
-    initHeaderDropdowns();
+    if (document.querySelector('.header-dropdown > details')) {
+        import('./header-dropdowns').then(module => module.initHeaderDropdowns());
+    }
 
     // Header hamburger menu:
     const hamburgerTrigger = document.querySelector('.hamburger-trigger');

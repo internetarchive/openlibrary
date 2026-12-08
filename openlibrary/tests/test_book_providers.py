@@ -22,10 +22,12 @@ from openlibrary.book_providers import (
     Acquisition,
     EbookAccess,
     LennyProvider,
+    ProviderReadButton,
     get_book_provider,
 )
 from openlibrary.core.acquisitions import Acquisition as StoredAcquisition
 from openlibrary.core.db import _get_db, get_db
+from openlibrary.core.jinja import render_jinja_macro
 
 ACQUISITIONS_DDL: Final = """
 CREATE TABLE acquisitions (
@@ -211,6 +213,18 @@ class TestOneReadPerCall:
         assert lenny.get_acquisitions(edition("46539165")) == []
 
 
+def _render_read_button(acquisition, show_locate=False, provider_loan=None) -> str:
+    return render_jinja_macro(
+        "book_providers/read_button.html.jinja",
+        "provider_read_button",
+        button=ProviderReadButton(acquisition, "Lenny", provider_loan),
+        edition_key="OL46539165M",
+        track_pattern="CTAClick|{action}",
+        show_locate=show_locate,
+        redirect_to="/books/OL46539165M",
+    )
+
+
 class TestReadButtonTemplate:
     """The template had branches for `open-access` and `sample` only, so a
     `borrow` acquisition fell off the end of the chain and rendered an empty
@@ -229,16 +243,7 @@ class TestReadButtonTemplate:
             # `AttributeError` the moment the template reads it, which reports as
             # the template being broken.
             acquisition = Acquisition(access=access, format="web", price=None, url=url, provider_name=provider_name)
-            return str(
-                render_template(
-                    "book_providers/read_button",
-                    "OL46539165M",
-                    acquisition,
-                    "Lenny",
-                    lambda action: f'data-ol-link-track="CTAClick|{action}"',
-                    provider_loan=provider_loan,
-                )
-            )
+            return _render_read_button(acquisition, provider_loan=provider_loan)
 
         return _render
 
@@ -301,14 +306,7 @@ RETURN_URL: Final = "/borrow/lenny/OL46539165M/return"
 
 
 class TestReadButtonReturnControl:
-    """The Return control beside Read for a held provider loan (#13909).
-
-    Rendered through `render_template` rather than the bare `Template` the class
-    above uses, because the control is `macros.ReturnForm` and reads
-    `$request.fullpath` -- neither of which a bare template provides. Loading
-    the `request` global before the macros is load-bearing for the same reason
-    it is in `test_loan_actions.py`: a disk macro captures the globals when it
-    loads, and `ReturnForm` NameErrors on `request` otherwise."""
+    """The Return control beside Read for a held provider loan (#13909)."""
 
     @pytest.fixture
     def render(self, render_template, request_context_fixture):
@@ -320,15 +318,7 @@ class TestReadButtonReturnControl:
 
         def _render(provider_loan):
             acquisition = Acquisition(access="borrow", format="web", price=None, url=BORROW_URL, provider_name="lenny")
-            return render_template(
-                "book_providers/read_button",
-                "OL46539165M",
-                acquisition,
-                "Lenny",
-                lambda action: f'data-ol-link-track="CTAClick|{action}"',
-                show_locate=True,
-                provider_loan=provider_loan,
-            )
+            return _render_read_button(acquisition, show_locate=True, provider_loan=provider_loan)
 
         return _render
 
@@ -362,23 +352,22 @@ class TestReadButtonReturnControl:
 
     def test_the_carousel_boundary_gates_the_provider_loan_lookup(self, monkeypatch):
         """Off the book page, LoanStatus passes check_loan_status=False, and
-        render_read_button must then not look up a provider loan at all -- which
+        read_button_context must then not look up a provider loan at all -- which
         is what keeps the Return control (and the Read-your-loan link) off
         carousels, lists and search results. Pinned at the decision point
         because no browser check can cheaply prove an absence across every
         surface; removing the `if check_loan_status` guard turns this red."""
         acq = [Acquisition(access="borrow", format="web", price=None, url=BORROW_URL, provider_name="lenny")]
         monkeypatch.setattr(LennyProvider, "get_acquisitions", lambda self, ed_or_solr: acq)
-        monkeypatch.setattr(book_providers, "render_template", lambda *a, **k: "")
         spy = Mock(return_value=None)
         monkeypatch.setattr(book_providers, "get_provider_loan", spy)
         provider = LennyProvider()
         ed = {"key": "/books/OL46539165M"}
 
-        provider.render_read_button("OL46539165M", ed, lambda action: "", show_locate=True, check_loan_status=False)
+        provider.read_button_context(ed, check_loan_status=False)
         assert spy.call_count == 0, "a carousel (check_loan_status=False) must not look up a provider loan"
 
-        provider.render_read_button("OL46539165M", ed, lambda action: "", show_locate=True, check_loan_status=True)
+        provider.read_button_context(ed, check_loan_status=True)
         assert spy.call_count == 1, "the book page (check_loan_status=True) must look up the provider loan"
 
 
