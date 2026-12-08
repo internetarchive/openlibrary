@@ -1,18 +1,11 @@
-"""FastAPI endpoints for the v1 Imports *Batches* API.
+"""FastAPI endpoints for the v1 Imports Batches API.
 
-A **Batch** is an explicit, named group of Patches with a stable ``batch_id`` to
-submit against and poll. ``POST /api/import/batches`` creates one (optionally
-named, in a named Project or your account's default); ``GET /api/import/batches``
-lists yours (``?scope=all`` widens it for privileged accounts);
-``GET /api/import/batches/{batch_id}`` fetches one with its Project and per-status
-item counts. Auth, errors (``problem+json``, RFC 9457) and the privileged
-``?scope=all`` gate are identical to the Patches API -- this reuses that
-machinery rather than redefining it.
-
-Service/routing logic is in :mod:`openlibrary.core.import_batches`; the Patches
-API this sits beside is :mod:`openlibrary.fastapi.import_patches`.
-
-Contract: the Imports developer portal (``/developers/imports``) and epic #13775.
+``POST /api/import/batches`` creates a Batch; ``GET /api/import/batches`` lists
+yours (``?scope=all`` widens it for privileged accounts);
+``GET /api/import/batches/{batch_id}`` fetches one. Auth, errors (problem+json,
+RFC 9457) and the ``?scope=all`` gate are reused from the Patches API
+(:mod:`openlibrary.fastapi.import_patches`); the service is
+:mod:`openlibrary.core.import_batches`.
 """
 
 from __future__ import annotations
@@ -26,9 +19,8 @@ from pydantic import BaseModel, Field
 
 from openlibrary.core import import_batches
 
-# Reuse the Patches API's auth, error vocabulary and problem+json shape so the two
-# endpoints present one consistent contract (the ImportsProblem handler registered
-# in asgi_app covers errors raised here too).
+# Reuse the Patches API's auth and problem+json machinery (its asgi_app handler
+# covers errors raised here too).
 from openlibrary.fastapi.import_patches import (
     _PROBLEM_RESPONSE,
     ImportAccountDep,
@@ -51,10 +43,10 @@ class BatchResource(BaseModel):
     submitter: str | None = Field(default=None, description="The account that created the Batch.")
     status: str = Field(
         description=(
-            "A batch-level rollup of the items. `needs_review`, `processing` and `failed` are"
-            " item statuses (from IMPORT_ITEM_STATUSES); `empty` (no items) and `complete`"
-            " (all items a terminal success) are derived batch-level tokens, not item statuses."
-            " `counts` is the authoritative per-status breakdown."
+            "A batch-level rollup. `needs_review`, `processing` and `failed` are item"
+            " statuses (IMPORT_ITEM_STATUSES); `empty` and `complete` are derived"
+            " batch-level tokens, not item statuses. `counts` is the authoritative"
+            " per-status breakdown."
         )
     )
     counts: dict[str, int] = Field(default_factory=dict, description="Item count per status (the source of truth for `status`).")
@@ -146,8 +138,7 @@ async def get_batch(batch_id: str, account: ImportAccountDep) -> BatchResource:
     except ValueError:
         raise ImportsProblem(404, "not-found", f"No Batch {batch_id!r}.")
     batch = await import_batches.get_batch(bid)
-    # Don't leak another account's Batch to a non-privileged caller -- 404, not
-    # 403, so a stranger cannot even probe which ids exist.
+    # 404 (not 403) hides others' Batches so a stranger can't probe which ids exist.
     if batch is None or (batch.get("submitter") != account.username and not account.is_privileged):
         raise ImportsProblem(404, "not-found", f"No Batch {batch_id!r}.")
     return BatchResource(**batch)

@@ -1,26 +1,9 @@
-"""Service layer for the v1 Imports *Batches* API (``/api/import/batches``).
+"""Service layer for the v1 Imports Batches API (``/api/import/batches``).
 
-A **Batch** is an explicit, named group of Patches -- the next level up from a
-single Patch (``import_item``) and below a Project. Creating one gives a
-developer a stable ``batch_id`` to submit Patches against and to poll for
-status, instead of letting every submit mint its own one-off Batch. Each Batch
-belongs to a **Project** (:mod:`openlibrary.core.import_projects`): the one whose
-``project_id`` the create request names, or the account's **default** Project.
-
-Shape: **project -> batches -> patches**. This module owns the *batch* layer:
-creating a Batch row (stamped with its Project), fetching one with its item
-status counts, and listing an account's Batches. A Patch is an ``import_item``
-(``batch_id`` -> ``import_batch``); the Patches layer is
-:mod:`openlibrary.core.import_patches`.
-
-New-code DB rules (``docs/core/database.md``): this is async psycopg3 on the
-shared pool (:mod:`openlibrary.core.async_db`), the same path as the
-``import_projects`` model it integrates with -- so the Batch<->Project join and
-the per-Batch item counts are plain SQL on one connection, with no sync/async
-bridge. The legacy sync :class:`~openlibrary.core.imports.Batch` model (web.py
-``db``) is untouched; this creates ``import_batch`` rows directly.
-
-Contract: the Imports developer portal (``/developers/imports``) and epic #13775.
+A Batch is a named group of Patches (``import_item``) belonging to a Project;
+this owns creating, fetching (with per-status item counts) and listing Batch
+rows. Async psycopg3 on the shared pool, matching the ``import_projects`` model
+it joins; the legacy sync :class:`~openlibrary.core.imports.Batch` is untouched.
 """
 
 from __future__ import annotations
@@ -31,17 +14,14 @@ from typing import Any, Final
 from openlibrary.core.async_db import fetch_all, fetch_one
 from openlibrary.core.import_projects import ImportProject, ImportProjects
 
-#: ``import_item`` statuses that mean a Patch is queued/working but not reviewed
-#: and not terminal. ``needs_review`` is called out separately (it is what the
-#: admin review bubble keys on), so it is not in this tuple.
+#: In-flight ``import_item`` statuses. ``needs_review`` is excluded deliberately:
+#: it rolls up ahead of these (see :func:`derive_status`).
 _IN_FLIGHT_STATUSES: Final = ("pending", "processing", "staged")
 
-#: The Batch status rollup values :func:`derive_status` reports. Three reuse the
-#: literal ``import_item`` status names (``imports.IMPORT_ITEM_STATUSES``) rather
-#: than inventing a vocabulary; ``empty`` and ``complete`` are the only derived
-#: tokens. The UI has no rollup of its own -- it renders the full per-status
-#: distribution (``batch_import_progress.html``) -- so ``counts`` stays the
-#: authoritative field and this never contradicts the batch pages.
+#: Batch status rollup values. Three reuse ``import_item`` status names
+#: (``imports.IMPORT_ITEM_STATUSES``); ``empty`` and ``complete`` are derived.
+#: ``counts`` stays authoritative -- the UI renders the full distribution, not
+#: a single rollup.
 STATUS_EMPTY: Final = "empty"
 STATUS_NEEDS_REVIEW: Final = "needs_review"
 STATUS_PROCESSING: Final = "processing"
@@ -52,10 +32,8 @@ STATUS_COMPLETE: Final = "complete"
 class BatchError(ValueError):
     """A Batch request that cannot be satisfied (e.g. an unknown Project).
 
-    ``code`` is the shared imports error vocabulary code (surfaced by the API as
-    the ``problem+json`` ``type``); the endpoint maps it to the matching HTTP
-    status. Keeps this service free of HTTP concerns, like
-    :class:`~openlibrary.core.import_patches.PatchError`.
+    ``code`` maps to the problem+json ``type`` and HTTP status at the endpoint,
+    like :class:`~openlibrary.core.import_patches.PatchError`.
     """
 
     def __init__(self, code: str, detail: str):
@@ -65,19 +43,11 @@ class BatchError(ValueError):
 
 
 def derive_status(counts: dict[str, int]) -> str:
-    """Roll a Batch's per-status item ``counts`` up to one headline status.
+    """Roll per-status item ``counts`` up to one headline status.
 
-    Precedence, most-actionable first (``counts`` stays the source of truth; this
-    is a convenience label):
-
-    1. no items -> ``empty``;
-    2. any ``needs_review`` item -> ``needs_review`` (a human must act -- what the
-       admin review bubble counts);
-    3. any in-flight (``pending``/``processing``/``staged``) item -> ``processing``
-       (the Courier is still working the Batch);
-    4. any ``failed`` item (and nothing above) -> ``failed`` (done, but with
-       errors to surface -- not a silent ``complete``);
-    5. otherwise every item is a terminal success -> ``complete``.
+    Precedence (``counts`` stays the source of truth): ``empty`` (no items) ->
+    ``needs_review`` -> ``processing`` (any in-flight) -> ``failed`` ->
+    ``complete`` (all terminal success).
     """
     if not counts:
         return STATUS_EMPTY
@@ -96,9 +66,7 @@ def _batch_dict(row: dict[str, Any], counts: dict[str, int]) -> dict[str, Any]:
     return {
         "batch_id": row["id"],
         "name": row.get("name"),
-        # project_id is the stable reference key (Project names are mutable via
-        # the Projects PUT, so they cannot be the API handle); project is a human
-        # label only.
+        # project_id is the stable key (project names are mutable); project is a label.
         "project_id": row.get("project_id"),
         "project": row.get("project"),
         "submitter": row.get("submitter"),
@@ -109,13 +77,11 @@ def _batch_dict(row: dict[str, Any], counts: dict[str, int]) -> dict[str, Any]:
 
 
 async def resolve_project(owner: str, project_id: int | None = None) -> ImportProject:
-    """Resolve the Project a new Batch belongs to, by its stable numeric id.
+    """Resolve the Project a new Batch belongs to, by numeric id.
 
-    No ``project_id`` resolves to ``owner``'s default Project, created on first
-    use (the common case). A given ``project_id`` must exist and belong to
-    ``owner`` -- you cannot file a Batch under someone else's Project, and a
-    missing one is hidden as ``not-found`` rather than ``forbidden`` -- otherwise
-    this raises :class:`BatchError`.
+    No ``project_id`` -> ``owner``'s default Project (created on first use). A
+    given id must exist and belong to ``owner``, else raises :class:`BatchError`
+    as ``not-found`` (hiding others' Projects rather than 403).
     """
     if project_id is None:
         return await ImportProjects.get_or_create_default(owner)
@@ -137,10 +103,8 @@ async def _status_counts(batch_id: int) -> dict[str, int]:
 async def create_batch(owner: str, name: str | None = None, project_id: int | None = None) -> dict[str, Any]:
     """Create one Batch for ``owner`` and return its receipt.
 
-    The Batch is stamped with its Project (``project_id``, or ``owner``'s default)
-    so it shows up under ``GET /api/import/projects/{id}``. ``name`` is a free
-    label -- not unique -- defaulting to a generated one; the ``batch_id`` is the
-    identifier. A fresh Batch always starts ``empty``.
+    Stamped with its Project (``project_id`` or ``owner``'s default). ``name`` is
+    a free, non-unique label, generated if omitted; a fresh Batch starts ``empty``.
     """
     project = await resolve_project(owner, project_id)
     batch_name = name or f"batch:{owner}:{uuid_lib.uuid4()}"
@@ -178,11 +142,9 @@ async def list_batches(
 ) -> tuple[int, list[dict[str, Any]]]:
     """List Batches as ``(total, batches)``, newest first.
 
-    Scoped to ``owner`` unless ``scope_all`` (the privileged wide listing, gated
-    at the endpoint). ``status`` keeps only Batches holding at least one item of
-    that status; ``project_id`` keeps only Batches in that Project (ownership is
-    already enforced by the ``owner`` scope unless ``scope_all``). Each Batch
-    carries its full per-status ``counts`` regardless of the ``status`` filter.
+    Scoped to ``owner`` unless ``scope_all``. ``status`` keeps Batches holding an
+    item of that status; ``project_id`` keeps Batches in that Project. Each Batch
+    carries its full ``counts`` regardless of the ``status`` filter.
     """
     conditions = ["1=1"]
     sql_vars: dict[str, Any] = {"limit": limit, "offset": offset}

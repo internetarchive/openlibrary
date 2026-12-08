@@ -1,14 +1,9 @@
 """Tests for the v1 Batches service layer (:mod:`openlibrary.core.import_batches`).
 
-``derive_status`` is pure and unit-tested. The rest is async psycopg3 on the
-shared pool (like the ``import_projects`` model it integrates with), so the CRUD
-is exercised against real postgres via the ``pg_db`` fixture -- the Batch<->
-Project join, the per-status item counts and the scope/filter logic run end to
-end, no DB mock. See ``docs/core/database.md`` for the pattern.
-
-``import_batch`` and ``import_item`` live in the infobase schema, not
-``schema.sql`` (which ``pg_db`` loads -- it has ``import_projects``), so the
-integration tests create them inline, verbatim from the production DDL.
+``derive_status`` is pure and unit-tested; the CRUD runs against real postgres
+via the ``pg_db`` fixture. ``import_batch`` and ``import_item`` are not in
+``schema.sql`` (which ``pg_db`` loads), so the integration tests create them
+inline, verbatim from the production DDL.
 """
 
 from __future__ import annotations
