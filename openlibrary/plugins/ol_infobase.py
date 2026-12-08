@@ -14,9 +14,9 @@ import traceback
 import requests
 import web
 
-from infogami import config as app_config
 from infogami.infobase import cache as _ib_cache
 from infogami.infobase import common, config, dbstore, server
+from openlibrary.core.env import get_ol_env
 from openlibrary.plugins.upstream.utils import strip_accents
 
 from ..utils.isbn import isbn_10_to_isbn_13, isbn_13_to_isbn_10, normalize_isbn
@@ -42,7 +42,7 @@ def init_plugin():
 
     ol = server.get_site("openlibrary.org")
     ib = server._infobase
-    in_process_writes = app_config.get("in_process_writes", False)
+    in_process_writes = get_ol_env().OL_IN_PROCESS_WRITES
 
     if config.get("writelog") and not in_process_writes:
         ib.add_event_listener(infobase_logger.Logger(config.writelog))

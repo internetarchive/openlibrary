@@ -12,6 +12,7 @@ from infogami import config
 from infogami.infobase import client
 from infogami.utils import stats
 from openlibrary.core import ia
+from openlibrary.core.env import get_ol_env
 
 logger = logging.getLogger("openlibrary")
 
@@ -535,7 +536,7 @@ class HybridConnection(client.Connection):
     The local connection is used for reads and the remote connection is used for writes.
 
     This compatibility mode keeps writes on the Infobase service so its write
-    listeners continue to run. The opt-in ``in_process_writes`` setting uses a
+    listeners continue to run. The opt-in ``OL_IN_PROCESS_WRITES`` env var uses a
     local connection for both reads and writes after downstream services no
     longer depend on those listeners.
     """
@@ -591,7 +592,7 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
         )
 
     conn: client.Connection | ConnectionMiddleware
-    if config.get("in_process_writes", False):
+    if get_ol_env().OL_IN_PROCESS_WRITES:
         conn = create_local_connection()
     elif config.get("connection_type") == "hybrid":
         conn = HybridConnection(

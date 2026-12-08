@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+from openlibrary.core.env import get_ol_env
 from openlibrary.plugins import ol_infobase
 from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
 
@@ -47,7 +48,7 @@ class TestFixTableOfContents:
 def test_in_process_writes_skip_legacy_write_listeners(monkeypatch):
     site = MagicMock()
     infobase = MagicMock()
-    monkeypatch.setattr(ol_infobase.app_config, "in_process_writes", True, raising=False)
+    monkeypatch.setattr(get_ol_env(), "OL_IN_PROCESS_WRITES", True)
     monkeypatch.setattr(ol_infobase.config, "errorlog", None, raising=False)
     monkeypatch.setattr(ol_infobase.config, "writelog", "/tmp/infobase-writelog", raising=False)
     monkeypatch.setattr(ol_infobase.config, "http_listeners", ["http://listener"], raising=False)
