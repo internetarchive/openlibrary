@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from infogami import config
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
+from openlibrary.core.bearer_auth import BearerIdentity  # noqa: TC001
 
 logger = logging.getLogger(__name__)
 
@@ -254,3 +255,51 @@ async def require_maintainer(
 
 
 MaintainerDep = Annotated[AuthenticatedUser, Depends(require_maintainer)]
+
+
+# --------------------------------------------------------------------------- #
+# OAuth2 bearer-token dependencies (PoC — see openlibrary/core/bearer_auth.py).
+#
+# The bearer token is validated and the patron logged into the request's site
+# connection by the request-context seam BEFORE any route runs, so cookie-based
+# endpoints work unchanged under a bearer token. These dependencies are only for
+# endpoints that want to (a) know the request was bearer-authenticated or
+# (b) enforce a token *scope* (least-privilege), which a cookie cannot express.
+# --------------------------------------------------------------------------- #
+
+
+def get_bearer_identity():
+    """FastAPI dependency: the resolved OAuth2 ``BearerIdentity`` for this
+    request, or None if the caller did not present a valid bearer token."""
+    from openlibrary.utils.request_context import bearer_identity  # noqa: PLC0415
+
+    return bearer_identity.get()
+
+
+def require_capability(capability: str):
+    """Build a dependency that requires the bearer token to carry ``capability``
+    (derived from its scopes). 401 without a bearer token, 403 if the token
+    lacks the capability.
+
+    Usage::
+
+        @router.post("/thing")
+        async def create_thing(_=Depends(require_capability("write"))):
+            ...
+    """
+
+    async def _dep(identity: Annotated[BearerIdentity | None, Depends(get_bearer_identity)]):
+        if identity is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="OAuth2 bearer token required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if not identity.has_capability(capability):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Token lacks required capability: {capability}",
+            )
+        return identity
+
+    return _dep
