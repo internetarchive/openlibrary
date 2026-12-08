@@ -97,7 +97,7 @@ table#editions thead tr th.title:focus,
 
 .editions-table th .sort-indicator__icon {
   display: none;
-  margin-left: var(--spacing-inline-xs);
+  margin-inline-start: var(--spacing-inline-xs);
 }
 
 .editions-table th:not([aria-sort]) button:enabled .sort-indicator__icon--none {
