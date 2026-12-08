@@ -17,12 +17,13 @@ import pytest
 import pytest_asyncio
 import web
 
-from openlibrary.core import async_db, import_patches
+from openlibrary.core import async_db
 from openlibrary.core import db as core_db
 from openlibrary.core.async_db import execute as async_execute
 from openlibrary.core.async_db import fetch_val
-from openlibrary.core.import_projects import ImportProjects
 from openlibrary.core.imports import Batch
+from openlibrary.core.imports import patches as import_patches
+from openlibrary.core.imports.projects import ImportProjects
 from openlibrary.utils.async_utils import async_bridge
 
 _IMPORT_BATCH_DDL = """

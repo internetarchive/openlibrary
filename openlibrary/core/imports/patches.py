@@ -11,7 +11,7 @@ and is left untouched.
 Batch routing is behind the :func:`resolve_batch` seam: an unbatched submit joins
 the account's default Project's current open Batch (per ``batch_cycle``) rather
 than minting a fresh Batch each time. Routing lives in
-:mod:`openlibrary.core.import_projects` (#14961).
+:mod:`openlibrary.core.imports.projects` (#14961).
 """
 
 from __future__ import annotations
@@ -20,16 +20,15 @@ import json
 import uuid as uuid_lib
 from typing import TYPE_CHECKING, Any, Final
 
-from openlibrary.core.import_projects import ImportProjects
-from openlibrary.core.imports import Batch
-
-from . import db  # noqa: TID251
+from openlibrary.core import db  # noqa: TID251
+from openlibrary.core.imports.projects import ImportProjects
+from openlibrary.core.imports.queue import Batch
 
 if TYPE_CHECKING:
     import web
     from psycopg import AsyncConnection
 
-    from openlibrary.core.import_projects import ImportProject
+    from openlibrary.core.imports.projects import ImportProject
 
 #: The status a submitted Patch lands in: held for a human to approve before the
 #: Courier applies it. Review-by-default is the whole point of the patches path.

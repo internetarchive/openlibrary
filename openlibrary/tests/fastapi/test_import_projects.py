@@ -1,4 +1,4 @@
-"""Tests for the v1 Projects API endpoint (``openlibrary.fastapi.import_projects``).
+"""Tests for the v1 Projects API endpoint (``openlibrary.fastapi.imports.projects``).
 
 Exercise the HTTP contract of ``PUT /api/import/projects/{project_id}`` -- the
 owner/librarian authorisation split, the 404 that hides others' Projects, the
@@ -14,8 +14,8 @@ import dataclasses
 import pytest
 from psycopg.errors import UniqueViolation
 
-from openlibrary.core.import_projects import ImportProject
-from openlibrary.fastapi.import_patches import ImportAccount, require_import_account
+from openlibrary.core.imports.projects import ImportProject
+from openlibrary.fastapi.imports.patches import ImportAccount, require_import_account
 
 _BASE_PROJECT = ImportProject(
     id=7,
@@ -63,9 +63,9 @@ def mock_model(monkeypatch):
     async def fake_batches(project_id):
         return state["batches"]
 
-    monkeypatch.setattr("openlibrary.fastapi.import_projects.ImportProjects.get", fake_get)
-    monkeypatch.setattr("openlibrary.fastapi.import_projects.ImportProjects.update_config", fake_update)
-    monkeypatch.setattr("openlibrary.fastapi.import_projects.ImportProjects.select_batches_by_project", fake_batches)
+    monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.get", fake_get)
+    monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.update_config", fake_update)
+    monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.select_batches_by_project", fake_batches)
     return state
 
 

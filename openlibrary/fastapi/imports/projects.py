@@ -1,7 +1,7 @@
 """FastAPI endpoints for the v1 Imports *Projects* API (``/api/import/projects``).
 
 A **Project** is an account's submission stream (see
-:mod:`openlibrary.core.import_projects`). ``GET`` returns a Project and its Batch
+:mod:`openlibrary.core.imports.projects`). ``GET`` returns a Project and its Batch
 history; ``PUT`` reconfigures its ``name`` and ``batch_cycle_seconds``.
 
 Authorisation mirrors the Patches API: you may touch your own Project, librarian+/
@@ -21,12 +21,9 @@ from fastapi import APIRouter, Path
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
-from openlibrary.core.import_projects import ImportProject, ImportProjects
-from openlibrary.fastapi.import_patches import (
-    _PROBLEM_RESPONSE,
-    ImportAccountDep,
-    ImportsProblem,
-)
+from openlibrary.core.imports.projects import ImportProject, ImportProjects
+from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
+from openlibrary.fastapi.imports.patches import ImportAccountDep  # noqa: TC001
 
 logger = logging.getLogger("openlibrary.import_projects")
 

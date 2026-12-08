@@ -15,7 +15,7 @@ import pytest
 from psycopg.errors import UniqueViolation
 
 from openlibrary.core.async_db import execute as async_execute
-from openlibrary.core.import_projects import ImportProject, ImportProjects
+from openlibrary.core.imports.projects import ImportProject, ImportProjects
 
 #: ``import_batch`` is defined in the infobase schema, not ``schema.sql`` (which
 #: ``pg_db`` loads), so the routing integration tests create it inline. This is a
@@ -51,9 +51,9 @@ def _sample(**overrides) -> ImportProject:
 @pytest.fixture
 def helpers():
     with (
-        patch("openlibrary.core.import_projects.fetch_all", new_callable=AsyncMock) as fetch_all,
-        patch("openlibrary.core.import_projects.fetch_one", new_callable=AsyncMock) as fetch_one,
-        patch("openlibrary.core.import_projects.execute", new_callable=AsyncMock) as execute,
+        patch("openlibrary.core.imports.projects.fetch_all", new_callable=AsyncMock) as fetch_all,
+        patch("openlibrary.core.imports.projects.fetch_one", new_callable=AsyncMock) as fetch_one,
+        patch("openlibrary.core.imports.projects.execute", new_callable=AsyncMock) as execute,
     ):
         yield SimpleNamespace(fetch_all=fetch_all, fetch_one=fetch_one, execute=execute)
 

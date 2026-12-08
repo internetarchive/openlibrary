@@ -25,9 +25,7 @@ if TYPE_CHECKING:
 
     from psycopg import AsyncConnection
 
-    #: Opens the Batch an unbatched submit lands in and returns its import_batch
-    #: id. Runs on ``conn`` (which holds the Project's row lock), so Batch and
-    #: pointer commit atomically.
+    #: Opens the Batch an unbatched submit lands in, on the caller's connection, and returns its ``import_batch`` id.
     MintBatch = Callable[["ImportProject", "AsyncConnection[Any]"], Awaitable[int]]
 
 #: Columns of ``import_projects`` every read selects, in table order.
@@ -192,7 +190,7 @@ class ImportProjects:
         its ``batch_cycle``, else open a new one via ``mint_batch`` and point the
         Project at it. ``mint_batch(project, conn)`` creates the ``import_batch``
         row on the locked connection, so Batch, reverse link, and pointer commit
-        atomically; injecting it keeps this module off the sync ``Batch`` model.
+        atomically.
         """
         async with connection() as conn:
             # Ensure the row exists before we lock it.
@@ -217,7 +215,7 @@ class ImportProjects:
                 return project.current_batch_id, project
 
             batch_id = await mint_batch(project, conn)
-            # Stamp the reverse link (batch history); same txn as the pointer update below.
+            # Stamp the reverse link (batch history).
             await conn.execute(
                 "UPDATE import_batch SET project_id = %(project_id)s WHERE id = %(batch_id)s",
                 {"project_id": project.id, "batch_id": batch_id},

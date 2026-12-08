@@ -1,4 +1,4 @@
-"""Tests for the v1 Patches service layer (:mod:`openlibrary.core.import_patches`).
+"""Tests for the v1 Patches service layer (:mod:`openlibrary.core.imports.patches`).
 
 These run against a real in-memory SQLite ``import_batch`` / ``import_item``
 schema (the same fixture shape as :mod:`test_imports_refresh`), so a "real write
@@ -18,9 +18,9 @@ from typing import Final
 import pytest
 import web
 
-from openlibrary.core import import_patches
 from openlibrary.core.db import get_db
 from openlibrary.core.imports import Batch
+from openlibrary.core.imports import patches as import_patches
 
 IMPORT_BATCH_DDL: Final = "CREATE TABLE import_batch (id integer primary key, name text, submitter text, submit_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP);"
 IMPORT_ITEM_DDL: Final = """
