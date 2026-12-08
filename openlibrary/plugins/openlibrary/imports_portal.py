@@ -498,9 +498,9 @@ SUBMIT_CONCEPTS = (
         "Project",
         IN_PROGRESS,
         'A flexible label that organizes an import stream or use case — a "BookSpace Covers Writeback" '
-        "project, say. A Project may set a `batch_cycle` (daily, weekly, monthly); submit Patches to the "
-        "Project and they are routed to the right Batch for the current cycle window, so you need not name a "
-        "Batch yourself.",
+        "project, say. A Project sets a `batch_cycle_seconds` (integer seconds; default 86400 = 1 day); submit "
+        "Patches to the Project and they are routed to the right Batch for the current cycle window, so you need "
+        "not name a Batch yourself.",
     ),
     Concept(
         "default-routing",
@@ -662,9 +662,20 @@ API_ENDPOINTS = (
     ),
     ApiEndpoint("GET", "/api/import/batches/{batch_id}/patches", "List the Patches in a Batch; filter with `?status=`."),
     ApiEndpoint("POST", "/api/import/batches/{batch_id}/patches", "Submit one or many Patches to a specific Batch."),
-    ApiEndpoint("POST", "/api/import/projects", "Create a Project (optionally with a `batch_cycle`)."),
-    ApiEndpoint("GET", "/api/import/projects", "List your Projects (`?scope=all` if privileged)."),
-    ApiEndpoint("GET", "/api/import/projects/{project_id}", "Fetch a Project and its Batches."),
+    ApiEndpoint(
+        "POST",
+        "/api/import/projects",
+        "Create a Project (optionally with a `batch_cycle_seconds`, integer seconds; default 86400 = 1 day). Deferred for v1 — your "
+        "default Project is created automatically on your first unbatched submit, so you need not create one.",
+    ),
+    ApiEndpoint("GET", "/api/import/projects", "List your Projects (`?scope=all` if privileged). Deferred for v1."),
+    ApiEndpoint("GET", "/api/import/projects/{project_id}", "Fetch a Project — its config (incl. `batch_cycle_seconds`) and its Batches."),
+    ApiEndpoint(
+        "PUT",
+        "/api/import/projects/{project_id}",
+        "Reconfigure a Project's `name` and/or `batch_cycle_seconds` (integer seconds; default 86400 = 1 day). Your own, or any if "
+        "privileged; the body accepts exactly the `batch_cycle_seconds` GET returns.",
+    ),
     ApiEndpoint(
         "POST",
         "/api/import/projects/{project_id}/patches",

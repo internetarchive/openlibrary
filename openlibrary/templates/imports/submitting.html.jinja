@@ -101,10 +101,10 @@
         <h3 class="ds-section__title">Creating Projects <span class="imports-status imports-status--in-progress">In progress</span></h3>
         <p class="ds-section__blurb">
             Projects are in development. A Project will let you name an import stream once — a
-            <em>“BookService nightly”</em> project, say — give it a <code>batch_cycle</code> (daily, weekly,
-            monthly), and submit Patches to it without naming a Batch each time; the Project routes each Patch into the right
-            Batch for the current cycle. Until Projects ship, a Batch with no Project falls to your account's default,
-            daily-cycle Project automatically.
+            <em>“BookService nightly”</em> project, say — give it a <code>batch_cycle_seconds</code> (integer
+            seconds; default <code>86400</code> = 1 day), and submit Patches to it without naming a Batch each time; the
+            Project routes each Patch into the right Batch for the current cycle. Until Projects ship, a Batch with no
+            Project falls to your account's default, daily-cycle Project automatically.
         </p>
     </section>
     <section class="ds-section" id="review">
