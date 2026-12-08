@@ -62,26 +62,6 @@ pages = APIRouter(route_class=SitePageRoute)
 SHOW_INTERNAL_IN_SCHEMA = get_ol_env().LOCAL_DEV
 
 
-def _run_with_web_ctx_ip(client_ip: str, cookie_header: str, func, *args, **kwargs):
-    """Run legacy code with the request IP and cookies set on web.ctx."""
-    original_env = web.ctx.get("env")
-    original_cookies = web.ctx.pop("_parsed_cookies", None)
-    env = dict(original_env or {})
-    env["HTTP_COOKIE"] = cookie_header
-    web.ctx.env = env
-    with web_ctx_ip(client_ip):
-        try:
-            return func(*args, **kwargs)
-        finally:
-            web.ctx.pop("_parsed_cookies", None)
-            if original_cookies is not None:
-                web.ctx._parsed_cookies = original_cookies
-            if original_env is None:
-                del web.ctx.env
-            else:
-                web.ctx.env = original_env
-
-
 # Allow overriding ia_sync_secret via env var (for dev/test environments).
 # Legacy production config sets this value outside the repo.
 _ia_sync_secret = os.getenv("IA_SYNC_SECRET")
@@ -429,6 +409,11 @@ def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
         return audit_accounts(**kwargs)
 
 
+def _login_sync(client_ip: str, cookie_header: str, username: str, password: str) -> None:
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        site.get().login(username, password)
+
+
 async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
     # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
     return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
@@ -447,8 +432,6 @@ async def _login_json(request: Request, client_ip: str) -> Response:
 
     # Try S3 authentication first, fallback to infogami user/pass
     if access and secret:
-        # audit_accounts can create or activate the OL account, which writes an
-        # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
         audit = await _audit_accounts(
             request,
             client_ip,
@@ -475,7 +458,7 @@ async def _login_json(request: Request, client_ip: str) -> Response:
     username = body.get("username", "")
     password = body.get("password", "")
     try:
-        await run_in_threadpool(_run_with_web_ctx_ip, client_ip, request.headers.get("cookie", ""), site.get().login, username, password)
+        await run_in_threadpool(_login_sync, client_ip, request.headers.get("cookie", ""), username, password)
     except Exception as e:  # noqa: BLE001 - mirror web.py, which 400s on any login failure
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     response = Response(status_code=status.HTTP_200_OK)
@@ -560,8 +543,6 @@ async def login(
     test = form_data.test or q.get("test", "").lower() in ("yes", "true", "on", "1")
 
     # Call the EXACT same audit function that web.py uses
-    # audit_accounts can create or activate the OL account, which writes an
-    # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
     audit = await _audit_accounts(
         request,
         client_ip,

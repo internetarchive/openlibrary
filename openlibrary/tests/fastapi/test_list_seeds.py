@@ -111,43 +111,25 @@ class TestListSeedsPost:
         assert response.status_code == 403
         assert response.json() == {"detail": "Permission denied."}
 
-    def test_post_seeds_conflict_returns_409(self, fastapi_client, mock_authenticated_user):
-        """Concurrent edits should surface Infobase's conflict response, not a 500."""
+    @pytest.mark.parametrize(
+        ("status", "error_json", "expected_detail"),
+        [
+            # Concurrent edits surface Infobase's conflict response, not a 500.
+            ("409 Conflict", '{"error":"conflict"}', '{"error":"conflict"}'),
+            # In-process Infobase puts raw exception text in a 500; it must not reach the client.
+            ("500 Internal Server Error", '{"error": "unknown", "message": "psycopg2 secret detail"}', "Internal error."),
+        ],
+    )
+    def test_post_seeds_infobase_error(self, fastapi_client, mock_authenticated_user, status, error_json, expected_detail):
         with (
             patch("openlibrary.fastapi.lists.site") as mock_site_context,
-            patch(
-                "openlibrary.fastapi.lists._process_seeds_update",
-                side_effect=ClientException("409 Conflict", "conflict", '{"error":"conflict"}'),
-            ),
+            patch("openlibrary.fastapi.lists._process_seeds_update", side_effect=ClientException(status, "msg", error_json)),
         ):
-            mock_list = MagicMock()
             mock_site = MagicMock()
-            mock_site.get.return_value = mock_list
             mock_site.can_write.return_value = True
             mock_site_context.get.return_value = mock_site
 
             response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [], "remove": []})
 
-        assert response.status_code == 409
-        assert response.json() == {"detail": '{"error":"conflict"}'}
-
-    def test_post_seeds_infobase_500_hides_internal_message(self, fastapi_client, mock_authenticated_user):
-        """With in-process writes, an Infobase 500 carries the raw exception text; it must not reach the client."""
-        internal = '{"error": "unknown", "message": "psycopg2.errors.Foo: secret detail"}'
-        with (
-            patch("openlibrary.fastapi.lists.site") as mock_site_context,
-            patch(
-                "openlibrary.fastapi.lists._process_seeds_update",
-                side_effect=ClientException("500 Internal Server Error", "psycopg2.errors.Foo: secret detail", internal),
-            ),
-        ):
-            mock_list = MagicMock()
-            mock_site = MagicMock()
-            mock_site.get.return_value = mock_list
-            mock_site.can_write.return_value = True
-            mock_site_context.get.return_value = mock_site
-
-            response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [], "remove": []})
-
-        assert response.status_code == 500
-        assert response.json() == {"detail": "Internal error."}
+        assert response.status_code == int(status.split()[0])
+        assert response.json() == {"detail": expected_detail}

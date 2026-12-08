@@ -1,6 +1,8 @@
 # This will be moved to core soon.
 import json
 
+import pytest
+
 from infogami import config
 from openlibrary.plugins.openlibrary import connection as connections
 
@@ -129,42 +131,19 @@ class TestMigrationMiddleware:
 
 
 class TestOLConnection:
-    def _configure(self, monkeypatch):
+    @pytest.mark.parametrize(("in_process_writes", "connection_types"), [(True, ["local"]), (False, ["local", "remote"])])
+    def test_in_process_writes_flag(self, monkeypatch, in_process_writes, connection_types):
+        monkeypatch.setattr(config, "in_process_writes", in_process_writes, raising=False)
         monkeypatch.setattr(config, "connection_type", "hybrid", raising=False)
         monkeypatch.setattr(config, "memcache_servers", None, raising=False)
         monkeypatch.setattr(config, "upstream_to_www_migration", False, raising=False)
         monkeypatch.setattr(config, "infobase_server", "infobase:7000", raising=False)
         monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
         monkeypatch.setattr(connections, "_update_infobase_config", lambda: None)
-
-    def test_in_process_writes_use_local_connection(self, monkeypatch):
-        self._configure(monkeypatch)
-        monkeypatch.setattr(config, "in_process_writes", True, raising=False)
         calls = []
-
-        def connect(**kwargs):
-            calls.append(kwargs)
-            return object()
-
-        monkeypatch.setattr(connections.client, "connect", connect)
+        monkeypatch.setattr(connections.client, "connect", lambda **kwargs: calls.append(kwargs) or object())
 
         conn = connections.OLConnection()
 
-        assert [call["type"] for call in calls] == ["local"]
-        assert not isinstance(conn.conn, connections.HybridConnection)
-
-    def test_hybrid_remains_default(self, monkeypatch):
-        self._configure(monkeypatch)
-        monkeypatch.setattr(config, "in_process_writes", False, raising=False)
-        calls = []
-
-        def connect(**kwargs):
-            calls.append(kwargs)
-            return object()
-
-        monkeypatch.setattr(connections.client, "connect", connect)
-
-        conn = connections.OLConnection()
-
-        assert [call["type"] for call in calls] == ["local", "remote"]
-        assert isinstance(conn.conn, connections.HybridConnection)
+        assert [call["type"] for call in calls] == connection_types
+        assert isinstance(conn.conn, connections.HybridConnection) is not in_process_writes
