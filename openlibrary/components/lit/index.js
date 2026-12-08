@@ -38,3 +38,4 @@ export { OlBookLists } from './OlBookLists.js';
 export { OlTabs } from './OlTabs.js';
 export { OlSnippetCard } from './OlSnippetCard.js';
 export { OlSearchStatus } from './OlSearchStatus.js';
+export { OlSocialFeed } from './OlSocialFeed.js';
