@@ -4,7 +4,17 @@ import json
 from unittest.mock import patch
 from urllib.parse import unquote
 
+import pytest
+from fastapi.testclient import TestClient
+
+from openlibrary.fastapi.borrow import pages, router
 from openlibrary.plugins.upstream.borrow import BorrowNotFound, BorrowRedirect
+
+
+@pytest.fixture
+def fastapi_client(site_page_app) -> TestClient:
+    """The borrow routes, with the per-request context the site shell needs."""
+    return TestClient(site_page_app(pages, router))
 
 
 class TestBorrowRoute:
@@ -41,6 +51,17 @@ class TestBorrowRoute:
         assert response.status_code == 303
         set_cookie_headers = response.headers.get_list("set-cookie")
         assert any("session=" in h for h in set_cookie_headers)
+
+    def test_interstitial_is_served_in_the_site_shell(self, fastapi_client):
+        interstitial = '<div id="contentBody" class="interstitial" data-url="https://example.org/book" data-wait="5"></div>'
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=interstitial):
+            response = fastapi_client.get("/books/OL1M/x/borrow", follow_redirects=False)
+
+        assert response.status_code == 200
+        assert interstitial in response.text
+        # The shell loads the JS bundle, whose interstitial.js runs the countdown.
+        assert "<html" in response.text
+        assert "static/build/js/all.js" in response.text
 
     def test_slug_segment_is_ignored(self, fastapi_client):
         """The slug is required by the route (always present in real links --

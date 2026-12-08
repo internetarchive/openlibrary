@@ -346,6 +346,8 @@ def test_login_json_falls_back_to_infogami_login(fastapi_client, monkeypatch):
     monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", True)
     mock_site_instance = MagicMock()
     mock_site_instance._conn.get_auth_token.return_value = "auth_token"
+    seen = {}
+    mock_site_instance.login.side_effect = lambda *_: seen.update(ip=web.ctx.ip, pda=web.cookies().get("pda"))
     mock_site = MagicMock()
     mock_site.get.return_value = mock_site_instance
 
@@ -353,10 +355,13 @@ def test_login_json_falls_back_to_infogami_login(fastapi_client, monkeypatch):
         response = fastapi_client.post(
             "/account/login",
             json={"username": "openlibrary", "password": "secret"},
+            headers={"Cookie": "pda=session"},
             follow_redirects=False,
         )
     assert response.status_code == 200
     mock_site_instance.login.assert_called_once_with("openlibrary", "secret")
+    # Infobase stamps the login transaction with web.ctx.ip and reads its auth cookie from web.cookies().
+    assert seen == {"ip": _CLIENT_IP, "pda": "session"}
     set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
     assert any(header.startswith(f"{config.login_cookie_name}=auth_token") for header in set_cookies)
 

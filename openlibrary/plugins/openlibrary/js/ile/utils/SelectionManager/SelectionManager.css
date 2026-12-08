@@ -33,12 +33,20 @@
   z-index: var(--ile-toolbar-z-index);
   font-size: 0.9em;
 }
+#ile-toolbar[hidden] {
+  display: none;
+}
 /* Toasts also stack at the bottom of the viewport; while the toolbar is shown,
    lift them above it (its 12px offset + ~40px height) instead of covering it. */
 body.ile-toolbar-open ol-toast-region {
   bottom: calc(52px + var(--spacing-inset-md));
 }
-#ile-toolbar a {
+#ile-toolbar button[data-ile-action] {
+  background: none;
+  border: 0;
+  font: inherit;
+}
+#ile-toolbar :is(a, button[data-ile-action]) {
   padding: 4px 16px;
   display: inline-block;
   color: var(--ile-toolbar-text-color);
@@ -80,8 +88,10 @@ body.ile-toolbar-open ol-toast-region {
 #ile-drag-status .images li:first-child {
   flex-shrink: 0;
 }
-#ile-drag-actions a:hover {
-  background: rgba(0, 0, 0, 0.15);
+@media (hover: hover) {
+  #ile-drag-actions :is(a, button[data-ile-action]):hover {
+    background: rgba(0, 0, 0, 0.15);
+  }
 }
 /* The menu's panel inherits its text color from here, not from the toolbar. */
 #ile-drag-actions ol-menu-popover {

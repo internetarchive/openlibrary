@@ -8,6 +8,7 @@ import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from math import ceil
 from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
@@ -45,7 +46,9 @@ from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
+from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 logger = logging.getLogger("openlibrary.fastapi.account")
@@ -88,6 +91,51 @@ def _cookie_secure() -> bool:
     # localhost), so only set Secure outside local dev. Read per request so
     # tests can override LOCAL_DEV.
     return not get_ol_env().LOCAL_DEV
+
+
+def _follows_page(username: str, key: str, page: str, request: Request) -> SitePage:
+    if not site.get().get(f"/people/{username}"):
+        return SitePage(
+            render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path),
+            page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    page_size = 25
+    follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
+    total_pages = max(1, ceil(follow_count / page_size))
+    # Out-of-range pages are clamped, and anything that isn't a number is page 1.
+    page_number = min(total_pages, max(1, int(page))) if page.isdigit() else 1
+    offset = (page_number - 1) * page_size
+    follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
+
+    mb = MyBooksTemplate(username, "following")
+    pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
+    title = _(key.capitalize())
+    body = render_jinja_template(
+        "account/follows.html.jinja",
+        mb=mb,
+        key=key,
+        follows=follows,
+        page=page_number,
+        total_pages=total_pages,
+        header_title=title,
+        request_path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+        shelf_ids=shelf_ids(),
+        year=current_year(),
+        pending_action_msg=pending_action_msg,
+    )
+    return SitePage(body, page=PageMeta(title=title))
+
+
+@pages.get("/people/{username}/followers")
+def followers(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
+    return _follows_page(username, "followers", page, request)
+
+
+@pages.get("/people/{username}/following")
+def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
+    return _follows_page(username, "following", page, request)
 
 
 class AccountLoansResponse(BaseModel):
@@ -360,6 +408,11 @@ def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
         return audit_accounts(**kwargs)
 
 
+def _login_sync(client_ip: str, cookie_header: str, username: str, password: str) -> None:
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        site.get().login(username, password)
+
+
 async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
     # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
     return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
@@ -404,7 +457,7 @@ async def _login_json(request: Request, client_ip: str) -> Response:
     username = body.get("username", "")
     password = body.get("password", "")
     try:
-        site.get().login(username, password)
+        await run_in_threadpool(_login_sync, client_ip, request.headers.get("cookie", ""), username, password)
     except Exception as e:  # noqa: BLE001 - mirror web.py, which 400s on any login failure
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     response = Response(status_code=status.HTTP_200_OK)
@@ -680,3 +733,11 @@ async def verify_human_challenge() -> Response:
     )
     stats.increment("ol.verify_human.verified")
     return response
+
+
+@pages.get("/account/email/forgot-ia")
+async def account_email_forgot_ia() -> SitePage:
+    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup,
+    # so only this method moves here. web.py also serves GET until ops routes it here.
+    body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))

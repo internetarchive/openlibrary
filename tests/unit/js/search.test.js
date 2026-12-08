@@ -6,7 +6,7 @@ function createAsyncSearchFacets() {
     facets.dataset.asyncLoad = 'true';
     facets.dataset.param = '{}';
     facets.innerHTML = `
-        <p class="search-facets-error ui-helper-hidden" role="status">Search filters are temporarily unavailable.</p>
+        <p class="search-facets-error" role="status" hidden>Search filters are temporarily unavailable.</p>
         <div class="facet"><span class="small">Loading...</span></div>
     `;
     return facets;
@@ -27,19 +27,19 @@ class ImmediatelyVisibleObserver {
 
 function searchFacetsMarkup({ total = 5, initial = 2, increment = 2, visible = initial } = {}) {
     const entries = Array.from({ length: total }, (_, index) => {
-        const hidden = index >= visible ? ' ui-helper-hidden' : '';
-        return `<div class="facetEntry${hidden}">Facet ${index + 1}</div>`;
+        const hidden = index >= visible ? ' hidden' : '';
+        return `<div class="facetEntry"${hidden}>Facet ${index + 1}</div>`;
     }).join('');
 
     return `
         <div id="searchFacets" data-async-load="false" data-param="{}" data-config='${JSON.stringify({ start_facet_count: initial, facet_inc: increment })}'>
-            <p class="search-facets-error ui-helper-hidden" role="status">Search filters are temporarily unavailable.</p>
+            <p class="search-facets-error" role="status" hidden>Search filters are temporarily unavailable.</p>
             <div class="facet test">
                 ${entries}
                 <div class="facetMoreLess">
-                    <span class="header_more" data-header="test"><a id="test_more" href="#more">More</a></span>
-                    <span id="test_bull" class="header_bull">&bull;</span>
-                    <span class="header_less" data-header="test"><a id="test_less" class="ui-helper-hidden" href="#less">Less</a></span>
+                    <span class="header_more" data-header="test"><button type="button" id="test_more" class="text-button">More</button></span>
+                    <span id="test_bull" class="header_bull" hidden>&bull;</span>
+                    <span class="header_less" data-header="test"><button type="button" id="test_less" class="text-button" hidden>Less</button></span>
                 </div>
             </div>
         </div>
@@ -47,11 +47,11 @@ function searchFacetsMarkup({ total = 5, initial = 2, increment = 2, visible = i
 }
 
 function expectFacetVisibility(count, { more, less }) {
-    const visibleEntries = document.querySelectorAll('.facetEntry:not(.ui-helper-hidden)');
+    const visibleEntries = document.querySelectorAll('.facetEntry:not([hidden])');
     expect(Array.from(visibleEntries, entry => entry.textContent)).toEqual(Array.from({ length: count }, (_, index) => `Facet ${index + 1}`));
-    expect(document.getElementById('test_more').classList.contains('ui-helper-hidden')).toBe(!more);
-    expect(document.getElementById('test_less').classList.contains('ui-helper-hidden')).toBe(!less);
-    expect(document.getElementById('test_bull').classList.contains('ui-helper-hidden')).toBe(!(more && less));
+    expect(document.getElementById('test_more').hidden).toBe(!more);
+    expect(document.getElementById('test_less').hidden).toBe(!less);
+    expect(document.getElementById('test_bull').hidden).toBe(!(more && less));
 }
 
 describe('initSearchFacets', () => {
@@ -125,7 +125,7 @@ describe('initSearchFacets', () => {
 
         await initSearchFacets(loadingSidebar);
 
-        expect(document.querySelector('.search-facets-error').classList.contains('ui-helper-hidden')).toBe(false);
+        expect(document.querySelector('.search-facets-error').hidden).toBe(false);
         expect(document.querySelector('.facet')).toBeNull();
         expect(document.body.textContent).not.toContain('Loading...');
     });
@@ -147,7 +147,7 @@ describe('initSearchFacets', () => {
 
         await initSearchFacets(loadingSidebar);
 
-        expect(document.querySelector('.search-facets-error').classList.contains('ui-helper-hidden')).toBe(false);
+        expect(document.querySelector('.search-facets-error').hidden).toBe(false);
         expect(document.body.textContent).not.toContain('undefined');
         expect(document.body.textContent).not.toContain('Unable to render this page.');
     });

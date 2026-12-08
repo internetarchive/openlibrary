@@ -75,9 +75,23 @@ const DESCRIBED = [
     '.github/workflows/code_review_report.yml',
     '.github/workflows/code_review.md',
     '.pr_agent.toml',
-    ...['range', 'post', 'resolve', 'status', 'pending', 'awaiting', 'gate', 'analyze_gate', 'config', 'linked_issues', 'shared', 'reply'].map(
-        n => `${SCRIPTS}/${n}.cjs`
-    )
+    ...[
+        'range',
+        'post',
+        'resolve',
+        'status',
+        'pending',
+        'awaiting',
+        'gate',
+        'analyze_gate',
+        'config',
+        'linked_issues',
+        'shared',
+        'reply',
+        'summary_comment',
+        'held_back',
+        'held_back_label'
+    ].map(n => `${SCRIPTS}/${n}.cjs`)
 ];
 test('every file the doc describes starts with a note to update the doc', () => {
     for (const f of DESCRIBED) {

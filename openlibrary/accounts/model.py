@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Literal, TypedDict
 
+import anyio
 import requests
 import web
 from validate_email import validate_email
@@ -501,14 +502,18 @@ class Account(web.storage):
 
         ``ip`` is the client IP. Infobase stamps it on the transaction that
         clears the profile page, read from the thread-local ``web.ctx.ip``,
-        which FastAPI never sets. It is set only around that synchronous
-        step, not across the awaits below, so it can't leak into other
-        requests running on the same event loop.
+        which FastAPI never sets. That synchronous step runs on a worker
+        thread with ``web.ctx.ip`` set only there, so it doesn't block the
+        event loop or leak into other requests.
         """
         if not test:
-            with web_ctx_ip(ip):
-                self._delete_infobase_data()
+            await anyio.to_thread.run_sync(self._delete_infobase_data_with_ip, ip)
         return await self._anonymize_tables(test)
+
+    def _delete_infobase_data_with_ip(self, ip: str) -> None:
+        """Run the Infobase cleanup with ``web.ctx.ip`` set to the client IP."""
+        with web_ctx_ip(ip):
+            self._delete_infobase_data()
 
     def anonymize_sync(self, test: bool = False) -> AccountAnonymizationResult:
         """Synchronous bridge for the legacy web.py account and admin routes.

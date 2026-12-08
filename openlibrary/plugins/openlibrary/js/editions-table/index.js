@@ -1,121 +1,126 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import 'datatables.net-dt';
-import '../../../../../static/css/legacy-datatables.css';
 import { _, fmt } from '../i18n.js';
 
 const DEFAULT_LENGTH = 3;
 const LS_RESULTS_LENGTH_KEY = 'editions-table.resultsLength';
-// DataTables' default layout ('lfrtip') minus 'p' — <ol-pagination> is the pager.
-const DATATABLES_DOM = 'lfrti';
+const initialized = new WeakSet();
 
-/** DataTables' own text; its `_MENU_`-style tokens fill the named placeholders. */
-function datatablesLanguage() {
-    return {
-        // NOTE: %(menu)s is a dropdown of how many editions to show per page.
-        lengthMenu: fmt(_('Show %(menu)s entries'), { menu: '_MENU_' }),
-        search: _('Search:'),
-        info: fmt(_('Showing %(start)s to %(end)s of %(total)s entries'), { start: '_START_', end: '_END_', total: '_TOTAL_' }),
-        infoEmpty: _('Showing 0 to 0 of 0 entries'),
-        infoFiltered: fmt(_('(filtered from %(max)s total entries)'), { max: '_MAX_' }),
-        zeroRecords: _('No matching records found'),
-        emptyTable: _('No data available in table')
-    };
-}
-
-/**
- * Point the template-rendered <ol-pagination> at the DataTable's paging state.
- * @param {object} table - DataTables API instance for #editions
- */
-function initPagination(table) {
-    const wrapper = document.getElementById('editions-pagination');
-    if (!wrapper) {
-        return;
-    }
-    const pagination = wrapper.querySelector('ol-pagination');
-
-    // Attributes rather than properties, so the values survive if the custom
-    // element hasn't upgraded yet.
-    function syncPagination() {
-        const info = table.page.info();
-        pagination.setAttribute('total-pages', info.pages);
-        pagination.setAttribute('current-page', info.page + 1);
-        wrapper.hidden = info.pages < 2;
-    }
-
-    pagination.addEventListener('ol-pagination-change', function (e) {
-        // The component renders anchors; cancelling keeps paging client-side.
-        e.preventDefault();
-        table.page(e.detail.page - 1).draw('page');
-    });
-    $('#editions').on('draw.dt', syncPagination);
-    // The initializing draw already happened by the time we get here.
-    syncPagination();
+function foldSearch(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 export function initEditionsTable() {
-    let currentLength;
-    // Prevent reinitialization of the editions datatable
-    if ($.fn.DataTable.isDataTable($('#editions'))) {
-        return;
-    }
-    $('#editions th.title').on('mouseover', function () {
-        if ($(this).hasClass('sorting_asc')) {
-            $(this).attr('title', _('Sort latest to earliest'));
-        } else if ($(this).hasClass('sorting_desc')) {
-            $(this).attr('title', _('Sort earliest to latest'));
-        } else {
-            $(this).attr('title', _('Sort by publish date'));
-        }
+    const table = document.querySelector('#editions.editions-table--progressively-enhanced');
+    if (!table || initialized.has(table)) return;
+    initialized.add(table);
+
+    const body = table.tBodies[0];
+    const headers = Array.from(table.tHead.rows[0].cells);
+    const rows = Array.from(body.rows, row => {
+        const isbns = row.cells[0].dataset.isbns ?? '';
+        return {
+            element: row,
+            sort: Array.from(row.cells, cell => cell.dataset.sort ?? ''),
+            search: foldSearch([row.textContent, isbns, isbns.replaceAll('-', '')].join(' ').replace(/\s+/g, ' '))
+        };
     });
-    $('#editions th.read').on('mouseover', function () {
-        if ($(this).hasClass('sorting_asc')) {
-            $(this).attr('title', _('Push readable versions to the bottom'));
-        } else if ($(this).hasClass('sorting_desc')) {
-            $(this).attr('title', _('Sort by editions to read'));
-        } else {
-            $(this).attr('title', _('Available to read'));
+    const controls = document.getElementById('editions-controls');
+    const length = controls?.querySelector('select');
+    const search = controls?.querySelector('input');
+    const info = document.getElementById('editions-info');
+    const pager = document.getElementById('editions-pagination');
+    const pagination = pager.querySelector('ol-pagination');
+    const paginated = rows.length >= 4;
+    const empty = document.createElement('tr');
+    empty.insertCell().colSpan = headers.length;
+    empty.cells[0].textContent = _('No matching records found');
+
+    let column = 1;
+    let ascending = true;
+    let page = 1;
+    let terms = [];
+
+    function render() {
+        const filtered = rows.filter(row => terms.every(term => row.search.includes(term)));
+        const size = paginated && length.value !== '-1' ? Number(length.value) : Math.max(1, rows.length);
+        const pages = Math.ceil(filtered.length / size);
+        page = Math.min(page, Math.max(1, pages));
+        const start = (page - 1) * size;
+        const visible = filtered.slice(start, start + size);
+        body.replaceChildren(...(visible.length ? visible.map(row => row.element) : [empty]));
+
+        pagination.setAttribute('total-pages', String(pages));
+        pagination.setAttribute('current-page', String(page));
+        pager.hidden = pages < 2;
+        if (paginated) {
+            const summary = visible.length
+                ? fmt(_('Showing %(start)s to %(end)s of %(total)s entries'), { start: start + 1, end: start + visible.length, total: filtered.length })
+                : _('Showing 0 to 0 of 0 entries');
+            const filteredSummary = filtered.length < rows.length ? fmt(_('(filtered from %(max)s total entries)'), { max: rows.length }) : '';
+            info.textContent = [summary, filteredSummary].filter(Boolean).join(' ');
         }
+
+        table.dispatchEvent(new Event('editions-table-draw', { bubbles: true }));
+    }
+
+    function updateSort() {
+        rows.sort((left, right) => {
+            const a = left.sort[column];
+            const b = right.sort[column];
+            if (a === b) return 0;
+            return (a < b ? -1 : 1) * (ascending ? 1 : -1);
+        });
+        const titles = [
+            column !== 0 ? _('Sort by publish date') : ascending ? _('Sort latest to earliest') : _('Sort earliest to latest'),
+            column !== 1 ? _('Available to read') : ascending ? _('Push readable versions to the bottom') : _('Sort by editions to read')
+        ];
+        headers.forEach((header, index) => {
+            if (index === column) header.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+            else header.removeAttribute('aria-sort');
+            header.querySelector('button').title = titles[index];
+        });
+    }
+
+    headers.forEach((header, index) => {
+        const button = header.querySelector('button');
+        button.disabled = false;
+        button.addEventListener('click', () => {
+            ascending = column !== index || !ascending;
+            column = index;
+            page = 1;
+            updateSort();
+            render();
+        });
     });
 
-    $('#editions').on('length.dt', function (e, settings, length) {
-        localStorage.setItem(LS_RESULTS_LENGTH_KEY, length);
-    });
-
-    const rowCount = $('#editions tbody tr').length;
-    if (rowCount < 4) {
-        $('#editions').DataTable({
-            aoColumns: [{ sType: 'html' }, null],
-            order: [[1, 'asc']],
-            bPaginate: false,
-            bInfo: false,
-            bFilter: false,
-            bStateSave: false,
-            bAutoWidth: false,
-            language: datatablesLanguage()
+    if (paginated) {
+        const saved = localStorage.getItem(LS_RESULTS_LENGTH_KEY);
+        length.value = Array.from(length.options).some(option => option.value === saved) ? saved : String(DEFAULT_LENGTH);
+        // Translators can place the select anywhere in the label.
+        const [before, after] = _('Show %(menu)s entries').split('%(menu)s');
+        length.before(before);
+        length.after(after ?? '');
+        controls.hidden = false;
+        info.hidden = false;
+        search.addEventListener('input', () => {
+            terms = Array.from(foldSearch(search.value).matchAll(/"([^"]+)"|(\S+)/g), match => match[1] ?? match[2]);
+            page = 1;
+            render();
         });
-    } else {
-        currentLength = Number(localStorage.getItem(LS_RESULTS_LENGTH_KEY));
-        const table = $('#editions').DataTable({
-            aoColumns: [{ sType: 'html' }, null],
-            order: [[1, 'asc']],
-            lengthMenu: [
-                [3, 10, 25, 50, 100, -1],
-                [3, 10, 25, 50, 100, _('All')]
-            ],
-            dom: DATATABLES_DOM,
-            bPaginate: true,
-            bInfo: true,
-            bFilter: true,
-            bStateSave: false,
-            bAutoWidth: false,
-            language: datatablesLanguage(),
-            pageLength: currentLength ? currentLength : DEFAULT_LENGTH,
-            drawCallback: function () {
-                window.ILE?.selectionManager.refreshEditionRows();
-            }
+        let sizeBeforeChange = Number(length.value);
+        length.addEventListener('change', () => {
+            const previousStart = (page - 1) * sizeBeforeChange;
+            sizeBeforeChange = Number(length.value);
+            page = sizeBeforeChange > 0 ? Math.floor(previousStart / sizeBeforeChange) + 1 : 1;
+            localStorage.setItem(LS_RESULTS_LENGTH_KEY, length.value);
+            render();
         });
-        initPagination(table);
+        pagination.addEventListener('ol-pagination-change', event => {
+            event.preventDefault();
+            page = event.detail.page;
+            render();
+        });
     }
+
+    updateSort();
+    render();
 }

@@ -7,7 +7,7 @@ import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
-import { queueAction } from './utils';
+import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
@@ -52,14 +52,14 @@ initAnalytics();
 
 // Initialise some things
 $(function () {
-    const $autocomplete = $('.multi-input-autocomplete');
-    if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init());
-    }
-
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
+    }
+
+    // Empty fields a reader can fill in from the book page
+    if (document.querySelector('[data-book-fill-drawer]')) {
+        import('./book-fill').then(module => module.init());
     }
 
     // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
@@ -78,7 +78,9 @@ $(function () {
     }
 
     // hide all images in .no-img
-    $('.no-img img').hide();
+    document.querySelectorAll('.no-img img').forEach(image => {
+        image.style.display = 'none';
+    });
 
     init();
 
@@ -174,8 +176,9 @@ $(function () {
     }
 
     // conditionally load submission js for login form
-    if (document.querySelector('form[name=login]')) {
-        import('./signup.js').then(module => module.initLoginForm());
+    const loginForm = document.querySelector('form[name=login]');
+    if (loginForm) {
+        import('./signup.js').then(module => module.initLoginForm(loginForm));
     }
 
     // Book page subject rows collapse to one line with a "+N" chip
@@ -202,9 +205,9 @@ $(function () {
         import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
     }
 
-    // conditionally load list seed item deletion dialog functionality based on id on lists pages
-    if (document.getElementById('listResults')) {
-        import('./lists/ListViewBody.js');
+    const listResults = document.getElementById('listResults');
+    if (listResults) {
+        import('./lists/ListViewBody.js').then(module => module.initListDeletion(listResults));
     }
 
     // Snippets feed page (/snippets)
@@ -238,7 +241,7 @@ $(function () {
         import('./readinglog_stats').then(module => module.init(readingLogConfig));
     }
 
-    if ($('.lazy-thing-preview').length) {
+    if (document.querySelector('.lazy-thing-preview')) {
         import('./lazy-thing-preview').then(module => new module.LazyThingPreview().init());
     }
 
@@ -250,9 +253,8 @@ $(function () {
 
     const observationModalLinks = document.querySelectorAll('.observations-modal-link');
     const notesModalLinks = document.querySelectorAll('.notes-modal-link');
-    const $notesPageButtons = $('.note-page-buttons');
-    const $shareModalLinks = $('.share-modal-link');
-    if (observationModalLinks.length || notesModalLinks.length || $notesPageButtons.length || $shareModalLinks.length) {
+    const notesList = document.querySelector('.note-page-buttons')?.closest('.list-container');
+    if (observationModalLinks.length || notesModalLinks.length || notesList) {
         import('./modals').then(module => {
             if (observationModalLinks.length) {
                 module.initObservationsModal(observationModalLinks);
@@ -260,35 +262,18 @@ $(function () {
             if (notesModalLinks.length) {
                 module.initNotesModal(notesModalLinks);
             }
-            if ($notesPageButtons.length) {
-                module.addNotesPageButtonListeners();
-            }
-            if ($shareModalLinks.length) {
-                module.initShareModal();
+            if (notesList) {
+                module.addNotesPageButtonListeners(notesList);
             }
         });
     }
 
-    const manageCoversElement = document.getElementsByClassName('manageCovers').length;
-    const addCoversElement = document.getElementsByClassName('imageIntro').length;
-    const saveCoversElement = document.getElementsByClassName('imageSaved').length;
-    const coverForm = document.querySelector('.ol-cover-form--clipboard');
+    if (document.querySelector('ol-popover.share-popover')) {
+        import('./share-popover.js').then(module => module.initSharePopover());
+    }
 
-    if (addCoversElement || manageCoversElement || saveCoversElement || coverForm) {
-        import('./covers').then(module => {
-            if (manageCoversElement) {
-                module.initCoversChange();
-            }
-            if (addCoversElement) {
-                module.initCoversAddManage();
-            }
-            if (saveCoversElement) {
-                module.initCoversSaved();
-            }
-            if (coverForm) {
-                module.initPasteForm(coverForm);
-            }
-        });
+    if (document.getElementsByClassName('manageCovers').length) {
+        import('./covers').then(module => module.initCoversChange());
     }
 
     if (document.getElementById('addbook')) {
@@ -345,6 +330,11 @@ $(function () {
         import('./SearchFilterBar').then(module => module.initSearchFilterBar(searchFilterBar));
     }
 
+    const solrEditionsToggle = document.querySelector('[data-solr-editions-toggle]');
+    if (solrEditionsToggle) {
+        import('./solr-editions-toggle').then(module => module.initSolrEditionsToggle(solrEditionsToggle));
+    }
+
     // Page-local availability toggles (author pages, reading log). Unlike the
     // search filter bar above, these don't share state across pages.
     const resultsFilterToggles = document.querySelectorAll('.results-filter-toggle');
@@ -398,10 +388,6 @@ $(function () {
                     });
                 });
             });
-        // Import ile then the datatable to apply clickable classes to all listed editions
-        if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
-            import('./editions-table').then(module => module.initEditionsTable());
-        }
     }
     // conditionally load functionality based on what's in the page
     if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
@@ -424,47 +410,43 @@ $(function () {
     }
 
     const nativeDialogs = document.querySelectorAll('.native-dialog');
-    if (nativeDialogs.length) {
-        import('./native-dialog').then(module => module.initDialogs(nativeDialogs));
-    }
-
-    // Yearly reading goal functionality
-    const setGoalLinks = document.querySelectorAll('.set-reading-goal-link');
-    const goalEditLinks = document.querySelectorAll('.edit-reading-goal-link');
-    const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
-    const yearElements = document.querySelectorAll('.use-local-year');
-    if (setGoalLinks.length || goalEditLinks.length || goalSubmitButtons.length || yearElements.length) {
-        import('./reading-goals').then(module => {
-            if (setGoalLinks.length) {
-                module.initYearlyGoalPrompt(setGoalLinks);
-            }
-            if (goalEditLinks.length) {
-                module.initGoalEditLinks(goalEditLinks);
-            }
-            if (goalSubmitButtons.length) {
-                module.initGoalSubmitButtons(goalSubmitButtons);
-            }
-            if (yearElements.length) {
-                module.displayLocalYear(yearElements);
-            }
+    const dialogTriggers = document.querySelectorAll('[data-dialog-trigger]');
+    if (nativeDialogs.length || dialogTriggers.length) {
+        import('./native-dialog').then(module => {
+            module.initDialogs(nativeDialogs);
+            module.initDialogTriggers(dialogTriggers);
         });
     }
 
-    $(document).on('click', '.slide-toggle', function () {
-        $(`#${$(this).attr('aria-controls')}`).slideToggle();
+    const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
+    if (goalSubmitButtons.length) {
+        import('./reading-goals').then(module => module.initGoalSubmitButtons(goalSubmitButtons));
+    }
+
+    document.querySelectorAll('.type-help-toggle').forEach(toggle => {
+        const help = document.getElementById(toggle.getAttribute('aria-controls'));
+        if (!help) return;
+
+        toggle.addEventListener('click', () => {
+            help.hidden = !help.hidden;
+            toggle.setAttribute('aria-expanded', String(!help.hidden));
+        });
     });
 
-    $('.header-dropdown').on('keydown', function (event) {
-        if (event.key === 'Escape') {
-            $('.header-dropdown > details[open]').removeAttr('open');
-        }
-    });
+    if (document.querySelector('.header-dropdown > details')) {
+        import('./header-dropdowns').then(module => module.initHeaderDropdowns());
+    }
 
     // Header hamburger menu:
     const hamburgerTrigger = document.querySelector('.hamburger-trigger');
     const hamburgerDrawer = document.getElementById('hamburger-drawer');
     if (hamburgerTrigger && hamburgerDrawer) {
         import('./hamburger-drawer').then(module => module.initHamburgerDrawer(hamburgerTrigger, hamburgerDrawer));
+    }
+
+    const myBooksMenus = document.querySelectorAll('.mybooks-menu, .mobile-sidebar-panel');
+    if (myBooksMenus.length) {
+        import('./mybooks-sidebar').then(module => module.initMyBooksSidebar(myBooksMenus));
     }
 
     // Browse menu: send one analytics event each time the popover opens
@@ -483,24 +465,6 @@ $(function () {
                 label: ping[2]
             });
         });
-    });
-
-    $('.dropdown-menu').each(function () {
-        $(this)
-            .find('a')
-            .last()
-            .on('focusout', function () {
-                $('.header-dropdown > details[open]').removeAttr('open');
-            });
-    });
-
-    // Open one dropdown at a time.
-    $(document).on('click', function (event) {
-        const $openMenus = $('.header-dropdown details[open]').parents('.header-dropdown');
-        $openMenus
-            .filter((_, menu) => !$(event.target).closest(menu).length)
-            .find('details')
-            .removeAttr('open');
     });
 
     // Prevent default star rating behavior:
@@ -558,6 +522,11 @@ $(function () {
         import('./banner').then(module => module.initOlBannerDismissals());
     }
 
+    const pendingActionBanner = document.getElementById('pending-action-container');
+    if (pendingActionBanner) {
+        initPendingActionBanner(pendingActionBanner);
+    }
+
     const returnForms = document.querySelectorAll('.return-form');
     if (returnForms.length) {
         import('./return-form').then(module => module.initReturnForms(returnForms));
@@ -566,6 +535,11 @@ $(function () {
     const crumbs = document.querySelectorAll('.crumb select');
     if (crumbs.length) {
         import('./breadcrumb_select').then(module => module.initBreadcrumbSelect(crumbs));
+    }
+
+    const verifyHumanButton = document.getElementById('verify-human-btn');
+    if (verifyHumanButton) {
+        import('./verify-human').then(module => module.initVerifyHuman(verifyHumanButton, document.getElementById('verify-human-error')));
     }
 
     const interstitial = document.querySelector('.interstitial');

@@ -1,7 +1,5 @@
 import { buildPartialsUrl, createElementFromMarkup, whenVisible } from './utils';
 
-const HIDDEN_CLASS = 'ui-helper-hidden';
-
 /**
  * Initializes the search page's search facet affordances.
  *
@@ -56,7 +54,7 @@ export async function initSearchFacets(facetsElem) {
  */
 function showSearchFacetsError(facetsElem) {
     facetsElem.querySelectorAll('.facet').forEach(facet => facet.remove());
-    facetsElem.querySelector('.search-facets-error').classList.remove(HIDDEN_CLASS);
+    facetsElem.querySelector('.search-facets-error').hidden = false;
 }
 
 function hydrateFacets(facetsElem) {
@@ -64,31 +62,31 @@ function hydrateFacets(facetsElem) {
 
     for (const controls of facetsElem.querySelectorAll('.facetMoreLess')) {
         const entries = Array.from(controls.closest('.facet').querySelectorAll('.facetEntry'));
-        const more = controls.querySelector('.header_more a');
-        const less = controls.querySelector('.header_less a');
+        const more = controls.querySelector('.header_more button');
+        const less = controls.querySelector('.header_less button');
         const separator = controls.querySelector('.header_bull');
         let visibleCount;
 
         function showEntries(count) {
             visibleCount = count;
-            entries.forEach((entry, index) => entry.classList.toggle(HIDDEN_CLASS, index >= visibleCount));
+            entries.forEach((entry, index) => {
+                entry.hidden = index >= visibleCount;
+            });
 
             const showMore = visibleCount < entries.length;
             const showLess = visibleCount > initialCount;
-            more.classList.toggle(HIDDEN_CLASS, !showMore);
-            less.classList.toggle(HIDDEN_CLASS, !showLess);
-            separator.classList.toggle(HIDDEN_CLASS, !(showMore && showLess));
+            more.hidden = !showMore;
+            less.hidden = !showLess;
+            separator.hidden = !(showMore && showLess);
         }
 
-        showEntries(entries.filter(entry => !entry.classList.contains(HIDDEN_CLASS)).length);
+        showEntries(entries.filter(entry => !entry.hidden).length);
 
-        more.addEventListener('click', event => {
-            event.preventDefault();
+        more.addEventListener('click', () => {
             showEntries(Math.min(entries.length, visibleCount + increment));
         });
 
-        less.addEventListener('click', event => {
-            event.preventDefault();
+        less.addEventListener('click', () => {
             // Collapse only the remainder when More showed a partial final batch.
             const remainder = (visibleCount - initialCount) % increment;
             showEntries(Math.max(initialCount, visibleCount - (remainder || increment)));
