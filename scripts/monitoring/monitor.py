@@ -100,6 +100,10 @@ def monitor_nginx_logs():
         sources=["../obfi.sh", "utils.sh"],
     )
     bash_run(
+        f"log_recent_nginx_accept_errors stats.{bucket}.nginx_errors",
+        sources=["../obfi.sh", "utils.sh"],
+    )
+    bash_run(
         f"log_top_ip_counts stats.{bucket}.top_ips",
         sources=["../obfi.sh", "utils.sh"],
     )
