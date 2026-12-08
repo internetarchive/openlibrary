@@ -129,6 +129,39 @@ class TestCreatePatch:
         assert exc.value.uuid == "u1"
 
 
+class TestSubmitPatchesTransaction:
+    """The whole submit is one transaction: a later write failure rolls back ALL writes."""
+
+    def test_happy_path_commits_all(self, import_db):
+        receipts = import_patches.submit_patches("bookservice", [(book_record("one"), "u1"), (book_record("two"), "u2")])
+        assert len(receipts) == 2
+        assert all(r["status"] == "needs_review" for r in receipts)
+        assert all(r["project"] == "bookservice-default" for r in receipts)
+        assert import_db.query("SELECT COUNT(*) AS c FROM import_item", vars={})[0].c == 2
+        assert import_db.query("SELECT COUNT(*) AS c FROM import_batch", vars={})[0].c == 1
+
+    def test_write_failure_rolls_back_earlier_writes_and_batch(self, import_db, monkeypatch):
+        """A failure on row 2 rolls back row 1's Patch AND the freshly-minted Batch — no partial submit."""
+        real_create = import_patches.create_patch
+        calls = {"n": 0}
+
+        def flaky_create(batch, record, submitter, uuid=None):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise RuntimeError("write blew up on row 2")
+            return real_create(batch, record, submitter=submitter, uuid=uuid)
+
+        monkeypatch.setattr(import_patches, "create_patch", flaky_create)
+
+        with pytest.raises(RuntimeError):
+            import_patches.submit_patches("bookservice", [(book_record("one"), "u1"), (book_record("two"), "u2")])
+
+        # Row 1 was written inside the transaction, then rolled back with everything else;
+        # the Batch minted at the top of the submit is gone too (no orphan Batch).
+        assert import_db.query("SELECT COUNT(*) AS c FROM import_item", vars={})[0].c == 0
+        assert import_db.query("SELECT COUNT(*) AS c FROM import_batch", vars={})[0].c == 0
+
+
 class TestGetPatch:
     def test_get_patch_round_trips(self, import_db):
         batch, _ = import_patches.resolve_batch("bookservice")

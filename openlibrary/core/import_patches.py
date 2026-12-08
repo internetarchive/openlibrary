@@ -168,6 +168,29 @@ def create_patch(
     }
 
 
+def submit_patches(submitter: str, pairs: list[tuple[dict, str | None]]) -> list[dict]:
+    """Resolve a Batch and create every Patch of one submit in a SINGLE transaction.
+
+    All-or-nothing: if any ``create_patch`` fails, every write for the submit rolls
+    back — the earlier Patches *and* the Batch minted at the top — so a partial
+    submit never persists (the v1 contract). This is the one write seam the endpoint
+    calls; ``resolve_batch`` and ``create_patch`` share the process-wide
+    :func:`db.get_db` connection, so one ``transaction()`` spans both.
+
+    When ``import_projects`` moves routing (``resolve_batch``) off the sync path, the
+    transaction story is coordinated here, not in the endpoint.
+    """
+    oldb = db.get_db()
+    receipts: list[dict] = []
+    with oldb.transaction():
+        batch, project = resolve_batch(submitter)
+        for record, uuid in pairs:
+            receipt = create_patch(batch, record, submitter=submitter, uuid=uuid)
+            receipt["project"] = project
+            receipts.append(receipt)
+    return receipts
+
+
 def _row_to_patch(row: web.storage) -> dict:
     """Shape an ``import_item`` row as a Patch resource for GET."""
     submitter = row.get("submitter")

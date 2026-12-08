@@ -10,7 +10,6 @@ the tests isolate the endpoint behaviour.
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 
 import pytest
 
@@ -39,24 +38,31 @@ def as_account(fastapi_client):
 
 @pytest.fixture
 def mock_create(monkeypatch):
-    """Stub the service create path so endpoint tests don't touch the DB."""
+    """Stub the service write path so endpoint tests don't touch the DB.
+
+    ``submit_patches`` is the single all-or-nothing write seam (resolve + create in
+    one transaction); the fake records one "resolve" per submit and one "create"
+    per Patch so the endpoint's partial-write and batch-reuse assertions still hold.
+    """
     calls = {"create": [], "resolve": 0}
 
-    def fake_resolve(submitter):
+    def fake_submit(submitter, pairs):
         calls["resolve"] += 1
-        return SimpleNamespace(id=1837), f"{submitter}-default"
+        receipts = []
+        for record, uuid in pairs:
+            calls["create"].append({"record": record, "submitter": submitter, "uuid": uuid})
+            receipts.append(
+                {
+                    "patch_id": str(40 + len(calls["create"])),
+                    "batch_id": 1837,
+                    "status": "needs_review",
+                    "uuid": uuid or "patch:minted",
+                    "project": f"{submitter}-default",
+                }
+            )
+        return receipts
 
-    def fake_create(batch, record, submitter, uuid=None):
-        calls["create"].append({"record": record, "submitter": submitter, "uuid": uuid})
-        return {
-            "patch_id": str(40 + len(calls["create"])),
-            "batch_id": batch.id,
-            "status": "needs_review",
-            "uuid": uuid or "patch:minted",
-        }
-
-    monkeypatch.setattr("openlibrary.core.import_patches.resolve_batch", fake_resolve)
-    monkeypatch.setattr("openlibrary.core.import_patches.create_patch", fake_create)
+    monkeypatch.setattr("openlibrary.core.import_patches.submit_patches", fake_submit)
     return calls
 
 
@@ -306,6 +312,39 @@ class TestErrorsAreProblemJson:
         response = client.post("/api/import/patches", json={"patch": bad})
         assert response.status_code == 422
         assert response.headers["content-type"].startswith("application/problem+json")
+
+    def test_bulk_bad_uuid_shape_is_422_not_500(self, as_account, mock_create):
+        # Reviewer reproducer: line1 valid uuid, line2 a non-string uuid. The bad
+        # `uuid` must be caught up front as 422 problem+json — never slip past
+        # validation and explode at write time as a bare 500 with a partial write.
+        client = as_account()
+        payload = "\n".join(
+            [
+                json.dumps({"uuid": "good", "patch": VALID_RECORD}),
+                json.dumps({"uuid": {"bad": "shape"}, "patch": VALID_RECORD}),
+            ]
+        )
+        response = client.post("/api/import/patches", content=payload, headers={"content-type": "application/x-ndjson"})
+        assert response.status_code == 422
+        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.json()["type"].endswith("/invalid-uuid")
+        # Fails before any write — all-or-nothing, and before resolve_batch.
+        assert mock_create["create"] == []
+        assert mock_create["resolve"] == 0
+
+    def test_single_non_string_uuid_is_422(self, as_account, mock_create):
+        client = as_account()
+        response = client.post("/api/import/patches", json={"uuid": 12345, "patch": VALID_RECORD})
+        assert response.status_code == 422
+        assert response.json()["type"].endswith("/invalid-uuid")
+        assert mock_create["create"] == []
+
+    def test_empty_uuid_is_422(self, as_account, mock_create):
+        client = as_account()
+        response = client.post("/api/import/patches", json={"uuid": "   ", "patch": VALID_RECORD})
+        assert response.status_code == 422
+        assert response.json()["type"].endswith("/invalid-uuid")
+        assert mock_create["create"] == []
 
     def test_non_utf8_body_is_400(self, as_account, mock_create):
         client = as_account()

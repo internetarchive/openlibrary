@@ -44,10 +44,15 @@ ERROR_BASE = "https://openlibrary.org/dev/imports/errors"
 NDJSON_MEDIA_TYPE = "application/x-ndjson"
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 
+#: Upper bound on a Patch `uuid` (the client's idempotency key, stored as `ia_id`).
+#: Generous enough for a URL or a prefixed id, bounded so a bad key can't bloat a row.
+_MAX_UUID_LEN = 255
+
 #: Human-readable titles for the shared imports error vocabulary.
 _ERROR_TITLES = {
     "missing-required-field": "Missing required field",
     "invalid-value": "Invalid value",
+    "invalid-uuid": "Invalid idempotency key",
     "type-error": "Malformed record",
     "unrecognized-import-format": "Unrecognized import format",
     "bad-request": "Bad request",
@@ -246,11 +251,31 @@ def _parse_envelopes(body: bytes, content_type: str) -> list[dict]:
     return [parsed]
 
 
+def _check_uuid(uuid: Any) -> str | None:
+    """Validate an envelope's optional ``uuid`` (idempotency key) BEFORE any write.
+
+    The ``uuid`` becomes the Patch's ``ia_id`` (its per-batch dedup key), so it must
+    be a plain, non-empty, bounded string. A non-string (an object, a number) would
+    otherwise slip past record validation and only fail deep in ``create_patch`` at
+    write time — as a bare 500, and in a bulk submit after earlier rows had already
+    been written. Catch it here so a bad key is a 422 that writes nothing.
+    """
+    if uuid is None:
+        return None
+    if not isinstance(uuid, str) or not uuid.strip() or len(uuid) > _MAX_UUID_LEN:
+        # Don't echo the offending value back as the problem's `uuid` — it is not a
+        # valid key, and a non-string would violate the problem+json schema.
+        raise ImportsProblem(422, "invalid-uuid", f"A Patch `uuid` must be a non-empty string of at most {_MAX_UUID_LEN} characters (your idempotency key).")
+    return uuid
+
+
 def _record_and_uuid(envelope: Any) -> tuple[dict, str | None]:
     """Pull ``(record, uuid)`` out of one Patch envelope, raising on a bad shape."""
     if not isinstance(envelope, dict):
         raise ImportsProblem(422, "type-error", "A Patch must be a JSON object with a `patch`.")
-    uuid = envelope.get("uuid")
+    # Validate the idempotency key first: the envelope's own errors below echo it
+    # back as the problem's `uuid`, which must itself be a valid key.
+    uuid = _check_uuid(envelope.get("uuid"))
     if "patch" not in envelope:
         raise ImportsProblem(422, "missing-required-field", "A Patch envelope must carry `patch` (the Book Record).", uuid=uuid)
     record = envelope["patch"]
@@ -362,12 +387,9 @@ def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview
     if preview:
         return _preview(pairs, bulk)
 
-    batch, project = import_patches.resolve_batch(account.username)
-    receipts = []
-    for record, uuid in pairs:
-        receipt = import_patches.create_patch(batch, record, submitter=account.username, uuid=uuid)
-        receipt["project"] = project
-        receipts.append(receipt)
+    # One transaction for the whole submit: a mid-loop write failure rolls back
+    # every Patch and the freshly-minted Batch, so a submit is all-or-nothing.
+    receipts = import_patches.submit_patches(account.username, pairs)
 
     if bulk:
         return _ndjson(receipts, status_code=201)
