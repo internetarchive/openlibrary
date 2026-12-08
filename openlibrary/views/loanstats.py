@@ -3,10 +3,12 @@
 import contextlib
 import datetime as dt
 from collections.abc import Iterable
+from urllib.parse import urlencode
 
 import web
 
 from infogami.utils import delegate
+from openlibrary.utils.request_context import site
 
 from .. import app
 from ..contribute import initiatives
@@ -16,7 +18,7 @@ from ..core.admin import get_count_docs, initiative_counts, rolling_counts
 from ..core.booknotes import Booknotes
 from ..core.bookshelves import Bookshelves
 from ..core.follows import PubSub
-from ..core.helpers import commify, format_date
+from ..core.helpers import commify
 from ..core.lending import get_availabilities
 from ..core.observations import Observations
 from ..core.ratings import Ratings
@@ -198,18 +200,13 @@ class activity_stream(app.view):
         if not mode:
             raise web.seeother("/trending/now")
         mode = mode[1:]  # remove slash
-        limit = TRENDING_NOW_LIMIT
-        if mode == "now":
-            logged_books = cached_get_trending_now(limit=limit, page=page)
-        else:
-            logged_books = cached_get_most_logged_books(
-                shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
-                since_days=SINCE_DAYS[mode],
-                limit=limit,
-                page=page,
-            )
-        Bookshelves.add_solr_works(logged_books)
-        return app.render_template("trending", logged_books=logged_books, mode=mode)
+        if mode not in SINCE_DAYS:
+            raise web.notfound()
+        # Local import: the FastAPI module builds the same body from the same data.
+        from openlibrary.accounts import get_current_user  # noqa: PLC0415
+        from openlibrary.fastapi.trending import render_trending  # noqa: PLC0415
+
+        return web.template.TemplateResult(__body__=render_trending(mode, page, get_current_user()))
 
 
 class readinglog_stats(app.view):
@@ -223,12 +220,12 @@ class readinglog_stats(app.view):
         stats = get_cached_reading_log_stats(limit)
 
         all_keys = {f"/works/OL{item['work_id']}W" for leaderboard in stats["leaderboard"].values() for item in leaderboard}
-        solr_docs = get_solr_works(all_keys)
+        solr_docs = get_solr_works(all_keys, request_label="LOAN_STATS")
 
         # Batch-fetch any works Solr missed in a single call instead of
-        # one web.ctx.site.get() per work (N+1).
+        # one site.get().get() per work (N+1).
         miss_keys = [key for key in all_keys if key not in solr_docs]
-        db_works = {w.key: w for w in web.ctx.site.get_many(miss_keys)} if miss_keys else {}
+        db_works = {w.key: w for w in site.get().get_many(miss_keys)} if miss_keys else {}
 
         # Fetch works from solr and inject into leaderboard
         for leaderboard in stats["leaderboard"].values():
@@ -254,29 +251,14 @@ def format_count(value: int | None) -> str:
     return "—" if value is None else commify(value)
 
 
-def format_change(latest: int | None, earlier: int | None) -> dict | None:
-    "The change from `earlier` to `latest` as a percentage, for a card's delta line. None without an earlier value to compare."
-    if latest is None or not earlier:
-        return None
-    change = (latest - earlier) / earlier * 100
-    direction = "up" if change >= 0.5 else "down" if change <= -0.5 else "flat"
-    return {"direction": direction, "text": f"{abs(change):.1f}%"}
-
-
 def latest(counts: dict, key: str) -> int | None:
     "A rolling count's latest value, None if the stats script hasn't written it."
     return (counts.get(key) or {}).get("latest")
 
 
-def card(metric: str, label: str, note: str, value: str, change: dict | None = None, detail: str = "", split: dict | None = None) -> dict:
+def card(metric: str, label: str, note: str, value: str, detail: str = "", split: dict | None = None) -> dict:
     "One metric card. `metric` is the main chart's name for it, and `note` says what one of its bars counts."
-    return {"metric": metric, "label": label, "note": note, "value": value, "change": change, "detail": detail, "split": split}
-
-
-def counted(counts: dict, key: str) -> tuple[int | None, dict | None]:
-    "A rolling count's latest value and its change from the 28 days before."
-    value = latest(counts, key)
-    return value, format_change(value, (counts.get(key) or {}).get("earlier"))
+    return {"metric": metric, "label": label, "note": note, "value": value, "detail": detail, "split": split}
 
 
 def share(part: float | None, whole: float | None) -> str | None:
@@ -296,10 +278,8 @@ def day_keys(end: dt.date, days: int = 28) -> list[str]:
 
 def build_editing_cards(counts: dict, docs: list[dict], today: dt.date) -> list[dict]:
     "The All editing cards, each on the trailing 28 days."
-    editors, editors_change = counted(counts, "catalog_editors_28d")
-    first_time = latest(counts, "new_catalog_editors_28d")
-    edits = window_sum(docs, "catalog_edits", day_keys(today))
-    edits_change = format_change(edits, window_sum(docs, "catalog_edits", day_keys(today - dt.timedelta(days=28))))
+    editors, first_time = latest(counts, "book_editors_28d"), latest(counts, "new_book_editors_28d")
+    edits = window_sum(docs, "book_edits", day_keys(today))
     tasks_saves, tasks_editors = latest(counts, "tasks_saves_28d"), latest(counts, "tasks_editors_28d")
     split = None
     if editors and first_time is not None:
@@ -310,25 +290,30 @@ def build_editing_cards(counts: dict, docs: list[dict], today: dt.date) -> list[
         }
     return [
         card(
+            "edits",
+            _("Edits"),
+            _("Changes people, not bots, saved to editions and works, from the Tasks page or anywhere else."),
+            format_count(edits),
+            detail=_("≈ %(count)s per editor", count=commify(round(edits / editors))) if edits and editors else "",
+        ),
+        card(
             "editors",
             _("Editors"),
-            _("People who changed a book, work or author record, and those whose first edit ever it was. Week and month views count each person once."),
+            _("People who changed an edition or work, and those whose first such change ever it was. Week and month views count each person once."),
             format_count(editors),
-            editors_change,
             split=split,
         ),
         card(
-            "edits",
-            _("Edits"),
-            _("Edits saved by people, not bots: to books, works, authors and other pages, to lists, and from the Tasks page."),
-            format_count(edits),
-            edits_change,
-            detail=_("≈ %(count)s per editor", count=commify(round(edits / editors))) if edits and editors else "",
+            "new_editors",
+            _("New editors"),
+            _("People whose first change ever to an edition or work falls in the period, wherever they made it."),
+            format_count(first_time),
+            detail=_("%(share)s of editors", share=share(first_time, editors)) if share(first_time, editors) else "",
         ),
         card(
             "tasks_share",
             _("Through Tasks"),
-            _("The share of edits saved from the Tasks page."),
+            _("The share of edits saved through Tasks, on a Tasks page or in the drawer on a book's page."),
             share(tasks_saves, edits) or "—",
             # "of edits" belongs to the value, so it shows only with one.
             detail=_("of edits · %(share)s of editors", share=share(tasks_editors, editors))
@@ -338,26 +323,47 @@ def build_editing_cards(counts: dict, docs: list[dict], today: dt.date) -> list[
     ]
 
 
-def build_tasks_stats_cards(counts: dict, edits: int | None) -> list[dict]:
-    "The Through Tasks cards, each on the trailing 28 days."
-    saves, saves_change = counted(counts, "tasks_saves_28d")
-    editors, editors_change = counted(counts, "tasks_editors_28d")
-    all_editors = latest(counts, "catalog_editors_28d")
+def build_doors() -> list[dict]:
+    "The ways into Tasks the Through Tasks view can narrow to; `all` adds them up."
+    return [
+        {"value": "all", "label": _("Both")},
+        {"value": "tasks_page", "label": _("Tasks page")},
+        {"value": "book_page", "label": _("Book page")},
+    ]
+
+
+def less(whole: int | None, part: int | None) -> int | None:
+    "`whole` less `part`, where a missing `part` is none: a door that didn't exist yet saved nothing."
+    return None if whole is None else max(0, whole - (part or 0))
+
+
+def sum_gathered(docs: list[dict], key: str, days: list[str]) -> int | None:
+    "`key` added up over the `days` that have it, None if none do: for counts that began after the earliest of them."
+    values = [d[key] for d in docs if d["_key"] in days and d.get(key) is not None]
+    return sum(values) if values else None
+
+
+def build_tasks_stats_cards(counts: dict, docs: list[dict], edits: int | None, today: dt.date) -> list[dict]:
+    "The Through Tasks cards for both doors together, each on the trailing 28 days. The script refills them for one door."
+    saves, editors = latest(counts, "tasks_saves_28d"), latest(counts, "tasks_editors_28d")
+    all_editors = latest(counts, "book_editors_28d")
+    days = day_keys(today)
+    not_found = [sum_gathered(docs, f"{door}_not_found_1d", days) for door in ("tasks_page", "book_page")]
+    not_found_total = None if all(n is None for n in not_found) else sum(n or 0 for n in not_found)
+    answers = None if not_found_total is None or saves is None else not_found_total + saves
     return [
         card(
             "saves",
             _("Tasks saves"),
-            _("Edits saved from the Tasks page."),
+            _("Edits saved through Tasks: on a Tasks page, or in the drawer on a book's page."),
             format_count(saves),
-            saves_change,
             detail=_("%(share)s of all edits", share=share(saves, edits)) if share(saves, edits) else "",
         ),
         card(
             "tasks_editors",
             _("Tasks editors"),
-            _("People who saved an edit from the Tasks page. In week and month views, someone who saved on several days counts once."),
+            _("People who saved an edit through Tasks. In week and month views, someone who saved on several days counts once."),
             format_count(editors),
-            editors_change,
             detail=_("%(share)s of all editors", share=share(editors, all_editors)) if share(editors, all_editors) else "",
         ),
         card(
@@ -367,6 +373,13 @@ def build_tasks_stats_cards(counts: dict, edits: int | None) -> list[dict]:
             f"{saves / editors:.1f}" if saves is not None and editors else "—",
             detail=_("vs ≈ %(count)s edits per editor overall", count=commify(round(edits / all_editors))) if edits and all_editors else "",
         ),
+        card(
+            "not_found",
+            _("Couldn't find it"),
+            _("Answers that a detail couldn't be found, or Not sure, instead of a save. Once enough people give one, the detail stops being asked for."),
+            format_count(not_found_total),
+            detail=_("%(share)s of answers", share=share(not_found_total, answers)) if share(not_found_total, answers) else "",
+        ),
     ]
 
 
@@ -374,19 +387,24 @@ def build_tasks_stats_cards(counts: dict, edits: int | None) -> list[dict]:
 GUARDRAIL_MIN_SAMPLE = 20
 
 
-def build_undone_rate(counts: dict, undone_key: str, total_key: str) -> dict:
+def build_undone_rate(undone: int | None, total: int | None) -> dict:
     "An undone count over the trailing 28 days, its total and the share: None without `GUARDRAIL_MIN_SAMPLE` behind it."
-    undone, total = latest(counts, undone_key), latest(counts, total_key)
     share = f"{undone / total:.1%}" if undone is not None and total is not None and total >= GUARDRAIL_MIN_SAMPLE else None
     return {"undone": format_count(undone), "total": format_count(total), "share": share}
 
 
 def build_guardrail(counts: dict) -> dict:
-    """Tasks saves undone, beside the same check on the same fields filled outside Tasks, so the rate has something to
-    be compared with."""
+    """Tasks saves undone, by door, beside the same check on the same fields filled outside Tasks, so the rate has something
+    to be compared with."""
+    undone, total = latest(counts, "tasks_saves_undone_28d"), latest(counts, "tasks_saves_28d")
+    book_undone, book_total = latest(counts, "book_page_saves_undone_28d"), latest(counts, "book_page_saves_28d")
     return {
-        "tasks": build_undone_rate(counts, "tasks_saves_undone_28d", "tasks_saves_28d"),
-        "other": build_undone_rate(counts, "other_fills_undone_28d", "other_fills_28d"),
+        "tasks": {
+            "all": build_undone_rate(undone, total),
+            "tasks_page": build_undone_rate(less(undone, book_undone), less(total, book_total)),
+            "book_page": build_undone_rate(book_undone, book_total),
+        },
+        "other": build_undone_rate(latest(counts, "other_fills_undone_28d"), latest(counts, "other_fills_28d")),
         "min_sample": GUARDRAIL_MIN_SAMPLE,
     }
 
@@ -399,37 +417,55 @@ def format_people(people: int | None) -> str:
 
 
 def build_initiatives(docs: list[dict]) -> list[dict]:
-    """Every initiative in the registry with its latest snapshot, headline one first selected. A figure is a dash until the
+    """Every initiative in the registry with its latest snapshot. A figure is a dash until the
     stats script has counted that initiative, which it does from the first run after its list is frozen."""
     by_day = [initiative_counts(doc) for doc in reversed(docs)]
+    headline = initiatives.headline().slug
     result = []
-    for initiative in initiatives.INITIATIVES:
+    for initiative in initiatives.listed():
         snap = next((day[initiative.slug] for day in by_day if initiative.slug in day), {})
         open_gaps, editions = snap.get("open"), snap.get("editions")
         slots = (editions or 0) * len(initiative.fields)
+        # Rounded down, like initiatives.progress, so it only reads 100% when nothing is left.
+        # Snapshots since work details were counted once per work carry the percent; older ones are worked out here.
+        percent = snap["percent"] if "percent" in snap else (slots - open_gaps) * 100 // slots if open_gaps is not None and slots else None
+        finished = initiative.status() == "ended"
         result.append(
             initiatives.describe(initiative)
             | {
                 "slug": initiative.slug,
-                "on": initiative is initiatives.ACTIVE,
+                # The headline project is what /tasks opens on, so its link carries no parameter, as on the Tasks page.
+                "url": "/tasks" if initiative.slug == headline else f"/tasks?{urlencode({'initiative': initiative.slug})}",
+                # The details open when it started, which the percent counts against: the top of its chart.
+                "start": (initiative.start or {}).get("open") or (slots if "percent" not in snap else None) or None,
+                "finished": finished,
+                "complete": finished or (percent is not None and percent >= initiative.goal),
+                "goal": _("Goal: %(percent)s%%", percent=initiative.goal),
                 "open": format_count(open_gaps),
                 "done": format_count(snap.get("done")),
                 "not_found": format_count(snap.get("not_found")),
                 "editions": format_count(editions),
                 "people": format_people(snap.get("people")),
-                # Rounded down, like initiatives.progress, so it only reads 100% when nothing is left.
-                "percent": f"{(slots - open_gaps) * 100 // slots}%" if open_gaps is not None and slots else "—",
+                "percent": "—" if percent is None else f"{percent}%",
             }
         )
     return result
 
 
-def build_saves_by_field(docs: list[dict]) -> list[dict]:
-    "Tasks saves over `docs` by the field they filled, most first, each with its share of the total."
+def field_totals(docs: list[dict], key: str) -> dict[str, int]:
     totals: dict[str, int] = {}
     for doc in docs:
-        for field, count in (doc.get("tasks_saves_by_field_1d") or {}).items():
+        for field, count in (doc.get(key) or {}).items():
             totals[field] = totals.get(field, 0) + count
+    return totals
+
+
+def build_saves_by_field(docs: list[dict], door: str = "all") -> list[dict]:
+    "Tasks saves over `docs` by the field they filled, from `door` or both, most first, each with its share of the total."
+    totals = field_totals(docs, "book_page_saves_by_field_1d" if door == "book_page" else "tasks_saves_by_field_1d")
+    if door == "tasks_page":
+        book_page = field_totals(docs, "book_page_saves_by_field_1d")
+        totals = {field: n for field, count in totals.items() if (n := count - book_page.get(field, 0)) > 0}
     total, peak = sum(totals.values()), max(totals.values(), default=0)
     guides = get_field_guides()
     return [
@@ -443,76 +479,42 @@ def build_saves_by_field(docs: list[dict]) -> list[dict]:
     ]
 
 
-def build_tasks_stats_i18n() -> dict[str, str]:
-    "Strings the page's script draws on its charts. Keys and English text match DEFAULT_STRINGS in tasks_stats.js."
-    return {
-        "perDay": _("Per day"),
-        "perWeek": _("Per week"),
-        "perMonth": _("Per 4 weeks"),
-        "earlier7": _("A week earlier"),
-        "earlier28": _("4 weeks earlier"),
-        "earlierValue7": _("A week earlier: %(count)s"),
-        "earlierValue28": _("4 weeks earlier: %(count)s"),
-        "earlierChange7": _("%(change)s vs a week earlier"),
-        "earlierChange28": _("%(change)s vs 4 weeks earlier"),
-        "cardChange7": _("%(change)s vs previous 7 days"),
-        "cardChange28": _("%(change)s vs previous 28 days"),
-        "split": _("%(returning)s returning · %(first_time)s first-time"),
-        "perEditor": _("≈ %(count)s per editor"),
-        "tasksShareDetail": _("of edits · %(share)s of editors"),
-        "shareOfEdits": _("%(share)s of all edits"),
-        "shareOfEditors": _("%(share)s of all editors"),
-        "perEditorOverall": _("vs ≈ %(count)s edits per editor overall"),
-        "todaySoFar": _("Today so far, updated hourly"),
-        "periodSoFar": _("Still in progress"),
-        "openDetails": _("%(count)s details still open"),
-        "tasksUndone": _("Tasks: %(share)s undone, %(undone)s of %(total)s saves"),
-        "otherUndone": _("Outside Tasks: %(share)s undone, %(undone)s of %(total)s fills"),
-        "noData": _("No counts for this range yet."),
-        "returning": _("Returning"),
-        "firstTime": _("First edit ever"),
-        "otherEdits": _("Records and other pages"),
-        "lists": _("Lists"),
-        "tasks": _("Tasks"),
-        "total": _("Total: %(count)s"),
-        "ofEdits": _("Of edits"),
-        "ofEditors": _("Of editors"),
-        "loadFailed": _("The charts couldn't load. Reload the page to try again."),
-    }
-
-
 SCOPES = ("all", "tasks")
-# The first day the stats script wrote `catalog_edits` (openlibrary/admin/numbers.py), so edit charts start there.
-EDITS_COUNTED_SINCE = dt.datetime(2026, 10, 15)
+DOORS = ("all", "tasks_page", "book_page")
+# The Events report, where opening a task or the book page's drawer is counted (TaskForm, BookFill). The page counts only saves.
+MATOMO_EVENTS_URL = "https://matomo.archive.org/index.php?module=CoreHome&action=index&idSite=6&period=day&date=yesterday#?idSite=6&period=day&date=yesterday&category=General_Actions&subcategory=Events_Events"
 
 
-def build_tasks_stats_page(scope: str = "all") -> dict:
+def build_tasks_stats_page(scope: str = "all", door: str = "all") -> dict:
     keys = [
-        "catalog_editors_28d",
-        "new_catalog_editors_28d",
+        "book_editors_28d",
+        "new_book_editors_28d",
         "tasks_saves_28d",
         "tasks_editors_28d",
         "tasks_saves_undone_28d",
+        "book_page_saves_28d",
+        "book_page_saves_undone_28d",
         "other_fills_28d",
         "other_fills_undone_28d",
     ]
-    # 56 days: two 28-day windows of daily edits to compare. Rolling counts compare today with 28 days before.
-    docs = get_count_docs(56)
+    docs = get_count_docs(28)
     counts = rolling_counts(docs, keys)
     today = dt.date.today()
-    edits = window_sum(docs, "catalog_edits", day_keys(today))
+    edits = window_sum(docs, "book_edits", day_keys(today))
     since = (today - dt.timedelta(days=27)).strftime("counts-%Y-%m-%d")
+    window = [d for d in docs if d["_key"] >= since]
     return {
         "scope": scope if scope in SCOPES else "all",
+        "door": door if door in DOORS else "all",
+        "doors": build_doors(),
         "cards": {
             "all": build_editing_cards(counts, docs, today),
-            "tasks": build_tasks_stats_cards(counts, edits),
+            "tasks": build_tasks_stats_cards(counts, docs, edits, today),
         },
         "guardrail": build_guardrail(counts),
         "initiatives": build_initiatives(docs),
-        "saves_by_field": build_saves_by_field([d for d in docs if d["_key"] >= since]),
-        "i18n": build_tasks_stats_i18n(),
-        "edits_since": format_date(EDITS_COUNTED_SINCE),
+        "saves_by_field": {d: build_saves_by_field(window, d) for d in DOORS},
+        "matomo_events_url": MATOMO_EVENTS_URL,
     }
 
 
@@ -520,4 +522,5 @@ class tasks_stats(app.view):
     path = "/stats/tasks"
 
     def GET(self):
-        return app.render_template("stats/tasks", page=build_tasks_stats_page(web.input(scope="all", _method="GET").scope))
+        i = web.input(scope="all", door="all", _method="GET")
+        return app.render_template("stats/tasks", page=build_tasks_stats_page(i.scope, i.door))

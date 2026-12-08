@@ -89,7 +89,7 @@ class TestReadinglogStats:
         # Solr returns every work, so there is nothing to batch-fetch from the DB.
         solr_docs = {key: {"key": key} for key in ALL_WORK_KEYS}
 
-        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys: solr_docs)
+        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys, **kwargs: solr_docs)
 
         self._assert_batched(get_many_calls, [])
 
@@ -102,7 +102,7 @@ class TestReadinglogStats:
         miss_ids = (3, 4, 5)
         solr_docs = {f"/works/OL{i}W": {"key": f"/works/OL{i}W", "title": f"Solr {i}"} for i in hit_ids}
 
-        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys: solr_docs, seed=ALL_WORK_IDS)
+        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys, **kwargs: solr_docs, seed=ALL_WORK_IDS)
 
         self._assert_batched(get_many_calls, [f"/works/OL{i}W" for i in miss_ids])
 
@@ -114,7 +114,7 @@ class TestReadinglogStats:
         # but works 3 and 5 don't exist there either. They resolve to None
         # (matching the old per-key site.get() behavior), which crashes the
         # pre-existing availability-injection loop -- so expect a TypeError.
-        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys: {}, seed=(1, 2, 4), expect_typeerror=True)
+        get_many_calls, all_items = self._call_view(mock_site, monkeypatch, lambda keys, **kwargs: {}, seed=(1, 2, 4), expect_typeerror=True)
 
         self._assert_batched(get_many_calls, ALL_WORK_KEYS)
 
@@ -165,13 +165,3 @@ class TestTrendingNowCaching:
         res = await loanstats.get_trending_books(since_days=0, since_hours=0, limit=20, page=1)
         mock_cached.assert_called_once_with(limit=20, page=1)
         assert res == [{"key": "/works/OL201W"}]
-
-    def test_activity_stream_now_calls_cached_helper(self, monkeypatch):
-        web.ctx.env = web.ctx.environ = web.storage(REQUEST_METHOD="GET", QUERY_STRING="page=1")
-        mock_cached = MagicMock(return_value=[])
-        monkeypatch.setattr(loanstats, "cached_get_trending_now", mock_cached)
-        monkeypatch.setattr(Bookshelves, "add_solr_works", MagicMock())
-        monkeypatch.setattr(loanstats.app, "render_template", lambda *a, **kw: web.storage())
-
-        loanstats.activity_stream().GET(mode="/now")
-        mock_cached.assert_called_once_with(limit=loanstats.TRENDING_NOW_LIMIT, page=1)

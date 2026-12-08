@@ -70,7 +70,7 @@
   padding: 0;
   color: var(--color-text);
   font-size: 1.1em;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   font-family: var(--font-family-title);
   line-height: var(--line-height-heading);
 
@@ -108,7 +108,7 @@
 }
 
 .searchResultItem .bookseries [itemprop~="name"] {
-  font-weight: bold;
+  font-weight: var(--font-weight-bold);
 }
 
 .searchResultItem .resultDetails {
@@ -187,7 +187,7 @@
 }
 
 .srw__subjects em {
-  font-weight: bold;
+  font-weight: var(--font-weight-bold);
   font-style: normal;
 }
 
@@ -230,6 +230,8 @@
 }
 
 .srw__chapters {
+  --ol-readmore-gradient-color: var(--blue-100);
+
   background: rgba(0, 124, 255, 0.2);
   border-radius: 4px;
   color: var(--black);
@@ -252,8 +254,13 @@
   line-height: 1.2em;
 }
 
+.srw__chapters .srw__chapter-leader {
+  flex: 1;
+  border-bottom: 1px dotted;
+}
+
 .srw__chapters .srw__chapter em {
-  font-weight: bold;
+  font-weight: var(--font-weight-bold);
 }
 
 /* stylelint-disable-next-line selector-max-specificity */
@@ -262,7 +269,7 @@
 }
 
 .searchResultItem__librarian-extras {
-  font-size: 0.7em;
+  font-size: var(--font-size-label-small);
   border-top: 1px dashed currentColor;
   margin-top: var(--spacing-stack-sm);
   margin-bottom: calc(-1 * var(--spacing-stack-xs));
@@ -368,6 +375,15 @@
     width: auto;
     max-width: 100%;
     max-height: 170px;
+  }
+
+  /* Expand the 84x115 placeholder to fill the 105px cover slot (~105x144) so it aligns
+     uniformly with real covers; :where() preserves (0, 3, 0) specificity for grid view. */
+  .search-results-container
+    .searchResultItem
+    .bookcover
+    :where(img[src$="avatar_book-sm.png"]) {
+    width: 105px;
   }
 
   /* Passages (.serp-extra) span a row under details/CTA. auto/1fr rows keep a

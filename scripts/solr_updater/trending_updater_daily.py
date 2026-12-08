@@ -1,7 +1,6 @@
 import datetime as dt
 
-from openlibrary.plugins.worksearch.code import execute_solr_query
-from openlibrary.plugins.worksearch.search import get_solr
+from openlibrary.plugins.worksearch.search import execute_solr_query, get_solr
 
 
 def fetch_works_trending_scores(current_day: int):
@@ -12,6 +11,7 @@ def fetch_works_trending_scores(current_day: int):
             "fl": "key,trending_score_hourly_sum",
             # /export needs a sort to work
             "sort": "key asc",
+            "ol.label": "TRENDING_UPDATER",
         },
         _timeout=None,  # No timeout for large datasets
     )

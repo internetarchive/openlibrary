@@ -50,6 +50,10 @@ repos:
     hooks:
       - id: djlint-reformat-jinja
       - id: djlint-jinja
+        # `python -m` puts the repo root on sys.path so .djlint_rules.yaml can load scripts.djlint_no_inline_js.
+        # A plain `djlint` command (or an editor plugin) linting from the repo root fails with
+        # "No module named 'scripts'"; run `python -m djlint` there too.
+        entry: python -m djlint --profile=jinja
 
   - repo: https://github.com/abravalheri/validate-pyproject
     rev: v0.25
@@ -57,7 +61,7 @@ repos:
       - id: validate-pyproject
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -93,6 +97,24 @@ repos:
         types: [python]
         exclude: (^|/)tests?/
 
+  - repo: local
+    hooks:
+      - id: no-legacy-site
+        name: No legacy web.ctx.site access
+        description: >
+          Thread-local site access can crash or use the wrong site under FastAPI.
+          Use the request-local site ContextVar instead.
+        entry: python ./scripts/check_no_legacy_site.py
+        language: python
+        require_serial: true
+        files: ^(openlibrary|scripts)/.*\.py$
+        exclude: |
+          (?x)
+          (^|/)tests?/ |
+          (^|/)test_[^/]*\.py$ |
+          ^openlibrary/(utils/request_context|setup|solr/data_provider|mocks/mock_infobase|admin/stats)\.py$ |
+          ^scripts/affiliate_server\.py$
+
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v2.4.1
     hooks:
@@ -121,7 +143,7 @@ repos:
         files: \.(css|js|mjs|cjs|ts|vue)$
         args: [--no-error-on-unmatched-pattern]
         additional_dependencies:
-          - oxfmt@0.72.0
+          - oxfmt@0.80.0
 
   - repo: https://github.com/oxc-project/mirrors-oxlint
     # Mirror tag lags npm; pin the same version as package.json.
@@ -138,7 +160,7 @@ repos:
         # spuriously fail the hook. Mirrors the oxfmt hook above.
         args: [--no-error-on-unmatched-pattern]
         additional_dependencies:
-          - oxlint@1.87.0
+          - oxlint@1.95.0
 
   - repo: https://github.com/awebdeveloper/pre-commit-stylelint
     rev: 0.0.2
@@ -152,7 +174,7 @@ repos:
         files: \.css$
         additional_dependencies: &stylelint_deps
           - stylelint@17.16.0
-          - stylelint-declaration-strict-value@1.11.1
+          - stylelint-declaration-strict-value@1.13.0
           - postcss-lit@1.4.1
         # --allow-empty-input: pre-commit passes the staged .css files, and
         # stylelint fails with AllFilesIgnoredError if .stylelintignore excludes
@@ -181,10 +203,10 @@ repos:
         types: [file]
         types_or: [vue]
         additional_dependencies:
-          - eslint@10.12.0
+          - eslint@10.15.0
           - "@eslint/js@10.0.1"
           - eslint-config-prettier@10.1.8
-          - eslint-plugin-vue@10.11.1
+          - eslint-plugin-vue@10.12.1
           - globals@17.14.0
         args: [--fix]
 
@@ -207,7 +229,7 @@ repos:
       name: Generate POT
       description: This hook generates the .pot file for internationalization.
       entry: python ./scripts/i18n-messages extract --skip-untracked
-      types_or: [python, html, jinja]
+      types_or: [python, html, jinja, javascript, vue]
       language: python
       pass_filenames: false
       # Renovate bumps these alongside requirements.txt (same package rules, same PRs).
@@ -227,6 +249,9 @@ repos:
       description: This hook checks .html files for i18n strings that might be missing.
       entry: python ./scripts/detect_missing_i18n.py
       types: [html]
+      # Captured HTML fixtures (e.g. the Book Dash scraper's upstream-shape
+      # samples) are third-party pages under test, not OL templates to translate.
+      exclude: ^openlibrary/.*/tests/samples/
       language: python
       require_serial: true
 

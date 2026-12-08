@@ -10,9 +10,9 @@
             <button type="button"
                     class="tasks-stats__card"
                     data-metric="{{ card.metric }}"
-                    data-note="{{ card.note }}"
                     aria-pressed="{{ 'true' if loop.first else 'false' }}">
                 <span class="tasks-stats__card-label">{{ card.label }}</span>
+                <span class="tasks-stats__card-note" hidden>{{ card.note }}</span>
                 <span class="tasks-stats__card-value">{{ card.value }}</span>
                 {% if card.split %}
                     <span class="tasks-stats__split" aria-hidden="true">
@@ -28,12 +28,6 @@
                         {{ card.detail }}
                     {%- endif -%}
                 </span>
-                <span class="tasks-stats__card-change{% if card.change %} tasks-stats__card-change--{{ card.change.direction }}{% endif %}"
-                      {% if not card.change %}hidden{% endif %}>
-                    {%- if card.change -%}
-                        {{ _("%(change)s vs previous 28 days", change=("▲ " if card.change.direction == "up" else "▼ " if card.change.direction == "down" else "") ~ card.change.text) }}
-                    {%- endif -%}
-                </span>
             </button>
         {% endfor %}
     </div>
@@ -45,7 +39,7 @@
 <div id="contentBody"
      class="tasks-stats"
      data-scope="{{ page.scope }}"
-     data-i18n="{{ page.i18n | tojson | forceescape }}"
+     data-door="{{ page.door }}"
      data-min-sample="{{ page.guardrail.min_sample }}">
     <div class="tasks-stats__toolbar">
         <ol-segmented-control class="tasks-stats__scope" value="{{ page.scope }}" accessible-label="{{ _('Scope') }}">
@@ -56,18 +50,21 @@
                 {{ _("Through Tasks") }}
             </ol-segment>
         </ol-segmented-control>
-        <div class="tasks-stats__controls">
-            <ol-segmented-control class="tasks-stats__window" size="small" value="28" accessible-label="{{ _('Period') }}">
-                <ol-segment value="7">
-                    {{ _("Last 7 days") }}
+        <ol-segmented-control class="tasks-stats__door" size="small" value="{{ page.door }}" accessible-label="{{ _('Where the edit was made') }}" data-scope="tasks" {% if page.scope != "tasks" %}hidden{% endif %}>
+            {% for door in page.doors %}
+                <ol-segment value="{{ door.value }}">
+                    {{ door.label }}
                 </ol-segment>
-                <ol-segment value="28">
-                    {{ _("Last 28 days") }}
-                </ol-segment>
-            </ol-segmented-control>
-            <ol-toggle class="tasks-stats__compare" variant="button" size="small" checked label="{{ _('Compare to previous period') }}">
-            </ol-toggle>
-        </div>
+            {% endfor %}
+        </ol-segmented-control>
+        <ol-segmented-control class="tasks-stats__window" size="small" value="28" accessible-label="{{ _('Period') }}">
+            <ol-segment value="7">
+                {{ _("Last 7 days") }}
+            </ol-segment>
+            <ol-segment value="28">
+                {{ _("Last 28 days") }}
+            </ol-segment>
+        </ol-segmented-control>
     </div>
     {{ metric_cards(page.cards.all, "all") }}
     {{ metric_cards(page.cards.tasks, "tasks") }}
@@ -75,10 +72,7 @@
         <div class="tasks-stats__chart-head">
             <h2 class="tasks-stats__chart-title">{{ first_card.label }}</h2>
             <span class="tasks-stats__chart-unit">{{ _("Per day") }}</span>
-            <span class="tasks-stats__legend">
-                <span class="tasks-stats__parts"></span>
-                <span class="tasks-stats__legend-previous">{{ _("4 weeks earlier") }}</span>
-            </span>
+            <span class="tasks-stats__legend tasks-stats__parts"></span>
         </div>
         <div class="tasks-stats__controls">
             <ol-segmented-control class="tasks-stats__range" size="small" value="90" accessible-label="{{ _('Date range') }}">
@@ -138,94 +132,106 @@
          {% if page.scope != "tasks" %}hidden{% endif %}>
         <section class="tasks-stats__panel tasks-stats__panel--wide">
             <h2>{{ _("Community projects") }}</h2>
-            <p class="tasks-stats__note">
-                {{ _("Details still missing across each project's books. A detail nobody could find counts as filled.") }}
-            </p>
-            <div class="tasks-stats__cards tasks-stats__cards--projects"
-                 role="group"
-                 aria-label="{{ _('Community projects. Choose one to chart it.') }}">
+            <ul class="tasks-stats__projects">
                 {% for project in page.initiatives %}
-                    <button type="button"
-                            class="tasks-stats__card"
-                            data-initiative="{{ project.slug }}"
-                            aria-pressed="{{ 'true' if project.on else 'false' }}">
-                        <span class="tasks-stats__card-label">{{ project.title }}</span>
-                        <span class="tasks-stats__card-value">{{ project.percent }}</span>
-                        <span class="tasks-stats__card-window">{{ _("of details filled") }}</span>
-                    </button>
+                    <li class="tasks-stats__project">
+                        <h3 class="tasks-stats__project-title">
+                            {%- if project.complete -%}
+                                {{ icon("circle-check-filled", size="sm", label=_("Finished") if project.finished else _("Goal reached"), extra_class="tasks-stats__project-check") }}
+                            {%- endif -%}
+                            <a href="{{ project.url }}">{{ project.title }}</a>
+                        </h3>
+                        <p class="tasks-stats__project-value">
+                            {{ project.percent }}
+                            <span class="tasks-stats__project-status">
+                                {{- project.goal -}}
+                                {%- if project.finished %} · {{ _("Finished") }}{% endif -%}
+                            </span>
+                        </p>
+                        <div class="tasks-stats__canvas tasks-stats__canvas--project">
+                            <canvas data-chart="initiative"
+                                    data-initiative="{{ project.slug }}"
+                                    {% if project.start %}data-start="{{ project.start }}"{% endif %}
+                                    role="img"
+                                    aria-label="{{ _('Details still open on %(project)s, by day', project=project.title) }}"></canvas>
+                        </div>
+                        <ul class="tasks-stats__project-figures">
+                            <li>{{ _("<b>%(done)s of %(count)s</b> editions complete", done=project.done, count=project.editions) | safe }}</li>
+                            <li><b>{{ project.open }}</b> {{ _("details still open") }}</li>
+                            <li><b>{{ project.not_found }}</b> {{ _("marked not found") }}</li>
+                            <li>{{ project.people | safe }}</li>
+                        </ul>
+                    </li>
                 {% endfor %}
-            </div>
-            {% for project in page.initiatives %}
-                <p class="tasks-stats__figures"
-                   data-initiative-figures="{{ project.slug }}"
-                   {% if not project.on %}hidden{% endif %}>
-                    <span>{{ _("<b>%(done)s of %(count)s</b> books complete", done=project.done, count=project.editions) | safe }}</span>
-                    <span><b>{{ project.open }}</b> {{ _("details still open") }}</span>
-                    <span><b>{{ project.not_found }}</b> {{ _("marked not found") }}</span>
-                    <span>{{ project.people | safe }}</span>
-                </p>
-            {% endfor %}
-            <div class="tasks-stats__canvas">
-                <canvas data-chart="initiative"
-                        role="img"
-                        aria-label="{{ _('Details still open on the chosen project, by day') }}"></canvas>
-            </div>
+            </ul>
         </section>
         <section class="tasks-stats__panel">
             <h2>{{ _("Saves by field, last 28 days") }}</h2>
-            <p class="tasks-stats__note">{{ _("Which details people are filling in.") }}</p>
-            {% if page.saves_by_field %}
-                <table class="tasks-stats__fields no-table-collapse">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ _("Field") }}</th>
-                            <th scope="col" class="tasks-stats__fields-count">{{ _("Saves") }}</th>
-                            <th scope="col">{{ _("Share") }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in page.saves_by_field %}
-                            <tr>
-                                <td>{{ row.label }}</td>
-                                <td class="tasks-stats__fields-count">{{ row.count }}</td>
-                                <td>
-                                    <span class="tasks-stats__fields-share">
-                                        <span class="tasks-stats__fields-bar" style="width: {{ row.width }}%"></span>
-                                        {{ row.share }}
-                                    </span>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>{{ _("No Tasks saves in the last 28 days.") }}</p>
-            {% endif %}
+            {#- One table per door; the script shows the chosen one -#}
+            {% for door in page.doors %}
+                {% set rows = page.saves_by_field[door.value] %}
+                <div data-door="{{ door.value }}"
+                     {% if page.door != door.value %}hidden{% endif %}>
+                    {% if rows %}
+                        <table class="tasks-stats__fields no-table-collapse">
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ _("Field") }}</th>
+                                    <th scope="col" class="tasks-stats__fields-count">{{ _("Saves") }}</th>
+                                    <th scope="col">{{ _("Share") }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rows %}
+                                    <tr>
+                                        <td>{{ row.label }}</td>
+                                        <td class="tasks-stats__fields-count">{{ row.count }}</td>
+                                        <td>
+                                            <span class="tasks-stats__fields-share">
+                                                <span class="tasks-stats__fields-bar" style="width: {{ row.width }}%"></span>
+                                                {{ row.share }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    {% else %}
+                        <p>{{ _("No Tasks saves in the last 28 days.") }}</p>
+                    {% endif %}
+                </div>
+            {% endfor %}
         </section>
         <section class="tasks-stats__panel">
             <h2>{{ _("Guardrail") }}</h2>
             <p class="tasks-stats__note">
                 {{ _("Saves whose value is no longer on the record: undone, reverted or changed by a later edit, over the 28 days to each day. The dashed line is the same check on the same fields filled outside Tasks, by people editing a record directly.") }}
             </p>
-            <p class="tasks-stats__figures">
-                <span class="tasks-stats__legend-tasks">
-                    {% if page.guardrail.tasks.share %}
-                        <b>{{ page.guardrail.tasks.share }}</b> {{ _("of Tasks saves undone") }}
-                    {% else %}
-                        {{ _("Tasks saves: too few to compare yet") }}
-                    {% endif %}
-                </span>
-                <span class="tasks-stats__legend-previous">
-                    {% if page.guardrail.other.share %}
-                        <b>{{ page.guardrail.other.share }}</b> {{ _("of fills outside Tasks undone") }}
-                    {% else %}
-                        {{ _("Fills outside Tasks: too few to compare yet") }}
-                    {% endif %}
-                </span>
-            </p>
-            <p class="tasks-stats__note">
-                {{ _("Last 28 days: %(tasks_undone)s of %(tasks)s Tasks saves and %(other_undone)s of %(other)s fills outside Tasks. A share shows once there are %(min)s.", tasks_undone=page.guardrail.tasks.undone, tasks=page.guardrail.tasks.total, other_undone=page.guardrail.other.undone, other=page.guardrail.other.total, min=page.guardrail.min_sample) }}
-            </p>
+            {% for door in page.doors %}
+                {% set tasks = page.guardrail.tasks[door.value] %}
+                <div data-door="{{ door.value }}"
+                     {% if page.door != door.value %}hidden{% endif %}>
+                    <p class="tasks-stats__figures">
+                        <span class="tasks-stats__legend-tasks">
+                            {% if tasks.share %}
+                                <b>{{ tasks.share }}</b> {{ _("of Tasks saves undone") }}
+                            {% else %}
+                                {{ _("Tasks saves: too few to compare yet") }}
+                            {% endif %}
+                        </span>
+                        <span class="tasks-stats__legend-previous">
+                            {% if page.guardrail.other.share %}
+                                <b>{{ page.guardrail.other.share }}</b> {{ _("of fills outside Tasks undone") }}
+                            {% else %}
+                                {{ _("Fills outside Tasks: too few to compare yet") }}
+                            {% endif %}
+                        </span>
+                    </p>
+                    <p class="tasks-stats__note">
+                        {{ _("Last 28 days: %(tasks_undone)s of %(tasks)s Tasks saves and %(other_undone)s of %(other)s fills outside Tasks. A share shows once there are %(min)s.", tasks_undone=tasks.undone, tasks=tasks.total, other_undone=page.guardrail.other.undone, other=page.guardrail.other.total, min=page.guardrail.min_sample) }}
+                    </p>
+                </div>
+            {% endfor %}
             <div class="tasks-stats__canvas">
                 <canvas data-chart="undone"
                         role="img"
@@ -237,6 +243,9 @@
     <ul class="tasks-stats__note tasks-stats__fine-print">
         <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on.") }}</li>
         <li>{{ _("Community project progress is counted nightly.") }}</li>
-        <li>{{ _("Edit totals start on %(date)s, so longer ranges begin partway through.", date=page.edits_since) }}</li>
+        <li>{{ _("Edit and editor totals start on the day they were first counted, so longer ranges may begin partway through.") }}</li>
+        <li>
+            {{ _("Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s.", link_start='<a href="' ~ (page.matomo_events_url | e) ~ '">', link_end="</a>") | safe }}
+        </li>
     </ul>
 </div>

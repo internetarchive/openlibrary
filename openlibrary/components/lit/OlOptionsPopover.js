@@ -6,6 +6,7 @@ import { FILTER_THRESHOLD } from './utils/filter-threshold.js';
 import './OlIcon.js';
 import './OlPopover.js';
 import { menuRow } from './control-styles.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 let _idCounter = 0;
 
@@ -180,7 +181,7 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
             .empty-state {
                 padding: var(--spacing-inset-sm) var(--spacing-inset-md);
                 color: var(--color-text-muted);
-                font-size: 14px;
+                font-size: var(--font-size-body-medium);
             }
 
             .group-heading {
@@ -196,7 +197,7 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
             /* ── Items ───────────────────────────────────────────────── */
 
             .item {
-                font-size: 14px;
+                font-size: var(--font-size-label-large);
             }
 
             /* Geometry and hover are the shared .menu-row (control-styles.js). */
@@ -266,7 +267,7 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
                 display: block;
                 margin-top: 2px;
                 color: var(--color-text-muted);
-                font-size: 12px;
+                font-size: var(--font-size-body-small);
                 font-weight: var(--font-weight-regular);
                 line-height: 1.35;
             }
@@ -276,7 +277,7 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
                 margin-left: var(--spacing-inline-md);
                 color: var(--color-text-muted);
                 font-weight: var(--font-weight-regular);
-                font-size: 13px;
+                font-size: var(--font-size-body-small);
                 font-variant-numeric: tabular-nums;
             }
         `
@@ -289,8 +290,8 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
         this.label = '';
         this.heading = '';
         this.searchThreshold = FILTER_THRESHOLD;
-        this.placeholder = 'Filter…';
-        this.noMatchesLabel = 'No matches';
+        this.placeholder = _('Filter…');
+        this.noMatchesLabel = _('No matches');
         this.showSelection = false;
         this._query = '';
         this._panelId = `ol-options-popover-${++_idCounter}`;
@@ -357,6 +358,20 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
                 ${this._renderPanel()}
             </ol-popover>
         `;
+    }
+
+    /**
+     * Focus the trigger, as `focus()` on a native `<select>` would. The trigger
+     * is a light-DOM child, so the host has nothing of its own to focus.
+     *
+     * @override
+     * @param {FocusOptions} [options]
+     * @returns {void}
+     */
+    focus(options) {
+        const trigger = this.querySelector(':scope > [slot="trigger"]');
+        if (trigger) trigger.focus(options);
+        else super.focus(options);
     }
 
     /**

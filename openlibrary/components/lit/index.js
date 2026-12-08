@@ -33,5 +33,7 @@ export { OlDrawer } from './OlDrawer.js';
 export { OlBookCover } from './OlBookCover.js';
 export { OlShelfActions } from './OlShelfActions.js';
 export { OlShelfButton } from './OlShelfButton.js';
+export { OlCoverManager } from './OlCoverManager.js';
 export { OlBookLists } from './OlBookLists.js';
 export { OlTabs } from './OlTabs.js';
+export { OlSnippetCard } from './OlSnippetCard.js';
