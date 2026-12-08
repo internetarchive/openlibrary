@@ -347,10 +347,20 @@ button.book-fill__step {
   border: 0;
   background: none;
   font: inherit;
-  color: var(--color-link);
+  color: var(--color-text-secondary);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .book-fill__undo:hover {
+    color: var(--color-text);
+  }
+}
+
+.book-fill__receipt strong {
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Skip takes the far end, away from the two answers. */

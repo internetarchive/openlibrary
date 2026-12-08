@@ -614,7 +614,8 @@
                         data-book-fill-undo
                         data-ol-link-track="BookFill|Undo|{{ receipt.field }}">{{ _("Undo") }}</button>
             </div>
-            <p>{{ _("%(field)s added: %(value)s", field=receipt.label, value=receipt.value) }}</p>
+            {% set value %}<strong>{{ receipt.value }}</strong>{% endset %}
+            <p>{{ _("%(field)s added: %(value)s", field=receipt.label, value=value) }}</p>
         {% elif receipt.outcome == "notfound" %}
             <span class="book-fill__receipt-status">{{ _("Thanks for looking") }}</span>
             <p>{{ _("%(field)s: we've noted that you couldn't find it.", field=receipt.label) }}</p>
