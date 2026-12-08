@@ -533,10 +533,7 @@ export class OLMarkdownEditor extends LitElement {
                     return `${newIndent}${marker} `;
                 });
 
-                if (this.targetElement) {
-                    this.targetElement.value = markdownOutput;
-                }
-                this._clearInvalidIfValid();
+                markdownOutput = this._setTargetValue(markdownOutput);
 
                 this.dispatchEvent(
                     new CustomEvent('ol-markdown-editor-change', {
@@ -553,6 +550,7 @@ export class OLMarkdownEditor extends LitElement {
 
         this.targetElement.style.display = 'none';
         this.targetElement.addEventListener('invalid', this._handleTargetInvalid);
+        if (this.targetElement.required) this.editor.view.dom.setAttribute('aria-required', 'true');
 
         const associatedLabel = document.querySelector(`label[for="${this.targetId}"]`);
         if (associatedLabel) {
@@ -598,15 +596,34 @@ export class OLMarkdownEditor extends LitElement {
     _handleTargetInvalid(e) {
         e.preventDefault();
         this._invalidMessage = this.targetElement.validationMessage;
-        if (this.showSource) {
-            this.shadowRoot.querySelector('.source-textarea')?.focus();
-        } else {
-            this._focusEditor();
-        }
+        if (!this._isFirstInvalidControl()) return;
+        // Deferred past the browser's own report, which would move focus on to the next invalid control.
+        setTimeout(() => {
+            if (this.showSource) {
+                this.shadowRoot.querySelector('.source-textarea')?.focus();
+            } else {
+                this._focusEditor();
+            }
+            this.shadowRoot.getElementById('validation-message')?.scrollIntoView({ block: 'nearest' });
+        }, 0);
     }
 
-    _clearInvalidIfValid() {
+    /** Whether the target is its form's first invalid control, the one a browser would focus. */
+    _isFirstInvalidControl() {
+        const form = this.targetElement.form;
+        if (!form) return true;
+        return Array.from(form.elements).find(el => el.willValidate && !el.validity.valid) === this.targetElement;
+    }
+
+    /**
+     * Whitespace alone is written as an empty value, so a `required` target rejects it.
+     * @returns {string} The value written.
+     */
+    _setTargetValue(markdown) {
+        const value = markdown.trim() ? markdown : '';
+        if (this.targetElement) this.targetElement.value = value;
         if (this._invalidMessage && this.targetElement?.validity.valid) this._invalidMessage = '';
+        return value;
     }
 
     updated(changedProperties) {
@@ -737,8 +754,7 @@ export class OLMarkdownEditor extends LitElement {
         if (this.showSource) {
             const textarea = this.shadowRoot.querySelector('.source-textarea');
             if (textarea) {
-                const newValue = textarea.value;
-                if (this.targetElement) this.targetElement.value = newValue;
+                const newValue = this._setTargetValue(textarea.value);
                 this.editor.commands.setContent(newValue, false);
             }
             this.showSource = false;
@@ -761,11 +777,10 @@ export class OLMarkdownEditor extends LitElement {
     }
 
     _handleSourceInput(e) {
-        if (this.targetElement) this.targetElement.value = e.target.value;
-        this._clearInvalidIfValid();
+        const value = this._setTargetValue(e.target.value);
         this.dispatchEvent(
             new CustomEvent('ol-markdown-editor-change', {
-                detail: { value: e.target.value },
+                detail: { value },
                 bubbles: true,
                 composed: true
             })
@@ -948,6 +963,7 @@ export class OLMarkdownEditor extends LitElement {
                                   class="source-textarea"
                                   spellcheck="false"
                                   style="min-height:${this._sourceModeHeight || this.height || '200px'}"
+                                  aria-required="${ifDefined(this.targetElement?.required ? 'true' : undefined)}"
                                   aria-invalid="${ifDefined(this._invalidMessage ? 'true' : undefined)}"
                                   aria-describedby="${ifDefined(this._invalidMessage ? 'validation-message' : undefined)}"
                                   .value="${this.targetElement?.value || ''}"
