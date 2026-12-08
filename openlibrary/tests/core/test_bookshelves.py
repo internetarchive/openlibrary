@@ -224,6 +224,30 @@ async def test_get_users_logged_books_binds_checkin_year_as_pattern(mock_reading
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("sort", "order"), [("created asc", "ASC"), ("created desc", "DESC")])
+async def test_get_users_logged_books_sorts_year_by_date_added(mock_reading_log_dependencies, sort, order):
+    fetch_all, _ = mock_reading_log_dependencies
+
+    result = await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023, sort=sort)
+
+    assert f"ORDER BY b.created {order}, b.work_id {order}" in fetch_all.await_args.args[0]
+    assert result.sort == sort
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("q", "fq"), [("title", None), ("", READABLE_ONLY)])
+async def test_get_users_logged_books_searches_and_filters_only_that_year(mock_reading_log_dependencies, q, fq):
+    fetch_all, _ = mock_reading_log_dependencies
+    solr_response = MagicMock(num_found=1, docs=[_solr_doc(42)])
+    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", new_callable=AsyncMock, return_value=solr_response):
+        await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023, q=q, fq=fq)
+
+    query, params = fetch_all.await_args.args
+    assert "e.event_date LIKE %(checkin_year)s" in query
+    assert params["checkin_year"] == "2023%"
+
+
+@pytest.mark.asyncio
 async def test_get_users_logged_books_uses_async_query_when_filtering(mock_reading_log_dependencies):
     fetch_all, _ = mock_reading_log_dependencies
     solr_response = MagicMock(num_found=1, docs=[_solr_doc(42)])

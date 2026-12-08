@@ -26,6 +26,18 @@ logger = logging.getLogger(__name__)
 
 ReadingLogSort = Literal["created asc", "created desc", "title", "old", "rating", "want_to_read"]
 
+YEAR_SHELF_QUERIES: MappingProxyType[ReadingLogSort, str] = MappingProxyType(
+    {
+        sort: (
+            "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
+            "INNER JOIN bookshelves_events e ON b.work_id = e.work_id AND b.username = e.username "
+            "WHERE b.username = %(username)s AND e.event_date LIKE %(checkin_year)s "
+            f"ORDER BY b.created {direction}, b.work_id {direction}"
+        )
+        for sort, direction in cast(list[tuple[ReadingLogSort, str]], [("created asc", "ASC"), ("created desc", "DESC")])
+    }
+)
+
 RATING_SORTED_SHELF_QUERY = (
     "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
     "LEFT JOIN ratings r ON r.username = b.username AND r.work_id = b.work_id "
@@ -506,7 +518,7 @@ class Bookshelves(db.CommonExtras):
             "limit": limit,
             "offset": offset,
             "bookshelf_id": bookshelf_id,
-            "checkin_year": checkin_year,
+            "checkin_year": f"{checkin_year}%",
         }
 
         @dataclass
@@ -557,7 +569,11 @@ class Bookshelves(db.CommonExtras):
             # Filtering by query needs all of a user's added works from the reading
             # log DB, not just a page of them. The logged work IDs are used to query
             # Solr, which searches for matches related to those work IDs.
-            query = "SELECT work_id, created, edition_id FROM bookshelves_books WHERE bookshelf_id = %(bookshelf_id)s AND username = %(username)s"
+            query = (
+                YEAR_SHELF_QUERIES["created desc"]
+                if checkin_year
+                else "SELECT work_id, created, edition_id FROM bookshelves_books WHERE bookshelf_id = %(bookshelf_id)s AND username = %(username)s"
+            )
 
             reading_log_books = await fetch_all(query, query_params)
 
@@ -622,9 +638,9 @@ class Bookshelves(db.CommonExtras):
             """
             total_results = shelf_totals.get(bookshelf_id, 0)
             page_ids: list[int] | None = None
-            if checkin_year or (sort in cls.SOLR_SORT_FIELDS and not can_order_with_solr):
+            if (checkin_year and sort not in YEAR_SHELF_QUERIES) or (sort in cls.SOLR_SORT_FIELDS and not can_order_with_solr):
                 sort = "created desc"
-            elif fq or sort in cls.SOLR_SORT_FIELDS:
+            elif not checkin_year and (fq or sort in cls.SOLR_SORT_FIELDS):
                 if (order := await cls.get_shelf_order(username, bookshelf_id, sort, fq or [])) is not None:
                     page_ids = order[offset : offset + limit]
                     if fq:
@@ -635,15 +651,7 @@ class Bookshelves(db.CommonExtras):
                     sort = "created desc"
 
             if checkin_year:
-                query = """
-                SELECT b.work_id, b.created, b.edition_id
-                FROM bookshelves_books b
-                INNER JOIN bookshelves_events e
-                ON b.work_id = e.work_id AND b.username = e.username
-                WHERE b.username = %(username)s
-                AND e.event_date LIKE %(checkin_year)s
-                ORDER BY b.created DESC
-                """
+                query = YEAR_SHELF_QUERIES[sort]
             elif page_ids is not None:
                 query = (
                     "SELECT work_id, created, edition_id FROM bookshelves_books WHERE "
@@ -665,8 +673,6 @@ class Bookshelves(db.CommonExtras):
                 # XXX Removing limit, offset, etc from data looks like a bug
                 # unrelated / not fixing in this PR.
                 query_params = {"username": username}
-            elif checkin_year:
-                query_params["checkin_year"] = f"{checkin_year}%"
             reading_log_books = await fetch_all(query, query_params)
 
             if page_ids is not None:
@@ -702,7 +708,6 @@ class Bookshelves(db.CommonExtras):
             )
 
         if q or (fq and (checkin_year or not can_order_with_solr)):
-            # checkin_year ignored :(
             return await get_filtered_reading_log_books(
                 q=q,
                 query_params=query_params,

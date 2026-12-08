@@ -173,7 +173,7 @@ Before writing new markup or CSS, check whether an existing component already do
 | Options Popover | `ol-options-popover` | Pick one value from a list | Multiple selections belong in a Select Popover. |
 | Menu Popover | `ol-menu-popover` | Pick one action from a list | A choice that is read or submitted later is a value, not an action — use Options Popover. |
 | Dialog | `ol-dialog` | A centered modal interruption | For a task with its own scrolling content, use Drawer. For a passive message, use Toast or Banner. |
-| Drawer | `ol-drawer` | A modal panel that slides in from a viewport edge | A centered interruption is a Dialog. A panel anchored to its trigger is a Popover. |
+| Drawer | `ol-drawer` | A panel that slides in from a viewport edge: modal by default, or `modeless` as a side panel for a task done beside the page | A centered interruption is a Dialog. A panel anchored to its trigger is a Popover. |
 | Toast | `ol-toast` | Transient confirmation of something that just happened (`ol-toast-region` hosts them) | Anything the reader must act on belongs in a Dialog or a Banner. |
 | Banner | `ol-banner` | A persistent page-level announcement | Page-level and persistent. For confirmation of an action the user just took, use Toast. |
 | Message | `.ol-message` | An inline notice next to the thing it describes (CSS classes, no tag) | Inline, next to the thing it describes. For page-level notices use Banner. |
@@ -209,7 +209,7 @@ Rows inside a panel — the menu, options, and select popovers, the browse popov
 - **Inset as a pill.** A row sits `--menu-row-inset` in from the panel edge and takes `--border-radius-menu-row`, so its hover fill reads as a pill inside the panel rather than a band running to the edges. It gives that inset back as `--menu-row-padding-inline`, which keeps the label at 16px from the panel. A light-DOM panel that can't put a margin on its rows (the browse popover, the drawer) puts the inset on the panel's padding instead — on all four sides, not just the sides, or the corner rows stop being concentric (see [Nested radii are computed](#nested-radii-are-computed-not-chosen)). The row padding is the same either way.
 - **Rows are control labels**: `--font-weight-button` (book, 450), the same weight as the button that opened the panel. Headings keep the overline role; counts and descriptions go regular.
 - **Hover and press are `--color-hover-overlay`**, so they darken whatever the panel is painted on; the press fill is what a touch reader gets in place of hover. No press-scale — see [Press feedback](#press-feedback-self-contained-controls-squeeze-rows-and-surfaces-dont).
-- **The selected row takes the control-selected look on its pill:** `--color-control-selected-bg` with `--color-link` on the label and glyph, the same pair as `ol-button[selected]` and the current pagination page. Hover and press on a selected row go to `--color-control-selected-bg-hover`, deepening the tint the way the button does, never the grey overlay. The radio, checkbox, filled icon, `aria-checked` or `aria-pressed` still carries the state for assistive tech; the tint only paints it, so a row never gains a second glyph, a border or a weight change for being selected. Colour and fill only — the row is already at the control weight, and a heavier label re-measures.
+- **The selected row takes the control-selected look on its pill:** `--color-control-selected-bg` with `--color-link` on the label and glyph, the same pair as `ol-button[selected]` and the current pagination page. Hover and press on a selected row go to `--color-control-selected-bg-hover`, deepening the tint the way the button does, never the grey overlay. The radio, checkbox, filled icon, `aria-checked` or `aria-pressed` still carries the state for assistive tech; the tint only paints it, so a row never gains a glyph, a border or a weight change for being selected: a single-choice list of links or buttons has no checkmark. A row whose indicator is always there may swap it in place, as the shelf-actions list rows turn their plus into a check, because that glyph also says what a tap does. Colour and fill only — the row is already at the control weight, and a heavier label re-measures.
 
 The playground's *Menus and panels* check (`/developers/design/playground#menus`) pins the menu, options, select, shelf-actions and bare popovers open side by side, which is where a row height, inset, selected tint or indicator that has drifted shows up.
 
@@ -368,9 +368,13 @@ is a lie.
 |---|---|---|
 | `ol-dialog` | yes — native `showModal()` | yes |
 | `ol-drawer` | yes — `showModal()` + focus trap | yes |
+| `ol-drawer[modeless]` | no — `show()`, Tab leaves, page stays live | no |
 | `ol-popover` mobile tray | yes — `aria-modal`, scrim, scroll lock | yes |
 | `ol-popover` desktop panel | no — Tab leaves, page stays live | no |
 | `ol-tooltip` | no | no |
+
+A modeless drawer turns into a bottom sheet under 768px and still gets no scrim:
+the sheet stops short of the top, so the page above it is still in reach.
 
 The one pair that looks like a viewport rule is `ol-popover`, whose tray blurs
 and whose desktop panel doesn't. **That is not a mobile rule.** The 767px check

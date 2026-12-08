@@ -292,7 +292,7 @@ class TestSiteContextMigration:
         monkeypatch.setattr(models.lending, "get_availability", lambda *args: {})
         assert [cover.id for cover in work.get_covers_from_solr()] == [2]
         assert [ed.key for ed in work.get_sorted_editions()] == ["/books/OL2M", "/books/OL1M"]
-        assert [cover.id for cover in work.get_edition_covers()] == [2]
+        assert [(ed.key, cover.id) for ed, cover in work.get_edition_covers()] == [("/books/OL1M", 2)]
 
     def test_user_history_and_admin_info_use_current_site(self, current, monkeypatch):
         user = current.quicksave("/people/alice", "/type/user", displayname="Alice")

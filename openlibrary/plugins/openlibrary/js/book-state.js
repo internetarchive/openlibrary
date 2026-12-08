@@ -144,7 +144,7 @@ function renderedShelf(buttons) {
 }
 
 /**
- * Add delta to the first number in the element's text: "27", or "Already Read (194)".
+ * Add delta to the first number in the element's text.
  * @param {HTMLElement} el
  * @param {number} delta
  */

@@ -1,3 +1,4 @@
+from io import BytesIO
 from os.path import abspath, dirname, exists, join, pardir
 
 import pytest
@@ -52,6 +53,14 @@ def test_bad_image(image_dir):
 
     prefix = config.data_root + "/bad"
     assert coverlib.write_image(b"not an image", prefix) is None
+
+
+@pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
+def test_an_image_with_too_many_pixels_is_refused_and_removed(image_dir):
+    data = BytesIO()
+    Image.new("1", (12000, 12000)).save(data, "PNG")
+    assert coverlib.write_image(data.getvalue(), "bomb") is None
+    assert not exists(coverlib.find_image_path("bomb.jpg"))
 
 
 def test_resize_image_aspect_ratio():
