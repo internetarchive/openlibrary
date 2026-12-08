@@ -18,7 +18,7 @@ from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, sanitize, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
+from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_lang_tag, get_language_name, subject_name_to_key, today
 from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
@@ -109,6 +109,8 @@ class SearchResultRow:
     work_edition_url: str
     work_edition_all_url: str
     full_title: str
+    # The title's lang attribute, when the edition's language is known
+    title_lang: str | None
     full_work_title: str
     title_year: int | str | None
     first_publish_year: int | None
@@ -360,6 +362,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         work_edition_url=work_edition_url,
         work_edition_all_url=work_edition_all_url,
         full_title=full_title,
+        title_lang=get_lang_tag(selected_ed.get("languages") or selected_ed.get("language"), full_title),
         full_work_title=full_work_title,
         title_year=title_year,
         first_publish_year=doc.get("first_publish_year"),
