@@ -100,7 +100,7 @@ def build_batch_count_params(field: str, subjects: list[str]) -> list[tuple[str,
     so Solr matches it as a literal term and never parses it as query syntax — the injection
     boundary. ``field`` is always a whitelisted facet name, never caller text.
     """
-    facet = {f"c{idx}": {"type": "query", "q": "{!term f=%s v=$v%d}" % (field, idx)} for idx in range(len(subjects))}
+    facet = {f"c{idx}": {"type": "query", "q": f"{{!term f={field} v=$v{idx}}}"} for idx in range(len(subjects))}
     params: list[tuple[str, object]] = [("q", "*:*"), ("rows", 0), ("json.facet", json.dumps(facet))]
     params += [(f"v{idx}", s) for idx, s in enumerate(subjects)]
     params += [("ol.label", REQUEST_LABEL), ("wt", "json")]
