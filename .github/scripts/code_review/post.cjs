@@ -45,6 +45,8 @@ const shouldDismissTeamRequest = ({ selfAuthored, event }) => {
 // everyone again. A COMMENT never changes a verdict, so it matches any review.
 const STATE_FOR_EVENT = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED' };
 const LATER_PREFIX = '*No new issues in later pushes:';
+// How an earlier review is listed in the summary comment's history when the comment is first posted.
+const REVIEW_STATE_LABEL = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested', COMMENTED: 'Commented', DISMISSED: 'Dismissed' };
 // The review to add this commit to: the bot's latest review, if its verdict is the one this pass would give.
 const standingReview = ({ reviews, botLogin, event }) => {
     const ours = (reviews || []).filter(
@@ -59,6 +61,19 @@ const standingReview = ({ reviews, botLogin, event }) => {
     const last = ours.length ? ours[ours.length - 1] : null;
     if (!last) return null;
     return event === 'COMMENT' || STATE_FOR_EVENT[event] === last.state ? last : null;
+};
+// The bot's latest review that gave or lost a verdict, skipping COMMENTs, which never change one.
+const latestVerdict = ({ reviews, botLogin }) => {
+    const ours = (reviews || []).filter(
+        r =>
+            r &&
+            r.user &&
+            r.user.login === botLogin &&
+            ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state) &&
+            /<!-- ol-pr-review-bot f=/.test(String(r.body || '')) &&
+            !supersededCommit(r.body)
+    );
+    return ours.length ? ours[ours.length - 1] : null;
 };
 // Whether a review body has nothing visible: only hidden markers and whitespace.
 const onlyMarkers = body => {
@@ -380,15 +395,22 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     // REQUEST_CHANGES, so the footer and the summary comment say why (#14495 got "No issues found"
     // with changes requested).
     let earlierHold = null;
+    // No earlier review by the bot on this PR. Then the review carries what the summary comment would
+    // say and no summary comment is posted, so one pass doesn't post the same result twice.
+    let firstReview = false;
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     // The line a review, and the summary comment, open with.
     const statusLine = () => {
         const short = headSha.slice(0, 7);
         const blocking = blockingCount();
         const suggested = suggestions.length + suggestionFindings.length;
+        // A held-back part that blocks requests changes with nothing published to fix, so the status
+        // line says why rather than "No blocking findings" over a request for changes.
+        const held = !blocking && !superseded && (heldBackBlocks || earlierHold);
+        if (held && !suggested && !notes.length) return `**Held for a maintainer** on \`${short}\`.`;
         if (!blocking && !suggested && !notes.length) return heldBack ? `**No published findings** on \`${short}\`.` : `**No issues found** on \`${short}\`.`;
         const counts = [
-            blocking ? `**${plural(blocking, 'finding')}**` : '**No blocking findings**',
+            blocking ? `**${plural(blocking, 'finding')}**` : held ? '**Held for a maintainer**' : '**No blocking findings**',
             suggested && plural(suggested, 'suggestion'),
             notes.length && plural(notes.length, 'note')
         ];
@@ -414,9 +436,11 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     const renderSummary = () => {
         // Only what this pass found: a status line, the findings that have no inline thread, one agent
         // prompt for them, and a one-line footer. The state of earlier findings, the linked issues and
-        // the model's summary go in the summary comment, which is edited instead of repeated.
+        // the model's summary go in the summary comment, which is edited instead of repeated. A PR's first
+        // review has no summary comment yet, so it carries the model's summary and the linked issues.
         let summary = [supersededLine, statusLine()].filter(Boolean).join('\n\n');
         if (heldBack) summary += `\n\n${heldBackNote()}`;
+        if (firstReview && review.summary && review.summary.trim()) summary += `\n\n${review.summary.trim()}`;
 
         if (orphaned.length) {
             summary += `\n\n### ${inlineKeyIssues ? 'Findings without an in-diff anchor' : 'Findings'}\n\n${orphaned
@@ -443,6 +467,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             ...suggestionFindings,
             ...notes
         ]);
+        if (firstReview) summary += renderTicketCompliance(review.ticket_compliance, owner, repo);
 
         // One small line instead of callouts. Comments and re-requests are in the doc: most authors
         // just push, and a push gets its own review. "Not a security audit" is in the doc too.
@@ -592,6 +617,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         earlier = await github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 });
         // A maintainer already cleared a held-back part on this PR (see heldBackCleared).
         if (heldBackCleared(botReviews(earlier))) heldBackBlocks = false;
+        firstReview = botReviews(earlier).length === 0;
     }
     let blocked = heldBackBlocks;
     if (!superseded && !blocked) {
@@ -604,6 +630,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     // For the next step, which writes it with a token that can comment (see summary_comment.cjs). The
     // summary comment describes the PR's head, so a superseded review leaves it to the head's review.
     const writeSummaryComment = reviewUrl => {
+        if (firstReview) return;
         // Fixed text and a link only, like heldBackNote: nothing about what was held back.
         let held = heldBack ? heldBackNote() : '';
         if (!held && earlierHold) {
@@ -633,7 +660,12 @@ async function validateAndPost({ github, context, core, require, process, sleep 
             footer: footer.join(' · ')
         });
         const entry = historyEntry({ sha: headSha, at: new Date().toISOString(), status: statusLine(), reviewUrl });
-        fs.writeFileSync('summary-comment.json', JSON.stringify({ body, entry }));
+        // The comment is first posted on the second review, so its history starts with the reviews before it.
+        const seed = botReviews(earlier || [])
+            .filter(r => r.commit_id && r.submitted_at && String(r.html_url || '').startsWith('https://github.com/'))
+            .reverse()
+            .map(r => historyEntry({ sha: r.commit_id, at: r.submitted_at, status: REVIEW_STATE_LABEL[r.state] || 'Reviewed', reviewUrl: r.html_url }));
+        fs.writeFileSync('summary-comment.json', JSON.stringify({ body, entry, seed }));
         core.setOutput('summary_comment', 'true');
     };
 
@@ -686,9 +718,27 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         return;
     }
     const quiet = !superseded && nothingNew;
+    // An approval stands until the bot's verdict changes, so a later pass that would approve again
+    // comments instead: one with suggestions or notes is posted as a COMMENT, a clean one adds to the
+    // bot's latest review.
+    const standingVerdict = superseded ? null : latestVerdict({ reviews: earlier, botLogin: 'openlibrary-bot' });
+    const approvedAlready = event === 'APPROVE' && standingVerdict !== null && standingVerdict.state === 'APPROVED';
+    if (approvedAlready) event = 'COMMENT';
     // An approval with nothing to show is posted bare: GitHub shows "approved these changes" and the
     // summary comment has the rest. The body keeps only the hidden marker that range and status read.
-    if (nothingNew && event === 'APPROVE') summary = reviewMarker(findingCount, heldBackBlocks);
+    // The first review has no summary comment to point to, so it keeps its text.
+    if (nothingNew && event === 'APPROVE' && !firstReview) summary = reviewMarker(findingCount, heldBackBlocks);
+    // A verdict would have cleared the request; a COMMENT or an edit doesn't. GitHub's re-request
+    // button requests the bot user, other requests the team.
+    const clearReviewRequests = async () => {
+        for (const who of [{ team_reviewers: ['openlibrary-agentic-code-reviewer'] }, { reviewers: ['openlibrary-bot'] }]) {
+            try {
+                await github.rest.pulls.removeRequestedReviewers({ owner, repo, pull_number: prNumber, reviewers: [], ...who });
+            } catch (e) {
+                core.warning(`Could not dismiss the review request: ${e.message}`);
+            }
+        }
+    };
     const target = quiet && standingReview({ reviews: earlier, botLogin: 'openlibrary-bot', event });
     const targetBody = target && rereviewedBody(target.body, headSha);
     if (targetBody) {
@@ -702,15 +752,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
         if (added) {
             core.info(`No new findings; added ${headSha.slice(0, 8)} to review ${target.id} instead of posting another review.`);
             await finishThreads(null);
-            // A verdict would have cleared the request; nothing posted here does. GitHub's re-request
-            // button requests the bot user, other requests the team.
-            for (const who of [{ team_reviewers: ['openlibrary-agentic-code-reviewer'] }, { reviewers: ['openlibrary-bot'] }]) {
-                try {
-                    await github.rest.pulls.removeRequestedReviewers({ owner, repo, pull_number: prNumber, reviewers: [], ...who });
-                } catch (e) {
-                    core.warning(`Could not dismiss the review request: ${e.message}`);
-                }
-            }
+            await clearReviewRequests();
             writeSummaryComment(null);
             return;
         }
@@ -845,6 +887,20 @@ async function validateAndPost({ github, context, core, require, process, sleep 
                 continue;
             }
             if (!e || e.status !== 422) throw e;
+            // GitHub has answered 422 and still created the review (#14699 got the approval and then a
+            // COMMENT copy of it), so look for it before posting again.
+            let found;
+            try {
+                found = await alreadyPosted();
+            } catch (checkError) {
+                core.warning(`Could not check whether the review was posted (${checkError.message}); trying again anyway.`);
+            }
+            if (found) {
+                core.info(`GitHub returned 422, but review ${found.id} was posted; using it.`);
+                posted = found;
+                event = { APPROVED: 'APPROVE', CHANGES_REQUESTED: 'REQUEST_CHANGES' }[found.state] || 'COMMENT';
+                break;
+            }
             if (suggestionComments.length) {
                 // They never block, so move them to the summary before the blocking findings.
                 core.warning(`The review was rejected (422: ${e.message}); posting it again with the suggestion comments in the summary.`);
@@ -883,6 +939,7 @@ async function validateAndPost({ github, context, core, require, process, sleep 
     );
     // Only once the review is up, so a failed post leaves the threads and their comments as they were.
     await finishThreads(posted.id);
+    if (approvedAlready) await clearReviewRequests();
 
     if (!superseded) writeSummaryComment(`https://github.com/${owner}/${repo}/pull/${prNumber}#pullrequestreview-${posted.id}`);
 
@@ -909,6 +966,7 @@ module.exports = {
     selectReviewEvent,
     shouldDismissTeamRequest,
     standingReview,
+    latestVerdict,
     rereviewedBody,
     onlyMarkers,
     threadsToResolve,

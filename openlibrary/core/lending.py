@@ -18,7 +18,7 @@ from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import cache, stats
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.upstream.utils import urlencode
+from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
 from openlibrary.utils import dateutil, uniq
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import (
@@ -840,9 +840,8 @@ class ReadButtonState:
         return f"{self.action.capitalize()}Listen"
 
 
-@public
 def get_read_button_state(
-    ocaid: str,
+    ocaid: str | None,
     *,
     borrow: bool = False,
     loan: dict | None = None,
@@ -880,11 +879,7 @@ def get_read_button_state(
     else:
         action, label, title, analytics_action = "read", _("Read"), _("Read ebook from Internet Archive"), "Read"
 
-    intent_attrs = {}
-    if action == "borrow":
-        intent_attrs = {"data-action": label, "data-title": book_title or "", "data-type": "book"}
-        if edition_key:
-            intent_attrs["data-resumeurl"] = f"/books/{edition_key}"
+    intent_attrs = login_intent_attrs(label, book_title, edition_key and f"/books/{edition_key}") if action == "borrow" else {}
 
     return ReadButtonState(
         action=action,
@@ -901,8 +896,11 @@ def get_read_button_state(
 
 
 @public
-def get_lending_state(doc, user=None, check_loan_status=False) -> str:
+def get_lending_state(doc, user=None, check_loan_status=False, *, user_known: bool = False) -> str:
     """Resolves the user-facing lending/availability state of a document (Work, Edition, or Solr dict).
+
+    `user_known` says `user` is the reader already looked up, so None is a visitor
+    rather than a reason to look the reader up.
 
     Returns one of: "borrowed", "partner", "open", "printdisabled", "borrowable", "waitlist", "checkedout", "preview_only", "locate"
     """
@@ -933,7 +931,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 4. Defer checking DB for user active loan
     if not user_loan and check_loan_status and ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -944,7 +942,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 5. Check print-disabled user
     if ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -958,7 +956,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
         is_waiting = False
         if not availability.get("available_to_waitlist") and check_loan_status and ocaid:
-            if user is None:
+            if user is None and not user_known:
                 from openlibrary.accounts import get_current_user
 
                 user = get_current_user()
@@ -1052,7 +1050,7 @@ def get_loan_history_data(username: str, page: int, s3_cookie: str | None) -> di
 
     # Create 'placeholders' dicts for items in the Internet Archive loan history,
     # but absent from Open Library, and then add loan history.
-    # ia_only['loan'] isn't set because `LoanStatus.html` reads it as a current
+    # ia_only['loan'] isn't set because `LoanStatus.build` reads it as a current
     # loan. No apparently way to distinguish between current and past loans with
     # this API call.
     ia_only_loans = [{"ocaid": ocaid} for ocaid in ocaids if ocaid not in editions_map]

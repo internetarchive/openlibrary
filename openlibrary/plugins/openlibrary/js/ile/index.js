@@ -1,6 +1,5 @@
 // @ts-check
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
+import { createElementFromMarkup } from '../utils.js';
 import SelectionManager from './utils/SelectionManager/SelectionManager.js';
 import { renderBulkTagger } from '../bulk-tagger/index.js';
 import { BulkTagger } from '../bulk-tagger/BulkTagger.js';
@@ -15,10 +14,8 @@ export function init() {
 export class IntegratedLibrarianEnvironment {
     constructor() {
         this.selectionManager = new SelectionManager(this);
-        /** This is the main ILE toolbar. Should be moved to a Vue component. */
-        this.$toolbar = $(
-            `
-            <div id="ile-toolbar">
+        this.toolbar = createElementFromMarkup(`
+            <div id="ile-toolbar" hidden>
                 <div id="ile-selections">
                     <div id="ile-drag-status">
                         <div class="text"></div>
@@ -28,19 +25,20 @@ export class IntegratedLibrarianEnvironment {
                 </div>
                 <div id="ile-drag-actions"></div>
                 <div id="ile-hidden-forms"></div>
-            </div>`.trim()
-        );
-        this.$selectionActions = this.$toolbar.find('#ile-selection-actions');
-        this.$statusText = this.$toolbar.find('.text');
-        this.$statusImages = this.$toolbar.find('.images ul');
-        this.$actions = this.$toolbar.find('#ile-drag-actions');
-        this.$hiddenForms = this.$toolbar.find('#ile-hidden-forms');
+            </div>`);
+        this.selectionActions = this.toolbar.querySelector('#ile-selection-actions');
+        this.dragStatus = this.toolbar.querySelector('#ile-drag-status');
+        this.statusText = this.dragStatus.querySelector('.text');
+        this.dragImages = this.dragStatus.querySelector('.images');
+        this.statusImages = this.dragImages.querySelector('ul');
+        this.actions = this.toolbar.querySelector('#ile-drag-actions');
+        this.hiddenForms = this.toolbar.querySelector('#ile-hidden-forms');
         this.bulkTagger = null;
     }
 
     init() {
         // Add the ILE toolbar to bottom of screen
-        $(document.body).append(this.$toolbar.hide());
+        document.body.append(this.toolbar);
 
         // Ready bulk tagger:
         this.createBulkTagger();
@@ -50,8 +48,8 @@ export class IntegratedLibrarianEnvironment {
 
     /** @param {string} text */
     setStatusText(text) {
-        this.$statusText.text(text);
-        this.$toolbar.toggle(text.length > 0);
+        this.statusText.textContent = text;
+        this.toolbar.hidden = text.length === 0;
         // Lets the bottom-center toast stack lift itself clear of the toolbar.
         document.body.classList.toggle('ile-toolbar-open', text.length > 0);
     }
@@ -60,17 +58,14 @@ export class IntegratedLibrarianEnvironment {
      * Resets the status bar.
      */
     reset() {
-        for (const elem of $('.ile-selected')) {
-            // Not just the class: selecting an element also sets draggable and
-            // binds drag listeners, and a still-draggable link starts a native
-            // drag instead of a text selection. Dropping only the class left
-            // author names unselectable after "Clear Selections".
+        for (const elem of document.querySelectorAll('.ile-selected')) {
+            // A link left draggable prevents text selection on its label.
             this.selectionManager.setElementSelectionAttributes(elem, false);
         }
         this.setStatusText('');
-        this.$selectionActions.empty();
-        this.$statusImages.empty();
-        this.$actions.empty();
+        this.selectionActions.replaceChildren();
+        this.statusImages.replaceChildren();
+        this.actions.replaceChildren();
     }
 
     /**
@@ -88,10 +83,8 @@ export class IntegratedLibrarianEnvironment {
      * Sets the value of `IntegratedLibrarianEnvironment.bulkTagger`
      */
     createBulkTagger() {
-        const target = this.$hiddenForms[0];
-        target.innerHTML += renderBulkTagger();
-        const bulkTaggerElem = document.querySelector('.bulk-tagging-form');
-        // @ts-ignore
+        const bulkTaggerElem = /** @type {HTMLFormElement} */ (createElementFromMarkup(renderBulkTagger()));
+        this.hiddenForms.append(bulkTaggerElem);
         this.bulkTagger = new BulkTagger(bulkTaggerElem);
         this.bulkTagger.initialize();
     }

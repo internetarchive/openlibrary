@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 from infogami.utils import macro
 from openlibrary.core import lending
+from openlibrary.core.jinja import render_jinja_macro
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
@@ -359,14 +360,11 @@ class TestReadButtonMacro:
     @pytest.fixture
     def render(self, render_template, request_context_fixture):
         request_context_fixture(lang="en")
-        macro.diskmacros.load_templates("openlibrary/macros")
+        macro.load_macros("openlibrary", lazy=True)
 
-        def _render(signed_in=False, **kwargs) -> BeautifulSoup:
-            token = lending.site.set(Mock(get_user=Mock(return_value=Mock() if signed_in else None)))
-            try:
-                html = macro.macrostore["ReadButton"]("foo", lambda action: f'data-ol-link-track="CTAClick|{action}"', **kwargs)
-            finally:
-                lending.site.reset(token)
+        def _render(signed_in=False, edition_key=None, **kwargs) -> BeautifulSoup:
+            button = lending.get_read_button_state("foo", edition_key=edition_key, signed_in=signed_in, **kwargs)
+            html = render_jinja_macro("ReadButton.html.jinja", "read_button", button=button, edition_key=edition_key, track_pattern="CTAClick|{action}")
             return BeautifulSoup(str(html), "html.parser")
 
         return _render

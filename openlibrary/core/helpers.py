@@ -183,7 +183,7 @@ def cond(pred: Any, true_value: Any, false_value: Any = "") -> Any:
 def commify(number, lang=None):
     """localized version of web.commify"""
     try:
-        lang = lang or web.ctx.get("lang") or "en"
+        lang = lang or get_request_lang()
         return babel.numbers.format_decimal(int(number), locale=lang)
     except Exception:
         return str(number)
@@ -192,7 +192,7 @@ def commify(number, lang=None):
 def format_decimal(number, decimal_places=1, lang=None):
     """Locale-aware decimal number formatting."""
     try:
-        lang = lang or web.ctx.get("lang") or "en"
+        lang = lang or get_request_lang()
         fmt = "#,##0." + "0" * decimal_places
         return babel.numbers.format_decimal(number, format=fmt, locale=lang)
     except Exception:

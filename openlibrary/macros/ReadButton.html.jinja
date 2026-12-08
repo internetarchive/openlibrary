@@ -1,19 +1,20 @@
-{# Takes `button` (a ReadButtonState from get_read_button_state), `edition_key` for the reading-options menu, and `analytics_attr` (a callable rendering the tracking attribute). #}
-{% macro cta_link(button, analytics_attr) -%}
+{# An Internet Archive Read/Borrow button. `button` is a ReadButtonState; `track_pattern` is the tracking name with `{action}` for the action. #}
+{% from "ReadingOptionsMenu.html.jinja" import reading_options_menu %}
+{% macro _cta_link(button, track_pattern) %}
     <a href="{{ button.stream_url }}"
        title="{{ button.title }}"
        class="cta-btn cta-btn--available cta-btn--{{ button.action }}{% if button.login_intent %} js-login-intent{% endif %}"
-       {{ analytics_attr(button.analytics_action) | safe }}
+       data-ol-link-track="{{ track_pattern | replace('{action}', button.analytics_action) }}"
        {{- button.intent_attrs | xmlattr }}
        {% if button.loan_userid %}data-userid="{{ button.loan_userid }}"{% endif %}>{{ button.label }}</a>
-{%- endmacro %}
-{% if button.show_menu %}
-    <div class="cta-dropper cta-button-group">
-        {{ cta_link(button, analytics_attr) }}
-        {% with listen_url=button.listen_url, listen_title=button.listen_title, listen_track=analytics_attr(button.listen_analytics_action) %}
-            {% include "ReadingOptionsMenu.html.jinja" %}
-        {% endwith %}
-    </div>
-{% else %}
-    <div class="cta-button-group">{{ cta_link(button, analytics_attr) }}</div>
-{% endif %}
+{% endmacro %}
+{% macro read_button(button, edition_key, track_pattern) %}
+    {% if button.show_menu %}
+        <div class="cta-dropper cta-button-group">
+            {{ _cta_link(button, track_pattern) }}
+            {{ reading_options_menu(edition_key, button.listen_url, button.listen_title, track_pattern | replace('{action}', button.listen_analytics_action)) }}
+        </div>
+    {% else %}
+        <div class="cta-button-group">{{ _cta_link(button, track_pattern) }}</div>
+    {% endif %}
+{% endmacro %}

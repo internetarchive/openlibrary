@@ -36,12 +36,12 @@ from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.upstream.utils import (
     get_coverstore_public_url,
     get_language_name,
-    render_macro,
     safeget,
     urlencode,
     vue_component_html,
 )
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
+from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
@@ -60,6 +60,7 @@ from openlibrary.utils.solr import SolrUnavailableError
 if TYPE_CHECKING:
     from requests import Response
 
+    from openlibrary.accounts.model import User
     from openlibrary.core.reading_state import ReadingState
     from openlibrary.fastapi.search import SearchNav
     from openlibrary.plugins.worksearch.schemes import SearchScheme
@@ -927,28 +928,27 @@ def search_q_list(i: Mapping[str, Any]) -> list[str]:
     return q_list
 
 
-def render_search_rows(
+def build_search_rows(
     *,
     works: list[Any],
     search_response: SearchResponse,
     layout: str,
     show_librarian_extras: bool,
     reading_states: dict[str, ReadingState],
+    user: User | None,
     debug: bool,
-) -> list[Markup]:
-    """One rendered result row per work, in the order the page lists them.
+) -> list[SearchResultRow]:
+    """One result row per work, in the order the page lists them.
 
-    SearchResultsWork is still Templetor (8 other callers, each with its own request state),
-    so it renders through the bridge. The row reads no request state itself: everything it
-    needs, the reader's reading states and the ?debug flag included, is passed in.
+    The reader, their reading states and the `?debug` flag are passed in, so building
+    and rendering the rows look nothing up.
     """
     # The subject keys are only in a doc when the patron has a sfw cookie.
     subject_keys = [doc.get("subject", []) for doc in search_response.docs]
-    rows = []
-    for seq_index, (work, subjects) in enumerate(zip(works, subject_keys)):
-        rendered = render_macro(
-            "SearchResultsWork",
-            (work,),
+    return [
+        build_search_result_row(
+            work,
+            user=user,
             show_librarian_extras=show_librarian_extras,
             include_dropper=True,
             reading_states=reading_states,
@@ -958,8 +958,8 @@ def render_search_rows(
             seq_index=seq_index,
             debug=debug,
         )
-        rows.append(Markup(str(rendered["__body__"])))
-    return rows
+        for seq_index, (work, subjects) in enumerate(zip(works, subject_keys))
+    ]
 
 
 @dataclass(frozen=True)
@@ -976,6 +976,7 @@ class WorkSearchPageData:
     readable_count: int | None
     author_suggestions: list[dict[str, str]]
     reading_states: dict[str, ReadingState]
+    user: User | None
     layout: str
     nav: SearchNav
     sort_menu: SortMenu
@@ -1010,7 +1011,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         param=data.param,
         page=data.page,
         rows=data.rows,
-        commified_readable_count=commify(data.readable_count) if data.readable_count is not None else "",
+        readable_count=data.readable_count,
         author_suggestions=data.author_suggestions,
         layout=data.layout,
         nav=data.nav,
@@ -1024,13 +1025,13 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),
-        commify=commify,
-        rows_html=render_search_rows(
+        result_rows=build_search_rows(
             works=data.works,
             search_response=data.search_response,
             layout=data.layout,
             show_librarian_extras=data.is_librarian,
             reading_states=data.reading_states,
+            user=data.user,
             debug=data.debug,
         ),
         selected_facets_html=Markup(selected_facets.html),
@@ -1094,6 +1095,7 @@ class search(delegate.page):
                 readable_count=readable_count,
                 author_suggestions=author_suggestions,
                 reading_states=get_reading_states(user, works),
+                user=user,
                 layout=get_remembered_layout(),
                 nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
                 sort_menu=sort_menu(search_response.sort),
