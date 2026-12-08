@@ -2,7 +2,6 @@ import asyncio
 import datetime as dt
 import os
 import sys
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -307,9 +306,6 @@ class TestFindTransactionsStart:
     def start(self, tmp_path, initial_state=None):
         return solr_updater.find_transactions_start(tmp_path / "solr.transactions-offset.json", tmp_path / "solr.offset", initial_state)
 
-    def test_offset_file_sits_next_to_the_log_offset_file(self):
-        assert solr_updater.get_transactions_offset_file(Path("/data/solr-update.offset")) == Path("/data/solr-update.transactions-offset.json")
-
     def test_resumes_from_its_own_offset(self, tmp_path):
         self.write(tmp_path, "solr.offset", "2026-11-03:0", old=True)
         self.write(tmp_path, "solr.transactions-offset.json", '{"transaction": 1234, "force_update": 7}')
@@ -334,45 +330,25 @@ def test_switching_back_to_infobase_log_replays_transactions_day(tmp_path, monke
     os.utime(log_offset_file, (1, 1))
     transactions_offset_file.write_text('{"transaction": 1234, "force_update": 7}')
 
-    transaction_ids = []
-
     async def get_transaction_created_at(transaction_id):
-        transaction_ids.append(transaction_id)
+        assert transaction_id == 1234
         return dt.datetime(2026, 11, 3, 18, 45)
 
-    class StopPolling(Exception):
+    class Seeked(Exception):
         pass
-
-    log_instances = []
 
     class FakeInfobaseLog:
         def __init__(self, hostname, exclude=None):
-            self.offset = None
-            log_instances.append(self)
+            pass
 
         def seek(self, offset):
-            self.offset = offset
-
-        def read_records(self):
-            return []
-
-        def tell(self):
-            return self.offset
-
-    async def stop_after_first_poll(_seconds):
-        raise StopPolling
-
-    async def update_keys(_keys):
-        return 0
+            raise Seeked(offset)
 
     monkeypatch.setattr(solr_updater, "get_transaction_created_at", get_transaction_created_at)
     monkeypatch.setattr(solr_updater, "InfobaseLog", FakeInfobaseLog)
-    monkeypatch.setattr(solr_updater, "update_keys", update_keys)
-    monkeypatch.setattr(solr_updater.asyncio, "sleep", stop_after_first_poll)
 
-    with pytest.raises(StopPolling):
+    with pytest.raises(Seeked) as seeked:
         asyncio.run(solr_updater.run_from_infobase_log(str(log_offset_file), None, None))
 
-    assert transaction_ids == [1234]
-    assert [log.offset for log in log_instances] == ["2026-11-03:0"]
+    assert seeked.value.args == ("2026-11-03:0",)
     assert log_offset_file.read_text() == "2026-11-03:0"

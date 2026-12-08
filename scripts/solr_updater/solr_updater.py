@@ -291,7 +291,7 @@ def find_transactions_start(transactions_offset_file: Path, log_offset_file: Pat
     return dt.datetime.combine(dt.datetime.now(dt.UTC).date(), dt.time())
 
 
-async def run_from_transactions(state_file: str, initial_state: str | None, exclude_edits_containing: str | None = None) -> None:
+async def run_from_transactions(state_file: str, initial_state: str | None, exclude_edits_containing: str | None) -> None:
     """Index keys from the ``transaction`` table, forever, saving the offset next to the Infobase log's."""
     log_offset_file = Path(state_file)
     transactions_offset_file = get_transactions_offset_file(log_offset_file)
