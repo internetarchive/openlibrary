@@ -10023,6 +10023,11 @@ msgid "Failed to set the read date"
 msgstr ""
 
 #: goodreads_import.js
+#, python-format
+msgid "%(imported)s imported, %(failed)s could not be imported"
+msgstr ""
+
+#: goodreads_import.js
 msgid "Imported"
 msgstr ""
 
@@ -10040,11 +10045,6 @@ msgstr[1] ""
 
 #: goodreads_import.js
 msgid "Go to your Reading Log"
-msgstr ""
-
-#: goodreads_import.js
-#, python-format
-msgid "%(imported)s imported, %(failed)s could not be imported"
 msgstr ""
 
 #: goodreads_import.js
