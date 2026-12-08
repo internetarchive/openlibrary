@@ -3,6 +3,13 @@
 These run against a real in-memory SQLite ``import_batch`` / ``import_item``
 schema (the same fixture shape as :mod:`test_imports_refresh`), so a "real write
 landing in needs_review" is exercised end to end — no DB mock.
+
+**Routing is proved elsewhere.** Since #14961, ``resolve_batch`` routes through the
+async ``import_projects`` postgres pool, so the create/get/list units here mint a
+Batch directly (``_mint_batch``) instead of calling ``resolve_batch`` — they test
+Patch writes, not routing. Default-project / current-cycle routing and the
+``submit_patches`` transaction contract (including the benign orphan-Batch edge) are
+proved against real postgres in ``test_import_patches_routing.py``.
 """
 
 from __future__ import annotations
@@ -15,6 +22,7 @@ import web
 
 from openlibrary.core import import_patches
 from openlibrary.core.db import get_db
+from openlibrary.core.imports import Batch
 
 IMPORT_BATCH_DDL: Final = "CREATE TABLE import_batch (id integer primary key, name text, submitter text, submit_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP);"
 IMPORT_ITEM_DDL: Final = """
@@ -49,21 +57,27 @@ def book_record(title: str = "The Wind in the Willows") -> dict:
     }
 
 
+def _mint_batch(submitter: str = "bookservice") -> Batch:
+    """Mint a Batch directly for the non-routing unit tests.
+
+    These tests write/get/list Patches against a real SQLite row; they do NOT
+    exercise routing. Since #14961 ``resolve_batch`` routes through the async
+    ``import_projects`` postgres pool, so calling it here would require postgres —
+    the real routing is proved in ``test_import_patches_routing.py``. Here we just
+    need *a* Batch to land Patches in.
+    """
+    return Batch.new(f"test:{submitter}", submitter=submitter)
+
+
 class TestRouting:
     def test_project_label_strips_people_prefix(self):
         assert import_patches.project_label("/people/bookservice") == "bookservice-default"
         assert import_patches.project_label("bookservice") == "bookservice-default"
 
-    def test_resolve_batch_returns_project_label(self, import_db):
-        _, project = import_patches.resolve_batch("bookservice")
-        assert project == "bookservice-default"
-
-    def test_resolve_batch_mints_one_batch_per_submit(self, import_db):
-        # P1 interim (seam for import_projects): a fresh Batch per submit.
-        batch1, _ = import_patches.resolve_batch("bookservice")
-        batch2, _ = import_patches.resolve_batch("bookservice")
-        assert batch1.id != batch2.id
-        assert batch1.submitter == "bookservice"
+    # resolve_batch's routing (default-project, current-cycle reuse, lazy-create,
+    # the returned project label) now needs the async postgres pool and is proved in
+    # test_import_patches_routing.py. The old sqlite "one Batch per submit" test was
+    # dropped: same-cycle submits now REUSE the Project's open Batch by design.
 
 
 class TestDetectPatchKind:
@@ -84,7 +98,7 @@ class TestDetectPatchKind:
 
 class TestCreatePatch:
     def test_real_write_lands_in_needs_review(self, import_db):
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         receipt = import_patches.create_patch(batch, book_record(), submitter="bookservice")
 
         assert receipt["status"] == "needs_review"
@@ -99,18 +113,18 @@ class TestCreatePatch:
         assert json.loads(row.data)["title"] == "The Wind in the Willows"
 
     def test_uuid_becomes_ia_id(self, import_db):
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         receipt = import_patches.create_patch(batch, book_record(), submitter="bookservice", uuid="bookservice:9781234567897")
         assert receipt["uuid"] == "bookservice:9781234567897"
 
     def test_missing_uuid_is_minted(self, import_db):
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         receipt = import_patches.create_patch(batch, book_record(), submitter="bookservice")
         assert receipt["uuid"].startswith("patch:")
 
     def test_idempotent_on_uuid(self, import_db):
         """Resubmitting the same uuid to the same batch returns the same patch, not a duplicate."""
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         first = import_patches.create_patch(batch, book_record(), submitter="bookservice", uuid="dedup-key")
         second = import_patches.create_patch(batch, book_record("A Different Title"), submitter="bookservice", uuid="dedup-key")
 
@@ -122,49 +136,23 @@ class TestCreatePatch:
         assert json.loads(row.data)["title"] == "The Wind in the Willows"
 
     def test_non_object_record_raises_patch_error(self, import_db):
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         with pytest.raises(import_patches.PatchError) as exc:
             import_patches.create_patch(batch, ["not", "an", "object"], submitter="bookservice", uuid="u1")  # type: ignore[arg-type]
         assert exc.value.code == "type-error"
         assert exc.value.uuid == "u1"
 
 
-class TestSubmitPatchesTransaction:
-    """The whole submit is one transaction: a later write failure rolls back ALL writes."""
-
-    def test_happy_path_commits_all(self, import_db):
-        receipts = import_patches.submit_patches("bookservice", [(book_record("one"), "u1"), (book_record("two"), "u2")])
-        assert len(receipts) == 2
-        assert all(r["status"] == "needs_review" for r in receipts)
-        assert all(r["project"] == "bookservice-default" for r in receipts)
-        assert import_db.query("SELECT COUNT(*) AS c FROM import_item", vars={})[0].c == 2
-        assert import_db.query("SELECT COUNT(*) AS c FROM import_batch", vars={})[0].c == 1
-
-    def test_write_failure_rolls_back_earlier_writes_and_batch(self, import_db, monkeypatch):
-        """A failure on row 2 rolls back row 1's Patch AND the freshly-minted Batch — no partial submit."""
-        real_create = import_patches.create_patch
-        calls = {"n": 0}
-
-        def flaky_create(batch, record, submitter, uuid=None):
-            calls["n"] += 1
-            if calls["n"] == 2:
-                raise RuntimeError("write blew up on row 2")
-            return real_create(batch, record, submitter=submitter, uuid=uuid)
-
-        monkeypatch.setattr(import_patches, "create_patch", flaky_create)
-
-        with pytest.raises(RuntimeError):
-            import_patches.submit_patches("bookservice", [(book_record("one"), "u1"), (book_record("two"), "u2")])
-
-        # Row 1 was written inside the transaction, then rolled back with everything else;
-        # the Batch minted at the top of the submit is gone too (no orphan Batch).
-        assert import_db.query("SELECT COUNT(*) AS c FROM import_item", vars={})[0].c == 0
-        assert import_db.query("SELECT COUNT(*) AS c FROM import_batch", vars={})[0].c == 0
+# ``submit_patches`` resolves a Batch via ``resolve_batch`` (async postgres routing
+# since #14961), so its transaction contract — Patches all-or-nothing, and the benign
+# empty orphan-Batch on the mint path — is proved against real postgres in
+# test_import_patches_routing.py (TestSubmitPatchesTransaction there). The import_item
+# atomicity assertion (0 rows on a mid-submit failure) is SACRED and preserved there.
 
 
 class TestGetPatch:
     def test_get_patch_round_trips(self, import_db):
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         receipt = import_patches.create_patch(batch, book_record(), submitter="bookservice", uuid="u-get")
         fetched = import_patches.get_patch(int(receipt["patch_id"]))
 
@@ -179,7 +167,7 @@ class TestGetPatch:
         assert import_patches.get_patch(999999) is None
 
     def test_applied_patch_surfaces_ol_key(self, import_db):
-        batch, _ = import_patches.resolve_batch("bookservice")
+        batch = _mint_batch("bookservice")
         receipt = import_patches.create_patch(batch, book_record(), submitter="bookservice", uuid="u-applied")
         import_db.update("import_item", where="id=$id", vars={"id": int(receipt["patch_id"])}, status="created", ol_key="/books/OL1M")
 
@@ -190,8 +178,8 @@ class TestGetPatch:
 
 class TestListPatches:
     def _seed(self, import_db):
-        batch_a, _ = import_patches.resolve_batch("alice")
-        batch_b, _ = import_patches.resolve_batch("bob")
+        batch_a = _mint_batch("alice")
+        batch_b = _mint_batch("bob")
         import_patches.create_patch(batch_a, book_record(), submitter="alice", uuid="a1")
         import_patches.create_patch(batch_a, book_record(), submitter="alice", uuid="a2")
         import_patches.create_patch(batch_b, book_record(), submitter="bob", uuid="b1")
