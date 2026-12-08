@@ -3,6 +3,7 @@
 # HAProxy pattern file: the method and path pairs to send to FastAPI, matched against the request's method and path.
 ^DELETE /check-ins/[^/]+$
 ^DELETE /snippets/[^/]+$
+^GET /api/import/batches/[^/]+$
 ^GET /api/import/patches/[^/]+$
 ^GET /api/import/projects/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+$
