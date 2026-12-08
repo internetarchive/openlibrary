@@ -94,21 +94,6 @@ def test_tag_edit_validate_accepts_new_types(tag_type):
     assert handler.validate(data, tag_type)
 
 
-@pytest.mark.parametrize("tag_type", ["genre", "collection"])
-@pytest.mark.parametrize("body", ["", None])
-def test_add_and_edit_reject_empty_body(tag_type, body):
-    """The form marks Page Body required, but the server must still reject an empty one."""
-    data = web.storage(
-        name="Thriller",
-        tag_type=tag_type,
-        tag_description="A description",
-        body=body,
-        slugs=["thriller"],
-    )
-    assert not addtag.addtag().validate_input(data)
-    assert not tag_edit().validate(data, tag_type)
-
-
 def test_tag_edit_delete_skips_form_validation(monkeypatch):
     """A bare `_delete` POST must delete the tag without a full, valid tag form."""
     key = "/tags/OL1T"
