@@ -453,6 +453,14 @@ COMPONENTS = (
         tag="ol-snippet-card",
         avoid="Only for a page shared from a book. A book on its own is a Book Cover.",
     ),
+    Component(
+        "social-feed",
+        "Social Feed",
+        "design/components/social-feed.html.jinja",
+        group="Books",
+        tag="ol-social-feed",
+        avoid="For a curated static list of works without patron activity, use Carousel.",
+    ),
 )
 
 # Icon sources, one SVG per icon, grouped into folders by provenance. The file

@@ -63,8 +63,8 @@ There are no credentials for seeded accounts. Use the admin console: log in as `
 
 ## Frontend
 
-`<ol-social-feed>` (`openlibrary/components/lit/OlSocialFeed.js`) renders the feed from `GET /api/internal/activity/feed.json`. One JSON shape serves every rendering, so a card means the same thing wherever it appears.
+`<ol-social-feed>` (`openlibrary/components/lit/OlSocialFeed.js`) renders the Showcase row prototype from `/trending/now.json` by default (`data.works` normalized into community shelf-change preview cards without patron links or follow toggles) and accepts `/api/internal/activity/feed.json` (`data.activity`) for full patron activity feeds.
 
-Note there are **two** activity feed components and they are not the same thing: `<ol-activity-feed>` is the homepage "What's Happening Now" widget ([#12863](https://github.com/internetarchive/openlibrary/pull/12863)); `<ol-social-feed>` is the My Books one. Different surfaces, shared patterns.
+Note there are **two** activity feed components and they are not the same thing: `<ol-activity-feed>` is the homepage "What's Happening Now" widget ([#12863](https://github.com/internetarchive/openlibrary/pull/12863)); `<ol-social-feed>` is the Showcase / My Books community activity feed. Different surfaces, shared patterns.
 
 In production nginx routes `/api/internal/*` to the FastAPI process. In local dev, FastAPI is the front door on `localhost:8080` and serves `/api/internal/*` directly, proxying any route it doesn't handle to web.py (`openlibrary/fastapi/proxy.py`) — so the endpoint is reachable same-origin at `localhost:8080`, no separate origin needed. (The old web.py-on-8080 / FastAPI-on-18080 layout was swapped in #13423.)

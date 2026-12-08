@@ -185,6 +185,7 @@ Before writing new markup or CSS, check whether an existing component already do
 | Book Cover | `ol-book-cover` | A cover in a 2:3 slot that keeps the artwork's own proportions, with a title/author panel when there is no artwork and an `overlay` slot for a control | |
 | Shelf Button | `ol-shelf-button` | Put a book on a reading-log shelf; split, icon, and outline shapes all open Shelf Actions | |
 | Shelf Actions | `ol-shelf-actions` | The per-book popover: shelves, rating, add to list, check-in | |
+| Social Feed | `ol-social-feed` | Community shelving activity row (with follow and paging controls) | For a curated static list of works without patron activity, use Carousel. |
 
 `ol-otp-login` is also registered but is a single login flow, not a reusable component. For when to build something new versus enhance a template, see [When to Build a Component](web-components.md#when-to-build-a-component).
 
