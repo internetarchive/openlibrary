@@ -61,7 +61,6 @@ pages = APIRouter(route_class=SitePageRoute)
 
 SHOW_INTERNAL_IN_SCHEMA = get_ol_env().LOCAL_DEV
 
-
 # Allow overriding ia_sync_secret via env var (for dev/test environments).
 # Legacy production config sets this value outside the repo.
 _ia_sync_secret = os.getenv("IA_SYNC_SECRET")
@@ -448,7 +447,7 @@ async def _login_json(request: Request, client_ip: str) -> Response:
             return _json_login_error("undefined_error")
         email = audit.get("ia_email") or audit.get("ol_email")
         response = Response(status_code=status.HTTP_200_OK)
-        await run_in_threadpool(_set_login_cookies_on_response, response, audit, ol_username, email=email or "")
+        _set_login_cookies_on_response(response, audit, ol_username, email=email or "")
         return response
 
     # Fallback to infogami user/pass (same as legacy). The native-password
@@ -483,7 +482,7 @@ async def _perform_post_login_action(response: Response, action: str, ol_account
     op, _, args = action.partition(":")
     if op != "follow" or not args or not ol_account:
         return
-    if publisher_account := await run_in_threadpool(OpenLibraryAccount.get_by_username, args):
+    if publisher_account := OpenLibraryAccount.get_by_username(args):
         await PubSub.subscribe(subscriber=ol_account.username, publisher=args)
         publisher_name = publisher_account["data"]["displayname"]
         set_flash_cookie(response, "note", f"You are now following {publisher_name}!")
@@ -584,7 +583,7 @@ async def login(
 
     email = ("" if (access and secret) else username) or audit.get("ia_email") or audit.get("ol_email")
 
-    ol_account = await run_in_threadpool(_set_login_cookies_on_response, response, audit, ol_username, email=email, remember=remember)
+    ol_account = _set_login_cookies_on_response(response, audit, ol_username, email=email, remember=remember)
 
     if ol_account and request.cookies.get("pda"):
         set_flash_cookie(
@@ -681,11 +680,11 @@ async def anonymize_account(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed Authorization Header")
 
-    xauthn_response = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
     if "error" in xauthn_response:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
-    ol_account = await run_in_threadpool(OpenLibraryAccount.get_by_link, xauthn_response.get("itemname", ""))
+    ol_account = OpenLibraryAccount.get_by_link(xauthn_response.get("itemname", ""))
     if not ol_account:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
