@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.catalog import add_book
-from openlibrary.core.imports import patches as import_patches
+from openlibrary.core.imports import edit_submissions, patches as import_patches
 from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
 from openlibrary.plugins.importapi.import_validator import import_validator
 from openlibrary.utils.request_context import site
@@ -244,14 +244,14 @@ def _validate_record(record: dict, uuid: str | None) -> None:
 @router.post(
     "/api/import/patches",
     status_code=201,
-    summary="Submit one or many create Patches",
+    summary="Submit one or many Patches (create or edit)",
     responses={
         201: {"description": "Patch(es) queued. Single submit: the receipt + a Location header. Bulk: one receipt per ndjson line."},
-        200: {"description": "A `?preview=true` dry run: what the create would do, written nowhere."},
+        200: {"description": "A `?preview=true` dry run: what the create/edit would do, written nowhere."},
         400: _PROBLEM_RESPONSE,
         401: _PROBLEM_RESPONSE,
         422: _PROBLEM_RESPONSE,
-        501: {**_PROBLEM_RESPONSE, "description": "An edit or move Patch — reserved, not implemented in v1 yet."},
+        501: {**_PROBLEM_RESPONSE, "description": "A move Patch — reserved, not implemented in v1 yet."},
     },
 )
 async def submit_patches(
@@ -259,7 +259,8 @@ async def submit_patches(
     account: ImportAccountDep,
     preview: Annotated[bool, Query(description="Dry run — validate and show the would-be result, write nothing.")] = False,
 ) -> Response:
-    """Submit create Patches (Book Records) to your account's default Project.
+    """Submit Patches to your account's default Project — a create (a Book Record)
+    or an edit (a value-based change to an existing work/edition/author; see #14750).
 
     Each lands in a Batch as `needs_review` for a human to approve; the Courier
     applies it later. This is the general write path — distinct from the legacy
@@ -283,34 +284,47 @@ def _ndjson(records: list[dict], status_code: int) -> Response:
 
 
 def _reject_unimplemented_kind(kind: str, uuid: str | None) -> None:
-    """Reserved dispatch seams for the other Patch kinds (one endpoint, one dispatch).
+    """Reserved dispatch seam for Move (one endpoint, one dispatch).
 
-    These are intentionally not implemented in P1 — they keep create, edit and move
-    on a single endpoint so the later workstreams drop in without refactoring this
-    handler.
+    Create (P1) and edit (#14750) are implemented; Move has no settled shape yet,
+    so it stays a 501 seam that the P4 workstream drops into without refactoring
+    this handler.
     """
-    if kind == import_patches.KIND_EDIT:
-        # TODO(#14750 edits): dispatch to
-        # openlibrary.core.edit_submissions.apply_edit_submission(record, comment),
-        # landing the edit Patch in needs_review like a create. The apply engine is
-        # HTTP-agnostic, so this stays a thin call.
-        raise ImportsProblem(501, "not-implemented", "Edit Patches are not available on this endpoint yet (#14750).", uuid=uuid)
     # TODO(#13775 move / P4): formalize Move under the patches API.
     raise ImportsProblem(501, "not-implemented", "Move Patches are not available on this endpoint yet (#13775, P4).", uuid=uuid)
+
+
+def _validate_edit(record: dict, uuid: str | None) -> None:
+    """Validate an edit Patch's value-based IR up front, as a problem+json gate.
+
+    Mirrors ``_validate_record`` for creates: a bad edit (non-editable field,
+    wrong verb/shape, missing ``based_on`` for set/unset, an object-array add) is
+    rejected here with a 422 so it never reaches the write transaction — a bad
+    edit in a bulk submit fails the whole submit with zero writes, like a bad
+    create. The apply itself (precondition/conflict checks against the live
+    record) happens later, when the Courier drains the queued Patch.
+    """
+    if errors := edit_submissions.validate_edit_submission(record):
+        raise ImportsProblem(422, "edit-invalid", "; ".join(errors), uuid=uuid)
 
 
 def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview: bool) -> Response:
     envelopes = _parse_envelopes(body, content_type)
     bulk = _is_bulk(content_type, len(envelopes))
 
-    # Dispatch each envelope by Patch kind, then validate the creates up front: a
-    # bad Patch fails the whole submit (no partial writes in v1), naming its `uuid`.
+    # Dispatch each envelope by Patch kind, then validate it up front: a bad Patch
+    # (create or edit) fails the whole submit (no partial writes in v1), naming its
+    # `uuid`. An edit lands in needs_review like a create; the Courier applies it.
     pairs = []
     for envelope in envelopes:
         record, uuid = _record_and_uuid(envelope)
-        if (kind := import_patches.detect_patch_kind(record)) != import_patches.KIND_CREATE:
+        kind = import_patches.detect_patch_kind(record)
+        if kind == import_patches.KIND_EDIT:
+            _validate_edit(record, uuid)
+        elif kind == import_patches.KIND_MOVE:
             _reject_unimplemented_kind(kind, uuid)
-        _validate_record(record, uuid)
+        else:
+            _validate_record(record, uuid)
         pairs.append((record, uuid))
 
     if preview:
@@ -330,10 +344,31 @@ def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview
     )
 
 
+def _preview_edit(record: dict) -> dict:
+    """Dry-run an edit Patch against the live record; report the would-be outcome.
+
+    Writes nothing. The outcome is informative, not an error: ``applied`` (the
+    edit would change the record, or is a satisfied no-op), ``conflict`` (it would
+    be lost to a change since ``based_on``), ``missing`` (no such record) or
+    ``invalid``.
+    """
+    result = edit_submissions.preview_edit_submission(record)
+    return {
+        "op": import_patches.KIND_EDIT,
+        "key": edit_submissions.edit_target_key(record),
+        "status": "preview",
+        "outcome": str(result.outcome),
+        "message": result.message,
+    }
+
+
 def _preview(pairs: list[tuple[dict, str | None]], bulk: bool) -> Response:
-    """Run add_book.load(save=False) per record and report the would-be outcome; write nothing."""
+    """Dry-run each Patch (create via add_book.load, edit via the planner); write nothing."""
     results = []
     for record, uuid in pairs:
+        if import_patches.detect_patch_kind(record) == import_patches.KIND_EDIT:
+            results.append(_preview_edit(record))
+            continue
         try:
             results.append(add_book.load(dict(record), save=False))
         except add_book.RequiredFields as e:

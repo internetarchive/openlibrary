@@ -426,24 +426,21 @@ def _type_key(doc: dict) -> str | None:
     return None
 
 
-def apply_edit_submission(record: dict, comment: str | None = None) -> EditResult:
-    """Apply an edit submission to the live catalog, if it is safe to do so.
+def _plan_edit_submission(record: dict) -> tuple[EditResult, dict | None]:
+    """Plan an edit against the live catalog **without saving**.
+
+    Shared by :func:`apply_edit_submission` (which then saves) and
+    :func:`preview_edit_submission` (which does not). Returns ``(result, doc)``
+    where ``doc`` is the record to save iff the patch would change something
+    cleanly (``result.outcome == APPLIED`` and a real change); for a no-op,
+    conflict, missing target or invalid patch, ``doc`` is ``None``.
 
     Validates the IR, fetches the live record (and the ``based_on`` revision for
-    set/unset preconditions), plans + applies the patch against the *current*
-    record, validates the resulting record against the schema, and saves it.
-
-    - clean apply / no-op -> :attr:`EditOutcome.APPLIED`
-    - a verb precondition failed -> :attr:`EditOutcome.CONFLICT` (nothing saved)
-    - target missing -> :attr:`EditOutcome.MISSING`
-    - malformed IR, wrong live type, or the result fails the schema ->
-      :attr:`EditOutcome.INVALID`
-
-    No queue access; this is the pure apply step. The queue glue lives in
-    :meth:`openlibrary.core.imports.ImportItem.apply_edit`.
+    set/unset preconditions), plans the patch against the *current* record, and
+    delta-validates the fields the patch touched.
     """
     if errors := validate_edit_submission(record):
-        return EditResult(EditOutcome.INVALID, key=edit_target_key(record), message="; ".join(errors))
+        return EditResult(EditOutcome.INVALID, key=edit_target_key(record), message="; ".join(errors)), None
 
     target, target_type = edit_target(record)
     assert target is not None  # validated above
@@ -451,11 +448,11 @@ def apply_edit_submission(record: dict, comment: str | None = None) -> EditResul
 
     doc = site.get().get(key)
     if doc is None:
-        return EditResult(EditOutcome.MISSING, key=key, message=f"no document at {key}")
+        return EditResult(EditOutcome.MISSING, key=key, message=f"no document at {key}"), None
 
     live = doc.dict()
     if (live_type := _type_key(live)) != target_type:
-        return EditResult(EditOutcome.INVALID, key=key, message=f"{key} is not a {target} (type {live_type})")
+        return EditResult(EditOutcome.INVALID, key=key, message=f"{key} is not a {target} (type {live_type})"), None
 
     base = None
     if (based_on := _parse_based_on(record.get("based_on"))) is not None:
@@ -464,19 +461,54 @@ def apply_edit_submission(record: dict, comment: str | None = None) -> EditResul
 
     plan = apply_patch(target, live, record, base)
     if plan.outcome == EditOutcome.CONFLICT:
-        return EditResult(EditOutcome.CONFLICT, key=key, message=plan.message)
+        return EditResult(EditOutcome.CONFLICT, key=key, message=plan.message), None
 
     if not plan.changed:
-        return EditResult(EditOutcome.APPLIED, key=key, message=plan.message)
+        return EditResult(EditOutcome.APPLIED, key=key, message=plan.message), None  # no-op: nothing to save
 
-    # Final guard: reject only violations the patch introduces in the fields it
-    # touches. Pre-existing schema drift in untouched fields (grandfathered
-    # records) must not strand an otherwise-valid edit.
+    # Reject only violations the patch introduces in the fields it touches.
+    # Pre-existing schema drift in untouched fields (grandfathered records) must
+    # not strand an otherwise-valid edit.
     if new_errors := _introduced_field_errors(target, live, plan.doc, record):
-        return EditResult(EditOutcome.INVALID, key=key, message="patch introduces invalid value(s): " + "; ".join(new_errors))
+        return EditResult(EditOutcome.INVALID, key=key, message="patch introduces invalid value(s): " + "; ".join(new_errors)), None
 
+    return EditResult(EditOutcome.APPLIED, key=key, message=plan.message), plan.doc
+
+
+def preview_edit_submission(record: dict) -> EditResult:
+    """Plan an edit and report the would-be outcome **without writing** (dry run).
+
+    Returns the :class:`EditResult` the live apply would produce right now --
+    ``APPLIED`` (would change, or a satisfied no-op), ``CONFLICT``, ``MISSING`` or
+    ``INVALID`` -- so a caller can preview a Patch before it is queued/applied.
+    """
+    result, _doc = _plan_edit_submission(record)
+    return result
+
+
+def apply_edit_submission(record: dict, comment: str | None = None) -> EditResult:
+    """Apply an edit submission to the live catalog, if it is safe to do so.
+
+    Plans the patch (see :func:`_plan_edit_submission`) and, when it would change
+    the record cleanly, saves it.
+
+    - clean apply / no-op -> :attr:`EditOutcome.APPLIED`
+    - a verb precondition failed -> :attr:`EditOutcome.CONFLICT` (nothing saved)
+    - target missing -> :attr:`EditOutcome.MISSING`
+    - malformed IR, wrong live type, or the result fails the schema ->
+      :attr:`EditOutcome.INVALID`
+
+    No queue access; this is the pure apply step. The queue glue lives in
+    :meth:`openlibrary.core.imports.ImportItem.apply_edit`, and the Patches
+    endpoint (`/api/import/patches`) queues an edit for the Courier to apply here.
+    """
+    result, doc = _plan_edit_submission(record)
+    if doc is None:
+        return result  # INVALID / MISSING / CONFLICT, or an APPLIED no-op
+
+    based_on = _parse_based_on(record.get("based_on"))
     comment = comment or f"BookWorm edit submission (based_on v{based_on})"
-    site.get().save(plan.doc, comment=comment, action="edit-book")
+    site.get().save(doc, comment=comment, action="edit-book")
 
-    logger.info("edit submission applied to %s (based_on v%s): %s", key, based_on, plan.message)
-    return EditResult(EditOutcome.APPLIED, key=key, message=comment)
+    logger.info("edit submission applied to %s (based_on v%s): %s", result.key, based_on, result.message)
+    return EditResult(EditOutcome.APPLIED, key=result.key, message=comment)

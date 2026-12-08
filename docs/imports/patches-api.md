@@ -8,16 +8,18 @@ A **Patch** is a small, value-level description of a change you want made to an 
 
 ## Endpoint
 
-A Patch is submitted the same way a new-record import is, and is distinguished by its **shape** (it names a `work`/`edition`/`author` target and carries verbs), not by a separate URL.
+A Patch is submitted to the dedicated **`POST /api/import/patches`** endpoint. The service classifies each submission by **shape** — a Patch that names a `work`/`edition`/`author` target and carries verbs is an *edit*; a Book Record is a *create* — so creates and edits share one entry point.
 
 | | |
 |---|---|
-| **Single Patch** | `POST /api/import` with the Patch IR as the JSON body. |
-| **Many Patches** | `POST /import/batch/new` with one Patch IR per line (JSONL); they enter the review queue and the Courier applies them on approval. |
-| **Auth** | Same authorization as the import API (Open Library import/write credentials). Unauthenticated requests get `403`. |
-| **Preview** | Add `?preview=true` to `/api/import` to validate a Patch without applying it. |
+| **Single Patch** | `POST /api/import/patches` with the Patch IR as the JSON body (`application/json`). Returns `201` with a `Location` to poll. |
+| **Many Patches** | `POST /api/import/patches` with one Patch IR per line (`application/x-ndjson`); one receipt per line. A bad Patch fails the **whole** submit (all-or-nothing) — zero writes. |
+| **Auth** | Any authenticated import account (archive.org S3 keys or a logged-in session). Unauthenticated requests get `401`. |
+| **Queue / apply** | Each Patch lands in a Batch as `needs_review` for a human to approve; the Courier applies it later. An edit is validated at submit; its precondition/conflict checks run at apply. |
+| **Preview** | Add `?preview=true` for a dry run: it validates and reports the would-be outcome (`applied`/`conflict`/`missing`/`invalid` for an edit) and writes nothing. |
+| **Errors** | `problem+json` (RFC 9457). An invalid edit is `422` with `type … /edit-invalid`. |
 
-> ⚠️ **Endpoint in transition:** the self-serve API has settled on a dedicated **`POST /api/import/patches`** (built in the create-patches workstream, PR #14957) as the home for Patches. Until this branch rebases onto that endpoint, Patches ride the existing `/api/import` (detected by payload shape); the apply engine is identical either way. This doc describes the current wiring and will switch to `/api/import/patches` on rebase.
+> The legacy privileged `POST /api/import` (writes straight to the Catalog) is unchanged; Patches are the general, review-by-default path.
 
 ## The Patch IR
 
@@ -56,20 +58,21 @@ To replace a whole list, `unset` it then `add` the new values. (`set` on a list 
 - **list `add` / `remove`** are idempotent and **always apply** regardless of version (a no-op if the value is already present / already gone). They append to / remove from the live list, so a concurrent addition by someone else is preserved.
 - **`set`, `unset`, and `add`-into-a-scalar** are **version-guarded**: if the field changed since `based_on` (or a scalar you tried to `add` got filled), the Patch **fails** — it is "lost to another change" and never overwrites the other editor. If the field already equals the value you wanted, that's a success/no-op.
 
-Responses from `POST /api/import`:
+**Two phases.** A submit to `/api/import/patches` is *validated* then *queued* — you get `201` with the Patch at `needs_review`. The precondition/conflict checks above run later, when the Courier **applies** the approved Patch. So the version outcome lands on the Patch's status, which you poll with `GET /api/import/patches/{patch_id}`:
 
-| outcome | HTTP | body |
+| apply outcome | Patch status | meaning |
 |---|---|---|
-| applied | `200` | `{"success": true, "edition": {"key": "/works/OL123W", "status": "modified"}}` |
-| preview OK | `200` | `{"success": true, "edit": {"key": "…", "status": "preview"}}` |
-| conflict (lost to another change) | `400` | `{"success": false, "error_code": "version-conflict", "error": "…"}` |
-| target missing | `400` | `{"success": false, "error_code": "edit-target-missing", …}` |
-| invalid Patch / result | `400` | `{"success": false, "error_code": "edit-invalid", …}` |
-| apply error | `400` | `{"success": false, "error_code": "edit-apply-error", …}` |
+| applied (incl. satisfied no-op) | `modified` | the edit was made (or already true) |
+| conflict (lost to another change) | `needs_review` | version-guarded field changed since `based_on`; kept so it can be rebased/resubmitted |
+| target missing / invalid result | `failed` | the record is gone, or the patch would produce an invalid record |
 
-> The applied response currently labels the changed record under `"edition"` for all types (an artifact of sharing the import response shape). Treat `…["edition"]["key"]` as "the record that changed."
+At **submit** you only see validation errors (an invalid IR is `422 … /edit-invalid`, with zero writes for the whole submit). A `?preview=true` dry run returns `200` with the would-be outcome without queuing anything:
 
-Via the **batch** path, the same outcomes map onto the queue row's status after the Courier drains it: `modified` (applied), `needs_review` (conflict — kept so it can be rebased), or `failed` (missing / invalid).
+```json
+{"op": "edit", "key": "/works/OL123W", "status": "preview", "outcome": "applied", "message": "applied 1 op(s)"}
+```
+
+> The legacy privileged `POST /api/import` applies immediately and returns the outcome inline (`version-conflict` / `edit-target-missing` / `edit-invalid` as `400` problem bodies); it labels the changed record under `"edition"` for all types. The `/api/import/patches` path is the review-by-default route and is preferred.
 
 ## Editable fields and validation
 

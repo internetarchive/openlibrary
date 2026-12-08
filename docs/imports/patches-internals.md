@@ -33,9 +33,13 @@ So: **list membership changes are idempotent and always apply regardless of vers
 
 Validation runs against the published schemata twice: at submit (the touched fields' shapes) and at apply. The apply-time check validates **only the fields the Patch touched**, and reports only violations the Patch *introduces* (compared against the live value). A grandfathered, pre-existing schema violation in a field the Patch didn't touch must not strand an otherwise-valid edit (concrete case: editions with over-long `ocaid`s predating the schema's 50-char cap). The editable-field allowlist is **derived** from the schemata, not a hand-maintained denylist, so it can't drift from the types.
 
+## Submit vs. apply (two phases)
+
+A submit to `POST /api/import/patches` (`openlibrary/fastapi/import_patches.py`) **validates then queues** — it does not apply. `detect_patch_kind` routes the envelope: an edit (a `based_on`/`set`/`add`/`remove`/`unset` shape) is validated up front with `validate_edit_submission` and then written, in the **same all-or-nothing transaction** as a create (`import_patches.submit_patches`), as an `import_item` at `needs_review`. A bad edit in a bulk submit fails the whole submit with zero writes, exactly like a bad create. `?preview=true` calls `preview_edit_submission` (the non-saving planner) and reports the would-be outcome. The *apply* — the precondition/conflict checks against the live record — happens later, at drain.
+
 ## The drain / Courier path
 
-The batch review queue is drained by `scripts/manage-imports.py` (the Courier) → `do_import` → an HTTP `POST /api/import`. **This is the critical path**: the queue applies items over HTTP, *not* via `ImportItem.single_import` directly, so the Patch apply must be wired into `importapi.POST`. (The staged on-demand path through `single_import` is also wired.)
+The review queue is drained by `scripts/manage-imports.py` (the Courier) → `do_import` → an HTTP `POST /api/import`. **This is the critical path**: the queue applies items over HTTP, *not* via `ImportItem.single_import` directly, so the Patch apply must be wired into `importapi.POST`. (The staged on-demand path through `single_import` is also wired.) So an edit submitted at `/api/import/patches` is *queued* there and *applied* when the Courier re-POSTs its stored IR to `/api/import`.
 
 ```
 /import/batch/new (JSONL)  ──►  import_item rows (status=needs_review/pending)
@@ -54,7 +58,9 @@ The batch review queue is drained by `scripts/manage-imports.py` (the Courier) �
 | schema-derived allowlist + value/record validators (`jsonschema` + `referencing`) | `openlibrary/core/edit_submissions.py` |
 | batch ingest (detect + queue Patches, synthetic `edit:{key}:{hash}` id) | `openlibrary/core/batch_imports.py` |
 | queue glue: `ImportItem.apply_edit` / `single_import` dispatch, status mapping | `openlibrary/core/imports.py` |
-| the `/api/import` apply step (`_apply_edit_submission`) | `openlibrary/plugins/importapi/code.py` |
+| the `/api/import/patches` endpoint: kind dispatch, up-front edit validation, edit preview | `openlibrary/fastapi/import_patches.py` |
+| the shared non-saving planner (`_plan_edit_submission`) + `preview_edit_submission` | `openlibrary/core/edit_submissions.py` |
+| the `/api/import` apply step at drain (`_apply_edit_submission`) | `openlibrary/plugins/importapi/code.py` |
 
 `apply_edit_submission` returns an `EditResult(outcome, key, message)` where `outcome ∈ {APPLIED, CONFLICT, MISSING, INVALID}`; the queue maps these to `modified` / `needs_review` (kept for rebase) / `failed`. Site access goes through the request-local `site` ContextVar (`openlibrary.utils.request_context`), not `web.ctx.site`.
 
