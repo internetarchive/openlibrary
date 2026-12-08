@@ -30,7 +30,7 @@ openlibrary/solr/utils.py → solr_update()
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```
 
-**solr-updater state files**: the Infobase source stores its log offset (`YYYY-MM-DD:N`) in `STATE_FILE`; the database source (`--source database`) stores its position (last transaction id and admin force-update request) next to it with a `.transactions-offset.json` suffix. On startup the daemon resumes from its own file, or replays from the beginning of the other source's day if that ran more recently. See [the solr-updater section of index.md](index.md#the-solr-updater-daemon).
+**solr-updater state files**: the Infobase source stores its log offset (`YYYY-MM-DD:N`) in `STATE_FILE`; the database source (`--source database`) stores its offset (last transaction id and admin force-update request) next to it with a `.transactions-offset.json` suffix. On startup the daemon resumes from its own file, or replays from the beginning of the other source's day if that ran more recently. See [the solr-updater section of index.md](index.md#the-solr-updater-daemon).
 
 **End-to-end latency**: solr-updater polls with 0–5s latency; Solr's `autoSoftCommit.maxTime` is **60000ms in production**. Combined: **~60–65 seconds** from an OL edit to appearing in search in the happy path.
 
@@ -207,7 +207,7 @@ curl "http://localhost:8983/solr/openlibrary/select?q=frankenstein&rows=3&wt=jso
 
 ### solr-updater daemon
 
-`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the Infobase `/log/{offset}` (default) or the `transaction` table (`--source database`, `scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its position. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
+`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the Infobase `/log/{offset}` (default) or the `transaction` table (`--source database`, `scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
 
 **OSP data**: `osp_totals.db` (Open Syllabus Project citation counts) is used by `WorkSolrBuilder` to populate `osp_count`. It is opt-in: when `OSP_DUMP=1` is set (production does), the solr-updater and `make reindex-solr` download it from IA to `/solr-updater-data/osp_totals.db`. Local dev leaves it unset, so `osp_count` stays empty and startup skips the download. To work on OSP sorting or notable authors locally, run `docker compose run --rm -e OSP_DUMP=1 home make reindex-solr`.
 
