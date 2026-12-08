@@ -333,7 +333,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                 </dl>
             </div>
 
-          $ links = page.get_links()
+          $ links = [link for link in page.get_links() if is_http_url(link.url)]
           $if links:
             <div id="external-links">
               <h3 class="header">
@@ -441,13 +441,14 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                   </div>
               </div>
 
-            $if work.links or (work.wikipedia and work.wikipedia.startswith("http")):
+            $ work_links = [link for link in work.links if is_http_url(link.url)]
+            $if work_links or is_http_url(work.wikipedia):
               <h4>$:_('Links <span class="gray small sansserif">outside Open Library</span>')</h4>
               <div class="section">
                 <ul class="booklinks sansserif">
-                $if work.wikipedia and work.wikipedia.startswith("http"):
-                  <li><a href="$page.wikipedia">$_('Wikipedia')</a></li>
-                $for link in work.links:
+                $if is_http_url(work.wikipedia):
+                  <li><a href="$work.wikipedia">$_('Wikipedia')</a></li>
+                $for link in work_links:
                   <li><a href="$link.url">$link.title</a></li>
                 </ul>
               </div>

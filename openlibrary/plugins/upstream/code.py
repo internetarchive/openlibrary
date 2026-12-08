@@ -44,7 +44,7 @@ from openlibrary.plugins.upstream import (
     utils,
     yearly_reading_goals,
 )  # TODO: unused imports?
-from openlibrary.plugins.upstream.utils import render_component, vue_component_html
+from openlibrary.plugins.upstream.utils import has_unsafe_url_scheme, render_component, vue_component_html
 
 if not config.get("coverstore_url"):
     config.coverstore_url = "https://covers.openlibrary.org"  # type: ignore[attr-defined]
@@ -73,6 +73,10 @@ class history(delegate.mode):
         return json.dumps(history)
 
 
+# The ?m=edit form fields that are rendered as links: website#0, wikipedia, links#0.url.
+LINK_FIELD_RE = re.compile(r"(website|wikipedia)(#[^.]*)?|links#[^.]*\.url")
+
+
 class edit(core.edit):
     """Overwrite ?m=edit behaviour for author, book, work, and people pages."""
 
@@ -89,6 +93,8 @@ class edit(core.edit):
 
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
+        if any(LINK_FIELD_RE.fullmatch(k) and has_unsafe_url_scheme(v) for k, v in web.input(_method="post").items()):
+            raise web.badrequest()
         is_profile = re.match("/people/[^/]+", key)
         if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
             return render_template("message.html", "Oops", "Something went wrong. Please try again later.")

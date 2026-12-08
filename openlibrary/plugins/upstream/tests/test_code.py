@@ -602,3 +602,45 @@ class TestGenericEditSpamCheck:
         monkeypatch.setattr(code.spamcheck, "is_spam", is_spam)
         code.edit().POST(key)
         assert is_spam.call_args.kwargs["allow_privileged_edits"] is privileged
+
+
+class TestEditLinkFields:
+    @pytest.fixture
+    def core_post(self, monkeypatch):
+        core_post = Mock(return_value="saved")
+        monkeypatch.setattr(code.core.edit, "POST", core_post)
+        monkeypatch.setattr(code.spamcheck, "is_spam", lambda *a, **kw: False)
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        return core_post
+
+    def _post(self, monkeypatch, **fields):
+        monkeypatch.setattr(code.web, "input", lambda **kw: web.storage(fields))
+        return code.edit().POST("/people/reader")
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"website#0": "javascript:alert(1)"},
+            {"website": "data:text/html,x"},
+            {"wikipedia": "JavaScript:alert(1)"},
+            {"links#0.title": "Site", "links#0.url": " javascript:alert(1)"},
+            {"links#[row_links].url": "vbscript:x"},
+        ],
+    )
+    def test_unsafe_link_is_rejected_before_saving(self, monkeypatch, core_post, fields):
+        with pytest.raises(web.badrequest):
+            self._post(monkeypatch, **fields)
+        core_post.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"website#0": "https://example.com/"},
+            {"website#0": "example.com"},
+            {"wikipedia": "https://en.wikipedia.org/wiki/Kabita"},
+            {"links#0.url": "http://example.com/"},
+            {"description": "javascript: the good parts"},
+        ],
+    )
+    def test_other_values_save(self, monkeypatch, core_post, fields):
+        assert self._post(monkeypatch, **fields) == "saved"

@@ -743,6 +743,24 @@ def get_abbrev_from_full_lang_name(input_lang_name: str, languages=None) -> str:
     return target_abbrev
 
 
+@public
+def is_http_url(url: object) -> bool:
+    """True for an absolute http(s) URL with a host, the only kind of
+    user-supplied URL that is safe to render as a link to another site."""
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def has_unsafe_url_scheme(url: object) -> bool:
+    """True if url names a scheme other than http(s), such as javascript: or data:.
+    A value with no scheme, like a bare domain, is not unsafe."""
+    if not isinstance(url, str):
+        return False
+    return urlparse(url.strip()).scheme not in ("", "http", "https")
+
+
 def is_safe_redirect(url: str) -> bool:
     if not url:
         return False

@@ -186,9 +186,10 @@ $ show_librarian_extras = ctx.user and (ctx.user.is_admin() or ctx.user.is_libra
         <div class="section">
             <h3>$:_('Links <span class="gray small sansserif">outside Open Library</span>')</h3>
 
-            $if page.links:
+            $ links = [link for link in page.links if is_http_url(link.url)]
+            $if links:
                 <ul class="booklinks sansserif">
-                $for link in page.links:
+                $for link in links:
                     <li><a href="$link.url">$link.title</a></li>
                 </ul>
             $else:
