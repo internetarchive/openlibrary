@@ -100,10 +100,6 @@ def monitor_nginx_logs():
         sources=["../obfi.sh", "utils.sh"],
     )
     bash_run(
-        f"log_recent_nginx_accept_errors stats.{bucket}.nginx_errors",
-        sources=["../obfi.sh", "utils.sh"],
-    )
-    bash_run(
         f"log_top_ip_counts stats.{bucket}.top_ips",
         sources=["../obfi.sh", "utils.sh"],
     )
@@ -129,12 +125,18 @@ def monitor_nginx_logs():
 
     if bucket == "ol":
         # Only on www: crawl errors there are what affect indexing, and it keeps
-        # the number of series down. Last, so if it ever fails it can't stop the
-        # metrics above from being sent.
+        # the number of series down. After the established metrics, so if it ever
+        # fails it can't stop them from being sent.
         bash_run(
             f"log_recent_bot_statuses stats.{bucket}.bot_status",
             sources=["../obfi.sh", "utils.sh"],
         )
+
+    # Last, for the same reason: it is the only job that reads error.log.
+    bash_run(
+        f"log_recent_nginx_accept_errors stats.{bucket}.nginx_errors",
+        sources=["../obfi.sh", "utils.sh"],
+    )
 
 
 @limit_server(["ol-solr0", "ol-solr1", "ol-solr2"], scheduler)
