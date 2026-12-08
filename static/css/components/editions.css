@@ -60,6 +60,15 @@ table#editions thead tr th.title:focus,
   gap: var(--spacing-inline-sm);
 }
 
+/* Below 16px iOS zooms the page when the field takes focus. */
+/* --width-breakpoint-tablet */
+@media (max-width: 767px) {
+  .editions-table__controls select,
+  .editions-table__controls input {
+    font-size: var(--font-size-body-large);
+  }
+}
+
 .editions-table__info:not([hidden]) {
   display: block;
   clear: both;
