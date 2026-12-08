@@ -17,6 +17,7 @@ from infogami.infobase import client
 from openlibrary.accounts import get_current_user
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
+from openlibrary.plugins.upstream import spamcheck
 from openlibrary.plugins.upstream.covers import (
     IMAGE_KINDS,
     apply_cover_changes,
@@ -109,7 +110,7 @@ def _get_doc(key: str):
 def _get_writable_doc(key: str):
     doc = _get_doc(key)
     user = get_current_user()
-    if not user or user.is_read_only():
+    if not user or spamcheck.account_restriction(user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patron not permitted to change images")
     if not site.get().can_write(key):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
