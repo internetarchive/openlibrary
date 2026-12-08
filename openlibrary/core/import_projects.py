@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, ClassVar, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from openlibrary.core.async_db import class_row, connection, execute, fetch_all, fetch_one
 from openlibrary.utils.async_utils import async_bridge
@@ -68,9 +68,6 @@ class ImportProjects:
 
     #: Default batch cycle: one day, in seconds.
     DEFAULT_BATCH_CYCLE_SECONDS: Final = 86400
-
-    #: The fields update_config may set (hard-coded column identifiers, never caller input).
-    _UPDATABLE: ClassVar[tuple[str, ...]] = ("name", "batch_cycle_seconds", "config")
 
     # --- Reads ----------------------------------------------------------------
 
