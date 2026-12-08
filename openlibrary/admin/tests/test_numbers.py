@@ -7,7 +7,7 @@ import pytest
 import web
 
 from openlibrary.admin import numbers
-from openlibrary.contribute import initiatives, save
+from openlibrary.contribute import book_page, initiatives, save
 from openlibrary.utils.request_context import site as site_context
 
 
@@ -269,6 +269,49 @@ def test_other_fills_are_one_query_for_both_keys(monkeypatch):
     assert "t.author_id NOT IN (11, 12)" in sql
     assert "LIKE '/books/OL%'" in sql
     assert "t.created >= '2026-09-17 21:00:00' AND t.created < '2026-10-15 21:00:00'" in sql
+
+
+def test_door_counts_narrow_tasks_saves_by_the_door_they_name():
+    for fn, clause in [
+        (numbers.admin_range__book_page_saves_1d, "t.data::json->>'door' = 'book-page'"),
+        (numbers.admin_range__book_page_saves_28d, "t.data::json->>'door' = 'book-page'"),
+        (numbers.admin_range__book_page_saves_undone_28d, "t.data::json->>'door' = 'book-page'"),
+        (numbers.admin_range__book_page_editors_7d, "t.data::json->>'door' = 'book-page'"),
+        (numbers.admin_range__tasks_page_editors_28d, "t.data::json->>'door' IS NULL"),
+    ]:
+        db = FakeDB()
+        assert run(fn, db) == 7
+        [(q, vars)] = db.queries
+        sql = str(web.db.reparam(q, vars))
+        assert "key = 'source' AND value = 'contribute'" in sql
+        assert clause in sql
+    db = FakeDB()
+    run(numbers.admin_range__tasks_saves_28d, db)
+    assert "'door'" not in db.queries[0][0]
+
+
+def test_book_page_door_matches_what_book_page_saves_write():
+    assert f"'{book_page.DOOR}'" in numbers.DOORS["book_page"]
+
+
+def test_not_found_counts_the_days_marks_by_door_from_one_scan(monkeypatch):
+    monkeypatch.setattr(numbers, "_cached_not_found", {})
+    monkeypatch.setattr(numbers, "_initiative", lambda: initiatives)
+    marks = {
+        "/people/a": {"at": "2026-10-15T09:00:00", "door": "book-page"},
+        "/people/b": {"at": "2026-10-15T20:59:59"},
+        # Outside the day, and from before marks were kept
+        "/people/c": {"at": "2026-10-15T21:00:00", "door": "book-page"},
+        "/people/d": {"at": "2026-10-14T23:00:00"},
+    }
+    store = FakeStore({"contribute-notfound-OL1M-lccn": {"type": initiatives.NOT_FOUND_TYPE, "people": [*marks, "/people/e"], "marks": marks}})
+    scans = []
+    store.values = lambda type, limit: scans.append(type) or [store["contribute-notfound-OL1M-lccn"]]
+    monkeypatch.setattr(web.ctx, "site", SimpleNamespace(store=store), raising=False)
+    site_context.set(web.ctx.site)
+    assert run(numbers.admin_range__book_page_not_found_1d, FakeDB()) == 1
+    assert run(numbers.admin_range__tasks_page_not_found_1d, FakeDB()) == 1
+    assert len(scans) == 1
 
 
 def test_tasks_fields_match_what_the_headline_initiative_offers():

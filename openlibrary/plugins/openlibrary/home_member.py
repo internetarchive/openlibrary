@@ -423,7 +423,7 @@ def build_part(user, part: str, s3_cookie: str | None = None) -> dict:
             failed.append(what)
             return fallback
 
-    member: dict = {"name": greeting_name(user), "part": part, "cache_secs": MEMBER_CACHE_SECS}
+    member: dict = {"part": part, "cache_secs": MEMBER_CACHE_SECS}
     known = True
     if part == "shelves":
         books, known = attempt("shelves", lambda: shelves_available(ReadingLog(user), AvailabilityBudget()), ([], True))

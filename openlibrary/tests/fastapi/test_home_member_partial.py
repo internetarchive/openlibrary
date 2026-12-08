@@ -417,7 +417,7 @@ def test_the_card_is_labelled_by_what_it_holds(request_context_fixture):
     def label(**books):
         cards = _home_member().build_loans(**{"loans": [], "holds": []} | books)
         with patch.dict(get_jinja_env().globals, {"icon": lambda *args, **kwargs: ""}):
-            html = render_jinja_template("home/member.html.jinja", member={"name": "", "complete": True, "part": "loans", "loans": cards})
+            html = render_jinja_template("home/member.html.jinja", member={"complete": True, "part": "loans", "loans": cards})
         return html.split('class="home-now__label">', 1)[1].split("</h3>", 1)[0].strip()
 
     assert label(loans=[_loan("borrowed", 5)]) == "Checked Out"
@@ -466,7 +466,7 @@ def test_only_borrowing_and_reading_take_the_primary_fill(request_context_fixtur
     def variants(past):
         cards = _home_member().build_loans(loans=[], holds=[], past=past)
         with patch.dict(get_jinja_env().globals, {"icon": lambda *args, **kwargs: ""}):
-            html = render_jinja_template("home/member.html.jinja", member={"name": "", "complete": True, "part": "loans", "loans": cards})
+            html = render_jinja_template("home/member.html.jinja", member={"complete": True, "part": "loans", "loans": cards})
         return [chunk.split('"', 1)[0] for chunk in html.split('variant="')[1:]]
 
     # One card gets the large layout; several get the list.
@@ -561,7 +561,7 @@ def test_generate_keeps_a_half_for_as_long_as_it_says(request_context_fixture):
     from openlibrary.plugins.openlibrary import partials  # noqa: PLC0415
 
     request_context_fixture(lang="en", is_bot=False)
-    member = {"name": "", "part": "loans", "loans": [], "complete": True, "cache_secs": 60}
+    member = {"part": "loans", "loans": [], "complete": True, "cache_secs": 60}
     with (
         patch.object(partials.delegate, "fakeload"),
         patch.object(partials.home_member, "get_cached_html", return_value=None),
@@ -614,17 +614,18 @@ def test_each_half_builds_only_its_own_books(request_context_fixture):
         assert shelves.call_count == 1
 
 
-def test_a_half_renders_the_heading_and_itself_or_nothing(request_context_fixture):
+def test_a_half_renders_itself_or_nothing(request_context_fixture):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import get_jinja_env, render_jinja_template  # noqa: PLC0415
 
     def render(member):
         # The icon macro needs the running site.
         with patch.dict(get_jinja_env().globals, {"icon": lambda *args, **kwargs: ""}):
-            return render_jinja_template("home/member.html.jinja", member={"name": "Mek K", "complete": True} | member).strip()
+            return render_jinja_template("home/member.html.jinja", member={"complete": True} | member).strip()
 
     shelves = render({"part": "shelves", "shelves": [_book("wanted", shelf="want")], "shelves_checked": True})
-    assert "Welcome back, Mek K" in shelves
+    # The heading is in the skeleton, so it shows before either half arrives.
+    assert "Welcome back" not in shelves
     assert 'class="home-now__shelves"' in shelves
     assert "home-now__loans" not in shelves
     assert "Ready to Read Now" in shelves
@@ -633,13 +634,27 @@ def test_a_half_renders_the_heading_and_itself_or_nothing(request_context_fixtur
 
     cards = _home_member().build_loans(loans=[_loan("borrowed", 5)], holds=[])
     loans = render({"part": "loans", "loans": cards})
-    assert "Welcome back, Mek K" in loans
     assert 'class="home-now__loans"' in loans
     assert "home-now__shelves" not in loans
     assert "See All Loans" in loans
 
     assert render({"part": "shelves", "shelves": [], "shelves_checked": True}) == ""
     assert render({"part": "loans", "loans": []}) == ""
+
+
+def test_the_heading_greets_the_reader_by_name(request_context_fixture):
+    request_context_fixture(lang="en")
+    from openlibrary.core.jinja import render_jinja_template  # noqa: PLC0415
+    from openlibrary.plugins.openlibrary.home import greet  # noqa: PLC0415
+
+    # The page is cached and shared: the skeleton says "Welcome back" to everyone, before the halves arrive.
+    body = "<main>" + render_jinja_template("home/member_skeleton.html.jinja") + "<h2>Other</h2></main>"
+    assert ">Welcome back</h2>" in body
+    greeted = greet(body, SimpleNamespace(key="/people/mek", displayname="Mek <K>"))
+    assert ">Welcome back, Mek &lt;K&gt;</h2>" in greeted
+    assert "<h2>Other</h2>" in greeted
+    # No name worth greeting by: the page as it is.
+    assert greet(body, SimpleNamespace(key="/people/mek", displayname="mek")) == body
 
 
 def test_a_ready_hold_shows_how_long_it_is_kept(request_context_fixture):
@@ -652,7 +667,7 @@ def test_a_ready_hold_shows_how_long_it_is_kept(request_context_fixture):
     for loans in ([], [_loan("borrowed", 5)]):
         cards = home_member.build_loans(loans=loans, holds=[hold])
         with patch.dict(get_jinja_env().globals, {"icon": lambda *args, **kwargs: ""}):
-            html = render_jinja_template("home/member.html.jinja", member={"name": "", "complete": True, "part": "loans", "loans": cards})
+            html = render_jinja_template("home/member.html.jinja", member={"complete": True, "part": "loans", "loans": cards})
         assert "Held for you for 2 more hours." in html
 
 

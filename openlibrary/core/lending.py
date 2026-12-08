@@ -5,6 +5,7 @@ from __future__ import annotations  # Needed for 'Loan' return types early on
 import logging
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from json import JSONDecodeError
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
@@ -16,7 +17,8 @@ from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import cache, stats
 from openlibrary.core.env import get_ol_env
-from openlibrary.plugins.upstream.utils import urlencode
+from openlibrary.i18n import gettext as _
+from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
 from openlibrary.utils import dateutil, uniq
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import (
@@ -813,9 +815,92 @@ class IA_Lending_API:
 ia_lending_api = IA_Lending_API()
 
 
+@dataclass(frozen=True, slots=True)
+class ReadButtonState:
+    """What an Internet Archive Read/Borrow button shows; macros/ReadButton.html.jinja renders it."""
+
+    action: Literal["read", "borrow"]
+    label: str
+    title: str
+    analytics_action: str
+    stream_url: str
+    listen_url: str | None
+    # data-* attributes that let a signed-out patron finish the borrow after logging in
+    intent_attrs: dict[str, str]
+    login_intent: bool
+    loan_userid: str | None
+    show_menu: bool
+
+    @property
+    def listen_title(self) -> str:
+        return _("%(title)s using Read Aloud", title=self.title)
+
+    @property
+    def listen_analytics_action(self) -> str:
+        return f"{self.action.capitalize()}Listen"
+
+
+def get_read_button_state(
+    ocaid: str | None,
+    *,
+    borrow: bool = False,
+    loan: dict | None = None,
+    printdisabled: bool = False,
+    label: str = "",
+    listen: bool = False,
+    edition_key: str | None = None,
+    book_title: str | None = "",
+    signed_in: bool = False,
+    in_carousel: bool = False,
+) -> ReadButtonState:
+    """
+    :param ocaid: the Internet Archive identifier the button reads or borrows
+    :param borrow: the patron may borrow the book (it is lendable and available)
+    :param loan: the patron's current loan of the book, if any; a held loan reads rather than borrows
+    :param printdisabled: the patron qualifies for print-disabled access
+    :param label: label for the borrow button, when the caller wants something other than "Borrow"
+    :param listen: offer Read Aloud in the reading-options menu
+    :param edition_key: the edition's OLID, for the Nearby Libraries menu item and the post-login return page
+    :param book_title: the title a signed-out patron sees on the login prompt
+    :param signed_in: the patron is logged in, so the borrow needs no login prompt
+    :param in_carousel: carousel cards have no room for the reading-options menu
+    """
+    stream_url = f"/borrow/ia/{ocaid}?ref=ol"
+    action: Literal["read", "borrow"]
+    if printdisabled:
+        action, label, title, analytics_action = (
+            "read",
+            _("Special Access"),
+            _("Special ebook access from the Internet Archive for patrons with qualifying print disabilities"),
+            "PrintDisabled",
+        )
+    elif borrow and not loan:
+        action, label, title, analytics_action = "borrow", label or _("Borrow"), _("Borrow ebook from Internet Archive"), "Borrow"
+    else:
+        action, label, title, analytics_action = "read", _("Read"), _("Read ebook from Internet Archive"), "Read"
+
+    intent_attrs = login_intent_attrs(label, book_title, edition_key and f"/books/{edition_key}") if action == "borrow" else {}
+
+    return ReadButtonState(
+        action=action,
+        label=label,
+        title=title,
+        analytics_action=analytics_action,
+        stream_url=stream_url,
+        listen_url=f"{stream_url}&_autoReadAloud=show" if listen else None,
+        intent_attrs=intent_attrs,
+        login_intent=bool(intent_attrs) and not signed_in,
+        loan_userid=loan.get("userid") if loan else None,
+        show_menu=bool(listen or edition_key) and not in_carousel,
+    )
+
+
 @public
-def get_lending_state(doc, user=None, check_loan_status=False) -> str:
+def get_lending_state(doc, user=None, check_loan_status=False, *, user_known: bool = False) -> str:
     """Resolves the user-facing lending/availability state of a document (Work, Edition, or Solr dict).
+
+    `user_known` says `user` is the reader already looked up, so None is a visitor
+    rather than a reason to look the reader up.
 
     Returns one of: "borrowed", "partner", "open", "printdisabled", "borrowable", "waitlist", "checkedout", "preview_only", "locate"
     """
@@ -846,7 +931,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 4. Defer checking DB for user active loan
     if not user_loan and check_loan_status and ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -857,7 +942,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 5. Check print-disabled user
     if ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -871,7 +956,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
         is_waiting = False
         if not availability.get("available_to_waitlist") and check_loan_status and ocaid:
-            if user is None:
+            if user is None and not user_known:
                 from openlibrary.accounts import get_current_user
 
                 user = get_current_user()
@@ -965,7 +1050,7 @@ def get_loan_history_data(username: str, page: int, s3_cookie: str | None) -> di
 
     # Create 'placeholders' dicts for items in the Internet Archive loan history,
     # but absent from Open Library, and then add loan history.
-    # ia_only['loan'] isn't set because `LoanStatus.html` reads it as a current
+    # ia_only['loan'] isn't set because `LoanStatus.build` reads it as a current
     # loan. No apparently way to distinguish between current and past loans with
     # this API call.
     ia_only_loans = [{"ocaid": ocaid} for ocaid in ocaids if ocaid not in editions_map]
