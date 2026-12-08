@@ -54,3 +54,9 @@ def test_get_source_record(record_id, source_name, source_url):
 )
 def test_get_source_html(record_id, expected):
     assert str(get_source_html(record_id)) == expected
+
+
+def test_get_source_html_escapes_the_record_id():
+    html = str(get_source_html('ia:x"><img src=y>'))
+    assert "<img" not in html
+    assert 'href="/show-records/ia:x&#34;&gt;&lt;img src=y&gt;"' in html

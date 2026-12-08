@@ -30,7 +30,7 @@
         <p>
             <b>{{ _("LEADER:") }}</b> <code>{{ record.leader }}</code>
             <br>
-            {{ record.html() |safe }}
+            {{ record.html() }}
         </p>
     {% endif %}
     {% if next_url %}
