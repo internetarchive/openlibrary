@@ -388,10 +388,6 @@ $(function () {
                     });
                 });
             });
-        // Import ile then the datatable to apply clickable classes to all listed editions
-        if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
-            import('./editions-table').then(module => module.initEditionsTable());
-        }
     }
     // conditionally load functionality based on what's in the page
     if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {

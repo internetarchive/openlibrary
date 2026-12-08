@@ -173,7 +173,7 @@ msgstr ""
 msgid "Status:"
 msgstr ""
 
-#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html editions-table/index.js openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja
+#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja type/work/editions_datatable.html
 msgid "All"
 msgstr ""
 
@@ -7714,6 +7714,10 @@ msgid "View all %(count)d editions?"
 msgstr ""
 
 #: type/work/editions_datatable.html
+msgid "Search:"
+msgstr ""
+
+#: type/work/editions_datatable.html
 msgid "Edition"
 msgstr ""
 
@@ -10292,14 +10296,8 @@ msgstr ""
 msgid "collection"
 msgstr ""
 
-#. %(menu)s is a dropdown of how many editions to show per page.
 #: editions-table/index.js
-#, python-format
-msgid "Show %(menu)s entries"
-msgstr ""
-
-#: editions-table/index.js
-msgid "Search:"
+msgid "No matching records found"
 msgstr ""
 
 #: editions-table/index.js
@@ -10317,11 +10315,7 @@ msgid "(filtered from %(max)s total entries)"
 msgstr ""
 
 #: editions-table/index.js
-msgid "No matching records found"
-msgstr ""
-
-#: editions-table/index.js
-msgid "No data available in table"
+msgid "Sort by publish date"
 msgstr ""
 
 #: editions-table/index.js
@@ -10333,7 +10327,7 @@ msgid "Sort earliest to latest"
 msgstr ""
 
 #: editions-table/index.js
-msgid "Sort by publish date"
+msgid "Available to read"
 msgstr ""
 
 #: editions-table/index.js
@@ -10345,7 +10339,8 @@ msgid "Sort by editions to read"
 msgstr ""
 
 #: editions-table/index.js
-msgid "Available to read"
+#, python-format
+msgid "Show %(menu)s entries"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js

@@ -501,6 +501,8 @@ class TestIntegratedBookPageRendering:
             title="Second Integration Edition",
             works=[{"key": "/works/OL2W"}],
             ocaid="integrationtest002",
+            isbn_10=["0143038257", "0-545-01022-5"],
+            isbn_13=["9780306406157"],
         )
         monkeypatch.setattr(
             lending,
@@ -522,6 +524,8 @@ class TestIntegratedBookPageRendering:
 
         assert groundtruth_calls == []
         assert 'data-lending-state="open"' in html
+        assert 'data-isbns="0143038257 0-545-01022-5 9780306406157 ' in html
+        assert 'id="editions-controls"' not in html
 
     @pytest.mark.parametrize(
         ("work_fields", "edition_fields", "expected_title", "expected_description"),

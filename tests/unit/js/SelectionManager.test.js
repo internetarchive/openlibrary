@@ -1,5 +1,3 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import { initEditionsTable } from '../../../openlibrary/plugins/openlibrary/js/editions-table/index.js';
 import SelectionManager from '../../../openlibrary/plugins/openlibrary/js/ile/utils/SelectionManager/SelectionManager.js';
 import { IntegratedLibrarianEnvironment } from '../../../openlibrary/plugins/openlibrary/js/ile/index.js';
@@ -113,9 +111,9 @@ describe('SelectionManager', () => {
 describe('ILE edition selection', () => {
     function editionRow(number, title = true) {
         const href = `/books/OL${number}M`;
-        return `<tr><td class="book">
+        return `<tr><td class="book" data-sort="${number}" data-isbns="${number === 8 ? '0143038257 0-545-01022-5 9780306406157' : ''}">
             <div class="cover"><a href="${href}">Cover</a></div>
-            <div class="title">${title ? `<a href="${href}">Edition ${number}</a>` : ''}</div>
+            <div class="title">${title ? `<a href="${href}">${number === 8 ? 'Édition spéciale' : `Edition ${number}`}</a>` : ''}</div>
         </td><td></td></tr>`;
     }
 
@@ -147,20 +145,27 @@ describe('ILE edition selection', () => {
         expect(sm.selectedItems.edition).toEqual([]);
     });
 
-    test('selects all eight editions when DataTables initializes first', () => {
+    test('selects all eight editions when the table initializes first', () => {
         document.body.innerHTML = `<main id="test-body-mobile">
-            <table id="editions">
-                <thead><tr><th class="title">Edition</th><th class="read">Availability</th></tr></thead>
+            <div id="editions-controls" hidden>
+                <label>Search: <input type="search"></label>
+                <select><option value="3">3</option></select>
+            </div>
+            <table id="editions" class="editions-table--progressively-enhanced">
+                <thead><tr><th class="title"><button>Edition</button></th><th class="read"><button>Availability</button></th></tr></thead>
                 <tbody>${Array.from({ length: 8 }, (_, i) => editionRow(i + 1)).join('')}</tbody>
             </table>
+            <output id="editions-info"></output>
+            <div id="editions-pagination"><ol-pagination></ol-pagination></div>
         </main>`;
         initEditionsTable();
-        const table = $('#editions').DataTable();
+        const pager = document.querySelector('#editions-pagination ol-pagination');
+        const turnPage = page => pager.dispatchEvent(new CustomEvent('ol-pagination-change', { detail: { page } }));
         expect(document.querySelectorAll('#editions .book')).toHaveLength(3);
         const sm = mountILE('/works/OL1W').selectionManager;
 
-        for (let page = 0; page < 3; page++) {
-            table.page(page).draw('page');
+        for (let page = 1; page <= 3; page++) {
+            turnPage(page);
             for (const edition of document.querySelectorAll('#editions .book')) {
                 expect(edition.classList.contains('ile-selectable')).toBe(true);
                 edition.click();
@@ -169,29 +174,42 @@ describe('ILE edition selection', () => {
         }
         expect(sm.selectedItems.edition).toEqual(Array.from({ length: 8 }, (_, i) => `OL${i + 1}M`));
 
-        table.page(1).draw('page');
+        turnPage(2);
         expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(3);
         sm.clearSelectedItems();
-        table.page(0).draw('page');
+        turnPage(1);
         for (const edition of document.querySelectorAll('#editions .book')) {
             expect(edition.classList.contains('ile-selected')).toBe(false);
             expect(edition.draggable).toBe(false);
         }
 
-        table.page(1).draw('page');
+        turnPage(2);
         const [first, , last] = document.querySelectorAll('#editions .book');
         first.click();
         last.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
         expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M']);
 
-        table.search('Edition 6').draw();
-        expect(document.querySelectorAll('#editions .book')).toHaveLength(1);
-        expect(document.querySelector('#editions .book').draggable).toBe(true);
-        table.search('').order([0, 'desc']).draw();
-        expect(document.querySelector('#editions .book .title a').getAttribute('href')).toBe('/books/OL8M');
+        const search = document.querySelector('#editions-controls input');
+        for (const query of ['edition speciale', '0545010225', '0-545-01022-5']) {
+            search.value = query;
+            search.dispatchEvent(new Event('input'));
+            expect(document.querySelectorAll('#editions td.book')).toHaveLength(1);
+            expect(document.querySelector('#editions .cover a').getAttribute('href')).toBe('/books/OL8M');
+        }
+        document.querySelector('#editions .book').click();
+        expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M', 'OL8M']);
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        turnPage(3);
         expect(document.querySelectorAll('#editions .ile-selected')).toHaveLength(1);
-        expect(sm.selectedItems.edition).toEqual(['OL4M', 'OL5M', 'OL6M']);
-        table.destroy();
+
+        const editionSort = document.querySelector('#editions th.title button');
+        editionSort.click();
+        expect(document.querySelector('#editions th.title').getAttribute('aria-sort')).toBe('ascending');
+        editionSort.click();
+        expect(document.querySelector('#editions .cover a').getAttribute('href')).toBe('/books/OL8M');
+        document.querySelector('#editions th.read button').click();
+        expect(document.querySelector('#editions .cover a').getAttribute('href')).toBe('/books/OL8M');
     });
 });
 
