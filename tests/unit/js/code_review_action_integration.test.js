@@ -21,6 +21,7 @@ const range = load(join(SCRIPTS, 'range.cjs'));
 const analyzeGate = load(join(SCRIPTS, 'analyze_gate.cjs'));
 const post = load(join(SCRIPTS, 'post.cjs'));
 const pending = load(join(SCRIPTS, 'pending.cjs'));
+const { SECURITY_REVIEW_STATUS } = load(join(SCRIPTS, 'shared.cjs'));
 const status = load(join(SCRIPTS, 'status.cjs'));
 
 // Run a step function with injected globals, as the workflow's github-script step does.
@@ -71,7 +72,8 @@ async function runScript(stepFn, { github, context, env, cwd }) {
 
 // A minimal octokit mock. Each test overrides the handlers it needs; calls are recorded.
 function mockGitHub(handlers = {}) {
-    const calls = { createReview: [], createCommitStatus: [], updateReview: [] };
+    // createCommitStatus holds `code-review` only; securityReview holds SECURITY_REVIEW_STATUS.
+    const calls = { createReview: [], createCommitStatus: [], securityReview: [], updateReview: [] };
     const h = {
         prGet: async () => ({ data: { number: 1, head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40) }, draft: false, state: 'open' } }),
         listReviews: async () => ({ data: [] }),
@@ -101,7 +103,7 @@ function mockGitHub(handlers = {}) {
             repos: {
                 listCommitStatusesForRef: async p => h.listStatuses(p),
                 createCommitStatus: async p => {
-                    calls.createCommitStatus.push(p);
+                    (p.context === SECURITY_REVIEW_STATUS ? calls.securityReview : calls.createCommitStatus).push(p);
                     return { data: {} };
                 },
                 compareCommitsWithBasehead: async () => ({ data: { status: 'ahead', files: [{}] } })
@@ -1709,4 +1711,44 @@ test('range: a full review on a newer commit is not incremental', async () => {
     const { res, json } = await fullReviewRange({ FULL_REVIEW: 'true' }, SHA('c'));
     assert.equal(res.outputs.incremental, 'false');
     assert.equal(json().full_review, true);
+});
+
+// ========================= security-review: starts a security review of a held-back part =========================
+const heldReview = (state = 'CHANGES_REQUESTED') => ({
+    user: { login: 'openlibrary-bot' },
+    state,
+    commit_id: SHA('a'),
+    submitted_at: '2026-01-01',
+    body: 'x\n<!-- ol-pr-review-bot f=0 h=1 -->'
+});
+const approvedReview = { user: { login: 'openlibrary-bot' }, state: 'APPROVED', commit_id: SHA('a'), body: 'y\n<!-- ol-pr-review-bot f=0 -->' };
+const statusEnv = { PR: '1', HEAD_SHA: SHA('a'), POST_RESULT: 'success', PUBLIC_FINDINGS_COUNT: '0', WITHHELD: 'false', REPOST: 'false', RUN_URL: 'u' };
+const runStatus = async (reviews, env = {}) => {
+    const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: SHA('a') } } }), listReviews: async () => ({ data: reviews }) });
+    await runScript(status.postStatus, { github, context, env: { ...statusEnv, ...env } });
+    return { code: calls.createCommitStatus.map(s => s.state), security: calls.securityReview.map(s => [s.sha, s.state]) };
+};
+
+test('status: security-review is pending while a hold is open, and code-review still fails', async () => {
+    assert.deepEqual(await runStatus([heldReview()], { HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' }), {
+        code: ['failure'],
+        security: [[SHA('a'), 'pending']]
+    });
+    // An earlier review's hold, on a later clean pass.
+    assert.deepEqual(await runStatus([heldReview(), approvedReview]), { code: ['failure'], security: [[SHA('a'), 'pending']] });
+    // This pass's hold, though its review failed to post.
+    assert.deepEqual(await runStatus([], { POST_RESULT: 'failure', HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' }), {
+        code: ['failure'],
+        security: [[SHA('a'), 'pending']]
+    });
+});
+
+test('status: security-review is success on a PR that never had a hold, and left alone once a hold was cleared', async () => {
+    assert.deepEqual(await runStatus([approvedReview]), { code: ['success'], security: [[SHA('a'), 'success']] });
+    // A held-back part that doesn't block starts no security review.
+    assert.deepEqual(await runStatus([approvedReview], { HELD_BACK: 'true', WITHHELD_BLOCKING: 'false' }), {
+        code: ['success'],
+        security: [[SHA('a'), 'success']]
+    });
+    assert.deepEqual(await runStatus([heldReview('DISMISSED'), approvedReview]), { code: ['success'], security: [] });
 });

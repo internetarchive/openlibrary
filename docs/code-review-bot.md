@@ -194,7 +194,8 @@ blocks. If it isn't sure which kind a concern is, it holds it back.
 
 When part of a review is held back, the rest is still posted, with a note saying some of it was
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
-with "Feedback withheld for maintainer review." The PR also gets the `Needs: Held-back Review` label,
+with "Feedback withheld for maintainer review." The `security-review` check is pending, which
+starts a security review of the held-back part. The PR also gets the `Needs: Held-back Review` label,
 so maintainers can find these PRs with a label search. Both stay through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
 refresh the check (`scripts/show_held_back_findings.mjs <PR number> --dismiss "<why>"` does both).
@@ -305,6 +306,11 @@ no review thread on the PR is unresolved, including threads people opened. A thr
 a later push changed (GitHub marks it "outdated") doesn't count, and neither does one of the bot's
 **Suggestion (won't block)** comments. After each new push, the check
 waits for that commit's review.
+
+**The `security-review` check.** The bot sets it with `code-review` on each commit it reviews:
+pending while part of a review is held back (see the security note above), which starts a security
+review, and success on a PR that never had a held-back part. Once a held review is dismissed, the bot
+leaves it to the security review. It isn't required to merge.
 
 ## Responding to a finding
 
