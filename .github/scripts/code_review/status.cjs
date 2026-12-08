@@ -3,7 +3,18 @@
 // rule is in decideStatus and in the comment above the job in code_review_action.yml.
 'use strict';
 
-const { headIsCurrent, verdictFindings, heldBackOpen, heldBackCleared, unresolvedThreadCount, botReviews, coversSha } = require('./shared.cjs');
+const {
+    headIsCurrent,
+    verdictFindings,
+    heldBackOpen,
+    heldBackCleared,
+    heldBackEver,
+    unresolvedThreadCount,
+    botReviews,
+    coversSha,
+    SECURITY_REVIEW_STATUS,
+    securityReviewStatus
+} = require('./shared.cjs');
 
 // The public findings count from `analyze`. null (blocks) unless it is a non-negative integer:
 // findings with no anchor in the diff have no thread, so the thread count alone can't catch them.
@@ -149,6 +160,8 @@ async function postStatus({ github, context, core, process }) {
     }
 
     // A blocking part held back from any earlier review still blocks, until a maintainer dismisses it.
+    // This pass's own hold counts even if its review failed to post.
+    const holdOpen = heldBackOpen(ours) || (!repost && process.env.HELD_BACK === 'true' && process.env.WITHHELD_BLOCKING === 'true' && !heldBackCleared(ours));
     if (heldBackOpen(ours)) {
         withheld = true;
         if (findings === 0) findings = 1;
@@ -163,6 +176,19 @@ async function postStatus({ github, context, core, process }) {
         target_url: process.env.RUN_URL,
         description: d.description
     });
+    const security = securityReviewStatus(holdOpen, holdOpen || heldBackEver(ours));
+    if (security) {
+        await github.rest.repos.createCommitStatus({
+            owner,
+            repo,
+            sha: headSha,
+            context: SECURITY_REVIEW_STATUS,
+            state: security.state,
+            target_url: process.env.RUN_URL,
+            description: security.description
+        });
+    }
+    core.info(`${SECURITY_REVIEW_STATUS}=${security ? security.state : 'left to the security review'} on ${headSha.slice(0, 8)}.`);
     core.info(
         `code-review=${d.state} on ${headSha.slice(0, 8)} (repost=${repost}, post=${process.env.POST_RESULT}, withheld=${withheld}, findings=${findings}, unresolved=${unresolved}).`
     );
@@ -182,7 +208,8 @@ async function postStatus({ github, context, core, process }) {
         ],
         ['Findings', withheld ? '—' : (findings ?? 'unknown')],
         ['Unresolved threads', unresolved],
-        ['Status', `${d.state}: ${d.description}`]
+        ['Status', `${d.state}: ${d.description}`],
+        [SECURITY_REVIEW_STATUS, security ? `${security.state}: ${security.description}` : 'left to the security review']
     ]);
 }
 
