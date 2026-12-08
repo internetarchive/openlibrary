@@ -76,11 +76,9 @@ class BatchResult:
 
 
 def _edit_ia_id(record: dict) -> str:
-    """Synthetic import_item identifier for an edit submission.
+    """Synthetic ``edit:{key}:{hash}`` id for an edit (it has no ``source_records``).
 
-    Edit submissions have no ``source_records``, so they cannot reuse the
-    import keying. ``edit:{key}:{hash}`` keeps the row recognisable as an edit
-    and unique per distinct patch within a batch.
+    The hash keeps two distinct patches to the same record unique per batch.
     """
     from openlibrary.core.edit_submissions import edit_target_key
 
@@ -116,12 +114,9 @@ def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
         try:
             raw_record = json.loads(line)
 
-            # An edit submission targets an existing record (a work/edition/
-            # author target + verbs set/add/remove/unset + `based_on`). It is a
-            # value-based IR applied to the live document, not a new-record
-            # import, so it is validated for edit shape rather than run through
-            # the import edition builder. See openlibrary.core.edit_submissions
-            # (#14750).
+            # An edit submission is a value-based IR on an existing record, not a
+            # new-record import, so validate its edit shape rather than run it
+            # through the import edition builder (edit_submissions, #14750).
             if is_edit_submission(raw_record):
                 if edit_errors := validate_edit_submission(raw_record):
                     errors.extend(BatchImportError(line_number=index + 1, error_message=msg) for msg in edit_errors)
@@ -150,11 +145,8 @@ def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
     if errors:
         return BatchResult(errors=errors)
 
-    # Format data for queueing via batch import. New-record imports are keyed
-    # by their first source record; edit submissions have no source record, so
-    # they are keyed by a synthetic `edit:{key}:{hash}` ia_id (the hash of the
-    # patch keeps two distinct edits to the same record from colliding on the
-    # unique (batch_id, ia_id) key).
+    # Key each row for the queue: new-record imports by their first source record,
+    # edits by a synthetic `edit:{key}:{hash}` ia_id (they have no source record).
     batch_data = [
         {
             "ia_id": _edit_ia_id(item) if is_edit_submission(item) else item["source_records"][0],

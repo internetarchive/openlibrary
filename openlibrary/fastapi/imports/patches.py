@@ -284,25 +284,16 @@ def _ndjson(records: list[dict], status_code: int) -> Response:
 
 
 def _reject_unimplemented_kind(kind: str, uuid: str | None) -> None:
-    """Reserved dispatch seam for Move (one endpoint, one dispatch).
-
-    Create (P1) and edit (#14750) are implemented; Move has no settled shape yet,
-    so it stays a 501 seam that the P4 workstream drops into without refactoring
-    this handler.
-    """
+    """501 for Move: create and edit are implemented, Move is a reserved P4 seam."""
     # TODO(#13775 move / P4): formalize Move under the patches API.
     raise ImportsProblem(501, "not-implemented", "Move Patches are not available on this endpoint yet (#13775, P4).", uuid=uuid)
 
 
 def _validate_edit(record: dict, uuid: str | None) -> None:
-    """Validate an edit Patch's value-based IR up front, as a problem+json gate.
+    """Reject a malformed edit IR with a 422 before any write (as creates are gated).
 
-    Mirrors ``_validate_record`` for creates: a bad edit (non-editable field,
-    wrong verb/shape, missing ``based_on`` for set/unset, an object-array add) is
-    rejected here with a 422 so it never reaches the write transaction — a bad
-    edit in a bulk submit fails the whole submit with zero writes, like a bad
-    create. The apply itself (precondition/conflict checks against the live
-    record) happens later, when the Courier drains the queued Patch.
+    So a bad edit in a bulk submit fails the whole submit with zero writes. The
+    precondition/conflict checks run later, when the Courier applies the queued Patch.
     """
     if errors := edit_submissions.validate_edit_submission(record):
         raise ImportsProblem(422, "edit-invalid", "; ".join(errors), uuid=uuid)
@@ -312,9 +303,8 @@ def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview
     envelopes = _parse_envelopes(body, content_type)
     bulk = _is_bulk(content_type, len(envelopes))
 
-    # Dispatch each envelope by Patch kind, then validate it up front: a bad Patch
-    # (create or edit) fails the whole submit (no partial writes in v1), naming its
-    # `uuid`. An edit lands in needs_review like a create; the Courier applies it.
+    # Validate every Patch by kind up front so a bad one fails the whole submit
+    # (no partial writes). An edit queues as needs_review like a create.
     pairs = []
     for envelope in envelopes:
         record, uuid = _record_and_uuid(envelope)
@@ -345,12 +335,10 @@ def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview
 
 
 def _preview_edit(record: dict) -> dict:
-    """Dry-run an edit Patch against the live record; report the would-be outcome.
+    """Dry-run an edit against the live record and return the would-be outcome.
 
-    Writes nothing. The outcome is informative, not an error: ``applied`` (the
-    edit would change the record, or is a satisfied no-op), ``conflict`` (it would
-    be lost to a change since ``based_on``), ``missing`` (no such record) or
-    ``invalid``.
+    Writes nothing; the outcome (applied/conflict/missing/invalid) is informative,
+    not an error.
     """
     result = edit_submissions.preview_edit_submission(record)
     return {

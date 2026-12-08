@@ -477,14 +477,11 @@ class ImportItem(web.storage):
         return record if isinstance(record, dict) else None
 
     def apply_edit(self, record: dict) -> Edition | None:
-        """Apply a queued edit submission to the live catalog.
+        """Apply a queued edit submission; map the outcome to the row status.
 
-        An edit submission is a value-based IR (verbs set/add/remove/unset on an
-        existing record; ``openlibrary.core.edit_submissions``, #14750). On a
-        clean apply the row is marked ``modified``; a verb-precondition conflict
-        is routed back to ``needs_review`` (keeping its data so it can be rebased
-        on re-review) rather than silently overwriting newer data; a missing
-        target or malformed/invalid patch is marked ``failed``.
+        Clean apply -> ``modified``; a verb-precondition conflict -> ``needs_review``
+        (keeping its data so it can be rebased, not overwriting newer data); missing
+        target or invalid patch -> ``failed``. (IR: edit_submissions, #14750.)
         """
         from openlibrary.core.edit_submissions import (
             EditOutcome,

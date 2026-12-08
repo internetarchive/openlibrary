@@ -188,14 +188,8 @@ class importapi:
         raise web.HTTPError("400 Bad Request", data=json.dumps(content))
 
     def _apply_edit_submission(self, record: dict, preview: bool) -> str:
-        """Apply a BookWorm edit submission (a value-based IR on a record).
-
-        An edit submission (#14750) targets an existing ``work``/``edition``/
-        ``author`` with verbs (set/add/remove/unset) + ``based_on``; it is
-        applied against the live document rather than parsed as a new-record
-        import. This is the server-side apply step the batch-review drain
-        (manage-imports -> /api/import) reaches for queued edits.
-        """
+        """Apply a queued edit submission (#14750); the server-side apply step the
+        Courier drain (manage-imports -> /api/import) reaches for queued edits."""
         from openlibrary.core.edit_submissions import (
             EditOutcome,
             apply_edit_submission,
@@ -233,11 +227,9 @@ class importapi:
         preview = i.get("preview") == "true"
         data = web.data()
 
-        # BookWorm edit submissions (#14750) ride the same endpoint as imports
-        # but are a value-based IR on an existing record (a work/edition/author
-        # target + verbs), not a new-record import. Route them to the apply step
-        # before the import parser, which would otherwise mis-read them as an
-        # incomplete new edition.
+        # An edit submission rides this endpoint but is a value-based IR, not a
+        # new-record import: route it to the apply step before the import parser,
+        # which would mis-read it as an incomplete edition (#14750).
         if (record := _try_json_object(data)) is not None and is_edit_submission(record):
             return self._apply_edit_submission(record, preview)
 

@@ -1,55 +1,24 @@
-"""BookWorm edit patches: a value-level IR applied to versioned records.
+"""BookWorm edit patches: a value-level IR applied to versioned records (#14750).
 
-Part of the move from direct bulk write access toward a submission + review
-process (issue #14750, part of #13775). A submitter describes a change to a
-``work``, ``edition``, or ``author`` as a small *value-based intent* (an IR),
-queued through the batch submission system and applied to the Catalog later.
+A submitter describes a change to a ``work``/``edition``/``author`` as a small
+value-based intent (the IR); it is queued through batch submission and applied
+later. The IR -- not a frozen jsonpatch -- is stored, and RFC 6902 ops are
+generated fresh from it at apply time against the *current* record (a positional
+patch frozen at submit goes stale), then applied with the stock ``jsonpatch`` lib.
 
-The queued artifact is **what the submitter meant**, not a frozen jsonpatch:
-raw positional jsonpatch captured at submit time cannot safely apply once the
-record has moved on (``/subjects/3`` may be a different subject by apply time).
-So the IR is stored, and RFC 6902 jsonpatch is generated **fresh from it at
-apply time** against the *current* record and applied with the stock
-``jsonpatch`` library (the canonical apply engine). This lets a patch survive
-intervening edits where it safely can and fail cleanly where it can't.
+IR shape (the target field names both the record and its type)::
 
-IR shape (the target field -- one of ``work``/``edition``/``author`` -- names
-both the record and its type)::
+    {"work": "/works/OL123W", "based_on": 2,
+     "set": {"title": "T"}, "add": {"subjects": ["a"]},
+     "remove": {"subjects": ["d"]}, "unset": {"subtitle": null}}
 
-    {
-      "work": "/works/OL123W",
-      "based_on": 2,
-      "set":    {"title": "Corrected Title"},
-      "add":    {"subjects": ["a", "b"], "isbn_13": ["9780000000000"]},
-      "remove": {"subjects": ["d"]},
-      "unset":  {"subtitle": null}
-    }
-
-The four verbs and their apply-time preconditions (the precondition check *is*
-the merge-conflict detection -- no separate 3-way merge):
-
-- **add** -- contribute without clobbering. On a *list* it appends values not
-  already present (idempotent, always applies -- preserves concurrent additions
-  because it appends to the *live* list). On a *scalar* it fills the field only
-  if it is currently empty; if someone filled it since ``based_on`` the patch
-  fails.
-- **set** -- deliberately overwrite a scalar; precondition: the field still
-  equals its ``based_on`` value, else fail (someone changed it).
-- **remove** -- take a specific value out of a list (idempotent, always applies).
-- **unset** -- empty a whole field (list -> ``[]``, scalar -> cleared);
-  precondition like ``set``.
-
-Refinement: if the field already equals the submitter's target value, that is a
-success/no-op, not a fail.
-
-Validation happens twice against the published schemata
-(``openlibrary/schemata/{work,edition,author}.schema.json``): at **submit** (the
-field is in the type's schema-derived allowlist and the value has the right
-shape) and at **apply** (the *resulting* record still validates).
-
-Deliberately deferred (see the issue's Scope): field-level 3-way merge /
-auto-rebase on conflict (v1 fails instead); ``move``/``copy``; per-field trust
-tiers; whole-list ``set``.
+Each verb's apply-time precondition *is* the conflict detection (no 3-way merge):
+``add`` appends list values not already present (always applies) or fills a scalar
+only if empty; ``set`` overwrites a scalar, failing unless it still equals its
+``based_on`` value; ``remove`` drops a list value (always applies); ``unset``
+clears a field, precondition like ``set``. A field already at the target value is
+a no-op success. Validated against the published schemata at submit and apply.
+See docs/imports/patches-{api,internals}.md.
 """
 
 import json
@@ -174,11 +143,9 @@ def _field_kind(target: str, field: str) -> str | None:
 def _list_item_kind(target: str, field: str) -> str | None:
     """``"object"`` or ``"scalar"`` for a list field's items, or None.
 
-    Resolves the item schema (following an internal ``#/definitions`` ref, which
-    anchors to the target's own schema file). ``"object"`` means each entry is a
-    structured object (``authors``, ``languages``, ``links``) whose identity is a
-    subset of its fields; ``"scalar"`` means strings/numbers (``subjects``,
-    ``isbn_13`` -- a string-pattern ref). See :func:`validate_edit_submission`.
+    An object-array entry (``authors``/``languages``/``links``) has an identity
+    that is a subset of its fields, so a plain append can't dedup it; scalars
+    (``subjects``, ``isbn_13``) can. See the guard in :func:`validate_edit_submission`.
     """
     prop = _schema_contents(_SCHEMA_FILES[target]).get("properties", {}).get(field)
     if prop is None:
@@ -204,12 +171,9 @@ def _value_errors(target: str, field: str, value: object) -> list[str]:
 def _introduced_field_errors(target: str, live: dict, resulting: dict, record: dict) -> list[str]:
     """Schema violations the patch *introduces* in the fields it touches.
 
-    Validates only the value-introducing verbs (``add``/``set``) and only the
-    fields they touch, reporting an error only when it is **new** relative to the
-    live value. A pre-existing violation in an untouched field -- or a
-    grandfathered violation already present in a touched list that the patch only
-    appended to -- never blocks an otherwise-valid edit (see #14750 validation
-    refinement: validate the delta, not the whole pre-existing record).
+    Checks only ``add``/``set`` fields, and only errors that are new versus the
+    live value, so a grandfathered violation in an untouched field (or untouched
+    part of a touched list) never blocks an otherwise-valid edit.
     """
     errors: list[str] = []
     verbs = _verb_fields(record)
@@ -254,11 +218,9 @@ def _verb_fields(record: dict) -> dict[str, dict]:
 
 
 def is_edit_submission(record: object) -> bool:
-    """Whether ``record`` is a BookWorm edit submission (a value-based IR).
+    """Whether ``record`` is an edit submission: exactly one target + one verb.
 
-    An edit names exactly one ``work``/``edition``/``author`` target and carries
-    at least one verb. A new-record import carries neither -- that is today's
-    batch-import behaviour, left untouched.
+    A new-record import carries neither, so it is left on the create path.
     """
     target, _ = edit_target(record)
     return bool(target) and bool(_verb_fields(record))  # type: ignore[arg-type]
@@ -276,13 +238,11 @@ def _parse_based_on(v: object) -> int | None:
 
 
 def validate_edit_submission(record: dict) -> list[str]:
-    """Return human-readable validation errors (empty list = valid).
+    """Submit-time validation; returns human-readable errors ([] = valid).
 
-    Submit-time checks (section 4.1): a single valid target; ``based_on`` an int
-    (required when ``set``/``unset`` is present); at least one verb; every verb
-    field in the type's schema-derived allowlist; verb/field-kind compatibility
-    (``set`` scalar-only, ``remove`` list-only); and each value's shape against
-    the published field schema.
+    Checks a single valid target; ``based_on`` an int (required for set/unset);
+    at least one verb; each field in the type's schema-derived allowlist;
+    verb/field-kind fit (set scalar-only, remove list-only); and each value's shape.
     """
     errors: list[str] = []
 
@@ -323,10 +283,9 @@ def validate_edit_submission(record: dict) -> list[str]:
             if verb == "unset":
                 continue  # value ignored; only the field matters (empties to [])
             if verb in ("add", "remove") and kind == "list" and _list_item_kind(target, field) == "object":
-                # Guillermo #4: a generic list-add would dedup object entries only by
-                # full-value equality, so a same-identity/different-shape entry would
-                # silently duplicate on retry. v1 ships scalar + scalar-list; object
-                # arrays need identity-based dedup (fast-follow), so fail loud here.
+                # A plain list-add dedups objects only by full-value equality, so a
+                # same-identity/different-shape entry would duplicate on retry. v1
+                # fails loud; identity-based dedup is a fast-follow (Guillermo #4).
                 errors.append(f"{verb}.{field}: add/remove on object-array fields requires a defined identity key; not yet supported for {field}")
                 continue
             if verb == "add" and kind == "list" and not isinstance(value, list):
@@ -401,11 +360,9 @@ def _plan_ops(target: str, live: dict, base: dict | None, verbs: dict[str, dict]
 def apply_patch(target: str, live: dict, record: dict, base: dict | None = None) -> _PlanResult:
     """Plan + apply an IR against a live record dict. Pure; no site access.
 
-    This is the isolated merge seam: it generates fresh jsonpatch ops against
-    ``live`` (never against ``based_on``, so concurrent list additions survive),
-    checks each verb's precondition, and returns the resulting record. On a
-    precondition violation it returns :attr:`EditOutcome.CONFLICT` and leaves
-    ``live`` untouched.
+    Generates fresh jsonpatch ops against ``live`` (never ``based_on``, so
+    concurrent list additions survive) and checks each verb's precondition; a
+    violation returns CONFLICT with ``live`` untouched.
     """
     ops, conflict = _plan_ops(target, live, base, _verb_fields(record))
     if conflict is not None:
@@ -427,17 +384,10 @@ def _type_key(doc: dict) -> str | None:
 
 
 def _plan_edit_submission(record: dict) -> tuple[EditResult, dict | None]:
-    """Plan an edit against the live catalog **without saving**.
+    """Plan an edit against the live catalog without saving; returns ``(result, doc)``.
 
-    Shared by :func:`apply_edit_submission` (which then saves) and
-    :func:`preview_edit_submission` (which does not). Returns ``(result, doc)``
-    where ``doc`` is the record to save iff the patch would change something
-    cleanly (``result.outcome == APPLIED`` and a real change); for a no-op,
-    conflict, missing target or invalid patch, ``doc`` is ``None``.
-
-    Validates the IR, fetches the live record (and the ``based_on`` revision for
-    set/unset preconditions), plans the patch against the *current* record, and
-    delta-validates the fields the patch touched.
+    ``doc`` is the record to save, or None for a no-op/conflict/missing/invalid.
+    Shared by :func:`apply_edit_submission` (saves) and :func:`preview_edit_submission`.
     """
     if errors := validate_edit_submission(record):
         return EditResult(EditOutcome.INVALID, key=edit_target_key(record), message="; ".join(errors)), None
@@ -466,9 +416,8 @@ def _plan_edit_submission(record: dict) -> tuple[EditResult, dict | None]:
     if not plan.changed:
         return EditResult(EditOutcome.APPLIED, key=key, message=plan.message), None  # no-op: nothing to save
 
-    # Reject only violations the patch introduces in the fields it touches.
-    # Pre-existing schema drift in untouched fields (grandfathered records) must
-    # not strand an otherwise-valid edit.
+    # Delta validation: block only violations the patch introduces, so
+    # grandfathered drift in untouched fields can't strand a valid edit.
     if new_errors := _introduced_field_errors(target, live, plan.doc, record):
         return EditResult(EditOutcome.INVALID, key=key, message="patch introduces invalid value(s): " + "; ".join(new_errors)), None
 
@@ -476,31 +425,18 @@ def _plan_edit_submission(record: dict) -> tuple[EditResult, dict | None]:
 
 
 def preview_edit_submission(record: dict) -> EditResult:
-    """Plan an edit and report the would-be outcome **without writing** (dry run).
-
-    Returns the :class:`EditResult` the live apply would produce right now --
-    ``APPLIED`` (would change, or a satisfied no-op), ``CONFLICT``, ``MISSING`` or
-    ``INVALID`` -- so a caller can preview a Patch before it is queued/applied.
-    """
+    """Report the outcome the live apply would produce now, writing nothing (dry run)."""
     result, _doc = _plan_edit_submission(record)
     return result
 
 
 def apply_edit_submission(record: dict, comment: str | None = None) -> EditResult:
-    """Apply an edit submission to the live catalog, if it is safe to do so.
+    """Apply an edit to the live catalog if safe, saving on a clean change.
 
-    Plans the patch (see :func:`_plan_edit_submission`) and, when it would change
-    the record cleanly, saves it.
-
-    - clean apply / no-op -> :attr:`EditOutcome.APPLIED`
-    - a verb precondition failed -> :attr:`EditOutcome.CONFLICT` (nothing saved)
-    - target missing -> :attr:`EditOutcome.MISSING`
-    - malformed IR, wrong live type, or the result fails the schema ->
-      :attr:`EditOutcome.INVALID`
-
-    No queue access; this is the pure apply step. The queue glue lives in
-    :meth:`openlibrary.core.imports.ImportItem.apply_edit`, and the Patches
-    endpoint (`/api/import/patches`) queues an edit for the Courier to apply here.
+    Outcomes: APPLIED (applied or clean no-op); CONFLICT (a precondition failed,
+    nothing saved); MISSING (no target); INVALID (malformed IR, wrong live type, or
+    invalid result). The Patches endpoint queues an edit for the Courier to apply
+    here; queue glue is in :meth:`openlibrary.core.imports.ImportItem.apply_edit`.
     """
     result, doc = _plan_edit_submission(record)
     if doc is None:
