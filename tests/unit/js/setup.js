@@ -1,9 +1,3 @@
-// Make jQuery available globally for tests
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
-window.jQuery = $;
-window.$ = $;
-
 // Improve error reporting for unhandled promise rejections.
 // Under the vmThreads pool `process` is shared across test files while each
 // file gets a fresh globalThis, so guard on the shared process's listeners.

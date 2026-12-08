@@ -2,14 +2,8 @@ import { initClassificationValidation } from '../../../openlibrary/plugins/openl
 import { readClassification } from './html-test-data.js';
 
 beforeEach(() => {
-    vi.stubGlobal('$', undefined);
-    vi.stubGlobal('jQuery', undefined);
     document.body.innerHTML = `<form>${readClassification}</form>`;
     initClassificationValidation();
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
 });
 
 test.each([

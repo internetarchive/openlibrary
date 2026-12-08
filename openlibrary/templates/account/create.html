@@ -39,7 +39,6 @@ $var title: $_("Sign Up to Open Library")
                     <div class="ol-signup-form__icon-wrap">
                         <img src="/static/images/bubble-loader.svg" class="ol-signup-form__icon ol-signup-form__icon--loading" title="$_('Loading...')" alt="$_('Loading...')" style="display:none"/>
                         $# Wrapped so signup.js can keep show()/hide()-ing a single element:
-                        $# jQuery toggles the inline style, which the macro cannot emit.
                         <span class="ol-signup-form__icon ol-signup-form__icon--success" style="display:none">$:macros.icon("circle-check", label=_('Success!'))</span>
                     </div>
             </div>

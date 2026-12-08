@@ -19,6 +19,7 @@ See [core-vitals](core-vitals.md) for Matomo *scoring* (Retention Score, dimensi
 | `trackEvent(category, action, label)` from `js/ol.analytics.js` | Matomo via `window._paq.push(['trackEvent', …])` and an Athena event ping when available |
 | Click on `data-ol-link-track="Category\|Action\|Label"` | Open Library's delegated document click listener calls `trackEvent()` |
 
+The page entry point starts analytics before scheduling DOM-ready page initialization.
 When Athena initializes, `ol.analytics.js` registers a native `document.addEventListener('click', …)`
 listener. It uses `event.target.closest('[data-ol-link-track]')` and walks up to any tracked ancestors,
 sending each attribute's category, action, and label through `trackEvent()`. The handler reads the
