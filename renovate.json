@@ -157,7 +157,6 @@
         "@tiptap/**",
         "chart.js",
         "chartjs-plugin-*",
-        "datatables.net-dt",
         "diff",
         "isbn3",
         "jquery",
