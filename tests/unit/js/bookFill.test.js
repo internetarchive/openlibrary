@@ -28,8 +28,11 @@ beforeAll(() => {
         <div class="edition-omniline-item edition-omniline-item--empty" data-book-fill-slot="publishers">
             <ol-button data-book-fill="publishers">Add</ol-button>
         </div>
+        <div class="edition-omniline-item edition-omniline-item--empty" data-book-fill-slot="number_of_pages">
+            <ol-button data-book-fill="number_of_pages">Add</ol-button>
+        </div>
         <button data-book-fill="publish_date">Add date</button>
-        <ol-drawer data-book-fill-drawer data-url="/tasks/fill/OL1M" data-msg-error="Something went wrong">
+        <ol-drawer data-book-fill-drawer data-url="/tasks/fill/OL1M" data-msg-error="Something went wrong" data-msg-undo="Someone has changed it since">
             <div data-book-fill-body></div>
             <template data-book-fill-loading><div class="book-fill--loading"></div></template>
         </ol-drawer>`;
@@ -99,4 +102,31 @@ test('a failed load says so in the drawer', async () => {
 
     expect(body.querySelector('[role="alert"]').textContent).toBe('Something went wrong');
     expect(drawer.hasAttribute('aria-busy')).toBe(false);
+});
+
+test('a field marked not found takes its "Add" off the page', async () => {
+    const calls = deferredFetch();
+    document.querySelector('[data-book-fill="number_of_pages"]').click();
+    calls[0].respond(panel('publish_date', '<div data-book-fill-done="notfound" data-field="number_of_pages"></div>'));
+    await flush();
+
+    expect(document.querySelector('[data-book-fill-slot="number_of_pages"]')).toBeNull();
+    expect(document.querySelector('[data-book-fill="number_of_pages"]')).toBeNull();
+});
+
+test('an Undo refused because the field changed since says so and keeps the value', async () => {
+    const calls = deferredFetch();
+    document.querySelector('[data-book-fill="publishers"]').click();
+    calls[0].respond(panel('publish_date', receipt('publishers', 'Vintage')));
+    await flush();
+
+    const done = body.querySelector('[data-book-fill-done]');
+    done.querySelector('[data-book-fill-undo]').click();
+    calls[1].respond('', 409);
+    await flush();
+
+    expect(done.querySelector('[data-book-fill-undo]')).toBeNull();
+    expect(done.nextElementSibling.getAttribute('role')).toBe('alert');
+    expect(done.nextElementSibling.textContent).toBe('Someone has changed it since');
+    expect(document.querySelector('.edition-omniline-item').textContent.trim()).toBe('Vintage');
 });

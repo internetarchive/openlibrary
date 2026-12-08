@@ -63,6 +63,12 @@
     both;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .book-fill__placeholder {
+    animation: none;
+  }
+}
+
 .book-fill__head .book-fill__placeholder {
   flex: 1;
 }
@@ -249,9 +255,9 @@ textarea.book-fill__input {
 .book-fill__step {
   display: inline-flex;
   align-items: center;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-inline-sm);
   min-height: var(--control-height-small);
-  padding: 0 var(--spacing-sm);
+  padding: 0 var(--spacing-inset-sm);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--border-radius-pill);
   background: var(--color-surface);
@@ -279,13 +285,11 @@ button.book-fill__step {
 
 /* A leading icon sits closer to the edge than text does, as in a button. */
 .book-fill__step--done {
-  padding-inline-start: var(--spacing-2xs);
+  padding-inline-start: var(--spacing-inset-xs);
 }
 
 .book-fill__step-icon {
   flex: none;
-  width: 14px;
-  height: 14px;
   color: var(--color-success-object);
 }
 
