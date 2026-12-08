@@ -133,7 +133,7 @@ async def test_anonymize_async_runs_infobase_write_in_worker_thread_with_request
     monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", delete_infobase_data)
     monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(return_value={"new_username": "anonymous-abc123"}))
 
-    result = await account.anonymize(client_ip="192.0.2.10")
+    result = await account.anonymize("192.0.2.10")
 
     assert result == {"new_username": "anonymous-abc123"}
     assert len(calls) == 1

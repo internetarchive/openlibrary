@@ -34,6 +34,20 @@ router = APIRouter(tags=["lists"])
 pages = APIRouter(route_class=SitePageRoute)
 
 
+def _http_error_from_infobase(e: client.ClientException, detail: Any) -> HTTPException:
+    """Turn an Infobase ClientException into an HTTPException with the same status.
+
+    ``detail`` is returned only for 4xx errors (e.g. a 409 edit conflict). For
+    5xx, Infobase's message can hold the raw text of an internal exception
+    (with in-process writes nothing replaces it with a generic one), so the
+    client gets a generic message instead.
+    """
+    status_code = int(e.status.split()[0])
+    if status_code >= 500:
+        return HTTPException(status_code=status_code, detail="Internal error.")
+    return HTTPException(status_code=status_code, detail=detail)
+
+
 class ListsJsonLinks(BaseModel):
     """Pagination links for a lists.json response."""
 
@@ -106,10 +120,7 @@ def _process_list_delete(key: str) -> dict:
         with web_ctx_ip():
             _LegacyListsDelete.process_delete(doc, key)
     except client.ClientException as e:
-        raise HTTPException(
-            status_code=int(e.status.split()[0]),
-            detail=e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json,
-        )
+        raise _http_error_from_infobase(e, e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json)
 
     return {"status": "ok"}
 
@@ -259,11 +270,7 @@ def lists_json_post(
             detail="Permission denied.",
         )
     except client.ClientException as e:
-        status_code = int(e.status.split()[0])
-        raise HTTPException(
-            status_code=status_code,
-            detail=str(e),
-        )
+        raise _http_error_from_infobase(e, str(e))
 
     return result
 
@@ -293,10 +300,7 @@ def _update_list_seeds(key: str, payload: dict) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except client.ClientException as e:
-        raise HTTPException(
-            status_code=int(e.status.split()[0]),
-            detail=e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json or str(e),
-        )
+        raise _http_error_from_infobase(e, e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json or str(e))
 
 
 @router.get("/people/{username}/lists/{olid}/seeds.json")

@@ -129,3 +129,25 @@ class TestListSeedsPost:
             response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [], "remove": []})
 
         assert response.status_code == 409
+        assert response.json() == {"detail": '{"error":"conflict"}'}
+
+    def test_post_seeds_infobase_500_hides_internal_message(self, fastapi_client, mock_authenticated_user):
+        """With in-process writes, an Infobase 500 carries the raw exception text; it must not reach the client."""
+        internal = '{"error": "unknown", "message": "psycopg2.errors.Foo: secret detail"}'
+        with (
+            patch("openlibrary.fastapi.lists.site") as mock_site_context,
+            patch(
+                "openlibrary.fastapi.lists._process_seeds_update",
+                side_effect=ClientException("500 Internal Server Error", "psycopg2.errors.Foo: secret detail", internal),
+            ),
+        ):
+            mock_list = MagicMock()
+            mock_site = MagicMock()
+            mock_site.get.return_value = mock_list
+            mock_site.can_write.return_value = True
+            mock_site_context.get.return_value = mock_site
+
+            response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [], "remove": []})
+
+        assert response.status_code == 500
+        assert response.json() == {"detail": "Internal error."}

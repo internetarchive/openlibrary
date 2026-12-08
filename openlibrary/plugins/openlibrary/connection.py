@@ -372,43 +372,6 @@ class MemcacheMiddleware(ConnectionMiddleware):
         self.memcache.delete_multi(keys)
         stats.end()
 
-    @staticmethod
-    def _keys_from_write(data):
-        """Return document keys carried by Infobase write requests."""
-        query = data.get("query") if isinstance(data, dict) else None
-        if isinstance(query, bytes):
-            query = query.decode()
-        if isinstance(query, str):
-            query = json.loads(query)
-        docs = query if isinstance(query, list) else [query]
-        return [doc["key"] for doc in docs if isinstance(doc, dict) and doc.get("key")]
-
-    def write(self, sitename, data):
-        keys = self._keys_from_write(data)
-        if keys:
-            self.mc_delete_multi(keys)
-        result = ConnectionMiddleware.write(self, sitename, data)
-        if keys:
-            self.mc_delete_multi(keys)
-        return result
-
-    def save(self, sitename, path, data):
-        if key := path.removeprefix("/save"):
-            self.mc_delete(key)
-        result = ConnectionMiddleware.save(self, sitename, path, data)
-        if key:
-            self.mc_delete(key)
-        return result
-
-    def save_many(self, sitename, data):
-        keys = self._keys_from_write(data)
-        if keys:
-            self.mc_delete_multi(keys)
-        result = ConnectionMiddleware.save_many(self, sitename, data)
-        if keys:
-            self.mc_delete_multi(keys)
-        return result
-
     def store_get(self, sitename, path):
         # path will be "/_store/$key"
         result = self.mc_get(path)
