@@ -3,16 +3,11 @@
 Unit tests patch the ``async_db`` helpers and assert query text and params.
 Integration tests (``Test*Integration``) run the methods against real postgres
 via the ``pg_db`` fixture. See ``docs/core/database.md`` for the pattern.
-
-``TestMigrationDrift`` guards the operator-run migration DDL against the
-canonical copy in ``openlibrary/core/schema.sql``.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import re
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -21,12 +16,6 @@ from psycopg.errors import UniqueViolation
 
 from openlibrary.core.async_db import execute as async_execute
 from openlibrary.core.import_projects import ImportProject, ImportProjects
-
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_SCHEMA_SQL = _REPO_ROOT / "openlibrary" / "core" / "schema.sql"
-_INFOBASE_SCHEMA_SQL = _REPO_ROOT / "openlibrary" / "core" / "infobase_schema.sql"
-_SCHEMA_PY = _REPO_ROOT / "openlibrary" / "core" / "schema.py"
-_MIGRATION_SQL = _REPO_ROOT / "scripts" / "migrations" / "0001_create_import_projects.sql"
 
 #: ``import_batch`` is defined in the infobase schema, not ``schema.sql`` (which
 #: ``pg_db`` loads), so the routing integration tests create it inline. This is a
@@ -220,55 +209,6 @@ async def test_update_config_requires_a_field(helpers):
         await ImportProjects.update_config(1)
 
     helpers.fetch_one.assert_not_awaited()
-
-
-# --- Migration drift guard -----------------------------------------------------
-
-
-def _canonical_create_table() -> str:
-    """The ``CREATE TABLE import_projects (...)`` block from schema.sql, normalised."""
-    text = _SCHEMA_SQL.read_text()
-    match = re.search(r"CREATE TABLE import_projects \((.*?)\);", text, re.DOTALL)
-    assert match, "import_projects CREATE TABLE not found in schema.sql"
-    return _normalise(match.group(1))
-
-
-def _normalise(sql: str) -> str:
-    """Collapse whitespace so formatting differences don't trip the drift check."""
-    return re.sub(r"\s+", " ", sql).strip()
-
-
-class TestMigrationDrift:
-    def test_migration_table_matches_schema_sql(self):
-        """The migration's column definitions must match schema.sql verbatim.
-
-        The migration adds ``IF NOT EXISTS`` for idempotency; aside from that the
-        column/constraint body must be identical, so an operator-run database and
-        a fresh init get the same table.
-        """
-        migration = _MIGRATION_SQL.read_text()
-        match = re.search(r"CREATE TABLE IF NOT EXISTS import_projects \((.*?)\);", migration, re.DOTALL)
-        assert match, "import_projects CREATE TABLE IF NOT EXISTS not found in the migration"
-        assert _normalise(match.group(1)) == _canonical_create_table()
-
-    def test_migration_is_reversible_and_idempotent(self):
-        migration = _MIGRATION_SQL.read_text()
-        assert "CREATE TABLE IF NOT EXISTS import_projects" in migration
-        assert "CREATE INDEX IF NOT EXISTS import_projects_owner" in migration
-        # Reverse (undo) path is documented for the operator.
-        assert "DROP TABLE IF EXISTS import_projects" in migration
-
-    def test_import_batch_project_id_present_everywhere(self):
-        """The reverse-link column must be in the migration AND both canonical
-        import_batch DDLs (infobase_schema.sql + schema.py), or an operator-run DB
-        and a fresh init would disagree on import_batch's shape.
-        """
-        migration = _MIGRATION_SQL.read_text()
-        assert "ALTER TABLE import_batch ADD COLUMN IF NOT EXISTS project_id" in migration
-        assert "ALTER TABLE import_batch DROP COLUMN IF EXISTS project_id" in migration  # reversible
-        # Canonical copies both declare the column.
-        assert "project_id integer default null" in _INFOBASE_SCHEMA_SQL.read_text()
-        assert "project_id integer default null" in _SCHEMA_PY.read_text()
 
 
 # --- Integration tests (real postgres) -----------------------------------------

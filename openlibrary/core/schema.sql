@@ -230,11 +230,9 @@ CREATE TABLE provider_tokens (
 -- loaded on its own (e.g. the async integration-test template).
 --
 -- Like the other feature tables above, this file is applied at database INIT
--- only; Open Library has no DDL-migration mechanism. An existing database gets
--- this table (and its reverse) from the idempotent statements in
--- scripts/migrations/0001_create_import_projects.sql, which an operator runs by
--- hand. A test in openlibrary/tests/core/test_import_projects.py asserts the
--- migration DDL and this canonical copy have not drifted apart.
+-- only; Open Library has no DDL-migration mechanism. From-scratch builds get
+-- this table (and its reverse link import_batch.project_id) from these canonical
+-- schema files; on an existing production database the DDL is applied by hand.
 CREATE TABLE import_projects (
     id serial primary key,
     owner text not null,
