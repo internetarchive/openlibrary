@@ -120,6 +120,25 @@ def test_exact_surfaces_partial(monkeypatch):
     assert client.get(URL, params={"subject": "X"}).json()["partial"] is True
 
 
+@pytest.mark.parametrize(
+    ("subject_type", "field"),
+    [("subject", "subject_facet"), ("person", "person_facet"), ("place", "place_facet"), ("time", "time_facet")],
+)
+def test_subject_type_selects_matching_facet_field(monkeypatch, subject_type, field):
+    # Each subject_type must query its own facet field, so a transposed SUBJECT_TYPE_TO_FACET
+    # entry can't silently run every query against the wrong field.
+    captured = {}
+
+    async def stub(params):
+        captured["params"] = params
+        return {"facets": {"c0": {"count": 1}}}
+
+    monkeypatch.setattr(sc, "_run_solr", stub)
+    assert client.get(URL, params={"subject_type": subject_type, "subject": "X"}).status_code == 200
+    facet = json.loads(dict(captured["params"])["json.facet"])
+    assert facet["c0"]["q"] == f"{{!term f={field} v=$v0}}"
+
+
 def test_enumerate_no_contains(monkeypatch):
     _mock_solr(
         monkeypatch,
