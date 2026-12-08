@@ -11,7 +11,7 @@
 import { trackEvent } from './ol.analytics.js';
 
 // Languages the Prompt API supports, the same ones <local-chat> checks for
-const SUPPORTED_LANGUAGES = ['de', 'en', 'es', 'fr', 'ja'];
+const SUPPORTED_LANGUAGES = new Set(['de', 'en', 'es', 'fr', 'ja']);
 
 const SESSION_STORAGE_KEY = 'ol-local-ai-availability-tracked';
 
@@ -29,11 +29,6 @@ export const AVAILABILITY_GROUPS = {
     available: 'Ready'
 };
 
-function pageLanguage() {
-    const lang = document.documentElement.lang.split('-')[0]?.toLowerCase();
-    return SUPPORTED_LANGUAGES.includes(lang) ? lang : 'en';
-}
-
 /**
  * @returns {Promise<string>} 'unsupported', 'error', or a value of
  *     LanguageModel.availability(): 'unavailable', 'downloadable', 'downloading', 'available'
@@ -43,7 +38,8 @@ export async function getLocalAiAvailability() {
     if (typeof LanguageModel?.availability !== 'function') {
         return 'unsupported';
     }
-    const languages = [pageLanguage()];
+    const lang = document.documentElement.lang.split('-')[0]?.toLowerCase();
+    const languages = [SUPPORTED_LANGUAGES.has(lang) ? lang : 'en'];
     try {
         return await LanguageModel.availability({
             expectedInputs: [{ type: 'text', languages }],
