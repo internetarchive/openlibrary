@@ -46,7 +46,7 @@
     },
     {
       "path": "static/build/js/main.*.js",
-      "maxSize": "110KB"
+      "maxSize": "111KB"
     },
     {
       "path": "static/build/css/tokens.css",
@@ -58,7 +58,7 @@
     },
     {
       "path": "static/build/css/page-admin.css",
-      "maxSize": "29KB"
+      "maxSize": "32KB"
     },
     {
       "path": "static/build/css/page-book.css",

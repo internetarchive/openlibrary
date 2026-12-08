@@ -60,7 +60,14 @@ class ListSearchScheme(SearchScheme):
     )
     default_fetched_fields = frozenset({"key", "name"})
 
-    facet_rewrites = MappingProxyType({})
+    # The `type` filter on /search/lists
+    facet_rewrites = MappingProxyType(
+        {
+            ("type", "user_list"): "list_type:user_list",
+            ("type", "community_list"): "list_type:community_list",
+            ("type", "series"): "list_type:series",
+        }
+    )
 
     # converts user search query into a Solr-compatible query
     def q_to_solr_params(

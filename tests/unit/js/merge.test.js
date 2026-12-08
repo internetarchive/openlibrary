@@ -10,8 +10,6 @@ vi.mock('../../../openlibrary/plugins/openlibrary/js/confirm-template', () => ({
     confirmFromTemplate: vi.fn(() => Promise.resolve(true))
 }));
 
-const plurals = { one: 'x', two: 'x', few: 'x', many: 'x', other: 'x' };
-
 function row(key, name) {
     return `
         <div class="entry author">
@@ -22,10 +20,9 @@ function row(key, name) {
 }
 
 function mount({ canMerge = true, mrid = '' } = {}) {
-    const i18n = JSON.stringify({ titleForCount: plurals, confirmForCount: plurals, keep: 'Keep', redirect: 'Redirect' });
     document.body.innerHTML = `
-        <template id="noMaster" data-i18n="{}"></template>
-        ${canMerge ? `<template id="noDuplicates" data-i18n="{}"></template><template id="confirmMerge" data-i18n='${i18n}'></template>` : ''}
+        <template id="noMaster"></template>
+        ${canMerge ? `<template id="noDuplicates"></template><template id="confirmMerge"></template>` : ''}
         <form id="mergeForm" method="POST" action="/authors/merge">
             ${mrid ? `<input type="hidden" id="mrid-input" name="mrid" value="${mrid}">` : ''}
             <input type="hidden" id="hidden-comment-input" name="comment" value="">
@@ -60,7 +57,6 @@ describe('author merge page', () => {
     beforeEach(() => {
         global.fetch = vi.fn(() => Promise.resolve({ ok: true }));
         confirmFromTemplate.mockClear();
-        // jQuery's trigger('submit') ends in the native form.submit().
         submitForm = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     });
 
@@ -117,4 +113,21 @@ describe('author merge page', () => {
         await vi.waitFor(() => expect(submitForm).toHaveBeenCalledTimes(1));
         expect(global.fetch).not.toHaveBeenCalled();
     });
+});
+
+test('selecting a new primary updates the selected author rows', () => {
+    mount();
+    const rows = document.querySelectorAll('.entry.author');
+    const [previous, current, duplicate] = rows;
+    current.querySelector('input[name=master]').click();
+    expect(previous.classList.contains('master')).toBe(false);
+    expect(previous.querySelector('input[name=merge_key]').checked).toBe(false);
+    expect(current.classList.contains('master')).toBe(true);
+    expect(current.querySelector('input[name=merge_key]').checked).toBe(true);
+    const checkbox = duplicate.querySelector('input[name=merge_key]');
+    checkbox.click();
+    checkbox.click();
+    expect(duplicate.classList.contains('mergeSelection')).toBe(true);
+    checkbox.click();
+    expect(duplicate.classList.contains('mergeSelection')).toBe(false);
 });

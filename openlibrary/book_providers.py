@@ -1,17 +1,18 @@
 import functools
 import logging
+import sys
 import time
 import typing
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Literal, TypedDict, TypeVar, cast, override
+from datetime import datetime
+from typing import Literal, TypedDict, TypeIs, TypeVar, cast, override
 from urllib import parse
 
 from web import uniq
 
 from openlibrary.app import render_template
 from openlibrary.core.provider_loans import get_provider_loan
-from openlibrary.plugins.upstream.models import Edition
 from openlibrary.plugins.upstream.utils import get_coverstore_public_url
 from openlibrary.utils import OrderedEnum, multisort_best
 from openlibrary.utils.request_context import get_provider_pref, site
@@ -19,7 +20,16 @@ from openlibrary.utils.request_context import get_provider_pref, site
 if typing.TYPE_CHECKING:
     from web.template import TemplateResult
 
+    from openlibrary.plugins.upstream.models import Edition
+
 logger = logging.getLogger("openlibrary.book_providers")
+
+
+def _is_edition(obj: object) -> TypeIs[Edition]:
+    # Looked up rather than imported: the upstream models pull in most of the web app,
+    # which the solr updater otherwise never loads. If they aren't loaded, obj can't be one.
+    models = sys.modules.get("openlibrary.plugins.upstream.models")
+    return models is not None and isinstance(obj, models.Edition)
 
 
 def is_safe_provider_url(url: str | None) -> bool:
@@ -186,6 +196,30 @@ class Acquisition:
         )
 
 
+@dataclass(frozen=True)
+class ProviderReadButton:
+    """What a provider's read button renders from, with its lookups already done."""
+
+    acquisition: Acquisition
+    provider_name: str
+    provider_loan: dict[str, typing.Any] | None
+
+    @property
+    def loan_expiry(self) -> datetime | None:
+        """When the patron's loan ends, as naive UTC (lenny.provider_loans normalises it)."""
+        expiry = self.provider_loan.get("expiry") if self.provider_loan else None
+        return datetime.fromisoformat(expiry) if expiry else None
+
+    @property
+    def read_url(self) -> str | None:
+        return self.provider_loan["read_url"] if self.provider_loan else None
+
+    @property
+    def return_url(self) -> str | None:
+        """The Open Library route that ends the loan; a loan cached before it was stored has none."""
+        return self.provider_loan.get("return_url") if self.provider_loan else None
+
+
 class IALiteMetadata(TypedDict):
     boxid: set[str]
     collection: set[str]
@@ -255,34 +289,19 @@ class AbstractBookProvider[TProviderMetadata]:
         readable = [p for p in self.get_acquisitions(ed_or_solr) if p.ebook_access >= EbookAccess.PRINTDISABLED]
         return max(readable, key=lambda p: p.ebook_access, default=None)
 
-    def render_read_button(
-        self,
-        edition_key: str,
-        ed_or_solr: Edition | dict,
-        analytics_attr: Callable[[str], str],
-        show_locate: bool = False,
-        check_loan_status: bool = False,
-    ) -> TemplateResult | str:
-        if not (acquisition := self.get_read_acquisition(ed_or_solr)):
-            return ""
+    def read_button_context(self, ed_or_solr: Edition | dict, check_loan_status: bool = False) -> ProviderReadButton | None:
+        """The data the provider's read button renders from, or None when it has no acquisition.
 
-        # Asked here rather than in the template so the lookup needs no template
-        # global, and only when the caller says this page is worth asking on --
-        # see LoanStatus.html, which keeps it off carousels and search results.
+        The provider loan lookup only runs when the caller says this page is worth asking on
+        (book pages), which keeps the Return control off carousels, lists and search results.
+        """
+        if not (acquisition := self.get_read_acquisition(ed_or_solr)):
+            return None
         provider_loan = get_provider_loan(ed_or_solr.get("key"), None) if check_loan_status else None
         # pre-process acquisition.url so ParseResult.netloc is always the domain. Only netloc is used.
         url = "https://" + acquisition.url if not acquisition.url.startswith("http") else acquisition.url
-        parsed_url = parse.urlparse(url)
-        domain = parsed_url.netloc
-        return render_template(
-            "book_providers/read_button.html",
-            edition_key,
-            acquisition,
-            self.long_name or domain,
-            analytics_attr,
-            show_locate=show_locate,
-            provider_loan=provider_loan,
-        )
+        domain = parse.urlparse(url).netloc
+        return ProviderReadButton(acquisition, self.long_name or domain, provider_loan)
 
     def render_download_options(self, edition: Edition, extra_args: list | None = None) -> TemplateResult:
         return render_template(
@@ -955,7 +974,7 @@ def get_cover_url(ed_or_solr: Edition | dict) -> str | None:
     size = "M"
 
     # Editions
-    if isinstance(ed_or_solr, Edition):
+    if _is_edition(ed_or_solr):
         cover = ed_or_solr.get_cover()
         return cover.url(size) if cover else None
 
@@ -1040,7 +1059,7 @@ def get_book_providers(ed_or_solr: Edition | dict) -> Iterator[AbstractBookProvi
     # copies of all editions aggregated, it's more difficult.
     # So we do some ugly ocaid sniffing to try to guess :/ Idea being that we ignore
     # OCAIDs that look like they're from other providers.
-    has_edition = isinstance(ed_or_solr, Edition) or ed_or_solr["key"].startswith("/books/")
+    has_edition = _is_edition(ed_or_solr) or ed_or_solr["key"].startswith("/books/")
     prefer_ia = not has_edition
     if prefer_ia:
         ia_ocaids = [

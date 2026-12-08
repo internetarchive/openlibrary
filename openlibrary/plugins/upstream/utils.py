@@ -12,7 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator, MutableMapping
 from html import unescape
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import (
     parse_qs,
     quote,
@@ -32,6 +32,7 @@ import requests
 import web
 import yaml
 from babel.lists import format_list
+from markupsafe import Markup
 from web.template import TemplateResult
 from web.utils import Storage
 
@@ -188,36 +189,48 @@ def kebab_case(upper_camel_case: str) -> str:
 
 
 @public
-def render_component(
-    name: str,
-    attrs: dict | None = None,
-    json_encode: bool = True,
-    asyncDefer=False,
-) -> str:
+def vue_component_html(name: str, attrs: dict | None = None, async_defer: bool = False) -> Markup:
+    """The script tag and custom element that render the Vue component built from ``openlibrary/components/<name>.vue``.
+
+    Reads no request state, so it is safe in Jinja templates served by FastAPI.
+
+    :param name: component name, e.g. ``"BulkSearch"`` for ``<ol-bulk-search>``
+    :param attrs: element attributes. Dicts and lists are JSON- then URL-encoded;
+        the component reads them back with ``JSON.parse(decodeURIComponent(...))``.
     """
-    :param str name: Name of the component (excluding extension)
-    :param dict attrs: attributes to add to the component element
-    """
+    return _vue_component_script(name, async_defer) + _vue_component_element(name, attrs)
+
+
+def _vue_component_script(name: str, async_defer: bool) -> Markup:
     from openlibrary.plugins.upstream.code import static_url
 
-    attrs = attrs or {}
-    attrs_str = ""
-    for key, val in attrs.items():
-        if (json_encode and isinstance(val, dict)) or isinstance(val, list):
-            val = json.dumps(val)
-            # On the Vue side use decodeURIComponent to decode
-            val = urllib.parse.quote(val)
-        attrs_str += f' {key}="{val}"'
-    html = ""
+    url = static_url(f"build/components/production/ol-{name}.js")
+    async_attrs = " async defer" if async_defer else ""
+    return Markup('<script type="module"{} src="{}"></script>').format(async_attrs, url)
 
+
+def _vue_component_element(name: str, attrs: dict | None) -> Markup:
+    tag = kebab_case(name)
+    attrs_html = Markup("")
+    for key, val in (attrs or {}).items():
+        if isinstance(val, dict | list):
+            val = urllib.parse.quote(json.dumps(val))
+        attrs_html += Markup(' {}="{}"').format(key, val)
+    return Markup("<ol-{0}{1}></ol-{0}>").format(tag, attrs_html)
+
+
+@public
+def render_component(name: str, attrs: dict | None = None, asyncDefer=False) -> str:
+    """:func:`vue_component_html` for Templetor pages on web.py.
+
+    Writes each component's script tag only once per request, tracked in ``web.ctx``,
+    so it must not run on FastAPI.
+    """
+    html = Markup("")
     if name not in (included := web.ctx.setdefault("included-components", [])):
-        url = static_url("build/components/production/ol-%s.js" % name)
-        script_attrs = "" if not asyncDefer else "async defer"
-        html += f'<script type="module" {script_attrs} src="{url}"></script>'
+        html += _vue_component_script(name, asyncDefer)
         included.append(name)
-
-    html += f"<ol-{kebab_case(name)} {attrs_str}></ol-{kebab_case(name)}>"
-    return html
+    return html + _vue_component_element(name, attrs)
 
 
 @public
@@ -239,10 +252,6 @@ def icon_sprite_url() -> str:
     except OSError:
         logger.warning("Icon sprite not found at static/icons/sprite.svg; run `make icons`")
         return "/static/icons/sprite.svg"
-
-
-def render_macro(name, args, **kwargs):
-    return dict(web.template.Template.globals["macros"][name](*args, **kwargs))
 
 
 def get_message(name: str, *args) -> str:
@@ -509,34 +518,6 @@ def get_locale():
         return babel.Locale("en")
 
 
-class HasGetKeyRevision(Protocol):
-    key: str
-    revision: int
-
-    def get(self, item) -> Any: ...
-
-
-@public
-def process_version(v: HasGetKeyRevision) -> HasGetKeyRevision:
-    """Looks at the version and adds machine_comment required for showing "View MARC" link."""
-    comments = [
-        "found a matching marc record",
-        "add publisher and source",
-    ]
-
-    if v.key.startswith("/books/") and not v.get("machine_comment"):
-        thing = v.get("thing") or request_context.site.get().get(v.key, v.revision)
-        if (thing.source_records and v.revision == 1) or (
-            v.comment and v.comment.lower() in comments  # type: ignore [attr-defined]
-        ):
-            marc = thing.source_records[-1]
-            if marc.startswith("marc:"):
-                v.machine_comment = marc[len("marc:") :]  # type: ignore [attr-defined]
-            else:
-                v.machine_comment = marc  # type: ignore [attr-defined]
-    return v
-
-
 @public
 def is_thing(t) -> bool:
     return isinstance(t, Thing)
@@ -588,6 +569,7 @@ def urlencode(dict_or_list_of_tuples: dict | list[tuple[str, Any]], plus=True) -
     return og_urlencode(params, quote_via=quote_plus if plus else quote)
 
 
+@public
 def entity_decode(text: str) -> str:
     return unescape(text)
 
@@ -629,16 +611,18 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context.share_links = links
 
 
+def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None, item_type: str = "book") -> dict[str, str]:
+    """The data-* attributes that let a signed-out patron finish `action` (the button's label) after logging in."""
+    attrs = {"data-action": action, "data-title": title or "", "data-type": item_type}
+    if resume_url:
+        attrs["data-resumeurl"] = resume_url
+    return attrs
+
+
 @public
 def get_preserve_intent_attrs(action: str, title: str, item_type: str = "book", resume_url: str = "") -> str:
-    """
-    Generates data attributes for login-intent buttons.
-    Used for intent-preservation across login redirects.
-    """
-    attr = f'data-action="{web.websafe(action)}" data-title="{web.websafe(title)}" data-type="{web.websafe(item_type)}"'
-    if resume_url:
-        attr += f' data-resumeurl="{web.websafe(resume_url)}"'
-    return attr
+    """`login_intent_attrs` as an escaped attribute string, for Templetor."""
+    return " ".join(f'{name}="{web.websafe(value)}"' for name, value in login_intent_attrs(action, title, resume_url, item_type).items())
 
 
 def safeget[T](func: Callable[[], T], default=None) -> T:

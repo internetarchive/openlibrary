@@ -29,9 +29,29 @@ const heldBackBlocking = body => {
 // so `post` can point at it.
 const heldBackReview = reviews => reviews.find(r => r.state !== 'DISMISSED' && heldBackBlocking(r.body)) || null;
 const heldBackOpen = reviews => heldBackReview(reviews) !== null;
+// Whether a maintainer has cleared a held-back part on this PR: dismissed one of these reviews. Only
+// people with write access can dismiss a review, and the bot never does. After that, a later held-back
+// part is still kept for staff but doesn't block, since the bot can't tell whether it is the concern
+// already cleared.
+const heldBackCleared = reviews => reviews.some(r => r.state === 'DISMISSED' && heldBackBlocking(r.body));
+// Whether any of the bot's reviews held back a part that blocks, dismissed or not.
+const heldBackEver = reviews => reviews.some(r => heldBackBlocking(r.body));
+
+// A commit status that starts a security review of held-back parts. The bot sets it to pending while
+// one waits, and to success only on a PR that never had one: once a hold existed, the security review
+// decides it. Not a required check.
+const SECURITY_REVIEW_STATUS = 'security-review';
+// What the bot sets SECURITY_REVIEW_STATUS to; null when it leaves it to the security review.
+const securityReviewStatus = (open, ever) => {
+    if (open) return { state: 'pending', description: 'Waiting for a security review of a held-back part of the review.' };
+    if (ever) return null;
+    return { state: 'success', description: 'Nothing was held back for a security review.' };
+};
 // The findings a review's marker counts toward the verdict: its own, plus the held-back part unless
-// a maintainer dismissed the review.
-const verdictFindings = review => {
+// a maintainer dismissed the review. For a later commit added to the review (see rereviewedMarker),
+// which by then found nothing new and held nothing back, 0.
+const verdictFindings = (review, sha = null) => {
+    if (sha && sha !== review.commit_id && rereviewedShas(review.body).includes(sha)) return 0;
     const n = parseReviewMarker(review.body);
     return n !== null && review.state === 'DISMISSED' && heldBackBlocking(review.body) ? n - 1 : n;
 };
@@ -47,6 +67,32 @@ const supersededCommit = body => {
 };
 // Starts the bot's suggestion comments, whose threads never block. It counts only at the start of a
 // bot-authored first comment, which model-written text can't reach.
+// A re-review that finds nothing new and wouldn't change the bot's verdict is added to the bot's
+// latest review instead of being posted as another one (see post.cjs). It leaves one marker per
+// commit, after the review's own f= marker, so only text `post` wrote can carry one: model text sits
+// above that marker. With them the review counts as each commit's review for range and status, and
+// as one more review in the weekly report, at the marker's time.
+// The bot's reviews that can be a verdict: those with the marker, less superseded ones. A reply in a
+// review thread from the bot's account, such as an agent's on a PR it opened, is a review by it too,
+// with no marker, on whatever commit was the head then (#14895).
+const botReviews = reviews =>
+    reviews.filter(r => r && r.user && r.user.login === 'openlibrary-bot' && parseReviewMarker(r.body) !== null && !supersededCommit(r.body));
+const rereviewedMarker = (sha, at) => `<!-- ol-pr-review-bot rereviewed=${sha} at=${at} -->`;
+const rereviews = body => {
+    const text = String(body || '');
+    const end = text.lastIndexOf('<!-- ol-pr-review-bot f=');
+    if (end < 0) return [];
+    return [...text.slice(end).matchAll(/<!-- ol-pr-review-bot rereviewed=([0-9a-f]{40}) at=([0-9TZ:.-]+) -->/g)].map(m => ({ sha: m[1], at: m[2] }));
+};
+const rereviewedShas = body => rereviews(body).map(r => r.sha);
+// The commits a review is the verdict for, oldest first: the one GitHub recorded it on, then each
+// commit added to it.
+const reviewedShas = review => [review.commit_id, ...rereviewedShas(review.body)].filter(Boolean);
+const lastReviewedSha = review => {
+    const shas = reviewedShas(review);
+    return shas.length ? shas[shas.length - 1] : null;
+};
+const coversSha = (review, sha) => reviewedShas(review).includes(sha);
 const SUGGESTION_MARKER = '<!-- ol-pr-review-bot suggestion -->';
 const isSuggestionThread = (t, botLogin = 'openlibrary-bot') => {
     const c = t && t.comments && t.comments.nodes && t.comments.nodes[0];
@@ -144,11 +190,22 @@ module.exports = {
     heldBackBlocking,
     heldBackOpen,
     heldBackReview,
+    heldBackCleared,
+    heldBackEver,
+    SECURITY_REVIEW_STATUS,
+    securityReviewStatus,
     verdictFindings,
     unresolvedThreadCount,
     SUGGESTION_MARKER,
     isSuggestionThread,
     filterDiff,
     supersededMarker,
-    supersededCommit
+    supersededCommit,
+    botReviews,
+    rereviewedMarker,
+    rereviews,
+    rereviewedShas,
+    reviewedShas,
+    lastReviewedSha,
+    coversSha
 };

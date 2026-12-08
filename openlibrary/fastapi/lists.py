@@ -7,7 +7,11 @@ from pydantic import BaseModel
 
 from infogami.infobase import client
 from openlibrary.accounts import get_current_user
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary.lists import (
     ListEditionsModel,
@@ -20,12 +24,14 @@ from openlibrary.plugins.openlibrary.lists import (
 )
 from openlibrary.plugins.openlibrary.lists import list_seeds_process_update as _process_seeds_update
 from openlibrary.plugins.openlibrary.lists import lists_delete as _LegacyListsDelete
+from openlibrary.plugins.openlibrary.lists_landing import landing_context
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 if TYPE_CHECKING:
     from starlette.datastructures import URL
 
 router = APIRouter(tags=["lists"])
+pages = APIRouter(route_class=SitePageRoute)
 
 
 class ListsJsonLinks(BaseModel):
@@ -415,3 +421,13 @@ def list_subjects_json_series(olid: ListOLID, limit: CommonSubjectsLimit = 20) -
     if data := get_list_subjects(key, limit):
         return data
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List or Series not found")
+
+
+@pages.get("/lists")
+def lists_home(user: CurrentUserDep) -> SitePage:
+    # TODO: Retire the web.py `lists_home` handler (it still serves /lists
+    # in production) once production routes /lists here.
+    # The shell's user carries no lists, so the "Your lists" section reads the member's own document.
+    owner = site.get().get(user.key) if user else None
+    body = render_jinja_template("lists/home.html.jinja", **landing_context(owner))
+    return SitePage(body, page=PageMeta(title=_("Lists"), cssfile="lists-home", bodyclass=("full-width",)))

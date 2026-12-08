@@ -64,10 +64,11 @@ master's copy.
 
 - **Another push within the 10 minutes** cancels the wait and starts it over, so the review starts
   10 minutes after your *last* push. A burst of commits gets one review.
-- **A push while a review is running** doesn't stop that review or waste it. When it finishes, the
-  bot posts it on the commit it read, marked as superseded, as a comment that neither approves nor
-  blocks. That commit's check changes to "Superseded by `<commit>`". Your new commit waits its own
-  10 quiet minutes, then gets its own review. That review also covers the changes the superseded
+- **A push while a review is running** doesn't stop that review or waste it. When it finishes, if
+  it found anything, the bot posts it on the commit it read, marked as superseded, as a comment that
+  neither approves nor blocks. If it found nothing, nothing is posted. That commit's check changes
+  to "Superseded by `<commit>`". Your new commit waits its own 10 quiet minutes, then gets its own
+  review. That review also covers the changes the superseded
   one saw, so nothing it found is lost.
 - **A force-push while a review is running** is the exception: the commit that review read is no
   longer part of the PR, so the review is dropped. The new head still gets its own review, of the
@@ -78,7 +79,8 @@ master's copy.
   there were none, it doesn't run the model and the check gets the previous verdict.
 - **pre-commit.ci's autofix commit** waits like any push of yours, then gets reviewed. It often
   lands while the review of your commit is running, which supersedes that review.
-- **No re-review** for pushes made by other bots, or PRs labelled `no-automation`. Ask for a review
+- **The `Bot: Fast Review` label** skips the wait; see [Labels](#labels).
+- **No re-review** for pushes made by other bots, or PRs labelled `Bot: No Automation`. Ask for a review
   if you want one.
 
 ```mermaid
@@ -89,7 +91,7 @@ sequenceDiagram
     Note over Bot: Waits until 10 minutes pass with no new pushes
     Bot->>Bot: Starts reviewing A
     You->>Bot: Push commit B while A is being reviewed
-    Bot-->>You: The review of A is posted on A as a comment. A's check says Superseded by B
+    Bot-->>You: Any findings in the review of A are posted on A as a comment. A's check says Superseded by B
     Note over Bot: Waits until 10 minutes pass with no new pushes after B
     Bot->>You: A review of B, covering the changes in A and B
 ```
@@ -169,8 +171,8 @@ Every review covers five areas:
 | Correctness | Bugs, unhandled edge cases, callers that rely on the old behaviour, blocking calls on the async path, submodule pointers changed by accident |
 | Security | Anything touching auth, sessions, redirects, user input in SQL, shell, files or templates |
 | Accessibility | Templates, JS and CSS against WCAG 2.1 AA: alt text, labels, keyboard access, contrast |
-| Test coverage | A missing test that would catch a real bug, a test that can't fail, and tests that aren't worth keeping |
-| Styleguide | Material problems only: unrelated edits, error-prone patterns, speculative abstractions, code comments that restate the code or narrate its history |
+| Test coverage | A missing test that would catch a real bug, and tests that check little and would break on harmless changes |
+| Styleguide | Material problems only: unrelated edits, error-prone patterns, speculative abstractions, single-use trivial helpers (these block merging: inline them), new tests that catch no nameable bug (these block merging: delete them), code comments that restate the code or narrate its history |
 
 For database code, FastAPI, CSS and web components, it also checks the PR against the rules in
 [`docs/core/database.md`](core/database.md), [`docs/core/fastapi-pages.md`](core/fastapi-pages.md),
@@ -192,19 +194,51 @@ blocks. If it isn't sure which kind a concern is, it holds it back.
 
 When part of a review is held back, the rest is still posted, with a note saying some of it was
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
-with "Feedback withheld for maintainer review." It stays failed through later reviews, until a
+with "Feedback withheld for maintainer review." The `security-review` check is pending, which
+starts a security review of the held-back part. The PR also gets the `Needs: Held-back Review` label,
+so maintainers can find these PRs with a label search. Both stay through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
-refresh the check. Until then, each later review also requests changes, even when it found nothing
-new, and says that it does so because of the held-back review, with a link to it. The held-back
-text isn't sent anywhere: the bot keeps nothing that it can't post publicly.
+refresh the check (`scripts/show_held_back_findings.mjs <PR number> --dismiss "<why>"` does both).
+Until then, the bot keeps requesting changes, even when a later review finds
+nothing new. Such a review isn't posted (see "Re-reviews with nothing new" under [What you'll see](#what-youll-see)),
+and the summary comment says that changes are still requested because of the held-back review, with a
+link to it. After a maintainer has cleared a held-back part, a later one on the same PR is still noted
+and kept for staff, but doesn't block.
+The held-back text is never posted or logged. The bot keeps it only encrypted, as an artifact of the
+review run that staff can read with `scripts/show_held_back_findings.mjs <PR number>`; the note on the
+review says so. See [Reading held-back findings](code-review-held-back-findings.md).
 
 The full instructions the bot follows are in
 [`.github/workflows/code_review.md`](../.github/workflows/code_review.md).
 
 ## What you'll see
 
-**The review.** It opens with one status line, such as "**2 findings** · 1 suggestion on
-`abc1234`", or "**No issues found**". Then:
+**The summary comment.** From its second review on a PR, the bot keeps one comment on the PR and
+edits it after every review, so its overview isn't repeated each time you push. The first review
+carries the overview itself, so one review doesn't post the same result twice. The comment shows:
+
+- The result of the latest review, with a link to that review.
+- What happened to the bot's earlier findings, for example "Earlier findings: 2 addressed, 1 still
+  open."
+- On a re-review, that it covered only the files changed since the last one.
+- Anything the bot wants to say about the PR as a whole.
+- A note while part of a review is held back (see the security note above).
+- **🎫 Linked issues**, collapsed, when the PR links to issues: which of their requirements the PR
+  meets.
+- **Review history**, collapsed: each commit the bot reviewed, when, and what it found. Reviews
+  from before the comment was posted are listed by their verdict.
+- A last line with the next step: address the feedback before a maintainer reviews the PR, that a
+  maintainer will review it next, or, while an earlier held-back review is open, that it's waiting
+  for a maintainer to check it.
+
+GitHub notifies you when the comment is first posted, not when it's edited.
+
+**The review.** It carries what that review found. A re-review that finds nothing new isn't
+posted, and a later approval with nothing to say has no text at all; see below. A review opens with one
+status line, such as "**2 findings** · 1 suggestion on `abc1234`". When the only thing keeping the
+PR from approval is a part held back for a maintainer, it opens with "**Held for a maintainer**"
+instead. A PR's first review then has the bot's overview of the PR and the linked issues, which
+later go in the summary comment. Then:
 
 - **Inline comments** for findings that should be fixed before merging, each headed with its
   severity and area, for example **MEDIUM · Correctness — …**. Where the fix is small, the comment
@@ -221,19 +255,33 @@ The full instructions the bot follows are in
   have no thread. Reply in a comment on the PR if one doesn't apply.
 - **Prompt for AI agents**, collapsed blocks you can paste into a coding agent: one under each
   inline comment, and one in the summary covering everything the review found.
-- **🎫 Linked issues**, collapsed, when the PR links to issues: which of their requirements the PR
-  meets.
-- **A last line with the next step:** address the feedback before a maintainer reviews the PR,
-  or, when the bot found nothing, that a maintainer will review it next (or, while an earlier
-  held-back review is open, that it's waiting for a maintainer to check it). Treat suggestions as
-  feedback too, and use your judgement on each.
+- **A last line with the next step**, as in the summary comment. Treat suggestions as feedback
+  too, and use your judgement on each.
 
 **The verdict.** The review is one of:
 
 - **Request changes** when there is at least one finding that blocks.
-- **Approve** when there are none and none of the bot's earlier comments are still open.
-- **Comment** otherwise, and always on PRs the bot wrote itself and on a superseded review (one
-  of a commit the PR moved past during the review).
+- **Approve** when there are none and none of the bot's earlier comments are still open. If a
+  re-review found nothing at all, the approval has no text: the timeline shows "approved these
+  changes", and the summary comment has the result.
+- **Comment** otherwise. It's also a comment when the bot has already approved and a re-review has
+  only suggestions or notes, since the approval still stands. It's always a comment on PRs the bot
+  wrote itself and on a superseded review (one of a commit the PR moved past during the review).
+
+**Re-reviews with nothing new.** When a re-review finds
+nothing new (no findings, suggestions or notes), and posting it wouldn't change the bot's verdict,
+the bot doesn't post another review. It edits its latest review to list the new commit under "No new
+issues in later pushes", updates the summary comment, and the `code-review` check is decided as
+usual. Merging needs the check, not a review, so another review would only send everyone another
+notification. For example:
+
+- After an approval, a clean re-review adds to the bot's latest review.
+- While the bot requests changes, because a finding is still open or an earlier review held part of
+  itself back, a re-review that finds nothing new adds to the review that requested them.
+- Once the last finding is fixed, the bot approves, with no text, since that changes its verdict.
+
+A re-review that holds part of itself back is always posted, since a maintainer lifts the hold by
+dismissing that review. The first review of a PR is always posted too.
 
 **The `code-review` check.** This check is required to merge. It shows:
 
@@ -241,7 +289,8 @@ The full instructions the bot follows are in
 |---|---|---|
 | ⏳ pending | Review in progress. | The bot is reviewing this commit. |
 | ⏳ pending | `<time>` UTC: review starts if there are no more pushes. To start it now, re-request review from openlibrary-bot. | A re-review starts 10 minutes after the last push. Re-requesting the review starts it right away. |
-| ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `no-automation`). |
+| ⏳ pending | `<time>` UTC: review starts now (Bot: Fast Review label). | The PR, or an issue it links to, has the `Bot: Fast Review` label, so the re-review starts without waiting. |
+| ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `Bot: No Automation`). |
 | ⏳ pending | Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer. | No review has been requested yet. |
 | ⏳ pending | Stacked on another branch. Comment @openlibrary-bot review to review it. | The PR is into another PR's branch, so pushes don't start a review. |
 | ⏳ pending | Superseded by `<commit>`: the PR changed during the review. | New commits arrived mid-review. The review was posted on this commit; the newest commit's check says when it will be reviewed. |
@@ -257,6 +306,11 @@ no review thread on the PR is unresolved, including threads people opened. A thr
 a later push changed (GitHub marks it "outdated") doesn't count, and neither does one of the bot's
 **Suggestion (won't block)** comments. After each new push, the check
 waits for that commit's review.
+
+**The `security-review` check.** The bot sets it with `code-review` on each commit it reviews:
+pending while part of a review is held back (see the security note above), which starts a security
+review, and success on a PR that never had a held-back part. Once a held review is dismissed, the bot
+leaves it to the security review. It isn't required to merge.
 
 ## Responding to a finding
 
@@ -315,12 +369,30 @@ names, though Open Library doesn't run PR-Agent itself.
 | Setting | What it does |
 |---|---|
 | `handle_push_trigger` | Re-review after new commits (on) |
-| `push_review_delay_minutes` | How long to wait with no new pushes before that re-review (10) |
+| `push_review_delay_minutes` | How long to wait with no new pushes before that re-review. The `Bot: Fast Review` label skips it (10) |
 | `push_trigger_ignore_bot_commits`, `push_trigger_ignore_merge_commits` | Skip pushes by bots, and pushes that only merge the base branch |
 | `require_*_review` | Turn each review area on or off; security can't be turned off |
 | `require_ticket_analysis_review` | Check the PR against its linked issues |
 | `inline_key_issues` | Post findings as inline comments, or put them all in the summary |
 | `num_max_findings` | Cap the findings per review |
+
+## Labels
+
+A maintainer can add these labels to a PR to change what the bot does with it.
+
+| Label | What it does |
+|---|---|
+| `Bot: Fast Review` | Skips the wait after a push, so each push is reviewed right away instead of after 10 quiet minutes. Put it on the PR, or on an issue the PR links to, to cover every PR for that issue. |
+| `Bot: No Automation` | The bot doesn't re-review pushes to the PR. A review can still be requested by hand. |
+
+How `Bot: Fast Review` is applied:
+
+- **Linked issues count.** The bot looks for the issue number in the PR description, then the branch
+  name, then the title, for up to 5 issues. "Part of #123" and "Closes #123" both count.
+- **Only re-reviews.** It skips the wait on a PR that already has a first review. The first review
+  is still a maintainer's call.
+- **Read at push time.** Adding the label while a wait is already running doesn't end that wait;
+  re-request review from openlibrary-bot to start the review now.
 
 ## How it's built
 
@@ -329,7 +401,7 @@ write anything:
 
 ```mermaid
 flowchart LR
-    analyze["analyze: Claude reads the PR as plain files and writes review.json. No write access."] --> post["post: checks review.json and posts the review. No model."]
+    analyze["analyze: Claude reads the PR as plain files and writes review.json. No write access."] --> post["post: checks review.json, posts the review and updates the summary comment. No model."]
     post --> resolve["resolve: resolves the threads post lists. No model."]
     resolve --> status["status: posts the code-review check. No model."]
     pending["pending: marks the check as in progress"] --> status
@@ -339,8 +411,11 @@ flowchart LR
   read them and write `review.json`. It has no shell, no web access and no write access to the
   repository, so instructions hidden in a PR can change what the review says, but not what the
   workflow does.
+  Before uploading `review.json`, it removes what it holds back, and uploads that part only
+  encrypted, for staff.
 - **`post`** re-checks `review.json` before posting: it posts nothing from a malformed review,
-  and nothing security-related except a concern on lines the PR adds.
+  and nothing security-related except a concern on lines the PR adds. It then updates the summary
+  comment from the same checked copy.
 - **`resolve`** resolves the threads `post` lists, with a token that exists only while that job
   runs.
 - **`status`** decides the `code-review` check from the posted review and the PR's live threads.
@@ -357,3 +432,4 @@ needs attention, and always writes its numbers to the workflow run's summary.
 | [`.github/workflows/code_review_report.yml`](../.github/workflows/code_review_report.yml) | The weekly report |
 | [`.github/scripts/code_review/`](../.github/scripts/code_review/) | The scripts the workflows run |
 | [`.pr_agent.toml`](../.pr_agent.toml) | Settings |
+| [`scripts/show_held_back_findings.mjs`](../scripts/show_held_back_findings.mjs) | Shows staff what a review held back |

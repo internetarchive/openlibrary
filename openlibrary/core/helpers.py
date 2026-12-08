@@ -144,10 +144,11 @@ def datetimestr_utc(then):
     return then.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def format_date(date: datetime | None, lang: str | None = None) -> str:
+def format_date(date: datetime | None, lang: str | None = None, format: str = "long") -> str:
+    """``format`` is a Babel width: "long" is "November 3, 2026", "medium" "Nov 3, 2026" in English."""
     lang = lang or get_request_lang()
     locale = _get_babel_locale(lang)
-    return babel.dates.format_date(date, format="long", locale=locale)
+    return babel.dates.format_date(date, format=format, locale=locale)
 
 
 def _get_babel_locale(lang: str) -> Locale:
@@ -182,7 +183,7 @@ def cond(pred: Any, true_value: Any, false_value: Any = "") -> Any:
 def commify(number, lang=None):
     """localized version of web.commify"""
     try:
-        lang = lang or web.ctx.get("lang") or "en"
+        lang = lang or get_request_lang()
         return babel.numbers.format_decimal(int(number), locale=lang)
     except Exception:
         return str(number)
@@ -191,7 +192,7 @@ def commify(number, lang=None):
 def format_decimal(number, decimal_places=1, lang=None):
     """Locale-aware decimal number formatting."""
     try:
-        lang = lang or web.ctx.get("lang") or "en"
+        lang = lang or get_request_lang()
         fmt = "#,##0." + "0" * decimal_places
         return babel.numbers.format_decimal(number, format=fmt, locale=lang)
     except Exception:

@@ -1,5 +1,4 @@
-import $ from 'jquery';
-import { fmt, plural } from '../../../components/lit/utils/labels.js';
+import { _, fmt, ngettext } from './i18n.js';
 import { alertFromTemplate, confirmFromTemplate } from './confirm-template';
 import { declineRequest } from './merge-request-table/MergeRequestService';
 
@@ -30,15 +29,14 @@ function authorRows() {
  *
  * @param {Object} primary
  * @param {Array<Object>} duplicates
- * @param {Object} i18n - Parsed from the template's data-i18n.
  * @returns {HTMLElement}
  */
-function mergeSummary(primary, duplicates, i18n) {
+function mergeSummary(primary, duplicates) {
     const wrap = document.createElement('div');
     wrap.className = 'merge-summary';
     for (const [label, entries] of [
-        [i18n.keep, [primary]],
-        [i18n.redirect, duplicates]
+        [_('Keep'), [primary]],
+        [_('Merge in and redirect'), duplicates]
     ]) {
         if (!entries.length) continue;
         const heading = document.createElement('h3');
@@ -64,17 +62,21 @@ function mergeSummary(primary, duplicates, i18n) {
 }
 
 export function initAuthorMergePage() {
-    $('#save').on('click', async function (event) {
+    const form = document.getElementById('mergeForm');
+    const save = form.querySelector('#save');
+    let confirming = false;
+    form.addEventListener('submit', async event => {
         event.preventDefault();
-        const master = document.querySelector('#mergeForm input[name=master]:checked');
+        if (save.disabled || confirming) return;
+        const master = form.querySelector('input[name=master]:checked');
         // Only rendered for librarians who can merge directly; others submit a request.
         const confirmTemplate = document.getElementById('confirmMerge');
         if (!master) {
-            await alertFromTemplate(document.getElementById('noMaster'));
+            await alertFromTemplate(document.getElementById('noMaster'), _('No primary record'));
             return;
         }
         if (!confirmTemplate) {
-            submitMergeRequest();
+            submitMergeRequest(form);
             return;
         }
         // Selecting a primary also ticks its own merge box, so drop it here.
@@ -82,52 +84,63 @@ export function initAuthorMergePage() {
             .map(box => box.value)
             .filter(key => key !== master.value);
         if (!duplicateKeys.length) {
-            await alertFromTemplate(document.getElementById('noDuplicates'));
+            await alertFromTemplate(document.getElementById('noDuplicates'), _('No authors selected.'));
             return;
         }
         const rows = authorRows();
         const primary = rows.get(master.value);
         // Without a matching row there is nothing to summarize; merge without the dialog.
         if (primary) {
-            const i18n = JSON.parse(confirmTemplate.dataset.i18n);
             const duplicates = duplicateKeys.map(key => rows.get(key)).filter(Boolean);
             const vars = { count: duplicates.length, name: primary.name };
-            const confirmed = await confirmFromTemplate(confirmTemplate, {
-                i18n,
-                message: mergeSummary(primary, duplicates, i18n),
-                title: fmt(plural(i18n.titleForCount, vars.count), vars),
-                confirmLabel: fmt(plural(i18n.confirmForCount, vars.count), vars),
-                destructive: false
-            });
-            if (!confirmed) return;
+            confirming = true;
+            try {
+                const confirmed = await confirmFromTemplate(confirmTemplate, {
+                    message: mergeSummary(primary, duplicates),
+                    title: fmt(ngettext('Merge %(count)s author into %(name)s?', 'Merge %(count)s authors into %(name)s?', vars.count), vars),
+                    confirmLabel: fmt(ngettext('Merge %(count)s author', 'Merge %(count)s authors', vars.count), vars),
+                    destructive: false
+                });
+                if (!confirmed) return;
+            } finally {
+                confirming = false;
+            }
         }
         await mergeAuthors(master.value, duplicateKeys, primary?.name);
     });
-    $('div.radio').first().find('input[type=radio]').prop('checked', true);
-    $('div.checkbox').first().find('input[type=checkbox]').prop('checked', true);
-    $('div.author').first().addClass('master');
-    $('#include input[type=radio]').on('mouseover', function () {
-        $(this).parent().parent().addClass('mouseoverHighlight', 300);
-    });
-    $('#include input[type=radio]').on('mouseout', function () {
-        $(this).parent().parent().removeClass('mouseoverHighlight', 100);
-    });
-    $('#include input[type=radio]').on('click', function () {
-        const previousMaster = $('.merge').find('div.master');
-        previousMaster.removeClass('master mergeSelection');
-        previousMaster.find('input[type=checkbox]').prop('checked', false);
-        $(this).parent().parent().addClass('master');
-        $(this).parent().parent().find('input[type=checkbox]').prop('checked', true);
-    });
-    $('#include input[type=checkbox]').on('change', function () {
-        if (!$(this).parent().parent().hasClass('master')) {
-            if ($(this).is(':checked')) {
-                $(this).parent().parent().addClass('mergeSelection');
-            } else {
-                $(this).parent().parent().removeClass('mergeSelection');
-            }
+    const primaryInputs = form.querySelectorAll('input[name=master]');
+    let primaryRow;
+    function selectPrimary(radio) {
+        const row = radio.closest('.entry.author');
+        if (row === primaryRow) return;
+        if (primaryRow) {
+            primaryRow.classList.remove('master', 'mergeSelection');
+            primaryRow.querySelector('input[name=merge_key]').checked = false;
         }
-    });
+        primaryRow = row;
+        row.classList.add('master');
+        row.classList.remove('mergeSelection');
+        row.querySelector('input[name=merge_key]').checked = true;
+    }
+    const initialPrimary = form.querySelector('input[name=master]:checked') || primaryInputs[0];
+    if (initialPrimary) {
+        initialPrimary.checked = true;
+        selectPrimary(initialPrimary);
+    }
+    for (const radio of primaryInputs) {
+        const row = radio.closest('.entry.author');
+        radio.addEventListener('change', () => selectPrimary(radio));
+        radio.addEventListener('mouseover', () => row.classList.add('mouseoverHighlight'));
+        radio.addEventListener('mouseout', () => row.classList.remove('mouseoverHighlight'));
+    }
+    for (const checkbox of form.querySelectorAll('input[name=merge_key]')) {
+        const row = checkbox.closest('.entry.author');
+        function syncSelection() {
+            row.classList.toggle('mergeSelection', checkbox.checked && row !== primaryRow);
+        }
+        checkbox.addEventListener('change', syncSelection);
+        syncSelection();
+    }
     initRejectButton();
 }
 
@@ -137,12 +150,12 @@ function setButtonsDisabled(disabled) {
     }
 }
 
-function submitMergeRequest() {
+function submitMergeRequest(form) {
     const comment = document.querySelector('#author-merge-comment').value;
     if (comment) {
         document.querySelector('#hidden-comment-input').value = comment;
     }
-    $('#mergeForm').trigger('submit');
+    form.submit();
     setButtonsDisabled(true);
 }
 
