@@ -40,14 +40,14 @@ $def list_card(list):
 
     $if lists:
         <ol-carousel
-            class="carousel--native list-showcase"
+            class="carousel--native"
             label="$_('My Lists')"
             label-previous="$_('Previous page')"
             label-next="$_('Next page')"
             label-pages="$_('Carousel pages')"
             label-go-to-page="$_('Go to page {page} of {total}')"
             label-page-announcement="$_('Page {page} of {total}')"
-            breakpoints="[[480, 1], [768, 2], [1024, 3], [null, 4]]"
+            breakpoints="[[400, 1], [600, 2], [840, 3], [1080, 4], [null, 5]]"
         >
             $for list in lists[:displayed_lists]
                 $:list_card(list)

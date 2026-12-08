@@ -16,10 +16,6 @@
   box-shadow: 2px 2px 4px hsla(0, 0%, 0%, 0.15);
 }
 
-.list-follow-showcase > .list-follow-card {
-  flex: 0 0 auto;
-}
-
 a.list-follow-card {
   text-decoration: none;
 }

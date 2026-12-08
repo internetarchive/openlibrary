@@ -16,10 +16,6 @@ a.list-card {
   box-shadow: 2px 2px 4px hsla(0, 0%, 0%, 0.15);
 }
 
-.list-showcase > .list-card {
-  flex: 0 0 auto;
-}
-
 .list-card__name-tag {
   background: var(--grey-f4f4f4);
   padding: var(--spacing-inset-sm);
