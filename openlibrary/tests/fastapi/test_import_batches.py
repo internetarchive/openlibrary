@@ -32,14 +32,15 @@ def mock_service(monkeypatch):
     """Stub the async service so endpoint tests don't touch the DB."""
     calls: dict = {"create": [], "list": [], "get": []}
 
-    async def fake_create(owner, name=None, project_name=None):
-        calls["create"].append({"owner": owner, "name": name, "project_name": project_name})
-        if project_name == "nope":
-            raise BatchError("not-found", f"No Project named {project_name!r} for this account.")
+    async def fake_create(owner, name=None, project_id=None):
+        calls["create"].append({"owner": owner, "name": name, "project_id": project_id})
+        if project_id == 999:
+            raise BatchError("not-found", f"No Project {project_id} for this account.")
         return {
             "batch_id": 1837,
             "name": name or "batch:generated",
-            "project": project_name or "default",
+            "project_id": project_id or 1,
+            "project": "default",
             "submitter": owner,
             "status": "empty",
             "counts": {},
@@ -53,6 +54,7 @@ def mock_service(monkeypatch):
         return {
             "batch_id": 1837,
             "name": "b1",
+            "project_id": 1,
             "project": "default",
             "submitter": "bookservice",
             "status": "needs_review",
@@ -60,12 +62,13 @@ def mock_service(monkeypatch):
             "added_time": "2026-12-08T00:00:00",
         }
 
-    async def fake_list(owner, status=None, project_name=None, scope_all=False, limit=50, offset=0):
-        calls["list"].append({"owner": owner, "status": status, "project_name": project_name, "scope_all": scope_all})
+    async def fake_list(owner, status=None, project_id=None, scope_all=False, limit=50, offset=0):
+        calls["list"].append({"owner": owner, "status": status, "project_id": project_id, "scope_all": scope_all})
         return 1, [
             {
                 "batch_id": 1837,
                 "name": "b1",
+                "project_id": 1,
                 "project": "default",
                 "submitter": owner if not scope_all else "someone-else",
                 "status": "empty",
@@ -124,20 +127,35 @@ class TestCreate:
         client = as_account()
         response = client.post("/api/import/batches", content=b"")
         assert response.status_code == 201
-        assert mock_service["create"][0] == {"owner": "bookservice", "name": None, "project_name": None}
+        assert mock_service["create"][0] == {"owner": "bookservice", "name": None, "project_id": None}
 
-    def test_create_passes_project(self, as_account, mock_service):
+    def test_create_passes_project_id(self, as_account, mock_service):
         client = as_account()
-        response = client.post("/api/import/batches", json={"project": "poetry"})
+        response = client.post("/api/import/batches", json={"project_id": 42})
         assert response.status_code == 201
-        assert mock_service["create"][0]["project_name"] == "poetry"
+        assert response.json()["project_id"] == 42
+        assert mock_service["create"][0]["project_id"] == 42
 
     def test_create_unknown_project_is_404_problem(self, as_account, mock_service):
         client = as_account()
-        response = client.post("/api/import/batches", json={"project": "nope"})
+        response = client.post("/api/import/batches", json={"project_id": 999})
         assert response.status_code == 404
         assert response.headers["content-type"].startswith("application/problem+json")
         assert response.json()["type"].endswith("/not-found")
+
+    def test_create_non_int_project_id_is_422(self, as_account, mock_service):
+        client = as_account()
+        response = client.post("/api/import/batches", json={"project_id": "poetry"})
+        assert response.status_code == 422
+        assert response.json()["type"].endswith("/invalid-value")
+        assert mock_service["create"] == []
+
+    def test_create_bool_project_id_is_422(self, as_account, mock_service):
+        # JSON true is an int in Python; it must not slip through as project 1.
+        client = as_account()
+        response = client.post("/api/import/batches", json={"project_id": True})
+        assert response.status_code == 422
+        assert mock_service["create"] == []
 
     def test_create_non_object_body_is_400(self, as_account, mock_service):
         client = as_account()
@@ -219,8 +237,14 @@ class TestList:
 
     def test_status_and_project_filters_pass_through(self, as_account, mock_service):
         client = as_account()
-        response = client.get("/api/import/batches?status=needs_review&project=poetry")
+        response = client.get("/api/import/batches?status=needs_review&project_id=42")
         assert response.status_code == 200
         call = mock_service["list"][0]
         assert call["status"] == "needs_review"
-        assert call["project_name"] == "poetry"
+        assert call["project_id"] == 42
+
+    def test_non_integer_project_id_filter_is_422(self, as_account, mock_service):
+        client = as_account()
+        response = client.get("/api/import/batches?project_id=poetry")
+        # FastAPI coerces/validates the int query param.
+        assert response.status_code == 422

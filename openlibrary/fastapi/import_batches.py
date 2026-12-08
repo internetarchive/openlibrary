@@ -46,9 +46,10 @@ class BatchResource(BaseModel):
 
     batch_id: int = Field(description="The id to poll at /api/import/batches/{batch_id}.")
     name: str | None = Field(default=None, description="The Batch's free-text label (not unique).")
-    project: str | None = Field(default=None, description="The Project this Batch belongs to.")
+    project_id: int | None = Field(default=None, description="The Project this Batch belongs to (the stable reference).")
+    project: str | None = Field(default=None, description="The Project's current name (a human label; mutable).")
     submitter: str | None = Field(default=None, description="The account that created the Batch.")
-    status: str = Field(description="A rollup of the items: `empty`, `needs_review`, `processing` or `complete`.")
+    status: str = Field(description="A rollup of the items: `empty`, `needs_review`, `processing`, `failed` or `complete`.")
     counts: dict[str, int] = Field(default_factory=dict, description="Item count per status (the source of truth for `status`).")
     added_time: str | None = Field(default=None, description="When the Batch was created (ISO 8601).")
 
@@ -65,7 +66,7 @@ class BatchCreate(BaseModel):
     """The (optional) body for creating a Batch."""
 
     name: str | None = Field(default=None, description="A label for the Batch. Generated if omitted.")
-    project: str | None = Field(default=None, description="The Project to create it in. Your default Project if omitted.")
+    project_id: int | None = Field(default=None, description="The id of the Project to create it in. Your default Project if omitted.")
 
 
 # --- helpers ----------------------------------------------------------------
@@ -81,11 +82,13 @@ async def _parse_create_body(request: Request) -> BatchCreate:
     except json.JSONDecodeError as e:
         raise ImportsProblem(400, "bad-request", f"Body is not valid JSON: {e}.")
     if not isinstance(parsed, dict):
-        raise ImportsProblem(400, "bad-request", "A create body must be a JSON object with optional `name` and `project`.")
-    for field in ("name", "project"):
-        if field in parsed and parsed[field] is not None and not isinstance(parsed[field], str):
-            raise ImportsProblem(422, "invalid-value", f"`{field}` must be a string.")
-    return BatchCreate(name=parsed.get("name"), project=parsed.get("project"))
+        raise ImportsProblem(400, "bad-request", "A create body must be a JSON object with optional `name` and `project_id`.")
+    if parsed.get("name") is not None and not isinstance(parsed["name"], str):
+        raise ImportsProblem(422, "invalid-value", "`name` must be a string.")
+    # A JSON bool is an int in Python; reject it so True can't pass as project 1.
+    if parsed.get("project_id") is not None and (not isinstance(parsed["project_id"], int) or isinstance(parsed["project_id"], bool)):
+        raise ImportsProblem(422, "invalid-value", "`project_id` must be an integer.")
+    return BatchCreate(name=parsed.get("name"), project_id=parsed.get("project_id"))
 
 
 # --- endpoints --------------------------------------------------------------
@@ -100,19 +103,19 @@ async def _parse_create_body(request: Request) -> BatchCreate:
         201: {"description": "Batch created. The receipt + a Location header."},
         400: _PROBLEM_RESPONSE,
         401: _PROBLEM_RESPONSE,
-        404: {**_PROBLEM_RESPONSE, "description": "The named Project does not exist for this account."},
+        404: {**_PROBLEM_RESPONSE, "description": "The given `project_id` does not exist for this account."},
         422: _PROBLEM_RESPONSE,
     },
 )
 async def create_batch(request: Request, account: ImportAccountDep) -> JSONResponse:
-    """Create a Batch in a Project (the one you name, or your account's default).
+    """Create a Batch in a Project (the `project_id` you give, or your account's default).
 
     Gives you a stable `batch_id` to submit Patches against and to poll. The body
-    is optional: `{"name": "...", "project": "..."}`, both optional.
+    is optional: `{"name": "...", "project_id": 42}`, both optional.
     """
     create = await _parse_create_body(request)
     try:
-        receipt = await import_batches.create_batch(account.username, name=create.name, project_name=create.project)
+        receipt = await import_batches.create_batch(account.username, name=create.name, project_id=create.project_id)
     except import_batches.BatchError as e:
         status = 404 if e.code == "not-found" else 400
         raise ImportsProblem(status, e.code, e.detail)
@@ -152,14 +155,14 @@ async def get_batch(batch_id: str, account: ImportAccountDep) -> BatchResource:
 async def list_batches(
     account: ImportAccountDep,
     status: Annotated[str | None, Query(description="Keep only Batches holding an item of this status, e.g. `needs_review`.")] = None,
-    project: Annotated[str | None, Query(description="Keep only Batches in a Project of this name.")] = None,
+    project_id: Annotated[int | None, Query(description="Keep only Batches in this Project.")] = None,
     scope: Annotated[str, Query(description="`mine` (default) or `all` (privileged -- everyone's Batches).")] = "mine",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> BatchList:
-    """List your Batches, newest first; filter by `status` or `project`; `?scope=all` widens it for privileged accounts."""
+    """List your Batches, newest first; filter by `status` or `project_id`; `?scope=all` widens it for privileged accounts."""
     scope_all = scope == "all"
     if scope_all and not account.is_privileged:
         raise ImportsProblem(403, "forbidden", "`?scope=all` requires a librarian or higher account.")
-    total, batches = await import_batches.list_batches(account.username, status=status, project_name=project, scope_all=scope_all, limit=limit, offset=offset)
+    total, batches = await import_batches.list_batches(account.username, status=status, project_id=project_id, scope_all=scope_all, limit=limit, offset=offset)
     return BatchList(total=total, scope="all" if scope_all else "mine", batches=[BatchResource(**b) for b in batches])

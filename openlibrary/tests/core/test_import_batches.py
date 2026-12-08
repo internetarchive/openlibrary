@@ -23,6 +23,7 @@ from openlibrary.core.async_db import fetch_one as async_fetch_one
 from openlibrary.core.import_batches import (
     STATUS_COMPLETE,
     STATUS_EMPTY,
+    STATUS_FAILED,
     STATUS_NEEDS_REVIEW,
     STATUS_PROCESSING,
     BatchError,
@@ -85,12 +86,20 @@ class TestDeriveStatus:
         for status in ("pending", "processing", "staged"):
             assert derive_status({status: 2, "created": 1}) == STATUS_PROCESSING
 
-    def test_all_terminal_is_complete(self):
-        assert derive_status({"created": 3, "failed": 1, "found": 2, "modified": 1}) == STATUS_COMPLETE
+    def test_in_flight_outranks_failed(self):
+        # Still being worked, even though some items already failed.
+        assert derive_status({"pending": 1, "failed": 2}) == STATUS_PROCESSING
+
+    def test_failed_present_and_settled_is_failed(self):
+        # Nothing in flight, but errors to surface -- not a silent "complete".
+        assert derive_status({"failed": 1, "created": 3}) == STATUS_FAILED
+
+    def test_all_success_is_complete(self):
+        assert derive_status({"created": 3, "found": 2, "modified": 1}) == STATUS_COMPLETE
 
     def test_zero_counts_do_not_trip_a_status(self):
         # A literal 0 count must not read as "has items of this status".
-        assert derive_status({"needs_review": 0, "pending": 0, "created": 4}) == STATUS_COMPLETE
+        assert derive_status({"needs_review": 0, "pending": 0, "failed": 0, "created": 4}) == STATUS_COMPLETE
 
 
 # --- create_batch -----------------------------------------------------------
@@ -104,6 +113,7 @@ class TestCreateBatch:
         receipt = await import_batches.create_batch("/people/alice")
 
         assert receipt["project"] == "default"
+        assert receipt["project_id"] is not None
         assert receipt["status"] == STATUS_EMPTY
         assert receipt["counts"] == {}
         assert receipt["submitter"] == "/people/alice"
@@ -130,19 +140,31 @@ class TestCreateBatch:
         assert receipt["name"].startswith("batch:/people/alice:")
 
     @pytest.mark.asyncio
-    async def test_create_in_a_named_existing_project(self, pg_db):
+    async def test_create_in_a_given_existing_project(self, pg_db):
         await _schema()
         from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
 
-        await ImportProjects.create("/people/alice", name="poetry")
-        receipt = await import_batches.create_batch("/people/alice", project_name="poetry")
+        project = await ImportProjects.create("/people/alice", name="poetry")
+        receipt = await import_batches.create_batch("/people/alice", project_id=project.id)
+        assert receipt["project_id"] == project.id
         assert receipt["project"] == "poetry"
 
     @pytest.mark.asyncio
     async def test_create_in_unknown_project_raises_not_found(self, pg_db):
         await _schema()
         with pytest.raises(BatchError) as exc:
-            await import_batches.create_batch("/people/alice", project_name="nope")
+            await import_batches.create_batch("/people/alice", project_id=999999)
+        assert exc.value.code == "not-found"
+
+    @pytest.mark.asyncio
+    async def test_cannot_create_in_another_owners_project(self, pg_db):
+        await _schema()
+        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+
+        bobs = await ImportProjects.create("/people/bob", name="bobs-project")
+        # alice may not file a Batch under bob's Project -- hidden as not-found.
+        with pytest.raises(BatchError) as exc:
+            await import_batches.create_batch("/people/alice", project_id=bobs.id)
         assert exc.value.code == "not-found"
 
     @pytest.mark.asyncio
@@ -169,9 +191,20 @@ class TestGetBatch:
 
         batch = await import_batches.get_batch(bid)
         assert batch["project"] == "default"
+        assert batch["project_id"] == created["project_id"]
         assert batch["counts"] == {"needs_review": 2, "created": 1}
         assert batch["status"] == STATUS_NEEDS_REVIEW
         assert batch["name"] == "b1"
+
+    @pytest.mark.asyncio
+    async def test_get_rolls_up_failed_when_settled(self, pg_db):
+        await _schema()
+        created = await import_batches.create_batch("/people/alice")
+        bid = created["batch_id"]
+        await _add_item(bid, "f:1", "failed")
+        await _add_item(bid, "f:2", "created")
+        batch = await import_batches.get_batch(bid)
+        assert batch["status"] == STATUS_FAILED
 
     @pytest.mark.asyncio
     async def test_get_missing_returns_none(self, pg_db):
@@ -237,32 +270,43 @@ class TestListBatches:
         assert batches[0]["counts"] == {"needs_review": 1, "created": 1}
 
     @pytest.mark.asyncio
-    async def test_project_filter_scopes_to_named_project(self, pg_db):
+    async def test_project_filter_scopes_to_given_project(self, pg_db):
         await _schema()
         from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
 
-        await ImportProjects.create("/people/alice", name="poetry")
-        await import_batches.create_batch("/people/alice", name="in-poetry", project_name="poetry")
+        poetry = await ImportProjects.create("/people/alice", name="poetry")
+        await import_batches.create_batch("/people/alice", name="in-poetry", project_id=poetry.id)
         await import_batches.create_batch("/people/alice", name="in-default")
 
-        total, batches = await import_batches.list_batches("/people/alice", project_name="poetry")
+        total, batches = await import_batches.list_batches("/people/alice", project_id=poetry.id)
         assert total == 1
         assert batches[0]["name"] == "in-poetry"
 
     @pytest.mark.asyncio
-    async def test_project_filter_is_owner_scoped_when_not_scope_all(self, pg_db):
+    async def test_project_filter_still_owner_scoped_when_not_scope_all(self, pg_db):
         await _schema()
         from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
 
-        # Two different owners both have a Project named "shared".
-        await ImportProjects.create("/people/alice", name="shared")
-        await ImportProjects.create("/people/bob", name="shared")
-        await import_batches.create_batch("/people/alice", name="a-shared", project_name="shared")
-        await import_batches.create_batch("/people/bob", name="b-shared", project_name="shared")
+        # alice filtering by bob's project_id (scope=mine) sees nothing: the owner
+        # scope excludes bob's batches regardless of the project filter.
+        bobs = await ImportProjects.create("/people/bob", name="bobs")
+        await import_batches.create_batch("/people/bob", name="b-batch", project_id=bobs.id)
 
-        total, batches = await import_batches.list_batches("/people/alice", project_name="shared")
+        total, batches = await import_batches.list_batches("/people/alice", project_id=bobs.id)
+        assert total == 0
+        assert batches == []
+
+    @pytest.mark.asyncio
+    async def test_project_filter_crosses_owners_under_scope_all(self, pg_db):
+        await _schema()
+        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+
+        bobs = await ImportProjects.create("/people/bob", name="bobs")
+        await import_batches.create_batch("/people/bob", name="b-batch", project_id=bobs.id)
+
+        total, batches = await import_batches.list_batches("/people/alice", project_id=bobs.id, scope_all=True)
         assert total == 1
-        assert batches[0]["name"] == "a-shared"
+        assert batches[0]["name"] == "b-batch"
 
     @pytest.mark.asyncio
     async def test_pagination(self, pg_db):
