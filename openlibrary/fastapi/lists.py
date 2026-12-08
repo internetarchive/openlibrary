@@ -258,6 +258,9 @@ def lists_json_post(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Permission denied.",
         )
+    # SpamListError is a ValueError, so this must stay below it.
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except client.ClientException as e:
         status_code = int(e.status.split()[0])
         raise HTTPException(
