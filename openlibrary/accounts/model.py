@@ -245,17 +245,27 @@ class HumanCookieCheck:
 
 
 def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:
-    """Check the ``vf`` cookie, else the session cookie; the first one present decides.
+    """A valid ``vf`` or session cookie clears the human-verification challenge.
 
     nginx challenges suspicious requests only when they carry no cookies, and
     leaves checking that cookies are genuine to the app: ``CookieValidationProcessor``
     on web.py, ``SitePageRoute`` on FastAPI. A signature check, no database lookup.
+
+    ``vf`` is considered first, but an unverifiable ``vf`` does not by itself reject
+    the request: a valid session cookie is sufficient proof of humanity (a bot has
+    none, and it is signature-verified), so an authenticated patron whose ``vf`` went
+    stale -- e.g. after a key rotation -- is let through rather than bounced to the
+    challenge. Only an unverifiable cookie with no valid session is treated as spoofed.
     """
-    if vf := cookies.get("vf"):
-        return HumanCookieCheck(verified=True) if verify_verification_cookie(vf) else HumanCookieCheck(spoofed="vf")
     session_cookie_name = config.get("login_cookie_name", "session")
-    if session := cookies.get(session_cookie_name):
-        return HumanCookieCheck(verified=True) if verify_session_cookie(session) else HumanCookieCheck(spoofed=session_cookie_name)
+    session = cookies.get(session_cookie_name)
+    session_ok = bool(session and verify_session_cookie(session))
+    if vf := cookies.get("vf"):
+        if verify_verification_cookie(vf) or session_ok:
+            return HumanCookieCheck(verified=True)
+        return HumanCookieCheck(spoofed="vf")
+    if session:
+        return HumanCookieCheck(verified=True) if session_ok else HumanCookieCheck(spoofed=session_cookie_name)
     return HumanCookieCheck()
 
 
@@ -304,6 +314,8 @@ def clear_cookies() -> None:
     web.setcookie("pd", "", expires=-1)
     web.setcookie("sfw", "", expires=-1)
     web.setcookie("s3", "", expires=-1, secure=True, httponly=True, samesite="Lax")
+    # Clear ``vf`` host-only, the only scope the app sets cookies at.
+    web.setcookie("vf", "", expires=-1, secure=True, httponly=True, samesite="Lax")
 
 
 class Link(web.storage):

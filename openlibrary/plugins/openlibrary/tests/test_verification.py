@@ -10,6 +10,13 @@ from openlibrary.plugins.openlibrary.processors import CookieValidationProcessor
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
+class FakeSeeOther(Exception):
+    """Stand-in for web.seeother() so tests can inspect the redirect URL."""
+
+    def __init__(self, url):
+        self.url = url
+
+
 class TestCookieValidationProcessor:
     """Tests for the CookieValidationProcessor global processor."""
 
@@ -63,19 +70,31 @@ class TestCookieValidationProcessor:
         assert result == "ok"
         assert called
 
-    def test_invalid_vf_cookie_returns_403(self, monkeypatch):
-        headers = {}
+    def test_invalid_vf_cookie_clears_and_rechallenges(self, monkeypatch):
+        """Fail open: clear the bad cookie host-only and redirect to the challenge, not 403."""
         cleared = []
         monkeypatch.setattr(web, "cookies", lambda: {"vf": "spoofed_value"})
         monkeypatch.setattr(web, "setcookie", lambda *a, **kw: cleared.append((a, kw)))
-        monkeypatch.setattr(web, "header", lambda k, v: headers.update({k: v}))
+        monkeypatch.setattr(web, "seeother", FakeSeeOther)
         handler, called = self._make_handler()
-        with pytest.raises(web.HTTPError) as exc_info:
+        with pytest.raises(FakeSeeOther) as exc_info:
             self.processor(handler)
         assert not called
-        assert cleared  # cookie was purged
-        assert exc_info.value.args[0] == "403 Forbidden"
-        assert headers.get("X-Abuse") == "spoofed-cookie"
+        assert "/verify_human" in exc_info.value.url
+        # The bad cookie was purged host-only (no Domain), the scope it was set at.
+        assert cleared
+        assert cleared[0][0][0] == "vf"
+        assert cleared[0][1].get("domain") is None
+
+    def test_stale_vf_with_valid_session_passes_through(self, monkeypatch):
+        """A valid session is proof of humanity: a logged-in patron whose vf went stale
+        (e.g. a key rotation) is let through, not re-challenged."""
+        valid_session = generate_login_code_for_user("testuser")
+        monkeypatch.setattr(web, "cookies", lambda: {"vf": "stale_or_rotated", "session": valid_session})
+        handler, called = self._make_handler()
+        result = self.processor(handler)
+        assert result == "ok"
+        assert called
 
     def test_invalid_vf_cookie_on_verify_human_passes_through(self, monkeypatch):
         web.ctx.path = "/verify_human"
@@ -86,10 +105,6 @@ class TestCookieValidationProcessor:
         assert called
 
     def test_nginx_header_redirects(self, monkeypatch):
-        class FakeSeeOther(Exception):
-            def __init__(self, url):
-                self.url = url
-
         web.ctx.env["HTTP_X_OL_VERIFY_HUMAN"] = "1"
         monkeypatch.setattr(web, "cookies", dict)
         monkeypatch.setattr(web, "seeother", FakeSeeOther)
@@ -116,8 +131,8 @@ class TestCookieValidationProcessor:
         assert result == "ok"
         assert called
 
-    def test_invalid_session_cookie_returns_403(self, monkeypatch):
-        headers = {}
+    def test_invalid_session_cookie_clears_and_rechallenges(self, monkeypatch):
+        """Fail open: an unverifiable session cookie is cleared and re-challenged, not 403."""
         cleared = []
         monkeypatch.setattr(
             web,
@@ -125,14 +140,15 @@ class TestCookieValidationProcessor:
             lambda: {"session": "/people/hacker,2024-01-01T00:00:00,forgedsig"},
         )
         monkeypatch.setattr(web, "setcookie", lambda *a, **kw: cleared.append((a, kw)))
-        monkeypatch.setattr(web, "header", lambda k, v: headers.update({k: v}))
+        monkeypatch.setattr(web, "seeother", FakeSeeOther)
         handler, called = self._make_handler()
-        with pytest.raises(web.HTTPError) as exc_info:
+        with pytest.raises(FakeSeeOther) as exc_info:
             self.processor(handler)
         assert not called
+        assert "/verify_human" in exc_info.value.url
         assert cleared
-        assert exc_info.value.args[0] == "403 Forbidden"
-        assert headers.get("X-Abuse") == "spoofed-cookie"
+        assert cleared[0][0][0] == "session"
+        assert cleared[0][1].get("domain") is None
 
     def test_cookies_on_verify_human_always_pass_through(self, monkeypatch):
         web.ctx.path = "/verify_human"
