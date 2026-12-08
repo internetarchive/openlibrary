@@ -1,0 +1,10 @@
+/**
+ * Stylesheet entry point for a reader's lists (/people/<user>/lists): the My
+ * Books base, plus the fonts and list rows the list pages share.
+ */
+@import "page-user.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
+@import "components/ol-card.css";
+@import "components/list-rows.css";
+@import "components/user-lists.css";

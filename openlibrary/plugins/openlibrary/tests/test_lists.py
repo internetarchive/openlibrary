@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -113,6 +112,11 @@ class TestListRecord:
         assert f({"key": "/books/OL1M"}) == {"key": "/books/OL1M"}
         assert f("/subjects/love") == "subject:love"
         assert f("subject:love") == "subject:love"
+        # As the edit form posts stored seeds, including ones stored with the prefix repeated.
+        assert f("/subjects/subject:love") == "subject:love"
+        assert f("/subjects/subject:subject:love") == "subject:love"
+        assert f("/subjects/place:london") == "place:london"
+        assert f({"thing": {"key": "/subjects/subject:love"}, "notes": ""}) == "subject:love"
 
     def test_normalize_input_seed_with_blank_key(self):
         """Test that normalize_input_seed rejects blank keys.
@@ -313,17 +317,7 @@ class TestSortListSeeds:
 
         assert malformed in legacy_lists.sort_list_seeds([malformed, valid], "title")
 
-    def test_last_modified_sorts_newest_first_and_tolerates_missing_dates(self):
-        older = SimpleNamespace(key="/works/OL1W", type="work", last_update=datetime(2020, 1, 1))
-        undated = SimpleNamespace(key="subject:books", type="subject", last_update=None)
-        newer = SimpleNamespace(key="/works/OL2W", type="work", last_update=datetime(2024, 1, 1))
-
-        result = legacy_lists.sort_list_seeds([older, undated, newer], "last_modified")
-
-        assert result.index(newer) < result.index(older)
-        assert undated in result
-
-    @pytest.mark.parametrize("sort", [None, "index", "bogus"])
+    @pytest.mark.parametrize("sort", [None, "index", "last_modified", "bogus"])
     def test_other_sorts_preserve_list_order(self, sort):
         seeds = [
             SimpleNamespace(key="/works/OL1W", type="work", title="Zebra"),
@@ -380,10 +374,29 @@ class TestResolveListViewItems:
 
         items = legacy_lists._resolve_list_view_items([seed])
 
-        # get_solr_works is only ever queried with `work`-type seed keys
+        # An edition with no work has nothing to look up
         solr_mock.assert_called_once_with(set(), editions=True, request_label="LIST_SEEDS")
         assert items[0].doc == edition_doc
         assert items[0].availability == {"status": "available"}
+
+    def test_edition_seed_gets_the_other_edition_solr_would_offer_in_the_same_requests(self, monkeypatch):
+        work = SimpleNamespace(key="/works/OL1W")
+        seeds = [
+            _make_seed("/books/OL2M", "edition", document={"key": "/books/OL2M", "works": [work]}),
+            _make_seed("/books/OL3M", "edition", document={"key": "/books/OL3M", "works": [work]}),
+        ]
+        solr_mock = Mock(return_value={"/works/OL1W": {"key": "/works/OL1W", "editions": {"docs": [{"key": "/books/OL3M"}]}}})
+        availability_mock = Mock(return_value={"/books/OL3M": {"status": "open"}})
+        monkeypatch.setattr(legacy_lists, "get_solr_works", solr_mock)
+        monkeypatch.setattr(legacy_lists, "get_availabilities", availability_mock)
+
+        items = legacy_lists._resolve_list_view_items(seeds)
+
+        solr_mock.assert_called_once_with({"/works/OL1W"}, editions=True, request_label="LIST_SEEDS")
+        assert availability_mock.call_count == 1
+        assert items[0].other_edition == {"key": "/books/OL3M", "availability": {"status": "open"}}
+        # Solr's pick is the listed edition itself: nothing else to offer.
+        assert items[1].other_edition is None
 
     def test_orphan_seed_falls_back_to_document_without_crashing(self, monkeypatch):
         seed = _make_seed("/works/OL3W", "work", document=None)
@@ -486,7 +499,7 @@ class TestListViewGet:
 
         all_seeds = [_make_seed(f"/works/OL{i}W", "work") for i in range(120)]
         lst = SimpleNamespace(
-            type=SimpleNamespace(key="/type/list"),
+            type=SimpleNamespace(key="/type/series"),
             get_seeds=Mock(return_value=all_seeds),
         )
         mock_site = Mock()
@@ -501,53 +514,36 @@ class TestListViewGet:
         ):
             mock_site_context.get.return_value = mock_site
 
-            legacy_lists.list_view().GET("/lists/OL1L")
+            legacy_lists.list_view().GET("/series/OL1L")
 
         # page=2 (1-indexed in the query string) -> zero-indexed page 1 ->
         # seeds[50:100], i.e. exactly LIST_VIEW_PAGE_SIZE items, never the full list.
         resolve_mock.assert_called_once_with(all_seeds[50:100])
         render_mock.assert_called_once_with("type/list/view", lst, [], 1, 50, None)
 
-    @pytest.mark.parametrize(
-        ("sort", "expected_keys"),
-        [
-            ("added", [f"/works/OL{i}W" for i in range(19, -1, -1)]),
-            ("title", [f"/works/OL{i}W" for i in range(15, 35)]),
-            ("last_modified", [f"/works/OL{i}W" for i in range(54, 34, -1)]),
-        ],
-    )
-    def test_sort_is_applied_before_pagination(self, monkeypatch, sort, expected_keys):
+    def test_a_list_is_built_by_build_list_page(self, monkeypatch):
         monkeypatch.setattr(web.ctx, "encoding", None, raising=False)
-        monkeypatch.setattr(web, "input", lambda **kw: web.storage(v=None, page="2", sort=sort))
-        # Rotated values, so each sort's second page differs from the unsorted slice and the reversed one.
-        all_seeds = [SimpleNamespace(key=f"/works/OL{i}W", type="work", title=f"Book {(i + 35) % 70:02d}", last_update=(i + 35) % 70) for i in range(70)]
-        lst = SimpleNamespace(
-            type=SimpleNamespace(key="/type/list"),
-            get_seeds=Mock(return_value=all_seeds),
-        )
+        monkeypatch.setattr(web, "input", lambda **kw: web.storage(v=None, page="3", sort="title", readable="true", layout="grid"))
+        lst = SimpleNamespace(type=SimpleNamespace(key="/type/list"))
         mock_site = Mock()
         mock_site.get.return_value = lst
 
-        resolve_mock = Mock(return_value=[])
+        build_mock = Mock(return_value="view")
+        render_mock = Mock(return_value="rendered")
         with (
             patch("openlibrary.plugins.openlibrary.lists.site") as mock_site_context,
-            patch(
-                "openlibrary.plugins.openlibrary.lists._resolve_list_view_items",
-                resolve_mock,
-            ),
-            patch(
-                "openlibrary.plugins.openlibrary.lists.render_template",
-                Mock(return_value="rendered"),
-            ),
+            patch("openlibrary.plugins.openlibrary.lists.build_list_page", build_mock),
+            patch("openlibrary.plugins.openlibrary.lists.get_remembered_layout", Mock(return_value="grid")),
+            patch("openlibrary.plugins.openlibrary.lists.render_template", render_mock),
         ):
             mock_site_context.get.return_value = mock_site
-            legacy_lists.list_view().GET("/lists/OL1L")
+            result = legacy_lists.list_view().GET("/lists/OL1L")
 
-        resolved_keys = [seed.key for seed in resolve_mock.call_args.args[0]]
-        assert resolved_keys == expected_keys
-        lst.get_seeds.assert_called_once_with(resolve_redirects=True)
+        assert result == "rendered"
+        build_mock.assert_called_once_with(lst, sort="title", page=2, layout="grid", readable_only=True)
+        render_mock.assert_called_once_with("type/list/page", lst, "view")
 
-    @pytest.mark.parametrize("sort", ["added", "title", "last_modified"])
+    @pytest.mark.parametrize("sort", ["added", "title"])
     def test_series_ignores_sort_and_keeps_volume_order(self, monkeypatch, sort):
         monkeypatch.setattr(web.ctx, "encoding", None, raising=False)
         monkeypatch.setattr(web, "input", lambda **kw: web.storage(v=None, page=None, sort=sort))
@@ -587,7 +583,7 @@ class TestListViewGet:
 
         all_seeds = [_make_seed(f"/works/OL{i}W", "work") for i in range(10)]
         lst = SimpleNamespace(
-            type=SimpleNamespace(key="/type/list"),
+            type=SimpleNamespace(key="/type/series"),
             get_seeds=Mock(return_value=all_seeds),
         )
         mock_site = Mock()
@@ -602,7 +598,7 @@ class TestListViewGet:
         ):
             mock_site_context.get.return_value = mock_site
 
-            legacy_lists.list_view().GET("/lists/OL1L")
+            legacy_lists.list_view().GET("/series/OL1L")
 
         # page=0 -> page=-1 -> seeds[-50:0], which Python clamps to an empty
         # slice here.

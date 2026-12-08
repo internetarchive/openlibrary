@@ -68,6 +68,7 @@ from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
+    from openlibrary.core.lists.model import SeedCounts
     from openlibrary.fastapi.auth import AuthenticatedUser
 
 logger = logging.getLogger("openlibrary.plugins.openlibrary.partials")
@@ -725,6 +726,7 @@ class BookPageListCard(TypedDict):
 
     url: str
     showcase: dict[str, Any]
+    counts: SeedCounts
     owner: Any | None
     own_list: bool
     is_public: bool
@@ -750,6 +752,7 @@ class BookPageListsPartial:
         card: BookPageListCard = {
             "url": converted.get_url(),
             "showcase": converted.get_patron_showcase(),
+            "counts": converted.seed_counts,
             "owner": lst.owner,
             "own_list": own_list,
             "is_public": False,
