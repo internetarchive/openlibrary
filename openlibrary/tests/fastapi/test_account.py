@@ -434,6 +434,16 @@ def test_logout_deletes_s3_cookie(fastapi_client):
     assert any('s3=""' in header or "s3=;" in header for header in set_cookies)
 
 
+def test_logout_clears_vf(fastapi_client):
+    """vf is checked ahead of the session cookie and must be shed on logout (host-only)."""
+    response = fastapi_client.post("/account/logout", follow_redirects=False)
+    assert response.status_code == 303
+    set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
+    cleared = [h for h in set_cookies if h.startswith(('vf=""', "vf=;"))]
+    assert cleared, "vf not cleared on logout"
+    assert "domain=" not in cleared[0].lower()
+
+
 def test_logout_redirects_to_referer(fastapi_client):
     # Same-origin referer (browser sends the full URL) -> back to that path
     response = fastapi_client.post(

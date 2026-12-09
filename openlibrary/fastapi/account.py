@@ -625,16 +625,12 @@ async def logout(request: Request) -> Response:
         headers={"Location": location},
     )
 
-    # Clear all auth cookies (same as web.py does)
+    # Clear all auth cookies (same as web.py does), including ``vf``.
     response.delete_cookie(config.login_cookie_name)
     response.delete_cookie("pd")
-    response.delete_cookie(
-        "s3",
-        httponly=True,
-        secure=_cookie_secure(),
-        samesite="lax",
-    )
+    response.delete_cookie("s3", httponly=True, secure=_cookie_secure(), samesite="lax")
     response.delete_cookie("sfw")
+    response.delete_cookie("vf", httponly=True, secure=_cookie_secure(), samesite="lax")
 
     return response
 

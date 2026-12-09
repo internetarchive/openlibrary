@@ -10,6 +10,7 @@ from infogami import config
 from infogami.utils.context import context
 from openlibrary.accounts import get_current_user
 from openlibrary.core import helpers as h
+from openlibrary.core import stats
 from openlibrary.core.experiments import evaluate_experiments_for_request
 from openlibrary.core.processors import (
     ReadableUrlProcessor,  # noqa: F401 side effects may be needed
@@ -117,16 +118,29 @@ class CookieValidationProcessor:
     verification endpoint itself. Trigger conditions (evaluated in order):
     1. Valid vf cookie — pass through immediately.
     2. Valid session cookie — pass through immediately.
-    3. Spoofed vf or session cookie — purge the cookie, return 403 + X-Abuse header.
+    3. Unverifiable vf or session cookie — clear it and re-challenge (fail open).
     4. nginx sets X-OL-Verify-Human — redirect to /verify_human with next= URL.
     """
 
     @staticmethod
-    def _reject_spoofed_cookie(name: str) -> None:
-        """Purge a forged cookie and raise 403 with an abuse signal header."""
-        web.setcookie(name, "", expires=-1, secure=True, httponly=True)
-        web.header("X-Abuse", "spoofed-cookie")
-        raise web.HTTPError("403 Forbidden")
+    def _rechallenge(spoofed: str | None) -> None:
+        """Fail open on an unverifiable cookie (or an nginx-flagged request): clear
+        any bad cookie and redirect to the human-verification challenge.
+
+        A cookie that fails the signature check is indistinguishable from a stale
+        or mis-signed genuine one, so a hard 403 permanently locks the patron out
+        -- the bad cookie rides on every request, and logout never cleared ``vf``.
+        Clearing it host-only (the only scope the app sets cookies at) and routing
+        to the challenge lets a bad cookie degrade to "re-verify" (recoverable),
+        while still never serving an unverified cookie past the challenge, so the
+        botnet defense that the challenge provides is preserved.
+        """
+        if spoofed:
+            # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
+            stats.increment("ol.verify_human.spoofed_cookie")
+            web.setcookie(spoofed, "", expires=-1, secure=True, httponly=True)
+        next_url = web.ctx.env.get("REQUEST_URI") or web.ctx.env.get("HTTP_X_REQUEST_URI") or web.ctx.path
+        raise web.seeother("/verify_human?next=" + quote(next_url))
 
     def __call__(self, handler):
         # Shared with FastAPI's SitePageRoute.
@@ -138,12 +152,8 @@ class CookieValidationProcessor:
             check = check_human_cookies(web.cookies())
             if check.verified:
                 return handler()
-            if check.spoofed:
-                self._reject_spoofed_cookie(check.spoofed)
-
-            if web.ctx.env.get("HTTP_X_OL_VERIFY_HUMAN") == "1":
-                next_url = web.ctx.env.get("REQUEST_URI") or web.ctx.env.get("HTTP_X_REQUEST_URI") or web.ctx.path
-                raise web.seeother("/verify_human?next=" + quote(next_url))
+            if check.spoofed or web.ctx.env.get("HTTP_X_OL_VERIFY_HUMAN") == "1":
+                self._rechallenge(check.spoofed)
 
         return handler()
 
