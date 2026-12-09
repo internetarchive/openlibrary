@@ -1237,14 +1237,27 @@ deploy_k8s() {
 }
 
 deploy_wizard() {
-    # Pull openlibrary before continuing so we have latest deploy.sh
-    read -p "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")" answer
-    answer=${answer:-Y}
-    if [[ "$answer" =~ ^[Yy]$ ]]; then
-        git checkout master
-        git pull https://github.com/internetarchive/openlibrary.git master
+    # Pull openlibrary before continuing so we have latest deploy.sh. bash read this
+    # function before the pull, so if the pull changed deploy.sh, start it again to run
+    # the new one; DEPLOY_WIZARD_RESTARTED skips this step the second time.
+    if [ -z "${DEPLOY_WIZARD_RESTARTED:-}" ]; then
+        read -p "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")" answer
+        answer=${answer:-Y}
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            local before
+            before=$(cksum < "$SCRIPT_DIR/deploy.sh")
+            git checkout master
+            git pull https://github.com/internetarchive/openlibrary.git master
+            if [ "$(cksum < "$SCRIPT_DIR/deploy.sh")" != "$before" ]; then
+                echo ""
+                echo "[Info] The pull changed deploy.sh; starting it again to run the new version."
+                # exec skips the EXIT trap, so clean up what it would have.
+                stop_background_jobs
+                DEPLOY_WIZARD_RESTARTED=1 exec "$BASH" "$SCRIPT_DIR/deploy.sh"
+            fi
+        fi
+        echo ""
     fi
-    echo ""
 
     resolve_deploy_sha || exit 1
     RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"

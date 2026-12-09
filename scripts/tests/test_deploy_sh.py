@@ -451,3 +451,48 @@ def test_time_is_always_the_bash_keyword():
     misplaced = re.compile(r"(\b(if|while|until)|!|&&|\|\|)\s+time\s")
     lines = DEPLOY_SH.read_text().splitlines()
     assert [f"{n}: {line.strip()}" for n, line in enumerate(lines, 1) if misplaced.search(line)] == []
+
+
+# For the wizard's first step: deploy.sh is a file in tmp, `git pull` rewrites it when
+# $PULL_CHANGES is set, exec reports instead of replacing the shell, and the step after
+# the pull ends the run.
+WIZARD_PULL = r"""
+SCRIPT_DIR="$WIZARD_DIR"
+echo "old deploy.sh" > "$SCRIPT_DIR/deploy.sh"
+git() {
+    echo "git $*" >> "$SSH_LOG"
+    if [ "$1" = pull ] && [ -n "${PULL_CHANGES:-}" ]; then echo "new deploy.sh" > "$SCRIPT_DIR/deploy.sh"; fi
+}
+exec() {
+    echo "exec $* RESTARTED=${DEPLOY_WIZARD_RESTARTED:-}"
+    if [ -d "$JOB_OUTPUT_DIR" ]; then echo "job dir left"; else echo "job dir cleaned"; fi
+    exit 0
+}
+resolve_deploy_sha() { echo "went on"; exit 0; }
+"""
+
+
+def test_the_wizard_restarts_itself_when_the_pull_changes_deploy_sh(run, tmp_path):
+    rc, out, calls = run(f"WIZARD_DIR={tmp_path}; PULL_CHANGES=1" + WIZARD_PULL + "deploy_wizard <<< y")
+    assert rc == 0, out
+    assert calls == ["git checkout master", "git pull https://github.com/internetarchive/openlibrary.git master"]
+    assert "The pull changed deploy.sh; starting it again" in out
+    assert re.search(rf"exec \S*bash {re.escape(str(tmp_path))}/deploy.sh RESTARTED=1", out), out
+    assert "job dir cleaned" in out
+    assert "went on" not in out
+
+
+def test_the_wizard_goes_on_when_the_pull_leaves_deploy_sh_alone(run, tmp_path):
+    rc, out, calls = run(f"WIZARD_DIR={tmp_path}" + WIZARD_PULL + "deploy_wizard <<< y")
+    assert rc == 0, out
+    assert len(calls) == 2, calls
+    assert "exec" not in out
+    assert "went on" in out
+
+
+@pytest.mark.parametrize("setup", ["DEPLOY_WIZARD_RESTARTED=1", "ANSWER=n"], ids=["restarted", "declined"])
+def test_the_wizard_skips_the_pull(setup, run, tmp_path):
+    rc, out, calls = run(f"WIZARD_DIR={tmp_path}; PULL_CHANGES=1; ANSWER=y; {setup}" + WIZARD_PULL + 'deploy_wizard <<< "$ANSWER"')
+    assert rc == 0, out
+    assert calls == []
+    assert "went on" in out
