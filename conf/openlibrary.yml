@@ -65,7 +65,6 @@ github_api_token:
 features:
     debug: enabled
 
-upstream_to_www_migration: true
 logging_config_file: conf/logging.ini
 email_config_file: conf/email.ini
 
