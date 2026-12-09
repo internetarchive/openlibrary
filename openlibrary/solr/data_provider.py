@@ -135,22 +135,21 @@ class DataProvider:
             return []
 
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get(
-                    "https://archive.org/advancedsearch.php",
-                    timeout=30,  # The default is silly short
-                    headers={
-                        "x-application-id": "ol-solr",
-                    },
-                    params={
-                        "doc_ids": ",".join(ocaids),
-                        "rows": len(ocaids),
-                        "fl": ",".join(IA_METADATA_FIELDS),
-                        "output": "json",
-                        # This is only available from prod
-                        **({} if get_ol_env().LOCAL_DEV else {"service": "metadata__unlimited"}),
-                    },
-                )
+            r = await get_httpx_client().get(
+                "https://archive.org/advancedsearch.php",
+                timeout=30,  # The default is silly short
+                headers={
+                    "x-application-id": "ol-solr",
+                },
+                params={
+                    "doc_ids": ",".join(ocaids),
+                    "rows": len(ocaids),
+                    "fl": ",".join(IA_METADATA_FIELDS),
+                    "output": "json",
+                    # This is only available from prod
+                    **({} if get_ol_env().LOCAL_DEV else {"service": "metadata__unlimited"}),
+                },
+            )
             r.raise_for_status()
             return r.json()["response"]["docs"]
         except HTTPError:
@@ -166,11 +165,10 @@ class DataProvider:
     @staticmethod
     async def _get_lite_metadata_direct(ocaid: str):
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get(
-                    f"https://archive.org/metadata/{ocaid}/metadata",
-                    timeout=30,  # The default is silly short
-                )
+            r = await get_httpx_client().get(
+                f"https://archive.org/metadata/{ocaid}/metadata",
+                timeout=30,  # The default is silly short
+            )
             r.raise_for_status()
             response = r.json()
             if "error" not in response:
