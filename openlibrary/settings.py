@@ -39,6 +39,23 @@ class Settings(BaseSettings):
     # its list outside the code, so which authors are excluded isn't published here.
     author_exclusions: list[str] = []
 
+    # The same in every environment. A nested YAML value, or infobase.yml's, still beats the nested
+    # ones: see copy_settings_to_infogami_config.
+    errorlog: str = "/var/log/openlibrary/ol-errors"
+    plugin_worksearch__spellcheck_count: int = 3
+    admin__nagios_url: str = "http://monitor.us.archive.org/cgi-bin/nagios3/status.cgi?hostgroup=24.openlibrary&style=detail"
+    sentry__profiles_sample_rate: float = 0.05
+    amazon_creators_api__id: str = "internetarchi-20"
+    amazon_creators_api__version: str = "3.1"
+    infobase__db_parameters__engine: str = "postgres"
+    infobase__db_parameters__database: str = "openlibrary"
+    infobase__account_bot: str = "/people/AccountBot"
+    infobase__user_root: str = "/people/"
+    infobase__verify_user_email: bool = True
+    infobase__plugins: list[str] = ["openlibrary.olbase"]
+    infobase__cache__type: str = "memcache"
+    infobase__use_transaction_details_table: bool = True
+
     # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
     # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.
     sentry__dsn: SecretStr | None = Field(None, validation_alias="SENTRY_DSN")
@@ -108,7 +125,13 @@ def get_settings() -> Settings:
 
 
 def copy_settings_to_infogami_config(settings: Settings) -> None:
-    """Set each setting that isn't None on infogami's config, where Open Library and infogami code still read it."""
+    """Set each setting that isn't None on infogami's config, where Open Library and infogami code still read it.
+
+    Each replaces the config's value, except a nested field's default, which only fills a gap: Settings
+    reads only top-level YAML keys, so a nested YAML value such as plugin_worksearch.spellcheck_count, or
+    one from infobase.yml, is already in the config and must win over the default. (A top-level default
+    does replace the config's, which may be infogami's own default, e.g. from_address.)
+    """
     for name in type(settings).model_fields:
         if (value := getattr(settings, name)) is None:
             continue
@@ -117,9 +140,14 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
         elif name == "lenny_nodes":
             value = {node: {k: v.get_secret_value() for k, v in fields.items()} for node, fields in value.items()}
         *parents, leaf = name.split("__")
+        only_fills_gap = bool(parents) and name not in settings.model_fields_set
         node = vars(config)
         for key in parents:
             if not isinstance(node.get(key), dict):
+                if only_fills_gap and node.get(key) is not None:
+                    break
                 node[key] = web.storage()
             node = node[key]
-        node[leaf] = value
+        else:
+            if not (only_fills_gap and leaf in node):
+                node[leaf] = value

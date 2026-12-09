@@ -2,6 +2,7 @@ import pytest
 
 from infogami import config
 from openlibrary.config import PLUGIN_MODULES, SITE_NAME, load_config
+from openlibrary.settings import Settings
 
 
 @pytest.fixture
@@ -13,8 +14,9 @@ def infobase_configs(monkeypatch):
     monkeypatch.setattr(config, "site", "infogami.org")
     monkeypatch.setattr(config, "plugin_modules", [])
     monkeypatch.setattr(config, "login_cookie_name", "infogami_session", raising=False)
+    for name in {field.split("__")[0] for field in Settings.model_fields}:
+        monkeypatch.setattr(config, name, None, raising=False)
     monkeypatch.setattr(config, "infobase", {}, raising=False)
-    monkeypatch.setattr(config, "from_address", None, raising=False)
     monkeypatch.setattr("openlibrary.settings._settings", None)
     return infobase_configs
 
