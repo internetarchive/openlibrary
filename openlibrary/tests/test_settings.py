@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 import web
 
@@ -6,6 +8,14 @@ from openlibrary import settings
 from openlibrary.settings import Settings, copy_settings_to_infogami_config, get_settings, load_settings
 
 DEFAULT_FROM_ADDRESS = Settings.model_fields["from_address"].default
+
+
+@pytest.fixture(autouse=True)
+def restore_config(monkeypatch):
+    """Undo what copy_settings_to_infogami_config writes into the module-level config, defaults included."""
+    for name in {field.split("__")[0] for field in Settings.model_fields}:
+        current = getattr(config, name, None)
+        monkeypatch.setattr(config, name, copy.deepcopy(current), raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -135,3 +145,54 @@ def test_secrets_are_not_read_from_yaml(config_file):
     loaded = load_settings(config_file("sentry__dsn: from-yaml\nlenny_nodes: {lenny: {issuer: https://example.org}}\n"))
     assert loaded.sentry__dsn is None
     assert loaded.lenny_nodes is None
+
+
+def test_nested_default_fills_a_gap(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "plugin_worksearch", web.storage(solr_base_url="http://solr"), raising=False)
+    monkeypatch.setattr(config, "infobase", {}, raising=False)
+
+    copy_env_to_config()
+
+    assert config.plugin_worksearch == {"solr_base_url": "http://solr", "spellcheck_count": 3}
+    assert config.infobase == {
+        "account_bot": "/people/AccountBot",
+        "user_root": "/people/",
+        "verify_user_email": True,
+        "plugins": ["openlibrary.olbase"],
+        "cache": {"type": "memcache"},
+        "use_transaction_details_table": True,
+    }
+
+
+def test_nested_yaml_value_beats_default(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "plugin_worksearch", web.storage(spellcheck_count=5), raising=False)
+
+    copy_env_to_config()
+
+    assert config.plugin_worksearch.spellcheck_count == 5
+
+
+def test_env_var_beats_nested_yaml_value(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "plugin_worksearch", web.storage(spellcheck_count=5), raising=False)
+    monkeypatch.setenv("OL_PLUGIN_WORKSEARCH__SPELLCHECK_COUNT", "7")
+
+    copy_env_to_config()
+
+    assert config.plugin_worksearch.spellcheck_count == 7
+
+
+def test_default_leaves_a_non_mapping_parent(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "admin", "not a mapping", raising=False)
+
+    copy_env_to_config()
+
+    assert config.admin == "not a mapping"
+
+
+def test_db_parameters_stay_unset_without_a_database(copy_env_to_config, monkeypatch):
+    # The affiliate server and the async DB pool treat a missing db_parameters as "no database configured".
+    monkeypatch.setattr(config, "infobase", {}, raising=False)
+
+    copy_env_to_config()
+
+    assert "db_parameters" not in config.infobase
