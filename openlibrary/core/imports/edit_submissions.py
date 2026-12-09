@@ -1,24 +1,7 @@
 """BookWorm edit patches: a value-level IR applied to versioned records (#14750).
 
-A submitter describes a change to a ``work``/``edition``/``author`` as a small
-value-based intent (the IR); it is queued through batch submission and applied
-later. The IR -- not a frozen jsonpatch -- is stored, and RFC 6902 ops are
-generated fresh from it at apply time against the *current* record (a positional
-patch frozen at submit goes stale), then applied with the stock ``jsonpatch`` lib.
-
-IR shape (the target field names both the record and its type)::
-
-    {"work": "/works/OL123W", "based_on": 2,
-     "set": {"title": "T"}, "add": {"subjects": ["a"]},
-     "remove": {"subjects": ["d"]}, "unset": {"subtitle": null}}
-
-Each verb's apply-time precondition *is* the conflict detection (no 3-way merge):
-``add`` appends list values not already present (always applies) or fills a scalar
-only if empty; ``set`` overwrites a scalar, failing unless it still equals its
-``based_on`` value; ``remove`` drops a list value (always applies); ``unset``
-clears a field, precondition like ``set``. A field already at the target value is
-a no-op success. Validated against the published schemata at submit and apply.
-See docs/imports/patches-{api,internals}.md.
+See docs/imports/patches-{api,internals}.md for the IR shape and per-verb
+precondition/conflict semantics.
 """
 
 import json
@@ -44,8 +27,6 @@ EDITABLE_TARGETS: dict[str, str] = {
     "edition": "/type/edition",
     "author": "/type/author",
 }
-# Kept for the plumbing that guards on the live document's type at apply.
-EDITABLE_TYPES: frozenset[str] = frozenset(EDITABLE_TARGETS.values())
 
 # The key prefix each target's key must carry.
 _TARGET_KEY_PREFIXES: dict[str, str] = {

@@ -47,7 +47,7 @@ def mock_create(monkeypatch):
     """
     calls = {"create": [], "resolve": 0}
 
-    def fake_submit(submitter, pairs):
+    async def fake_submit(submitter, pairs):
         calls["resolve"] += 1
         receipts = []
         for record, uuid in pairs:
@@ -179,6 +179,21 @@ class TestSubmitBulk:
         assert response.json()["uuid"] == "bad"
         assert mock_create["create"] == []  # all-or-nothing
 
+    def test_empty_json_array_is_400_and_mints_no_batch(self, as_account, mock_create):
+        # An empty `[]` body must 400 up front, never mint a Batch then crash on receipts[0].
+        client = as_account()
+        response = client.post("/api/import/patches", json=[])
+        assert response.status_code == 400
+        assert response.json()["type"].endswith("/bad-request")
+        assert mock_create["resolve"] == 0  # no Batch minted on empty
+        assert mock_create["create"] == []
+
+    def test_empty_json_array_preview_is_400(self, as_account, mock_create):
+        client = as_account()
+        response = client.post("/api/import/patches?preview=true", json=[])
+        assert response.status_code == 400
+        assert response.json()["type"].endswith("/bad-request")
+
 
 class TestPreview:
     def test_preview_runs_add_book_without_saving(self, as_account, mock_create, monkeypatch):
@@ -228,43 +243,50 @@ class TestPreview:
 class TestFetch:
     def test_fetch_returns_patch(self, as_account, monkeypatch):
         client = as_account()
-        monkeypatch.setattr(
-            "openlibrary.core.imports.patches.get_patch",
-            lambda pid: {
+
+        async def fake_get(pid):
+            return {
                 "patch_id": str(pid),
                 "batch_id": 1837,
                 "status": "needs_review",
                 "uuid": "u1",
                 "submitter": "bookservice",
                 "project": "bookservice-default",
-            },
-        )
+            }
+
+        monkeypatch.setattr("openlibrary.core.imports.patches.get_patch", fake_get)
         response = client.get("/api/import/patches/41")
         assert response.status_code == 200
         assert response.json()["patch_id"] == "41"
 
     def test_fetch_missing_is_404_problem(self, as_account, monkeypatch):
         client = as_account()
-        monkeypatch.setattr("openlibrary.core.imports.patches.get_patch", lambda pid: None)
+
+        async def fake_get(pid):
+            return None
+
+        monkeypatch.setattr("openlibrary.core.imports.patches.get_patch", fake_get)
         response = client.get("/api/import/patches/999")
         assert response.status_code == 404
         assert response.json()["type"].endswith("/not-found")
 
     def test_fetch_other_owner_is_404_for_non_privileged(self, as_account, monkeypatch):
         client = as_account(username="alice", privileged=False)
-        monkeypatch.setattr(
-            "openlibrary.core.imports.patches.get_patch",
-            lambda pid: {"patch_id": str(pid), "batch_id": 1, "status": "needs_review", "uuid": "u", "submitter": "bob"},
-        )
+
+        async def fake_get(pid):
+            return {"patch_id": str(pid), "batch_id": 1, "status": "needs_review", "uuid": "u", "submitter": "bob"}
+
+        monkeypatch.setattr("openlibrary.core.imports.patches.get_patch", fake_get)
         response = client.get("/api/import/patches/5")
         assert response.status_code == 404
 
     def test_fetch_other_owner_allowed_for_privileged(self, as_account, monkeypatch):
         client = as_account(username="alice", privileged=True)
-        monkeypatch.setattr(
-            "openlibrary.core.imports.patches.get_patch",
-            lambda pid: {"patch_id": str(pid), "batch_id": 1, "status": "needs_review", "uuid": "u", "submitter": "bob"},
-        )
+
+        async def fake_get(pid):
+            return {"patch_id": str(pid), "batch_id": 1, "status": "needs_review", "uuid": "u", "submitter": "bob"}
+
+        monkeypatch.setattr("openlibrary.core.imports.patches.get_patch", fake_get)
         response = client.get("/api/import/patches/5")
         assert response.status_code == 200
 
@@ -435,7 +457,7 @@ class TestList:
         client = as_account(username="bookservice")
         captured = {}
 
-        def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
+        async def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
             captured.update(submitter=submitter, scope_all=scope_all, status=status)
             return 2, [
                 {"patch_id": "1", "batch_id": 1, "status": "needs_review", "uuid": "a"},
@@ -454,7 +476,11 @@ class TestList:
 
     def test_scope_all_requires_privilege(self, as_account, monkeypatch):
         client = as_account(privileged=False)
-        monkeypatch.setattr("openlibrary.core.imports.patches.list_patches", lambda *a, **k: (0, []))
+
+        async def fake_list(*a, **k):
+            return 0, []
+
+        monkeypatch.setattr("openlibrary.core.imports.patches.list_patches", fake_list)
         response = client.get("/api/import/patches?scope=all")
         assert response.status_code == 403
         assert response.json()["type"].endswith("/forbidden")
@@ -463,7 +489,7 @@ class TestList:
         client = as_account(privileged=True)
         captured = {}
 
-        def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
+        async def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
             captured["scope_all"] = scope_all
             return 0, []
 
@@ -477,7 +503,7 @@ class TestList:
         client = as_account()
         captured = {}
 
-        def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
+        async def fake_list(submitter, status=None, uuid=None, scope_all=False, limit=50, offset=0):
             captured.update(status=status, uuid=uuid)
             return 0, []
 

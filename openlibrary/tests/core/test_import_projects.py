@@ -1,8 +1,8 @@
 """Unit and integration tests for the async ``import_projects`` model (#14961).
 
-Unit tests patch the ``async_db`` helpers and assert query text and params.
-Integration tests (``Test*Integration``) run the methods against real postgres
-via the ``pg_db`` fixture. See ``docs/core/database.md`` for the pattern.
+A few behaviour units patch the ``async_db`` helpers; the methods are otherwise
+proved against real postgres in the ``Test*Integration`` classes via the ``pg_db``
+fixture. See ``docs/core/database.md`` for the pattern.
 """
 
 from __future__ import annotations
@@ -59,84 +59,18 @@ def helpers():
 
 
 # --- Unit tests (no postgres) --------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_get(helpers):
-    project = _sample()
-    helpers.fetch_one.return_value = project
-
-    assert await ImportProjects.get(1) is project
-
-    (query, params), _ = helpers.fetch_one.await_args
-    assert query.startswith("SELECT id, owner, name, batch_cycle_seconds, config, current_batch_id, current_cycle_started, created, updated FROM import_projects")
-    assert "WHERE id = %(id)s" in query
-    assert params == {"id": 1}
-
-
-@pytest.mark.asyncio
-async def test_get_by_owner_and_name(helpers):
-    helpers.fetch_one.return_value = None
-
-    assert await ImportProjects.get_by_owner_and_name("/people/alice", "default") is None
-
-    (query, params), _ = helpers.fetch_one.await_args
-    assert "WHERE owner = %(owner)s AND name = %(name)s" in query
-    assert params == {"owner": "/people/alice", "name": "default"}
-
-
-@pytest.mark.asyncio
-async def test_select_by_owner_orders_newest_first(helpers):
-    helpers.fetch_all.return_value = []
-
-    await ImportProjects.select_by_owner("/people/alice")
-
-    (query, params), _ = helpers.fetch_all.await_args
-    assert "WHERE owner = %(owner)s" in query
-    assert query.rstrip().endswith("ORDER BY id DESC")
-    assert params == {"owner": "/people/alice"}
-
-
-@pytest.mark.asyncio
-async def test_select_batches_by_project(helpers):
-    helpers.fetch_all.return_value = []
-
-    await ImportProjects.select_batches_by_project(7)
-
-    (query, params), _ = helpers.fetch_all.await_args
-    assert query.startswith("SELECT id, name, submitter, project_id, submit_time FROM import_batch")
-    assert "WHERE project_id = %(project_id)s" in query
-    assert query.rstrip().endswith("ORDER BY id DESC")
-    assert params == {"project_id": 7}
-
-
-@pytest.mark.asyncio
-async def test_create_defaults(helpers):
-    helpers.fetch_one.return_value = _sample()
-
-    await ImportProjects.create("/people/alice")
-
-    (query, params), _ = helpers.fetch_one.await_args
-    assert query.startswith("INSERT INTO import_projects (owner, name, batch_cycle_seconds, config)")
-    assert "%(config)s::jsonb" in query
-    assert query.rstrip().endswith("RETURNING id, owner, name, batch_cycle_seconds, config, current_batch_id, current_cycle_started, created, updated")
-    assert params == {
-        "owner": "/people/alice",
-        "name": "default",
-        "batch_cycle_seconds": 86400,
-        "config": "{}",
-    }
+# Behaviour the integration class can't isolate; query-text change-detectors are
+# dropped in favour of the real-pg Test*Integration classes below.
 
 
 @pytest.mark.asyncio
 async def test_create_serialises_config_as_json(helpers):
+    """A ``config`` dict is serialised to a JSON string for the ``::jsonb`` cast (psycopg3 has no dict adapter)."""
     helpers.fetch_one.return_value = _sample(config={"source": "amazon"})
 
     await ImportProjects.create("/people/alice", name="imports", batch_cycle_seconds=3600, config={"source": "amazon"})
 
     (_query, params), _ = helpers.fetch_one.await_args
-    assert params["name"] == "imports"
-    assert params["batch_cycle_seconds"] == 3600
     assert params["config"] == '{"source": "amazon"}'
 
 
@@ -149,58 +83,6 @@ async def test_get_or_create_default_returns_existing_without_writing(helpers):
 
     # Found on the first read -> no insert attempted, `updated` not bumped.
     helpers.execute.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_get_or_create_default_inserts_when_absent(helpers):
-    created = _sample()
-    # First read: absent. Second read (after insert): the row.
-    helpers.fetch_one.side_effect = [None, created]
-
-    assert await ImportProjects.get_or_create_default("/people/alice") is created
-
-    (query, params), _ = helpers.execute.await_args
-    assert query.startswith("INSERT INTO import_projects (owner, name) VALUES (%(owner)s, %(name)s)")
-    assert "ON CONFLICT (owner, name) DO NOTHING" in query
-    assert params == {"owner": "/people/alice", "name": "default"}
-
-
-@pytest.mark.asyncio
-async def test_update_config_sets_only_passed_fields(helpers):
-    helpers.fetch_one.return_value = _sample(batch_cycle_seconds=3600)
-
-    await ImportProjects.update_config(1, batch_cycle_seconds=3600)
-
-    (query, params), _ = helpers.fetch_one.await_args
-    assert "batch_cycle_seconds = %(batch_cycle_seconds)s" in query
-    assert "config =" not in query  # config untouched when not passed
-    assert "updated = (current_timestamp at time zone 'utc')" in query
-    assert query.rstrip().endswith("RETURNING id, owner, name, batch_cycle_seconds, config, current_batch_id, current_cycle_started, created, updated")
-    assert params == {"id": 1, "batch_cycle_seconds": 3600}
-
-
-@pytest.mark.asyncio
-async def test_update_config_both_fields(helpers):
-    helpers.fetch_one.return_value = _sample()
-
-    await ImportProjects.update_config(1, batch_cycle_seconds=7200, config={"x": 1})
-
-    (query, params), _ = helpers.fetch_one.await_args
-    assert "batch_cycle_seconds = %(batch_cycle_seconds)s" in query
-    assert "config = %(config)s::jsonb" in query
-    assert params == {"id": 1, "batch_cycle_seconds": 7200, "config": '{"x": 1}'}
-
-
-@pytest.mark.asyncio
-async def test_update_config_renames(helpers):
-    helpers.fetch_one.return_value = _sample(name="imports")
-
-    await ImportProjects.update_config(1, name="imports")
-
-    (query, params), _ = helpers.fetch_one.await_args
-    assert "name = %(name)s" in query
-    assert "batch_cycle_seconds =" not in query  # cycle untouched when not passed
-    assert params == {"id": 1, "name": "imports"}
 
 
 @pytest.mark.asyncio
