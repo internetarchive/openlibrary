@@ -206,7 +206,8 @@ class _HttpCall:
 
 class TimedTransport(httpx.AsyncBaseTransport):
     """Times every request an ``httpx.AsyncClient`` sends, e.g.
-    ``httpx.AsyncClient(transport=TimedTransport("solr"))``.
+    ``httpx.AsyncClient(transport=TimedTransport("solr"))``. That client ignores the
+    proxy environment variables; for one that must keep them, use ``timed_async_client``.
 
     Requests are timed as ``name`` unless they name themselves, e.g.
     ``client.get(url, extensions={"server_timing": "ia-loans"})``.
@@ -261,6 +262,22 @@ class TimedSyncTransport(httpx.BaseTransport):
 
     def close(self) -> None:
         self._transport.close()
+
+
+def timed_async_client(name: str, **kwargs) -> httpx.AsyncClient:
+    """An ``httpx.AsyncClient(**kwargs)`` whose requests are timed as ``name``.
+
+    Unlike ``AsyncClient(transport=TimedTransport(name))``, it keeps ``HTTP(S)_PROXY`` and
+    ``NO_PROXY`` from the environment: httpx drops them when given a transport, so calls to
+    hosts that are only reachable through the proxy (e.g. BetterWorldBooks) would hang.
+    """
+    return _time_transports(name, httpx.AsyncClient(**kwargs))
+
+
+def _time_transports(name: str, client: httpx.AsyncClient) -> httpx.AsyncClient:
+    client._transport = TimedTransport(name, client._transport)
+    client._mounts = {pattern: transport and TimedTransport(name, transport) for pattern, transport in client._mounts.items()}
+    return client
 
 
 class _TimedAsyncStream(httpx.AsyncByteStream):
