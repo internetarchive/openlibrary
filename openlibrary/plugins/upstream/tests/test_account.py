@@ -313,6 +313,56 @@ class TestAccountLoginSetCookies:
         mock_web.setcookie.assert_called_once_with("session", "abc123", expires="")
 
 
+class TestSetScopedRefreshCookie:
+    """Minting + storing the scoped OAuth2 refresh token at login (#15059)."""
+
+    def _token(self, refresh_token="rt-1"):
+        return mock.Mock(refresh_token=refresh_token)
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_flag_off_mints_nothing(self, mock_web):
+        with mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", False):
+            account._set_scoped_refresh_cookie("patron@example.com", "pw")
+        mock_web.setcookie.assert_not_called()
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_mints_and_stores_encrypted_refresh_cookie(self, mock_web):
+        with (
+            mock.patch("openlibrary.plugins.upstream.account.encrypt_token", return_value="ENC"),
+            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
+            mock.patch.object(account.oauth2_client, "request_token_password", return_value=self._token()) as mint,
+        ):
+            account._set_scoped_refresh_cookie("patron@example.com", "pw", remember=True)
+        mint.assert_called_once_with("patron@example.com", "pw")
+        name, value = mock_web.setcookie.call_args[0]
+        assert name == account.oauth2_client.REFRESH_TOKEN_COOKIE
+        assert value == "ENC"
+        assert mock_web.setcookie.call_args.kwargs["httponly"] is True
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_no_password_mints_nothing(self, mock_web):
+        with (
+            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
+            mock.patch.object(account.oauth2_client, "request_token_password") as mint,
+        ):
+            account._set_scoped_refresh_cookie("patron@example.com", "")
+        mint.assert_not_called()
+        mock_web.setcookie.assert_not_called()
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_mint_failure_never_blocks_login(self, mock_web):
+        with (
+            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
+            mock.patch.object(
+                account.oauth2_client,
+                "request_token_password",
+                side_effect=account.oauth2_client.OAuth2TokenError("invalid_grant"),
+            ),
+        ):
+            account._set_scoped_refresh_cookie("patron@example.com", "pw")
+        mock_web.setcookie.assert_not_called()
+
+
 class TestAccountLoginRedirect:
     def setup_method(self):
         self._req_context_token = req_context.set(
