@@ -566,12 +566,14 @@ class Account(web.storage):
         patron.set_data(data, "delete-profile")
 
         # Remove account information from store:
-        del site.get().store[f"account/{username}/verify"]
         del site.get().store[f"account/{username}/password"]
         del site.get().store[f"account-email/{email}"]
         del site.get().store[f"account-email/{email.lower()}"]
         # Delete preferences:
         del site.get().store[f"/people/{username}/preferences"]
+        # The activation link is where _anonymize_tables() gets the anonymous username, so a retry
+        # reuses the same name while it's still here.
+        del site.get().store[f"account/{username}/verify"]
         # Last, the account record, which holds the IA link (see anonymize()). Deleting a key
         # that is already gone is a no-op, so the steps above are safe to repeat.
         del site.get().store[f"account/{username}"]

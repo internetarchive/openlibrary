@@ -325,5 +325,6 @@ def test_delete_infobase_data_removes_the_account_record_last(mock_site):
     account._delete_infobase_data()
 
     deleted = [c.args[0] for c in store.__delitem__.call_args_list]
-    assert deleted[-1] == "account/testuser"
+    # the activation link (the source of the anonymous username), then the account record (the IA link)
+    assert deleted[-2:] == ["account/testuser/verify", "account/testuser"]
     assert "account-email/test@example.com" in deleted
