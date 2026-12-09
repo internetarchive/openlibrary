@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
 
+    # Lets search requests override Solr query parameters, for debugging; off outside local dev.
+    expose_solr_internals_params: bool = False
+
     # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
     # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.
     sentry__dsn: SecretStr | None = Field(None, validation_alias="SENTRY_DSN")

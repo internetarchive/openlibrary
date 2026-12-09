@@ -24,7 +24,6 @@ from infogami.utils.context import context
 from infogami.utils.view import public, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
@@ -51,6 +50,7 @@ from openlibrary.plugins.worksearch.schemes.works import (
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
+from openlibrary.settings import get_settings
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
@@ -1055,7 +1055,7 @@ class search(delegate.page):
         sort = param.get("sort")
         rows = SEARCH_ROWS
 
-        if get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS:
+        if get_settings().expose_solr_internals_params:
             solr_internals_params = SolrInternalsParams.model_validate(dict(params))
         else:
             solr_internals_params = None

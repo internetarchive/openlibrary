@@ -14,7 +14,6 @@ from fastapi.responses import RedirectResponse, Response
 
 from infogami.utils.view import safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.fastapi.search import SearchNavDep, SortLinksDep  # noqa: TC001
@@ -33,6 +32,7 @@ from openlibrary.plugins.worksearch.code import (
     search_param,
     search_q_list,
 )
+from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import req_context
 
 pages = APIRouter(route_class=SitePageRoute)
@@ -66,7 +66,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     sort = param.get("sort")
 
     # Exposes the Solr query internals to admins debugging a search; off outside local dev.
-    solr_internals_params = SolrInternalsParams.model_validate(dict(params)) if get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS else None
+    solr_internals_params = SolrInternalsParams.model_validate(dict(params)) if get_settings().expose_solr_internals_params else None
 
     if param:
         search_response, works, readable_count = await _run_work_search_async(

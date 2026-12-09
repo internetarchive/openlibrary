@@ -43,6 +43,12 @@ def restore_settings_defaults(monkeypatch):
             monkeypatch.setattr(config, name, getattr(config, name, field.default), raising=False)
 
 
+@pytest.fixture(autouse=True)
+def loaded_settings(monkeypatch):
+    """Settings from the env and defaults, loaded as the app loads them at startup."""
+    monkeypatch.setattr("openlibrary.settings._settings", Settings())
+
+
 @pytest.fixture
 def local_dev(monkeypatch):
     """Run the test as if LOCAL_DEV=true."""
