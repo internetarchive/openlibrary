@@ -981,6 +981,9 @@ prune_docker () {
     for arg in "$@"; do
         if [[ "$arg" == "image" ]]; then
             PRUNE_CMD+="docker image prune -f;"
+            # Images pulled by digest keep that name in the containerd image store, so prune never sees them as dangling.
+            # Remove the untagged olbase ones; docker rmi refuses any image a container uses.
+            PRUNE_CMD+='docker images openlibrary/olbase --format "{{.Tag}} {{.ID}}" | grep "^<none> " | cut -d" " -f2 | xargs -r docker rmi 2>/dev/null || true;'
         elif [[ "$arg" == "builder" ]]; then
             read -p "$(yellow "[Warning] Docker on servers MUST NOT be restarted while 'prune builder' running. Continue? [N/y]...")" answer
             answer=${answer:-N}
