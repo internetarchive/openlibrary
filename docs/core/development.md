@@ -70,6 +70,8 @@ Shift the ports, not the dependency graph.
 
 **Config file:** `conf/openlibrary.yml` — add to `.git/info/exclude` so local changes don't show as dirty.
 
+**Typed settings:** settings declared in `openlibrary/settings.py` (so far only `from_address`) have a default in code. A value in `openlibrary.yml` overrides the default, and an env var named `OL_` + the setting name in upper case (e.g. `OL_FROM_ADDRESS`) overrides both. The loaded values are copied onto infogami's `config`, so `config.from_address` still works.
+
 ---
 
 ## Testing

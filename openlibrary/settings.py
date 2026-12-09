@@ -1,0 +1,57 @@
+"""Typed Open Library settings, read from env vars, the YAML config file and defaults.
+
+An env var named ``OL_`` + the field name in upper case (``__`` between nested names) beats
+the YAML config file, which beats the field's default.
+"""
+
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    YamlConfigSettingsSource,
+)
+
+from infogami import config
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore")
+
+    from_address: str = "Open Library <noreply@archive.org>"
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
+
+
+_settings: Settings | None = None
+
+
+def load_settings(config_file: str) -> Settings:
+    """Load the settings, reading the same YAML file passed to infogami.load_config()."""
+
+    class _SettingsFromFile(Settings):
+        model_config = SettingsConfigDict(yaml_file=config_file, title="Settings")
+
+    global _settings
+    _settings = _SettingsFromFile()
+    return _settings
+
+
+def get_settings() -> Settings:
+    if _settings is None:
+        raise RuntimeError("Settings are not loaded yet: call openlibrary.settings.load_settings() first")
+    return _settings
+
+
+def copy_settings_to_infogami_config(settings: Settings) -> None:
+    """Set each setting on infogami's config, where Open Library and infogami code still read it."""
+    for name in type(settings).model_fields:
+        setattr(config, name, getattr(settings, name))

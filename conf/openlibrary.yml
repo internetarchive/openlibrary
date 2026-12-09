@@ -4,7 +4,6 @@ connection_type: hybrid
 
 site: openlibrary.org
 
-from_address: "Open Library <noreply@archive.org>"
 report_spam_address: "Open Library <info@archive.org>"
 
 support_case_notification_address: "Open Library <info@archive.org>"
