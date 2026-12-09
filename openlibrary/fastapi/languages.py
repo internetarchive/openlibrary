@@ -55,8 +55,6 @@ class LanguagesForm(BaseModel):
 
 @pages.get("/languages")
 async def languages_index(form: Annotated[LanguagesForm, Query()], sort_links: SortLinksDep) -> SitePage:
-    # TODO: Retire the web.py `index` handler (it still serves /languages in
-    # production) once production routes /languages here.
     user_lang = get_request_lang()
     body = render_jinja_template(
         "languages/index.html.jinja",
