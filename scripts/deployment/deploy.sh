@@ -1355,7 +1355,9 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     read -p "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")" answer
     answer=${answer:-Y}
     if [[ "$answer" =~ ^[Yy]$ ]]; then
-        if time deploy_k8s "" --push; then
+        # The braces keep `time` the bash keyword: bash 3.2 (macOS's /bin/bash) reads `if time`
+        # as /usr/bin/time, which can't run a shell function.
+        if { time deploy_k8s "" --push; }; then
             k8s_pushed=1
         else
             echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\` runs it again.")"
