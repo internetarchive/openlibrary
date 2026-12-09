@@ -1,9 +1,11 @@
 # Edit Patches (#14750) — live-stack e2e evidence
 
 Captured **2026-12-08** against an isolated local Docker stack built from branch
-`14750/feat/bookworm-edit-submissions` (base `imports-v1`, which contains the P1
-`/api/import/patches` endpoint, PR #14957). Re-runnable via
-[`edit_patches_e2e.sh`](edit_patches_e2e.sh).
+`14750/feat/bookworm-edit-submissions`, rebased onto `imports-v1` after the
+`core/imports/` + `fastapi/imports/` package merge (#14992). The edit engine now
+lives at `openlibrary/core/imports/edit_submissions.py` and rides P1's
+`/api/import/patches` endpoint (`openlibrary/fastapi/imports/patches.py`).
+Re-runnable via [`edit_patches_e2e.sh`](edit_patches_e2e.sh).
 
 The committed [`edit_patches_e2e.sh`](edit_patches_e2e.sh) is self-asserting; a fresh
 run reports **12 passed, 0 failed** across the five scenarios below.
@@ -25,13 +27,13 @@ and the endpoint's `_validate_edit` are present in the container).
 ## Final queue outcomes (one row per submitted Patch)
 
 ```
- id |     ia_id      |  status  |        error        |   ol_key
-----+----------------+----------+---------------------+-------------
-  1 | e2e-clean-1    | modified |                     | /books/OL1M
-  2 | e2e-stale-2    | failed   | version-conflict    |
-  3 | e2e-missing-3  | failed   | edit-target-missing |
-  4 | e2e-listadd-4a | modified |                     | /books/OL1M
-  5 | e2e-listadd-4b | modified |                     | /books/OL1M
+ id | ia_id |  status  |        error        |   ol_key
+----+-------+----------+---------------------+-------------
+  1 | s1    | modified |                     | /books/OL1M
+  2 | s2    | failed   | version-conflict    |
+  3 | s3    | failed   | edit-target-missing |
+  4 | s4a   | modified |                     | /books/OL1M
+  5 | s4b   | modified |                     | /books/OL1M
 ```
 
 ## Scenario 1 — clean `set` applies, revision bumps
@@ -45,7 +47,7 @@ and the endpoint's `_validate_edit` are present in the container).
 ## Scenario 2 — stale `based_on` is a conflict, record NOT clobbered
 
 - `/books/OL1M` now at `revision=2`, `title="E2E Patched Title"`
-- submit `{"edition":"/books/OL1M","based_on":1,"set":{"title":"Stale Overwrite Attempt"}}`
+- submit `{"edition":"/books/OL1M","based_on":1,"set":{"title":"Stale Overwrite"}}`
   → `201` needs_review
 - drain → `POST /api/import` → **`400 version-conflict`**:
   `set.title: changed since based_on (live 'E2E Patched Title' != base 'Kabitā.')`
@@ -84,6 +86,11 @@ and the endpoint's `_validate_edit` are present in the container).
   account), as the shared image's hardcoded `manage-imports` dev login
   (`openlibrary@example.com`) is not seeded here — a dev-credential detail, not the
   edit logic under test.
+- The script adds `import_batch.project_id` (#14961) if the shared dev dump
+  (`scripts/dev-instance/dev_db.pg_dump`) predates it: `schema.py`'s plain
+  `CREATE TABLE` can't add a column to the already-loaded table, so a fresh dev
+  stack otherwise 500s on *any* `/api/import/patches` submit (P1, not edit-specific).
+  Flagged as an imports-v1 dev-provisioning fix; harmless on a current DB.
 - Scenario 4's resubmit reports queue status `modified` even though nothing changed:
   a no-op apply returns `APPLIED` (changed=False) and saves nothing, so the record is
   untouched — idempotency is proven by the record (no duplicate, no revision bump),

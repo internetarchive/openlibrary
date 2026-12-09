@@ -76,6 +76,16 @@ fi
 say "bring up minimal stack ($PROJECT, no solr/covers)"
 dc up -d --no-build db infobase memcached web fast_web
 
+# The shared dev DB (scripts/dev-instance/dev_db.pg_dump) predates import_batch's
+# project_id column (#14961); schema.py's plain CREATE TABLE can't add a column to
+# the already-loaded table, so register_schema() skips it and P1's submit path
+# 500s. Reconcile idempotently so the stack matches the branch schema. Harmless on
+# a correctly-provisioned DB; tracked as an imports-v1 dev-provisioning fix.
+say "reconcile branch schema (add import_batch.project_id if the dev dump lacks it)"
+dc exec -T db psql -U postgres openlibrary -c \
+  "ALTER TABLE import_batch ADD COLUMN IF NOT EXISTS project_id integer default null;
+   CREATE INDEX IF NOT EXISTS import_batch_project_id_idx ON import_batch(project_id);" >/dev/null 2>&1
+
 say "wait for the API"
 for _ in $(seq 1 60); do
   curl -sf -o /dev/null --max-time 4 "$BASE/books/OL1M.json" && break || sleep 3
