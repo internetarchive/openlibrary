@@ -274,6 +274,7 @@ def timed_async_client(name: str, **kwargs) -> httpx.AsyncClient:
     return _time_transports(name, httpx.AsyncClient(**kwargs))
 
 
+# Separate from timed_async_client so no line assigns httpx.AsyncClient(), which the no-bare-httpx-async-client hook rejects.
 def _time_transports(name: str, client: httpx.AsyncClient) -> httpx.AsyncClient:
     client._transport = TimedTransport(name, client._transport)
     client._mounts = {pattern: transport and TimedTransport(name, transport) for pattern, transport in client._mounts.items()}
