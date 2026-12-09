@@ -11,7 +11,6 @@ from typing import Any
 import web
 
 import openlibrary.plugins.openlibrary.filters as stats_filters
-from infogami import config
 from infogami.utils import stats
 from infogami.utils.app import find_mode, find_page, find_view
 from openlibrary.core import stats as graphite_stats
@@ -19,6 +18,23 @@ from openlibrary.core import stats as graphite_stats
 logger = logging.getLogger("openlibrary.stats")
 
 filters: dict[str, Any] = {}
+
+# Page load times sent to Graphite, by metric name. "filter" names a function in filters.py that
+# picks the requests to time; "time" is the stats_summary entry to send.
+PAGELOAD_STATS: dict[str, dict[str, str]] = {
+    "ol.pageload.all": {"filter": "all", "time": "total"},
+    "ol.pageload.all.loggedin": {"filter": "loggedin", "time": "total"},
+    "ol.pageload.all.not_loggedin": {"filter": "not_loggedin", "time": "total"},
+    "ol.pageload.books": {"filter": "url", "pattern": r"/books/OL\d+M", "time": "total"},
+    "ol.pageload.works": {"filter": "url", "pattern": r"/works/OL\d+W", "time": "total"},
+    "ol.pageload.authors": {"filter": "url", "pattern": r"/authors/OL\d+A", "time": "total"},
+    "ol.pageload.home": {"filter": "url", "pattern": "^/$", "time": "total"},
+    "ol.pageload.recentchanges": {"filter": "url", "pattern": "/recentchanges.*", "time": "total"},
+    "ol.pageload.lists": {"filter": "url", "pattern": "/lists", "time": "total"},
+    "ol.pageload.readapi": {"filter": "url", "pattern": "/api/volumes/.*", "time": "total"},
+    "ol.pageload.search": {"filter": "url", "pattern": "/search", "time": "total"},
+    "ol.pageload.subjects": {"filter": "url", "pattern": "/subjects/.+", "time": "total"},
+}
 
 
 def evaluate_and_store_stat(name, stat, summary):
@@ -28,14 +44,14 @@ def evaluate_and_store_stat(name, stat, summary):
     if not summary:
         return
     try:
-        f = filters[stat.filter]
+        f = filters[stat["filter"]]
     except KeyError:
-        logger.warning("Filter %s not registered", stat.filter)
+        logger.warning("Filter %s not registered", stat["filter"])
         return
     try:
         if f(**stat):
             if "time" in stat:
-                graphite_stats.put(name, summary[stat.time]["time"] * 100)
+                graphite_stats.put(name, summary[stat["time"]]["time"] * 100)
             elif "count" in stat:
                 # print "Storing count for key %s"%stat.count
                 # XXX-Anand: where is the code to update counts?
@@ -51,8 +67,8 @@ def update_all_stats(stats_summary):
     """
     Run through the filters and record requested items in graphite
     """
-    for stat in config.get("stats", []):
-        evaluate_and_store_stat(stat, config.stats.get(stat), stats_summary)
+    for name, stat in PAGELOAD_STATS.items():
+        evaluate_and_store_stat(name, stat, stats_summary)
 
 
 def stats_hook():
