@@ -34,7 +34,7 @@ async def get_solr_updater_events(solr_next=False) -> list[GraphiteEvent]:
         if not indexed_through:
             raise ValueError(f"{service}'s {transactions_offset_file} has no indexed_through")
         last_processed_timestamp = int(datetime.fromisoformat(indexed_through).timestamp())
-        if latest_transaction := offset.get("latest_transaction"):
+        if (latest_transaction := offset.get("latest_transaction")) is not None:
             events.append(GraphiteEvent(path=f"{prefix}.solr_updater_transaction", value=offset["transaction"], timestamp=now))
             events.append(GraphiteEvent(path=f"{prefix}.solr_updater_latest_transaction", value=latest_transaction, timestamp=now))
     else:
