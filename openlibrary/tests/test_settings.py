@@ -1,4 +1,5 @@
 import pytest
+import web
 
 from infogami import config
 from openlibrary import settings
@@ -57,3 +58,80 @@ def test_copy_settings_to_infogami_config(monkeypatch):
     copy_settings_to_infogami_config(Settings(from_address="Test <test@example.org>"))
 
     assert config.from_address == "Test <test@example.org>"
+
+
+@pytest.fixture
+def copy_env_to_config(monkeypatch):
+    """Copy Settings read from the env onto infogami config, leaving from_address as it was."""
+    monkeypatch.setattr(config, "from_address", config.from_address)
+    return lambda: copy_settings_to_infogami_config(Settings())
+
+
+def test_env_var_replaces_nested_yaml_value(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "sentry", web.storage(enabled=True, dsn="from-yaml"), raising=False)
+    monkeypatch.setenv("SENTRY_DSN", "from-env")
+
+    copy_env_to_config()
+
+    assert config.sentry.dsn == "from-env"
+    assert config.sentry.enabled is True
+
+
+@pytest.mark.parametrize("env_value", [None, ""])
+def test_yaml_value_kept_when_env_var_unset_or_empty(monkeypatch, copy_env_to_config, env_value):
+    monkeypatch.setattr(config, "sentry", web.storage(dsn="from-yaml"), raising=False)
+    if env_value is None:
+        monkeypatch.delenv("SENTRY_DSN", raising=False)
+    else:
+        monkeypatch.setenv("SENTRY_DSN", env_value)
+
+    copy_env_to_config()
+
+    assert config.sentry.dsn == "from-yaml"
+
+
+@pytest.mark.parametrize("features", [None, web.storage(debug="enabled", other=1)])
+def test_missing_or_non_mapping_parents_are_replaced(monkeypatch, copy_env_to_config, features):
+    monkeypatch.setattr(config, "features", features, raising=False)
+    monkeypatch.setenv("DEBUG_FEATURE_TOKEN", "x")
+
+    copy_env_to_config()
+
+    assert config.features.debug.value == "x"
+    if features:
+        assert config.features.other == 1
+
+
+def test_top_level_key(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "otp_seed", "from-yaml", raising=False)
+    monkeypatch.setenv("OTP_SEED", "from-env")
+
+    copy_env_to_config()
+
+    assert config.otp_seed == "from-env"
+
+
+def test_json_env_var_replaces_mapping(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "lenny_nodes", web.storage(old=web.storage(issuer="from-yaml")), raising=False)
+    monkeypatch.setenv("LENNY_NODES_JSON", '{"lenny": {"issuer": "https://example.org", "client_secret": "s3cret"}}')
+    assert "s3cret" not in repr(Settings())
+
+    copy_env_to_config()
+
+    assert set(config.lenny_nodes) == {"lenny"}
+    assert config.lenny_nodes["lenny"] == {"issuer": "https://example.org", "client_secret": "s3cret"}
+
+
+def test_invalid_json_names_the_variable_not_the_value(monkeypatch):
+    monkeypatch.setenv("LENNY_NODES_JSON", "{not json hunter2")
+
+    with pytest.raises(ValueError, match="LENNY_NODES_JSON") as excinfo:
+        Settings()
+
+    assert "hunter2" not in str(excinfo.value)
+
+
+def test_secrets_are_not_read_from_yaml(config_file):
+    loaded = load_settings(config_file("sentry__dsn: from-yaml\nlenny_nodes: {lenny: {issuer: https://example.org}}\n"))
+    assert loaded.sentry__dsn is None
+    assert loaded.lenny_nodes is None
