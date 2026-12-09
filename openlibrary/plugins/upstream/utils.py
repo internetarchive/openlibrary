@@ -1721,8 +1721,7 @@ def setup() -> None:
     web.template.Template.globals["phrase_query"] = phrase_query
     web.template.Template.globals["all_words_query"] = all_words_query
 
-    if config.get("use_gzip") is True:
-        config.middleware.append(GZipMiddleware)
+    config.middleware.append(GZipMiddleware)
 
 
 if __name__ == "__main__":

@@ -27,9 +27,6 @@ coverstore_public_url: http://localhost:7075
 
 state_dir: var/run
 
-# enable http compression
-use_gzip: True
-
 admin_password: admin123
 errorlog: /var/log/openlibrary/ol-errors
 login_cookie_name: session
