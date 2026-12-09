@@ -9,9 +9,9 @@ import pytest
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.solr_updater import solr_updater
+from scripts.solr_updater import solr_updater, transaction_log
 from scripts.solr_updater.solr_updater import parse_log
-from scripts.solr_updater.transaction_log import TransactionsOffset
+from scripts.solr_updater.transaction_log import TransactionLog, TransactionsOffset
 
 
 class TestParseLog:
@@ -352,3 +352,48 @@ def test_switching_back_to_infobase_log_replays_transactions_day(tmp_path, monke
 
     assert seeked.value.args == ("2026-11-03:0",)
     assert log_offset_file.read_text() == "2026-11-03:0"
+
+
+class TestFindReadThrough:
+    def transaction_rows(self, ids: list[int]) -> list[dict]:
+        return [
+            {
+                "xmin": 1,
+                "xmax": 5,
+                "id": tx_id,
+                "created": dt.datetime(2026, 11, 3, 12, tx_id),
+                "action": "update",
+                "author": None,
+                "ip": None,
+                "comment": None,
+                "changed_key": f"/works/OL{tx_id}W",
+                "current_data": None,
+                "previous_data": None,
+            }
+            for tx_id in ids
+        ]
+
+    def test_caught_up_is_the_time_of_the_read(self, monkeypatch):
+        async def fetch_all(query, params):
+            return self.transaction_rows([1, 2])
+
+        monkeypatch.setattr(transaction_log.async_db, "fetch_all", fetch_all)
+        log = TransactionLog(0, batch_size=100)
+        before = dt.datetime.now(dt.UTC)
+        asyncio.run(log.read())
+        assert before <= asyncio.run(log.find_read_through()) <= dt.datetime.now(dt.UTC)
+
+    def test_behind_is_when_the_offset_transaction_was_created(self, monkeypatch):
+        async def fetch_all(query, params):
+            return self.transaction_rows([1, 3])
+
+        async def get_transaction_created_at(offset):
+            assert offset == 1
+            return dt.datetime(2026, 11, 3, 12, 1)
+
+        monkeypatch.setattr(transaction_log.async_db, "fetch_all", fetch_all)
+        monkeypatch.setattr(transaction_log, "get_transaction_created_at", get_transaction_created_at)
+        # Waiting on transaction 2, which hasn't committed yet.
+        log = TransactionLog(0, batch_size=100)
+        asyncio.run(log.read())
+        assert asyncio.run(log.find_read_through()) == dt.datetime(2026, 11, 3, 12, 1, tzinfo=dt.UTC)

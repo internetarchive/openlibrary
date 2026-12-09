@@ -53,3 +53,29 @@ async def test_get_solr_updater_lag_event(httpx_mock):
 
         event = await get_solr_updater_lag_event(solr_next=True)
         assert event == GraphiteEvent(path="stats.ol.solr_next.solr_updater_lag", value=600, timestamp=now_epoch)
+
+
+@pytest.mark.asyncio
+async def test_get_solr_updater_lag_event_from_transactions_offset():
+    """With the transactions source, the lag comes from the offset file's indexed_through."""
+    mock_bash_result = MagicMock()
+    mock_bash_result.stdout = '{"transaction": 1234, "force_update": 7, "indexed_through": "2026-02-02T23:47:56Z"}\n'
+    now_epoch = int(datetime.fromisoformat("2026-02-02T23:47:56Z").timestamp()) + 600
+
+    with (
+        patch("scripts.monitoring.solr_updater_monitor.bash_run", return_value=mock_bash_result),
+        patch("scripts.monitoring.solr_updater_monitor.time.time", return_value=now_epoch),
+    ):
+        event = await get_solr_updater_lag_event(solr_next=False)
+    assert event == GraphiteEvent(path="stats.ol.solr.solr_updater_lag", value=600, timestamp=now_epoch)
+
+
+@pytest.mark.asyncio
+async def test_get_solr_updater_lag_event_without_indexed_through():
+    mock_bash_result = MagicMock()
+    mock_bash_result.stdout = '{"transaction": 1234, "force_update": 7}\n'
+    with (
+        patch("scripts.monitoring.solr_updater_monitor.bash_run", return_value=mock_bash_result),
+        pytest.raises(ValueError, match="indexed_through"),
+    ):
+        await get_solr_updater_lag_event(solr_next=False)

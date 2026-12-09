@@ -59,6 +59,8 @@ class TransactionsOffset(BaseModel):
     """Infobase ``transaction.id``. Every transaction at or below it is indexed (or was rolled back)."""
     force_update: int
     """``seq`` of the last ``/admin/solr`` force-update request indexed."""
+    indexed_through: dt.datetime | None = None
+    """Every edit made before this time (UTC) is indexed. Only the lag monitor reads it."""
 
 
 class TransactionLog:
@@ -84,6 +86,8 @@ class TransactionLog:
         self.missing_ids: dict[int, int] = {}
         # When the newest transaction read was created, to log how far behind we are.
         self.last_created_at: dt.datetime | None = None
+        # When the last read started, if it found every transaction committed by then.
+        self.caught_up_at: dt.datetime | None = None
 
     @property
     def offset(self) -> int:
@@ -91,6 +95,7 @@ class TransactionLog:
 
     async def read(self) -> tuple[list[str], int]:
         """Read the next batch: the keys to reindex, and how many transactions were read."""
+        started_at = dt.datetime.now(dt.UTC)
         rows = await async_db.fetch_all(
             """
             WITH snap AS (
@@ -144,6 +149,7 @@ class TransactionLog:
                 self.highest_seen_id = tx_id
         # Every transaction that could have held these ids has finished, so they were rolled back.
         self.missing_ids = {tx_id: xmax_when_missed for tx_id, xmax_when_missed in self.missing_ids.items() if xmin < xmax_when_missed}
+        self.caught_up_at = started_at if len(read_ids) < self.batch_size and not self.missing_ids else None
 
         excluded_ids = self._find_excluded_ids(rows)
         keys = []
@@ -158,6 +164,13 @@ class TransactionLog:
                 before = set(find_keys(json.loads(row["previous_data"])))
                 keys.extend(before - set(find_keys(json.loads(row["current_data"]))))
         return list(dict.fromkeys(keys)), len(read_ids)
+
+    async def find_read_through(self) -> dt.datetime | None:
+        """Find the time (UTC) every edit made before it has been read."""
+        if self.caught_up_at:
+            return self.caught_up_at
+        created = await get_transaction_created_at(self.offset)
+        return created.replace(tzinfo=dt.UTC) if created else None
 
     def _find_excluded_ids(self, rows: list[dict]) -> set[int]:
         if not self.exclude:
