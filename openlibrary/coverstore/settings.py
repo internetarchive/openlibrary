@@ -52,7 +52,3 @@ class CoverstoreSettings(YamlFileSettings):
     sentry__dsn: SecretStr | None = Field(None, validation_alias="COVERSTORE_SENTRY_DSN")
     # The same IA proxy as the main app's. Not HTTP_PROXY: HTTP libraries read that name themselves.
     http_proxy: SecretStr | None = Field(None, validation_alias="OL_HTTP_PROXY")
-
-
-def load_settings(config_file: str) -> CoverstoreSettings:
-    return CoverstoreSettings.from_yaml_file(config_file)
