@@ -16,7 +16,7 @@ Apache Solr 10 is Open Library's search index. It powers all search pages, the P
 OL database (postgres/infobase)
     │
     │  solr-updater daemon (scripts/solr_updater/solr_updater.py)
-    │  reads the Infobase log (default) or the transaction table → extract changed OL keys
+    │  reads the transaction table (default) or the Infobase log → extract changed OL keys
     ▼
 openlibrary/solr/update.py → update_keys()
     │  runs updaters in order: EditionSolrUpdater → WorkSolrUpdater → AuthorSolrUpdater → ListSolrUpdater
@@ -207,7 +207,7 @@ curl "http://localhost:8983/solr/openlibrary/select?q=frankenstein&rows=3&wt=jso
 
 ### solr-updater daemon
 
-`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the Infobase `/log/{offset}` (default) or the `transaction` table (`--source database`, `scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
+`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (default, `scripts/solr_updater/transaction_log.py`) or the Infobase `/log/{offset}` (`--source infobase`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
 
 **OSP data**: `osp_totals.db` (Open Syllabus Project citation counts) is used by `WorkSolrBuilder` to populate `osp_count`. It is opt-in: when `OSP_DUMP=1` is set (production does), the solr-updater and `make reindex-solr` download it from IA to `/solr-updater-data/osp_totals.db`. Local dev leaves it unset, so `osp_count` stays empty and startup skips the download. To work on OSP sorting or notable authors locally, run `docker compose run --rm -e OSP_DUMP=1 home make reindex-solr`.
 
