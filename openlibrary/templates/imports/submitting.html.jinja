@@ -1,6 +1,6 @@
 {#
   Submitting a Patch — the live public path is a Batch of JSONL Patches POSTed to
-  /import/batch/new by a logged-in user (held for review for most accounts).
+  /imports/batches/new by a logged-in user (held for review for most accounts).
   Covers batch/project concepts, the admin review process (the needs_review vs
   pending split), monitoring, and the restricted /api/import "Direct API" with its
   response contract.
@@ -75,7 +75,7 @@
             The response is an HTML results page naming your new <strong>Batch #&lt;id&gt;</strong> and a count of records
             <strong>submitted</strong>, <strong>queued</strong> and <strong>skipped</strong> (with the reason for any skips).
             Note that id — it's how you <a href="#monitoring">monitor</a> the batch at
-            <code>/import/batch/&lt;id&gt;</code>. There is no JSON response or machine-readable status endpoint yet; a
+            <code>/imports/batches/&lt;id&gt;</code>. There is no JSON response or machine-readable status endpoint yet; a
             programmatic poller reads the batch page today. A JSON submit-and-monitor contract is the
             <a href="#api">Proposed Imports API</a> below.
         </p>
@@ -119,7 +119,7 @@
     <section class="ds-section" id="monitoring">
         <h3 class="ds-section__title">Monitoring your imports</h3>
         <p class="ds-section__blurb">
-            Open <code>/import/batch/&lt;id&gt;</code> to see every Patch in the Batch, its status, and a running count by
+            Open <code>/imports/batches/&lt;id&gt;</code> to see every Patch in the Batch, its status, and a running count by
             status — a machine-readable <a href="#api"><code>GET /api/import/batches/{batch_id}</code></a> is Proposed. These
             are the values an <code>import_item</code> can hold as it travels from submission to its final outcome:
         </p>

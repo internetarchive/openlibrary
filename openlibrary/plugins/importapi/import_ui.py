@@ -16,8 +16,31 @@ from openlibrary.core.vendors import get_amazon_metadata
 from openlibrary.utils.request_context import site
 
 
-class import_preview(delegate.page):
+class LegacyImportPreviewRedirect(delegate.page):
+    """
+    Permanently redirect the retired ``/import/preview`` UI page to
+    ``/imports/preview`` (#14960). The JSON API at ``/import/preview.json`` is
+    served by FastAPI and must keep its path, so a request carrying an encoding
+    suffix (``.json``) is never rewritten here -- it is left to 404 in web.py
+    rather than 301'd onto a path that has no API route.
+    """
+
     path = "/import/preview"
+
+    def GET(self):
+        raise self._redirect()
+
+    def POST(self):
+        raise self._redirect(status="308 Permanent Redirect")
+
+    def _redirect(self, status="301 Moved Permanently"):
+        if web.ctx.get("encoding"):
+            raise web.notfound()
+        raise web.redirect("/imports/preview" + (web.ctx.query or ""), status)
+
+
+class import_preview(delegate.page):
+    path = "/imports/preview"
     """Preview page for import API."""
 
     def GET(self):

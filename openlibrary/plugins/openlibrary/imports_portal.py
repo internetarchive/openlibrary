@@ -52,7 +52,7 @@ LOGIN_URL = "https://openlibrary.org/account/login.json"
 DEVELOPERS_API_URL = "/developers/api"
 # The public submission path today: a logged-in user POSTs JSONL (file or pasted
 # text) here. Non-admins land in needs_review; admins go straight to pending.
-BATCH_NEW_URL = "/import/batch/new"
+BATCH_NEW_URL = "/imports/batches/new"
 # Work and Author merges live in the separate Librarian Merge Queue, surfaced as a
 # top-level tab rather than a Patch flavor. MERGE_QUEUE_URL is the live queue;
 # MERGES_DOC_URL is this portal's page documenting it.
@@ -733,7 +733,7 @@ class FailureReason:
     body: str
 
 
-# The failure vocabulary a real batch shows (e.g. /import/batch/1693). Several are
+# The failure vocabulary a real batch shows (e.g. /imports/batches/1693). Several are
 # specific to Patches whose source is an Internet Archive item.
 FAILURE_REASONS = (
     FailureReason("missing-required-field", "A required field was absent."),

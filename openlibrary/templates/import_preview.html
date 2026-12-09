@@ -6,7 +6,7 @@ $def with (md_provider_factory, req, result=None)
 
 <div id="contentBody">
     $ is_json = bool(req) and req.metadata_provider.id_name == 'json'
-    <form method="POST" action="/import/preview" class="import-preview__form">
+    <form method="POST" action="/imports/preview" class="import-preview__form">
         <select aria-label="select provider" name="provider" required>
             $for prefix, provider in md_provider_factory.metadata_providers.items():
                 <option
@@ -151,7 +151,7 @@ $def with (md_provider_factory, req, result=None)
                 </section>
             <hr>
 
-        <form method="POST" action="/import/preview">
+        <form method="POST" action="/imports/preview">
             <input type="hidden" name="provider" value="$req.metadata_provider.id_name">
             <input type="hidden" name="identifier" value="$req.identifier">
             <input type="hidden" name="save" value="true">

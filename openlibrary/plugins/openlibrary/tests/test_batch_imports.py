@@ -10,13 +10,13 @@ class TestBatchImportPendingView:
     @pytest.mark.parametrize(
         ("query", "expected"),
         [
-            ("", "/import/batch?status=needs_review"),
-            ("?page=2&sort=added_time+asc", "/import/batch?status=needs_review&page=2&sort=added_time+asc"),
-            ("?status=failed&page=3", "/import/batch?status=needs_review&page=3"),
+            ("", "/imports/batches?status=needs_review"),
+            ("?page=2&sort=added_time+asc", "/imports/batches?status=needs_review&page=2&sort=added_time+asc"),
+            ("?status=failed&page=3", "/imports/batches?status=needs_review&page=3"),
         ],
     )
     def test_redirects_preserving_query(self, monkeypatch, query, expected):
-        for name, value in {"path": "/import/batch/pending", "home": "", "query": query, "headers": [], "status": None}.items():
+        for name, value in {"path": "/imports/batches/pending", "home": "", "query": query, "headers": [], "status": None}.items():
             monkeypatch.setattr(web.ctx, name, value, raising=False)
         with pytest.raises(web.Redirect):
             code.BatchImportPendingView().GET()
