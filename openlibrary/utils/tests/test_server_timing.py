@@ -9,7 +9,9 @@ import web
 from prometheus_client import REGISTRY
 
 from infogami.utils import stats
+from openlibrary.core import vendors
 from openlibrary.core.jinja import get_jinja_env
+from openlibrary.plugins.upstream import lenny
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.solr import Solr
@@ -193,6 +195,9 @@ def test_all_metric_names_are_valid():
         "ia-loans",
         "ia-fts",
         "ia-metadata",
+        "lenny-loans",
+        "affiliate",
+        "bwb",
     } <= names
     for name in names:
         assert re.fullmatch(TOKEN, name), name
@@ -242,3 +247,12 @@ def test_calls_are_labelled_with_the_server(monkeypatch):
     with server_timing.timed("svc-server"):
         pass
     assert REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"server": "webpy", "call": "svc-server", "outcome": "ok"}) == 1
+
+
+@pytest.mark.asyncio
+async def test_per_event_loop_clients_name_their_calls(timings, httpx_mock):
+    httpx_mock.add_response(json={"loans": []})
+    httpx_mock.add_response(status_code=503)
+    await lenny.fetch_node_loans("http://lenny", "token", 1)
+    await vendors._get_betterworldbooks_metadata("9780140328721")
+    assert {name: (count, failures) for name, (count, _, failures) in timings.snapshot().items()} == {"lenny-loans": (1, 0), "bwb": (1, 1)}

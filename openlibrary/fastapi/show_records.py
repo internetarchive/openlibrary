@@ -57,7 +57,7 @@ def archive_org_error(error: httpx.HTTPError) -> SitePage:
 
 async def fetch_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
     """GET an archive.org URL, following its redirect to a storage node."""
-    response = await get_async_session().get(url, headers=headers, timeout=TIMEOUT, follow_redirects=True)
+    response = await get_async_session().get(url, headers=headers, timeout=TIMEOUT, follow_redirects=True, extensions={"server_timing": "ia-download"})
     response.raise_for_status()
     return response.content
 

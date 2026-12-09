@@ -89,7 +89,7 @@ from openlibrary.core.provider_tokens import (
 )
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils import extract_numeric_id_from_olid
+from openlibrary.utils import extract_numeric_id_from_olid, server_timing
 from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.lenny")
@@ -472,7 +472,7 @@ def access_token_for(username: str, provider_name: str) -> str | None:
     return grant.access_token if grant else None
 
 
-_loans_client = cache_per_event_loop(httpx.AsyncClient)
+_loans_client = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("lenny-loans")))
 """One client per event loop, never one per process.
 
 ``async_bridge`` runs its own loop on its own thread, so a process-wide
