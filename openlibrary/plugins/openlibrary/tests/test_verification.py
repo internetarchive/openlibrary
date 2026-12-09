@@ -180,10 +180,49 @@ class TestCookieValidationProcessor:
         assert result == "ok"
         assert called
 
-    def test_unknown_format_session_cookie_passes_through(self, monkeypatch):
-        """Non-OL session cookies (unknown format) should not invalidate the session."""
+    def test_unknown_format_session_cookie_rechallenges(self, monkeypatch):
+        """An unknown-format (unsigned/junk) ``session`` cookie must NOT clear the human
+        check: ``verify_session_cookie`` passes unknown formats so OL doesn't invalidate
+        foreign cookies, but that leniency can't be allowed to launder a junk
+        ``session=<anything>`` past the bot gate. Only a signed ``/people/...`` session
+        qualifies. Fail open: clear and re-challenge, not 403."""
+        cleared = []
         monkeypatch.setattr(web, "cookies", lambda: {"session": "some-other-format-token"})
+        monkeypatch.setattr(web, "setcookie", lambda *a, **kw: cleared.append((a, kw)))
+        monkeypatch.setattr(web, "seeother", FakeSeeOther)
         handler, called = self._make_handler()
-        result = self.processor(handler)
-        assert result == "ok"
-        assert called
+        with pytest.raises(FakeSeeOther) as exc_info:
+            self.processor(handler)
+        assert not called
+        assert "/verify_human" in exc_info.value.url
+        assert cleared
+        assert cleared[0][0][0] == "session"
+
+
+class TestCheckHumanCookies:
+    """Unit tests for ``check_human_cookies`` itself (no processor/redirect machinery)."""
+
+    @pytest.fixture(autouse=True)
+    def _cfg(self, monkeypatch):
+        monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)
+        monkeypatch.setattr(config, "login_cookie_name", "session", raising=False)
+
+    def test_junk_session_no_vf_not_verified(self):
+        """A junk/unsigned ``session`` with no ``vf`` must not clear the challenge."""
+        result = model.check_human_cookies({"session": "junk-not-a-real-session"})
+        assert result.verified is False
+        assert result.spoofed == "session"
+
+    def test_forged_people_session_no_vf_not_verified(self):
+        """A ``/people/...``-shaped session with a bad signature is spoofed, not verified."""
+        result = model.check_human_cookies({"session": "/people/hacker,2024-01-01T00:00:00,forgedsig"})
+        assert result.verified is False
+        assert result.spoofed == "session"
+
+    def test_signed_people_session_no_vf_verified(self):
+        """A genuine signed ``/people/...`` session still clears the challenge (fail-open
+        intent preserved: legit logged-in patrons are never locked out)."""
+        valid_session = generate_login_code_for_user("testuser")
+        result = model.check_human_cookies({"session": valid_session})
+        assert result.verified is True
+        assert result.spoofed is None

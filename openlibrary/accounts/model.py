@@ -269,7 +269,11 @@ def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:
             return HumanCookieCheck(verified=True)
         return HumanCookieCheck(spoofed="vf")
     if session:
-        return HumanCookieCheck(verified=True) if session_ok else HumanCookieCheck(spoofed=session_cookie_name)
+        # Mirror the ``vf`` branch: only a genuine signed ``/people/...`` session clears
+        # the challenge. ``session_ok`` alone is too lenient -- ``verify_session_cookie``
+        # returns True for any unknown-format value, so gating on it would let a junk
+        # ``session=<anything>`` cookie launder itself past the human-check bot gate.
+        return HumanCookieCheck(verified=True) if authenticated_session else HumanCookieCheck(spoofed=session_cookie_name)
     return HumanCookieCheck()
 
 
