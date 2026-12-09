@@ -24,13 +24,12 @@ def client(site_page_app) -> TestClient:
 
 @pytest.fixture
 def language_data(monkeypatch) -> None:
-    """The language names and counts Solr would return, without querying it."""
+    """The language names and counts Solr and the database would return, without querying them."""
 
-    async def get_counts(solr_type, ebook_access=None):
-        return EBOOK_COUNTS if solr_type == "edition" else COUNTS
+    async def get_summary():
+        return {"work": COUNTS, "ebook": EBOOK_COUNTS, "names": {key: (name, {}) for key, name in NAMES.items()}}
 
-    monkeypatch.setattr(languages_code, "get_all_language_counts", get_counts)
-    monkeypatch.setattr(languages_code, "get_language_name", lambda key, user_lang: NAMES[key])
+    monkeypatch.setattr(languages_code, "get_language_summary", get_summary)
 
 
 def test_page_lists_languages_by_work_count(client, language_data):

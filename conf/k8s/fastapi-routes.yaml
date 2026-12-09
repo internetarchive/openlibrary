@@ -81,7 +81,6 @@ fastapiRoutes:
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
-    - GET /languages.json
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
     - GET /lists/{olid}/editions.json
@@ -148,6 +147,7 @@ fastapiRoutes:
     - GET /awards/count.json
     - GET /cdn/archive.org/{filename}
     - DELETE /check-ins/{check_in_id}
+    - GET /languages.json
     - GET /observations.json
     - GET /partials/ReadingState.json
     - GET /people/{username}/follows.json

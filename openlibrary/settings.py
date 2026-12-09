@@ -61,6 +61,10 @@ class Settings(YamlFileSettings):
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
 
+    # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
+    # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
+    async_cache_url: str = "mem://"
+
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
 
