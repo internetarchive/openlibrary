@@ -1,20 +1,42 @@
+import pytest
+
 from infogami import config
 from openlibrary.config import PLUGIN_MODULES, SITE_NAME, load_config
 
 
-def test_load_config_sets_infogami_constants(monkeypatch):
+@pytest.fixture
+def infobase_configs(monkeypatch):
+    """Run load_config without infogami's YAML loader, returning what it passes to Infobase."""
     monkeypatch.setattr("openlibrary.config.infogami.load_config", lambda config_file: None)
-    monkeypatch.setattr("openlibrary.config.setup_infobase_config", lambda config_file: None)
-    monkeypatch.setattr("openlibrary.config.server.update_config", lambda infobase: None)
+    infobase_configs = []
+    monkeypatch.setattr("openlibrary.config.server.update_config", infobase_configs.append)
     monkeypatch.setattr(config, "site", "infogami.org")
     monkeypatch.setattr(config, "plugin_modules", [])
     monkeypatch.setattr(config, "login_cookie_name", "infogami_session", raising=False)
     monkeypatch.setattr(config, "infobase", {}, raising=False)
     monkeypatch.setattr(config, "from_address", None, raising=False)
     monkeypatch.setattr("openlibrary.settings._settings", None)
+    return infobase_configs
+
+
+def test_load_config_sets_infogami_constants(monkeypatch, infobase_configs):
+    monkeypatch.setattr("openlibrary.config.setup_infobase_config", lambda config_file: None)
 
     load_config("conf/openlibrary.yml")
 
     assert config.login_cookie_name == "session"
     assert config.site == SITE_NAME
     assert config.plugin_modules == PLUGIN_MODULES
+
+
+def test_env_vars_beat_infobase_yml(monkeypatch, infobase_configs):
+    monkeypatch.setattr(config, "infobase_config_file", "infobase.yml", raising=False)
+    monkeypatch.setenv("INFOBASE_SECRET_KEY", "key-from-env")
+    monkeypatch.setenv("OL_DB_PASSWORD", "password-from-env")
+
+    load_config("conf/openlibrary.yml")
+
+    [infobase] = infobase_configs
+    assert infobase["secret_key"] == "key-from-env"
+    assert infobase["db_parameters"]["password"] == "password-from-env"
+    assert infobase["db_parameters"]["database"] == "openlibrary"

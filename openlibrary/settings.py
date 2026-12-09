@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     admin_password: SecretStr | None = Field(None, validation_alias="OL_ADMIN_PASSWORD")
     otp_seed: SecretStr | None = Field(None, validation_alias="OTP_SEED")
     internal_tests_api_key: SecretStr | None = Field(None, validation_alias="INTERNAL_TESTS_API_KEY")
+    # Infobase, as a library: database reads, password hashing and token encryption. Only the
+    # database/username/password form of infobase.yml's db_parameters reads these two.
+    infobase__db_parameters__username: SecretStr | None = Field(None, validation_alias="OL_DB_USERNAME")
+    infobase__db_parameters__password: SecretStr | None = Field(None, validation_alias="OL_DB_PASSWORD")
+    infobase__secret_key: SecretStr | None = Field(None, validation_alias="INFOBASE_SECRET_KEY")
     features__debug__value: SecretStr | None = Field(None, validation_alias="DEBUG_FEATURE_TOKEN")
     # Third parties
     amazon_creators_api__key: SecretStr | None = Field(None, validation_alias="AMAZON_CREATORS_API_KEY")
