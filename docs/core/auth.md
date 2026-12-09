@@ -68,7 +68,7 @@ After `audit_accounts()` returns, `_set_login_cookies(audit, ol_account, remembe
 
 | Cookie | Value | Notes |
 |--------|-------|-------|
-| `LOGIN_COOKIE_NAME` (`openlibrary.config`) | OL auth token | Standard Infobase session |
+| `LOGIN_COOKIE_NAME` (`openlibrary.utils.cookies`) | OL auth token | Standard Infobase session |
 | `pd` | `"1"` or `""` | Print Disability access flag |
 | `s3` | `encrypt_s3_keys(access, secret)` | `secure=True, httponly=True, samesite="Lax"` |
 | `sfw` | `"yes"` or `""` | Safe-for-work (SafeMode) preference |

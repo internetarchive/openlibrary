@@ -9,7 +9,7 @@ logger = logging.getLogger("openlibrary.stats_filters")
 
 import web
 
-from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 
 
 def all(**params):

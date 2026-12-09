@@ -16,7 +16,6 @@ from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
 from openlibrary.accounts.model import Account, OpenLibraryAccount, clear_cookies
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     admin as admin_stats,
 )
@@ -32,6 +31,7 @@ from openlibrary.i18n import ungettext
 from openlibrary.plugins.admin import new_accounts
 from openlibrary.plugins.openlibrary.pd import get_pd_dashboard_data
 from openlibrary.plugins.upstream import forms, spamcheck
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.admin")

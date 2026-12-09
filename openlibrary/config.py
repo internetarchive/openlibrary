@@ -11,11 +11,9 @@ import yaml
 import infogami
 from infogami import config
 from infogami.infobase import server
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 
 runtime_config: dict[str, Any] = {}
-
-# nginx (docker/nginx.conf, docker/web_nginx.conf) reads the auth cookie by this name; renaming it logs every user out.
-LOGIN_COOKIE_NAME = "session"
 
 # Env var -> dotted path in openlibrary.yml. A set, non-empty env var replaces the
 # YAML value, so Kubernetes can inject secrets from OpenBao while deploys without

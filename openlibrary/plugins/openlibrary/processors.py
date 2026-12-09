@@ -8,12 +8,12 @@ import web
 
 from infogami.utils.context import context
 from openlibrary.accounts import get_current_user
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
 from openlibrary.core.experiments import evaluate_experiments_for_request
 from openlibrary.core.processors import (
     ReadableUrlProcessor,  # noqa: F401 side effects may be needed
 )
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 
 urlsafe = h.urlsafe
 _safepath = h.urlsafe

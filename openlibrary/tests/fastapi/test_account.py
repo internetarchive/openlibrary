@@ -9,11 +9,11 @@ from urllib.parse import unquote
 import pytest
 import web
 
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.fastapi.account import _audit_accounts_sync
 from openlibrary.fastapi.shared.dependencies import get_client_ip
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 _DEFAULT_HEADER = "LOW ak:sk"

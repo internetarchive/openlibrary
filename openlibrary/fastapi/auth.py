@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
-from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 
 logger = logging.getLogger(__name__)
 

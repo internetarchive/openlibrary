@@ -25,7 +25,6 @@ from openlibrary.accounts.model import (
     encrypt_s3_keys,
     generate_login_code_for_user,
 )
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
@@ -47,6 +46,7 @@ from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 

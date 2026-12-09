@@ -23,7 +23,6 @@ from validate_email import validate_email
 from infogami import config
 from infogami.infobase.client import ClientException
 from infogami.utils.view import public, render_template
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers, stats
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
@@ -34,6 +33,7 @@ from openlibrary.core.ratings import Ratings
 from openlibrary.plugins.openlibrary.pd import get_pd_org
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
+from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 try:

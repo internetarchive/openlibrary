@@ -241,7 +241,6 @@ repos:
         - fastapi==0.143.0 # annoyingly, these three needed to be added when we started using contextvars in i18n files
         - simplejson==3.20.2
         - requests==2.34.2
-        - PyYAML==6.0.3 # openlibrary.config, imported by request_context for LOGIN_COOKIE_NAME
 
   - repo: local
     hooks:

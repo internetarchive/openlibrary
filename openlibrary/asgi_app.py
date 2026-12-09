@@ -58,7 +58,8 @@ def _load_legacy_wsgi():
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
-    from openlibrary.config import LOGIN_COOKIE_NAME, apply_env_overrides
+    from openlibrary.config import apply_env_overrides
+    from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 
     ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
     ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
