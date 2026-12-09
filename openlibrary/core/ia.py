@@ -23,13 +23,6 @@ session = httpx.Client(transport=server_timing.TimedSyncTransport("ia"))
 get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("ia")))
 
 
-def setup(config):
-    """Initializes this module from openlibrary config."""
-    global IA_BASE_URL
-
-    IA_BASE_URL = config.get("ia_base_url", "https://archive.org")
-
-
 def get_api_response(url: str, params: dict | None = None) -> dict:
     """
     Makes an API GET request to archive.org, collects stats
