@@ -58,18 +58,19 @@ def _load_legacy_wsgi():
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
-    from openlibrary.config import LOGIN_COOKIE_NAME
+    from openlibrary.config import LOGIN_COOKIE_NAME, PLUGIN_MODULES, SITE_NAME
     from openlibrary.settings import copy_settings_to_infogami_config, load_settings
 
     ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
     ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
 
     config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
 
     infogami.load_config(ol_config_file)
     copy_settings_to_infogami_config(load_settings(ol_config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
+    config.site = SITE_NAME
+    config.plugin_modules = PLUGIN_MODULES
 
     # Configure infobase from YAML reference in openlibrary.yml
     if config.get("infobase_config_file"):

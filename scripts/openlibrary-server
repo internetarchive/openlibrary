@@ -33,14 +33,15 @@ def load_infogami(config_file):
     from infogami.utils import delegate  # noqa: F401 side effects may be needed
 
     config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
 
-    from openlibrary.config import LOGIN_COOKIE_NAME
+    from openlibrary.config import LOGIN_COOKIE_NAME, PLUGIN_MODULES, SITE_NAME
     from openlibrary.settings import copy_settings_to_infogami_config, load_settings
 
     infogami.load_config(config_file)
     copy_settings_to_infogami_config(load_settings(config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
+    config.site = SITE_NAME
+    config.plugin_modules = PLUGIN_MODULES
     setup_infobase_config(config_file)
     config.middleware.append(https_middleware)
 
