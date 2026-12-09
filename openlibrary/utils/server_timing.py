@@ -117,13 +117,17 @@ class RequestTimings:
         with self._lock:
             return any(open_name == name for open_name, _ in self._open.get(threading.get_ident(), ()))
 
-    def _end(self) -> None:
+    def _end(self) -> tuple[str, float] | None:
+        """Close the innermost ``_begin()``; its name and seconds, if it was named."""
         with self._lock:
             if not (stack := self._open.get(threading.get_ident())):
-                return
+                return None
             name, started = stack.pop()
-        if name is not None:
-            self.record(name, time.perf_counter() - started)
+        if name is None:
+            return None
+        seconds = time.perf_counter() - started
+        self.record(name, seconds)
+        return name, seconds
 
 
 _current: ContextVar[RequestTimings | None] = ContextVar("server_timing", default=None)
@@ -405,7 +409,8 @@ def install_legacy_bridge() -> None:
     and ``async_bridge.run()`` waits. Only the outermost call counts, so nothing is
     counted twice; awaited I/O never counts.
 
-    infogami's ``end(error=True)`` is ignored: in-process infobase reports ordinary
+    infobase calls are also observed in ``ol_backend_call_seconds``, always as ``ok``:
+    infogami's ``end(error=True)`` is ignored, since in-process infobase reports ordinary
     not-founds that way."""
     global _bridge_installed
     if _bridge_installed:
@@ -426,7 +431,8 @@ def install_legacy_bridge() -> None:
     def end(**kw):
         if (timings := _current.get()) is None:
             return original_end(**kw)
-        timings._end()
+        if (ended := timings._end()) and ended[0] == "infobase":
+            CALL_SECONDS.labels(_server, "infobase", "ok").observe(ended[1])
         timings._sync_end()
 
     def _db_execute(self, cur, sql_query):

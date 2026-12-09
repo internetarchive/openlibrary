@@ -51,7 +51,7 @@ from infogami.utils.view import (
 from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context
+from openlibrary.utils import normalize_subject_name, request_context, server_timing
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -1390,7 +1390,10 @@ def _get_blog_feeds():
     url = "https://blog.openlibrary.org/feed/"
     try:
         stats.begin("get_blog_feeds", url=url)
-        tree = ET.fromstring(requests.get(url).text)
+        with server_timing.timed("blog-feed") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
+        tree = ET.fromstring(response.text)
     except Exception:
         # Handle error gracefully.
         logging.getLogger("openlibrary").error("Failed to fetch blog feeds", exc_info=True)

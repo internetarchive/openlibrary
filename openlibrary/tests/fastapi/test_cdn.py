@@ -101,7 +101,7 @@ class TestIaJsCdn:
         mock_client, _ = mock_upstream
         fastapi_client.get("/cdn/archive.org/donate.js")
 
-        mock_client.get.assert_called_once_with("https://archive.org/includes/donate.js", timeout=10.0)
+        mock_client.get.assert_called_once_with("https://archive.org/includes/donate.js", timeout=10.0, extensions={"server_timing": "ia-includes"})
 
 
 def test_get_async_session_reuses_one_client_per_loop():

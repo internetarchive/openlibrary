@@ -21,6 +21,7 @@ import logging
 import httpx
 
 from infogami import config
+from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.snippets")
@@ -38,7 +39,7 @@ def _iannotate_url() -> str:
     return config.get("iannotate_url") or DEFAULT_IANNOTATE_URL
 
 
-get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=REQUEST_TIMEOUT))
+get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=REQUEST_TIMEOUT, transport=server_timing.TimedTransport("iannotate")))
 
 
 async def delete_snippet(snippet_id: int) -> bool:
