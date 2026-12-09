@@ -73,8 +73,10 @@ def run(request, deploy_funcs: Path, tmp_path: Path):
             capture_output=True,
             text=True,
             check=False,
+            # So a test that should stop the script fails instead of waiting on a prompt forever.
+            timeout=60,
             env={
-                **os.environ,
+                **{k: v for k, v in os.environ.items() if k != "AUTO"},
                 "DEPLOY_FUNCS": str(deploy_funcs),
                 "SSH_LOG": str(ssh_log),
                 "CURL_ANSWER": curl_answer,
@@ -616,6 +618,7 @@ def test_auto_does_not_overwrite_changes_on_the_servers(run):
     )
     assert rc == 1, out
     assert "Continue anyway? n (auto)" in out
+    assert "Stopping the unattended deploy" in out
     assert "went on" not in out
 
 
@@ -633,3 +636,33 @@ def test_auto_gives_up_on_image_pulls_after_three_tries(run):
     assert rc == 1, out
     assert calls == ["pull"] * 3
     assert "Aborting deployment." in out
+
+
+@pytest.mark.parametrize("failing", ["--push", "--watch"])
+def test_auto_fails_when_kubernetes_does(failing, run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + f'deploy_k8s() {{ step "k8s $2"; [ "$2" != {failing} ]; }}; yes n | deploy_wizard')
+    assert rc == 1, out
+    assert "didn't finish on Kubernetes" in out
+    assert ("restart" in calls) == (failing == "--watch")
+
+
+# For tests of wait_for_olbase_image: Docker Hub has the image after $BUILT_AFTER sleeps.
+OLBASE_WAIT = r"""
+OLBASE_RUN_ID=42
+sleep() { echo sleep >> "$SSH_LOG"; }
+jq() { cat > /dev/null; [ "$(grep -c sleep "$SSH_LOG")" -ge "$BUILT_AFTER" ] && echo "$JQ_ANSWER"; }
+"""
+
+
+def test_auto_waits_a_little_for_docker_hub_after_the_build(run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=2" + OLBASE_WAIT + 'gh() { return 0; }; wait_for_olbase_image; echo "went on"')
+    assert rc == 0, out
+    assert calls == ["sleep", "sleep"]
+    assert "went on" in out
+
+
+def test_auto_stops_at_once_when_the_olbase_build_fails(run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=99" + OLBASE_WAIT + 'gh() { return 1; }; wait_for_olbase_image; echo "went on"')
+    assert rc == 1, out
+    assert calls == []
+    assert "Stopping the unattended deploy" in out

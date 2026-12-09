@@ -243,12 +243,16 @@ ask() {
     printf -v "$name" '%s' "$reply"
 }
 
+stop_unattended() {
+    echo "$(red "[Error] Stopping the unattended deploy: this needs someone to fix it (see above).")"
+    clean_exit
+}
+
 # Wait for Enter after <prompt>, for someone to fix what failed. With AUTO no one will,
 # so end the deploy instead.
 pause() {
     if [ -n "$AUTO" ]; then
-        echo "$(red "[Error] Stopping the unattended deploy: this needs someone to fix it (see above).")"
-        clean_exit
+        stop_unattended
     fi
     read -r -p "$1"
 }
@@ -260,7 +264,7 @@ wait_yn() {
 
     if [ -n "$AUTO" ]; then
         echo "$prompt n (auto)"
-        clean_exit
+        stop_unattended
     fi
     while true; do
         read -p "$prompt (y/n) " yn
@@ -560,23 +564,24 @@ request_olbase_build() {
 
 # Wait until olbase has built DEPLOY_SHA, watching the build start_olbase_build found or started.
 wait_for_olbase_image() {
+    local watch_failed="" rechecks=0
     if [ -n "$OLBASE_RUN_ID" ]; then
         # Ctrl-C here stops only the watch: while it runs, deploy.sh's own Ctrl-C handler
         # (which ends the deploy) is swapped for one that just says so. gh still gets the
         # signal, since a handler, unlike an ignored signal, isn't inherited.
         trap 'echo ""; echo "Stopped watching; checking the image instead."' SIGINT
-        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || true
+        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || watch_failed=1
         trap 'handle_exit' SIGINT
     fi
-    local rechecks=0
     until check_olbase_image_built; do
         if [ -z "$AUTO" ]; then
             read -r -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
-        elif [ $((rechecks += 1)) -le 10 ]; then
-            # Docker Hub can lag the end of the build a little.
+        elif [ -z "$watch_failed" ] && [ $((rechecks += 1)) -le 10 ]; then
+            # Docker Hub can lag the end of the build a little. After a failed build
+            # (or a failed watch), waiting won't bring the image.
             sleep 30
         else
-            pause ""
+            stop_unattended
         fi
     done
     # Keys pressed during the watch (e.g. Enter to check it's alive) would otherwise
@@ -1443,7 +1448,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
 
     # Kubernetes serves all of openlibrary.org's traffic, so the VMs restart while
     # its pods roll out instead of waiting for them.
-    local k8s_pushed=""
+    local k8s_pushed="" k8s_failed=""
     ask answer Y "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         # The braces keep `time` the bash keyword: bash 3.2 (macOS's /bin/bash) reads `if time`
@@ -1451,6 +1456,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         if { time deploy_k8s "" --push; }; then
             k8s_pushed=1
         else
+            k8s_failed=1
             echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\` runs it again.")"
         fi
         echo ""
@@ -1459,7 +1465,10 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     if [ -n "$k8s_pushed" ]; then
         time recreate_services
         echo ""
-        time deploy_k8s "" --watch || echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>} --watch\` runs it again.")"
+        if ! { time deploy_k8s "" --watch; }; then
+            k8s_failed=1
+            echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>} --watch\` runs it again.")"
+        fi
         echo ""
     else
         ask answer N "$(bold "[Now] Restart services? [N/y]...")"
@@ -1475,6 +1484,13 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         read -p "Press Enter to continue..."
 
         slack_message "[Now] Deploy complete, announce in #openlibrary-g, #openlibrary, and #open-librarians-g:" "The Open Library weekly deploy is now complete. See changes here: https://github.com/internetarchive/openlibrary/releases/tag/$LATEST_TAG_NAME. Please respond in this thread if anything seems broken or delightful!"
+    fi
+
+    # An unattended deploy is often checked only by its exit status, and the warnings
+    # above don't change it.
+    if [ -n "$AUTO" ] && [ -n "$k8s_failed" ]; then
+        echo "$(red "[Error] The unattended deploy didn't finish on Kubernetes (see the warnings above).")"
+        clean_exit
     fi
 }
 
