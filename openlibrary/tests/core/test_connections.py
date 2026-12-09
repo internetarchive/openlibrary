@@ -137,7 +137,6 @@ class TestOLConnection:
         monkeypatch.setattr(get_ol_env(), "OL_IN_PROCESS_WRITES", in_process_writes)
         monkeypatch.setattr(config, "connection_type", "hybrid", raising=False)
         monkeypatch.setattr(config, "memcache_servers", None, raising=False)
-        monkeypatch.setattr(config, "upstream_to_www_migration", False, raising=False)
         monkeypatch.setattr(config, "infobase_server", "infobase:7000", raising=False)
         monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
         monkeypatch.setattr(connections, "_update_infobase_config", lambda: None)
@@ -147,4 +146,4 @@ class TestOLConnection:
         conn = connections.OLConnection()
 
         assert [call["type"] for call in calls] == connection_types
-        assert isinstance(conn.conn, connections.HybridConnection) is not in_process_writes
+        assert isinstance(conn.conn.conn, connections.HybridConnection) is not in_process_writes
