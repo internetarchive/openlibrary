@@ -47,8 +47,6 @@ class Settings(BaseSettings):
     sentry__profiles_sample_rate: float = 0.05
     amazon_creators_api__id: str = "internetarchi-20"
     amazon_creators_api__version: str = "3.1"
-    infobase__db_parameters__engine: str = "postgres"
-    infobase__db_parameters__database: str = "openlibrary"
     infobase__account_bot: str = "/people/AccountBot"
     infobase__user_root: str = "/people/"
     infobase__verify_user_email: bool = True

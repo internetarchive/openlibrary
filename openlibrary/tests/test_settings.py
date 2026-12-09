@@ -154,7 +154,14 @@ def test_nested_default_fills_a_gap(monkeypatch, copy_env_to_config):
     copy_env_to_config()
 
     assert config.plugin_worksearch == {"solr_base_url": "http://solr", "spellcheck_count": 3}
-    assert config.infobase["db_parameters"]["engine"] == "postgres"
+    assert config.infobase == {
+        "account_bot": "/people/AccountBot",
+        "user_root": "/people/",
+        "verify_user_email": True,
+        "plugins": ["openlibrary.olbase"],
+        "cache": {"type": "memcache"},
+        "use_transaction_details_table": True,
+    }
 
 
 def test_nested_yaml_value_beats_default(monkeypatch, copy_env_to_config):
@@ -180,3 +187,12 @@ def test_default_leaves_a_non_mapping_parent(monkeypatch, copy_env_to_config):
     copy_env_to_config()
 
     assert config.admin == "not a mapping"
+
+
+def test_db_parameters_stay_unset_without_a_database(copy_env_to_config, monkeypatch):
+    # The affiliate server and the async DB pool treat a missing db_parameters as "no database configured".
+    monkeypatch.setattr(config, "infobase", {}, raising=False)
+
+    copy_env_to_config()
+
+    assert "db_parameters" not in config.infobase
