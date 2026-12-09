@@ -240,11 +240,8 @@ class ItemEdition(dict):
                     return "no-imagecount"
 
         # items start with these prefixes are not books
-        ignore_prefixes = config.get("ia_ignore_prefixes", [])
-        for prefix in ignore_prefixes:
-            # ignore all JSTOR items
-            if itemid.startswith(prefix):
-                return "prefix-blacklisted"
+        if itemid.startswith(("jstor-", "imslp-", "nasa_techdoc_", "gov.uscourts.", "pdfymirrors")):
+            return "prefix-blacklisted"
 
         # Anand - Oct 2013
         # If an item is with noindex=true and it is not marked as

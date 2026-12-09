@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
     from_address: str = "Open Library <noreply@archive.org>"
+    # Seconds to wait on archive.org's loan and search APIs
+    http_request_timeout: int = 30
 
     # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
     # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.

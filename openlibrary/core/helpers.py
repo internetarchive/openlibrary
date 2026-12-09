@@ -301,8 +301,15 @@ def uniq(values, key=None):
     return result
 
 
+AFFILIATE_IDS = {
+    "amazon": "internetarchi-20",
+    "betterworldbooks": "8196539",
+    "bookshop-org": "3112",
+}
+
+
 def affiliate_id(affiliate):
-    return config.get("affiliate_ids", {}).get(affiliate, "")
+    return AFFILIATE_IDS.get(affiliate, "")
 
 
 def bookreader_host() -> str:

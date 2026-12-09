@@ -8,7 +8,7 @@ from openlibrary.core.source_records import get_source_html, get_source_record
     [
         ("ia:isbn_9781555531799", "Internet Archive", "//archive.org/details/isbn_9781555531799"),
         ("promise:bwb_daily_pallets_2021-05-13", "Promise Item", "https://archive.org/details/bwb_daily_pallets_2021-05-13"),
-        ("amazon:0803226616", "amazon.com", "https://www.amazon.com/?tag="),
+        ("amazon:0803226616", "amazon.com", "https://www.amazon.com/?tag=internetarchi-20"),
         ("bwb:9780803226616", "Better World Books", "https://www.betterworldbooks.com/"),
         ("google_books:9780803226616", "Google Books", "https://books.google.com/"),
         ("idb:9780803226616", "ISBNdb", "https://isbndb.com/"),
