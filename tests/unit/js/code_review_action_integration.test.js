@@ -19,6 +19,7 @@ const SCRIPTS = join(ROOT, '.github', 'scripts', 'code_review');
 const load = createRequire(import.meta.url);
 const range = load(join(SCRIPTS, 'range.cjs'));
 const analyzeGate = load(join(SCRIPTS, 'analyze_gate.cjs'));
+const gate = load(join(SCRIPTS, 'gate.cjs'));
 const post = load(join(SCRIPTS, 'post.cjs'));
 const pending = load(join(SCRIPTS, 'pending.cjs'));
 const { SECURITY_REVIEW_STATUS, SUGGESTION_MARKER } = load(join(SCRIPTS, 'shared.cjs'));
@@ -958,12 +959,29 @@ const gateWithThreads = async (findings, reviewThreads, env = { PR: '15002' }) =
     writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,9 +1,9 @@\n+1\n+2\n+3\n+4\n+5\n+6\n+7\n+8\n+9\n');
     const { github } = mockGitHub({ reviewThreads });
     const res = await runScript(analyzeGate.gateAnalysis, { github, context, env: { GITHUB_WORKSPACE: dir, ...env } });
-    return { res, kept: JSON.parse(readFileSync(join(dir, 'review.json'), 'utf8')).findings };
+    const written = JSON.parse(readFileSync(join(dir, 'review.json'), 'utf8'));
+    // `post` checks the uploaded file with the gate again and posts nothing if it fails.
+    assert.ok(gate.check(written, readFileSync(join(dir, 'review.diff'), 'utf8')).publish, 'the uploaded review passes the gate again');
+    return { res, kept: written.findings, written };
 };
 test('analyze-gate: a finding on the lines of an open bot thread is dropped and not counted', async () => {
     const { res, kept } = await gateWithThreads([{ path: 'x', line: 2 }], [botThread()]);
     assert.deepEqual(kept, []);
     assert.equal(res.outputs.public_findings_count, '0');
+});
+test('analyze-gate: a dimension keeps its other findings when one is dropped', async () => {
+    const { kept, written } = await gateWithThreads(
+        [
+            { path: 'x', line: 1 },
+            { path: 'x', line: 9, title: 'other' }
+        ],
+        [botThread()]
+    );
+    assert.deepEqual(
+        kept.map(f => f.title),
+        ['other']
+    );
+    assert.equal(written.dimensions.correctness.status, 'findings');
 });
 test('analyze-gate: a finding elsewhere in the file, or near a thread that does not count, is kept', async () => {
     const keptWith = async (finding, threads) => (await gateWithThreads([finding], threads)).kept.length;

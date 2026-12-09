@@ -89,6 +89,12 @@ async function gateAnalysis({ github, context, core, require, process }) {
                 const threads = await liveThreads({ github, context, prNumber });
                 const before = res.clean.findings.length;
                 res.clean.findings = res.clean.findings.filter(f => !repeatsOpenThread(f, threads));
+                // `post` runs the gate again, which rejects a dimension marked as having findings with none left.
+                for (const [k, d] of Object.entries(res.clean.dimensions)) {
+                    if (d.status !== 'findings' || res.clean.findings.some(f => f.dimension === k)) continue;
+                    res.clean.dimensions[k] =
+                        k === 'security' ? { status: 'none' } : { status: 'none', note: 'Nothing new: open review threads already cover it.' };
+                }
                 if (res.clean.findings.length < before)
                     core.info(`Dropped ${before - res.clean.findings.length} finding(s) that repeat an open review thread.`);
             } catch (e) {
