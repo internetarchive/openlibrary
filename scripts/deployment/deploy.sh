@@ -1231,7 +1231,7 @@ recreate_services() {
 }
 
 # Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.
-# Usage: deploy_k8s [full commit SHA]; defaults to the commit the openlibrary step deployed.
+# Usage: deploy_k8s [full commit SHA] [--push|--watch]; the SHA defaults to the commit the openlibrary step deployed.
 deploy_k8s() {
     if ! command -v python3 &>/dev/null; then
         echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s <sha>\`.")"
@@ -1240,7 +1240,7 @@ deploy_k8s() {
     local sha="${1:-${DEPLOYED_SHA:-}}"
     # `|| return` so a failure returns from here and deploy.sh's ERR trap cleans up.
     # -u keeps its output in order with git's when piped (e.g. into tee).
-    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} || return
+    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} "${@:2}" || return
 }
 
 deploy_wizard() {
@@ -1351,20 +1351,32 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         fi
     fi
 
-    # Before the VM restart: Kubernetes replaces its pods gradually, so the two
-    # halves of production are on different versions only while it rolls out.
+    # Kubernetes serves all of openlibrary.org's traffic, so the VMs restart while
+    # its pods roll out instead of waiting for them.
+    local k8s_pushed=""
     read -p "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")" answer
     answer=${answer:-Y}
     if [[ "$answer" =~ ^[Yy]$ ]]; then
-        time deploy_k8s || echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s <sha>\` runs it again.")"
+        if time deploy_k8s "" --push; then
+            k8s_pushed=1
+        else
+            echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s <sha>\` runs it again.")"
+        fi
         echo ""
     fi
 
-    read -p "$(bold "[Now] Restart services? [N/y]...")" answer
-    answer=${answer:-N}
-    if [[ "$answer" =~ ^[Yy]$ ]]; then
+    if [ -n "$k8s_pushed" ]; then
         time recreate_services
         echo ""
+        time deploy_k8s "" --watch || echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s <sha> --watch\` runs it again.")"
+        echo ""
+    else
+        read -p "$(bold "[Now] Restart services? [N/y]...")" answer
+        answer=${answer:-N}
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            time recreate_services
+            echo ""
+        fi
     fi
 
     read -p "$(bold "[Now] Create and announce release? [N/y]...")" answer
@@ -1400,7 +1412,7 @@ elif [ "$1" == "warm" ]; then
 elif [ "$1" == "tag" ]; then
     tag_deploy
 elif [ "$1" == "k8s" ]; then
-    deploy_k8s "$2"
+    deploy_k8s "${@:2}"
 elif [ "$1" == "review" ]; then
     check_servers_in_sync
 elif [ "$1" == "rebuild" ]; then
@@ -1418,7 +1430,7 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ]; then  # If this works to detect empty
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha>]"
+    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha> [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
