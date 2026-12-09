@@ -552,3 +552,84 @@ def test_the_wizard_skips_the_pull(setup, run, tmp_path):
     assert rc == 0, out
     assert calls == []
     assert "went on" in out
+
+
+def test_the_auto_command_sets_auto_for_the_restart_and_deploy_k8s(run):
+    rc, out, _ = run('set -- auto; source "$DEPLOY_FUNCS"; bash -c \'echo "child AUTO=$AUTO"\'')
+    assert rc == 0, out
+    assert "child AUTO=1" in out
+
+
+# For the unattended wizard: every step is a stub that logs its name, and stdin answers
+# "n" to anything the wizard still reads, so an ask that isn't skipped shows up.
+WIZARD_STEPS = r"""
+SCRIPT_DIR=$(mktemp -d)
+echo "deploy.sh" > "$SCRIPT_DIR/deploy.sh"
+step() { echo "$*" >> "$SSH_LOG"; }
+git() { step "git $1"; }
+check_olbase_image_built() { return 0; }
+start_nexus_warm_early() { :; }
+preflight_checks() { return 0; }
+deploy_olsystem() { step olsystem; }
+wait_for_olbase_image() { :; }
+deploy_openlibrary() { step "openlibrary TAG_DEPLOY=$TAG_DEPLOY"; }
+check_servers_in_sync() { step in-sync; }
+deploy_k8s() { step "k8s $2"; }
+recreate_services() { step restart; }
+tag_release() { step release; }
+"""
+
+
+def test_auto_runs_every_default_step_without_announcing(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "yes n | deploy_wizard")
+    assert rc == 0, out
+    assert calls == [
+        "git checkout",
+        "git pull",
+        "olsystem",
+        "openlibrary TAG_DEPLOY=1",
+        "in-sync",
+        "k8s --push",
+        "restart",
+        "k8s --watch",
+    ]
+    assert "Not announcing (auto): Announce deploy to" in out
+    assert "Press c" not in out
+    assert "[Now] Create and announce release? [N/y]... N (auto)" in out
+
+
+def test_auto_stops_on_a_failed_preflight_check(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "preflight_checks() { return 1; }; yes | deploy_wizard")
+    assert rc == 1, out
+    assert "Stopping the unattended deploy" in out
+    assert "olsystem" not in calls
+
+
+def test_auto_does_not_overwrite_changes_on_the_servers(run):
+    rc, out, _ = run(
+        r"""
+        AUTO=1
+        ssh() { while [ "${1#-}" != "$1" ]; do shift 2; done; [ "$1" = beta.test ] && { echo " M nginx.conf"; return 1; }; return 0; }
+        yes | check_for_local_changes /opt/olsystem
+        echo "went on"
+        """
+    )
+    assert rc == 1, out
+    assert "Continue anyway? n (auto)" in out
+    assert "went on" not in out
+
+
+def test_auto_gives_up_on_image_pulls_after_three_tries(run):
+    rc, out, calls = run(
+        """
+        AUTO=1
+        deploy_images() { echo pull >> "$SSH_LOG"; return 1; }
+        SKIP_OL_TRANSFER_IMAGES=0
+        # Just deploy_openlibrary's image pull loop, as a function so its `local` works.
+        eval "pull_loop() { $(declare -f deploy_openlibrary | sed -n '/local pull_attempts/,/^        done/p') }"
+        pull_loop
+        """
+    )
+    assert rc == 1, out
+    assert calls == ["pull"] * 3
+    assert "Aborting deployment." in out

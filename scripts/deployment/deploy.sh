@@ -82,6 +82,14 @@ WEB_HOSTNAMES="ol-web0 ol-web2 ol-web3"
 ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1 $WEB_HOSTNAMES"
 SERVER_SUFFIX=${SERVER_SUFFIX:-".us.archive.org"}
 
+# `deploy.sh auto`, or AUTO=1: run the wizard unattended. Every question takes its
+# default, the Slack announcements are skipped, and anything that would wait for someone
+# to fix a problem ends the deploy instead. Exported so it survives the wizard restarting
+# itself after a pull, and reaches deploy_k8s.py.
+if [ "${1:-}" == "auto" ]; then
+    AUTO=1
+fi
+export AUTO=${AUTO:-""}
 KILL_CRON=${KILL_CRON:-""}
 SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
 # Set by check_nginx_config when the gate is skipped, so the end-of-deploy
@@ -169,6 +177,10 @@ open_slack_channel() {
 slack_message() {
     local heading=$1 message=$2 key i line note copied="" opened=()
     local hint="  Press c, then 1-${#SLACK_CHANNEL_NAMES[@]} to open each channel and paste. Press Enter once it's posted everywhere."
+    if [ -n "$AUTO" ]; then
+        echo "[Info] Not announcing (auto): ${heading#\[Now\] }"
+        return
+    fi
     if [ -t 1 ]; then
         # Two blank lines at the end: the checklist and hint, redrawn below.
         printf '\033[1m%s\033[0m\n\n\033[1;36m%s\033[0m\n\n\n\n' "$heading" "$message"
@@ -217,10 +229,39 @@ discard_typeahead() {
     [ -t 0 ] && python3 -c 'import sys, termios; termios.tcflush(sys.stdin, termios.TCIFLUSH)' 2>/dev/null || true
 }
 
-# Show a looping y/n prompt
+# Ask <prompt> and set the variable <name> to the answer, or to <default> on Enter.
+# With AUTO, take <default> without asking, and print the question so the log shows it.
+ask() {
+    local name=$1 default=$2 prompt=$3 reply
+    if [ -n "$AUTO" ]; then
+        echo "$prompt $default (auto)"
+        reply=$default
+    else
+        read -r -p "$prompt" reply
+        reply=${reply:-$default}
+    fi
+    printf -v "$name" '%s' "$reply"
+}
+
+# Wait for Enter after <prompt>, for someone to fix what failed. With AUTO no one will,
+# so end the deploy instead.
+pause() {
+    if [ -n "$AUTO" ]; then
+        echo "$(red "[Error] Stopping the unattended deploy: this needs someone to fix it (see above).")"
+        clean_exit
+    fi
+    read -r -p "$1"
+}
+
+# Show a looping y/n prompt. With AUTO the answer is no: these ask whether to go ahead
+# despite a problem.
 wait_yn() {
     local prompt=$1
 
+    if [ -n "$AUTO" ]; then
+        echo "$prompt n (auto)"
+        clean_exit
+    fi
     while true; do
         read -p "$prompt (y/n) " yn
         case $yn in
@@ -332,7 +373,7 @@ deploy_olsystem() {
 
     if [ -z "$PREFLIGHT_PASSED" ]; then
         until preflight_checks; do
-            read -p "Press Enter to retry..."
+            pause "Press Enter to retry..."
         done
     fi
 
@@ -428,8 +469,7 @@ tag_deploy() {
         HEAD_SHA="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
         echo "$(yellow "[Warning] Deploy clone not found; fallback to local repo at $REPO_DIR")"
         echo "          Local HEAD is $HEAD_SHA — confirm this matches what was deployed."
-        read -p "Tag production as $HEAD_SHA from the local repo? [y/N]..." confirm
-        confirm=${confirm:-N}
+        ask confirm N "Tag production as $HEAD_SHA from the local repo? [y/N]..."
         if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
             echo "[Abort] Cancelled. Verify the correct commit is checked out before re-running."
             return 1
@@ -515,7 +555,7 @@ request_olbase_build() {
     start_olbase_build && return
     echo "Start it at https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml with 'Run workflow',"
     echo "branch ${GIT_BRANCH:-master}, and this in the commit SHA field: $DEPLOY_SHA"
-    read -p "Once you've clicked 'Run workflow', press Enter to continue..."
+    pause "Once you've clicked 'Run workflow', press Enter to continue..."
 }
 
 # Wait until olbase has built DEPLOY_SHA, watching the build start_olbase_build found or started.
@@ -528,8 +568,16 @@ wait_for_olbase_image() {
         gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || true
         trap 'handle_exit' SIGINT
     fi
+    local rechecks=0
     until check_olbase_image_built; do
-        read -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
+        if [ -z "$AUTO" ]; then
+            read -r -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
+        elif [ $((rechecks += 1)) -le 10 ]; then
+            # Docker Hub can lag the end of the build a little.
+            sleep 30
+        else
+            pause ""
+        fi
     done
     # Keys pressed during the watch (e.g. Enter to check it's alive) would otherwise
     # answer the next prompt.
@@ -567,7 +615,7 @@ deploy_openlibrary() {
     fi
 
     until preflight_checks; do
-        read -p "Press Enter to retry..."
+        pause "Press Enter to retry..."
     done
 
     check_for_local_changes /opt/openlibrary
@@ -633,9 +681,14 @@ deploy_openlibrary() {
     if [[ "$SKIP_OL_TRANSFER_IMAGES" != "1" ]]; then
         echo ""
         echo "Pull the latest docker images..."
+        local pull_attempts=1
         until deploy_images; do
-            read -p "Pulling images failed, retry? [Y/n] " choice
-            choice=${choice:-Y}
+            # Retrying can fix a dropped download, but not every time.
+            if [ -n "$AUTO" ] && [ $((pull_attempts++)) -ge 3 ]; then
+                choice=n
+            else
+                ask choice Y "Pulling images failed, retry? [Y/n] "
+            fi
             if [[ ! "$choice" =~ ^[Yy]$ ]]; then
                 echo "Aborting deployment."
                 clean_exit
@@ -1022,8 +1075,7 @@ prune_docker () {
             # Remove the untagged olbase ones; docker rmi refuses any image a container uses.
             PRUNE_CMD+='docker images openlibrary/olbase --format "{{.Tag}} {{.ID}}" | grep "^<none> " | cut -d" " -f2 | xargs -r docker rmi 2>/dev/null || true;'
         elif [[ "$arg" == "builder" ]]; then
-            read -p "$(yellow "[Warning] Docker on servers MUST NOT be restarted while 'prune builder' running. Continue? [N/y]...")" answer
-            answer=${answer:-N}
+            ask answer N "$(yellow "[Warning] Docker on servers MUST NOT be restarted while 'prune builder' running. Continue? [N/y]...")"
             if [[ "$answer" =~ ^[Yy]$ ]]; then
                 PRUNE_CMD+="docker builder prune -f;"
             else
@@ -1290,8 +1342,7 @@ deploy_wizard() {
     # function before the pull, so if the pull changed deploy.sh, start it again to run
     # the new one; DEPLOY_WIZARD_RESTARTED skips this step the second time.
     if [ -z "${DEPLOY_WIZARD_RESTARTED:-}" ]; then
-        read -p "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")" answer
-        answer=${answer:-Y}
+        ask answer Y "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")"
         if [[ "$answer" =~ ^[Yy]$ ]]; then
             local before
             before=$(cksum < "$SCRIPT_DIR/deploy.sh")
@@ -1323,7 +1374,7 @@ deploy_wizard() {
     echo ""
 
     until preflight_checks; do
-        read -p "Press Enter to retry..."
+        pause "Press Enter to retry..."
     done
     PREFLIGHT_PASSED=1
     echo ""
@@ -1341,8 +1392,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     # Deploy olsystem
     echo "[Next] Run olsystem deploy (~2m30 as of 2024-12-06):"
     echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh olsystem"
-    read -p "$(bold "[Now] Run olsystem deploy now? [Y/n]...")" answer
-    answer=${answer:-Y}
+    ask answer Y "$(bold "[Now] Run olsystem deploy now? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         # deploy_olsystem gates on `nginx -t` itself; see check_nginx_config.
         time deploy_olsystem
@@ -1354,24 +1404,20 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     echo ""
 
     # Y = run every step with its default; p = pick the steps individually.
-    read -p "$(bold "[Now] Run openlibrary deploy? [Y/n/p]...")" answer
-    answer=${answer:-Y}
+    ask answer Y "$(bold "[Now] Run openlibrary deploy? [Y/n/p]...")"
     if [[ "$answer" =~ ^[YyPp]$ ]]; then
         if [[ "$answer" =~ ^[Pp]$ ]]; then
-            read -p "$(bold "[Now] Transfer codebase to servers? [Y/n]...")" step_answer
-            step_answer=${step_answer:-Y}
+            ask step_answer Y "$(bold "[Now] Transfer codebase to servers? [Y/n]...")"
             if [[ "$step_answer" =~ ^[Nn]$ ]]; then
                 SKIP_OL_TRANSFER_CODE=1
             fi
 
-            read -p "$(bold "[Now] Deploy Docker Images? [Y/n]...")" step_answer
-            step_answer=${step_answer:-Y}
+            ask step_answer Y "$(bold "[Now] Deploy Docker Images? [Y/n]...")"
             if [[ "$step_answer" =~ ^[Nn]$ ]]; then
                 SKIP_OL_TRANSFER_IMAGES=1
             fi
 
-            read -p "$(bold "[Now] Tag deploy? [Y/n]...")" step_answer
-            step_answer=${step_answer:-Y}
+            ask step_answer Y "$(bold "[Now] Tag deploy? [Y/n]...")"
             if [[ "$step_answer" =~ ^[Yy]$ ]]; then
                 TAG_DEPLOY=1
             fi
@@ -1388,8 +1434,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         time check_servers_in_sync
         echo ""
     else
-        read -p "$(bold "[Now] Check if servers in sync? [Y/n]...")" answer
-        answer=${answer:-Y}
+        ask answer Y "$(bold "[Now] Check if servers in sync? [Y/n]...")"
         if [[ "$answer" =~ ^[Yy]$ ]]; then
             time check_servers_in_sync
             echo ""
@@ -1399,8 +1444,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     # Kubernetes serves all of openlibrary.org's traffic, so the VMs restart while
     # its pods roll out instead of waiting for them.
     local k8s_pushed=""
-    read -p "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")" answer
-    answer=${answer:-Y}
+    ask answer Y "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         # The braces keep `time` the bash keyword: bash 3.2 (macOS's /bin/bash) reads `if time`
         # as /usr/bin/time, which can't run a shell function.
@@ -1418,16 +1462,14 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         time deploy_k8s "" --watch || echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>} --watch\` runs it again.")"
         echo ""
     else
-        read -p "$(bold "[Now] Restart services? [N/y]...")" answer
-        answer=${answer:-N}
+        ask answer N "$(bold "[Now] Restart services? [N/y]...")"
         if [[ "$answer" =~ ^[Yy]$ ]]; then
             time recreate_services
             echo ""
         fi
     fi
 
-    read -p "$(bold "[Now] Create and announce release? [N/y]...")" answer
-    answer=${answer:-N}
+    ask answer N "$(bold "[Now] Create and announce release? [N/y]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         time tag_release
         read -p "Press Enter to continue..."
@@ -1473,11 +1515,12 @@ elif [ "$1" == "check_server_storage" ]; then
     check_server_storage
 elif [ "$1" == "reset" ]; then
     reset_hard
-elif [ "$1" == "" ]; then  # If this works to detect empty
+elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha> [--push|--watch]]"
+    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha> [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
+    echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
     echo "          TAG_DEPLOY=1              tag this commit as the deploy (set automatically by wizard)"
