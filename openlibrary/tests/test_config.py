@@ -40,3 +40,15 @@ def test_env_vars_beat_infobase_yml(monkeypatch, infobase_configs):
     assert infobase["secret_key"] == "key-from-env"
     assert infobase["db_parameters"]["password"] == "password-from-env"
     assert infobase["db_parameters"]["database"] == "openlibrary"
+
+
+def test_infobase_section_used_without_an_infobase_file(monkeypatch, infobase_configs):
+    monkeypatch.setattr(config, "infobase_config_file", None, raising=False)
+    monkeypatch.setattr(config, "infobase", {"db_parameters": {"database": "from-section"}}, raising=False)
+    monkeypatch.setenv("INFOBASE_SECRET_KEY", "key-from-env")
+
+    load_config("conf/openlibrary.yml")
+
+    [infobase] = infobase_configs
+    assert infobase["db_parameters"]["database"] == "from-section"
+    assert infobase["secret_key"] == "key-from-env"

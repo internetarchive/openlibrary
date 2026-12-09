@@ -64,8 +64,8 @@ def load_config(config_file):
 
 
 def setup_infobase_config(config_file):
-    """Reads the infobase config file and assign it to config.infobase.
-    The config_file is used as base to resolve relative path, if specified in the config.
+    """Reads the infobase config file, named relative to config_file, into config.infobase.
+    Without one, config.infobase is the `infobase` section of config_file, if any.
     """
     if config.get("infobase_config_file"):
         dir = os.path.dirname(config_file)
@@ -73,4 +73,4 @@ def setup_infobase_config(config_file):
         with open(path) as in_file:
             config.infobase = yaml.safe_load(in_file)
     else:
-        config.infobase = {}
+        config.infobase = config.get("infobase") or {}
