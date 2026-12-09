@@ -49,7 +49,7 @@ $ lists = page.get_lists(limit=3)
         </p>
 
     <div class="markdown-content">
-        $:sanitize(format(page.description))
+        $:format_user_text(page.description)
     </div>
 
     <h2>$_('Reading Log')</h2>

@@ -1217,11 +1217,24 @@ def _get_identifier_config(identifier: Literal["work", "edition", "author"]) -> 
 from openlibrary.core.olmarkdown import OLMarkdown
 
 
-def get_markdown(text: str, safe_mode: bool = False) -> OLMarkdown:
+def get_markdown(text: str, safe_mode: bool = False, macros: bool = True) -> OLMarkdown:
     md = OLMarkdown(source=text, safe_mode=safe_mode)
-    view._register_mdx_extensions(md)
+    if macros:
+        view._register_mdx_extensions(md)
+    else:
+        view.mdx_footnotes.makeExtension({}).extendMarkdown(md, view.markdown.__dict__)
     md.postprocessors += view.wiki_processors
     return md
+
+
+@public
+def format_user_text(text: str | None) -> str:
+    """Sanitized HTML for markdown that any patron can edit, such as a list description or an author bio.
+
+    Unlike infogami's format(), {{Macro()}} calls stay plain text. Macro output is not sanitized,
+    so only pages that trusted editors control (wiki pages, tags) may run macros.
+    """
+    return get_markdown(web.safeunicode(text or ""), macros=False).convert()
 
 
 class HTML(str):
@@ -1551,7 +1564,7 @@ def markdown_excerpt(text: str, max_length: int = 200) -> str:
 
     Cuts at a word boundary and adds an ellipsis when the text is longer than max_length.
     """
-    html = get_markdown(str(text or "")).convert()
+    html = get_markdown(str(text or ""), macros=False).convert()
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.DOTALL | re.IGNORECASE)
     plain = " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
     plain = re.sub(r" ([,.;:!?)])", r"\1", plain)
