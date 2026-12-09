@@ -4,7 +4,9 @@ import re
 
 import httpx
 import pytest
+import requests
 import web
+from prometheus_client import REGISTRY
 
 from infogami.utils import stats
 from openlibrary.core.jinja import get_jinja_env
@@ -195,3 +197,48 @@ def test_all_metric_names_are_valid():
     for name in names:
         assert re.fullmatch(TOKEN, name), name
         assert name not in {"total", "sentry-trace", "baggage"}, name
+
+
+def call_count(call: str, outcome: str) -> float:
+    return REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"server": server_timing._server, "call": call, "outcome": outcome}) or 0
+
+
+def test_each_http_call_is_observed_by_outcome(timings):
+    def handler(request):
+        if request.url.path == "/slow":
+            raise httpx.ReadTimeout("timed out", request=request)
+        return httpx.Response(503 if request.url.path == "/5xx" else 200)
+
+    before = {outcome: call_count("svc-calls", outcome) for outcome in ("ok", "error", "timeout")}
+    with httpx.Client(transport=server_timing.TimedSyncTransport("svc-calls", httpx.MockTransport(handler))) as client:
+        client.get("http://svc/ok")
+        client.get("http://svc/5xx")
+        with pytest.raises(httpx.ReadTimeout):
+            client.get("http://svc/slow")
+    assert {outcome: call_count("svc-calls", outcome) - n for outcome, n in before.items()} == {"ok": 1, "error": 1, "timeout": 1}
+
+
+def test_calls_outside_a_request_are_observed():
+    before = call_count("svc-background", "ok")
+    with httpx.Client(transport=server_timing.TimedSyncTransport("svc-background", httpx.MockTransport(lambda request: httpx.Response(200)))) as client:
+        client.get("http://svc/")
+    with server_timing.timed("svc-background"):
+        pass
+    assert call_count("svc-background", "ok") - before == 2
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), httpx.ReadTimeout("timed out"), requests.ReadTimeout()])
+def test_timed_block_that_times_out(timings, error):
+    before = call_count("svc-timed", "timeout")
+    with pytest.raises(type(error)), server_timing.timed("svc-timed"):
+        raise error
+    assert call_count("svc-timed", "timeout") - before == 1
+    assert timings.snapshot()["svc-timed"][2] == 1
+
+
+def test_calls_are_labelled_with_the_server(monkeypatch):
+    monkeypatch.setattr(server_timing, "_server", "other")
+    server_timing.set_server("webpy")
+    with server_timing.timed("svc-server"):
+        pass
+    assert REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"server": "webpy", "call": "svc-server", "outcome": "ok"}) == 1
