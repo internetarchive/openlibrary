@@ -83,8 +83,11 @@ def _custodian_auth_header() -> dict:
     return {"authorization": f"LOW {access}:{secret}"}
 
 
-def _request_token(grant_type: str, scope: str = DEFAULT_SCOPE, **fields) -> TokenResponse:
+def _request_token(grant_type: str, *, custodial_auth: bool, **fields) -> TokenResponse:
     """POST a form-encoded grant to access_token.php and parse the response.
+
+    ``custodial_auth`` sends Open Library's custodial credential as a LOW header;
+    the refresh grant omits it because the refresh token is itself the credential.
 
     Returns a TokenResponse on HTTP 200, raises OAuth2TokenError on the RFC 6749
     400 error response.
@@ -92,12 +95,13 @@ def _request_token(grant_type: str, scope: str = DEFAULT_SCOPE, **fields) -> Tok
     if not config_oauth2_token_url:
         raise RuntimeError("oauth2_client.setup() has not been called")
 
-    data = {"grant_type": grant_type, "scope": scope, **fields}
+    data = {"grant_type": grant_type, **fields}
+    headers = _custodian_auth_header() if custodial_auth else {}
     requested_at = time.time()
     response = requests.post(
         config_oauth2_token_url,
         data=data,
-        headers=_custodian_auth_header(),
+        headers=headers,
         timeout=config_http_request_timeout,
     )
 
@@ -124,17 +128,23 @@ def request_token_password(username: str, password: str, scope: str = DEFAULT_SC
 
     ``username`` is the patron's Archive.org email. Returns access + refresh
     tokens; the refresh token is stored to renew the access token on expiry
-    without re-collecting the password.
+    without re-collecting the password. Only the password and authorization_code
+    grants issue a refresh token.
     """
-    return _request_token("password", scope=scope, username=username, password=password)
+    return _request_token("password", custodial_auth=True, scope=scope, username=username, password=password)
 
 
-def refresh_access_token(refresh_token: str, scope: str = DEFAULT_SCOPE) -> TokenResponse:
+def refresh_access_token(refresh_token: str) -> TokenResponse:
     """Renew an access token from a stored refresh token.
 
-    The refresh grant returns an access token only (no new refresh token).
+    The refresh token is the only field sent; its scope and subject are carried
+    in the signed token itself. The refresh grant returns an access token only
+    (no new refresh token), so the stored refresh token is reused for its full
+    lifetime. The refresh token is not rotated and cannot be revoked server-side
+    (a stateless JWT): it keeps working across a patron password change until it
+    expires or the account is locked/deleted.
     """
-    return _request_token("refresh_token", scope=scope, refresh_token=refresh_token)
+    return _request_token("refresh_token", custodial_auth=False, refresh_token=refresh_token)
 
 
 def request_token_otp_redeem(email: str, otp_token: str, scope: str = DEFAULT_SCOPE) -> TokenResponse:
@@ -146,4 +156,4 @@ def request_token_otp_redeem(email: str, otp_token: str, scope: str = DEFAULT_SC
     ``scope=openlibrary`` so the contract is correct when the backend lands.
     """
     # TODO(#15059): finalize otp_redeem fields once backend support exists.
-    return _request_token("otp_redeem", scope=scope, email=email, otp_token=otp_token)
+    return _request_token("otp_redeem", custodial_auth=True, scope=scope, email=email, otp_token=otp_token)

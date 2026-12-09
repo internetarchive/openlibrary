@@ -67,15 +67,22 @@ class TestPasswordGrant:
 
 
 class TestRefreshGrant:
-    def test_posts_refresh_token_grant(self):
+    def test_posts_only_refresh_token(self):
         with patch("openlibrary.core.oauth2_client.requests.post") as post:
             post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
             oauth2_client.refresh_access_token("rtk-456")
 
         data = post.call_args.kwargs["data"]
-        assert data["grant_type"] == "refresh_token"
-        assert data["refresh_token"] == "rtk-456"
-        assert data["scope"] == "openlibrary"
+        # The refresh grant sends only grant_type + refresh_token; scope and
+        # subject are carried in the signed token itself.
+        assert data == {"grant_type": "refresh_token", "refresh_token": "rtk-456"}
+
+    def test_refresh_sends_no_custodial_header(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            oauth2_client.refresh_access_token("rtk-456")
+
+        assert post.call_args.kwargs["headers"] == {}
 
     def test_refresh_returns_access_token_without_refresh(self):
         with patch("openlibrary.core.oauth2_client.requests.post") as post:
