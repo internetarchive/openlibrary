@@ -1,4 +1,5 @@
 import pytest
+import web
 
 from infogami import config
 from openlibrary.config import PLUGIN_MODULES, SITE_NAME, load_config
@@ -17,6 +18,7 @@ def infobase_configs(monkeypatch):
     for name in {field.split("__")[0] for field in Settings.model_fields}:
         monkeypatch.setattr(config, name, None, raising=False)
     monkeypatch.setattr(config, "infobase", {}, raising=False)
+    monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
     monkeypatch.setattr("openlibrary.settings._settings", None)
     return infobase_configs
 
