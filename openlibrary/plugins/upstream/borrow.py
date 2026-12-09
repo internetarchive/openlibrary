@@ -24,6 +24,7 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
     models,  # noqa: F401 side effects may be needed
@@ -37,7 +38,6 @@ from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils import dateutil
 from openlibrary.utils.async_utils import async_bridge
-from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:

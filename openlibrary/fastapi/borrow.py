@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
@@ -22,7 +23,6 @@ from openlibrary.plugins.upstream.borrow import (
     BorrowRedirect,
     handle_borrow_async,
 )
-from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.request_context import site
 
 router = APIRouter()

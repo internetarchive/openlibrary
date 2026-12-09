@@ -18,7 +18,7 @@ import web
 
 from infogami.utils import delegate
 from infogami.utils.delegate import create_site
-from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 if TYPE_CHECKING:
     from fastapi import Request

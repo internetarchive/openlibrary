@@ -33,6 +33,7 @@ from openlibrary.accounts import (
     encrypt_s3_keys,
     valid_email,
 )
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
 from openlibrary.core import lending, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
@@ -53,7 +54,6 @@ from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 

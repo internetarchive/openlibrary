@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 from fastapi import Request
 
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.experiments import evaluate_experiments_for_request
-from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send

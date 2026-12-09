@@ -35,8 +35,7 @@ def load_infogami(config_file):
     config.plugin_path += ["openlibrary.plugins"]
     config.site = "openlibrary.org"
 
-    from openlibrary.config import apply_env_overrides
-    from openlibrary.utils.cookies import LOGIN_COOKIE_NAME
+    from openlibrary.config import LOGIN_COOKIE_NAME, apply_env_overrides
 
     infogami.load_config(config_file)
     config.login_cookie_name = LOGIN_COOKIE_NAME
