@@ -24,7 +24,7 @@ from openlibrary.core import ia
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.ratings import Ratings, WorkRatingsSummary
-from openlibrary.solr.utils import get_solr_base_url
+from openlibrary.solr.utils import get_httpx_client, get_solr_base_url
 from openlibrary.utils import extract_numeric_id_from_olid, request_context
 
 if typing.TYPE_CHECKING:
@@ -573,25 +573,24 @@ class DatabaseDataProvider(DataProvider):
 
     @typing.override
     async def get_trending_data(self, work_key: str) -> dict:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                get_solr_base_url() + "/get",
-                params={
-                    "id": work_key,
-                    "fl": ",".join(  # noqa: FLY002
-                        (
-                            "trending_score_hourly_sum",
-                            "trending_score_hourly_*",
-                            "trending_score_daily_*",
-                            "trending_z_score",
-                        )
-                    ),
-                },
-            )
-            response.raise_for_status()
-            solr_doc = response.json()["doc"] or {}
+        response = await get_httpx_client().get(
+            get_solr_base_url() + "/get",
+            params={
+                "id": work_key,
+                "fl": ",".join(  # noqa: FLY002
+                    (
+                        "trending_score_hourly_sum",
+                        "trending_score_hourly_*",
+                        "trending_score_daily_*",
+                        "trending_z_score",
+                    )
+                ),
+            },
+        )
+        response.raise_for_status()
+        solr_doc = response.json()["doc"] or {}
 
-            return {field: solr_doc.get(field, 0) for field in get_all_trending_fields()}
+        return {field: solr_doc.get(field, 0) for field in get_all_trending_fields()}
 
     def clear_cache(self):
         super().clear_cache()
