@@ -243,7 +243,9 @@ def discover(issuer: str, timeout: int = HTTP_TIMEOUT_SECONDS) -> dict[str, Any]
     if metadata := cache.get_memcache().get(key):
         return metadata
 
-    resp = requests.get(issuer.rstrip("/") + DISCOVERY_PATH, timeout=timeout)
+    with server_timing.timed("lenny-discover") as call:
+        resp = requests.get(issuer.rstrip("/") + DISCOVERY_PATH, timeout=timeout)
+        call.failed = resp.status_code >= 500
     resp.raise_for_status()
     metadata = _node_json(resp)
     if metadata is None:
@@ -407,18 +409,20 @@ def exchange_code(pending: dict[str, Any], code: str) -> Grant:
     The refresh token may be absent; a node is not obliged to issue one.
     """
     metadata = discover(pending["issuer"])
-    resp = requests.post(
-        metadata["token_endpoint"],
-        data={
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": pending["redirect_uri"],
-            "client_id": pending["client_id"],
-            "client_secret": pending["client_secret"],
-            "code_verifier": pending["code_verifier"],
-        },
-        timeout=HTTP_TIMEOUT_SECONDS,
-    )
+    with server_timing.timed("lenny-token") as call:
+        resp = requests.post(
+            metadata["token_endpoint"],
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": pending["redirect_uri"],
+                "client_id": pending["client_id"],
+                "client_secret": pending["client_secret"],
+                "code_verifier": pending["code_verifier"],
+            },
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+        call.failed = resp.status_code >= 500
     resp.raise_for_status()
     return _grant_from_payload(_node_json(resp) or {})
 
@@ -438,16 +442,18 @@ def node_refresher(node: dict[str, str]) -> Refresher:
 
     def refresh(refresh_token: str) -> Grant:
         metadata = discover(node["issuer"], timeout=REFRESH_TIMEOUT_SECONDS)
-        resp = requests.post(
-            metadata["token_endpoint"],
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": refresh_token,
-                "client_id": node["client_id"],
-                "client_secret": node["client_secret"],
-            },
-            timeout=REFRESH_TIMEOUT_SECONDS,
-        )
+        with server_timing.timed("lenny-refresh") as call:
+            resp = requests.post(
+                metadata["token_endpoint"],
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_token,
+                    "client_id": node["client_id"],
+                    "client_secret": node["client_secret"],
+                },
+                timeout=REFRESH_TIMEOUT_SECONDS,
+            )
+            call.failed = resp.status_code >= 500
         resp.raise_for_status()
         return _grant_from_payload(_node_json(resp) or {})
 
@@ -792,12 +798,14 @@ and collapsing them into one generic failure loses that."""
 def borrow(pending: dict[str, Any], token: str, edition_id: int) -> dict[str, Any]:
     """Create the loan. An unreadable response raises ``LennyBorrowError``."""
     issuer = pending["issuer"].rstrip("/")
-    resp = requests.post(
-        f"{issuer}/v1/api/oauth2/borrow",
-        data={"edition_id": edition_id},
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=HTTP_TIMEOUT_SECONDS,
-    )
+    with server_timing.timed("lenny-borrow") as call:
+        resp = requests.post(
+            f"{issuer}/v1/api/oauth2/borrow",
+            data={"edition_id": edition_id},
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+        call.failed = resp.status_code >= 500
     if resp.status_code >= 400:
         body = _node_json(resp) if resp.headers.get("content-type", "").startswith("application/json") else None
         error = (body or {}).get("error")
@@ -862,12 +870,14 @@ def return_loan(issuer: str, token: str, edition_id: int) -> dict[str, Any]:
     parsed, the same way :func:`borrow` parses its failures.
     """
     issuer = issuer.rstrip("/")
-    resp = requests.post(
-        f"{issuer}/v1/api/oauth2/return",
-        data={"edition_id": edition_id},
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=HTTP_TIMEOUT_SECONDS,
-    )
+    with server_timing.timed("lenny-return") as call:
+        resp = requests.post(
+            f"{issuer}/v1/api/oauth2/return",
+            data={"edition_id": edition_id},
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+        call.failed = resp.status_code >= 500
     if resp.status_code >= 400:
         # Guard the parse: a node answering 4xx with an application/json header
         # over an empty, non-JSON, or non-object body must not raise a bare

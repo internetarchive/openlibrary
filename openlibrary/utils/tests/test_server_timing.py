@@ -198,6 +198,7 @@ def test_all_metric_names_are_valid():
         "lenny-loans",
         "affiliate",
         "bwb",
+        "coverstore-info",
     } <= names
     for name in names:
         assert re.fullmatch(TOKEN, name), name

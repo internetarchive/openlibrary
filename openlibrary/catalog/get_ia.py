@@ -7,6 +7,7 @@ from lxml import etree
 from openlibrary.catalog.marc.marc_binary import MarcBinary
 from openlibrary.catalog.marc.marc_xml import MarcXml
 from openlibrary.core import ia
+from openlibrary.utils import server_timing
 
 IA_DOWNLOAD_URL = f"{ia.IA_BASE_URL}/download/"
 MAX_MARC_LENGTH = 100000
@@ -17,7 +18,9 @@ def urlopen_keep_trying(url: str, headers=None, **kwargs):
     kwargs.setdefault("timeout", 10)
     for i in range(3):
         try:
-            resp = requests.get(url, headers=headers, **kwargs)
+            with server_timing.timed("ia-download") as call:
+                resp = requests.get(url, headers=headers, **kwargs)
+                call.failed = resp.status_code >= 500
             resp.raise_for_status()
             return resp
         except requests.HTTPError as error:

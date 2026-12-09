@@ -17,6 +17,7 @@ from openlibrary.plugins.upstream.utils import (
     get_coverstore_url,
     render_template,
 )
+from openlibrary.utils import server_timing
 from openlibrary.utils.request_context import site
 
 logger = getLogger("openlibrary.plugins.upstream.covers")
@@ -62,7 +63,9 @@ def upload_to_coverstore(category: str, olid: str, *, data=None, source_url: str
     if upload_url.startswith("//"):
         upload_url = "http:" + upload_url
     try:
-        response = requests.post(upload_url, data=params, files={"data": data}, timeout=30)
+        with server_timing.timed("coverstore-upload") as call:
+            response = requests.post(upload_url, data=params, files={"data": data}, timeout=30)
+            call.failed = response.status_code >= 500
         return web.storage(response.json())
     # Coverstore down, slow, or answering with an HTML error page.
     except (requests.RequestException, ValueError) as e:

@@ -52,6 +52,7 @@ from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 
@@ -722,7 +723,10 @@ class account_validation(delegate.page):
     def ia_username_exists(username):
         url = "https://archive.org/metadata/@%s" % username
         try:
-            return bool(requests.get(url).json())
+            with server_timing.timed("ia-username") as call:
+                response = requests.get(url)
+                call.failed = response.status_code >= 500
+            return bool(response.json())
         except (OSError, ValueError):  # fmt: skip
             return
 

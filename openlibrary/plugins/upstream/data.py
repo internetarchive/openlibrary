@@ -6,12 +6,16 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import public  # noqa: F401 side effects may be needed
 from openlibrary.core.ia import IA_BASE_URL
+from openlibrary.utils import server_timing
 
 
 def get_ol_dumps():
     """Get list of all archive.org items in the ol_exports collection uploaded by archive.org staff."""
     url = IA_BASE_URL + "/advancedsearch.php?q=collection:ol_exports+AND+(ol_dump+OR+ol_cdump)&fl[]=identifier&output=json&rows=1000"
-    docs = requests.get(url).json()["response"]["docs"]
+    with server_timing.timed("ia-search") as call:
+        response = requests.get(url)
+        call.failed = response.status_code >= 500
+    docs = response.json()["response"]["docs"]
     return sorted(doc["identifier"] for doc in docs)
 
 

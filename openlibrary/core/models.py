@@ -35,7 +35,7 @@ from openlibrary.core.ratings import Ratings
 from openlibrary.core.vendors import get_amazon_metadata
 from openlibrary.core.wikidata import WikidataEntity, get_wikidata_entity
 from openlibrary.plugins.upstream.utils import get_identifier_config
-from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name
+from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name, server_timing
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10, to_isbn_13
 from openlibrary.utils.request_context import get_print_disabled, site, visitor
 
@@ -74,7 +74,9 @@ class Image:
         if url.startswith("//"):
             url = "http:" + url
         try:
-            response = requests.get(url, timeout=timeout)
+            with server_timing.timed("coverstore-info") as call:
+                response = requests.get(url, timeout=timeout)
+                call.failed = response.status_code >= 500
             if response.status_code == 404:
                 return None
             d = response.json()
