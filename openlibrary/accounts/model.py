@@ -527,9 +527,13 @@ class Account(web.storage):
         thread with ``web.ctx.ip`` set only there, so it doesn't block the
         event loop or leak into other requests.
         """
+        # The tables go first and the Infobase account record last: that record holds the IA
+        # link, and IA treats "no linked account" as safe to delete. If any step fails, the
+        # link is still there, so a retry finds the account and finishes the job.
+        result = await self._anonymize_tables(test)
         if not test:
             await anyio.to_thread.run_sync(self._delete_infobase_data_with_ip, ip)
-        return await self._anonymize_tables(test)
+        return result
 
     def _delete_infobase_data_with_ip(self, ip: str) -> None:
         """Run the Infobase cleanup with ``web.ctx.ip`` set to the client IP."""
@@ -542,9 +546,11 @@ class Account(web.storage):
         The Infobase cleanup runs on the calling thread, outside the bridge:
         Infobase saves read the request's ``web.ctx.ip``, which is thread-local.
         """
+        # Tables first, link last; see anonymize()
+        result = async_bridge.run(self._anonymize_tables(test))
         if not test:
             self._delete_infobase_data()
-        return async_bridge.run(self._anonymize_tables(test))
+        return result
 
     def _delete_infobase_data(self) -> None:
         patron = self.get_user()
@@ -560,13 +566,15 @@ class Account(web.storage):
         patron.set_data(data, "delete-profile")
 
         # Remove account information from store:
-        del site.get().store[f"account/{username}"]
         del site.get().store[f"account/{username}/verify"]
         del site.get().store[f"account/{username}/password"]
         del site.get().store[f"account-email/{email}"]
         del site.get().store[f"account-email/{email.lower()}"]
         # Delete preferences:
         del site.get().store[f"/people/{username}/preferences"]
+        # Last, the account record, which holds the IA link (see anonymize()). Deleting a key
+        # that is already gone is a no-op, so the steps above are safe to repeat.
+        del site.get().store[f"account/{username}"]
 
     async def _anonymize_tables(self, test: bool) -> AccountAnonymizationResult:
         # Generate new unique username for patron:

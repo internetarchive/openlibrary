@@ -5,12 +5,15 @@ FastAPI account endpoints for authentication.
 from __future__ import annotations
 
 import logging
+import math
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from math import ceil
 from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
+import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -640,6 +643,10 @@ async def logout(request: Request) -> Response:
 # missing route, a proxy) is still treated as a failure and never silently skips anonymization.
 NO_LINKED_ACCOUNT = "no_linked_account"
 
+# IA signs anonymize messages to expire 60 seconds out. Refuse expiries further out than this, so a signed message
+# can't be made to live forever (float() also accepts "inf" and "nan", which never expire).
+MAX_ANONYMIZE_EXPIRY_SEC = 300
+
 
 def _parse_anonymize_msg(msg: str) -> str | None:
     """Return the itemname that a signed anonymize message names, or None for the legacy form.
@@ -647,11 +654,15 @@ def _parse_anonymize_msg(msg: str) -> str | None:
     Internet Archive signs ``anonymize:<itemname>:<expiry>``, so the digest is bound to one account. The legacy form
     ``anonymize:<expiry>`` names no account and is accepted only until IA has deployed the bound form.
 
-    Raises ValueError if the message is not an anonymize message.
+    Raises ValueError if the message is not an anonymize message, or its expiry is not a finite time within
+    MAX_ANONYMIZE_EXPIRY_SEC from now. (HMACToken.verify checks whether it has passed.)
     """
     parts = msg.split(":")
     if parts[0] != "anonymize" or len(parts) not in (2, 3):
         raise ValueError("Not an anonymize message")
+    expiry = float(parts[-1])
+    if not math.isfinite(expiry) or expiry > time.time() + MAX_ANONYMIZE_EXPIRY_SEC:
+        raise ValueError("Expiry too far out")
     if len(parts) == 3:
         if not parts[1]:
             raise ValueError("Empty itemname")
@@ -703,14 +714,16 @@ async def anonymize_account(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed Authorization Header")
 
-    xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
+    try:
+        xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
+    except requests.RequestException:
+        xauthn_response = {"error": "IA s3auth could not be reached"}
     if "error" in xauthn_response:
-        code = xauthn_response.get("code")
-        if isinstance(code, int) and code < 500:
+        if xauthn_response.get("code") in (401, 403):
             # IA rejected the keys
             stats.increment("ol.account.anonymize.ia_auth_failed")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
-        # IA could not be asked
+        # Anything else (IA down, rate limited, an unexpected answer) means the keys weren't checked
         stats.increment("ol.account.anonymize.ia_auth_unavailable")
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Bad Gateway")
 
@@ -719,10 +732,20 @@ async def anonymize_account(
         # The S3 keys belong to a different account than the one IA signed for
         stats.increment("ol.account.anonymize.itemname_mismatch")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    if signed_itemname is None:
+        # TODO: refuse the legacy form once this counter stays at zero after IA deploys the bound form
+        stats.increment("ol.account.anonymize.legacy_msg")
 
-    ol_account = OpenLibraryAccount.get_by_link(itemname)
+    try:
+        ol_account = OpenLibraryAccount.get_by_link(itemname)
+    except Exception as e:  # noqa: BLE001
+        # Couldn't look: never answer "no linked account" for that
+        logger.error(e)
+        stats.increment("ol.account.anonymize.failed")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
     if not ol_account:
-        # No OL account, or it was already anonymized: nothing to do here
+        # No OL account, or it was already anonymized: nothing to do here. anonymize() removes the link only after
+        # everything else has succeeded, so a half-finished anonymization still has its link and is retried below.
         stats.increment("ol.account.anonymize.no_linked_account")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_LINKED_ACCOUNT)
 
@@ -738,7 +761,8 @@ async def anonymize_account(
         stats.increment("ol.account.anonymize.failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
-    stats.increment("ol.account.anonymize.success")
+    if not test_mode:
+        stats.increment("ol.account.anonymize.success")
     return AnonymizeResponse(**result)
 
 
