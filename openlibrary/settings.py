@@ -1,9 +1,14 @@
 """Typed Open Library settings, read from env vars, the YAML config file and defaults.
 
 An env var named ``OL_`` + the field name in upper case (``__`` between nested names) beats
-the YAML config file, which beats the field's default.
+the YAML config file, which beats the field's default. A field with a ``validation_alias``
+is read only from the env var of that name.
 """
 
+from typing import Any
+
+import web
+from pydantic import Field, Json, SecretStr
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -15,9 +20,40 @@ from infogami import config
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
     from_address: str = "Open Library <noreply@archive.org>"
+
+    # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
+    # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.
+    sentry__dsn: SecretStr | None = Field(None, validation_alias="SENTRY_DSN")
+    # Shared with archive.org
+    ia_access_secret: SecretStr | None = Field(None, validation_alias="IA_ACCESS_SECRET")
+    ia_ol_shared_key: SecretStr | None = Field(None, validation_alias="IA_OL_SHARED_KEY")
+    ia_loan_api_developer_key: SecretStr | None = Field(None, validation_alias="IA_LOAN_API_DEVELOPER_KEY")
+    ia_sync_secret: SecretStr | None = Field(None, validation_alias="IA_SYNC_SECRET")
+    fts_context: SecretStr | None = Field(None, validation_alias="FTS_CONTEXT")
+    # IA S3 key pairs
+    ia_ol_xauth_s3__s3_key: SecretStr | None = Field(None, validation_alias="IA_OL_XAUTH_S3_KEY")
+    ia_ol_xauth_s3__s3_secret: SecretStr | None = Field(None, validation_alias="IA_OL_XAUTH_S3_SECRET")
+    ia_ol_metadata_write_s3__s3_key: SecretStr | None = Field(None, validation_alias="IA_OL_METADATA_WRITE_S3_KEY")
+    ia_ol_metadata_write_s3__s3_secret: SecretStr | None = Field(None, validation_alias="IA_OL_METADATA_WRITE_S3_SECRET")
+    # Not HTTP_PROXY: HTTP libraries read that name themselves.
+    http_proxy: SecretStr | None = Field(None, validation_alias="OL_HTTP_PROXY")
+    # Open Library's own
+    admin_password: SecretStr | None = Field(None, validation_alias="OL_ADMIN_PASSWORD")
+    otp_seed: SecretStr | None = Field(None, validation_alias="OTP_SEED")
+    internal_tests_api_key: SecretStr | None = Field(None, validation_alias="INTERNAL_TESTS_API_KEY")
+    features__debug__value: SecretStr | None = Field(None, validation_alias="DEBUG_FEATURE_TOKEN")
+    # Third parties
+    amazon_creators_api__key: SecretStr | None = Field(None, validation_alias="AMAZON_CREATORS_API_KEY")
+    amazon_creators_api__secret: SecretStr | None = Field(None, validation_alias="AMAZON_CREATORS_API_SECRET")
+    plugin_recaptcha__private_key: SecretStr | None = Field(None, validation_alias="RECAPTCHA_PRIVATE_KEY")
+    plugin_invisible_recaptcha__private_key: SecretStr | None = Field(None, validation_alias="INVISIBLE_RECAPTCHA_PRIVATE_KEY")
+    github_api_token: SecretStr | None = Field(None, validation_alias="GITHUB_API_TOKEN")
+    jenkins_token: SecretStr | None = Field(None, validation_alias="JENKINS_TOKEN")
+    standard_ebooks_key: SecretStr | None = Field(None, validation_alias="STANDARD_EBOOKS_KEY")
+    lenny_nodes: Json[dict[str, Any]] | None = Field(None, validation_alias="LENNY_NODES_JSON")
 
     @classmethod
     def settings_customise_sources(
@@ -52,6 +88,16 @@ def get_settings() -> Settings:
 
 
 def copy_settings_to_infogami_config(settings: Settings) -> None:
-    """Set each setting on infogami's config, where Open Library and infogami code still read it."""
+    """Set each setting that isn't None on infogami's config, where Open Library and infogami code still read it."""
     for name in type(settings).model_fields:
-        setattr(config, name, getattr(settings, name))
+        if (value := getattr(settings, name)) is None:
+            continue
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        *parents, leaf = name.split("__")
+        node = vars(config)
+        for key in parents:
+            if not isinstance(node.get(key), dict):
+                node[key] = web.storage()
+            node = node[key]
+        node[leaf] = value
