@@ -53,6 +53,13 @@ def test_empty_env_var_is_ignored(monkeypatch, config_file):
     assert load_settings(config_file('from_address: "Test <test@example.org>"\n')).from_address == "Test <test@example.org>"
 
 
+def test_no_config_file_reads_env_vars_and_defaults(monkeypatch):
+    monkeypatch.setenv("OL_SERVERNAME", "env.example.org")
+    loaded = load_settings(None)
+    assert loaded.servername == "env.example.org"
+    assert loaded.from_address == DEFAULT_FROM_ADDRESS
+
+
 def test_get_settings_returns_loaded_settings(config_file):
     loaded = load_settings(config_file("{}\n"))
     assert get_settings() is loaded
