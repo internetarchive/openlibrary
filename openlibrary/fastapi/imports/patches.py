@@ -14,7 +14,7 @@ The legacy privileged ``POST /api/import`` (``can_write`` queue-skip, straight t
 the Catalog) is unchanged and lives in ``plugins/importapi/code.py``.
 
 Contract: the Imports developer portal (``/developers/imports``) and epic #13775.
-Service/routing logic is in :mod:`openlibrary.core.import_patches`.
+Service/routing logic is in :mod:`openlibrary.core.imports.patches`.
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.catalog import add_book
-from openlibrary.core import import_patches
+from openlibrary.core.imports import patches as import_patches
+from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
 from openlibrary.plugins.importapi.import_validator import import_validator
 from openlibrary.utils.request_context import site
 
@@ -38,66 +39,11 @@ logger = logging.getLogger("openlibrary.import_patches")
 
 router = APIRouter(tags=["import"])
 
-#: Problem ``type`` URIs dereference here (the error-vocabulary docs).
-ERROR_BASE = "https://openlibrary.org/dev/imports/errors"
-
 NDJSON_MEDIA_TYPE = "application/x-ndjson"
-PROBLEM_MEDIA_TYPE = "application/problem+json"
 
 #: Upper bound on a Patch `uuid` (the client's idempotency key, stored as `ia_id`).
 #: Generous enough for a URL or a prefixed id, bounded so a bad key can't bloat a row.
 _MAX_UUID_LEN = 255
-
-#: Human-readable titles for the shared imports error vocabulary.
-_ERROR_TITLES = {
-    "missing-required-field": "Missing required field",
-    "invalid-value": "Invalid value",
-    "invalid-uuid": "Invalid idempotency key",
-    "type-error": "Malformed record",
-    "unrecognized-import-format": "Unrecognized import format",
-    "bad-request": "Bad request",
-    "not-authenticated": "Authentication required",
-    "forbidden": "Insufficient permissions",
-    "not-found": "Not found",
-    "not-implemented": "Not implemented yet",
-    "service-unavailable": "Service temporarily unavailable",
-    "unhandled-exception": "Unexpected server error",
-}
-
-
-# --- problem+json (RFC 9457) ------------------------------------------------
-
-
-class ImportsProblem(Exception):
-    """An imports error carried to the client as ``application/problem+json``.
-
-    Registered with an app-level handler (see :func:`imports_problem_handler`),
-    so raising it anywhere in the request yields one consistent error shape.
-    """
-
-    def __init__(self, status: int, code: str, detail: str, uuid: str | None = None):
-        super().__init__(detail)
-        self.status = status
-        self.code = code
-        self.detail = detail
-        self.uuid = uuid
-
-    def body(self) -> dict[str, Any]:
-        problem: dict[str, Any] = {
-            "type": f"{ERROR_BASE}/{self.code}",
-            "title": _ERROR_TITLES.get(self.code, self.code),
-            "status": self.status,
-            "detail": self.detail,
-        }
-        if self.uuid is not None:
-            problem["uuid"] = self.uuid
-        return problem
-
-
-async def imports_problem_handler(_request: Request, exc: Exception) -> JSONResponse:
-    """Render an :class:`ImportsProblem` as ``application/problem+json``."""
-    assert isinstance(exc, ImportsProblem)
-    return JSONResponse(status_code=exc.status, content=exc.body(), media_type=PROBLEM_MEDIA_TYPE)
 
 
 # --- OpenAPI schemas --------------------------------------------------------
@@ -132,23 +78,6 @@ class PatchList(BaseModel):
     total: int
     scope: str = Field(description="`mine` or `all`.")
     patches: list[Patch]
-
-
-class Problem(BaseModel):
-    """RFC 9457 problem+json error body."""
-
-    type: str
-    title: str
-    status: int
-    detail: str
-    uuid: str | None = None
-
-
-_PROBLEM_RESPONSE = {
-    "model": Problem,
-    "content": {PROBLEM_MEDIA_TYPE: {}},
-    "description": "problem+json error (RFC 9457).",
-}
 
 
 # --- auth -------------------------------------------------------------------

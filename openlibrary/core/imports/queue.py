@@ -13,10 +13,11 @@ from psycopg2.errors import UndefinedTable  # noqa: TID251
 from pydantic import ValidationError
 
 from openlibrary.catalog import add_book
-from openlibrary.core import cache
+from openlibrary.core import (
+    cache,
+    db,  # noqa: TID251
+)
 from openlibrary.utils.request_context import site
-
-from . import db  # noqa: TID251
 
 logger = logging.getLogger("openlibrary.imports")
 

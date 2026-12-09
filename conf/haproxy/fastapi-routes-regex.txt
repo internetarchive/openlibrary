@@ -4,6 +4,7 @@
 ^DELETE /check-ins/[^/]+$
 ^DELETE /snippets/[^/]+$
 ^GET /api/import/patches/[^/]+$
+^GET /api/import/projects/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+\.json$
 ^GET /api/volumes/[^/]+/json/[^/]+$
@@ -80,3 +81,4 @@
 ^POST /works/OL[^/]+W/notes\.json$
 ^POST /works/OL[^/]+W/ratings\.json$
 ^POST /works/[^/]+/covers\.json$
+^PUT /api/import/projects/[^/]+$

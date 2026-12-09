@@ -1,4 +1,4 @@
-"""Tests for the v1 Patches API endpoints (``openlibrary.fastapi.import_patches``).
+"""Tests for the v1 Patches API endpoints (``openlibrary.fastapi.imports.patches``).
 
 These exercise the HTTP contract — 201 + Location, problem+json (RFC 9457),
 json + ndjson bulk, preview dry-run, GET fetch/list, and the ``?scope=all`` gate.
@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from openlibrary.fastapi.import_patches import ImportAccount, require_import_account
+from openlibrary.fastapi.imports.patches import ImportAccount, require_import_account
 
 VALID_RECORD = {
     "title": "The Wind in the Willows",
@@ -62,7 +62,7 @@ def mock_create(monkeypatch):
             )
         return receipts
 
-    monkeypatch.setattr("openlibrary.core.import_patches.submit_patches", fake_submit)
+    monkeypatch.setattr("openlibrary.core.imports.patches.submit_patches", fake_submit)
     return calls
 
 
@@ -82,7 +82,7 @@ class TestOpenAPI:
 
 class TestAuth:
     def test_submit_requires_authentication(self, fastapi_client, monkeypatch):
-        monkeypatch.setattr("openlibrary.fastapi.import_patches.get_current_user", lambda: None)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.get_current_user", lambda: None)
         response = fastapi_client.post("/api/import/patches", json={"patch": VALID_RECORD})
         assert response.status_code == 401
         assert response.headers["content-type"].startswith("application/problem+json")
@@ -184,7 +184,7 @@ class TestPreview:
         client = as_account()
         preview_result = {"success": True, "edition": {"key": "/books/OL1M", "status": "created"}}
         monkeypatch.setattr(
-            "openlibrary.fastapi.import_patches.add_book.load",
+            "openlibrary.fastapi.imports.patches.add_book.load",
             lambda rec, save=True: preview_result,
         )
         response = client.post("/api/import/patches?preview=true", json={"patch": VALID_RECORD})
@@ -202,7 +202,7 @@ class TestPreview:
             captured["save"] = save
             return {"success": True}
 
-        monkeypatch.setattr("openlibrary.fastapi.import_patches.add_book.load", fake_load)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.add_book.load", fake_load)
         client.post("/api/import/patches?preview=true", json={"patch": VALID_RECORD})
         assert captured["save"] is False
 
@@ -211,7 +211,7 @@ class TestFetch:
     def test_fetch_returns_patch(self, as_account, monkeypatch):
         client = as_account()
         monkeypatch.setattr(
-            "openlibrary.core.import_patches.get_patch",
+            "openlibrary.core.imports.patches.get_patch",
             lambda pid: {
                 "patch_id": str(pid),
                 "batch_id": 1837,
@@ -227,7 +227,7 @@ class TestFetch:
 
     def test_fetch_missing_is_404_problem(self, as_account, monkeypatch):
         client = as_account()
-        monkeypatch.setattr("openlibrary.core.import_patches.get_patch", lambda pid: None)
+        monkeypatch.setattr("openlibrary.core.imports.patches.get_patch", lambda pid: None)
         response = client.get("/api/import/patches/999")
         assert response.status_code == 404
         assert response.json()["type"].endswith("/not-found")
@@ -235,7 +235,7 @@ class TestFetch:
     def test_fetch_other_owner_is_404_for_non_privileged(self, as_account, monkeypatch):
         client = as_account(username="alice", privileged=False)
         monkeypatch.setattr(
-            "openlibrary.core.import_patches.get_patch",
+            "openlibrary.core.imports.patches.get_patch",
             lambda pid: {"patch_id": str(pid), "batch_id": 1, "status": "needs_review", "uuid": "u", "submitter": "bob"},
         )
         response = client.get("/api/import/patches/5")
@@ -244,7 +244,7 @@ class TestFetch:
     def test_fetch_other_owner_allowed_for_privileged(self, as_account, monkeypatch):
         client = as_account(username="alice", privileged=True)
         monkeypatch.setattr(
-            "openlibrary.core.import_patches.get_patch",
+            "openlibrary.core.imports.patches.get_patch",
             lambda pid: {"patch_id": str(pid), "batch_id": 1, "status": "needs_review", "uuid": "u", "submitter": "bob"},
         )
         response = client.get("/api/import/patches/5")
@@ -363,7 +363,7 @@ class TestErrorsAreProblemJson:
         def boom(rec, save=True):
             raise RuntimeError("secret internal detail")
 
-        monkeypatch.setattr("openlibrary.fastapi.import_patches.add_book.load", boom)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.add_book.load", boom)
         response = client.post("/api/import/patches?preview=true", json={"patch": VALID_RECORD})
         assert response.status_code == 500
         assert response.headers["content-type"].startswith("application/problem+json")
@@ -373,7 +373,7 @@ class TestErrorsAreProblemJson:
         assert "secret internal detail" not in json.dumps(body)
 
     def test_s3_auth_transport_error_is_503(self, fastapi_client, monkeypatch):
-        monkeypatch.setattr("openlibrary.fastapi.import_patches.get_current_user", lambda: None)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.get_current_user", lambda: None)
 
         def unreachable(access, secret):
             raise ConnectionError("auth service down")
@@ -404,7 +404,7 @@ class TestList:
                 {"patch_id": "2", "batch_id": 1, "status": "needs_review", "uuid": "b"},
             ]
 
-        monkeypatch.setattr("openlibrary.core.import_patches.list_patches", fake_list)
+        monkeypatch.setattr("openlibrary.core.imports.patches.list_patches", fake_list)
         response = client.get("/api/import/patches")
         assert response.status_code == 200
         body = response.json()
@@ -416,7 +416,7 @@ class TestList:
 
     def test_scope_all_requires_privilege(self, as_account, monkeypatch):
         client = as_account(privileged=False)
-        monkeypatch.setattr("openlibrary.core.import_patches.list_patches", lambda *a, **k: (0, []))
+        monkeypatch.setattr("openlibrary.core.imports.patches.list_patches", lambda *a, **k: (0, []))
         response = client.get("/api/import/patches?scope=all")
         assert response.status_code == 403
         assert response.json()["type"].endswith("/forbidden")
@@ -429,7 +429,7 @@ class TestList:
             captured["scope_all"] = scope_all
             return 0, []
 
-        monkeypatch.setattr("openlibrary.core.import_patches.list_patches", fake_list)
+        monkeypatch.setattr("openlibrary.core.imports.patches.list_patches", fake_list)
         response = client.get("/api/import/patches?scope=all")
         assert response.status_code == 200
         assert response.json()["scope"] == "all"
@@ -443,7 +443,7 @@ class TestList:
             captured.update(status=status, uuid=uuid)
             return 0, []
 
-        monkeypatch.setattr("openlibrary.core.import_patches.list_patches", fake_list)
+        monkeypatch.setattr("openlibrary.core.imports.patches.list_patches", fake_list)
         client.get("/api/import/patches?status=needs_review&uuid=bookservice:978")
         assert captured["status"] == "needs_review"
         assert captured["uuid"] == "bookservice:978"

@@ -207,3 +207,21 @@ CREATE TABLE provider_tokens (
     updated timestamp without time zone default (current_timestamp at time zone 'utc'),
     UNIQUE (username, provider_name)
 );
+
+-- Imports v1: per-account submission Projects; unbatched submits group into the
+-- current open Batch per batch_cycle_seconds (#14961). current_batch_id is not a
+-- cross-file FK (import_batch is in infobase_schema.sql).
+CREATE TABLE import_projects (
+    id serial primary key,
+    owner text not null,
+    name text not null,
+    batch_cycle_seconds integer not null default 86400,
+    config jsonb not null default '{}'::jsonb,
+    current_batch_id integer default null,
+    current_cycle_started timestamp without time zone default null,
+    created timestamp without time zone default (current_timestamp at time zone 'utc'),
+    updated timestamp without time zone default (current_timestamp at time zone 'utc'),
+    UNIQUE (owner, name)
+);
+
+CREATE INDEX import_projects_owner ON import_projects (owner);
