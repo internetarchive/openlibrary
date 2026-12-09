@@ -6,6 +6,8 @@ import sys
 import yaml
 
 from openlibrary.coverstore import config
+from openlibrary.coverstore.settings import load_settings
+from openlibrary.settings import copy_settings
 from openlibrary.utils.sentry import init_sentry
 
 _setup_done = False
@@ -16,6 +18,7 @@ def load_config(configfile):
         d = yaml.safe_load(in_file)
     for k, v in d.items():
         setattr(config, k, v)
+    copy_settings(load_settings(configfile), vars(config))
 
 
 def setup(configfile: str) -> None:
