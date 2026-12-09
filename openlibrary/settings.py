@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     infobase__db_parameters__host: str | None = Field(None, validation_alias="OL_DB_HOST")
     infobase__db_parameters__port: int | None = Field(None, validation_alias="OL_DB_PORT")
     infobase__db_parameters__database: str | None = Field(None, validation_alias="OL_DB_NAME")
+    # Not a default: a non-empty db_parameters means a database is configured.
+    infobase__db_parameters__maxcached: int | None = Field(None, validation_alias="OL_DB_MAXCACHED")
+    # Production's database differs from the schema in Infobase, which these default to.
+    infobase__use_bot_column: bool | None = None
+    infobase__use_machine_comment: bool | None = None
     infobase__cache__servers: list[str] | None = None
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
@@ -182,3 +187,9 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
     # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
     if settings.smtp_server:
         web.config.smtp_server = settings.smtp_server
+    # The debug feature is on for requests with ?debug=<DEBUG_FEATURE_TOKEN>. Without a token it stays
+    # undefined: infogami's queryparam filter with no value would match every request without ?debug.
+    if settings.features__debug__value:
+        debug_feature = vars(config)["features"]["debug"]
+        debug_feature.setdefault("filter", "queryparam")
+        debug_feature.setdefault("name", "debug")
