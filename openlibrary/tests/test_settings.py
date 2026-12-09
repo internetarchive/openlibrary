@@ -12,8 +12,6 @@ DEFAULT_FROM_ADDRESS = Settings.model_fields["from_address"].default
 def unloaded_settings(monkeypatch):
     monkeypatch.setattr(settings, "_settings", None)
     monkeypatch.delenv("OL_FROM_ADDRESS", raising=False)
-    # Copying Settings to infogami config sets every field that has a default
-    monkeypatch.setattr(config, "http_request_timeout", config.get("http_request_timeout"), raising=False)
 
 
 @pytest.fixture
