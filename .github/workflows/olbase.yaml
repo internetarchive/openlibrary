@@ -1,4 +1,6 @@
 name: olbase
+# deploy.sh finds a running build of the commit it deploys by this title.
+run-name: olbase ${{ inputs.sha || github.sha }}
 
 on:
   schedule:
