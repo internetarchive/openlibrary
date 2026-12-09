@@ -140,8 +140,8 @@ class Settings(BaseSettings):
 _settings: Settings | None = None
 
 
-def load_settings(config_file: str) -> Settings:
-    """Load the settings, reading the same YAML file passed to infogami.load_config()."""
+def load_settings(config_file: str | None) -> Settings:
+    """Load the settings, reading the same YAML file passed to infogami.load_config(), if any."""
 
     class _SettingsFromFile(Settings):
         model_config = SettingsConfigDict(yaml_file=config_file, title="Settings")

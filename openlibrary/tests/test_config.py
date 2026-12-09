@@ -56,3 +56,34 @@ def test_infobase_section_used_without_an_infobase_file(monkeypatch, infobase_co
     [infobase] = infobase_configs
     assert infobase["db_parameters"]["database"] == "from-section"
     assert infobase["secret_key"] == "key-from-env"
+
+
+def test_config_file_is_read_by_infogami(monkeypatch, infobase_configs):
+    read = []
+    monkeypatch.setattr("openlibrary.config.infogami.load_config", read.append)
+
+    load_config("conf/openlibrary.yml")
+
+    assert read == ["conf/openlibrary.yml"]
+
+
+def test_no_config_file_loads_env_vars_and_defaults(monkeypatch, infobase_configs):
+    def fail(config_file):
+        raise AssertionError(f"read {config_file}")
+
+    monkeypatch.setattr("openlibrary.config.infogami.load_config", fail)
+    monkeypatch.setattr(config, "db_parameters", None)
+    monkeypatch.setenv("OL_SERVERNAME", "env.example.org")
+    monkeypatch.setenv("OL_DB_HOST", "db.example.org")
+    monkeypatch.setenv("INFOBASE_SECRET_KEY", "key-from-env")
+
+    load_config(None)
+
+    assert config.site == SITE_NAME
+    assert config.plugin_modules == PLUGIN_MODULES
+    assert config.servername == "env.example.org"
+    assert web.config.db_parameters is None
+    [infobase] = infobase_configs
+    assert infobase["db_parameters"] == {"host": "db.example.org"}
+    assert infobase["secret_key"] == "key-from-env"
+    assert infobase["account_bot"] == Settings.model_fields["infobase__account_bot"].default

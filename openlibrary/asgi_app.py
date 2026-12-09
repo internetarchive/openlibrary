@@ -7,7 +7,6 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -53,32 +52,16 @@ def _load_legacy_wsgi():
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    import infogami  # type: ignore
     from infogami import config  # type: ignore
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
-    from openlibrary.config import LOGIN_COOKIE_NAME, PLUGIN_MODULES, SITE_NAME
-    from openlibrary.settings import copy_settings_to_infogami_config, load_settings
-
-    ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
-    ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
+    from openlibrary.config import load_infogami_config
 
     config.plugin_path += ["openlibrary.plugins"]
 
-    infogami.load_config(ol_config_file)
-    config.login_cookie_name = LOGIN_COOKIE_NAME
-    config.site = SITE_NAME
-    config.plugin_modules = PLUGIN_MODULES
-
-    # Configure infobase from YAML reference in openlibrary.yml
-    if config.get("infobase_config_file"):
-        base_dir = os.path.dirname(ol_config_file)
-        # TODO: fix the types here
-        path = os.path.join(base_dir, config.infobase_config_file)  # type: ignore[attr-defined]
-        with open(path) as f:
-            config.infobase = yaml.safe_load(f)  # type: ignore[attr-defined]
-    copy_settings_to_infogami_config(load_settings(ol_config_file))
+    # Unset or empty, there is no config file: never fall back to conf/openlibrary.yml, which is for local dev.
+    load_infogami_config(os.environ.get("OL_CONFIG") or None)
 
     config.middleware.append(_https_middleware)
 
