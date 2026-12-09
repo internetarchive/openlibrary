@@ -5,14 +5,14 @@ can be queried by the /admin pages on openlibrary
 
 import datetime as dt
 import logging
-import os
 
 import web
 import yaml
 
 from openlibrary.admin import numbers
 from openlibrary.admin.vitals import gather_participation_scores, write_to_statsd
-from openlibrary.utils.request_context import create_context_for_script, req_context, site
+from openlibrary.setup import setup_for_script
+from openlibrary.utils.request_context import site
 
 logger = logging.getLogger(__name__)
 
@@ -91,24 +91,7 @@ def setup_ol_config(openlibrary_config_file):
 
     Required for storing counts in store.
     """
-    import infogami
-    from infogami import config
-
-    config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
-
-    infogami.load_config(openlibrary_config_file)
-    infogami.config.infobase_parameters = {"type": "ol"}
-
-    if config.get("infobase_config_file"):
-        dir = os.path.dirname(openlibrary_config_file)
-        path = os.path.join(dir, config.infobase_config_file)
-        with open(path) as file:
-            config.infobase = yaml.safe_load(file)
-
-    infogami._setup()
-    site.set(web.ctx.site)
-    req_context.set(create_context_for_script())
+    setup_for_script(openlibrary_config_file)
 
 
 def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
