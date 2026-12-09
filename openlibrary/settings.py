@@ -5,6 +5,8 @@ the YAML config file, which beats the field's default. A field with a ``validati
 is read only from the env var of that name.
 """
 
+from typing import Self
+
 import web
 from pydantic import Field, Json, SecretStr
 from pydantic_settings import (
@@ -32,6 +34,16 @@ class YamlFileSettings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
+
+    @classmethod
+    def from_yaml_file(cls, config_file: str) -> Self:
+        """Load the settings with config_file as the YAML source."""
+
+        # yaml_file can only be set on the class, so each call makes a subclass with it.
+        class _FromFile(cls):  # type: ignore[valid-type,misc]
+            model_config = SettingsConfigDict(yaml_file=config_file, title=cls.__name__)
+
+        return _FromFile()
 
 
 class Settings(YamlFileSettings):
@@ -149,11 +161,8 @@ _settings: Settings | None = None
 def load_settings(config_file: str | None) -> Settings:
     """Load the settings, reading the same YAML file passed to infogami.load_config(), if any."""
 
-    class _SettingsFromFile(Settings):
-        model_config = SettingsConfigDict(yaml_file=config_file, title="Settings")
-
     global _settings
-    _settings = _SettingsFromFile()
+    _settings = Settings.from_yaml_file(config_file)
     return _settings
 
 

@@ -55,7 +55,4 @@ class CoverstoreSettings(YamlFileSettings):
 
 
 def load_settings(config_file: str) -> CoverstoreSettings:
-    class _CoverstoreSettingsFromFile(CoverstoreSettings):
-        model_config = SettingsConfigDict(yaml_file=config_file, title="CoverstoreSettings")
-
-    return _CoverstoreSettingsFromFile()
+    return CoverstoreSettings.from_yaml_file(config_file)
