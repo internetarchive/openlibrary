@@ -827,7 +827,7 @@ class TestAnonymizeAccount:
             "anonymize:test-item:nan",
             "anonymize:nan",
             # further out than IA ever signs
-            _anon_msg(expires_in=24 * 60 * 60),
+            pytest.param(_anon_msg(expires_in=24 * 60 * 60), id="expiry_a_day_out"),
         ],
     )
     def test_not_an_anonymize_msg(self, fastapi_client, msg):
