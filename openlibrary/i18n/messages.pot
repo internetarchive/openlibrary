@@ -6279,7 +6279,7 @@ msgid "Got a minute? Help with a community project"
 msgstr ""
 
 #: shell/footer.html.jinja
-msgid "A home for every book ever published, built by the people who use it."
+msgid "A catalog of every book ever published, made by the people who use it."
 msgstr ""
 
 #: shell/footer.html.jinja
