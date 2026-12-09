@@ -14,6 +14,7 @@ import pytest
 import requests
 import web
 
+from infogami import config
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.core.env import get_ol_env
