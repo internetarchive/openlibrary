@@ -36,6 +36,11 @@ def test_env_var_beats_yaml(monkeypatch, config_file):
     assert load_settings(config_file('from_address: "Test <test@example.org>"\n')).from_address == "Env <env@example.org>"
 
 
+def test_empty_env_var_is_ignored(monkeypatch, config_file):
+    monkeypatch.setenv("OL_FROM_ADDRESS", "")
+    assert load_settings(config_file('from_address: "Test <test@example.org>"\n')).from_address == "Test <test@example.org>"
+
+
 def test_get_settings_returns_loaded_settings(config_file):
     loaded = load_settings(config_file("{}\n"))
     assert get_settings() is loaded

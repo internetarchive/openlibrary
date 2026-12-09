@@ -15,7 +15,7 @@ from infogami import config
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore")
 
     from_address: str = "Open Library <noreply@archive.org>"
 
