@@ -549,6 +549,7 @@ CREATE TABLE import_item (
     UNIQUE (batch_id, ia_id)
 );
 CREATE INDEX import_item_batch_id ON import_item(batch_id);
+CREATE INDEX import_item_batch_status_error ON import_item(batch_id, status, error);
 CREATE INDEX import_item_import_time ON import_item(import_time);
 CREATE INDEX import_item_status ON import_item(status);
 CREATE INDEX import_item_status_id ON import_item(status, id);
