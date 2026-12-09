@@ -9,7 +9,6 @@ from datetime import UTC, datetime, timedelta
 
 import web
 
-from infogami import config
 from infogami.plugins.api.code import jsonapi  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from infogami.utils.context import context
@@ -17,6 +16,7 @@ from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
 from openlibrary.accounts.model import Account, OpenLibraryAccount, clear_cookies
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     admin as admin_stats,
 )
@@ -327,7 +327,7 @@ class people_view:
         # SameSite=Lax must match the login path (_set_login_cookies): without
         # it the impersonated session is set without the CSRF protection the
         # rest of the auth flow relies on. See GHSA-wq89-ph2h-pp44.
-        web.setcookie(config.login_cookie_name, code, expires="", samesite="Lax")
+        web.setcookie(LOGIN_COOKIE_NAME, code, expires="", samesite="Lax")
 
         return web.seeother("/")
 

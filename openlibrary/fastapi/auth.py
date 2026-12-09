@@ -15,9 +15,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ class AuthenticatedUser(BaseModel):
 # Define the session cookie as a FastAPI security scheme so it appears
 # in the auto-generated OpenAPI/Swagger documentation.
 session_cookie = APIKeyCookie(
-    name=config.get("login_cookie_name", "session"),
+    name=LOGIN_COOKIE_NAME,
     auto_error=False,
 )
 

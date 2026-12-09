@@ -17,7 +17,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary import accounts
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
 from openlibrary.accounts.model import (
@@ -26,6 +25,7 @@ from openlibrary.accounts.model import (
     encrypt_s3_keys,
     generate_login_code_for_user,
 )
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
@@ -186,7 +186,7 @@ async def check_authentication(
         curl http://localhost:8080/account/test.json
     """
 
-    cookie_name = config.get("login_cookie_name", "session")
+    cookie_name = LOGIN_COOKIE_NAME
     cookie_value = request.cookies.get(cookie_name)
 
     # Parse the cookie for debugging
@@ -334,7 +334,7 @@ def _set_login_cookies_on_response(
 
     # Session cookie (same format as web.py's Account.generate_login_code())
     response.set_cookie(
-        config.login_cookie_name,
+        LOGIN_COOKIE_NAME,
         generate_login_code_for_user(ol_username),
         max_age=expires,
         httponly=True,
@@ -455,7 +455,7 @@ async def _login_json(request: Request, client_ip: str) -> Response:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     response = Response(status_code=status.HTTP_200_OK)
     response.set_cookie(
-        config.login_cookie_name,
+        LOGIN_COOKIE_NAME,
         site.get()._conn.get_auth_token() or "",
         httponly=True,
         secure=_cookie_secure(),
@@ -626,7 +626,7 @@ async def logout(request: Request) -> Response:
     )
 
     # Clear all auth cookies (same as web.py does), including ``vf``.
-    response.delete_cookie(config.login_cookie_name)
+    response.delete_cookie(LOGIN_COOKIE_NAME)
     response.delete_cookie("pd")
     response.delete_cookie("s3", httponly=True, secure=_cookie_secure(), samesite="lax")
     response.delete_cookie("sfw")

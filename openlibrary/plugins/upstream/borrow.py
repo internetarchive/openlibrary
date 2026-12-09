@@ -24,6 +24,7 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
     models,  # noqa: F401 side effects may be needed
@@ -371,7 +372,7 @@ class borrow(delegate.page):
                 raise web.notfound()
             case BorrowRedirect():
                 if result.clear_login_cookie:
-                    web.setcookie(config.login_cookie_name, "", expires=-1)
+                    web.setcookie(LOGIN_COOKIE_NAME, "", expires=-1)
                 if result.flash:
                     add_flash_message(*result.flash)
                 raise (web.redirect if result.permanent else web.seeother)(result.url)

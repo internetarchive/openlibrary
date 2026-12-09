@@ -29,7 +29,6 @@ class TestCookieValidationProcessor:
         monkeypatch.setattr(web, "ctx", ctx)
         monkeypatch.setattr(web.webapi, "ctx", ctx)
         monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)
-        monkeypatch.setattr(config, "login_cookie_name", "session", raising=False)
         self._req_context_token = req_context.set(
             RequestContextVars(
                 x_forwarded_for=None,
@@ -205,7 +204,6 @@ class TestCheckHumanCookies:
     @pytest.fixture(autouse=True)
     def _cfg(self, monkeypatch):
         monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)
-        monkeypatch.setattr(config, "login_cookie_name", "session", raising=False)
 
     def test_junk_session_no_vf_not_verified(self):
         """A junk/unsigned ``session`` with no ``vf`` must not clear the challenge."""

@@ -29,7 +29,6 @@ state_dir: var/run
 
 admin_password: admin123
 errorlog: /var/log/openlibrary/ol-errors
-login_cookie_name: session
 
 infobase_server: infobase:7000
 
