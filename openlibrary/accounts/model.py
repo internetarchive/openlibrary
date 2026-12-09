@@ -241,7 +241,7 @@ class HumanCookieCheck:
     """What a request's cookies say about the human-verification challenge."""
 
     verified: bool = False  # a valid ``vf`` or session cookie: let the request through
-    spoofed: str | None = None  # the name of a forged one: reject the request
+    spoofed: str | None = None  # the name of a forged one: clear it and redirect to /verify_human
 
 
 def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:

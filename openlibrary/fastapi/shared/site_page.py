@@ -170,8 +170,9 @@ def _copy_headers(sub_response: Response, response: Response) -> None:
 class SitePageRoute(APIRoute):
     """Wraps a ``SitePage`` returned by the route in the site shell.
 
-    Before the route runs, it rejects forged ``vf`` and session cookies, as
-    web.py does for every page. After, it loads the user for the shell only if
+    Before the route runs, a forged ``vf`` or session cookie fails open: the
+    bad cookie is cleared and the request is 303-redirected to ``/verify_human``
+    rather than rejected, as web.py does for every page. After, it loads the user for the shell only if
     the route returned a ``SitePage`` (a redirect or an error needs none) and
     the request has a session, reusing ``CurrentUserDep``'s if the route took it. Headers and cookies set on
     FastAPI's injected ``Response`` are added to whatever the route returns (see
