@@ -58,6 +58,8 @@ fastapiRoutes:
     - POST /account/login
     - GET /api/books
     - GET /api/books.json
+    - GET POST /api/import/batches
+    - GET /api/import/batches/{batch_id}
     - GET POST /api/import/patches
     - GET /api/import/patches/{patch_id}
     - GET PUT /api/import/projects/{project_id}
