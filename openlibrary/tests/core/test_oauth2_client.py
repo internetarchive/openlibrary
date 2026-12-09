@@ -130,6 +130,21 @@ class TestTokenResponse:
         assert token.is_expired(now=1000.0 + 3600 - 5) is True
 
 
+class TestAccessTokenFromRefresh:
+    def test_returns_access_token_on_success(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
+
+    def test_returns_none_on_token_error_so_caller_falls_back(self):
+        body = {"error": "invalid_grant", "error_description": "expired"}
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(status_code=400, json_body=body)
+            # A dead/expired refresh token must not raise into the loan flow; it
+            # returns None so the caller falls back to the S3-key path.
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
+
 class TestOtpRedeemMocked:
     def test_otp_redeem_passes_scope(self):
         # otp_redeem is a mocked/TODO path until jnelson adds backend support;

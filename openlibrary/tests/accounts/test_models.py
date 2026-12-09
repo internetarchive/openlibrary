@@ -36,6 +36,22 @@ def test_parse_s3_cookie_returns_none_for_tampered_token(mock_secret_key):
     assert model.parse_s3_cookie("not-a-real-token") is None
 
 
+@mock.patch("openlibrary.accounts.model.get_secret_key", return_value="test-secret-key")
+def test_parse_refresh_token_cookie_roundtrips(mock_secret_key):
+    token = model.encrypt_token("rt-abc.def.ghi")
+    assert model.parse_refresh_token_cookie(token) == "rt-abc.def.ghi"
+
+
+def test_parse_refresh_token_cookie_returns_none_when_absent():
+    assert model.parse_refresh_token_cookie(None) is None
+    assert model.parse_refresh_token_cookie("") is None
+
+
+@mock.patch("openlibrary.accounts.model.get_secret_key", return_value="test-secret-key")
+def test_parse_refresh_token_cookie_returns_none_for_tampered_token(mock_secret_key):
+    assert model.parse_refresh_token_cookie("not-a-real-token") is None
+
+
 def test_xauth_http_error_without_json(monkeypatch):
     xauth = InternetArchiveAccount.xauth
     resp = Response()

@@ -23,7 +23,7 @@ from infogami.utils.view import (
     public,
 )
 from openlibrary import accounts
-from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.accounts.model import OpenLibraryAccount, parse_refresh_token_cookie, parse_s3_cookie
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
@@ -154,7 +154,7 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, refresh_cookie: str | None = None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
     """Shared /borrow logic for both the web.py handler (via the
     handle_borrow sync bridge) and the FastAPI route (awaits directly).
 
@@ -166,6 +166,11 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
         background thread, where web.ctx isn't populated.
+    :param refresh_cookie: Optional OAuth2 refresh-token cookie, read by the
+        caller like s3_cookie. When the scoped-bearer feature is enabled and
+        this resolves to a token, the loan is authorized with a short-lived
+        bearer token and the BookReader is opened with that token in the URL,
+        in place of the S3 keys and the HMAC BookReaderAuth link.
     :param is_post: Whether the request was a POST. The state-changing
         actions run only on POST; see the guard below.
     """
@@ -254,10 +259,13 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
     user = accounts.get_current_user()
 
+    bearer_token = None
     if user:
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
+        if oauth2_client.config_scoped_bearer_enabled and (refresh_token := parse_refresh_token_cookie(refresh_cookie)):
+            bearer_token = oauth2_client.access_token_from_refresh(refresh_token)
         lending.get_cached_loans_of_user.memcache_delete_by_args(user.key)  # invalidate cache for user loans
         home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
@@ -269,7 +277,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
     if action == "return":
         with contextlib.suppress(lending.PatronAccessException):
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan")
+            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan", bearer_token=bearer_token)
 
         title = edition.title or _("this book")
 
@@ -282,14 +290,14 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         return BorrowRedirect(edition_redirect, flash=flash)
     elif action == "join-waitinglist":
         lending.get_cached_user_waiting_loans.memcache_delete_by_args(user.key)  # invalidate cache for user waiting loans
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
+        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist", bearer_token=bearer_token)
         stats.increment("ol.loans.joinWaitlist")
         # 303, not 301: this is the result of a POST, so the redirect is
         # per-request and must not be cached against the borrow URL.
         return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
         lending.get_cached_user_waiting_loans.memcache_delete_by_args(user.key)  # invalidate cache for user waiting loans
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
+        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist", bearer_token=bearer_token)
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
 
@@ -301,7 +309,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             return BorrowRedirect(error_redirect)
 
         try:
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
+            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access, bearer_token=bearer_token)
             stats.increment("ol.loans.bookreader")
             stats.increment("ol.loans.%s" % borrow_access)
         except lending.PatronAccessException:
@@ -318,6 +326,12 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         bookPath = "/stream/" + edition.ocaid
         if i.auto_read_aloud is not None:
             bookPath += "?_autoReadAloud=show"
+
+        # In bearer mode, open the BookReader with the short-lived scoped token
+        # in the URL; the HMAC BookReaderAuth link (which can mint a full
+        # Archive.org session) is not used.
+        if bearer_token:
+            return BorrowRedirect(make_bookreader_bearer_url(bookPath, bearer_token))
 
         # Look for loans for this book
         loans = lending.get_loans_of_user(user.key)
@@ -365,7 +379,8 @@ class borrow(delegate.page):
         )
         params = BorrowParams.from_web_input(i)
         s3_cookie = web.cookies().get("s3")
-        result = handle_borrow(key, params, s3_cookie=s3_cookie, is_post=is_post)
+        refresh_cookie = web.cookies().get(oauth2_client.REFRESH_TOKEN_COOKIE)
+        result = handle_borrow(key, params, s3_cookie=s3_cookie, refresh_cookie=refresh_cookie, is_post=is_post)
 
         match result:
             case BorrowNotFound():
@@ -542,6 +557,20 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
         "iaAuthToken": make_ia_token(ia_userid, READER_AUTH_SECONDS),
     }
     return auth_link + urllib.parse.urlencode(params)
+
+
+# Query parameter the BookReader reads the scoped bearer token from. Being
+# finalized with the BookReader side (#15059); centralized here.
+BOOKREADER_BEARER_PARAM = "token"
+
+
+def make_bookreader_bearer_url(book_path: str, bearer_token: str) -> str:
+    """Open the BookReader for a borrowed book with a short-lived scoped bearer
+    token in the URL, in place of the HMAC BookReaderAuth link.
+    """
+    url = f"https://{bookreader_host}{book_path}"
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}{BOOKREADER_BEARER_PARAM}={urllib.parse.quote(bearer_token)}"
 
 
 lending.setup(config)

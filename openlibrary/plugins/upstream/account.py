@@ -30,11 +30,12 @@ from openlibrary.accounts import (
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
+    encrypt_token,
     valid_email,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
-from openlibrary.core import lending, stats
+from openlibrary.core import lending, oauth2_client, stats
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
@@ -497,6 +498,34 @@ def _set_login_cookies(
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
 
 
+def _set_scoped_refresh_cookie(email: str, password: str, remember: bool = False) -> None:
+    """Mint a scoped OAuth2 refresh token at login and store it encrypted, so
+    loans can be authorized with short-lived bearer tokens instead of the
+    patron's S3 keys (#15059).
+
+    Best-effort and flag-gated: a failure never blocks login, and a login with
+    no password (OTP/SSO) mints nothing -- the loan path falls back to the S3
+    cookie.
+    """
+    if not (oauth2_client.config_scoped_bearer_enabled and email and password):
+        return
+    try:
+        token = oauth2_client.request_token_password(email, password)
+    except oauth2_client.OAuth2TokenError as e:
+        logger.warning("scoped bearer mint failed at login (%s); using s3 keys", e.error)
+        return
+    if token.refresh_token:
+        expires = 3600 * 24 * 365 if remember else ""
+        web.setcookie(
+            oauth2_client.REFRESH_TOKEN_COOKIE,
+            encrypt_token(token.refresh_token),
+            expires=expires,
+            secure=True,
+            httponly=True,
+            samesite="Lax",
+        )
+
+
 class account_login_otp_issue(delegate.page):
     path = "/account/login/otp/issue"
 
@@ -670,6 +699,7 @@ class account_login(delegate.page):
 
         ol_account = OpenLibraryAccount.get_by_email(email)
         _set_login_cookies(audit, ol_account, remember=remember)
+        _set_scoped_refresh_cookie(email, password, remember=remember)
 
         if ol_account and web.cookies().get("pda"):
             add_flash_message(

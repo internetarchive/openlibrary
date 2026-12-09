@@ -464,3 +464,73 @@ class TestBorrowStatusCallback:
     def test_invalid_callback_is_rejected(self, monkeypatch):
         with pytest.raises(web.badrequest):
             self._get("alert(1)//", monkeypatch)
+
+
+class TestBearerModeBookReader:
+    """In bearer mode the loan is authorized with a scoped bearer token and the
+    BookReader is opened with that token in the URL, instead of the S3 keys and
+    the HMAC BookReaderAuth link (#15059)."""
+
+    def _borrow(self, *, bearer_enabled, access_token="atk-1"):
+        user = MagicMock(key="/people/reader")
+        user.has_borrowed.return_value = False
+        account = MagicMock(itemname="ia_item")
+        edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
+        edition.url.return_value = "/books/OL1M/Some_Title"
+        edition.title = "Some Title"
+
+        with ExitStack() as stack:
+            p = stack.enter_context
+            mock_site = p(patch("openlibrary.plugins.upstream.borrow.site"))
+            mock_site.get.return_value.get.return_value = edition
+            p(patch("openlibrary.book_providers.get_book_provider", return_value=None))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_availability_async", return_value={}))
+            p(patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=user))
+            p(patch("openlibrary.plugins.upstream.borrow.OpenLibraryAccount.get_by_email", return_value=account))
+            p(patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"access": "a", "secret": "s"}))
+            p(patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_user_waiting_loans"))
+            p(patch("openlibrary.plugins.upstream.borrow.home_member"))
+            p(patch("openlibrary.plugins.upstream.borrow.stats"))
+            p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.config_scoped_bearer_enabled", bearer_enabled))
+            p(patch("openlibrary.plugins.upstream.borrow.parse_refresh_token_cookie", return_value="rt-1"))
+            p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.access_token_from_refresh", return_value=access_token))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", return_value=[{"book": "/books/OL1M", "_key": "loan-1"}]))
+            p(patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "test-secret", create=True))
+            s3_loan_api = p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
+            result = borrow.handle_borrow(
+                "/books/OL1M",
+                borrow.BorrowParams(action="borrow"),
+                s3_cookie="s3-token",
+                refresh_cookie="refresh-token",
+                is_post=True,
+            )
+        return result, s3_loan_api
+
+    def test_loan_api_called_with_bearer_token(self):
+        _result, s3_loan_api = self._borrow(bearer_enabled=True)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] == "atk-1"
+
+    def test_redirects_to_bookreader_with_token_not_auth_link(self):
+        result, _ = self._borrow(bearer_enabled=True)
+        assert isinstance(result, borrow.BorrowRedirect)
+        assert "BookReaderAuth.php" not in result.url
+        assert f"{borrow.BOOKREADER_BEARER_PARAM}=atk-1" in result.url
+        assert "/stream/ocaid123" in result.url
+
+    def test_flag_off_uses_auth_link_and_no_bearer(self):
+        result, s3_loan_api = self._borrow(bearer_enabled=False)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] is None
+        assert "BookReaderAuth.php" in result.url
+
+
+class TestMakeBookreaderBearerUrl:
+    def test_appends_token_param(self):
+        url = borrow.make_bookreader_bearer_url("/stream/ocaid123", "atk-9")
+        assert url.endswith(f"?{borrow.BOOKREADER_BEARER_PARAM}=atk-9")
+        assert "/stream/ocaid123" in url
+
+    def test_uses_ampersand_when_path_already_has_query(self):
+        url = borrow.make_bookreader_bearer_url("/stream/ocaid123?_autoReadAloud=show", "atk-9")
+        assert f"&{borrow.BOOKREADER_BEARER_PARAM}=atk-9" in url

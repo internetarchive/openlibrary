@@ -17,13 +17,20 @@ otherwise.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 
 import requests
 
+logger = logging.getLogger("openlibrary.oauth2_client")
+
 DEFAULT_SCOPE = "openlibrary"
 DEFAULT_TOKEN_URL = "https://archive.org/services/oauth2/access_token.php"
+
+# Cookie holding the patron's encrypted refresh token, stored the same way as
+# the "s3" cookie (see openlibrary.accounts.model.encrypt_token).
+REFRESH_TOKEN_COOKIE = "ia_refresh"
 
 # Treat a token as expired this many seconds before its nominal expiry, so a
 # loan never fires with a token that dies mid-request.
@@ -157,3 +164,17 @@ def request_token_otp_redeem(email: str, otp_token: str, scope: str = DEFAULT_SC
     """
     # TODO(#15059): finalize otp_redeem fields once backend support exists.
     return _request_token("otp_redeem", custodial_auth=True, scope=scope, email=email, otp_token=otp_token)
+
+
+def access_token_from_refresh(refresh_token: str) -> str | None:
+    """Trade a stored refresh token for a fresh access token for a loan.
+
+    Returns None (rather than raising) when the refresh token is rejected --
+    expired, or the account is locked/deleted -- so the caller falls back to the
+    S3-key path instead of failing the loan.
+    """
+    try:
+        return refresh_access_token(refresh_token).access_token
+    except OAuth2TokenError as e:
+        logger.warning("refresh token rejected (%s); falling back to s3", e.error)
+        return None

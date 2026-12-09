@@ -148,6 +148,22 @@ def parse_s3_cookie(s3_cookie: str | None) -> dict | None:
         return None
 
 
+def parse_refresh_token_cookie(cookie: str | None) -> str | None:
+    """Decrypt the OAuth2 refresh-token cookie into the refresh token.
+
+    Returns None if there's no cookie, or it's tampered/stale, mirroring
+    parse_s3_cookie.
+    """
+    if not cookie:
+        return None
+    try:
+        from cryptography.fernet import InvalidToken
+
+        return decrypt_token(cookie)
+    except InvalidToken:
+        return None
+
+
 def create_verification_cookie_value() -> str:
     """Create a signed verification cookie value.
 
