@@ -1,13 +1,15 @@
 """`/status` HTML page."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
+from openlibrary.core import cache
 from openlibrary.fastapi.status import pages
 from openlibrary.plugins.openlibrary import status as status_module
+from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
 from openlibrary.utils.request_context import site
 
 DEV_MERGED_OUTPUT = """\
@@ -93,3 +95,45 @@ def test_status_json_before_setup_has_null_fields(fastapi_client, monkeypatch):
     monkeypatch.setattr(status_module, "status_info", {})
 
     assert fastapi_client.get("/status.json").json() == {"software_version": None, "python_version": None, "host": None, "start_time": None}
+
+
+def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta) -> None:
+    now = datetime.now(UTC)
+    progress = {
+        "transaction": 1000,
+        "force_update": 0,
+        "indexed_through": (now - behind).isoformat(),
+        "latest_transaction": 1250,
+        "updated_at": (now - last_seen).isoformat(),
+    }
+    monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: progress if key == SOLR_UPDATER_STATUS_KEY else None))
+
+
+@pytest.mark.parametrize(
+    ("behind", "last_seen", "state"),
+    [
+        (timedelta(minutes=5), timedelta(seconds=30), "ok"),
+        (timedelta(hours=3), timedelta(seconds=30), "behind"),
+        (timedelta(minutes=5), timedelta(minutes=30), "stalled"),
+    ],
+)
+def test_search_status(fastapi_client, monkeypatch, behind, last_seen, state):
+    _saved_progress(monkeypatch, behind, last_seen)
+
+    body = fastapi_client.get("/search/status.json").json()
+
+    assert body["state"] == state
+    assert body["transactions_left"] == 250
+    assert abs(body["lag_seconds"] - behind.total_seconds()) < 5
+
+
+def test_search_status_before_the_updater_saves_anything(fastapi_client, monkeypatch):
+    monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: None))
+
+    assert fastapi_client.get("/search/status.json").json() == {
+        "state": "unknown",
+        "up_to_date_through": None,
+        "lag_seconds": None,
+        "transactions_left": None,
+        "updater_last_seen": None,
+    }

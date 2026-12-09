@@ -18,7 +18,7 @@ from scripts.monitoring.promotion import (
     safe_label,
     tally,
 )
-from scripts.monitoring.solr_updater_monitor import get_solr_updater_lag_event
+from scripts.monitoring.solr_updater_monitor import get_solr_updater_events
 from scripts.monitoring.utils import (
     GraphiteEvent,
     bash_run,
@@ -338,8 +338,8 @@ def monitor_fail2ban():
 @limit_server(["ol-home0"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_solr_updater_lag():
-    (await get_solr_updater_lag_event(solr_next=False)).submit(GRAPHITE_URL)
-    (await get_solr_updater_lag_event(solr_next=True)).submit(GRAPHITE_URL)
+    GraphiteEvent.submit_many(await get_solr_updater_events(solr_next=False), GRAPHITE_URL)
+    GraphiteEvent.submit_many(await get_solr_updater_events(solr_next=True), GRAPHITE_URL)
 
 
 async def main():

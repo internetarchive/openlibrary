@@ -25,7 +25,9 @@ import requests
 import infogami
 from infogami import config
 from openlibrary.config import load_config
+from openlibrary.core.cache import get_memcache
 from openlibrary.solr import update
+from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY, get_solr_next
 from openlibrary.utils.open_syllabus_project import set_osp_dump_location
 from openlibrary.utils.sentry import init_sentry
 from openlibrary.utils.shutdown import setup_graceful_shutdown
@@ -36,6 +38,7 @@ from scripts.solr_updater.transaction_log import (
     find_force_update_seq_at,
     find_keys,
     find_transaction_id_at,
+    get_latest_transaction_id,
     get_transaction_created_at,
 )
 
@@ -306,10 +309,15 @@ async def run_from_transactions(state_file: str, initial_state: str | None, excl
         forced = await force_updates.read()
         keys, count = await log.read()
         await update_keys([*forced, *keys])
-        await save_transactions_offset(
-            transactions_offset_file,
-            TransactionsOffset(transaction=log.offset, force_update=force_updates.last_seq, indexed_through=await log.find_read_through()),
+        offset = TransactionsOffset(
+            transaction=log.offset,
+            force_update=force_updates.last_seq,
+            indexed_through=await log.find_read_through(),
+            latest_transaction=await get_latest_transaction_id(),
         )
+        await save_transactions_offset(transactions_offset_file, offset)
+        if not get_solr_next():
+            get_memcache().set(SOLR_UPDATER_STATUS_KEY, {**offset.model_dump(mode="json"), "updated_at": dt.datetime.now(dt.UTC).isoformat()})
 
         if count:
             lag = dt.datetime.now(dt.UTC).replace(tzinfo=None) - log.last_created_at if log.last_created_at else None

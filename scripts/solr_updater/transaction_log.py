@@ -61,6 +61,8 @@ class TransactionsOffset(BaseModel):
     """``seq`` of the last ``/admin/solr`` force-update request indexed."""
     indexed_through: dt.datetime | None = None
     """Every edit made before this time (UTC) is indexed. Only the lag monitor reads it."""
+    latest_transaction: int | None = None
+    """The newest ``transaction.id`` when this was saved; minus ``transaction``, the backlog. Only the lag monitor reads it."""
 
 
 class TransactionLog:
@@ -187,8 +189,12 @@ async def find_transaction_id_at(when: dt.datetime) -> int:
     """Find the offset to start from to read every transaction created at or after ``when`` (UTC)."""
     first = await async_db.fetch_val("SELECT min(id) FROM transaction WHERE created >= %(when)s", {"when": when})
     if first is None:
-        return await async_db.fetch_val("SELECT coalesce(max(id), 0) FROM transaction")
+        return await get_latest_transaction_id()
     return first - 1
+
+
+async def get_latest_transaction_id() -> int:
+    return await async_db.fetch_val("SELECT coalesce(max(id), 0) FROM transaction")
 
 
 async def get_transaction_created_at(offset: int) -> dt.datetime | None:
