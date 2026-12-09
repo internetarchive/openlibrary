@@ -5,8 +5,6 @@ the YAML config file, which beats the field's default. A field with a ``validati
 is read only from the env var of that name.
 """
 
-from typing import Any
-
 import web
 from pydantic import Field, Json, SecretStr
 from pydantic_settings import (
@@ -53,7 +51,7 @@ class Settings(BaseSettings):
     github_api_token: SecretStr | None = Field(None, validation_alias="GITHUB_API_TOKEN")
     jenkins_token: SecretStr | None = Field(None, validation_alias="JENKINS_TOKEN")
     standard_ebooks_key: SecretStr | None = Field(None, validation_alias="STANDARD_EBOOKS_KEY")
-    lenny_nodes: Json[dict[str, Any]] | None = Field(None, validation_alias="LENNY_NODES_JSON")
+    lenny_nodes: Json[dict[str, dict[str, SecretStr]]] | None = Field(None, validation_alias="LENNY_NODES_JSON")
 
     @classmethod
     def settings_customise_sources(
@@ -94,6 +92,8 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
             continue
         if isinstance(value, SecretStr):
             value = value.get_secret_value()
+        elif name == "lenny_nodes":
+            value = {node: {k: v.get_secret_value() for k, v in fields.items()} for node, fields in value.items()}
         *parents, leaf = name.split("__")
         node = vars(config)
         for key in parents:

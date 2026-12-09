@@ -113,12 +113,13 @@ def test_top_level_key(monkeypatch, copy_env_to_config):
 
 def test_json_env_var_replaces_mapping(monkeypatch, copy_env_to_config):
     monkeypatch.setattr(config, "lenny_nodes", web.storage(old=web.storage(issuer="from-yaml")), raising=False)
-    monkeypatch.setenv("LENNY_NODES_JSON", '{"lenny": {"issuer": "https://example.org"}}')
+    monkeypatch.setenv("LENNY_NODES_JSON", '{"lenny": {"issuer": "https://example.org", "client_secret": "s3cret"}}')
+    assert "s3cret" not in repr(Settings())
 
     copy_env_to_config()
 
     assert set(config.lenny_nodes) == {"lenny"}
-    assert config.lenny_nodes["lenny"]["issuer"] == "https://example.org"
+    assert config.lenny_nodes["lenny"] == {"issuer": "https://example.org", "client_secret": "s3cret"}
 
 
 def test_invalid_json_names_the_variable_not_the_value(monkeypatch):
