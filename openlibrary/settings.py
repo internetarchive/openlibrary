@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     from_address: str = "Open Library <noreply@archive.org>"
 
     # Dev and tests point these at the mock services.
+    bookreader_host: str = "archive.org"
     ia_xauth_api_url: str = "https://archive.org/services/xauthn/"
     ia_s3_auth_url: str = "https://s3.us.archive.org?check_auth=1"
     ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"

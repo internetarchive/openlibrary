@@ -17,7 +17,6 @@ from openlibrary.utils.async_utils import cache_per_event_loop
 logger = logging.getLogger("openlibrary.ia")
 
 IA_BASE_URL = "https://archive.org"
-BOOKREADER_HOST = "archive.org"
 VALID_READY_REPUB_STATES = ["4", "19", "20", "22"]
 EXEMPT_COLLECTIONS = ["collection:thoth-archiving-network"]
 session = httpx.Client(transport=server_timing.TimedSyncTransport("ia"))

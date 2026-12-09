@@ -17,7 +17,6 @@ from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import cache, stats
 from openlibrary.core.env import get_ol_env
-from openlibrary.core.ia import BOOKREADER_HOST
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
 from openlibrary.utils import dateutil, uniq
@@ -66,14 +65,15 @@ config_ia_ol_metadata_write_s3 = None
 config_ia_users_loan_history = None
 config_ia_loan_api_developer_key = None
 config_http_request_timeout = None
+config_bookreader_host = None
 config_internal_tests_api_key = None
 config_fts_context = None
-config_ia_s3_loan_url = None  # S3-based loan endpoint; falls back to S3_LOAN_URL % BOOKREADER_HOST
+config_ia_s3_loan_url = None  # S3-based loan endpoint; falls back to S3_LOAN_URL % bookreader_host
 
 
 def setup(config):
     """Initializes this module from openlibrary config."""
-    global config_ia_access_secret
+    global config_ia_access_secret, config_bookreader_host
     global config_ia_ol_shared_key, config_ia_ol_xauth_s3, config_internal_tests_api_key
     global config_ia_loan_api_url, config_http_request_timeout
     global config_ia_availability_api_v2_url, config_ia_ol_metadata_write_s3
@@ -81,6 +81,7 @@ def setup(config):
     global config_ia_users_loan_history, config_ia_loan_api_developer_key
     global config_fts_context, config_ia_s3_loan_url
 
+    config_bookreader_host = config.get("bookreader_host", "archive.org")
     config_ia_loan_api_url = config.get("ia_loan_api_url")
     config_ia_s3_loan_url = config.get("ia_s3_loan_url")
     config_ia_availability_api_v2_url = cast(str, config.get("ia_availability_api_v2_url"))
@@ -173,7 +174,7 @@ def compose_ia_url(
         sorts = [""]
     for sort in sorts:
         params.append(("sort[]", sort))
-    base_url = f"http://{BOOKREADER_HOST}/advancedsearch.php"
+    base_url = f"http://{config_bookreader_host}/advancedsearch.php"
     return base_url + "?" + urlencode(params)
 
 
@@ -186,7 +187,7 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
     """temporary stopgap to get ground-truth availability of books
     including 1-hour borrows"""
     params = "?action=availability&identifier=" + ocaid
-    url = config_ia_s3_loan_url or S3_LOAN_URL % BOOKREADER_HOST
+    url = config_ia_s3_loan_url or S3_LOAN_URL % config_bookreader_host
     timeout = 2 if get_ol_env().LOCAL_DEV else config_http_request_timeout
     try:
         response = await ia.get_async_session().post(url + params, data=s3_keys, timeout=timeout, extensions={"server_timing": "ia-loans"})
@@ -223,7 +224,7 @@ async def s3_loan_api_async(s3_keys, ocaid=None, action="browse", **kwargs):
     """
     fields = {"identifier": ocaid, "action": action}
     params = "?" + "&".join([f"{k}={v}" for (k, v) in fields.items() if v])
-    url = config_ia_s3_loan_url or S3_LOAN_URL % BOOKREADER_HOST
+    url = config_ia_s3_loan_url or S3_LOAN_URL % config_bookreader_host
 
     data = s3_keys | kwargs
 

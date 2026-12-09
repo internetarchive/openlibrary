@@ -153,7 +153,7 @@ own IA S3 keys**, rather than OL acting as a trusted intermediary with a shared 
 | 2020-06-17 | `58a09cba5` | Enables returning of 1h ("browse") or 2-week borrowable books |
 | 2020-06-17 | `89de25ccb` | Fixing join/leave waitlist |
 
-The new transport is `s3_loan_api()` — `POST https://archive.org/services/loans/loan/` with
+The new transport is `s3_loan_api()` — `POST https://{bookreader_host}/services/loans/loan/` with
 `action=browse_book | borrow_book | return_loan`, carrying `{access, secret}` from the patron's account.
 This is where the **1-hour browse** loan comes from; before 2020 there was only the 14-day borrow.
 

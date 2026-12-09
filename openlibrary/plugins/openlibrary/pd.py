@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 import requests
 
+from infogami import config
 from openlibrary.core import cache
-from openlibrary.core.ia import BOOKREADER_HOST
 from openlibrary.core.pd import make_pd_request_query
 from openlibrary.i18n import gettext as _
 from openlibrary.utils.dateutil import DAY_SECS
@@ -52,8 +52,11 @@ def get_pd_org(identifier: str) -> dict:
 
 def make_pd_org_query() -> list:
     """Returns a list of items found in the "Qualifying Authorities for Print-Disabled Access" collection"""
+    base_url = config.get("bookreader_host", "")
+    if not base_url:
+        return []
     params = "q=collection:print_disability_access&fl[]=identifier,title&rows=1000&page=1&output=json"
-    url = f"https://{BOOKREADER_HOST}/advancedsearch.php?{params}"
+    url = f"https://{base_url}/advancedsearch.php?{params}"
     try:
         response = requests.get(url)
         response.raise_for_status()
