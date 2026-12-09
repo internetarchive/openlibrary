@@ -594,17 +594,11 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
     conn: client.Connection | ConnectionMiddleware
     if get_ol_env().OL_IN_PROCESS_WRITES:
         conn = create_local_connection()
-    elif config.get("connection_type") == "hybrid":
+    else:
         conn = HybridConnection(
             reader=create_local_connection(),
             writer=create_remote_connection(),
         )
-    elif config.get("infobase_server"):
-        conn = create_remote_connection()
-    elif config.get("infobase", {}).get("db_parameters"):
-        conn = create_local_connection()
-    else:
-        raise Exception("db_parameters are not specified in the configuration")
 
     if config.get("memcache_servers"):
         conn = MemcacheMiddleware(conn, config.get("memcache_servers"))

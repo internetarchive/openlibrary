@@ -1,9 +1,5 @@
 # Open Library Docker (dev) configuration
 
-connection_type: hybrid
-
-site: openlibrary.org
-
 report_spam_address: "Open Library <info@archive.org>"
 
 support_case_notification_address: "Open Library <info@archive.org>"
@@ -41,11 +37,6 @@ ia_access_secret: foobar
 
 memcache_servers:
     - memcached:11211
-
-plugin_modules:
-    - openlibrary
-    - infogami.plugins.links
-    - infogami.plugins.api
 
 plugin_worksearch:
     solr_next: true

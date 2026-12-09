@@ -16,6 +16,9 @@ runtime_config: dict[str, Any] = {}
 
 # nginx (docker/nginx.conf, docker/web_nginx.conf) reads the auth cookie by this name; renaming it logs every user out.
 LOGIN_COOKIE_NAME = "session"
+# Also the name of the site's row in the Infobase database.
+SITE_NAME = "openlibrary.org"
+PLUGIN_MODULES = ["openlibrary", "infogami.plugins.links", "infogami.plugins.api"]
 
 
 def load(config_file):
@@ -46,6 +49,8 @@ def load_config(config_file):
     infogami.load_config(config_file)
     copy_settings_to_infogami_config(load_settings(config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
+    config.site = SITE_NAME
+    config.plugin_modules = PLUGIN_MODULES
     setup_infobase_config(config_file)
 
     # infogami.load_config() forwards smtp_server to web.config but not

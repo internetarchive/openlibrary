@@ -135,7 +135,6 @@ class TestOLConnection:
     @pytest.mark.parametrize(("in_process_writes", "connection_types"), [(True, ["local"]), (False, ["local", "remote"])])
     def test_in_process_writes_flag(self, monkeypatch, in_process_writes, connection_types):
         monkeypatch.setattr(get_ol_env(), "OL_IN_PROCESS_WRITES", in_process_writes)
-        monkeypatch.setattr(config, "connection_type", "hybrid", raising=False)
         monkeypatch.setattr(config, "memcache_servers", None, raising=False)
         monkeypatch.setattr(config, "infobase_server", "infobase:7000", raising=False)
         monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
