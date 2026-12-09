@@ -1,10 +1,5 @@
 # Open Library Docker (dev) configuration
 
-report_spam_address: "Open Library <info@archive.org>"
-
-support_case_notification_address: "Open Library <info@archive.org>"
-support_case_control_address: "support@archive.org"
-
 smtp_server: mockservices
 smtp_port: 1025
 
@@ -20,19 +15,14 @@ coverstore_url: http://covers:7075
 # a client's browser
 coverstore_public_url: http://localhost:7075
 
-state_dir: var/run
-
 admin_password: admin123
-errorlog: /var/log/openlibrary/ol-errors
 
 infobase_server: infobase:7000
 
 # contents of this file are assigned to config["infobase"]
 # Path can be relative to this file
 infobase_config_file: infobase.yml
-coverstore_config_file: coverstore.yml
 
-loanstatus_url: http://web:8080/
 ia_access_secret: foobar
 
 memcache_servers:
@@ -41,7 +31,6 @@ memcache_servers:
 plugin_worksearch:
     solr_next: true
     solr_base_url: http://solr:8983/solr/openlibrary
-    spellcheck_count: 3
 
 # GitHub API token for the /status testing panel. When set, the panel uses
 # a single GraphQL request; when unset, it falls back to the REST API (which
@@ -54,18 +43,9 @@ features:
     debug: enabled
 
 logging_config_file: conf/logging.ini
-email_config_file: conf/email.ini
-
-lists:
-    seeds_db: http://localhost:5984/seeds
-    editions_db: http://localhost:5984/editions
-    works_db: http://localhost:5984/works
-    editions_view: http://localhost:5984/editions/_fti/_design/seeds/by_seed
 
 admin:
-    nagios_url: http://monitor.us.archive.org/cgi-bin/nagios3/status.cgi?hostgroup=24.openlibrary&style=detail
     statsd_server: localhost:9090
-    admin_db: http://localhost:5984/admin
 
 plugin_recaptcha:
     public_key: ''
@@ -98,7 +78,6 @@ sentry:
     # Dummy endpoint; where sentry logs are sent to
     dsn: 'https://examplePublicKey@o0.ingest.sentry.io/0'
     traces_sample_rate: 1.0
-    profiles_sample_rate: 0.05
     environment: 'local'
 
     frontend:
