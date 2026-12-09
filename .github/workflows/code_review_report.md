@@ -15,6 +15,9 @@ You have no shell. Read `stats.json`; the only file you can write is `report.jso
     are noise. In `current`, each failure has an `id`, the job, a `cause`, the first error
     `message`, when it happened (`at`), `candidate_fixes`: the review bot PRs merged after it, and
     `removed_by`: those of them whose diff removed a line containing the start of that message.
+    A failure with job `(none)` is a run that failed before any job did; its `cause` is the run's
+    conclusion. `startup_failure` means GitHub never started the run (an Actions outage or an
+    invalid workflow file), not a bug in the bot's code.
   - `reviews`: the bot's reviews and their states, `blocking_findings` and `suggestions`, and the
     findings posted as review threads with their type, severity and `outcomes`. The state
     `ADDED_TO_EARLIER_REVIEW` is a re-review with no new findings that the bot added to its latest
