@@ -443,3 +443,11 @@ def test_nginx_check_tells_a_missing_certificate_from_a_bad_rule(run):
     assert "nginx failed on ol-covers1.test" not in out
     assert "nginx config test FAILED on one or more hosts" in out
     assert "nginx could not load a TLS certificate" in out
+
+
+def test_time_is_always_the_bash_keyword():
+    # bash 3.2 (macOS's /bin/bash) runs /usr/bin/time for a `time` after if, while, until, !,
+    # && or ||, and /usr/bin/time can't run deploy.sh's functions. `{ time f; }` works in every bash.
+    misplaced = re.compile(r"(\b(if|while|until)|!|&&|\|\|)\s+time\s")
+    lines = DEPLOY_SH.read_text().splitlines()
+    assert [f"{n}: {line.strip()}" for n, line in enumerate(lines, 1) if misplaced.search(line)] == []
