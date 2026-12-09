@@ -159,6 +159,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.status import pages as status_pages
     from openlibrary.fastapi.status import public_router as status_public_router
     from openlibrary.fastapi.status import router as status_router
+    from openlibrary.fastapi.subject_counts import router as subject_counts_router
     from openlibrary.fastapi.subjects import router as subjects_router
     from openlibrary.fastapi.tags import pages as tags_pages
     from openlibrary.fastapi.tasks import pages as tasks_pages
@@ -191,6 +192,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(stats_router)
     app.include_router(status_public_router)
     app.include_router(status_router)
+    app.include_router(subject_counts_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
     app.include_router(yearly_reading_goals_router)
