@@ -38,7 +38,7 @@ def load_settings(config_file: str) -> Settings:
     """Load the settings, reading the same YAML file passed to infogami.load_config()."""
 
     class _SettingsFromFile(Settings):
-        model_config = SettingsConfigDict(yaml_file=config_file)
+        model_config = SettingsConfigDict(yaml_file=config_file, title="Settings")
 
     global _settings
     _settings = _SettingsFromFile()
