@@ -1,5 +1,6 @@
 """Utility for loading config file."""
 
+import json
 import os
 import sys
 from typing import Any
@@ -18,30 +19,81 @@ runtime_config: dict[str, Any] = {}
 # the env var keep reading the YAML.
 ENV_OVERRIDES: dict[str, str] = {
     "SENTRY_DSN": "sentry.dsn",
+    # Shared with archive.org
+    "IA_ACCESS_SECRET": "ia_access_secret",
+    "IA_OL_SHARED_KEY": "ia_ol_shared_key",
+    "IA_LOAN_API_DEVELOPER_KEY": "ia_loan_api_developer_key",
+    "IA_SYNC_SECRET": "ia_sync_secret",
+    "FTS_CONTEXT": "fts_context",
+    # IA S3 key pairs
+    "IA_OL_XAUTH_S3_KEY": "ia_ol_xauth_s3.s3_key",
+    "IA_OL_XAUTH_S3_SECRET": "ia_ol_xauth_s3.s3_secret",
+    "IA_OL_METADATA_WRITE_S3_KEY": "ia_ol_metadata_write_s3.s3_key",
+    "IA_OL_METADATA_WRITE_S3_SECRET": "ia_ol_metadata_write_s3.s3_secret",
+    # Not HTTP_PROXY: HTTP libraries read that name themselves.
+    "OL_HTTP_PROXY": "http_proxy",
+    # Open Library's own
+    "OL_ADMIN_PASSWORD": "admin_password",
+    "OTP_SEED": "otp_seed",
+    "INTERNAL_TESTS_API_KEY": "internal_tests_api_key",
+    "DEBUG_FEATURE_TOKEN": "features.debug.value",
+    # Third parties
+    "AMAZON_CREATORS_API_KEY": "amazon_creators_api.key",
+    "AMAZON_CREATORS_API_SECRET": "amazon_creators_api.secret",
+    "RECAPTCHA_PRIVATE_KEY": "plugin_recaptcha.private_key",
+    "INVISIBLE_RECAPTCHA_PRIVATE_KEY": "plugin_invisible_recaptcha.private_key",
+    "GITHUB_API_TOKEN": "github_api_token",
+    "JENKINS_TOKEN": "jenkins_token",
+    "STANDARD_EBOOKS_KEY": "standard_ebooks_key",
+}
+
+# Like ENV_OVERRIDES, for a value that is a whole YAML mapping: the env var holds it as JSON.
+JSON_ENV_OVERRIDES: dict[str, str] = {
+    "LENNY_NODES_JSON": "lenny_nodes",
 }
 
 
+def _storify(value: Any) -> Any:
+    """Mappings as web.storage, as infogami.load_config() leaves them."""
+    if isinstance(value, dict):
+        return web.storage((k, _storify(v)) for k, v in value.items())
+    if isinstance(value, list):
+        return [_storify(v) for v in value]
+    return value
+
+
+def _set_config_path(path: str, value: Any) -> None:
+    top, *rest = path.split(".")
+    if not rest:
+        setattr(config, top, value)
+        return
+    if not isinstance(config.get(top), dict):
+        setattr(config, top, web.storage())
+    node = config.get(top)
+    *parents, leaf = rest
+    for key in parents:
+        if not isinstance(node.get(key), dict):
+            node[key] = web.storage()
+        node = node[key]
+    node[leaf] = value
+
+
 def apply_env_overrides() -> None:
-    """Copy each set env var in ENV_OVERRIDES into infogami's config.
+    """Copy each set env var in ENV_OVERRIDES and JSON_ENV_OVERRIDES into infogami's config.
 
     Must run after infogami.load_config(), which would otherwise overwrite these values.
     """
     for env_var, path in ENV_OVERRIDES.items():
-        if not (value := os.environ.get(env_var)):
-            continue
-        top, *rest = path.split(".")
-        if not rest:
-            setattr(config, top, value)
-            continue
-        if not isinstance(config.get(top), dict):
-            setattr(config, top, web.storage())
-        node = config.get(top)
-        *parents, leaf = rest
-        for key in parents:
-            if not isinstance(node.get(key), dict):
-                node[key] = web.storage()
-            node = node[key]
-        node[leaf] = value
+        if value := os.environ.get(env_var):
+            _set_config_path(path, value)
+    for env_var, path in JSON_ENV_OVERRIDES.items():
+        if value := os.environ.get(env_var):
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                # The message names the variable only: the value is a secret.
+                raise ValueError(f"{env_var} is not valid JSON") from None
+            _set_config_path(path, _storify(parsed))
 
 
 def load(config_file):

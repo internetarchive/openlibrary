@@ -44,7 +44,12 @@ from openlibrary.plugins.upstream import (
     utils,
     yearly_reading_goals,
 )  # TODO: unused imports?
-from openlibrary.plugins.upstream.utils import has_unsafe_url_scheme, render_component, vue_component_html
+from openlibrary.plugins.upstream.utils import (
+    has_unsafe_url_scheme,
+    is_safe_redirect,
+    render_component,
+    vue_component_html,
+)
 
 if not config.get("coverstore_url"):
     config.coverstore_url = "https://covers.openlibrary.org"  # type: ignore[attr-defined]
@@ -94,6 +99,9 @@ class edit(core.edit):
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
         if any(LINK_FIELD_RE.fullmatch(k) and has_unsafe_url_scheme(v) for k, v in web.input(_method="post").items()):
+            raise web.badrequest()
+        # core.edit.POST redirects to this parameter after saving.
+        if (redirect := web.input(_method="GET").get("redirect")) and not is_safe_redirect(redirect):
             raise web.badrequest()
         is_profile = re.match("/people/[^/]+", key)
         if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
