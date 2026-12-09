@@ -1349,7 +1349,7 @@ msgstr ""
 msgid "This reader has chosen to make their Reading Log private."
 msgstr ""
 
-#: BookByline.html.jinja SearchResultsWork.html.jinja account/notes.html account/observations.html lists/preview.html.jinja
+#: BookByline.html.jinja SearchResultsWork.html.jinja account/notes.html account/observations.html lists/preview.html.jinja lit/OlSocialFeed.js
 msgid "Unknown author"
 msgstr ""
 
@@ -4931,7 +4931,7 @@ msgstr ""
 msgid "Qualifying for Print Disability Special Access"
 msgstr ""
 
-#: follow/follow.html.jinja following.js lists/list_follow.html.jinja
+#: follow/follow.html.jinja following.js lists/list_follow.html.jinja lit/OlSocialFeed.js
 msgid "Follow"
 msgstr ""
 
@@ -5486,7 +5486,7 @@ msgstr ""
 msgid "by <a href=\"%(key)s\">You</a>"
 msgstr ""
 
-#: BookByline.html.jinja lists/preview.html.jinja lit/OlBookCover.js type/list/embed.html
+#: BookByline.html.jinja lists/preview.html.jinja lit/OlBookCover.js lit/OlSocialFeed.js type/list/embed.html
 #, python-format
 msgid "by %(name)s"
 msgstr ""
@@ -5966,11 +5966,11 @@ msgstr ""
 msgid "Admin view"
 msgstr ""
 
-#: RecentChanges.html recentchanges/render.html recentchanges/render.html.jinja
+#: RecentChanges.html lit/OlSocialFeed.js recentchanges/render.html recentchanges/render.html.jinja
 msgid "Older"
 msgstr ""
 
-#: RecentChanges.html recentchanges/render.html recentchanges/render.html.jinja
+#: RecentChanges.html lit/OlSocialFeed.js recentchanges/render.html recentchanges/render.html.jinja
 msgid "Newer"
 msgstr ""
 
@@ -7957,7 +7957,7 @@ msgstr ""
 msgid "Something went wrong."
 msgstr ""
 
-#: LibraryExplorer/components/OLCarousel.vue PublishingHistory.html PublishingHistory.html.jinja RelatedSubjects.html.jinja
+#: LibraryExplorer/components/OLCarousel.vue PublishingHistory.html PublishingHistory.html.jinja RelatedSubjects.html.jinja lit/OlSocialFeed.js
 msgid "Retry"
 msgstr ""
 
@@ -9746,7 +9746,7 @@ msgstr ""
 msgid "Add %(title)s to a list"
 msgstr ""
 
-#: lit/OlSnippetCard.js openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
+#: lit/OlSnippetCard.js lit/OlSocialFeed.js openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/home_member.py search-modal/constants.js snippets.js
 msgid "Untitled"
 msgstr ""
 
@@ -9756,6 +9756,70 @@ msgstr ""
 
 #: lit/OlSnippetCard.js
 msgid "Delete snippet"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "community"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "shelved recently"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Activity pagination"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Refresh activity"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Newer activity"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Older activity"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+#, python-format
+msgid "by %(link_start)s%(name)s%(link_end)s"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+#, python-format
+msgid "%(username)s's profile"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+#, python-format
+msgid "Following %(username)s"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+#, python-format
+msgid "Follow %(username)s"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Following"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Loading activity…"
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "Could not load the activity feed."
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "No more activity."
+msgstr ""
+
+#: lit/OlSocialFeed.js
+msgid "No recent activity yet. Follow other readers and their updates will show up here."
 msgstr ""
 
 #: lit/alert-dialog.js
