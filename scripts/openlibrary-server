@@ -38,11 +38,11 @@ def load_infogami(config_file):
     from openlibrary.settings import copy_settings_to_infogami_config, load_settings
 
     infogami.load_config(config_file)
-    copy_settings_to_infogami_config(load_settings(config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
     config.site = SITE_NAME
     config.plugin_modules = PLUGIN_MODULES
     setup_infobase_config(config_file)
+    copy_settings_to_infogami_config(load_settings(config_file))
     config.middleware.append(https_middleware)
 
 

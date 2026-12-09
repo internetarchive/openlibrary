@@ -67,7 +67,6 @@ def _load_legacy_wsgi():
     config.plugin_path += ["openlibrary.plugins"]
 
     infogami.load_config(ol_config_file)
-    copy_settings_to_infogami_config(load_settings(ol_config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
     config.site = SITE_NAME
     config.plugin_modules = PLUGIN_MODULES
@@ -79,6 +78,7 @@ def _load_legacy_wsgi():
         path = os.path.join(base_dir, config.infobase_config_file)  # type: ignore[attr-defined]
         with open(path) as f:
             config.infobase = yaml.safe_load(f)  # type: ignore[attr-defined]
+    copy_settings_to_infogami_config(load_settings(ol_config_file))
 
     config.middleware.append(_https_middleware)
 

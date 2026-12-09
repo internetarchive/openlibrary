@@ -47,11 +47,11 @@ def load_config(config_file):
         # During pytest ensure we're not using like olsystem or something
         assert config_file == "conf/openlibrary.yml"
     infogami.load_config(config_file)
-    copy_settings_to_infogami_config(load_settings(config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
     config.site = SITE_NAME
     config.plugin_modules = PLUGIN_MODULES
     setup_infobase_config(config_file)
+    copy_settings_to_infogami_config(load_settings(config_file))
 
     # infogami.load_config() forwards smtp_server to web.config but not
     # smtp_port, so web.sendmail() can't be routed to a non-default SMTP
