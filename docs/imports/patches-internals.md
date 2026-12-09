@@ -35,7 +35,7 @@ Validation runs against the published schemata twice: at submit (the touched fie
 
 ## Submit vs. apply (two phases)
 
-A submit to `POST /api/import/patches` (`openlibrary/fastapi/import_patches.py`) **validates then queues** — it does not apply. `detect_patch_kind` routes the envelope: an edit (a `based_on`/`set`/`add`/`remove`/`unset` shape) is validated up front with `validate_edit_submission` and then written, in the **same all-or-nothing transaction** as a create (`import_patches.submit_patches`), as an `import_item` at `needs_review`. A bad edit in a bulk submit fails the whole submit with zero writes, exactly like a bad create. `?preview=true` calls `preview_edit_submission` (the non-saving planner) and reports the would-be outcome. The *apply* — the precondition/conflict checks against the live record — happens later, at drain.
+A submit to `POST /api/import/patches` (`openlibrary/fastapi/imports/patches.py`) **validates then queues** — it does not apply. `detect_patch_kind` routes the envelope: an edit (a `based_on`/`set`/`add`/`remove`/`unset` shape) is validated up front with `validate_edit_submission` and then written, in the **same all-or-nothing transaction** as a create (`import_patches.submit_patches`), as an `import_item` at `needs_review`. A bad edit in a bulk submit fails the whole submit with zero writes, exactly like a bad create. `?preview=true` calls `preview_edit_submission` (the non-saving planner) and reports the would-be outcome. The *apply* — the precondition/conflict checks against the live record — happens later, at drain.
 
 ## The drain / Courier path
 
@@ -54,12 +54,12 @@ The review queue is drained by `scripts/manage-imports.py` (the Courier) → `do
 
 | concern | location |
 |---|---|
-| IR detection, targeting, validation, the pure apply seam (`apply_patch`), `apply_edit_submission` | `openlibrary/core/edit_submissions.py` |
-| schema-derived allowlist + value/record validators (`jsonschema` + `referencing`) | `openlibrary/core/edit_submissions.py` |
+| IR detection, targeting, validation, the pure apply seam (`apply_patch`), `apply_edit_submission` | `openlibrary/core/imports/edit_submissions.py` |
+| schema-derived allowlist + value/record validators (`jsonschema` + `referencing`) | `openlibrary/core/imports/edit_submissions.py` |
 | batch ingest (detect + queue Patches, synthetic `edit:{key}:{hash}` id) | `openlibrary/core/batch_imports.py` |
-| queue glue: `ImportItem.apply_edit` / `single_import` dispatch, status mapping | `openlibrary/core/imports.py` |
-| the `/api/import/patches` endpoint: kind dispatch, up-front edit validation, edit preview | `openlibrary/fastapi/import_patches.py` |
-| the shared non-saving planner (`_plan_edit_submission`) + `preview_edit_submission` | `openlibrary/core/edit_submissions.py` |
+| queue glue: `ImportItem.apply_edit` / `single_import` dispatch, status mapping | `openlibrary/core/imports/queue.py` |
+| the `/api/import/patches` endpoint: kind dispatch, up-front edit validation, edit preview | `openlibrary/fastapi/imports/patches.py` |
+| the shared non-saving planner (`_plan_edit_submission`) + `preview_edit_submission` | `openlibrary/core/imports/edit_submissions.py` |
 | the `/api/import` apply step at drain (`_apply_edit_submission`) | `openlibrary/plugins/importapi/code.py` |
 
 `apply_edit_submission` returns an `EditResult(outcome, key, message)` where `outcome ∈ {APPLIED, CONFLICT, MISSING, INVALID}`; the queue maps these to `modified` / `needs_review` (kept for rebase) / `failed`. Site access goes through the request-local `site` ContextVar (`openlibrary.utils.request_context`), not `web.ctx.site`.

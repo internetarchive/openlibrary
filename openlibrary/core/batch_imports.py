@@ -14,11 +14,11 @@ from openlibrary.catalog.add_book import (
     SourceNeedsISBN,
     validate_record,
 )
-from openlibrary.core.edit_submissions import (
+from openlibrary.core.imports import Batch
+from openlibrary.core.imports.edit_submissions import (
     is_edit_submission,
     validate_edit_submission,
 )
-from openlibrary.core.imports import Batch
 from openlibrary.plugins.importapi.import_edition_builder import import_edition_builder
 
 if TYPE_CHECKING:
@@ -80,7 +80,7 @@ def _edit_ia_id(record: dict) -> str:
 
     The hash keeps two distinct patches to the same record unique per batch.
     """
-    from openlibrary.core.edit_submissions import edit_target_key
+    from openlibrary.core.imports.edit_submissions import edit_target_key
 
     patch_hash = generate_hash(json.dumps(record, sort_keys=True).encode("utf-8"), length=12)
     return f"edit:{edit_target_key(record)}:{patch_hash}"

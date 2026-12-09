@@ -210,7 +210,7 @@ class TestPreview:
     def test_preview_edit_reports_outcome_without_writing(self, as_account, mock_create, monkeypatch):
         client = as_account()
         monkeypatch.setattr(
-            "openlibrary.fastapi.import_patches.edit_submissions.preview_edit_submission",
+            "openlibrary.fastapi.imports.patches.edit_submissions.preview_edit_submission",
             lambda record: types.SimpleNamespace(outcome="applied", message="applied 1 op(s)", key="/works/OL1W"),
         )
         edit = {"work": "/works/OL1W", "based_on": 3, "set": {"title": "x"}}

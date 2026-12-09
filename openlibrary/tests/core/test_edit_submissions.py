@@ -1,6 +1,6 @@
 import pytest
 
-from openlibrary.core.edit_submissions import (
+from openlibrary.core.imports.edit_submissions import (
     EditOutcome,
     _introduced_field_errors,
     apply_edit_submission,

@@ -66,7 +66,7 @@ VERBS: tuple[str, ...] = ("set", "add", "remove", "unset")
 # the schema-derived allowlist even though the schema lists them.
 _STRUCTURAL_FIELDS: frozenset[str] = frozenset({"key", "type", "revision", "latest_revision", "created", "last_modified", "id"})
 
-_SCHEMATA_DIR = os.path.join(os.path.dirname(__file__), "..", "schemata")
+_SCHEMATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "schemata")
 _SCHEMA_FILENAMES = ("shared_definitions.json", "work.schema.json", "edition.schema.json", "author.schema.json")
 
 

@@ -19,7 +19,7 @@ from openlibrary.catalog.marc.marc_xml import MarcXml
 from openlibrary.catalog.marc.parse import read_edition
 from openlibrary.catalog.utils import get_non_isbn_asin
 from openlibrary.core import ia
-from openlibrary.core.edit_submissions import is_edit_submission
+from openlibrary.core.imports.edit_submissions import is_edit_submission
 from openlibrary.plugins.importapi import (
     import_edition_builder,
     import_opds,
@@ -190,7 +190,7 @@ class importapi:
     def _apply_edit_submission(self, record: dict, preview: bool) -> str:
         """Apply a queued edit submission (#14750); the server-side apply step the
         Courier drain (manage-imports -> /api/import) reaches for queued edits."""
-        from openlibrary.core.edit_submissions import (
+        from openlibrary.core.imports.edit_submissions import (
             EditOutcome,
             apply_edit_submission,
             edit_target_key,

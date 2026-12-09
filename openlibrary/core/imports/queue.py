@@ -483,7 +483,7 @@ class ImportItem(web.storage):
         (keeping its data so it can be rebased, not overwriting newer data); missing
         target or invalid patch -> ``failed``. (IR: edit_submissions, #14750.)
         """
-        from openlibrary.core.edit_submissions import (
+        from openlibrary.core.imports.edit_submissions import (
             EditOutcome,
             apply_edit_submission,
         )
@@ -528,7 +528,7 @@ class ImportItem(web.storage):
         # An edit submission (a patch on an existing versioned record) follows a
         # different apply path than a new-record import. See #14750.
         if (record := self._load_record()) is not None:
-            from openlibrary.core.edit_submissions import is_edit_submission
+            from openlibrary.core.imports.edit_submissions import is_edit_submission
 
             if is_edit_submission(record):
                 return self.apply_edit(record)

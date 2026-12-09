@@ -3,7 +3,8 @@
 ``POST /api/import/patches`` is the general, review-by-default write path: any
 authenticated account (archive.org S3 keys *or* a logged-in session) submits one
 Patch as ``application/json`` or many as ``application/x-ndjson``; each carries a
-Book Record and lands in a Batch as ``needs_review`` for a human to approve. A
+create (a Book Record) or an edit (a value-based change to an existing record,
+#14750) and lands in a Batch as ``needs_review`` for a human to approve. A
 submit returns ``201 Created`` with a ``Location`` to poll (receipt per line for
 a bulk submit); ``?preview=true`` makes it a dry run that writes nothing.
 ``GET /api/import/patches/{patch_id}`` fetches one; ``GET /api/import/patches``
@@ -30,7 +31,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.catalog import add_book
-from openlibrary.core.imports import edit_submissions, patches as import_patches
+from openlibrary.core.imports import edit_submissions
+from openlibrary.core.imports import patches as import_patches
 from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
 from openlibrary.plugins.importapi.import_validator import import_validator
 from openlibrary.utils.request_context import site

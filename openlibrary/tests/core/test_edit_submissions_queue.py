@@ -21,8 +21,8 @@ import web
 
 from openlibrary.core.batch_imports import batch_import
 from openlibrary.core.db import get_db
-from openlibrary.core.edit_submissions import edit_target_key
 from openlibrary.core.imports import ImportItem
+from openlibrary.core.imports.edit_submissions import edit_target_key
 
 IMPORT_ITEM_DDL: Final = """
 CREATE TABLE IF NOT EXISTS import_item (
