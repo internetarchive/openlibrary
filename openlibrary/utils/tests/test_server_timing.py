@@ -170,6 +170,12 @@ class TestInfogamiBridge:
         assert snapshot["render-templetor"] == (2, 4.0, 0)  # the nested one is a second call
         assert snapshot["render-jinja"] == (1, 5.0, 0)  # without the Templetor inside it
 
+    def test_infobase_calls_are_observed(self, timings):
+        before = call_count("infobase", "ok")
+        stats.begin("infobase", path="/get")
+        stats.end(error=True)
+        assert call_count("infobase", "ok") - before == 1
+
     def test_unchanged_outside_request(self):
         stats.begin("infobase")
         stats.end()
