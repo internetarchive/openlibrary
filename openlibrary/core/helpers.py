@@ -306,7 +306,10 @@ def affiliate_id(affiliate):
 
 
 def bookreader_host() -> str:
-    return config.get("bookreader_host", "")
+    # Imported here because openlibrary.core.ia imports cache, which imports this module.
+    from openlibrary.core.ia import BOOKREADER_HOST
+
+    return BOOKREADER_HOST
 
 
 def private_collections() -> list[str]:

@@ -204,7 +204,6 @@ All config loaded via `lending.setup(config)`:
 | `ia_access_secret` | HMAC secret for BookReader token generation |
 | `ia_ol_shared_key` | OL/IA shared API key |
 | `ia_ol_metadata_write_s3` | OL's S3 credentials for availability lookups |
-| `bookreader_host` | `archive.org` (or override for dev) |
 
 All secrets live in olsystem. See [[infrastructure]].
 

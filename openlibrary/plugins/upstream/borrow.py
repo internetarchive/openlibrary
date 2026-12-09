@@ -31,6 +31,7 @@ from openlibrary.core import (
     stats,
     vendors,
 )
+from openlibrary.core.ia import BOOKREADER_HOST
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
@@ -69,13 +70,7 @@ loan_fulfillment_timeout_seconds = 60 * 5
 BOOKREADER_AUTH_SECONDS = dateutil.MINUTE_SECS * 10
 READER_AUTH_SECONDS = dateutil.MINUTE_SECS * 2
 
-# Base URL for BookReader
-try:
-    bookreader_host = config.bookreader_host  # type: ignore[attr-defined]
-except AttributeError:
-    bookreader_host = "archive.org"
-
-bookreader_stream_base = f"https://{bookreader_host}/stream"
+bookreader_stream_base = f"https://{BOOKREADER_HOST}/stream"
 
 
 # ######### Page Handlers
@@ -532,7 +527,7 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
     Generate a link to BookReaderAuth.php that starts the BookReader
     with the information to initiate reading a borrowed book
     """
-    auth_link = "https://%s/bookreader/BookReaderAuth.php?" % bookreader_host
+    auth_link = "https://%s/bookreader/BookReaderAuth.php?" % BOOKREADER_HOST
     params = {
         "uuid": loan_key,
         "token": make_ia_token(item_id, BOOKREADER_AUTH_SECONDS),
