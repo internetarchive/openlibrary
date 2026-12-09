@@ -98,6 +98,8 @@ def test_load_config_sets_infogami_login_cookie_name(monkeypatch):
     monkeypatch.setattr("openlibrary.config.server.update_config", lambda infobase: None)
     monkeypatch.setattr(config, "login_cookie_name", "infogami_session", raising=False)
     monkeypatch.setattr(config, "infobase", {}, raising=False)
+    monkeypatch.setattr(config, "from_address", None, raising=False)
+    monkeypatch.setattr("openlibrary.settings._settings", None)
 
     load_config("conf/openlibrary.yml")
 

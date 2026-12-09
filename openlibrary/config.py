@@ -11,6 +11,7 @@ import yaml
 import infogami
 from infogami import config
 from infogami.infobase import server
+from openlibrary.settings import copy_settings_to_infogami_config, load_settings
 
 runtime_config: dict[str, Any] = {}
 
@@ -125,6 +126,7 @@ def load_config(config_file):
         # During pytest ensure we're not using like olsystem or something
         assert config_file == "conf/openlibrary.yml"
     infogami.load_config(config_file)
+    copy_settings_to_infogami_config(load_settings(config_file))
     config.login_cookie_name = LOGIN_COOKIE_NAME
     apply_env_overrides()
     setup_infobase_config(config_file)
