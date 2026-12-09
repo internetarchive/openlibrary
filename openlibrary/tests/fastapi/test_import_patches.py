@@ -10,6 +10,7 @@ the tests isolate the endpoint behaviour.
 from __future__ import annotations
 
 import json
+import types
 
 import pytest
 
@@ -206,6 +207,23 @@ class TestPreview:
         client.post("/api/import/patches?preview=true", json={"patch": VALID_RECORD})
         assert captured["save"] is False
 
+    def test_preview_edit_reports_outcome_without_writing(self, as_account, mock_create, monkeypatch):
+        client = as_account()
+        monkeypatch.setattr(
+            "openlibrary.fastapi.imports.patches.edit_submissions.preview_edit_submission",
+            lambda record: types.SimpleNamespace(outcome="applied", message="applied 1 op(s)", key="/works/OL1W"),
+        )
+        edit = {"work": "/works/OL1W", "based_on": 3, "set": {"title": "x"}}
+        response = client.post("/api/import/patches?preview=true", json={"patch": edit})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["op"] == "edit"
+        assert body["key"] == "/works/OL1W"
+        assert body["outcome"] == "applied"
+        # A dry run writes nothing.
+        assert mock_create["create"] == []
+        assert mock_create["resolve"] == 0
+
 
 class TestFetch:
     def test_fetch_returns_patch(self, as_account, monkeypatch):
@@ -257,17 +275,36 @@ class TestFetch:
 
 
 class TestPatchKindDispatch:
-    """create works; edit/move are reserved 501 seams (one endpoint, one dispatch)."""
+    """create and edit work; move is a reserved 501 seam (one endpoint, one dispatch)."""
 
-    def test_edit_patch_is_501(self, as_account, mock_create):
+    def test_valid_edit_patch_queues_needs_review(self, as_account, mock_create):
+        # A well-formed edit IR validates up front and is queued like a create
+        # (needs_review); the Courier applies it later.
         client = as_account()
         edit = {"work": "/works/OL1W", "based_on": 3, "set": {"title": "x"}}
         response = client.post("/api/import/patches", json={"uuid": "e1", "patch": edit})
-        assert response.status_code == 501
-        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.status_code == 201
+        assert response.json()["status"] == "needs_review"
+        assert mock_create["create"][0]["record"] == edit
+        assert mock_create["create"][0]["uuid"] == "e1"
+
+    def test_invalid_edit_patch_is_422_zero_writes(self, as_account, mock_create):
+        # `set` without `based_on` is an invalid edit -> rejected up front, nothing written.
+        client = as_account()
+        response = client.post("/api/import/patches", json={"uuid": "e2", "patch": {"work": "/works/OL1W", "set": {"title": "x"}}})
+        assert response.status_code == 422
         body = response.json()
-        assert body["type"].endswith("/not-implemented")
-        assert body["uuid"] == "e1"
+        assert body["type"].endswith("/edit-invalid")
+        assert body["uuid"] == "e2"
+        assert mock_create["create"] == []
+
+    def test_object_array_edit_is_rejected_up_front(self, as_account, mock_create):
+        # The shipped guard (Guillermo #4) surfaces as a 422 at the endpoint.
+        client = as_account()
+        edit = {"edition": "/books/OL1M", "add": {"languages": [{"key": "/languages/eng"}]}}
+        response = client.post("/api/import/patches", json={"patch": edit})
+        assert response.status_code == 422
+        assert "identity" in response.json()["detail"]
         assert mock_create["create"] == []
 
     def test_move_patch_is_501(self, as_account, mock_create):
@@ -282,12 +319,13 @@ class TestPatchKindDispatch:
         response = client.post("/api/import/patches", json={"patch": VALID_RECORD})
         assert response.status_code == 201
 
-    def test_mixed_bulk_with_an_edit_fails_whole_submit(self, as_account, mock_create):
+    def test_mixed_bulk_with_an_invalid_edit_fails_whole_submit(self, as_account, mock_create):
+        # A valid create + an invalid edit (set without based_on) -> whole submit 422, zero writes.
         client = as_account()
-        edit = {"based_on": 1, "set": {"title": "x"}}
-        payload = "\n".join([json.dumps({"uuid": "ok", "patch": VALID_RECORD}), json.dumps({"uuid": "e", "patch": edit})])
+        bad_edit = {"work": "/works/OL1W", "set": {"title": "x"}}
+        payload = "\n".join([json.dumps({"uuid": "ok", "patch": VALID_RECORD}), json.dumps({"uuid": "e", "patch": bad_edit})])
         response = client.post("/api/import/patches", content=payload, headers={"content-type": "application/x-ndjson"})
-        assert response.status_code == 501
+        assert response.status_code == 422
         assert response.json()["uuid"] == "e"
         assert mock_create["create"] == []
 
