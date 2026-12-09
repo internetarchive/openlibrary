@@ -5,57 +5,25 @@
 > **Last ingested:** 2026-07-27
 > **Epic:** internetarchive/openlibrary#12844 (Feed Registry & Acquisitions Import System); related #12655 (BookWorm), #5792 (Trusted Book Providers), #11264 (Solr acquisitions)
 
-## Nothing schedules a harvest. The front half of the pipeline never runs.
+## How harvests are scheduled
 
-Verified 2026-09-20 against `olsystem` `origin/HEAD` by two agents
-independently, one of whom did not look at the other's claim before starting.
+olsystem's `etc/cron.d/openlibrary.ol_home0`, run by the `cron-jobs` container
+on ol-home0, makes one pass over every active feed every six hours:
 
-**`grep -il "bookworm\|harvest"` across the entire olsystem tree returns
-zero.** Not zero in `ol_home0`'s crontab — zero *anywhere*, across all eleven
-cron files and every host. The ol-home0 crontab schedules eleven jobs:
-`archive.py`, `check_space.sh`, `cron_wrapper.py`, `expire_accounts.py`,
-`manage-imports.py`, `notify_slack.sh`, `oldump.sh`, `process_partner_data.sh`,
-`promise_batch_imports.py`, `store_counts.py`,
-`update_stale_work_references.py`. No harvest among them.
+```cron
+17 */6 * * * su openlibrary -c "PYTHONPATH=/openlibrary python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml"
+```
 
-**Why grepping the `openlibrary` repo proves nothing here.**
-`docker/ol-cron-start.sh` runs `crontab /etc/cron.d/openlibrary.ol_home0`, and
-that file lives in **olsystem**, a separate repo. Anyone looking for scheduled
-jobs in the application repo will find nothing and learn nothing.
+That is 00:17, 06:17, 12:17 and 18:17 in the container's timezone (UTC). The
+output goes to the container's stdout, so read it with `docker logs` on that
+container. ImportBot (`manage-imports.py`, same crontab) then loads what the
+harvest stages.
 
-**The shape of the gap, which is sharper than "a cron is missing":**
-
-| Piece | State |
-|---|---|
-| Feeds registered and active | ✅ |
-| Harvest runner (#13565) | ✅ merged |
-| Something that invokes it on a schedule | ❌ **does not exist** |
-| ImportBot (`manage-imports.py`) draining the queue | ✅ scheduled and running |
-
-So the **back half of the pipeline is live and waiting, and the front half
-never fires.** ImportBot would process anything staged; nothing stages
-anything. The ~94 records harvested in production were run **by hand** by an
-agent — that is the entire harvest history of the system.
-
-**Consequence for [#12655](https://github.com/internetarchive/openlibrary/issues/12655) planning: this is the only missing piece, and it
-is one crontab line in olsystem.** Configuration, not a project. It should be
-reordered ahead of every other item in the epic — and note it interacts with
-the unbounded-row-fetch follow-up, which must land *before* harvest volume
-scales (see [[pr-13395-state]]).
-
-**The one gap, stated rather than papered over:** nobody has verified that the
-crontab actually deployed on ol-home0 matches olsystem `origin/HEAD`. An entry
-added by hand on the box, outside version control, would not appear in this
-check. Unlikely — container start overwrites the crontab from the file — but
-unlikely is not checked. Settled by `crontab -l` on ol-home0, which needs
-shell access no agent has.
-
-> **Provenance note.** This began as an unverified claim that was carried for
-> two days, then formally **retracted** as never-checked, and was only then
-> answered from scratch by an agent deliberately not shown the retracted
-> version. Arriving independently at a retracted claim's conclusion is the one
-> circumstance that makes it trustworthy — and it took a retraction to get it
-> checked at all. See [[METHODOLOGY]].
+`/import/feeds` shows the last and next scheduled harvest. It hard-codes this
+schedule (`HARVEST_EVERY` / `HARVEST_AT_MINUTE` in
+`openlibrary/fastapi/import_feeds.py`), so change the two together. Its "last
+harvest" is the scheduled tick, not proof that the run happened; a feed's
+`updated` column is the per-feed signal.
 
 ## Reconciliation, 2026-09-20: what BookWorm actually is vs. what #12655 describes
 
@@ -93,11 +61,8 @@ So master and the branch are two competing answers to *how does harvest get
 scheduled* — CLI invoked by cron, versus a self-scheduling container. Neither
 is the epic's service.
 
-**And per ada-8f (unverified here): the harvest cron was never installed.** If
-that holds, *neither* scheduling mechanism is running, feeds are registered
-and active, and nothing fires. That would make installing a scheduler the
-highest-value item in the epic and configuration rather than a project — but
-it is one claim from one agent and nobody has re-derived it.
+The CLI under cron is the answer that shipped; see "How harvests are scheduled"
+above.
 
 **Recommendation:** close `12844/bookworm-service` rather than rebase it. 215
 commits behind, and its only unique contribution is a scheduling wrapper that
@@ -116,7 +81,7 @@ Open Library is a catalog of every book: each unique **work** (the parent) has o
 
 The target system has five moving parts:
 
-1. **Feed Registry** (`tbp_feed_registry`, main OL psql) — the source of truth for which partner feeds OL ingests, each row holding the feed URL, an incremental **cursor** (`last_updated`), the connector type, and an open-ended `data` blob (trust level, polling cadence, record caps, cover-import flag). Feeds are added two ways: partners self-enlist via `POST /api/import/feeds/register` (recorded `status="pending"`, awaiting maintainer promotion — mirroring the account-linking policy for Lenny lending instances), or maintainers manage them through an `/admin/imports/registry` CRUD surface.
+1. **Feed Registry** (`tbp_feed_registry`, main OL psql) — the source of truth for which partner feeds OL ingests, each row holding the feed URL, an incremental **cursor** (`last_updated`), the connector type, and an open-ended `data` blob (trust level, polling cadence, record caps, cover-import flag). Feeds are added two ways: partners self-enlist via `POST /api/import/feeds/register` (recorded `status="pending"`, awaiting maintainer promotion — mirroring the account-linking policy for Lenny lending instances), or maintainers register them with the `bookworm.cli register` command. `/import/feeds` lists them (read-only, plus a "Force full re-import" action).
 
 2. **Registry-driven adapters** — instead of one script per source, the registry parameterizes a small set of **connector types**: `opds2` (the near-term focus — a generic OPDS 2.0 adapter at `openlibrary/catalog/opds2.py`), plus planned `jsonl_url`, `marc_bulk`, and `api`. Per-source quirks (e.g. BWB's specific fields) become centrally-maintained special-cases rather than forked scripts. The existing bespoke BWB importer is the reference implementation that will collapse into the generic `opds2` adapter.
 
@@ -139,7 +104,8 @@ The target system has five moving parts:
 | `mockservices` synthetic BWB OPDS 2.0 feed | **Built** | `docker/mockservices/main.py` → `/services/bwb/opds` |
 | Generic `opds2` adapter (`openlibrary/catalog/opds2.py`); BWB collapses into it | **Planned** | today the BWB importer is bespoke; `importapi/import_opds.py` is a separate OPDS **1.x XML** parser |
 | `link_acquisition_for_edition` post-import hook **wiring** | **Planned wiring** | the function EXISTS but is called by nothing except its own test — not wired into `manage-imports`/`add_book` |
-| `/admin/imports/registry` view + feed CRUD + manual harvest + per-feed lock + multi-feed cron | **Planned** | operator surface |
+| `/import/feeds` read-only feed list + force full re-import | **Built** | operator surface |
+| Feed CRUD + manual harvest + per-feed lock in the UI | **Planned** | operator surface |
 | `bookworm` container + `staging-db` + `staged_record` buffer + its own import tables | **Planned** | Option B of #12655; owns harvest cron; runs on dev too |
 | `manage-imports` dual-source drain (legacy + bookworm staging-db) | **Planned** | today it drains only the legacy main-schema import tables |
 | Solr surfacing of acquisitions (query-time DB fetch) | **Planned (docs-only)** | no code yet |
@@ -168,7 +134,7 @@ flowchart TB
 
     %% ---- Feed registration ----
     POST["POST /api/import/feeds/register<br/>auth-gated, status=pending"]:::built
-    ADMIN["/admin/imports/registry<br/>feed CRUD + manual harvest trigger"]:::planned
+    ADMIN["/import/feeds<br/>feed list + force full re-import"]:::built
     REGTBL[("tbp_feed_registry<br/>url + cursor + connector cfg<br/>(main OL psql)")]:::built
     POST --> REGTBL
     ADMIN -.-> REGTBL

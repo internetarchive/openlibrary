@@ -58,6 +58,7 @@
 ^POST /books/[^/]+/[^/]+/borrow$
 ^POST /books/[^/]+/covers\.json$
 ^POST /borrow/ia/[^/]+$
+^POST /import/feeds/[^/]+/reimport$
 ^POST /lists/[^/]+/delete\.json$
 ^POST /lists/[^/]+/seeds\.json$
 ^POST /people/[^/]+/follows\.json$

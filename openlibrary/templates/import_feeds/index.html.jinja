@@ -1,0 +1,83 @@
+{#- /import/feeds. Takes `nav` (for the batch import tabs), `feeds` (FeedRegistry rows), `batches` (each feed's import
+    batch by feed id, from registry_admin.find_batches), `statuses` (import_item statuses, in order), `commify`, `datestr` and `schedule` (the `last` and `next` scheduled harvest
+    and `now`, all naive UTC). -#}
+{%- set status_labels = {"active": _("Active"), "pending": _("Pending")} -%}
+{%- set row_actions = [{"value": "reimport", "label": _("Force full re-import")}] | tojson -%}
+<div id="contentHead">
+    <h1>{{ _("Import Feeds") }}</h1>
+</div>
+<div id="contentBody" class="batchImportList">
+    {% include "BatchImportNavigation.html.jinja" %}
+    <p title="{{ _('Every 6 hours at :17 UTC. Last: %(last)s UTC; next: %(next)s UTC.', last=schedule.last.strftime('%Y-%m-%d %H:%M'), next=schedule.next.strftime('%Y-%m-%d %H:%M')) }}">
+        {{ _("Last harvest %(when)s", when=datestr(schedule.last, now=schedule.now)) }} · {{ _("Next harvest %(when)s", when=datestr(schedule.next, now=schedule.now)) }}
+    </p>
+    <table class="changeHistory batch-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>{{ _("Provider") }}</th>
+                <th>{{ _("Type") }}</th>
+                <th>{{ _("Status") }}</th>
+                <th title="{{ _('Changes up to this date have been harvested; the next run asks only for newer ones.') }}">
+                    {{ _("Last modified cursor") }}
+                </th>
+                <th title="{{ _('When this row last changed: a harvest, or a change to its status or cursor') }}">
+                    {{ _("Row updated") }}
+                </th>
+                <th class="batch-table__progress">{{ _("Batch") }}</th>
+                <th aria-label="{{ _('Actions') }}"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for feed in feeds %}
+                {% set batch = batches.get(feed.id) %}
+                <tr>
+                    <td>{{ feed.id }}</td>
+                    <td>
+                        {{ feed.provider_name }}
+                        <div class="feed-table__url">{{ feed.url }}</div>
+                    </td>
+                    <td>{{ feed.feed_type }}</td>
+                    <td>
+                        <span class="feed-status feed-status--{{ feed.status }}">{{ status_labels.get(feed.status, feed.status) }}</span>
+                    </td>
+                    <td>{{ datestr(feed.last_updated) if feed.last_updated else "—" }}</td>
+                    <td>{{ datestr(feed.updated) if feed.updated else "—" }}</td>
+                    <td class="batch-table__progress">
+                        {% if batch %}
+                            {% set total = batch.status_counts.values() | sum %}
+                            <a href="/import/batch/{{ batch.batch_id }}">{{ _("Batch #%(id)s", id=batch.batch_id) }}</a>
+                            <div class="batch-table__bar" style="--batch-item-count: {{ total }};">
+                                {% include "batch_import_progress.html.jinja" %}
+                                <span class="batch-table__count">{{ commify(total) }}</span>
+                            </div>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        {#- import-feeds.js confirms, then submits the form. -#}
+                        <form class="feed-actions"
+                              method="post"
+                              action="/import/feeds/{{ feed.id }}/reimport">
+                            <ol-menu-popover label="{{ _('Actions') }}" heading="" items='{{ row_actions }}'>
+                                <ol-button slot="trigger" variant="ghost" size="small" shape="icon" no-chevron aria-label="{{ _('Actions for %(provider)s', provider=feed.provider_name) }}">
+                                    <ol-icon name="ellipsis">
+                                    </ol-icon>
+                                </ol-button>
+                            </ol-menu-popover>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="8">{{ _("No feeds are registered.") }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {#- Confirmation message for import-feeds.js; see confirm-template.js. -#}
+    <template id="feed-reimport-confirm">
+        {{ _("This will clear the records from this feed's batch and reset its harvest cursor, so every book in the feed is re-imported on the next harvest. Are you sure?") }}
+    </template>
+</div>

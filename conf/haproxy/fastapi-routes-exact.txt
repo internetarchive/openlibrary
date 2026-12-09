@@ -18,6 +18,7 @@ GET /docs
 GET /docs/oauth2-redirect
 GET /explore
 GET /health
+GET /import/feeds
 GET /import/preview.json
 GET /languages
 GET /languages.json

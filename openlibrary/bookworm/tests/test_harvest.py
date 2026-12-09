@@ -1104,3 +1104,73 @@ def test_a_shared_session_never_carries_one_feeds_key_to_another(bookworm_db, mo
 
     assert shared.auth_by_url[SE_URL] == ("SECRET-KEY", "")  # SE got its key
     assert shared.auth_by_url["https://bwb/opds"] is None  # BWB did NOT inherit it
+
+
+def _flag_for_reimport(feed: FeedRegistry) -> FeedRegistry:
+    """What the /import/feeds "Force full re-import" action leaves behind: no cursor, the flag set."""
+    data = {**feed.data, "force_full_reimport": True}
+    get_db().update("feed_registry", where="id=$id", vars={"id": feed.id}, last_updated=None, data=json.dumps(data))
+    flagged = FeedRegistry.get_by_id(feed.id)
+    assert flagged is not None
+    assert flagged.force_full_reimport
+    assert flagged.last_updated is None
+    return flagged
+
+
+def _gutenberg_session(feed: FeedRegistry) -> FakeSession:
+    return FakeSession({feed.request_url(harvest.EPOCH): feed_page("gutenberg")})
+
+
+def _bwb_session(feed: FeedRegistry) -> FakeSession:
+    return FakeSession({"https://bwb/opds": feed_page("bwb")})
+
+
+FORCED_FEEDS: Final = [
+    pytest.param(
+        ("project_gutenberg", "https://g/opds", {"id_strategy": "gutenberg", "cursor_style": CURSOR_MODIFIED_SINCE}),
+        _gutenberg_session,
+        id="modified_since",
+    ),
+    pytest.param(("betterworldbooks", "https://bwb/opds", {"id_strategy": "isbn"}), _bwb_session, id="full_crawl"),
+]
+
+
+@pytest.mark.parametrize(("registration", "session_for"), FORCED_FEEDS)
+def test_a_forced_reimport_restages_unchanged_records_then_clears_the_flag(bookworm_db, monkeypatch, registration, session_for):
+    name, url, kwargs = registration
+    feed = _flag_for_reimport(_register_active(name, url, **kwargs))
+    # Every record's acquisitions already match what is stored: without the flag, nothing would be staged.
+    monkeypatch.setattr(harvest, "_drop_unchanged", lambda feed_arg, records: [])
+
+    result = harvest.harvest_feed(feed, session=session_for(feed), now=NOW)
+
+    assert result["records"] > 0
+    assert len(list(bookworm_db.select("import_item"))) == result["records"]
+    after = FeedRegistry.get_by_id(feed.id)
+    assert after.force_full_reimport is False
+    assert "force_full_reimport" not in after.data
+    # The rest of the config survives.
+    assert (after.id_strategy, after.status) == (kwargs["id_strategy"], "active")
+    assert after.last_updated is not None
+
+
+@pytest.mark.parametrize(("registration", "session_for"), FORCED_FEEDS)
+def test_a_dry_run_leaves_the_reimport_flag_for_the_real_run(bookworm_db, registration, session_for):
+    name, url, kwargs = registration
+    feed = _flag_for_reimport(_register_active(name, url, **kwargs))
+
+    harvest.harvest_feed(feed, session=session_for(feed), now=NOW, dry_run=True)
+
+    after = FeedRegistry.get_by_id(feed.id)
+    assert after.force_full_reimport is True
+    assert after.last_updated is None
+
+
+def test_without_the_flag_the_unchanged_gate_still_applies(bookworm_db, monkeypatch):
+    feed = _register_active("betterworldbooks", "https://bwb/opds", id_strategy="isbn")
+    monkeypatch.setattr(harvest, "_drop_unchanged", lambda feed_arg, records: [])
+
+    result = harvest.harvest_feed(feed, session=_bwb_session(feed), now=NOW)
+
+    assert result["unchanged"] == result["records"] > 0
+    assert list(bookworm_db.select("import_item")) == []

@@ -168,10 +168,14 @@ feed.
 
 ## Cron
 
-Single pass per tick, so cron can see the exit status:
+Production runs one pass every six hours, from olsystem's
+`etc/cron.d/openlibrary.ol_home0` on ol-home0's `cron-jobs` container. Its
+output goes to that container's stdout (`docker logs`). `/import/feeds`
+hard-codes this schedule to show the last and next harvest, so change both
+together. Single pass per tick, so cron can see the exit status:
 
 ```cron
-17 * * * * cd /openlibrary && python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml >> /var/log/bookworm-harvest.log 2>&1
+17 */6 * * * su openlibrary -c "PYTHONPATH=/openlibrary python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml"
 ```
 
 The runner exits non-zero if **any** feed errored, and logs one line per feed.
@@ -561,10 +565,10 @@ SELECT data FROM acquisitions LIMIT 1;   -- {"acquisitions": [...]}
 python -m openlibrary.bookworm.cli register --ol-config $CFG --provider lenny --activate
 ```
 
-Then the crontab entry on the cron container:
+It is then picked up by the existing crontab entry on the cron container:
 
 ```cron
-17 * * * * cd /openlibrary && python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml >> /var/log/bookworm-harvest.log 2>&1
+17 */6 * * * su openlibrary -c "PYTHONPATH=/openlibrary python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml"
 ```
 
 Single pass per tick so cron sees the exit status. It exits non-zero if **any**
