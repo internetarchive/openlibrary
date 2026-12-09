@@ -178,24 +178,18 @@ def _parse_envelopes(body: bytes, content_type: str) -> list[dict]:
     except json.JSONDecodeError as e:
         raise ImportsProblem(400, "bad-request", f"Body is not valid JSON: {e}.")
     if isinstance(parsed, list):
+        if not parsed:
+            raise ImportsProblem(400, "bad-request", "A submit must carry at least one Patch.")
         return parsed
     return [parsed]
 
 
 def _check_uuid(uuid: Any) -> str | None:
-    """Validate an envelope's optional ``uuid`` (idempotency key) BEFORE any write.
-
-    The ``uuid`` becomes the Patch's ``ia_id`` (its per-batch dedup key), so it must
-    be a plain, non-empty, bounded string. A non-string (an object, a number) would
-    otherwise slip past record validation and only fail deep in ``create_patch`` at
-    write time — as a bare 500, and in a bulk submit after earlier rows had already
-    been written. Catch it here so a bad key is a 422 that writes nothing.
-    """
+    """Validate an envelope's optional ``uuid`` (idempotency key) as a bounded non-empty string, before any write."""
     if uuid is None:
         return None
     if not isinstance(uuid, str) or not uuid.strip() or len(uuid) > _MAX_UUID_LEN:
-        # Don't echo the offending value back as the problem's `uuid` — it is not a
-        # valid key, and a non-string would violate the problem+json schema.
+        # An invalid key is not echoed back as the problem's `uuid` (a non-string would break the schema).
         raise ImportsProblem(422, "invalid-uuid", f"A Patch `uuid` must be a non-empty string of at most {_MAX_UUID_LEN} characters (your idempotency key).")
     return uuid
 
@@ -216,14 +210,7 @@ def _record_and_uuid(envelope: Any) -> tuple[dict, str | None]:
 
 
 def _validate_record(record: dict, uuid: str | None) -> None:
-    """Validate a Book Record the way the create path does, as a problem+json gate.
-
-    ``import_validator().validate`` runs pydantic model-validators that assume the
-    field types they inspect (``source_record.split(":")``, iterating ``authors``).
-    A wrong-typed field makes those raise ``TypeError``/``AttributeError``, which
-    pydantic does NOT wrap in ``ValidationError`` — so catch broadly and map every
-    rejection to a 422 problem+json rather than letting it escape as a bare 500.
-    """
+    """Validate a Book Record like the create path does, mapping every rejection to a 422 problem+json."""
     try:
         import_validator().validate(record)
     except ValidationError as e:
@@ -235,8 +222,7 @@ def _validate_record(record: dict, uuid: str | None) -> None:
             field, msg = "record", "failed validation"
         raise ImportsProblem(422, "invalid-value", f"{field}: {msg}.", uuid=uuid)
     except TypeError, AttributeError, ValueError:
-        # A field of the wrong type tripped a validator before schema checks.
-        # Don't surface the internal exception text to the caller.
+        # A wrong-typed field trips a validator before schema checks; pydantic doesn't wrap that in ValidationError.
         raise ImportsProblem(422, "invalid-value", "A field in the record has the wrong type.", uuid=uuid)
 
 
@@ -270,9 +256,25 @@ async def submit_patches(
     """
     body = await request.body()
     content_type = request.headers.get("content-type", "")
-    # Parsing, validation, the DB write and the preview's add_book.load all block;
-    # run them in the threadpool so this async endpoint never stalls the loop.
-    return await run_in_threadpool(_submit_sync, body, content_type, account, preview)
+    envelopes = _parse_envelopes(body, content_type)
+    bulk = _is_bulk(content_type, len(envelopes))
+    # Up-front per-kind validation is sync/CPU; keep it off the loop.
+    pairs = await run_in_threadpool(_validate_submission, envelopes)
+
+    if preview:
+        # add_book.load hits the DB and blocks; keep the dry run off the loop too.
+        return await run_in_threadpool(_preview, pairs, bulk)
+
+    # submit_patches resolves the Batch and writes every Patch in one transaction: all-or-nothing.
+    receipts = await import_patches.submit_patches(account.username, pairs)
+    if bulk:
+        return _ndjson(receipts, status_code=201)
+    receipt = receipts[0]
+    return JSONResponse(
+        status_code=201,
+        content=receipt,
+        headers={"Location": f"/api/import/patches/{receipt['patch_id']}"},
+    )
 
 
 def _is_bulk(content_type: str, envelope_count: int) -> bool:
@@ -301,12 +303,8 @@ def _validate_edit(record: dict, uuid: str | None) -> None:
         raise ImportsProblem(422, "edit-invalid", "; ".join(errors), uuid=uuid)
 
 
-def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview: bool) -> Response:
-    envelopes = _parse_envelopes(body, content_type)
-    bulk = _is_bulk(content_type, len(envelopes))
-
-    # Validate every Patch by kind up front so a bad one fails the whole submit
-    # (no partial writes). An edit queues as needs_review like a create.
+def _validate_submission(envelopes: list[dict]) -> list[tuple[dict, str | None]]:
+    """Validate every Patch by kind up front so one bad Patch fails the whole submit (no partial writes)."""
     pairs = []
     for envelope in envelopes:
         record, uuid = _record_and_uuid(envelope)
@@ -318,22 +316,7 @@ def _submit_sync(body: bytes, content_type: str, account: ImportAccount, preview
         else:
             _validate_record(record, uuid)
         pairs.append((record, uuid))
-
-    if preview:
-        return _preview(pairs, bulk)
-
-    # One transaction for the whole submit: a mid-loop write failure rolls back
-    # every Patch and the freshly-minted Batch, so a submit is all-or-nothing.
-    receipts = import_patches.submit_patches(account.username, pairs)
-
-    if bulk:
-        return _ndjson(receipts, status_code=201)
-    receipt = receipts[0]
-    return JSONResponse(
-        status_code=201,
-        content=receipt,
-        headers={"Location": f"/api/import/patches/{receipt['patch_id']}"},
-    )
+    return pairs
 
 
 def _preview_edit(record: dict) -> dict:
@@ -379,13 +362,13 @@ def _preview(pairs: list[tuple[dict, str | None]], bulk: bool) -> Response:
     response_model=Patch,
     responses={401: _PROBLEM_RESPONSE, 404: _PROBLEM_RESPONSE},
 )
-def get_patch(patch_id: str, account: ImportAccountDep) -> Patch:
+async def get_patch(patch_id: str, account: ImportAccountDep) -> Patch:
     """Fetch one Patch — its status, outcome and any failure reason."""
     try:
         pid = int(patch_id)
     except ValueError:
         raise ImportsProblem(404, "not-found", f"No Patch {patch_id!r}.")
-    patch = import_patches.get_patch(pid)
+    patch = await import_patches.get_patch(pid)
     # Don't leak another account's Patch to a non-privileged caller — 404, not 403,
     # so a stranger cannot even probe which ids exist.
     if patch is None or (patch.get("submitter") != account.username and not account.is_privileged):
@@ -399,7 +382,7 @@ def get_patch(patch_id: str, account: ImportAccountDep) -> Patch:
     response_model=PatchList,
     responses={401: _PROBLEM_RESPONSE, 403: _PROBLEM_RESPONSE},
 )
-def list_patches(
+async def list_patches(
     account: ImportAccountDep,
     status: Annotated[str | None, Query(description="Filter by status, e.g. `needs_review`.")] = None,
     uuid: Annotated[str | None, Query(description="Filter by your idempotency key (the Patch `uuid`).")] = None,
@@ -411,5 +394,5 @@ def list_patches(
     scope_all = scope == "all"
     if scope_all and not account.is_privileged:
         raise ImportsProblem(403, "forbidden", "`?scope=all` requires a librarian or higher account.")
-    total, patches = import_patches.list_patches(account.username, status=status, uuid=uuid, scope_all=scope_all, limit=limit, offset=offset)
+    total, patches = await import_patches.list_patches(account.username, status=status, uuid=uuid, scope_all=scope_all, limit=limit, offset=offset)
     return PatchList(total=total, scope="all" if scope_all else "mine", patches=[Patch(**p) for p in patches])

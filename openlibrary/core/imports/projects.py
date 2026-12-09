@@ -18,7 +18,6 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 
 from openlibrary.core.async_db import class_row, connection, execute, fetch_all, fetch_one
-from openlibrary.utils.async_utils import async_bridge
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -182,6 +181,8 @@ class ImportProjects:
         cls,
         owner: str,
         mint_batch: MintBatch,
+        *,
+        conn: AsyncConnection[Any] | None = None,
     ) -> tuple[int, ImportProject]:
         """Route an unbatched submit to ``owner``'s default Project's open Batch; returns ``(batch_id, project)``.
 
@@ -190,56 +191,60 @@ class ImportProjects:
         its ``batch_cycle``, else open a new one via ``mint_batch`` and point the
         Project at it. ``mint_batch(project, conn)`` creates the ``import_batch``
         row on the locked connection, so Batch, reverse link, and pointer commit
-        atomically.
+        atomically. Pass ``conn`` to run on the caller's transaction (so a failed
+        submit rolls the Batch mint back); without it, this commits on its own.
         """
-        async with connection() as conn:
-            # Ensure the row exists before we lock it.
-            await conn.execute(
-                f"INSERT INTO {cls.TABLENAME} (owner, name) VALUES (%(owner)s, %(name)s) ON CONFLICT (owner, name) DO NOTHING",
-                {"owner": owner, "name": cls.DEFAULT_NAME},
-            )
-            cur = await conn.execute(
-                f"SELECT {_COLUMN_LIST},"
-                f" (current_batch_id IS NOT NULL"
-                f"  AND current_cycle_started IS NOT NULL"
-                f"  AND (current_timestamp at time zone 'utc') - current_cycle_started"
-                f"      < make_interval(secs => batch_cycle_seconds)) AS cycle_open"
-                f" FROM {cls.TABLENAME} WHERE owner = %(owner)s AND name = %(name)s FOR UPDATE",
-                {"owner": owner, "name": cls.DEFAULT_NAME},
-            )
-            row = await cur.fetchone()
-            assert row is not None  # the ON CONFLICT insert guarantees the row
-
-            project = cls._project_from_mapping(row)
-            if row["cycle_open"] and project.current_batch_id is not None:
-                return project.current_batch_id, project
-
-            batch_id = await mint_batch(project, conn)
-            # Stamp the reverse link (batch history).
-            await conn.execute(
-                "UPDATE import_batch SET project_id = %(project_id)s WHERE id = %(batch_id)s",
-                {"project_id": project.id, "batch_id": batch_id},
-            )
-            update = await conn.execute(
-                f"UPDATE {cls.TABLENAME}"
-                f" SET current_batch_id = %(batch_id)s,"
-                f"     current_cycle_started = (current_timestamp at time zone 'utc'),"
-                f"     updated = (current_timestamp at time zone 'utc')"
-                f" WHERE id = %(id)s RETURNING {_COLUMN_LIST}",
-                {"batch_id": batch_id, "id": project.id},
-            )
-            updated_row = await update.fetchone()
-            assert updated_row is not None
-            return batch_id, cls._project_from_mapping(updated_row)
+        if conn is not None:
+            return await cls._resolve_current_batch(conn, owner, mint_batch)
+        async with connection() as owned_conn:
+            return await cls._resolve_current_batch(owned_conn, owner, mint_batch)
 
     @classmethod
-    def resolve_current_batch_sync(
+    async def _resolve_current_batch(
         cls,
+        conn: AsyncConnection[Any],
         owner: str,
         mint_batch: MintBatch,
     ) -> tuple[int, ImportProject]:
-        """Sync bridge for the legacy web.py ``resolve_batch`` caller."""
-        return async_bridge.run(cls.resolve_current_batch(owner, mint_batch))
+        """The :meth:`resolve_current_batch` body, on an explicit connection."""
+        # Ensure the row exists before we lock it.
+        await conn.execute(
+            f"INSERT INTO {cls.TABLENAME} (owner, name) VALUES (%(owner)s, %(name)s) ON CONFLICT (owner, name) DO NOTHING",
+            {"owner": owner, "name": cls.DEFAULT_NAME},
+        )
+        cur = await conn.execute(
+            f"SELECT {_COLUMN_LIST},"
+            f" (current_batch_id IS NOT NULL"
+            f"  AND current_cycle_started IS NOT NULL"
+            f"  AND (current_timestamp at time zone 'utc') - current_cycle_started"
+            f"      < make_interval(secs => batch_cycle_seconds)) AS cycle_open"
+            f" FROM {cls.TABLENAME} WHERE owner = %(owner)s AND name = %(name)s FOR UPDATE",
+            {"owner": owner, "name": cls.DEFAULT_NAME},
+        )
+        row = await cur.fetchone()
+        assert row is not None  # the ON CONFLICT insert guarantees the row
+
+        project = cls._project_from_mapping(row)
+        if row["cycle_open"] and project.current_batch_id is not None:
+            return project.current_batch_id, project
+
+        batch_id = await mint_batch(project, conn)
+        # Stamp the reverse link (batch history).
+        await conn.execute(
+            "UPDATE import_batch SET project_id = %(project_id)s WHERE id = %(batch_id)s",
+            {"project_id": project.id, "batch_id": batch_id},
+        )
+        update = await conn.execute(
+            f"UPDATE {cls.TABLENAME}"
+            f" SET current_batch_id = %(batch_id)s,"
+            f"     current_cycle_started = (current_timestamp at time zone 'utc'),"
+            f"     updated = (current_timestamp at time zone 'utc')"
+            f" WHERE id = %(id)s RETURNING {_COLUMN_LIST}",
+            {"batch_id": batch_id, "id": project.id},
+        )
+        updated_row = await update.fetchone()
+        assert updated_row is not None
+        return batch_id, cls._project_from_mapping(updated_row)
 
     @staticmethod
     def _project_from_mapping(row: dict[str, Any]) -> ImportProject:
