@@ -17,8 +17,25 @@ from pydantic_settings import (
 from infogami import config
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
+class YamlFileSettings(BaseSettings):
+    """Settings read from env vars, then the YAML file named by model_config's yaml_file, then the field defaults."""
+
+    model_config = SettingsConfigDict(env_nested_delimiter="__", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
+
+
+class Settings(YamlFileSettings):
+    model_config = SettingsConfigDict(env_prefix="OL_")
 
     from_address: str = "Open Library <noreply@archive.org>"
     # Seconds to wait on archive.org's loan and search APIs
@@ -125,17 +142,6 @@ class Settings(BaseSettings):
     standard_ebooks_key: SecretStr | None = Field(None, validation_alias="STANDARD_EBOOKS_KEY")
     lenny_nodes: Json[dict[str, dict[str, SecretStr]]] | None = Field(None, validation_alias="LENNY_NODES_JSON")
 
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
-
 
 _settings: Settings | None = None
 
@@ -160,30 +166,9 @@ def get_settings() -> Settings:
 def copy_settings_to_infogami_config(settings: Settings) -> None:
     """Set each setting that isn't None on infogami's config, where Open Library and infogami code still read it.
 
-    Each replaces the config's value, except a nested field's default, which only fills a gap: Settings
-    reads only top-level YAML keys, so a nested YAML value such as plugin_worksearch.spellcheck_count, or
-    one from infobase.yml, is already in the config and must win over the default. (A top-level default
-    does replace the config's, which may be infogami's own default, e.g. from_address.)
+    See copy_settings; a nested value already in the config can come from infobase.yml too.
     """
-    for name in type(settings).model_fields:
-        if (value := getattr(settings, name)) is None:
-            continue
-        if isinstance(value, SecretStr):
-            value = value.get_secret_value()
-        elif name == "lenny_nodes":
-            value = {node: {k: v.get_secret_value() for k, v in fields.items()} for node, fields in value.items()}
-        *parents, leaf = name.split("__")
-        only_fills_gap = bool(parents) and name not in settings.model_fields_set
-        node = vars(config)
-        for key in parents:
-            if not isinstance(node.get(key), dict):
-                if only_fills_gap and node.get(key) is not None:
-                    break
-                node[key] = web.storage()
-            node = node[key]
-        else:
-            if not (only_fills_gap and leaf in node):
-                node[leaf] = value
+    copy_settings(settings, vars(config))
     # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
     if settings.smtp_server:
         web.config.smtp_server = settings.smtp_server
@@ -193,3 +178,37 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
         debug_feature = vars(config)["features"]["debug"]
         debug_feature.setdefault("filter", "queryparam")
         debug_feature.setdefault("name", "debug")
+
+
+def copy_settings(settings: BaseSettings, root: dict) -> None:
+    """Set each setting that isn't None in root, a config loaded from the same YAML file.
+
+    Each replaces the config's value, except a nested field's default, which only fills a gap: the
+    settings read only top-level YAML keys, so a nested YAML value such as plugin_worksearch.spellcheck_count
+    is already in the config and must win over the default. (A top-level default does replace the
+    config's, which may be the config's own default, e.g. infogami's from_address.)
+    """
+    for name in type(settings).model_fields:
+        if (value := getattr(settings, name)) is None:
+            continue
+        value = _reveal_secrets(value)
+        *parents, leaf = name.split("__")
+        only_fills_gap = bool(parents) and name not in settings.model_fields_set
+        node = root
+        for key in parents:
+            if not isinstance(node.get(key), dict):
+                if only_fills_gap and node.get(key) is not None:
+                    break
+                node[key] = web.storage()
+            node = node[key]
+        else:
+            if not (only_fills_gap and leaf in node):
+                node[leaf] = value
+
+
+def _reveal_secrets(value):
+    if isinstance(value, SecretStr):
+        return value.get_secret_value()
+    if isinstance(value, dict):
+        return {k: _reveal_secrets(v) for k, v in value.items()}
+    return value
