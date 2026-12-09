@@ -1,6 +1,6 @@
 import threading
 from unittest import mock
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import web
@@ -281,3 +281,50 @@ def test_verify_xauth_sends_activate_op(mock_xauth):
     call_kwargs = mock_xauth.call_args.kwargs
     assert call_kwargs["op"] == "activate"
     assert call_kwargs["token"] == "mytoken"
+
+
+@pytest.mark.asyncio
+async def test_anonymize_removes_the_ia_link_last(monkeypatch):
+    # The Infobase account record holds the IA link, and IA treats "no linked account" as safe to delete.
+    # So the tables go first: if they fail, the link is still there and a retry finishes the job.
+    account = OpenLibraryAccount(_key="/people/testuser")
+    order = []
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: order.append("infobase"))
+
+    async def fake_tables(self, test):
+        order.append("tables")
+        return {"new_username": "anonymous-abc123"}
+
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", fake_tables)
+
+    await account.anonymize("203.0.113.7")
+    assert order == ["tables", "infobase"]
+
+
+@pytest.mark.asyncio
+async def test_anonymize_keeps_the_ia_link_when_the_tables_fail(monkeypatch):
+    account = OpenLibraryAccount(_key="/people/testuser")
+    deleted = []
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: deleted.append(True))
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(side_effect=RuntimeError("db down")))
+
+    with pytest.raises(RuntimeError):
+        await account.anonymize("203.0.113.7")
+    with pytest.raises(RuntimeError):
+        account.anonymize_sync()
+    assert deleted == []
+
+
+@mock.patch("openlibrary.accounts.model.site")
+def test_delete_infobase_data_removes_the_account_record_last(mock_site):
+    account = OpenLibraryAccount(_key="/people/testuser", username="testuser", email="Test@Example.com")
+    account.get_user = MagicMock(return_value=MagicMock(usergroups=[], key="/people/testuser"))
+    store = MagicMock()
+    mock_site.get.return_value.store = store
+
+    account._delete_infobase_data()
+
+    deleted = [c.args[0] for c in store.__delitem__.call_args_list]
+    # the activation link (the source of the anonymous username), then the account record (the IA link)
+    assert deleted[-2:] == ["account/testuser/verify", "account/testuser"]
+    assert "account-email/test@example.com" in deleted
