@@ -7,8 +7,9 @@ from openlibrary.config import apply_env_overrides
 
 @pytest.fixture
 def overrides(monkeypatch):
-    def set_overrides(mapping: dict[str, str]):
+    def set_overrides(mapping: dict[str, str], json_mapping: dict[str, str] | None = None):
         monkeypatch.setattr("openlibrary.config.ENV_OVERRIDES", mapping)
+        monkeypatch.setattr("openlibrary.config.JSON_ENV_OVERRIDES", json_mapping or {})
 
     return set_overrides
 
@@ -66,3 +67,26 @@ def test_top_level_key(monkeypatch, overrides):
     apply_env_overrides()
 
     assert config.get("ol_test_top") == "from-env"
+
+
+def test_json_env_var_replaces_mapping_as_storage(monkeypatch, overrides):
+    overrides({}, {"OL_TEST_JSON": "ol_test_nodes"})
+    monkeypatch.setattr(config, "ol_test_nodes", web.storage(old=web.storage(issuer="from-yaml")), raising=False)
+    monkeypatch.setenv("OL_TEST_JSON", '{"lenny": {"issuer": "https://example.org", "client_id": "id"}}')
+
+    apply_env_overrides()
+
+    assert set(config.ol_test_nodes) == {"lenny"}
+    assert config.ol_test_nodes.lenny.issuer == "https://example.org"
+    assert config.ol_test_nodes["lenny"]["client_id"] == "id"
+
+
+def test_invalid_json_names_the_variable_not_the_value(monkeypatch, overrides):
+    overrides({}, {"OL_TEST_JSON": "ol_test_nodes"})
+    monkeypatch.setenv("OL_TEST_JSON", "{not json hunter2")
+
+    with pytest.raises(ValueError, match="OL_TEST_JSON") as excinfo:
+        apply_env_overrides()
+
+    assert "hunter2" not in str(excinfo.value)
+    assert excinfo.value.__cause__ is None
