@@ -198,7 +198,7 @@ async def main(
     ol_url="http://openlibrary.org/",  # Has side effects, is read globally
     socket_timeout: int = 10,
     initial_state: str | None = None,
-    source: Literal["database", "infobase"] = "infobase",
+    source: Literal["database", "infobase"] = "database",
 ):
     """
     Useful environment variables:
@@ -210,8 +210,8 @@ async def main(
     :param solr_url: If wanting to override what's in the config file
     :param initial_state: Where to start if there's no saved state: an Infobase offset (``2026-11-03:1234``),
         or with ``--source database`` also a UTC date or datetime. Defaults to the beginning of today.
-    :param source: Where edits are read from: the Infobase HTTP write log (default) or the ``transaction``
-        table (``database``). Each keeps its own offset file; switching either way replays from the beginning
+    :param source: Where edits are read from: the ``transaction`` table (``database``, default) or the Infobase
+        HTTP write log (``infobase``). Each keeps its own offset file; switching either way replays from the beginning
         of the day the other one had reached.
     """
     FORMAT = "%(asctime)-15s %(levelname)s %(message)s"
