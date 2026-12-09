@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from pydantic import ValidationError
 
 from infogami.utils import macro
+from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.vendors import betterworldbooks_fmt
 from openlibrary.plugins.openlibrary import code, home_genres  # noqa: F401  # code.setup() imports partials; import it first
@@ -36,7 +37,9 @@ from openlibrary.plugins.openlibrary.partials import (
     query_carousel,
 )
 from openlibrary.plugins.upstream import utils
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.yearly_reading_goals import YearlyGoal
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
 from openlibrary.utils.solr import Solr
 
 
@@ -376,6 +379,10 @@ class TestCarouselCardFormat:
         assert _carousel_card_format({"key": "/books/OL1M"}) == ""
 
 
+def _learn_more() -> LoanStatus:
+    return LoanStatus.build({"key": "/books/OL1M"}, user=None, lending_state="locate")
+
+
 class TestCarouselLayout:
     @pytest.mark.parametrize(("layout", "expected"), [("grid", "grid"), ("ol-carousel", "ol-carousel"), ("carousel", "ol-carousel"), (None, "ol-carousel")])
     def test_anything_but_grid_is_an_ol_carousel(self, layout, expected):
@@ -391,11 +398,11 @@ class TestCarouselLayout:
         request_context_fixture(lang="en")
         book = web.storage(key="/books/OL1M", title="T", loan={"resource_type": "epub", "expiry": None, "loan_link": "/x"})
         with (
-            patch("openlibrary.plugins.openlibrary.partials._render_carousel_card_loan_status", return_value=""),
+            patch("openlibrary.plugins.openlibrary.partials._carousel_card_loan_status", return_value=_learn_more()),
             patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
         ):
-            data = get_carousel_card_data(book, False, layout, "loans", "/account/books")
+            data = get_carousel_card_data(book, False, layout, "loans", "/account/books", user=None)
         html = render_jinja_template("books/custom_carousel_card.html.jinja", **data)
 
         assert data["book_cover"] is in_cover
@@ -410,12 +417,12 @@ class TestCarouselLayout:
         request_context_fixture(lang="en")
         book = web.storage(key="/books/OL1M", title="Ancillary Justice", author_name=authors)
         with (
-            patch("openlibrary.plugins.openlibrary.partials._render_carousel_card_loan_status", return_value=""),
+            patch("openlibrary.plugins.openlibrary.partials._carousel_card_loan_status", return_value=_learn_more()),
             patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
             patch("openlibrary.plugins.openlibrary.partials._resolve_carousel_card_cover_url", return_value="https://covers.example/1-M.jpg"),
         ):
-            data = get_carousel_card_data(book, False, "grid", "trending", "/")
+            data = get_carousel_card_data(book, False, "grid", "trending", "/", user=None)
         html = render_jinja_template("books/custom_carousel_card.html.jinja", **data)
 
         assert data["cover_label"] == label
@@ -586,6 +593,7 @@ class TestNearbyBooksPartial:
             patch("openlibrary.plugins.openlibrary.partials.gather_nearby_books_async", AsyncMock(return_value=docs)),
             patch("openlibrary.plugins.openlibrary.partials.add_availability_async", AsyncMock()) as add_availability,
             patch("openlibrary.plugins.openlibrary.partials.get_book_carousel_data", return_value={}),
+            patch("openlibrary.plugins.openlibrary.partials.get_current_user", return_value=None),
             patch("openlibrary.plugins.openlibrary.partials.render_jinja_template", return_value="<div/>"),
         ):
             params = Mock(work_key="/works/OL1W", language=None, limit=20)
@@ -789,3 +797,18 @@ class TestStoreLinks:
 
     def test_nothing_to_search_by_leaves_only_the_bwb_row(self):
         assert list(_stores(title="", isbn=None, asin=None)) == ["betterworldbooks"]
+
+
+def test_the_fulltext_band_renders_each_hits_quotes_as_html(request_context_fixture):
+    request_context_fixture(lang="en")
+    macro.load_macros("openlibrary", lazy=True)
+    with_edition = FulltextRow(ocaid="a", snippets=[Snippet([("the ", False), ("whale", True)])], edition=web.storage(key="/books/OL1M", title="A"))
+    hits = build_fulltext_hits([with_edition, FulltextRow(ocaid="b", snippets=[Snippet([("whale", True)])], title="No OL record")], user=None, cta=False)
+
+    html = render_jinja_template("FulltextSearchSuggestion.html.jinja", hits=hits, phrase='"whale"', num_found="2", total=2, see_all_url="/search/inside?q=whale")
+
+    soup = BeautifulSoup(html, "html.parser")
+    assert [li.get("class") for li in soup.select("ul.list-books > li")] == [["searchResultItem", "sri--w-main"]] * 2
+    assert [a.get_text() for a in soup.select("a.fsi-quote")] == ["…the whale…", "…whale…"]
+    assert [s.get_text() for s in soup.select("a.fsi-quote strong")] == ["whale", "whale"]
+    assert "&lt;" not in html

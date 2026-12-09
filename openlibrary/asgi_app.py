@@ -7,7 +7,6 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -53,29 +52,16 @@ def _load_legacy_wsgi():
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    import infogami  # type: ignore
     from infogami import config  # type: ignore
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
-    from openlibrary.config import apply_env_overrides
-
-    ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
-    ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
+    from openlibrary.config import load_infogami_config
 
     config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
 
-    infogami.load_config(ol_config_file)
-    apply_env_overrides()
-
-    # Configure infobase from YAML reference in openlibrary.yml
-    if config.get("infobase_config_file"):
-        base_dir = os.path.dirname(ol_config_file)
-        # TODO: fix the types here
-        path = os.path.join(base_dir, config.infobase_config_file)  # type: ignore[attr-defined]
-        with open(path) as f:
-            config.infobase = yaml.safe_load(f)  # type: ignore[attr-defined]
+    # Unset or empty, there is no config file: never fall back to conf/openlibrary.yml, which is for local dev.
+    load_infogami_config(os.environ.get("OL_CONFIG") or None)
 
     config.middleware.append(_https_middleware)
 
@@ -144,6 +130,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.authors import pages as authors_pages
     from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
     from openlibrary.fastapi.books import router as books_router
+    from openlibrary.fastapi.borrow import pages as borrow_pages
     from openlibrary.fastapi.borrow import router as borrow_router
     from openlibrary.fastapi.cdn import router as cdn_router
     from openlibrary.fastapi.checkins import router as checkins_router
@@ -177,6 +164,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.tasks import pages as tasks_pages
     from openlibrary.fastapi.tasks import public_pages as tasks_public_pages
     from openlibrary.fastapi.tasks import router as tasks_router
+    from openlibrary.fastapi.trending import pages as trending_pages
+    from openlibrary.fastapi.work_search import pages as work_search_pages
     from openlibrary.fastapi.yearly_reading_goals import (
         router as yearly_reading_goals_router,
     )
@@ -211,6 +200,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(account_pages)
     app.include_router(authors_pages)
     app.include_router(barcodescanner_pages)
+    app.include_router(borrow_pages)
     app.include_router(languages.pages)
     app.include_router(library_explorer_pages)
     app.include_router(list_stats_pages)
@@ -225,6 +215,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(tags_pages)
     app.include_router(tasks_pages)
     app.include_router(tasks_public_pages)
+    app.include_router(trending_pages)
+    app.include_router(work_search_pages)
 
 
 @asynccontextmanager

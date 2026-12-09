@@ -12,6 +12,7 @@ from infogami import config
 from infogami.infobase import client
 from infogami.utils import stats
 from openlibrary.core import ia
+from openlibrary.core.env import get_ol_env
 
 logger = logging.getLogger("openlibrary")
 
@@ -534,10 +535,10 @@ class HybridConnection(client.Connection):
 
     The local connection is used for reads and the remote connection is used for writes.
 
-    Some services in the OL infrastructure depends of the log written by the
-    writer, so remote connection is used, which takes care of writing logs. By
-    using a local connection for reads improves the performance by cutting
-    down the overhead of http calls present in case of remote connections.
+    This compatibility mode keeps writes on the Infobase service so its write
+    listeners continue to run. The opt-in ``OL_IN_PROCESS_WRITES`` env var uses a
+    local connection for both reads and writes after downstream services no
+    longer depend on those listeners.
     """
 
     def __init__(self, reader: client.Connection, writer: client.Connection):
@@ -575,7 +576,7 @@ def _update_infobase_config():
 
 
 def OLConnection() -> client.Connection | ConnectionMiddleware:
-    """Create a connection to Open Library infobase server."""
+    """Create a connection to Open Library Infobase, honoring the write-mode flag."""
 
     def create_local_connection():
         _update_infobase_config()
@@ -591,22 +592,17 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
         )
 
     conn: client.Connection | ConnectionMiddleware
-    if config.get("connection_type") == "hybrid":
+    if get_ol_env().OL_IN_PROCESS_WRITES:
+        conn = create_local_connection()
+    else:
         conn = HybridConnection(
             reader=create_local_connection(),
             writer=create_remote_connection(),
         )
-    elif config.get("infobase_server"):
-        conn = create_remote_connection()
-    elif config.get("infobase", {}).get("db_parameters"):
-        conn = create_local_connection()
-    else:
-        raise Exception("db_parameters are not specified in the configuration")
 
     if config.get("memcache_servers"):
         conn = MemcacheMiddleware(conn, config.get("memcache_servers"))
 
-    if config.get("upstream_to_www_migration"):
-        conn = MigrationMiddleware(conn)
+    conn = MigrationMiddleware(conn)
 
     return IAMiddleware(conn)

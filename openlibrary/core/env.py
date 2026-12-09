@@ -7,12 +7,17 @@ import web
 
 class OLEnv:
     @cached_property
-    def OL_EXPOSE_SOLR_INTERNALS_PARAMS(self) -> bool:
-        return os.environ.get("OL_EXPOSE_SOLR_INTERNALS_PARAMS") == "true"
-
-    @cached_property
     def LOCAL_DEV(self) -> bool:
         return os.environ.get("LOCAL_DEV") == "true"
+
+    @cached_property
+    def OL_IN_PROCESS_WRITES(self) -> bool:
+        """Web workers write to Infobase in-process instead of through the infobase service.
+
+        Set it only on web workers, never on the infobase service: it stops the write log,
+        which the Solr updater reads until it reads from the database instead.
+        """
+        return os.environ.get("OL_IN_PROCESS_WRITES") == "true"
 
 
 DeploymentName = Literal["development", "testing", "production"]

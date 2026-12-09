@@ -466,7 +466,7 @@ def test_serialize_sample_record() -> None:
         "publishers": ["ANNE CARRIERE"],
         "source_records": ["amazon:2380821313"],
         "title": "Girl in pieces",
-        "url": "https://www.amazon.com/dp/2380821313/?tag=",
+        "url": "https://www.amazon.com/dp/2380821313/?tag=internetarchi-20",
     }
 
 
@@ -502,7 +502,7 @@ def test_serialize_does_not_load_translators_as_authors() -> None:
     )
     result = AmazonAPI.serialize(amazon_metadata)
     expected = {
-        "url": "https://www.amazon.com/dp//?tag=",
+        "url": "https://www.amazon.com/dp//?tag=internetarchi-20",
         "source_records": ["amazon:"],
         "isbn_10": [""],
         "isbn_13": [],

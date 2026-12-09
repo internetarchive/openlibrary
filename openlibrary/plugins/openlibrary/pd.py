@@ -6,6 +6,7 @@ from infogami import config
 from openlibrary.core import cache
 from openlibrary.core.pd import make_pd_request_query
 from openlibrary.i18n import gettext as _
+from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import DAY_SECS
 
 
@@ -58,7 +59,9 @@ def make_pd_org_query() -> list:
     params = "q=collection:print_disability_access&fl[]=identifier,title&rows=1000&page=1&output=json"
     url = f"https://{base_url}/advancedsearch.php?{params}"
     try:
-        response = requests.get(url)
+        with server_timing.timed("ia-search") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
         response.raise_for_status()
     except requests.HTTPError:
         return []

@@ -426,6 +426,11 @@ th.toggle-all {
   font-weight: var(--font-weight-bold);
 }
 
+.warning-imported {
+  color: var(--color-warning-fg);
+  font-weight: var(--font-weight-bold);
+}
+
 tr.table-row.selected {
   border: 2px solid var(--green);
 }

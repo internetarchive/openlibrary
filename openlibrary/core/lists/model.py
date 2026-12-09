@@ -143,7 +143,7 @@ class List(Thing):
             is_owner=bool(owner and current_user_key and current_user_key == owner.key),
             item_count=len(self.seeds),
             modified=h.datestr(self.last_modified),
-            description_html=get_markdown(self.description).convert() if self.description else "",
+            description_html=get_markdown(self.description, macros=False).convert() if self.description else "",
         )
 
     def get_tags(self):

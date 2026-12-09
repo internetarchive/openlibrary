@@ -8,6 +8,8 @@ fastapiRoutes:
     - GET /advancedsearch
     - GET /authors
     - GET /barcodescanner
+    - GET POST /books/{olid}/{slug}/borrow
+    - POST /borrow/ia/{ocaid}
     - GET /explore
     - GET /languages
     - GET /lists
@@ -16,6 +18,7 @@ fastapiRoutes:
     - GET /publishers
     - GET /publishers/{name}
     - GET /recentchanges
+    - GET /search
     - GET /search/authors
     - GET /search/bulk
     - GET /search/inside
@@ -45,6 +48,8 @@ fastapiRoutes:
     - POST /tasks/admin/{slug}/stop
     - POST /tasks/admin/{slug}/unhide
     - GET /tasks/faq
+    - GET /trending
+    - GET /trending/{period}
     - GET /verify_human
     # JSON / API
     - POST /account/anonymize.json
@@ -67,8 +72,7 @@ fastapiRoutes:
     - GET POST /availability/v2
     - GET /books/OL{edition_id}M/lists.json
     - GET POST /books/{olid}/covers.json
-    - GET POST /books/{olid}/{slug}/borrow
-    - GET POST /borrow/ia/{ocaid}
+    - GET /borrow/ia/{ocaid}
     - GET /browse.json
     - GET /cdn/graphite/{name}
     - GET /cdn/snippets/{annotation_id}
@@ -128,6 +132,8 @@ fastapiRoutes:
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json
     - GET /tasks/feed.json
+    - GET POST /tasks/fill/{olid}/{field}
+    - POST /tasks/fill/{olid}/{field}/undo
     - GET /tasks/rows
     - GET /trending/{period}.json
     - POST /works/OL{work_id}W/bookshelves.json

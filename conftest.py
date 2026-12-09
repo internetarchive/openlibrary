@@ -23,6 +23,7 @@ from pymemcache.test.utils import MockMemcacheClient
 from infogami import config as infogami_config
 from infogami.infobase import config as infobase_config
 from openlibrary import config as openlibrary_config
+from openlibrary import settings as openlibrary_settings
 from openlibrary.core import cache, stats
 from openlibrary.coverstore import config as coverstore_config
 from openlibrary.solr import utils as solr_utils
@@ -95,6 +96,7 @@ def _global_config():
         "web.config": web.config,
         "web": vars(web),  # scripts keep clients built from the config on it, e.g. web.amazon_api
         "openlibrary.config": vars(openlibrary_config),
+        "openlibrary.settings": vars(openlibrary_settings),
         "openlibrary.coverstore.config": vars(coverstore_config),
         "openlibrary.solr.utils": vars(solr_utils),  # caches the Solr URL from the config
         "openlibrary.core.cache.memcache_cache": vars(cache.memcache_cache),  # caches a memcache client built from the config

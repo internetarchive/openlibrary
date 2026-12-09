@@ -32,7 +32,7 @@ async def advancedsearch(form: Annotated[AdvancedSearchForm, Query()], nav: Sear
 
 A route returns its body as a `SitePage`, and `SitePageRoute` (`openlibrary/fastapi/shared/site_page.py`) wraps it in the shell, as infogami's `layout_processor` does on web.py. The route never sees the shell's inputs. For every route on the router, `SitePageRoute` also:
 
-- rejects forged `vf` and session cookies with a 403 before the route runs, as web.py's `CookieValidationProcessor` does for every page. nginx only challenges suspicious requests that carry no cookies, so without this a bot skips the challenge by sending any cookie;
+- fails open on an unverifiable `vf`/session cookie, as web.py's `CookieValidationProcessor` does for every page: a signature-verified session overrides a stale `vf`, and a cookie that can't be verified with no valid session is cleared host-only and the request is 303-redirected to `/verify_human` (recoverable) rather than hard-403'd. nginx only challenges suspicious requests that carry no cookies, so without this a bot skips the challenge by sending any cookie;
 - loads the logged-in user for the shell after the route runs, only if it returned a `SitePage`: a redirect or an error costs no lookup. If the route took `CurrentUserDep`, the shell reuses that user;
 - builds the shell's request values (`ShellRequest`) from the request;
 - expires the flash cookie once its messages are shown;

@@ -51,7 +51,7 @@ from infogami.utils.view import (
 from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context
+from openlibrary.utils import normalize_subject_name, request_context, server_timing
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -252,10 +252,6 @@ def icon_sprite_url() -> str:
     except OSError:
         logger.warning("Icon sprite not found at static/icons/sprite.svg; run `make icons`")
         return "/static/icons/sprite.svg"
-
-
-def render_macro(name, args, **kwargs):
-    return dict(web.template.Template.globals["macros"][name](*args, **kwargs))
 
 
 def get_message(name: str, *args) -> str:
@@ -615,16 +611,18 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context.share_links = links
 
 
+def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None, item_type: str = "book") -> dict[str, str]:
+    """The data-* attributes that let a signed-out patron finish `action` (the button's label) after logging in."""
+    attrs = {"data-action": action, "data-title": title or "", "data-type": item_type}
+    if resume_url:
+        attrs["data-resumeurl"] = resume_url
+    return attrs
+
+
 @public
 def get_preserve_intent_attrs(action: str, title: str, item_type: str = "book", resume_url: str = "") -> str:
-    """
-    Generates data attributes for login-intent buttons.
-    Used for intent-preservation across login redirects.
-    """
-    attr = f'data-action="{web.websafe(action)}" data-title="{web.websafe(title)}" data-type="{web.websafe(item_type)}"'
-    if resume_url:
-        attr += f' data-resumeurl="{web.websafe(resume_url)}"'
-    return attr
+    """`login_intent_attrs` as an escaped attribute string, for Templetor."""
+    return " ".join(f'{name}="{web.websafe(value)}"' for name, value in login_intent_attrs(action, title, resume_url, item_type).items())
 
 
 def safeget[T](func: Callable[[], T], default=None) -> T:
@@ -743,6 +741,24 @@ def get_abbrev_from_full_lang_name(input_lang_name: str, languages=None) -> str:
         raise LanguageNoMatchError(input_lang_name)
 
     return target_abbrev
+
+
+@public
+def is_http_url(url: object) -> bool:
+    """True for an absolute http(s) URL with a host, the only kind of
+    user-supplied URL that is safe to render as a link to another site."""
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def has_unsafe_url_scheme(url: object) -> bool:
+    """True if url names a scheme other than http(s), such as javascript: or data:.
+    A value with no scheme, like a bare domain, is not unsafe."""
+    if not isinstance(url, str):
+        return False
+    return urlparse(url.strip()).scheme not in ("", "http", "https")
 
 
 def is_safe_redirect(url: str) -> bool:
@@ -1201,11 +1217,24 @@ def _get_identifier_config(identifier: Literal["work", "edition", "author"]) -> 
 from openlibrary.core.olmarkdown import OLMarkdown
 
 
-def get_markdown(text: str, safe_mode: bool = False) -> OLMarkdown:
+def get_markdown(text: str, safe_mode: bool = False, macros: bool = True) -> OLMarkdown:
     md = OLMarkdown(source=text, safe_mode=safe_mode)
-    view._register_mdx_extensions(md)
+    if macros:
+        view._register_mdx_extensions(md)
+    else:
+        view.mdx_footnotes.makeExtension({}).extendMarkdown(md, view.markdown.__dict__)
     md.postprocessors += view.wiki_processors
     return md
+
+
+@public
+def format_user_text(text: str | None) -> str:
+    """Sanitized HTML for markdown that any patron can edit, such as a list description or an author bio.
+
+    Unlike infogami's format(), {{Macro()}} calls stay plain text. Macro output is not sanitized,
+    so only pages that trusted editors control (wiki pages, tags) may run macros.
+    """
+    return get_markdown(web.safeunicode(text or ""), macros=False).convert()
 
 
 class HTML(str):
@@ -1361,7 +1390,10 @@ def _get_blog_feeds():
     url = "https://blog.openlibrary.org/feed/"
     try:
         stats.begin("get_blog_feeds", url=url)
-        tree = ET.fromstring(requests.get(url).text)
+        with server_timing.timed("blog-feed") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
+        tree = ET.fromstring(response.text)
     except Exception:
         # Handle error gracefully.
         logging.getLogger("openlibrary").error("Failed to fetch blog feeds", exc_info=True)
@@ -1535,7 +1567,7 @@ def markdown_excerpt(text: str, max_length: int = 200) -> str:
 
     Cuts at a word boundary and adds an ellipsis when the text is longer than max_length.
     """
-    html = get_markdown(str(text or "")).convert()
+    html = get_markdown(str(text or ""), macros=False).convert()
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.DOTALL | re.IGNORECASE)
     plain = " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
     plain = re.sub(r" ([,.;:!?)])", r"\1", plain)
@@ -1705,8 +1737,7 @@ def setup() -> None:
     web.template.Template.globals["phrase_query"] = phrase_query
     web.template.Template.globals["all_words_query"] = all_words_query
 
-    if config.get("use_gzip") is True:
-        config.middleware.append(GZipMiddleware)
+    config.middleware.append(GZipMiddleware)
 
 
 if __name__ == "__main__":

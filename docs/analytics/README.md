@@ -17,7 +17,7 @@ See [analytics-events](events.md) for the mechanics of client-side event wiring,
 | **Athena** | IA-wide pageview + custom event pings | `athena.archive.org/0.gif` | Blockable; **ignores DNT** |
 | **Matomo** (+ MTM) | OL's own analytics: visits, events, custom dimensions | `apollo.archive.org` (tracking + MTM), `matomo.archive.org` (Reporting API) | Blockable; **respects DNT** |
 | **statsd → Graphite** | Server-side counters and gauges | `stats.increment(...)` in Python | **No — server-side, lossless** |
-| **Sentry** | Frontend and backend errors | `window.OL_SENTRY` | Not an analytics system; don't use for counting |
+| **Sentry** | Frontend and backend errors | `#ol-sentry-config` JSON block in the page head | Not an analytics system; don't use for counting |
 
 **The rule of thumb:** if a number must be *correct* (funnel conversion, "did this feature work"), it has to come from **statsd**. Both client-side systems undercount by an unknown, variable factor. Use Matomo for behavioural shape and segmentation, not for ground truth.
 

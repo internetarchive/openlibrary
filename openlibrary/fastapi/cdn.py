@@ -12,6 +12,7 @@ from fastapi.responses import Response, StreamingResponse
 from infogami import config
 from openlibrary.core import cache, snippets
 from openlibrary.fastapi.shared.nonblocking import nonblocking
+from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import cache_per_event_loop
 
 router = APIRouter()
@@ -19,7 +20,7 @@ router = APIRouter()
 # One client per event loop, shared by both proxies. Creating an httpx.AsyncClient
 # builds a new TLS context (loading the CA bundle) synchronously, which held the
 # event loop on every request, and each new client also opened a new connection.
-get_async_session = cache_per_event_loop(httpx.AsyncClient)
+get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("cdn"))
 
 ALLOWED_FILES = frozenset({"donate.js", "athena.js"})
 UPSTREAM_BASE = "https://archive.org/includes/"
@@ -80,7 +81,7 @@ async def _fetch_graphite_graph(params: dict[str, str]) -> str | None:
     failure too, so an outage doesn't trigger a fresh upstream fetch per request.
     """
     try:
-        upstream = await get_async_session().get(GRAPHITE_RENDER_URL, params=params, timeout=GRAPHITE_TIMEOUT)
+        upstream = await get_async_session().get(GRAPHITE_RENDER_URL, params=params, timeout=GRAPHITE_TIMEOUT, extensions={"server_timing": "graphite"})
         upstream.raise_for_status()  # upstream 4xx/5xx → 502 (upstream problem)
     except httpx.HTTPStatusError, httpx.RequestError:
         return None
@@ -158,7 +159,9 @@ async def stream_snippet_image(annotation_id: Annotated[int, Path()]) -> Respons
     client = get_async_session()
     try:
         # archive.org's /download/ redirects to the item's data server.
-        upstream = await client.send(client.build_request("GET", url, timeout=10.0), stream=True, follow_redirects=True)
+        upstream = await client.send(
+            client.build_request("GET", url, timeout=10.0, extensions={"server_timing": "ia-snippet-image"}), stream=True, follow_redirects=True
+        )
     except httpx.RequestError:
         raise HTTPException(status_code=502, detail="Image fetch failed")
     media_type = upstream.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -192,7 +195,7 @@ async def ia_js_cdn(filename: Annotated[str, Path()]) -> Response:
         raise HTTPException(status_code=404)
 
     try:
-        upstream = await get_async_session().get(UPSTREAM_BASE + filename, timeout=UPSTREAM_TIMEOUT)
+        upstream = await get_async_session().get(UPSTREAM_BASE + filename, timeout=UPSTREAM_TIMEOUT, extensions={"server_timing": "ia-includes"})
         upstream.raise_for_status()  # upstream 4xx/5xx → 502 (intentional: upstream problem)
     except httpx.HTTPStatusError, httpx.RequestError:
         # HTTPStatusError: upstream returned 4xx/5xx (including 404 — upstream problem, not bad path)

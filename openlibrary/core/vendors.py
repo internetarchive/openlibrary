@@ -22,7 +22,7 @@ from openlibrary import accounts
 from openlibrary.catalog.add_book import load
 from openlibrary.core import cache
 from openlibrary.core import helpers as h
-from openlibrary.utils import dateutil, uniq
+from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 from openlibrary.utils.isbn import (
     isbn_10_to_isbn_13,
@@ -32,7 +32,7 @@ from openlibrary.utils.isbn import (
 
 logger = logging.getLogger("openlibrary.vendors")
 session = requests.Session()
-get_async_session = cache_per_event_loop(httpx.AsyncClient)
+get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("vendors"))
 
 BETTERWORLDBOOKS_API_URL = "https://products.bwbcontent.com/service.aspx?IncludeAmazon=True&ItemId="
 affiliate_server_url = None
@@ -660,6 +660,7 @@ async def get_amazon_metadata_async(
         r = await get_async_session().get(
             f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
             timeout=timeout,
+            extensions={"server_timing": "affiliate"},
         )
         r.raise_for_status()
         if data := r.json().get("hit"):
@@ -837,7 +838,7 @@ async def _get_betterworldbooks_metadata(
     """
 
     url = BETTERWORLDBOOKS_API_URL + isbn
-    response = await get_async_session().get(url, timeout=3)
+    response = await get_async_session().get(url, timeout=3, extensions={"server_timing": "bwb"})
     if response.status_code != requests.codes.ok:
         return {"error": response.text, "code": response.status_code}
     text = response.text

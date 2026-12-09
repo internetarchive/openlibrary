@@ -90,6 +90,12 @@ NGINX_CHECK_SKIPPED=0
 # Set when the wizard's pre-flight checks pass, so the olsystem step it runs a minute
 # later skips them. The openlibrary step, after the olbase build, checks again.
 PREFLIGHT_PASSED=""
+# The openlibrary commit this deploy ships: its code, and the olbase image built from it,
+# openlibrary/olbase:<first 12 characters>. Set once, by resolve_deploy_sha, so a merge
+# during the deploy doesn't change what it ships.
+DEPLOY_SHA=${DEPLOY_SHA:-""}
+# The digest of openlibrary/olbase:<DEPLOY_SHA's first 12 characters>; see fetch_olbase_digest.
+OLBASE_DIGEST=""
 # GET <path> from GitHub's API. Through gh when it's logged in: without it, GitHub allows
 # 60 requests an hour per IP, which a shared office IP can run out of.
 github_api() {
@@ -411,23 +417,7 @@ deploy_olsystem() {
 
     # Present follow-up options
     echo "[Next] Run openlibrary deploy (~12m00 as of 2024-12-09):"
-    echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh openlibrary"
-}
-
-date_to_timestamp() {
-    # Check if Mac
-    if [ "$(uname)" == "Darwin" ]; then
-        # Remove the milliseconds
-        DATE_STRING=$(echo $1 | sed 's/\.[0-9]*//')
-        # Replace the Z with +0000
-        DATE_STRING=$(echo $DATE_STRING | sed 's/Z/+0000/')
-        # Replace a colon in the timezone with nothing
-        DATE_STRING=$(echo $DATE_STRING | sed 's/:\([0-9][0-9]\)$/\1/')
-
-        date -j -f "%FT%T%z" "$DATE_STRING" +%s
-    else
-        date -d "$1" +%s
-    fi
+    echo "time ${DEPLOY_SHA:+DEPLOY_SHA=$DEPLOY_SHA }SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh openlibrary"
 }
 
 tag_deploy() {
@@ -468,53 +458,53 @@ tag_release() {
     echo "$(bold "[Now] Generate release: https://github.com/internetarchive/openlibrary/releases/new?tag=$LATEST_TAG_NAME")"
 }
 
-check_olbase_image_up_to_date() {
-    local git_branch="${GIT_BRANCH:-master}"
-    echo "$(bold "[Now] Checking if Docker image is up-to-date")"
-
-    GIT_LAST_UPDATED=$(github_api "repos/internetarchive/openlibrary/commits/$git_branch" | jq -r '.commit.committer.date // empty')
-    echo "Latest Git commit: $GIT_LAST_UPDATED"
-
-    IMAGE_META=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest)
-    IMAGE_LAST_UPDATED=$(echo "$IMAGE_META" | jq -r '.last_updated // empty')
-    echo "Latest Docker image: $IMAGE_LAST_UPDATED"
-
-    # A failed lookup must not pass as up to date.
-    if [ -z "$GIT_LAST_UPDATED" ] || [ -z "$IMAGE_LAST_UPDATED" ]; then
-        echo "$(red "✗ Couldn't get the latest commit from GitHub or the latest image from Docker Hub (rate limited?), so can't tell if the image is up to date.")"
-        return 1
+# Sets DEPLOY_SHA to the head of GIT_BRANCH (default master), unless it's already set,
+# e.g. DEPLOY_SHA=<full sha> in the environment to deploy an older commit.
+resolve_deploy_sha() {
+    if [ -z "$DEPLOY_SHA" ]; then
+        local git_branch="${GIT_BRANCH:-master}"
+        DEPLOY_SHA=$(git ls-remote https://github.com/internetarchive/openlibrary.git "refs/heads/$git_branch" | cut -f1)
+        if [ -z "$DEPLOY_SHA" ]; then
+            echo "$(red "[Error] Couldn't find the head of the $git_branch branch on GitHub.")"
+            return 1
+        fi
+        echo "[Info] Deploying $git_branch's head, ${DEPLOY_SHA:0:12}. Later merges won't be in this deploy."
     fi
-
-    # Convert to timestamps
-    GIT_LAST_UPDATED_TS=$(date_to_timestamp "$GIT_LAST_UPDATED")
-    IMAGE_LAST_UPDATED_TS=$(date_to_timestamp "$IMAGE_LAST_UPDATED")
-
-    if [ "$GIT_LAST_UPDATED_TS" -gt "$IMAGE_LAST_UPDATED_TS" ]; then
-        echo "$(red "✗ Docker image is NOT up-to-date.")"
-        echo -e "$(bold "[Now] Manage docker image build status at: https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml")"
+    if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "$(red "[Error] DEPLOY_SHA must be a full 40-character lowercase commit SHA, not '$DEPLOY_SHA'.")"
         return 1
-    else
-        echo "$(green ✓) Docker image is up-to-date."
-        return 0
     fi
 }
 
-# Start the olbase build with the gh CLI, if installed, so it builds during the rest
-# of the deploy. Sets OLBASE_RUN_ID. Returns 1 if gh is missing or the dispatch fails.
+check_olbase_image_built() {
+    resolve_deploy_sha || return 1
+    echo "$(bold "[Now] Checking that olbase has built ${DEPLOY_SHA:0:12}")"
+    if fetch_olbase_digest; then
+        echo "$(green ✓) openlibrary/olbase:${DEPLOY_SHA:0:12} is built."
+        return 0
+    fi
+    echo "$(red "✗ openlibrary/olbase:${DEPLOY_SHA:0:12} isn't on Docker Hub (not built yet, or Docker Hub couldn't be reached).")"
+    echo -e "$(bold "[Now] Manage docker image build status at: https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml")"
+    return 1
+}
+
+# Start the olbase build of DEPLOY_SHA with the gh CLI, if installed, so it builds during
+# the rest of the deploy. Sets OLBASE_RUN_ID. Returns 1 if gh is missing or the dispatch fails.
 start_olbase_build() {
+    resolve_deploy_sha || return 1
     command -v gh &> /dev/null || return 1
     local run_url
-    run_url=$(gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref "${GIT_BRANCH:-master}" | grep /actions/runs/) || return 1
+    run_url=$(gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref "${GIT_BRANCH:-master}" -f sha="$DEPLOY_SHA" | grep /actions/runs/) || return 1
     OLBASE_RUN_ID=${run_url##*/}
-    echo "$(green ✓) Started olbase build: $run_url"
+    echo "$(green ✓) Started olbase build of ${DEPLOY_SHA:0:12}: $run_url"
 }
 
 deploy_openlibrary() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-    local git_branch="${GIT_BRANCH:-master}"
 
     echo "$(bold "[Now] Deploying openlibrary")"
+    resolve_deploy_sha || exit 1
 
     cd $DEPLOY_DIR
     if [ -d "$DEPLOY_DIR/openlibrary" ]; then
@@ -523,19 +513,18 @@ deploy_openlibrary() {
     if [ -d "$DEPLOY_DIR/openlibrary_new" ]; then
         cleanup "$DEPLOY_DIR/openlibrary_new"
     fi
-    echo -ne "Cloning openlibrary repo (branch: $git_branch) ... "
-    git clone --depth=1 "https://github.com/internetarchive/openlibrary.git" openlibrary 2> /dev/null
-    if [ -n "$git_branch" ]; then
-        git -C openlibrary fetch --depth=1 origin $git_branch
-        git -C openlibrary checkout FETCH_HEAD
+    echo -ne "Fetching openlibrary at ${DEPLOY_SHA:0:12} ... "
+    git init -q openlibrary
+    if ! git -C openlibrary fetch -q --depth=1 "https://github.com/internetarchive/openlibrary.git" "$DEPLOY_SHA"; then
+        echo "$(red "[Error] Couldn't fetch $DEPLOY_SHA from GitHub; is it a pushed commit?")"
+        cleanup "${DEPLOY_DIR}/openlibrary"
+        exit 1
     fi
-    # Kept for the Kubernetes step: $DEPLOY_DIR is a fixed path, so another deploy.sh run finishing can delete this clone.
-    DEPLOYED_SHA=$(git -C openlibrary rev-parse HEAD)
-    GIT_SHA=${DEPLOYED_SHA:0:7}
-    echo "✔ (SHA: $GIT_SHA)"
+    git -C openlibrary checkout -q FETCH_HEAD
+    echo "✔"
     echo ""
 
-    if ! check_olbase_image_up_to_date; then
+    if ! check_olbase_image_built; then
         cleanup "${DEPLOY_DIR}/openlibrary"
         exit 1
     fi
@@ -850,17 +839,19 @@ run_server_jobs() {
     return $failed
 }
 
-# Sets OLBASE_LATEST_DIGEST to the digest of openlibrary/olbase:latest's amd64 image.
-# Servers pull by digest because their registry mirror caches `latest` and could serve a
-# stale one. The amd64 image's digest, not the multi-arch list's: `latest` only becomes
-# that list when combine-manifests runs, minutes after the amd64 image is pushed.
+# Sets OLBASE_DIGEST to the digest of the amd64 image of openlibrary/olbase:<DEPLOY_SHA's
+# first 12 characters>, or returns 1, silently, if Docker Hub doesn't have it.
+# Servers pull by digest because their registry mirror caches tags and could serve a stale
+# one if the commit is rebuilt. The amd64 image's digest, not the multi-arch list's: the
+# tag only becomes that list when combine-manifests runs, minutes after the amd64 image
+# is pushed.
 fetch_olbase_digest() {
-    OLBASE_LATEST_DIGEST=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest |
-        jq -r '.images[] | select(.architecture == "amd64") | .digest')
-    if [[ ! "$OLBASE_LATEST_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-        echo "$(red "[Error] Couldn't get the digest of openlibrary/olbase:latest from Docker Hub (got '$OLBASE_LATEST_DIGEST').")"
-        return 1
-    fi
+    resolve_deploy_sha || return 1
+    local digest
+    digest=$(curl -s "https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/${DEPLOY_SHA:0:12}" |
+        jq -r '.images[]? | select(.architecture == "amd64") | .digest' 2>/dev/null) || true
+    [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+    OLBASE_DIGEST=$digest
 }
 
 NEXUS_WARM_PID=""
@@ -891,9 +882,10 @@ start_nexus_warm() {
 }
 
 # For the wizard: start the warm as soon as the image exists, so it runs during the steps
-# before the image pull. deploy_images looks the digest up again and re-warms if it moved.
+# before the image pull. deploy_openlibrary looks the digest up again, and deploy_images
+# re-warms if it changed (the commit was rebuilt).
 start_nexus_warm_early() {
-    if ! fetch_olbase_digest || ! start_nexus_warm "$OLBASE_LATEST_DIGEST"; then
+    if ! fetch_olbase_digest || ! start_nexus_warm "$OLBASE_DIGEST"; then
         echo "$(yellow "[Warning] Couldn't start warming the nexus cache early; it'll run just before the image pull.")"
     fi
 }
@@ -917,11 +909,11 @@ deploy_images() {
 
     local COMPOSE_FILE="/opt/openlibrary/compose.yaml:/opt/openlibrary/compose.production.yaml"
 
-    # Looked up here, after deploy_openlibrary's image check, so it's the image that check
-    # passed even if `latest` changed after the wizard started the warm.
-    if [ -z "$OLBASE_DIGEST" ]; then
-        fetch_olbase_digest || return 1
-        OLBASE_DIGEST=$OLBASE_LATEST_DIGEST
+    # Set by deploy_openlibrary's image check when it runs first, so this pulls the image
+    # that check passed.
+    if [ -z "$OLBASE_DIGEST" ] && ! fetch_olbase_digest; then
+        echo "$(red "[Error] Couldn't get the digest of openlibrary/olbase:${DEPLOY_SHA:0:12} from Docker Hub; has olbase built it?")"
+        return 1
     fi
     start_nexus_warm "$OLBASE_DIGEST"
     wait_nexus_warm || return 1
@@ -1231,35 +1223,54 @@ recreate_services() {
 }
 
 # Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.
-# Usage: deploy_k8s [full commit SHA]; defaults to the commit the openlibrary step deployed.
+# Usage: deploy_k8s [full commit SHA] [--push|--watch]; the SHA defaults to DEPLOY_SHA, then
+# to the commit of the openlibrary step's clone.
 deploy_k8s() {
     if ! command -v python3 &>/dev/null; then
-        echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s <sha>\`.")"
+        echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\`.")"
         return 1
     fi
-    local sha="${1:-${DEPLOYED_SHA:-}}"
+    local sha="${1:-${DEPLOY_SHA:-}}"
     # `|| return` so a failure returns from here and deploy.sh's ERR trap cleans up.
     # -u keeps its output in order with git's when piped (e.g. into tee).
-    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} || return
+    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} "${@:2}" || return
 }
 
 deploy_wizard() {
-    # Pull openlibrary before continuing so we have latest deploy.sh
-    read -p "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")" answer
-    answer=${answer:-Y}
-    if [[ "$answer" =~ ^[Yy]$ ]]; then
-        git checkout master
-        git pull https://github.com/internetarchive/openlibrary.git master
+    # Pull openlibrary before continuing so we have latest deploy.sh. bash read this
+    # function before the pull, so if the pull changed deploy.sh, start it again to run
+    # the new one; DEPLOY_WIZARD_RESTARTED skips this step the second time.
+    if [ -z "${DEPLOY_WIZARD_RESTARTED:-}" ]; then
+        read -p "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")" answer
+        answer=${answer:-Y}
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            local before
+            before=$(cksum < "$SCRIPT_DIR/deploy.sh")
+            git checkout master
+            git pull https://github.com/internetarchive/openlibrary.git master
+            if [ "$(cksum < "$SCRIPT_DIR/deploy.sh")" != "$before" ]; then
+                echo ""
+                echo "[Info] The pull changed deploy.sh; starting it again to run the new version."
+                # exec skips the EXIT trap, so clean up what it would have.
+                stop_background_jobs
+                DEPLOY_WIZARD_RESTARTED=1 exec "$BASH" "$SCRIPT_DIR/deploy.sh"
+            fi
+        fi
+        echo ""
     fi
+
+    resolve_deploy_sha || exit 1
+    RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"
     echo ""
 
     # Start the olbase image build before the announcement so it builds during the
     # announcement and olsystem deploy. Without gh, it has to be started by hand.
-    # If nothing has merged since the last build, the image is already up to date: warm
-    # the nexus cache during those steps instead.
-    if check_olbase_image_up_to_date; then
+    # If olbase has already built this commit, warm the nexus cache during those steps instead.
+    if check_olbase_image_built; then
         start_nexus_warm_early
     elif ! start_olbase_build; then
+        echo "Start it at https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml with 'Run workflow',"
+        echo "branch ${GIT_BRANCH:-master}, and this in the commit SHA field: $DEPLOY_SHA"
         read -p "Once you've clicked 'Run workflow', press Enter to continue..."
     fi
     echo ""
@@ -1299,8 +1310,8 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || true
         trap 'handle_exit' SIGINT
     fi
-    until check_olbase_image_up_to_date; do
-        read -p "Image still out of date. Check the olbase build, then press Enter to recheck..."
+    until check_olbase_image_built; do
+        read -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
     done
     start_nexus_warm_early
     echo ""
@@ -1351,20 +1362,34 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         fi
     fi
 
-    # Before the VM restart: Kubernetes replaces its pods gradually, so the two
-    # halves of production are on different versions only while it rolls out.
+    # Kubernetes serves all of openlibrary.org's traffic, so the VMs restart while
+    # its pods roll out instead of waiting for them.
+    local k8s_pushed=""
     read -p "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")" answer
     answer=${answer:-Y}
     if [[ "$answer" =~ ^[Yy]$ ]]; then
-        time deploy_k8s || echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s <sha>\` runs it again.")"
+        # The braces keep `time` the bash keyword: bash 3.2 (macOS's /bin/bash) reads `if time`
+        # as /usr/bin/time, which can't run a shell function.
+        if { time deploy_k8s "" --push; }; then
+            k8s_pushed=1
+        else
+            echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\` runs it again.")"
+        fi
         echo ""
     fi
 
-    read -p "$(bold "[Now] Restart services? [N/y]...")" answer
-    answer=${answer:-N}
-    if [[ "$answer" =~ ^[Yy]$ ]]; then
+    if [ -n "$k8s_pushed" ]; then
         time recreate_services
         echo ""
+        time deploy_k8s "" --watch || echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>} --watch\` runs it again.")"
+        echo ""
+    else
+        read -p "$(bold "[Now] Restart services? [N/y]...")" answer
+        answer=${answer:-N}
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            time recreate_services
+            echo ""
+        fi
     fi
 
     read -p "$(bold "[Now] Create and announce release? [N/y]...")" answer
@@ -1390,17 +1415,16 @@ elif [ "$1" == "images" ]; then
 elif [ "$1" == "preflight" ]; then
     preflight_checks
 elif [ "$1" == "warm" ]; then
-    if ! check_olbase_image_up_to_date; then
-        echo "Not warming: a deploy now wouldn't use this image."
+    if ! check_olbase_image_built; then
+        echo "Not warming: olbase hasn't built the commit a deploy now would ship."
         exit 1
     fi
-    fetch_olbase_digest
-    start_nexus_warm "$OLBASE_LATEST_DIGEST"
+    start_nexus_warm "$OLBASE_DIGEST"
     wait_nexus_warm
 elif [ "$1" == "tag" ]; then
     tag_deploy
 elif [ "$1" == "k8s" ]; then
-    deploy_k8s "$2"
+    deploy_k8s "${@:2}"
 elif [ "$1" == "review" ]; then
     check_servers_in_sync
 elif [ "$1" == "rebuild" ]; then
@@ -1418,12 +1442,13 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ]; then  # If this works to detect empty
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha>]"
+    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha> [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
     echo "          TAG_DEPLOY=1              tag this commit as the deploy (set automatically by wizard)"
     echo "          SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
+    echo "          DEPLOY_SHA=<full sha>     deploy this commit and its olbase image instead of master's head"
     exit 1
 fi
 

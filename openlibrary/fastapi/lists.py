@@ -34,6 +34,21 @@ router = APIRouter(tags=["lists"])
 pages = APIRouter(route_class=SitePageRoute)
 
 
+def _http_error_from_infobase(e: client.ClientException, detail: str | None = None) -> HTTPException:
+    """Turn an Infobase ClientException into an HTTPException with the same status.
+
+    The detail (Infobase's JSON error by default) is returned only for 4xx errors, e.g.
+    a 409 edit conflict. For 5xx, in-process Infobase puts the raw text of an internal
+    exception in the message, so the client gets a generic one instead.
+    """
+    status_code = int(e.status.split()[0])
+    if status_code >= 500:
+        return HTTPException(status_code=status_code, detail="Internal error.")
+    # Remote Infobase passes the response body through as bytes.
+    error_json = e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json
+    return HTTPException(status_code=status_code, detail=detail or error_json or str(e))
+
+
 class ListsJsonLinks(BaseModel):
     """Pagination links for a lists.json response."""
 
@@ -106,10 +121,7 @@ def _process_list_delete(key: str) -> dict:
         with web_ctx_ip():
             _LegacyListsDelete.process_delete(doc, key)
     except client.ClientException as e:
-        raise HTTPException(
-            status_code=int(e.status.split()[0]),
-            detail=e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json,
-        )
+        raise _http_error_from_infobase(e)
 
     return {"status": "ok"}
 
@@ -259,11 +271,7 @@ def lists_json_post(
             detail="Permission denied.",
         )
     except client.ClientException as e:
-        status_code = int(e.status.split()[0])
-        raise HTTPException(
-            status_code=status_code,
-            detail=str(e),
-        )
+        raise _http_error_from_infobase(e, str(e))
 
     return result
 
@@ -292,6 +300,8 @@ def _update_list_seeds(key: str, payload: dict) -> dict:
             return _process_seeds_update(lst, data, key)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except client.ClientException as e:
+        raise _http_error_from_infobase(e)
 
 
 @router.get("/people/{username}/lists/{olid}/seeds.json")

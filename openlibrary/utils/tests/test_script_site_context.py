@@ -53,15 +53,13 @@ def test_affiliate_load_config_sets_script_context(monkeypatch, tmp_path):
     Context().run(run)
 
 
-def test_stats_initializes_script_context(monkeypatch):
+def test_stats_initializes_script_context(monkeypatch, tmp_path):
     script_site = stub_script_setup(monkeypatch)
-    monkeypatch.setattr(infogami, "load_config", lambda path: None)
-    monkeypatch.setattr(config, "infobase_config_file", None, raising=False)
-    monkeypatch.setattr(config, "plugin_path", [], raising=False)
-    monkeypatch.setattr(config, "site", None, raising=False)  # setup_ol_config() sets it
+    config_path = tmp_path / "openlibrary.yml"
+    config_path.touch()
 
     def run():
-        stats.setup_ol_config("openlibrary.yml")
+        stats.setup_ol_config(str(config_path))
         assert site.get() is script_site
         assert req_context.get() == create_context_for_script()
 

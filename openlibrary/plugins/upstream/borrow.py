@@ -24,6 +24,7 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
     models,  # noqa: F401 side effects may be needed
@@ -31,6 +32,7 @@ from openlibrary.core import (
     vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -152,15 +154,14 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False, fastapi: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
     """Shared /borrow logic for both the web.py handler (via the
     handle_borrow sync bridge) and the FastAPI route (awaits directly).
 
     Returns an outcome object rather than performing the redirect/flash/
     cookie side effects itself, since those differ by framework -- except
     the interstitial render, which has no such side effect to bridge, so
-    it's rendered directly here; `fastapi` tells it which framework this
-    is, since it's the one thing this function can't otherwise infer.
+    it's rendered directly here. Each framework wraps it in the site shell.
 
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
@@ -225,7 +226,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             url=url,
             book_provider=book_provider,
             wait=5,
-            fastapi=fastapi,
         )
 
     archive_url = get_bookreader_stream_url(edition.ocaid) + "?ref=ol"
@@ -372,7 +372,7 @@ class borrow(delegate.page):
                 raise web.notfound()
             case BorrowRedirect():
                 if result.clear_login_cookie:
-                    web.setcookie(config.login_cookie_name, "", expires=-1)
+                    web.setcookie(LOGIN_COOKIE_NAME, "", expires=-1)
                 if result.flash:
                     add_flash_message(*result.flash)
                 raise (web.redirect if result.permanent else web.seeother)(result.url)
@@ -388,6 +388,8 @@ class borrow_status(delegate.page):
     def GET(self, key):
 
         i = web.input(callback=None)
+        if i.callback and not JS_CALLBACK_RE.match(i.callback):
+            raise web.badrequest("Invalid callback")
 
         edition = site.get().get(key)
 
@@ -416,6 +418,7 @@ class borrow_status(delegate.page):
         if i.callback:
             content_type = "text/javascript"
             output_text = f"{i.callback} ( {output_text} );"
+            web.header("X-Content-Type-Options", "nosniff")
 
         return delegate.RawText(output_text, content_type=content_type)
 
