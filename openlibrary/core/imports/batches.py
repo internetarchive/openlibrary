@@ -12,7 +12,7 @@ import uuid as uuid_lib
 from typing import Any, Final
 
 from openlibrary.core.async_db import fetch_all, fetch_one
-from openlibrary.core.import_projects import ImportProject, ImportProjects
+from openlibrary.core.imports.projects import ImportProject, ImportProjects
 
 #: In-flight ``import_item`` statuses. ``needs_review`` is excluded deliberately:
 #: it rolls up ahead of these (see :func:`derive_status`).
@@ -33,7 +33,7 @@ class BatchError(ValueError):
     """A Batch request that cannot be satisfied (e.g. an unknown Project).
 
     ``code`` maps to the problem+json ``type`` and HTTP status at the endpoint,
-    like :class:`~openlibrary.core.import_patches.PatchError`.
+    like :class:`~openlibrary.core.imports.patches.PatchError`.
     """
 
     def __init__(self, code: str, detail: str):

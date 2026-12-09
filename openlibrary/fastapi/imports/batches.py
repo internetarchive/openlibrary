@@ -4,8 +4,8 @@
 yours (``?scope=all`` widens it for privileged accounts);
 ``GET /api/import/batches/{batch_id}`` fetches one. Auth, errors (problem+json,
 RFC 9457) and the ``?scope=all`` gate are reused from the Patches API
-(:mod:`openlibrary.fastapi.import_patches`); the service is
-:mod:`openlibrary.core.import_batches`.
+(:mod:`openlibrary.fastapi.imports.patches`); the service is
+:mod:`openlibrary.core.imports.batches`.
 """
 
 from __future__ import annotations
@@ -17,15 +17,9 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from openlibrary.core import import_batches
-
-# Reuse the Patches API's auth and problem+json machinery (its asgi_app handler
-# covers errors raised here too).
-from openlibrary.fastapi.import_patches import (
-    _PROBLEM_RESPONSE,
-    ImportAccountDep,
-    ImportsProblem,
-)
+from openlibrary.core.imports import batches as import_batches
+from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
+from openlibrary.fastapi.imports.patches import ImportAccountDep  # noqa: TC001
 
 router = APIRouter(tags=["import"])
 

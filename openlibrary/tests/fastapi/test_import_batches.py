@@ -1,4 +1,4 @@
-"""Tests for the v1 Batches API endpoints (``openlibrary.fastapi.import_batches``).
+"""Tests for the v1 Batches API endpoints (``openlibrary.fastapi.imports.batches``).
 
 These exercise the HTTP contract -- 201 + Location, problem+json (RFC 9457), the
 optional create body, GET fetch (404-hides-others) and list (the ``?scope=all``
@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from openlibrary.core.import_batches import BatchError
-from openlibrary.fastapi.import_patches import ImportAccount, require_import_account
+from openlibrary.core.imports.batches import BatchError
+from openlibrary.fastapi.imports.patches import ImportAccount, require_import_account
 
 
 @pytest.fixture
@@ -77,9 +77,9 @@ def mock_service(monkeypatch):
             }
         ]
 
-    monkeypatch.setattr("openlibrary.core.import_batches.create_batch", fake_create)
-    monkeypatch.setattr("openlibrary.core.import_batches.get_batch", fake_get)
-    monkeypatch.setattr("openlibrary.core.import_batches.list_batches", fake_list)
+    monkeypatch.setattr("openlibrary.core.imports.batches.create_batch", fake_create)
+    monkeypatch.setattr("openlibrary.core.imports.batches.get_batch", fake_get)
+    monkeypatch.setattr("openlibrary.core.imports.batches.list_batches", fake_list)
     return calls
 
 
@@ -97,7 +97,7 @@ class TestOpenAPI:
 
 class TestAuth:
     def test_create_requires_authentication(self, fastapi_client, monkeypatch):
-        monkeypatch.setattr("openlibrary.fastapi.import_patches.get_current_user", lambda: None)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.get_current_user", lambda: None)
         # No session and no S3 header -> 401 problem+json.
         response = fastapi_client.post("/api/import/batches", json={})
         assert response.status_code == 401
@@ -105,7 +105,7 @@ class TestAuth:
         assert response.json()["type"].endswith("/not-authenticated")
 
     def test_list_requires_authentication(self, fastapi_client, monkeypatch):
-        monkeypatch.setattr("openlibrary.fastapi.import_patches.get_current_user", lambda: None)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.get_current_user", lambda: None)
         response = fastapi_client.get("/api/import/batches")
         assert response.status_code == 401
 

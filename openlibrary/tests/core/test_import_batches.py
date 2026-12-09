@@ -1,4 +1,4 @@
-"""Tests for the v1 Batches service layer (:mod:`openlibrary.core.import_batches`).
+"""Tests for the v1 Batches service layer (:mod:`openlibrary.core.imports.batches`).
 
 ``derive_status`` is pure and unit-tested; the CRUD runs against real postgres
 via the ``pg_db`` fixture. ``import_batch`` and ``import_item`` are not in
@@ -12,10 +12,10 @@ from typing import Final
 
 import pytest
 
-from openlibrary.core import import_batches
 from openlibrary.core.async_db import execute as async_execute
 from openlibrary.core.async_db import fetch_one as async_fetch_one
-from openlibrary.core.import_batches import (
+from openlibrary.core.imports import batches as import_batches
+from openlibrary.core.imports.batches import (
     STATUS_COMPLETE,
     STATUS_EMPTY,
     STATUS_FAILED,
@@ -137,7 +137,7 @@ class TestCreateBatch:
     @pytest.mark.asyncio
     async def test_create_in_a_given_existing_project(self, pg_db):
         await _schema()
-        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+        from openlibrary.core.imports.projects import ImportProjects  # noqa: PLC0415
 
         project = await ImportProjects.create("/people/alice", name="poetry")
         receipt = await import_batches.create_batch("/people/alice", project_id=project.id)
@@ -154,7 +154,7 @@ class TestCreateBatch:
     @pytest.mark.asyncio
     async def test_cannot_create_in_another_owners_project(self, pg_db):
         await _schema()
-        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+        from openlibrary.core.imports.projects import ImportProjects  # noqa: PLC0415
 
         bobs = await ImportProjects.create("/people/bob", name="bobs-project")
         # alice may not file a Batch under bob's Project -- hidden as not-found.
@@ -267,7 +267,7 @@ class TestListBatches:
     @pytest.mark.asyncio
     async def test_project_filter_scopes_to_given_project(self, pg_db):
         await _schema()
-        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+        from openlibrary.core.imports.projects import ImportProjects  # noqa: PLC0415
 
         poetry = await ImportProjects.create("/people/alice", name="poetry")
         await import_batches.create_batch("/people/alice", name="in-poetry", project_id=poetry.id)
@@ -280,7 +280,7 @@ class TestListBatches:
     @pytest.mark.asyncio
     async def test_project_filter_still_owner_scoped_when_not_scope_all(self, pg_db):
         await _schema()
-        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+        from openlibrary.core.imports.projects import ImportProjects  # noqa: PLC0415
 
         # alice filtering by bob's project_id (scope=mine) sees nothing: the owner
         # scope excludes bob's batches regardless of the project filter.
@@ -294,7 +294,7 @@ class TestListBatches:
     @pytest.mark.asyncio
     async def test_project_filter_crosses_owners_under_scope_all(self, pg_db):
         await _schema()
-        from openlibrary.core.import_projects import ImportProjects  # noqa: PLC0415
+        from openlibrary.core.imports.projects import ImportProjects  # noqa: PLC0415
 
         bobs = await ImportProjects.create("/people/bob", name="bobs")
         await import_batches.create_batch("/people/bob", name="b-batch", project_id=bobs.id)
