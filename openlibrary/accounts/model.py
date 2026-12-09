@@ -242,21 +242,39 @@ class HumanCookieCheck:
     """What a request's cookies say about the human-verification challenge."""
 
     verified: bool = False  # a valid ``vf`` or session cookie: let the request through
-    spoofed: str | None = None  # the name of a forged one: reject the request
+    spoofed: str | None = None  # the name of a forged one: clear it and redirect to /verify_human
 
 
 def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:
-    """Check the ``vf`` cookie, else the session cookie; the first one present decides.
+    """A valid ``vf`` or session cookie clears the human-verification challenge.
 
     nginx challenges suspicious requests only when they carry no cookies, and
     leaves checking that cookies are genuine to the app: ``CookieValidationProcessor``
     on web.py, ``SitePageRoute`` on FastAPI. A signature check, no database lookup.
+
+    ``vf`` is considered first, but an unverifiable ``vf`` does not by itself reject
+    the request: a valid session cookie is sufficient proof of humanity (a bot has
+    none, and it is signature-verified), so an authenticated patron whose ``vf`` went
+    stale -- e.g. after a key rotation -- is let through rather than bounced to the
+    challenge. Only an unverifiable cookie with no valid session is treated as spoofed.
     """
-    if vf := cookies.get("vf"):
-        return HumanCookieCheck(verified=True) if verify_verification_cookie(vf) else HumanCookieCheck(spoofed="vf")
     session_cookie_name = LOGIN_COOKIE_NAME
-    if session := cookies.get(session_cookie_name):
-        return HumanCookieCheck(verified=True) if verify_session_cookie(session) else HumanCookieCheck(spoofed=session_cookie_name)
+    session = cookies.get(session_cookie_name)
+    session_ok = bool(session and verify_session_cookie(session))
+    # Only a genuine signed OL session overrides a failing ``vf``. An unknown-format
+    # cookie passes ``verify_session_cookie`` (we don't invalidate cookies we didn't
+    # issue), so it must not be allowed to launder a forged ``vf`` into a pass.
+    authenticated_session = bool(session and session.startswith("/people/") and session_ok)
+    if vf := cookies.get("vf"):
+        if verify_verification_cookie(vf) or authenticated_session:
+            return HumanCookieCheck(verified=True)
+        return HumanCookieCheck(spoofed="vf")
+    if session:
+        # Mirror the ``vf`` branch: only a genuine signed ``/people/...`` session clears
+        # the challenge. ``session_ok`` alone is too lenient -- ``verify_session_cookie``
+        # returns True for any unknown-format value, so gating on it would let a junk
+        # ``session=<anything>`` cookie launder itself past the human-check bot gate.
+        return HumanCookieCheck(verified=True) if authenticated_session else HumanCookieCheck(spoofed=session_cookie_name)
     return HumanCookieCheck()
 
 
@@ -305,6 +323,8 @@ def clear_cookies() -> None:
     web.setcookie("pd", "", expires=-1)
     web.setcookie("sfw", "", expires=-1)
     web.setcookie("s3", "", expires=-1, secure=True, httponly=True, samesite="Lax")
+    # Clear ``vf`` host-only, the only scope the app sets cookies at.
+    web.setcookie("vf", "", expires=-1, secure=True, httponly=True, samesite="Lax")
 
 
 class Link(web.storage):

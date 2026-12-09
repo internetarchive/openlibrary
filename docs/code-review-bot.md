@@ -356,7 +356,9 @@ A few more things worth knowing:
 - **Changing the lines under a comment** makes GitHub mark its thread "outdated". An outdated
   thread doesn't hold up the `code-review` check, but the bot still re-checks it and resolves it
   once the problem is fixed.
-- **A finding the bot still sees** stays open; it doesn't post the same finding again.
+- **A finding the bot still sees** stays open; it doesn't post the same finding again. Before
+  uploading a review, the bot drops any finding within 3 lines of one of its own open threads in
+  the same file, even if it's worded differently. Threads that are resolved or outdated don't count.
 
 If the bot gets something wrong in a way worth fixing, open an issue with the `Theme: Bots` label.
 
