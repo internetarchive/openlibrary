@@ -197,7 +197,6 @@ def test_concurrent_requests_each_get_only_their_own_shell(site_page_app, webpy_
 @pytest.fixture
 def secret_key(monkeypatch):
     monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)
-    monkeypatch.setattr(config, "login_cookie_name", "session", raising=False)
 
 
 def test_genuine_cookies_get_the_page(client, secret_key):

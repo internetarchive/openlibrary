@@ -9,7 +9,7 @@ from urllib.parse import unquote
 import pytest
 import web
 
-from infogami import config
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.fastapi.account import _audit_accounts_sync
@@ -249,7 +249,7 @@ def test_login_json_with_s3_keys(fastapi_client):
         assert kwargs["s3_access_key"] == "ak"
         assert kwargs["s3_secret_key"] == "sk"
         set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
-        assert any(header.startswith(f"{config.login_cookie_name}=") for header in set_cookies)
+        assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=") for header in set_cookies)
 
 
 def test_login_json_s3_keys_sets_sfw_cookie(fastapi_client):
@@ -363,7 +363,7 @@ def test_login_json_falls_back_to_infogami_login(fastapi_client, monkeypatch):
     # Infobase stamps the login transaction with web.ctx.ip and reads its auth cookie from web.cookies().
     assert seen == {"ip": _CLIENT_IP, "pda": "session"}
     set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
-    assert any(header.startswith(f"{config.login_cookie_name}=auth_token") for header in set_cookies)
+    assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=auth_token") for header in set_cookies)
 
 
 def test_login_json_username_password_refused_outside_local_dev(fastapi_client, monkeypatch):
@@ -380,7 +380,7 @@ def test_login_json_username_password_refused_outside_local_dev(fastapi_client, 
     assert response.status_code == 400
     assert response.json()["error"] == "undefined_error"
     mock_site.get.return_value.login.assert_not_called()
-    assert not any(c.startswith(f"{config.login_cookie_name}=") for c in response.headers.get_list("set-cookie"))
+    assert not any(c.startswith(f"{LOGIN_COOKIE_NAME}=") for c in response.headers.get_list("set-cookie"))
 
 
 def test_login_missing_username_redirects_to_login_not_422(fastapi_client):

@@ -6,9 +6,9 @@ from urllib.parse import quote
 
 import web
 
-from infogami import config
 from infogami.utils.context import context
 from openlibrary.accounts import get_current_user
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
 from openlibrary.core.experiments import evaluate_experiments_for_request
 from openlibrary.core.processors import (
@@ -154,7 +154,7 @@ class ExperimentsProcessor:
     """
 
     def __call__(self, handler):
-        session_value = web.cookies().get(config.get("login_cookie_name", "session"))
+        session_value = web.cookies().get(LOGIN_COOKIE_NAME)
         forwarded_for = web.ctx.env.get("HTTP_X_FORWARDED_FOR")
         client_ip = web.ctx.ip
 

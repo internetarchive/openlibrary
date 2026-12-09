@@ -23,6 +23,7 @@ from validate_email import validate_email
 from infogami import config
 from infogami.infobase.client import ClientException
 from infogami.utils.view import public, render_template
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers, stats
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
@@ -253,7 +254,7 @@ def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:
     """
     if vf := cookies.get("vf"):
         return HumanCookieCheck(verified=True) if verify_verification_cookie(vf) else HumanCookieCheck(spoofed="vf")
-    session_cookie_name = config.get("login_cookie_name", "session")
+    session_cookie_name = LOGIN_COOKIE_NAME
     if session := cookies.get(session_cookie_name):
         return HumanCookieCheck(verified=True) if verify_session_cookie(session) else HumanCookieCheck(spoofed=session_cookie_name)
     return HumanCookieCheck()

@@ -33,6 +33,7 @@ from openlibrary.accounts import (
     encrypt_s3_keys,
     valid_email,
 )
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
 from openlibrary.core import lending, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
@@ -485,7 +486,7 @@ def _set_login_cookies(
     # the CSRF control several state-changing endpoints rely on (e.g.
     # /import/batch/approve). The FastAPI login path already sets this; web.py
     # had omitted it. See GHSA-wq89-ph2h-pp44.
-    _setcookie(config.login_cookie_name, web.ctx.conn.get_auth_token(), samesite="Lax")
+    _setcookie(LOGIN_COOKIE_NAME, web.ctx.conn.get_auth_token(), samesite="Lax")
     _setcookie("pd", "1" if audit.get("special_access") else "")
 
     if s3_keys := audit.get("s3_keys"):
