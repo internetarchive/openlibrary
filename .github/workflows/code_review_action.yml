@@ -293,7 +293,7 @@ jobs:
         with:
           script: |
             const { gateAnalysis } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/analyze_gate.cjs`);
-            await gateAnalysis({ core, require, process });
+            await gateAnalysis({ github, context, core, require, process });
 
       - name: Upload analysis
         if: steps.range.outputs.skip == 'false' && steps.range.outputs.repost != 'true'
