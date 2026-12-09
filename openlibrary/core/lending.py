@@ -211,11 +211,14 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
 get_groundtruth_availability = async_bridge.wrap(get_groundtruth_availability_async)
 
 
-async def s3_loan_api_async(s3_keys, ocaid=None, action="browse", **kwargs):
-    """Uses patrons s3 credentials to initiate or return a browse or
-    borrow loan on Archive.org.
+async def s3_loan_api_async(s3_keys=None, ocaid=None, action="browse", bearer_token=None, **kwargs):
+    """Authorize a browse/borrow/return loan on Archive.org on a patron's behalf.
 
-    :param dict s3_keys: {'access': 'xxx', 'secret': 'xxx'}
+    Pass ``bearer_token`` to authorize with a scoped OAuth2 bearer token
+    (``Authorization: Bearer``), which cannot escalate into a general
+    Archive.org session (issue #15059). Otherwise falls back to posting the
+    patron's ``s3_keys`` (``{'access': 'xxx', 'secret': 'xxx'}``) in the body.
+
     :param str  action : 'browse_book' or 'borrow_book' or 'return_loan'
     :param dict kwargs   : Additional data to be sent in the POST request body (limit, offset)
 
@@ -224,9 +227,21 @@ async def s3_loan_api_async(s3_keys, ocaid=None, action="browse", **kwargs):
     params = "?" + "&".join([f"{k}={v}" for (k, v) in fields.items() if v])
     url = config_ia_s3_loan_url or S3_LOAN_URL % config_bookreader_host
 
-    data = s3_keys | kwargs
+    headers = {}
+    if bearer_token:
+        headers["authorization"] = f"Bearer {bearer_token}"
+        data = dict(kwargs)
+    elif s3_keys:
+        data = s3_keys | kwargs
+    else:
+        # No credential: a patron with no `s3` cookie reaches here only if a
+        # caller forgot to short-circuit. Fail loudly rather than send an
+        # unauthenticated loan request. See get_loan_history_data.
+        raise ValueError("s3_loan_api requires either s3_keys or a bearer_token")
 
-    response = await ia.get_async_session().post(url + params, data=data, timeout=config_http_request_timeout, extensions={"server_timing": "ia-loans"})
+    response = await ia.get_async_session().post(
+        url + params, data=data, headers=headers, timeout=config_http_request_timeout, extensions={"server_timing": "ia-loans"}
+    )
     # We want this to be just `409` but first
     # `www/common/Lending.inc#L111-114` needs to
     # be updated on petabox

@@ -28,6 +28,7 @@ from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
     models,  # noqa: F401 side effects may be needed
+    oauth2_client,
     stats,
 )
 from openlibrary.core.jinja import render_jinja_template
@@ -544,3 +545,4 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
 
 
 lending.setup(config)
+oauth2_client.setup(config)
