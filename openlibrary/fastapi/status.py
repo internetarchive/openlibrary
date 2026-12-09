@@ -123,12 +123,11 @@ def search_status() -> SearchStatus:
         state = "behind"
     else:
         state = "ok"
-    latest = progress.get("latest_transaction")
     return SearchStatus(
         state=state,
         up_to_date_through=up_to_date_through,
         lag_seconds=int(lag.total_seconds()),
-        transactions_left=latest - progress["transaction"] if latest is not None else None,
+        transactions_left=progress["latest_transaction"] - progress["transaction"],
         updater_last_seen=updater_last_seen,
     )
 
