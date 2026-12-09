@@ -24,6 +24,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 import httpx
+import requests
 import web
 from prometheus_client import Histogram
 
@@ -145,7 +146,7 @@ def timed(name: str) -> Iterator[Call]:
         yield call
     except Exception as e:  # not BaseException: a cancelled request isn't a backend failure
         call.failed = True
-        call.timed_out = isinstance(e, (httpx.TimeoutException, TimeoutError))
+        call.timed_out = isinstance(e, (httpx.TimeoutException, requests.Timeout, TimeoutError))
         raise
     finally:
         seconds = time.perf_counter() - started

@@ -4,6 +4,7 @@ import re
 
 import httpx
 import pytest
+import requests
 import web
 from prometheus_client import REGISTRY
 
@@ -226,9 +227,10 @@ def test_calls_outside_a_request_are_observed():
     assert call_count("svc-background", "ok") - before == 2
 
 
-def test_timed_block_that_times_out(timings):
+@pytest.mark.parametrize("error", [TimeoutError(), httpx.ReadTimeout("timed out"), requests.ReadTimeout()])
+def test_timed_block_that_times_out(timings, error):
     before = call_count("svc-timed", "timeout")
-    with pytest.raises(TimeoutError), server_timing.timed("svc-timed"):
-        raise TimeoutError
+    with pytest.raises(type(error)), server_timing.timed("svc-timed"):
+        raise error
     assert call_count("svc-timed", "timeout") - before == 1
     assert timings.snapshot()["svc-timed"][2] == 1
