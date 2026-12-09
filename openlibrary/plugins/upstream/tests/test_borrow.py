@@ -1,7 +1,7 @@
 """Tests for the shared /borrow logic and its legacy web.py adapter."""
 
 from contextlib import ExitStack
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
@@ -471,7 +471,7 @@ class TestBearerModeBookReader:
     BookReader is opened with that token in the URL, instead of the S3 keys and
     the HMAC BookReaderAuth link (#15059)."""
 
-    def _borrow(self, *, bearer_enabled, access_token="atk-1"):
+    def _borrow(self, *, bearer_enabled, access_token="atk-1", refresh_token="rt-1"):
         user = MagicMock(key="/people/reader")
         user.has_borrowed.return_value = False
         account = MagicMock(itemname="ia_item")
@@ -494,8 +494,8 @@ class TestBearerModeBookReader:
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
             p(patch("openlibrary.plugins.upstream.borrow.stats"))
             p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.config_scoped_bearer_enabled", bearer_enabled))
-            p(patch("openlibrary.plugins.upstream.borrow.parse_refresh_token_cookie", return_value="rt-1"))
-            p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.access_token_from_refresh", return_value=access_token))
+            p(patch("openlibrary.plugins.upstream.borrow.parse_refresh_token_cookie", return_value=refresh_token))
+            p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.access_token_from_refresh_async", new=AsyncMock(return_value=access_token)))
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", return_value=[{"book": "/books/OL1M", "_key": "loan-1"}]))
             p(patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "test-secret", create=True))
             s3_loan_api = p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
@@ -521,6 +521,18 @@ class TestBearerModeBookReader:
 
     def test_flag_off_uses_auth_link_and_no_bearer(self):
         result, s3_loan_api = self._borrow(bearer_enabled=False)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] is None
+        assert "BookReaderAuth.php" in result.url
+
+    def test_token_exchange_returning_none_falls_back_to_s3_and_auth_link(self):
+        # A rejected/unreachable token endpoint yields no bearer; the loan uses
+        # the s3 keys and the BookReader opens via the HMAC auth link.
+        result, s3_loan_api = self._borrow(bearer_enabled=True, access_token=None)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] is None
+        assert "BookReaderAuth.php" in result.url
+
+    def test_flag_on_but_no_refresh_cookie_uses_s3(self):
+        result, s3_loan_api = self._borrow(bearer_enabled=True, refresh_token=None)
         assert s3_loan_api.call_args.kwargs["bearer_token"] is None
         assert "BookReaderAuth.php" in result.url
 

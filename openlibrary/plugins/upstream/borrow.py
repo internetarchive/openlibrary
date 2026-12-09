@@ -259,13 +259,10 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
     user = accounts.get_current_user()
 
-    bearer_token = None
     if user:
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
-        if oauth2_client.config_scoped_bearer_enabled and (refresh_token := parse_refresh_token_cookie(refresh_cookie)):
-            bearer_token = oauth2_client.access_token_from_refresh(refresh_token)
         lending.get_cached_loans_of_user.memcache_delete_by_args(user.key)  # invalidate cache for user loans
         home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
@@ -274,6 +271,13 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         if i.auto_read_aloud is not None:
             redirect_url += "&_autoReadAloud=" + i.auto_read_aloud
         return BorrowRedirect(redirect_url, clear_login_cookie=True)
+
+    # Logged in with credentials: resolve a scoped bearer token if enabled. Done
+    # after the guard so a throwaway login bounce never mints one; a failure
+    # leaves bearer_token None and the loan uses the S3 keys.
+    bearer_token = None
+    if oauth2_client.config_scoped_bearer_enabled and (refresh_token := parse_refresh_token_cookie(refresh_cookie)):
+        bearer_token = await oauth2_client.access_token_from_refresh_async(refresh_token)
 
     if action == "return":
         with contextlib.suppress(lending.PatronAccessException):

@@ -17,6 +17,7 @@ otherwise.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass
@@ -27,6 +28,10 @@ logger = logging.getLogger("openlibrary.oauth2_client")
 
 DEFAULT_SCOPE = "openlibrary"
 DEFAULT_TOKEN_URL = "https://archive.org/services/oauth2/access_token.php"
+
+# Floor on the token-endpoint request timeout, so an unresponsive endpoint never
+# hangs login or a loan when http_request_timeout is unconfigured.
+DEFAULT_TIMEOUT_SECONDS = 10
 
 # Cookie holding the patron's encrypted refresh token, stored the same way as
 # the "s3" cookie (see openlibrary.accounts.model.encrypt_token).
@@ -62,6 +67,12 @@ class OAuth2TokenError(Exception):
         self.error = error
         self.error_description = error_description
         super().__init__(f"{error}: {error_description}" if error_description else error)
+
+
+# Every way a token request can fail that a best-effort caller must survive:
+# the RFC 6749 400 error, network errors (timeout/connection), a non-400 HTTP
+# error (raise_for_status), and a malformed 200 body (bad JSON / missing field).
+TOKEN_REQUEST_ERRORS = (OAuth2TokenError, requests.RequestException, ValueError, KeyError)
 
 
 @dataclass
@@ -109,7 +120,7 @@ def _request_token(grant_type: str, *, custodial_auth: bool, **fields) -> TokenR
         config_oauth2_token_url,
         data=data,
         headers=headers,
-        timeout=config_http_request_timeout,
+        timeout=config_http_request_timeout or DEFAULT_TIMEOUT_SECONDS,
     )
 
     if response.status_code == 400:
@@ -169,12 +180,21 @@ def request_token_otp_redeem(email: str, otp_token: str, scope: str = DEFAULT_SC
 def access_token_from_refresh(refresh_token: str) -> str | None:
     """Trade a stored refresh token for a fresh access token for a loan.
 
-    Returns None (rather than raising) when the refresh token is rejected --
-    expired, or the account is locked/deleted -- so the caller falls back to the
-    S3-key path instead of failing the loan.
+    Returns None (rather than raising) on any token-request failure -- a rejected
+    token, a network error, a non-400 HTTP error, or a malformed response -- so
+    the caller falls back to the S3-key path instead of 500-ing the loan.
     """
     try:
         return refresh_access_token(refresh_token).access_token
-    except OAuth2TokenError as e:
-        logger.warning("refresh token rejected (%s); falling back to s3", e.error)
+    except TOKEN_REQUEST_ERRORS as e:
+        logger.warning("refresh token exchange failed (%s); falling back to s3", getattr(e, "error", None) or type(e).__name__)
         return None
+
+
+async def access_token_from_refresh_async(refresh_token: str) -> str | None:
+    """Async wrapper for access_token_from_refresh.
+
+    The token call is a blocking ``requests`` round-trip; run it off the event
+    loop so it does not stall the async borrow path.
+    """
+    return await asyncio.to_thread(access_token_from_refresh, refresh_token)

@@ -5,6 +5,7 @@ import sys
 from unittest import mock
 
 import pytest
+import requests
 import web
 
 from openlibrary.accounts.model import create_link_doc
@@ -358,6 +359,26 @@ class TestSetScopedRefreshCookie:
                 "request_token_password",
                 side_effect=account.oauth2_client.OAuth2TokenError("invalid_grant"),
             ),
+        ):
+            account._set_scoped_refresh_cookie("patron@example.com", "pw")
+        mock_web.setcookie.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            requests.Timeout("slow"),
+            requests.ConnectionError("down"),
+            requests.HTTPError("502"),
+            ValueError("bad json"),
+        ],
+    )
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_transient_token_endpoint_failure_never_blocks_login(self, mock_web, exc):
+        # A timeout/5xx/malformed response from the token endpoint must not 500
+        # the login POST; it just skips the cookie and loans fall back to s3.
+        with (
+            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
+            mock.patch.object(account.oauth2_client, "request_token_password", side_effect=exc),
         ):
             account._set_scoped_refresh_cookie("patron@example.com", "pw")
         mock_web.setcookie.assert_not_called()

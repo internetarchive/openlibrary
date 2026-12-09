@@ -511,8 +511,9 @@ def _set_scoped_refresh_cookie(email: str, password: str, remember: bool = False
         return
     try:
         token = oauth2_client.request_token_password(email, password)
-    except oauth2_client.OAuth2TokenError as e:
-        logger.warning("scoped bearer mint failed at login (%s); using s3 keys", e.error)
+    except oauth2_client.TOKEN_REQUEST_ERRORS as e:
+        # Never block login on a token-endpoint failure; loans fall back to s3.
+        logger.warning("scoped bearer mint failed at login (%s); using s3 keys", getattr(e, "error", None) or type(e).__name__)
         return
     if token.refresh_token:
         expires = 3600 * 24 * 365 if remember else ""

@@ -1,6 +1,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
+import requests
 
 from openlibrary.core import oauth2_client
 
@@ -143,6 +144,42 @@ class TestAccessTokenFromRefresh:
             # A dead/expired refresh token must not raise into the loan flow; it
             # returns None so the caller falls back to the S3-key path.
             assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
+    def test_returns_none_on_network_timeout(self):
+        with patch("openlibrary.core.oauth2_client.requests.post", side_effect=requests.Timeout("slow")):
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
+    def test_returns_none_on_5xx(self):
+        resp = _mock_response(status_code=502)
+        resp.raise_for_status.side_effect = requests.HTTPError("502")
+        with patch("openlibrary.core.oauth2_client.requests.post", return_value=resp):
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
+    def test_returns_none_on_non_json_200(self):
+        resp = _mock_response(status_code=200, text="<html>not json</html>")
+        resp.json.side_effect = ValueError("no json")
+        with patch("openlibrary.core.oauth2_client.requests.post", return_value=resp):
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
+    def test_returns_none_on_200_missing_access_token(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(status_code=200, json_body={"token_type": "bearer"})
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
+    @pytest.mark.asyncio
+    async def test_async_wrapper_returns_access_token(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            assert await oauth2_client.access_token_from_refresh_async("rtk-456") == "atk-123"
+
+
+class TestTimeoutFloor:
+    def test_defaults_timeout_when_unconfigured(self, monkeypatch):
+        monkeypatch.setattr(oauth2_client, "config_http_request_timeout", None)
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body())
+            oauth2_client.request_token_password("patron@example.com", "pw")
+        assert post.call_args.kwargs["timeout"] == oauth2_client.DEFAULT_TIMEOUT_SECONDS
 
 
 class TestOtpRedeemMocked:
