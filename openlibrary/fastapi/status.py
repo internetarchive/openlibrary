@@ -12,8 +12,8 @@ the result within ~1s.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from datetime import datetime
-from typing import Annotated, Any
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -39,6 +39,7 @@ from openlibrary.plugins.openlibrary.status import (
     set_prs_active,
     status_page_values,
 )
+from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
 
 logger = logging.getLogger("openlibrary.fastapi.status")
 
@@ -86,6 +87,49 @@ async def server_status() -> ServerStatus:
         python_version=info.get("Python version"),
         host=info.get("Host"),
         start_time=info.get("Start time"),
+    )
+
+
+SEARCH_BEHIND_AFTER = timedelta(hours=1)
+SEARCH_STALLED_AFTER = timedelta(minutes=10)
+
+
+class SearchStatus(BaseModel):
+    state: Literal["ok", "behind", "stalled", "unknown"] = Field(
+        description="ok: search is under an hour behind; behind: an hour or more; stalled: the Solr updater hasn't saved progress for 10 minutes; "
+        "unknown: no progress saved yet"
+    )
+    up_to_date_through: datetime | None = Field(default=None, description="Every edit made before this time is in search")
+    lag_seconds: int | None = Field(default=None, description="How long ago up_to_date_through was")
+    transactions_left: int | None = Field(default=None, description="Saved edits the Solr updater hasn't indexed yet")
+    updater_last_seen: datetime | None = Field(default=None, description="When the Solr updater last saved its progress")
+
+
+# Plain def: the memcache client is sync, so the route runs in the threadpool.
+@public_router.get("/search/status.json", response_model=SearchStatus)
+def search_status() -> SearchStatus:
+    """How up to date search is, from the progress the Solr updater saves to memcache after each batch."""
+    progress = cache.get_memcache().get(SOLR_UPDATER_STATUS_KEY)
+    if not progress or not progress.get("indexed_through"):
+        return SearchStatus(state="unknown")
+    now = datetime.now(UTC)
+    up_to_date_through = datetime.fromisoformat(progress["indexed_through"])
+    updater_last_seen = datetime.fromisoformat(progress["updated_at"])
+    lag = now - up_to_date_through
+    state: Literal["ok", "behind", "stalled"]
+    if now - updater_last_seen > SEARCH_STALLED_AFTER:
+        state = "stalled"
+    elif lag >= SEARCH_BEHIND_AFTER:
+        state = "behind"
+    else:
+        state = "ok"
+    latest = progress.get("latest_transaction")
+    return SearchStatus(
+        state=state,
+        up_to_date_through=up_to_date_through,
+        lag_seconds=int(lag.total_seconds()),
+        transactions_left=latest - progress["transaction"] if latest is not None else None,
+        updater_last_seen=updater_last_seen,
     )
 
 

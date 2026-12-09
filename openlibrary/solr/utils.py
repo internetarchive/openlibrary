@@ -21,6 +21,9 @@ solr_base_url = None
 solr_next: bool | None = None
 get_httpx_client = cache_per_event_loop(httpx.AsyncClient)
 
+SOLR_UPDATER_STATUS_KEY = "solr-updater-status"
+"""Memcache key the Solr updater (not solr-next's) saves its progress under after each batch, for ``/search/status.json``."""
+
 
 def load_config(c_config="conf/openlibrary.yml"):
     if not config.runtime_config:

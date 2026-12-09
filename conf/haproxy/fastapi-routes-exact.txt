@@ -57,6 +57,7 @@ GET /search/inside.json
 GET /search/lists
 GET /search/lists.json
 GET /search/publishers
+GET /search/status.json
 GET /search/subjects
 GET /search/subjects.json
 GET /snippets
