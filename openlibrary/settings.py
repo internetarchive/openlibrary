@@ -36,8 +36,8 @@ class YamlFileSettings(BaseSettings):
         return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
 
     @classmethod
-    def from_yaml_file(cls, config_file: str) -> Self:
-        """Load the settings with config_file as the YAML source."""
+    def from_yaml_file(cls, config_file: str | None) -> Self:
+        """Load the settings with config_file, if any, as the YAML source."""
 
         # yaml_file can only be set on the class, so each call makes a subclass with it.
         class _FromFile(cls):  # type: ignore[valid-type,misc]
