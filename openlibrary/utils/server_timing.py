@@ -11,7 +11,9 @@ everything here is a no-op, except that each HTTP call and ``timed()`` block is 
 observed in the ``ol_backend_call_seconds`` Prometheus histogram.
 
 Metric names are used as given, so keep them HTTP tokens and avoid ``total``,
-``sentry-trace`` and ``baggage`` (Sentry's browser SDK reads those two).
+``sentry-trace`` and ``baggage`` (Sentry's browser SDK reads those two). Each name is also
+the ``call`` label of ``ol_backend_call_seconds``, so it must be a fixed name for a service or
+endpoint (``ia-metadata``, ``solr``), never built from a host, URL or ID: every new name adds series.
 """
 
 from __future__ import annotations
@@ -39,10 +41,17 @@ CALL_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60
 CALL_SECONDS = Histogram(
     "ol_backend_call_seconds",
     "Time of each call to a backend: an HTTP request until its body is read, or a timed() block. "
-    "call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception) or timeout.",
-    ("call", "outcome"),
+    "server is fastapi or webpy; call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception) or timeout.",
+    ("server", "call", "outcome"),
     buckets=CALL_BUCKETS,
 )
+# fastapi or webpy, set by openlibrary.utils.prometheus.request_metrics; other in scripts.
+_server = "other"
+
+
+def set_server(server: str) -> None:
+    global _server
+    _server = server
 
 
 def _outcome(failed: bool, timed_out: bool) -> str:
@@ -152,7 +161,7 @@ def timed(name: str) -> Iterator[Call]:
         seconds = time.perf_counter() - started
         if (timings := _current.get()) is not None:
             timings.record(name, seconds, call.failed)
-        CALL_SECONDS.labels(name, _outcome(call.failed, call.timed_out)).observe(seconds)
+        CALL_SECONDS.labels(_server, name, _outcome(call.failed, call.timed_out)).observe(seconds)
 
 
 class _HttpCall:
@@ -180,7 +189,7 @@ class _HttpCall:
             seconds = time.perf_counter() - self.started
             if self.timings is not None:
                 self.timings.record(self.name, seconds, self.failed)
-            CALL_SECONDS.labels(self.name, _outcome(self.failed, self.timed_out)).observe(seconds)
+            CALL_SECONDS.labels(_server, self.name, _outcome(self.failed, self.timed_out)).observe(seconds)
 
     def got_response(self, response: httpx.Response) -> bool:
         """Note the response; True if its body is still to be read, so needs wrapping."""

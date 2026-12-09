@@ -81,7 +81,10 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
     ``response_type`` (see ``response_type``) labels on the request count and per-route latency.
     ``metrics.default``'s labels can only have fixed values, and per-request ones aren't planned:
     https://github.com/trallnag/prometheus-fastapi-instrumentator/discussions/256
+
+    Also labels this process's ``ol_backend_call_seconds`` with ``server``.
     """
+    server_timing.set_server(server)
     try:
         total = Counter(
             "http_requests_total",

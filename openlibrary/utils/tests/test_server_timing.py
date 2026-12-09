@@ -200,7 +200,7 @@ def test_all_metric_names_are_valid():
 
 
 def call_count(call: str, outcome: str) -> float:
-    return REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"call": call, "outcome": outcome}) or 0
+    return REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"server": server_timing._server, "call": call, "outcome": outcome}) or 0
 
 
 def test_each_http_call_is_observed_by_outcome(timings):
@@ -234,3 +234,11 @@ def test_timed_block_that_times_out(timings, error):
         raise error
     assert call_count("svc-timed", "timeout") - before == 1
     assert timings.snapshot()["svc-timed"][2] == 1
+
+
+def test_calls_are_labelled_with_the_server(monkeypatch):
+    monkeypatch.setattr(server_timing, "_server", "other")
+    server_timing.set_server("webpy")
+    with server_timing.timed("svc-server"):
+        pass
+    assert REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"server": "webpy", "call": "svc-server", "outcome": "ok"}) == 1
