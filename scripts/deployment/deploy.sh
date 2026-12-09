@@ -489,14 +489,51 @@ check_olbase_image_built() {
 }
 
 # Start the olbase build of DEPLOY_SHA with the gh CLI, if installed, so it builds during
-# the rest of the deploy. Sets OLBASE_RUN_ID. Returns 1 if gh is missing or the dispatch fails.
+# the rest of the deploy, or use the one already running, e.g. from a deploy that was
+# stopped: olbase's concurrency group would queue a second one behind it.
+# Sets OLBASE_RUN_ID. Returns 1 if gh is missing or the dispatch fails.
 start_olbase_build() {
     resolve_deploy_sha || return 1
     command -v gh &> /dev/null || return 1
     local run_url
+    # Matches on olbase.yaml's run-name, the only place a run shows the commit it builds.
+    run_url=$(gh run list --repo internetarchive/openlibrary --workflow olbase.yaml \
+        --json displayTitle,status,url \
+        --jq ".[] | select(.status != \"completed\" and .displayTitle == \"olbase $DEPLOY_SHA\") | .url" 2>/dev/null | head -n 1)
+    if [ -n "$run_url" ]; then
+        OLBASE_RUN_ID=${run_url##*/}
+        echo "$(green ✓) An olbase build of ${DEPLOY_SHA:0:12} is already running: $run_url"
+        return 0
+    fi
     run_url=$(gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref "${GIT_BRANCH:-master}" -f sha="$DEPLOY_SHA" | grep /actions/runs/) || return 1
     OLBASE_RUN_ID=${run_url##*/}
     echo "$(green ✓) Started olbase build of ${DEPLOY_SHA:0:12}: $run_url"
+}
+
+# Start the olbase build of DEPLOY_SHA, or without gh, ask the deployer to.
+request_olbase_build() {
+    start_olbase_build && return
+    echo "Start it at https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml with 'Run workflow',"
+    echo "branch ${GIT_BRANCH:-master}, and this in the commit SHA field: $DEPLOY_SHA"
+    read -p "Once you've clicked 'Run workflow', press Enter to continue..."
+}
+
+# Wait until olbase has built DEPLOY_SHA, watching the build start_olbase_build found or started.
+wait_for_olbase_image() {
+    if [ -n "$OLBASE_RUN_ID" ]; then
+        # Ctrl-C here stops only the watch: while it runs, deploy.sh's own Ctrl-C handler
+        # (which ends the deploy) is swapped for one that just says so. gh still gets the
+        # signal, since a handler, unlike an ignored signal, isn't inherited.
+        trap 'echo ""; echo "Stopped watching; checking the image instead."' SIGINT
+        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || true
+        trap 'handle_exit' SIGINT
+    fi
+    until check_olbase_image_built; do
+        read -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
+    done
+    # Keys pressed during the watch (e.g. Enter to check it's alive) would otherwise
+    # answer the next prompt.
+    discard_typeahead
 }
 
 deploy_openlibrary() {
@@ -1227,13 +1264,22 @@ recreate_services() {
 
 # Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.
 # Usage: deploy_k8s [full commit SHA] [--push|--watch]; the SHA defaults to DEPLOY_SHA, then
-# to the commit of the openlibrary step's clone.
+# to the commit of the openlibrary step's clone. Before a push of a given SHA, it starts or
+# waits on the olbase build of that commit if Docker Hub doesn't have its image.
 deploy_k8s() {
     if ! command -v python3 &>/dev/null; then
         echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\`.")"
         return 1
     fi
     local sha="${1:-${DEPLOY_SHA:-}}"
+    if [ -n "$sha" ] && [ "$2" != "--watch" ]; then
+        DEPLOY_SHA=$sha
+        resolve_deploy_sha || return 1
+        if ! check_olbase_image_built; then
+            request_olbase_build
+            wait_for_olbase_image
+        fi
+    fi
     # `|| return` so a failure returns from here and deploy.sh's ERR trap cleans up.
     # -u keeps its output in order with git's when piped (e.g. into tee).
     python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} "${@:2}" || return
@@ -1271,10 +1317,8 @@ deploy_wizard() {
     # If olbase has already built this commit, warm the nexus cache during those steps instead.
     if check_olbase_image_built; then
         start_nexus_warm_early
-    elif ! start_olbase_build; then
-        echo "Start it at https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml with 'Run workflow',"
-        echo "branch ${GIT_BRANCH:-master}, and this in the commit SHA field: $DEPLOY_SHA"
-        read -p "Once you've clicked 'Run workflow', press Enter to continue..."
+    else
+        request_olbase_build
     fi
     echo ""
 
@@ -1305,23 +1349,10 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
     fi
     echo ""
 
-    if [ -n "$OLBASE_RUN_ID" ]; then
-        # Ctrl-C here stops only the watch: while it runs, deploy.sh's own Ctrl-C handler
-        # (which ends the deploy) is swapped for one that just says so. gh still gets the
-        # signal, since a handler, unlike an ignored signal, isn't inherited.
-        trap 'echo ""; echo "Stopped watching; checking the image instead."' SIGINT
-        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || true
-        trap 'handle_exit' SIGINT
-    fi
-    until check_olbase_image_built; do
-        read -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
-    done
+    wait_for_olbase_image
     start_nexus_warm_early
     echo ""
 
-    # Keys pressed during the olbase watch and image check above (e.g. Enter to check
-    # it's alive) would otherwise answer this, and its default runs the deploy.
-    discard_typeahead
     # Y = run every step with its default; p = pick the steps individually.
     read -p "$(bold "[Now] Run openlibrary deploy? [Y/n/p]...")" answer
     answer=${answer:-Y}

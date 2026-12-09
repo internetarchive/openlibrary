@@ -164,13 +164,69 @@ def test_check_olbase_image_built_fails_without_one(run):
 def test_start_olbase_build_builds_the_deploy_commit(run):
     rc, out, _ = run(
         """
-        gh() { echo "gh $*" >&2; echo "https://github.com/internetarchive/openlibrary/actions/runs/42"; }
+        gh() { echo "gh $*" >&2; [ "$1" = workflow ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/42"; }
         start_olbase_build && echo "run=$OLBASE_RUN_ID"
         """
     )
     assert rc == 0, out
     assert f"gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref master -f sha={SHA}" in out
     assert "run=42" in out
+
+
+def test_start_olbase_build_waits_on_a_running_build_of_the_deploy_commit(run):
+    rc, out, calls = run(
+        """
+        gh() {
+            echo "gh $*" >> "$SSH_LOG"
+            [ "$1" = run ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/7"
+        }
+        start_olbase_build && echo "run=$OLBASE_RUN_ID"
+        """
+    )
+    assert rc == 0, out
+    assert len(calls) == 1, calls
+    assert f'.displayTitle == "olbase {SHA}"' in calls[0]
+    assert "already running" in out
+    assert "run=7" in out
+
+
+# For tests of deploy_k8s: Docker Hub has the image once `gh run watch` has run, and gh and
+# python3 calls are logged. The run list finds no build already running.
+K8S_STUBS = r"""
+DEPLOY_SHA=""
+built() { [ -f "$SSH_LOG.built" ] && echo "$JQ_ANSWER"; }
+jq() { cat > /dev/null; built; }
+gh() {
+    echo "gh $*" >> "$SSH_LOG"
+    [ "$1 $2" = "run watch" ] && touch "$SSH_LOG.built"
+    [ "$1" = workflow ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/42"
+    return 0
+}
+python3() { echo "python3 $*" >> "$SSH_LOG"; }
+"""
+
+
+def test_k8s_builds_a_missing_image_before_pushing(run):
+    rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA} --push")
+    assert rc == 0, out
+    assert [c.split(" --")[0] for c in calls[:3]] == ["gh run list", "gh workflow run olbase.yaml", "gh run watch 42"], calls
+    assert calls[3].startswith("python3 "), calls
+    assert calls[3].endswith(f"{SHA} --push"), calls
+
+
+def test_k8s_skips_the_build_when_the_image_is_there(run, tmp_path):
+    (tmp_path / "ssh.log.built").touch()
+    rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA}")
+    assert rc == 0, out
+    assert len(calls) == 1, calls
+    assert calls[0].startswith("python3 "), calls
+
+
+def test_k8s_watch_does_not_check_the_image(run):
+    rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA} --watch")
+    assert rc == 0, out
+    assert "Docker Hub" not in out
+    assert len(calls) == 1, calls
 
 
 def test_deploy_images_rewarms_when_the_digest_changed_after_the_early_warm(run):
