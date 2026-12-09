@@ -70,9 +70,11 @@ class OAuth2TokenError(Exception):
 
 
 # Every way a token request can fail that a best-effort caller must survive:
-# the RFC 6749 400 error, network errors (timeout/connection), a non-400 HTTP
-# error (raise_for_status), and a malformed 200 body (bad JSON / missing field).
-TOKEN_REQUEST_ERRORS = (OAuth2TokenError, requests.RequestException, ValueError, KeyError)
+# the RFC 6749 400 error; network errors (timeout/connection); a non-400 HTTP
+# error (raise_for_status); a malformed 200 body (bad JSON, or valid JSON of the
+# wrong shape -- a list/string -- hence TypeError as well as ValueError/KeyError);
+# and a configuration error (RuntimeError, e.g. missing custodial keys).
+TOKEN_REQUEST_ERRORS = (OAuth2TokenError, requests.RequestException, ValueError, KeyError, TypeError, RuntimeError)
 
 
 @dataclass

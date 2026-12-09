@@ -166,6 +166,12 @@ class TestAccessTokenFromRefresh:
             post.return_value = _mock_response(status_code=200, json_body={"token_type": "bearer"})
             assert oauth2_client.access_token_from_refresh("rtk-456") is None
 
+    @pytest.mark.parametrize("body", [[], "ok", {"access_token": "a", "expires_in": []}])
+    def test_returns_none_on_valid_json_wrong_shape(self, body):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(status_code=200, json_body=body)
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
     @pytest.mark.asyncio
     async def test_async_wrapper_returns_access_token(self):
         with patch("openlibrary.core.oauth2_client.requests.post") as post:

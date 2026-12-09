@@ -370,6 +370,7 @@ class TestSetScopedRefreshCookie:
             requests.ConnectionError("down"),
             requests.HTTPError("502"),
             ValueError("bad json"),
+            RuntimeError("custodial keys missing"),
         ],
     )
     @mock.patch("openlibrary.plugins.upstream.account.web")
