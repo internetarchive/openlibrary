@@ -5,7 +5,6 @@ FastAPI account endpoints for authentication.
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from math import ceil
@@ -18,7 +17,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary import accounts
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
 from openlibrary.accounts.model import (
@@ -61,12 +59,6 @@ router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
 
 SHOW_INTERNAL_IN_SCHEMA = get_ol_env().LOCAL_DEV
-
-# Allow overriding ia_sync_secret via env var (for dev/test environments).
-# Legacy production config sets this value outside the repo.
-_ia_sync_secret = os.getenv("IA_SYNC_SECRET")
-if _ia_sync_secret:
-    config.ia_sync_secret = _ia_sync_secret  # type: ignore[attr-defined]
 
 
 class AnonymizeResponse(BaseModel):
