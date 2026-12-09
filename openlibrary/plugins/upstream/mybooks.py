@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import re
@@ -450,10 +451,10 @@ class MyBooksTemplate:
     def __init__(self, username: str, key: str) -> None:
         """The following is data required by every My Books sub-template (e.g. sidebar)"""
         self.username = username
-        self.user = site.get().get("/people/%s" % self.username)
+        self.user = site.get().get("/people/%s" % html.escape(self.username))
 
         if not self.user:
-            raise web.notfound("User %s" % self.username)
+            raise web.notfound("User %s" % html.escape(self.username))
 
         self.is_public = self.user.preferences().get("public_readlog", "no") == "yes"
         self.user_itemname = self.user.get_account().get("internetarchive_itemname")

@@ -71,7 +71,8 @@ def _render_links_diff(render_template, url):
     return str(render_template("diff", old, new, show_header=False))
 
 
-def test_diff_drops_javascript_link_url(render_template, _diff_globals):
+@pytest.mark.usefixtures("_diff_globals")
+def test_diff_drops_javascript_link_url(render_template):
     html = _render_links_diff(render_template, "javascript:alert(1)")
     assert 'href="javascript:alert(1)"' not in html
     assert "href=javascript" not in html.replace('"', "")
@@ -79,6 +80,7 @@ def test_diff_drops_javascript_link_url(render_template, _diff_globals):
     assert "EvilSite" in html
 
 
-def test_diff_keeps_http_link_url(render_template, _diff_globals):
+@pytest.mark.usefixtures("_diff_globals")
+def test_diff_keeps_http_link_url(render_template):
     html = _render_links_diff(render_template, "https://example.com/")
     assert '<a href="https://example.com/">EvilSite</a>' in html
