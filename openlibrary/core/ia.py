@@ -37,6 +37,9 @@ def get_api_response(url: str, params: dict | None = None) -> dict:
             api_response = r.json()
         else:
             logger.info(f"{r.status_code} response received from {url}")
+    except httpx.TimeoutException:
+        # Slow responses are routine; the short timeout keeps pages from waiting on them.
+        logger.warning(f"Timed out accessing {url}")
     except Exception:
         logger.exception(f"Exception occurred accessing {url}.")
     stats.end()
