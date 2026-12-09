@@ -221,14 +221,16 @@ class DataProvider:
                 self.ia_cache[doc["identifier"]] = doc
 
         missing_ocaids = [ocaid for ocaid in valid_ocaids if ocaid not in self.ia_cache]
-        missing_ocaid_batches = list(itertools.batched(missing_ocaids, 6, strict=False))
-        for missing_batch in missing_ocaid_batches:
-            # Start them all async
-            tasks = [asyncio.create_task(self._get_lite_metadata_direct(ocaid)) for ocaid in missing_batch]
-            for task in tasks:
-                lite_metadata = await task
-                if lite_metadata:
-                    self.ia_cache[lite_metadata["identifier"]] = lite_metadata
+        # At most 6 requests at a time, starting the next as soon as one finishes, so a slow item doesn't hold up the others.
+        limit = asyncio.Semaphore(6)
+
+        async def fetch_direct(ocaid: str):
+            async with limit:
+                return await self._get_lite_metadata_direct(ocaid)
+
+        for lite_metadata in await asyncio.gather(*(fetch_direct(ocaid) for ocaid in missing_ocaids)):
+            if lite_metadata:
+                self.ia_cache[lite_metadata["identifier"]] = lite_metadata
 
     def preload_editions_of_works(self, work_keys: Iterable[str]):
         """
