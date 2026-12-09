@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
 
+    # Author keys, e.g. "/authors/OL123A", whose pages and books/works return 404. Production sets
+    # its list outside the code, so which authors are excluded isn't published here.
+    author_exclusions: list[str] = []
+
     # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
     # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.
     sentry__dsn: SecretStr | None = Field(None, validation_alias="SENTRY_DSN")
