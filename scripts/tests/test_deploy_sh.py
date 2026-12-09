@@ -18,16 +18,23 @@ OLD = "sha256:" + "a" * 64
 NEW = "sha256:" + "b" * 64
 # How the warm calls ssh: no background ssh may stop to prompt.
 WARM = "-o BatchMode=yes -S none alpha.test docker pull openlibrary/olbase@"
+SHA = "0123456789ab" + "c" * 28
 
-PRELUDE = r"""
-gh() { return 1; }  # as if not logged in, so github_api uses curl
-curl() { echo "$CURL_ANSWER"; }
-jq() { cat > /dev/null; echo "$JQ_ANSWER"; }
+PRELUDE = rf"""
+gh() {{ return 1; }}  # as if not logged in, so github_api uses curl
+curl() {{ echo "$CURL_ANSWER"; }}
+jq() {{ cat > /dev/null; echo "$JQ_ANSWER"; }}
 source "$DEPLOY_FUNCS"
-ssh() { echo "$*" >> "$SSH_LOG"; }  # after the source, which defines its own ssh
+ssh() {{ echo "$*" >> "$SSH_LOG"; }}  # after the source, which defines its own ssh
 DEPLOY_DIR=$(mktemp -d)  # so an error exit cleans up this, not /tmp/openlibrary_deploy
+DEPLOY_SHA={SHA}  # so resolve_deploy_sha doesn't ask GitHub
 SERVER_SUFFIX=.test
 SERVERS="alpha beta"
+"""
+# For tests of resolve_deploy_sha: git ls-remote answers $LS_REMOTE, and each call is logged.
+LS_REMOTE_GIT = r"""
+DEPLOY_SHA=""
+git() { echo "git $*" >> "$SSH_LOG"; [ "$1" = ls-remote ] && [ -n "$LS_REMOTE" ] && printf '%s\trefs/heads/master\n' "$LS_REMOTE"; }
 """
 
 # Deployers run deploy.sh on macOS, whose /bin/bash is 3.2, so test with every bash here.
@@ -83,19 +90,90 @@ def run(request, deploy_funcs: Path, tmp_path: Path):
 def test_fetch_olbase_digest_picks_the_amd64_image(run):
     # As Docker Hub lists a two-architecture tag; arm64 isn't always last.
     tag = f'{{"digest": "sha256:{"c" * 64}", "images": [{{"architecture": "arm64", "digest": "{OLD}"}}, {{"architecture": "amd64", "digest": "{NEW}"}}]}}'
-    rc, out, _ = run('unset -f jq; fetch_olbase_digest; echo "digest=$OLBASE_LATEST_DIGEST"', curl_answer=tag)
+    rc, out, _ = run('unset -f jq; fetch_olbase_digest; echo "digest=$OLBASE_DIGEST"', curl_answer=tag)
     assert rc == 0, out
     assert f"digest={NEW}" in out
 
 
-def test_fetch_olbase_digest_rejects_a_bad_answer(run):
-    rc, out, _ = run("fetch_olbase_digest || echo failed", jq_answer="")
+def test_fetch_olbase_digest_asks_for_the_deploy_commits_tag(run):
+    rc, out, _ = run('curl() { echo "curl $*" >&2; echo "$CURL_ANSWER"; }; fetch_olbase_digest')
     assert rc == 0, out
-    assert "Couldn't get the digest of openlibrary/olbase:latest" in out
+    assert f"https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/{SHA[:12]}" in out
+
+
+@pytest.mark.parametrize("jq_answer", ["", "null", "sha256:short"])
+def test_fetch_olbase_digest_rejects_a_bad_answer(jq_answer, run):
+    rc, out, _ = run('fetch_olbase_digest || echo "failed digest=$OLBASE_DIGEST."', jq_answer=jq_answer)
+    assert rc == 0, out
+    assert "failed digest=." in out
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
+def test_fetch_olbase_digest_fails_quietly_on_an_unbuilt_tag(run):
+    # Docker Hub's answer for a tag it doesn't have.
+    rc, out, _ = run("unset -f jq; fetch_olbase_digest || echo failed", curl_answer='{"message": "httperror 404: tag not found", "errinfo": {}}')
+    assert rc == 0, out
+    assert out.strip() == "failed"
+
+
+def test_resolve_deploy_sha_takes_masters_head_once(run):
+    # The second answer is a merge after the deploy started: the deploy keeps its commit.
+    rc, out, calls = run(
+        LS_REMOTE_GIT
+        + f"""
+        LS_REMOTE={SHA} resolve_deploy_sha
+        LS_REMOTE={"d" * 40} resolve_deploy_sha
+        echo "sha=$DEPLOY_SHA"
+        """
+    )
+    assert rc == 0, out
+    assert f"sha={SHA}" in out
+    assert calls == ["git ls-remote https://github.com/internetarchive/openlibrary.git refs/heads/master"]
+
+
+def test_resolve_deploy_sha_reports_a_missing_branch(run):
+    rc, out, _ = run(LS_REMOTE_GIT + "GIT_BRANCH=gone resolve_deploy_sha || echo failed")
+    assert rc == 0, out
+    assert "Couldn't find the head of the gone branch on GitHub" in out
     assert "failed" in out
 
 
-def test_deploy_images_rewarms_when_latest_moved_after_the_early_warm(run):
+@pytest.mark.parametrize("sha", ["0123456789ab", SHA.upper(), SHA + "0"])
+def test_resolve_deploy_sha_rejects_a_bad_deploy_sha(sha, run):
+    rc, out, calls = run(LS_REMOTE_GIT + f"DEPLOY_SHA={sha} resolve_deploy_sha || echo failed")
+    assert rc == 0, out
+    assert "DEPLOY_SHA must be a full 40-character lowercase commit SHA" in out
+    assert "failed" in out
+    assert calls == []
+
+
+def test_check_olbase_image_built_passes_with_a_digest(run):
+    rc, out, _ = run('check_olbase_image_built && echo "built digest=$OLBASE_DIGEST"')
+    assert rc == 0, out
+    assert f"openlibrary/olbase:{SHA[:12]} is built" in out
+    assert f"built digest={NEW}" in out
+
+
+def test_check_olbase_image_built_fails_without_one(run):
+    rc, out, _ = run("check_olbase_image_built || echo not-built", jq_answer="")
+    assert rc == 0, out
+    assert f"openlibrary/olbase:{SHA[:12]} isn't on Docker Hub" in out
+    assert "not-built" in out
+
+
+def test_start_olbase_build_builds_the_deploy_commit(run):
+    rc, out, _ = run(
+        """
+        gh() { echo "gh $*" >&2; echo "https://github.com/internetarchive/openlibrary/actions/runs/42"; }
+        start_olbase_build && echo "run=$OLBASE_RUN_ID"
+        """
+    )
+    assert rc == 0, out
+    assert f"gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref master -f sha={SHA}" in out
+    assert "run=42" in out
+
+
+def test_deploy_images_rewarms_when_the_digest_changed_after_the_early_warm(run):
     rc, out, ssh_calls = run(
         f"""
         start_nexus_warm {OLD}
@@ -276,16 +354,6 @@ def test_check_server_storage_reports_low_space_and_unreachable_servers(run):
     assert "storage failed on gone.test:\n      ssh: Could not resolve hostname gone.test" in out
     assert "storage failed on roomy.test" not in out
     assert "rc=1" in out
-
-
-@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
-def test_a_failed_github_lookup_does_not_pass_the_image_check(run):
-    rate_limited = '{"message": "API rate limit exceeded for 192.0.2.1."}'
-    rc, out, _ = run("unset -f jq; check_olbase_image_up_to_date || echo not-up-to-date", curl_answer=rate_limited)
-    assert rc == 0, out
-    assert "Couldn't get the latest commit from GitHub" in out
-    assert "not-up-to-date" in out
-    assert "✓ Docker image is up-to-date" not in out
 
 
 def test_github_api_uses_gh_when_it_works(run):

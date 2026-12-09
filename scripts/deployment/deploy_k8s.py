@@ -122,12 +122,9 @@ def push(deploy_dir: Path, sha: str) -> None:
     tag = sha[:12]
     print(color(BOLD, f"[Now] Deploying openlibrary {tag} to Kubernetes"))
 
-    # The VMs run olbase:latest; Kubernetes should run the same build.
-    if (digest := olbase_digest(tag)) != (latest := olbase_digest("latest")):
-        print(color(YELLOW, f"[Warning] olbase:{tag} ({digest}) is not olbase:latest ({latest}),"))
-        print(color(YELLOW, "          so Kubernetes would run a different build from the VMs."))
-        if not ask(f"Deploy olbase:{tag} to Kubernetes anyway? [y/N]...", "n"):
-            sys.exit(1)
+    # Fail before touching the manifests if olbase hasn't built this commit. The VMs pull the
+    # same olbase:<sha12> tag, so they run the same build.
+    olbase_digest(tag)
 
     manifests = deploy_dir / "application-manifests"
     shutil.rmtree(manifests, ignore_errors=True)
