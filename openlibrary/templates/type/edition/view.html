@@ -176,7 +176,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
         $else:
           $ overview_desc = work.description
         <ol-read-more class="book-description">
-          $:sanitize(format(overview_desc))
+          $:format_user_text(overview_desc)
         </ol-read-more>
       $elif edition:
         <div class="book-description">
@@ -302,7 +302,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                 <h3>$_("Edition Notes")</h3>
                 $if edition.notes:
                     <div class="edition-notes">
-                    $:format(edition.notes)
+                    $:format_user_text(edition.notes)
                     </div>
                 <dl class="meta">
                     $:display_value(_("Published in"), edition.publish_places)
@@ -410,7 +410,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
             $if work.description and work.description != overview_desc:
               <h4>$_("Work Description")</h4>
               <ol-read-more>
-                $:sanitize(format(work.description))
+                $:format_user_text(work.description)
               </ol-read-more>
 
             $if work.original_languages:
@@ -436,7 +436,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                       $else:
                         $_("added anonymously.")
                       $if excerpt.comment:
-                        $:format(excerpt.comment)
+                        $:format_user_text(excerpt.comment)
                     </div>
                   </div>
               </div>

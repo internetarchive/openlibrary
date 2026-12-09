@@ -63,7 +63,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("openlibrary.account")
 
-CONFIG_IA_DOMAIN: Final = config.get("ia_base_url", "https://archive.org")
 USERNAME_RETRIES = 3
 RESULTS_PER_PAGE: Final = 25
 
@@ -1294,7 +1293,6 @@ class account_loans(delegate.page):
             history_docs=loan_history_data["docs"],
             current_page=page,
             show_next=loan_history_data["show_next"],
-            ia_base_url=CONFIG_IA_DOMAIN,
             provider_unreachable=provider.unreachable,
             provider_unauthorized=provider.unauthorized,
         )

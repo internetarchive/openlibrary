@@ -94,7 +94,7 @@ $if can_merge:
                             </div>
                     </label>
                     $if a.bio:
-                        <p>$:reformat_html(format(a.bio), max_length=250)</p>
+                        <p>$:reformat_html(format_user_text(a.bio), max_length=250)</p>
 
                     <ul>
                     $for doc in top.docs:

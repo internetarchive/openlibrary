@@ -65,7 +65,7 @@ $ show_librarian_extras = ctx.user and (ctx.user.is_admin() or ctx.user.is_libra
         $if show_dashboard:
           $:render_template("librarian_dashboard/data_quality_table", books_count)
         <div itemprop="description">
-            $:format(page.get('bio', ''))
+            $:format_user_text(page.get('bio'))
         </div>
 
         <span class="mobile-only">

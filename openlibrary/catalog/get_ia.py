@@ -4,13 +4,11 @@ import lxml.etree
 import requests
 from lxml import etree
 
-from infogami import config
 from openlibrary.catalog.marc.marc_binary import MarcBinary
 from openlibrary.catalog.marc.marc_xml import MarcXml
 from openlibrary.core import ia
 
-IA_BASE_URL = config.get("ia_base_url")
-IA_DOWNLOAD_URL = f"{IA_BASE_URL}/download/"
+IA_DOWNLOAD_URL = f"{ia.IA_BASE_URL}/download/"
 MAX_MARC_LENGTH = 100000
 
 

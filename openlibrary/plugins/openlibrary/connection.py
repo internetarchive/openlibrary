@@ -609,7 +609,6 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
     if config.get("memcache_servers"):
         conn = MemcacheMiddleware(conn, config.get("memcache_servers"))
 
-    if config.get("upstream_to_www_migration"):
-        conn = MigrationMiddleware(conn)
+    conn = MigrationMiddleware(conn)
 
     return IAMiddleware(conn)

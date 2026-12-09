@@ -65,7 +65,6 @@ github_api_token:
 features:
     debug: enabled
 
-upstream_to_www_migration: true
 logging_config_file: conf/logging.ini
 email_config_file: conf/email.ini
 
@@ -176,7 +175,6 @@ otp_seed: dev-otp-seed-for-e2e-testing
 
 internal_tests_api_key: 8oPd1tx747YH374ohs48ZO5s2Nt1r9yD
 ia_availability_api_v2_url: http://mockservices:8090/services/availability/
-ia_base_url: https://archive.org
 bookreader_host: archive.org
 
 recaptcha_url: "http://mockservices:8090/recaptcha/api/siteverify"
