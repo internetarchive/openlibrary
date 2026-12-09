@@ -603,7 +603,7 @@ ERROR_CODES = (
     ErrorCode("invalid-value", "A field failed schema validation — wrong type, or a disallowed value."),
     ErrorCode("bad-request", "The Catalog refused the write; `error` carries the detail."),
     ErrorCode("type-error", "The record's structure is malformed (e.g. a field has the wrong shape)."),
-    ErrorCode("unrecognized-import-format", "The payload isn't XML, a JSON object or a MARC binary record."),
+    ErrorCode("unrecognised-import-format", "The payload isn't XML, a JSON object or a MARC binary record."),
     ErrorCode("unrecognized-XML-format", "The XML payload's root isn't RDF, Atom (OPDS) or MARCXML."),
     ErrorCode("no-marc-record", "A MARC binary payload's declared record length didn't match the data sent."),
     ErrorCode("unknown-error", "The payload could not be parsed into a record at all."),
