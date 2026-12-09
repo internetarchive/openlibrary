@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     # Seconds to wait on archive.org's loan and search APIs
     http_request_timeout: int = 30
 
+    bookreader_host: str = "archive.org"
+    # Dev and tests point these at the mock services.
+    ia_xauth_api_url: str = "https://archive.org/services/xauthn/"
+    ia_s3_auth_url: str = "https://s3.us.archive.org?check_auth=1"
+    ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"
+    ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
+    recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
+
     # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
     # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.
     sentry__dsn: SecretStr | None = Field(None, validation_alias="SENTRY_DSN")
