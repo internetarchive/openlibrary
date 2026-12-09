@@ -1,6 +1,7 @@
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+import httpx
 import pytest
 from httpx import ConnectError
 
@@ -219,3 +220,22 @@ class Test_update_keys:
 
         with pytest.raises(ConnectError, match="Solr unavailable"):
             await update.update_keys(["/works/OL27W"], raise_on_error=True)
+
+    @pytest.mark.asyncio
+    async def test_raise_on_error_skips_solr_client_errors(self, monkeypatch):
+        update.data_provider.add_docs([make_work(key="/works/OL28W")])
+        request = httpx.Request("POST", "http://solr/query")
+
+        class FailingUpdater:
+            def key_test(self, key):
+                return True
+
+            async def preload_keys(self, keys):
+                pass
+
+            async def update_key(self, thing):
+                raise httpx.HTTPStatusError("Bad query", request=request, response=httpx.Response(400, request=request))
+
+        monkeypatch.setattr(update, "get_solr_updaters", lambda: [FailingUpdater()])
+
+        await update.update_keys(["/works/OL28W"], raise_on_error=True)

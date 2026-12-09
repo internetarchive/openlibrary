@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 import aiofiles
-from httpx import HTTPError
+from httpx import HTTPStatusError, TransportError
 
 from openlibrary.solr.data_provider import (
     DataProvider,
@@ -48,6 +48,13 @@ def get_solr_updaters() -> list[AbstractSolrUpdater]:
         AuthorSolrUpdater(data_provider),
         ListSolrUpdater(data_provider),
     ]
+
+
+def is_solr_unavailable(e: Exception) -> bool:
+    """Whether the error means Solr was down or failing, so retrying the same key later can succeed."""
+    if isinstance(e, HTTPStatusError):
+        return e.response.status_code >= 500
+    return isinstance(e, (TransportError, MaxRetriesExceeded))
 
 
 def can_update_key(key: str) -> bool:
@@ -126,9 +133,9 @@ async def update_keys(
                     update_state += new_update_state
                     keys += new_keys
             except Exception as e:
-                logger.error("Failed to update %r", key, exc_info=True)
-                if raise_on_error and isinstance(e, (HTTPError, MaxRetriesExceeded)):
+                if raise_on_error and is_solr_unavailable(e):
                     raise
+                logger.error("Failed to update %r", key, exc_info=True)
 
         if update_state.has_changes():
             if output_file:
