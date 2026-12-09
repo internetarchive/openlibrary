@@ -306,7 +306,10 @@ async def run_from_transactions(state_file: str, initial_state: str | None, excl
         forced = await force_updates.read()
         keys, count = await log.read()
         await update_keys([*forced, *keys])
-        await save_transactions_offset(transactions_offset_file, TransactionsOffset(transaction=log.offset, force_update=force_updates.last_seq))
+        await save_transactions_offset(
+            transactions_offset_file,
+            TransactionsOffset(transaction=log.offset, force_update=force_updates.last_seq, indexed_through=await log.find_read_through()),
+        )
 
         if count:
             lag = dt.datetime.now(dt.UTC).replace(tzinfo=None) - log.last_created_at if log.last_created_at else None
