@@ -7,8 +7,8 @@ from pathlib import Path
 
 from openlibrary.core.imports import IMPORT_ITEM_STATUSES
 from openlibrary.plugins.openlibrary.imports_portal import (
-    ALPHA,
     API_ENDPOINTS,
+    BETA,
     CATEGORIES,
     ERROR_CODES,
     MERGE_QUEUE_URL,
@@ -66,9 +66,11 @@ def test_capability_ids_and_numbers_are_unique():
     assert len(numbers) == len(set(numbers))
 
 
-def test_exactly_the_book_record_is_supported_today():
+def test_book_record_and_edit_are_supported_today():
+    # Create (Book Record) and Edit shipped in v1; the record-specific creates and
+    # the structural ops (move/delete) are still Planned.
     supported = [cap for category in CATEGORIES for cap in category.capabilities if cap.status is SUPPORTED]
-    assert [cap.id for cap in supported] == ["book-record"]
+    assert [cap.id for cap in supported] == ["book-record", "edit-patch"]
 
 
 def test_every_referenced_record_type_has_a_schema_on_disk():
@@ -151,7 +153,9 @@ def test_work_record_example_authors_use_the_author_role_wrapper():
 
 def test_schema_states_are_assigned_as_expected():
     assert _cap("book-record").schema_state is RATIFIED
-    assert _cap("edit-patch").schema_state is ALPHA
+    # Edit shipped and is validated at submit, but its shape may still move
+    # (object-array dedup is a fast-follow), so it is Beta, not yet Ratified.
+    assert _cap("edit-patch").schema_state is BETA
     # Everything not yet built is Proposed.
     for cap_id in ("edition-record", "work-record", "author-record", "delete-work", "move-works"):
         assert _cap(cap_id).schema_state is PROPOSED
@@ -166,16 +170,16 @@ def test_only_live_endpoints_get_runnable_examples():
     assert build_examples(_cap("delete-work")) == []
 
 
-def test_examples_use_fake_keys_and_dry_run_for_create():
+def test_examples_use_fake_keys_and_dry_run_for_live_types():
     curl = next(ex.code for ex in build_examples(_cap("book-record")) if ex.id == "curl")
     assert "LOW YOUR_S3_KEY:YOUR_S3_SECRET" in curl  # obviously-fake placeholder
     assert "?preview=true" in curl  # create path is a non-destructive dry run
-    # The edit path isn't live yet, so its examples are a labelled preview — no
-    # dry-run param, and an explicit not-live caveat so they can't read as runnable.
+    # Edit is live too, so its example is runnable: a dry-run param, fake keys, and
+    # no not-live caveat.
     edit_curl = next(ex.code for ex in build_examples(_cap("edit-patch")) if ex.id == "curl")
     assert "YOUR_S3_SECRET" in edit_curl
-    assert "?preview=true" not in edit_curl
-    assert "not live yet" in edit_curl
+    assert "?preview=true" in edit_curl
+    assert "not live yet" not in edit_curl
 
 
 def test_every_example_type_has_a_real_validator():
@@ -249,6 +253,14 @@ def test_outcomes_cover_every_real_import_item_status():
     assert any(o.id == "conflict" and o.proposed for o in OUTCOMES)
 
 
+def test_patch_receipt_example_carries_the_real_keys():
+    # The receipt POST /api/import/patches returns (submit_patches in
+    # core/imports/patches.py): patch_id, batch_id, status, uuid, project. The page
+    # example must carry all five, or an integrator writes a parser that drops one.
+    receipt = json.loads(build_context().api_patch_response)
+    assert set(receipt) == {"patch_id", "batch_id", "status", "uuid", "project"}
+
+
 def test_documented_response_examples_are_well_formed():
     # Self-consistency of the example bodies we render: success carries per-part
     # keys + status, error carries error_code. (Drift against the live endpoint's
@@ -304,24 +316,40 @@ def test_build_status_lives_on_the_create_patches_not_the_record_types():
         assert by_record[record_type].status is PLANNED
 
 
-def test_imports_api_contract_is_the_settled_shape():
-    # The queue-routed JSON API is the settled contract (Planned — not built yet);
-    # the only live endpoint is the legacy /api/import, the single Supported +
-    # legacy row, so the page never implies the new API is live.
+def test_imports_api_contract_lists_only_shipped_routes():
+    # The page must list exactly the routes that ship (openlibrary/fastapi/imports/*
+    # + conf/k8s/fastapi-routes.yaml), so a developer never reads a route that 404s.
     by_path = {(ep.method, ep.path) for ep in API_ENDPOINTS}
+    assert by_path == {
+        ("POST", "/api/import/patches"),
+        ("GET", "/api/import/patches"),
+        ("GET", "/api/import/patches/{patch_id}"),
+        ("POST", "/api/import/batches"),
+        ("GET", "/api/import/batches"),
+        ("GET", "/api/import/batches/{batch_id}"),
+        ("GET", "/api/import/projects/{project_id}"),
+        ("PUT", "/api/import/projects/{project_id}"),
+        ("POST", "/api/import"),
+    }
+    # The v1 JSON API shipped: every row is Supported, and /api/import is the one
+    # legacy row.
+    assert all(ep.status is SUPPORTED for ep in API_ENDPOINTS)
     legacy = [ep for ep in API_ENDPOINTS if ep.legacy]
     assert [ep.path for ep in legacy] == ["/api/import"]
-    assert legacy[0].status is SUPPORTED
-    assert all(ep.status is PLANNED for ep in API_ENDPOINTS if not ep.legacy)
-    # Patches submit to a resource and hang off Batches/Projects as a
-    # sub-collection (refinement #1), not posted to a member URL.
-    assert ("POST", "/api/import/patches") in by_path  # default-project fast path
-    assert ("POST", "/api/import/batches/{batch_id}/patches") in by_path
-    assert ("POST", "/api/import/projects/{project_id}/patches") in by_path
-    assert ("GET", "/api/import/batches/{batch_id}") in by_path  # the batch itself
-    assert ("GET", "/api/import/batches/{batch_id}/patches") in by_path  # its patches
-    # A member URL is never itself a submit target.
-    assert ("POST", "/api/import/batches/{batch_id}") not in by_path
+    # Routes that don't exist must not be advertised: no submit-to-a-specific-Batch
+    # or -Project, no list-patches-by-Batch, no Projects collection.
+    for gone in (
+        ("POST", "/api/import/batches/{batch_id}/patches"),
+        ("GET", "/api/import/batches/{batch_id}/patches"),
+        ("POST", "/api/import/projects/{project_id}/patches"),
+        ("POST", "/api/import/projects"),
+        ("GET", "/api/import/projects"),
+        ("POST", "/api/import/batches/{batch_id}"),
+    ):
+        assert gone not in by_path, gone
+    # The list-patches filter is status/uuid/scope only — no Project filter.
+    list_patches = next(ep for ep in API_ENDPOINTS if (ep.method, ep.path) == ("GET", "/api/import/patches"))
+    assert "Project" not in list_patches.summary
     # The in-page jump links (#api, "api" subnav) must resolve.
     submitting = next(s for s in SECTIONS if s.id == "submitting")
     assert "api" in {item.anchor for item in submitting.subnav}

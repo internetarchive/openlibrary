@@ -17,6 +17,7 @@ DataProvider / DataProviderRecord        ← olclient (openlibrary-client repo)
 OLImportRecord  ──────────────────────── POST /api/import  ← importapi plugin
                                           POST /api/import/ia
                                           POST /import/batch/new
+                                          POST /api/import/patches  ← v1 review-by-default write path
         │
         ▼
     add_book.load()                       ← openlibrary/catalog/add_book.py
@@ -43,6 +44,20 @@ get_from_archive_bulk() → MarcBinary → read_edition() → add_book.load()
 | `internetarchive/openlibrary-client` | `olclient/imports.py` — base classes (DataProvider, DataProviderRecord, OLImportRecord) |
 | `internetarchive/openlibrary-bots` | `sources/<slug>/` — concrete source adapters |
 | `internetarchive/openlibrary` | `plugins/importapi/` — HTTP endpoints; `core/batch_imports.py` — batch processing; `catalog/add_book.py` — record creation |
+
+## v1 REST API (Patches, Batches, Projects)
+
+Imports v1 adds a queue-routed JSON REST surface alongside the legacy `/api/import`. It is the general, review-by-default write path — any authenticated account (a logged-in session or archive.org S3 keys), `problem+json` errors (RFC 9457):
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| `POST`/`GET` | `/api/import/patches` | Submit one or many Patches (create or edit; move → `501`); list your Patches by `status`/`uuid`. |
+| `GET` | `/api/import/patches/{patch_id}` | Fetch one Patch — status, outcome, failure reason. |
+| `POST`/`GET` | `/api/import/batches` | Create a Batch; list your Batches. |
+| `GET` | `/api/import/batches/{batch_id}` | Fetch a Batch — status and a count of Patches by status (the machine-readable monitor). |
+| `GET`/`PUT` | `/api/import/projects/{project_id}` | Read/reconfigure a Project (`name`, `batch_cycle_seconds`). |
+
+**Projects & default-Batch routing:** every account has a default Project; a Patch submitted without a Batch routes into that Project's current open Batch, which cycles on `batch_cycle_seconds` (default 86400 = 1 day). Code lives in `openlibrary/fastapi/imports/` (routers) and `openlibrary/core/imports/` (`patches.py`, `projects.py`, `edit_submissions.py`). See [patches-api.md](patches-api.md) and [patches-internals.md](patches-internals.md).
 
 ## Key Files
 

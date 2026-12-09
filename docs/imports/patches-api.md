@@ -1,7 +1,7 @@
 # Submitting Patches (edit submissions) — developer guide
 
 > **Audience:** third-party developers (BookWorm producers, bots, partner tools).
-> **Status:** draft (tracks PR #14756 / issue #14750, part of epic #13775).
+> **Status:** live — create and edit Patches ship in Imports v1 (#14750, epic #13775).
 > **See also:** [`api.md`](api.md) (new-record imports), [`patches-internals.md`](patches-internals.md) (how it works behind the scenes).
 
 A **Patch** is a small, value-level description of a change you want made to an existing `work`, `edition`, or `author` in the Catalog. You submit what you *mean* (set this title, add these subjects); Open Library queues it, reviews it, and applies it later — surviving edits other people make in the meantime where it safely can, and failing cleanly where it can't. You never send raw JSON Patch (RFC 6902) yourself; see the internals doc for why.

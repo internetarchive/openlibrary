@@ -78,10 +78,10 @@ describe('validate', () => {
         expect(msgs).toContain('Field number_of_pages should be number.');
     });
 
-    test('a null value is not type-checked', () => {
+    test('a null for a typed field is caught', () => {
         const patch = valid();
         patch.subtitle = null;
-        expect(validate(patch, spec)).toEqual([]);
+        expect(messages(validate(patch, spec))).toContain('Field subtitle should be string.');
     });
 });
 
@@ -114,10 +114,26 @@ describe('validate (edit IR envelope)', () => {
         expect(messages(validate(patch, editSpec))).toContain('Name only one record (work, edition were all given).');
     });
 
-    test('a non-integer based_on is reported', () => {
+    test('based_on may be a digit string', () => {
         const patch = validEdit();
         patch.based_on = '2';
-        expect(messages(validate(patch, editSpec))).toContain('based_on must be the integer revision your edit is based on.');
+        expect(validate(patch, editSpec)).toEqual([]);
+    });
+
+    test('a non-integer based_on is reported', () => {
+        const patch = validEdit();
+        patch.based_on = 1.5;
+        expect(messages(validate(patch, editSpec))).toContain('based_on must be a non-negative integer revision.');
+    });
+
+    test('an add-only edit needs no based_on', () => {
+        const patch = { work: '/works/OL123W', add: { subjects: ['fiction'] } };
+        expect(validate(patch, editSpec)).toEqual([]);
+    });
+
+    test('set without based_on is reported', () => {
+        const patch = { work: '/works/OL123W', set: { title: 'T' } };
+        expect(messages(validate(patch, editSpec))).toContain('based_on is required for set/unset — the revision your edit is based on.');
     });
 
     test('no verbs is reported', () => {
@@ -219,7 +235,7 @@ describe('initImportsCallout', () => {
         expect(details.open).toBe(false);
     });
 
-    test('clicking a link navigates without toggling the callout', () => {
+    test('clicking an external link navigates without toggling the callout', () => {
         const { details, link } = build();
         const open = vi.spyOn(window, 'open').mockImplementation(() => null);
         const event = new MouseEvent('click', { bubbles: true, cancelable: true });
@@ -227,6 +243,18 @@ describe('initImportsCallout', () => {
         expect(event.defaultPrevented).toBe(true); // native toggle suppressed
         expect(open).toHaveBeenCalledWith('https://example.com/pr', '_blank', 'noopener');
         expect(details.open).toBe(true); // unchanged by the link click
+        open.mockRestore();
+    });
+
+    test('an in-page #section link is left native', () => {
+        const { body, link } = build();
+        link.setAttribute('href', '#operations');
+        body.append(link);
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false); // browser handles the scroll
+        expect(open).not.toHaveBeenCalled();
         open.mockRestore();
     });
 });
