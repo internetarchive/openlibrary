@@ -39,7 +39,7 @@ def _iannotate_url() -> str:
     return config.get("iannotate_url") or DEFAULT_IANNOTATE_URL
 
 
-get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=REQUEST_TIMEOUT, transport=server_timing.TimedTransport("iannotate")))
+get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("iannotate", timeout=REQUEST_TIMEOUT))
 
 
 async def delete_snippet(snippet_id: int) -> bool:

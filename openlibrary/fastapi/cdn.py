@@ -20,7 +20,7 @@ router = APIRouter()
 # One client per event loop, shared by both proxies. Creating an httpx.AsyncClient
 # builds a new TLS context (loading the CA bundle) synchronously, which held the
 # event loop on every request, and each new client also opened a new connection.
-get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("cdn")))
+get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("cdn"))
 
 ALLOWED_FILES = frozenset({"donate.js", "athena.js"})
 UPSTREAM_BASE = "https://archive.org/includes/"

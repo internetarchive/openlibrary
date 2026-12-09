@@ -478,7 +478,7 @@ def access_token_for(username: str, provider_name: str) -> str | None:
     return grant.access_token if grant else None
 
 
-_loans_client = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("lenny-loans")))
+_loans_client = cache_per_event_loop(lambda: server_timing.timed_async_client("lenny-loans"))
 """One client per event loop, never one per process.
 
 ``async_bridge`` runs its own loop on its own thread, so a process-wide
