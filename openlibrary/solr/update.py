@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 import aiofiles
+from httpx import HTTPError
 
 from openlibrary.solr.data_provider import (
     DataProvider,
@@ -25,6 +26,7 @@ from openlibrary.solr.utils import (
 )
 from openlibrary.utils import uniq
 from openlibrary.utils.open_syllabus_project import set_osp_dump_location
+from openlibrary.utils.retry import MaxRetriesExceeded
 
 if TYPE_CHECKING:
     from openlibrary.solr.updater.abstract import AbstractSolrUpdater
@@ -58,6 +60,7 @@ async def update_keys(
     output_file=None,
     skip_id_check=False,
     update: Literal["update", "print", "pprint", "quiet"] = "update",
+    raise_on_error: bool = False,
 ) -> SolrUpdateRequest:
     """
     Insert/update the documents with the provided keys in Solr.
@@ -72,7 +75,7 @@ async def update_keys(
 
     async def _solr_update(update_state: SolrUpdateRequest):
         if update == "update":
-            return await solr_update(update_state, skip_id_check)
+            return await solr_update(update_state, skip_id_check, raise_on_failure=raise_on_error)
         elif update == "pprint":
             print(update_state.to_solr_requests_json(sep="\n", indent=4))
         elif update == "print":
@@ -122,8 +125,10 @@ async def update_keys(
                     new_update_state, new_keys = await updater.update_key(thing)
                     update_state += new_update_state
                     keys += new_keys
-            except:  # noqa: E722
+            except Exception as e:
                 logger.error("Failed to update %r", key, exc_info=True)
+                if raise_on_error and isinstance(e, (HTTPError, MaxRetriesExceeded)):
+                    raise
 
         if update_state.has_changes():
             if output_file:

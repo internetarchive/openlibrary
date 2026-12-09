@@ -5,10 +5,12 @@ import sys
 from unittest.mock import MagicMock
 
 import pytest
+from httpx import ConnectError
 
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
 
+from openlibrary.utils.retry import MaxRetriesExceeded
 from scripts.solr_updater import solr_updater, transaction_log
 from scripts.solr_updater.solr_updater import parse_log
 from scripts.solr_updater.transaction_log import TransactionLog, TransactionsOffset
@@ -408,3 +410,178 @@ def test_backlog_trend_needs_five_minutes_and_forgets_after_fifteen():
     assert trend.add(start + dt.timedelta(minutes=10), 400) == 1
     # The start sample is past the window; the 4-minute one, 900 left, is the oldest now.
     assert trend.add(start + dt.timedelta(minutes=18), 1740) == -1
+
+
+def test_index_batch_retries_same_keys(monkeypatch):
+    calls = []
+
+    async def fake_update_keys(keys):
+        calls.append(keys)
+        if len(calls) == 1:
+            raise MaxRetriesExceeded(Exception("Solr unavailable"))
+        return len(keys)
+
+    async def no_sleep(delay):
+        pass
+
+    monkeypatch.setattr(solr_updater, "update_keys", fake_update_keys)
+    monkeypatch.setattr(solr_updater.asyncio, "sleep", no_sleep)
+
+    assert asyncio.run(solr_updater.index_batch_with_retry(["/works/OL1W", "/works/OL2W"])) == 2
+    assert calls == [["/works/OL1W", "/works/OL2W"], ["/works/OL1W", "/works/OL2W"]]
+
+
+def test_index_batch_retries_http_transport_errors(monkeypatch):
+    calls = []
+
+    async def fake_update_keys(keys):
+        calls.append(keys)
+        if len(calls) == 1:
+            raise ConnectError("Solr unavailable")
+        return len(keys)
+
+    async def no_sleep(delay):
+        pass
+
+    monkeypatch.setattr(solr_updater, "update_keys", fake_update_keys)
+    monkeypatch.setattr(solr_updater.asyncio, "sleep", no_sleep)
+
+    assert asyncio.run(solr_updater.index_batch_with_retry(["/works/OL1W"])) == 1
+    assert calls == [["/works/OL1W"], ["/works/OL1W"]]
+
+
+def test_update_keys_requests_solr_failures_to_raise(monkeypatch):
+    calls = []
+    monkeypatch.setattr(solr_updater, "args", {"ol_url": "http://openlibrary.org", "ol_config": "openlibrary.yml"})
+    monkeypatch.setattr(solr_updater.update, "load_configs", lambda *args: None)
+    monkeypatch.setattr(solr_updater.update, "can_update_key", lambda key: True)
+    monkeypatch.setattr(solr_updater.update, "data_provider", MagicMock(clear_cache=MagicMock()))
+
+    async def fake_update_keys(keys, commit, raise_on_error):
+        calls.append((keys, commit, raise_on_error))
+
+    monkeypatch.setattr(solr_updater.update, "update_keys", fake_update_keys)
+
+    asyncio.run(solr_updater.update_keys(["/works/OL1W"]))
+
+    assert calls == [(["/works/OL1W"], False, True)]
+
+
+def test_infobase_batch_retries_before_saving_offset(tmp_path, monkeypatch):
+    state_file = tmp_path / "solr.offset"
+    state_file.write_text("2026-12-09:0")
+    calls = []
+
+    class StopLoop(Exception):
+        pass
+
+    class FakeInfobaseLog:
+        def __init__(self, hostname, exclude=None):
+            self.offset = "2026-12-09:0"
+            self.read_count = 0
+
+        def seek(self, offset):
+            self.offset = offset
+
+        def tell(self):
+            return self.offset
+
+        def read_records(self):
+            self.read_count += 1
+            if self.read_count > 1:
+                raise StopLoop
+            self.offset = "2026-12-09:1"
+            return [{"action": "save"}]
+
+    async def fake_index_batch(keys):
+        calls.append(keys)
+        if len(calls) == 1:
+            raise MaxRetriesExceeded(Exception("Solr unavailable"))
+        assert state_file.read_text() == "2026-12-09:0"
+        return len(keys)
+
+    async def no_sleep(delay):
+        pass
+
+    monkeypatch.setattr(solr_updater, "InfobaseLog", FakeInfobaseLog)
+    monkeypatch.setattr(solr_updater, "parse_log", lambda records: ["/works/OL1W"])
+    monkeypatch.setattr(solr_updater, "update_keys", fake_index_batch)
+    monkeypatch.setattr(solr_updater.asyncio, "sleep", no_sleep)
+
+    with pytest.raises(StopLoop):
+        asyncio.run(solr_updater.run_from_infobase_log(str(state_file), None, None))
+
+    assert calls == [["/works/OL1W"], ["/works/OL1W"]]
+    assert state_file.read_text() == "2026-12-09:1"
+
+
+def test_transaction_batch_retries_before_saving_offset(tmp_path, monkeypatch):
+    state_file = tmp_path / "solr.offset"
+    state_file.write_text("2026-12-09:0")
+    transactions_offset_file = solr_updater.get_transactions_offset_file(state_file)
+    transactions_offset_file.write_text('{"transaction": 0, "force_update": 0}')
+    calls = []
+    sleeps = 0
+
+    class StopLoop(Exception):
+        pass
+
+    class FakeTransactionLog:
+        batch_size = 100
+        offset = 10
+        missing_ids = frozenset()
+        last_created_at = None
+
+        def __init__(self, offset, exclude=None):
+            self.read_count = 0
+
+        async def read(self):
+            self.read_count += 1
+            return ["/works/OL1W"], 1
+
+        async def find_read_through(self):
+            return dt.datetime(2026, 12, 9, tzinfo=dt.UTC)
+
+    class FakeForceUpdates:
+        last_seq = 0
+
+        def __init__(self, last_seq):
+            self.last_seq = last_seq
+
+        async def read(self):
+            return []
+
+    async def fake_index_batch(keys):
+        calls.append(keys)
+        if len(calls) == 1:
+            raise MaxRetriesExceeded(Exception("Solr unavailable"))
+        assert transactions_offset_file.read_text() == '{"transaction": 0, "force_update": 0}'
+        return len(keys)
+
+    async def stop_after_successful_batch(delay):
+        nonlocal sleeps
+        sleeps += 1
+        if sleeps > 1:
+            raise StopLoop
+
+    async def fake_latest_transaction_id():
+        return 11
+
+    monkeypatch.setattr(solr_updater, "find_transactions_start", lambda *args: TransactionsOffset(transaction=0, force_update=0))
+    monkeypatch.setattr(solr_updater, "TransactionLog", FakeTransactionLog)
+    monkeypatch.setattr(solr_updater, "ForceUpdates", FakeForceUpdates)
+    monkeypatch.setattr(solr_updater, "update_keys", fake_index_batch)
+    monkeypatch.setattr(solr_updater.asyncio, "sleep", stop_after_successful_batch)
+    monkeypatch.setattr(solr_updater, "get_latest_transaction_id", fake_latest_transaction_id)
+    monkeypatch.setattr(solr_updater, "get_solr_next", lambda: True)
+
+    with pytest.raises(StopLoop):
+        asyncio.run(solr_updater.run_from_transactions(str(state_file), None, None))
+
+    assert calls == [["/works/OL1W"], ["/works/OL1W"]]
+    assert TransactionsOffset.model_validate_json(transactions_offset_file.read_text()) == TransactionsOffset(
+        transaction=10,
+        force_update=0,
+        indexed_through=dt.datetime(2026, 12, 9, tzinfo=dt.UTC),
+        latest_transaction=11,
+    )

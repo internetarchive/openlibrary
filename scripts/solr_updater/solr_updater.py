@@ -22,6 +22,7 @@ from typing import Literal, TypedDict, cast
 
 import aiofiles
 import requests
+from httpx import HTTPStatusError, TransportError
 
 import infogami
 from infogami import config
@@ -30,6 +31,7 @@ from openlibrary.core.cache import get_memcache
 from openlibrary.solr import update
 from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY, get_solr_next
 from openlibrary.utils.open_syllabus_project import set_osp_dump_location
+from openlibrary.utils.retry import MaxRetriesExceeded
 from openlibrary.utils.sentry import init_sentry
 from openlibrary.utils.shutdown import setup_graceful_shutdown
 from scripts.solr_updater.transaction_log import (
@@ -182,7 +184,7 @@ async def update_keys(keys: Iterable[str]):
     count = 0
     for chunk in itertools.batched(keys, 100, strict=False):
         count += len(chunk)
-        await update.update_keys(list(chunk), commit=False)
+        await update.update_keys(list(chunk), commit=False, raise_on_error=True)
 
         # Caches should not persist between different calls to update_keys!
         update.data_provider.clear_cache()
@@ -191,6 +193,19 @@ async def update_keys(keys: Iterable[str]):
         logger.info("updated %d documents", count)
 
     return count
+
+
+async def index_batch_with_retry(keys: Iterable[str]) -> int:
+    keys = list(keys)
+    while True:
+        try:
+            return await update_keys(keys)
+        except (MaxRetriesExceeded, HTTPStatusError, TransportError) as e:
+            error = e.last_exception if isinstance(e, MaxRetriesExceeded) else e
+            if isinstance(error, HTTPStatusError) and error.response.status_code < 500:
+                raise
+            logger.warning("Solr update failed; retrying batch in 5 seconds: %s", error)
+            await asyncio.sleep(5)
 
 
 async def main(
@@ -330,7 +345,7 @@ async def run_from_transactions(state_file: str, initial_state: str | None, excl
     while True:
         forced = await force_updates.read()
         keys, count = await log.read()
-        await update_keys([*forced, *keys])
+        await index_batch_with_retry([*forced, *keys])
         latest_transaction = await get_latest_transaction_id()
         offset = TransactionsOffset(
             transaction=log.offset,
@@ -381,7 +396,7 @@ async def run_from_infobase_log(
     while True:
         records = logfile.read_records()
         keys = parse_log(records)
-        count = await update_keys(keys)
+        count = await index_batch_with_retry(keys)
 
         if logfile.tell() != offset:
             offset = logfile.tell()

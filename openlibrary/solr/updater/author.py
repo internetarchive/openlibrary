@@ -50,6 +50,7 @@ class AuthorSolrUpdater(AbstractSolrUpdater):
             timeout=30,
             json=json,
         )
+        response.raise_for_status()
         reply = response.json()
 
         doc = AuthorSolrBuilder(author, reply).build()

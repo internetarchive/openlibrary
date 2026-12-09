@@ -2,6 +2,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from httpx import ConnectError
 
 from openlibrary.book_providers import IALiteMetadata
 from openlibrary.solr.updater.work import (
@@ -55,6 +56,24 @@ class TestWorkSolrUpdater:
         assert len(req.deletes) == 0
         assert len(req.adds) == 1
         assert req.adds[0]["title"] == "Some Title!"
+
+    @pytest.mark.asyncio
+    async def test_work_data_provider_non_solr_errors_are_skipped(self):
+        class FailingTrendingDataProvider(FakeDataProvider):
+            async def get_trending_data(self, work_key: str) -> dict:
+                raise RuntimeError("Solr query failed")
+
+        req, _ = await WorkSolrUpdater(FailingTrendingDataProvider()).update_key(make_work())
+        assert req.adds == []
+
+    @pytest.mark.asyncio
+    async def test_work_solr_errors_propagate(self):
+        class FailingTrendingDataProvider(FakeDataProvider):
+            async def get_trending_data(self, work_key: str) -> dict:
+                raise ConnectError("Solr unavailable")
+
+        with pytest.raises(ConnectError, match="Solr unavailable"):
+            await WorkSolrUpdater(FailingTrendingDataProvider()).update_key(make_work())
 
     @pytest.mark.asyncio
     async def test_edition_count_when_editions_in_data_provider(self):
