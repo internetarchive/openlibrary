@@ -124,7 +124,6 @@ class Settings(YamlFileSettings):
     # Shared with archive.org
     ia_access_secret: SecretStr | None = Field(None, validation_alias="IA_ACCESS_SECRET")
     ia_ol_shared_key: SecretStr | None = Field(None, validation_alias="IA_OL_SHARED_KEY")
-    ia_loan_api_developer_key: SecretStr | None = Field(None, validation_alias="IA_LOAN_API_DEVELOPER_KEY")
     ia_sync_secret: SecretStr | None = Field(None, validation_alias="IA_SYNC_SECRET")
     fts_context: SecretStr | None = Field(None, validation_alias="FTS_CONTEXT")
     # IA S3 key pairs
