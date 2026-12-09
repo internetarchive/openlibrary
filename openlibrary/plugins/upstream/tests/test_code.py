@@ -644,3 +644,28 @@ class TestEditLinkFields:
     )
     def test_other_values_save(self, monkeypatch, core_post, fields):
         assert self._post(monkeypatch, **fields) == "saved"
+
+
+class TestEditRedirectParameter:
+    @pytest.fixture
+    def core_post(self, monkeypatch):
+        core_post = Mock(return_value="saved")
+        monkeypatch.setattr(code.core.edit, "POST", core_post)
+        monkeypatch.setattr(code.spamcheck, "is_spam", lambda *a, **kw: False)
+        return core_post
+
+    def _post(self, monkeypatch, redirect):
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        monkeypatch.setattr(code.web, "input", lambda **kw: web.storage(kw, redirect=redirect))
+        return code.edit().POST("/people/reader")
+
+    @pytest.mark.parametrize("redirect", [None, "/people/reader/books"])
+    def test_same_site_redirect_saves(self, monkeypatch, core_post, redirect):
+        assert self._post(monkeypatch, redirect) == "saved"
+        core_post.assert_called_once()
+
+    @pytest.mark.parametrize("redirect", ["https://example.com/", "//example.com/", "javascript:alert(1)"])
+    def test_off_site_redirect_is_rejected_before_saving(self, monkeypatch, core_post, redirect):
+        with pytest.raises(web.badrequest):
+            self._post(monkeypatch, redirect)
+        core_post.assert_not_called()
