@@ -54,6 +54,36 @@ class Settings(BaseSettings):
     infobase__cache__type: str = "memcache"
     infobase__use_transaction_details_table: bool = True
 
+    # Different in each environment: where each service is, and whether this is production. No
+    # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
+    # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
+    servername: str | None = None
+    infobase_server: str | None = None
+    smtp_server: str | None = None
+    coverstore_url: str | None = None
+    coverstore_public_url: str | None = None
+    affiliate_server: str | None = None
+    memcache_servers: list[str] | None = None
+    no_proxy_addresses: list[str] | None = None
+    lenny_redirect_uri: str | None = None
+    graphite_base_url: str | None = None
+    debug: bool | None = None
+    plugin_worksearch__solr_base_url: str | None = None
+    plugin_inside__search_endpoint: str | None = None
+    admin__statsd_server: str | None = None
+    infobase__db_parameters__engine: str | None = Field(None, validation_alias="OL_DB_ENGINE")
+    infobase__db_parameters__host: str | None = Field(None, validation_alias="OL_DB_HOST")
+    infobase__db_parameters__port: int | None = Field(None, validation_alias="OL_DB_PORT")
+    infobase__db_parameters__database: str | None = Field(None, validation_alias="OL_DB_NAME")
+    infobase__cache__servers: list[str] | None = None
+    sentry__enabled: bool | None = None
+    sentry__environment: str | None = None
+    sentry__traces_sample_rate: float | None = None
+    sentry__frontend__dsn: str | None = None
+    sentry__frontend__sample_rate: float | None = None
+    plugin_recaptcha__public_key: str | None = None
+    plugin_invisible_recaptcha__public_key: str | None = None
+
     # Secrets, which Kubernetes injects from OpenBao. "__" in a field name is a "." in its
     # infogami config path, so sentry__dsn is config.sentry.dsn. Unset, the YAML value stays.
     sentry__dsn: SecretStr | None = Field(None, validation_alias="SENTRY_DSN")
@@ -149,3 +179,6 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
         else:
             if not (only_fills_gap and leaf in node):
                 node[leaf] = value
+    # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
+    if settings.smtp_server:
+        web.config.smtp_server = settings.smtp_server

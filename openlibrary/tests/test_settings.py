@@ -16,6 +16,7 @@ def restore_config(monkeypatch):
     for name in {field.split("__")[0] for field in Settings.model_fields}:
         current = getattr(config, name, None)
         monkeypatch.setattr(config, name, copy.deepcopy(current), raising=False)
+    monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
 
 
 @pytest.fixture(autouse=True)
@@ -196,3 +197,26 @@ def test_db_parameters_stay_unset_without_a_database(copy_env_to_config, monkeyp
     copy_env_to_config()
 
     assert "db_parameters" not in config.infobase
+
+
+def test_per_environment_env_vars(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "infobase", {"db_parameters": {"host": "from-yaml", "username": "ol"}}, raising=False)
+    monkeypatch.setenv("OL_MEMCACHE_SERVERS", '["mem0:11211", "mem1:11211"]')
+    monkeypatch.setenv("OL_DB_HOST", "db.example.org")
+    monkeypatch.setenv("OL_DB_PORT", "6432")
+    monkeypatch.setenv("OL_PLUGIN_WORKSEARCH__SOLR_BASE_URL", "http://solr:8983/solr/openlibrary")
+
+    copy_env_to_config()
+
+    assert config.memcache_servers == ["mem0:11211", "mem1:11211"]
+    assert config.infobase["db_parameters"] == {"host": "db.example.org", "port": 6432, "username": "ol"}
+    assert config.plugin_worksearch.solr_base_url == "http://solr:8983/solr/openlibrary"
+
+
+def test_smtp_server_env_var_reaches_web_config(monkeypatch, copy_env_to_config):
+    monkeypatch.setitem(web.config, "smtp_server", "from-yaml")
+    monkeypatch.setenv("OL_SMTP_SERVER", "mail.example.org")
+
+    copy_env_to_config()
+
+    assert config.smtp_server == web.config.smtp_server == "mail.example.org"
