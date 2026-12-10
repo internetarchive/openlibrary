@@ -68,10 +68,13 @@ async function importBook({ isbn, shelf, rating, readDate }) {
  * @returns {string}
  */
 export function toCsvField(value) {
+    // A field starting with one of these is read as a formula by spreadsheet apps, so it gets a
+    // leading apostrophe, which they show as plain text (OWASP's advice for CSV injection).
+    const field = ['=', '+', '-', '@', '\t', '\r'].includes(value[0]) ? `'${value}` : value;
     // No regex literal with a quote in it here: Babel's JavaScript extractor, which builds
     // messages.pot, reads that quote as the start of a string and skips every _() after it.
-    const needsQuotes = ['"', ',', '\r', '\n'].some(ch => value.includes(ch));
-    return needsQuotes ? `"${value.replaceAll('"', '""')}"` : value;
+    const needsQuotes = ['"', ',', '\r', '\n'].some(ch => field.includes(ch));
+    return needsQuotes ? `"${field.replaceAll('"', '""')}"` : field;
 }
 
 /**

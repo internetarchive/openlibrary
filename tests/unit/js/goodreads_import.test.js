@@ -173,3 +173,11 @@ test('quotes a CSV field only when it needs it', () => {
     expect(toCsvField('say "hi"')).toBe('"say ""hi"""');
     expect(toCsvField('two\nlines')).toBe('"two\nlines"');
 });
+
+test('keeps a CSV field from being read as a spreadsheet formula', () => {
+    expect(toCsvField('=HYPERLINK("http://example.com")')).toBe('"\'=HYPERLINK(""http://example.com"")"');
+    expect(toCsvField('+1')).toBe("'+1");
+    expect(toCsvField('-1')).toBe("'-1");
+    expect(toCsvField('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(toCsvField('Book = Movie')).toBe('Book = Movie');
+});
