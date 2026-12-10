@@ -70,7 +70,7 @@ async def _current_status() -> dict[str, Any] | None:
     key = f"{_SNAPSHOT_KEY}:{version}"
     if (snapshot := await async_cache.cache.get(key, default=_MISSING)) is not _MISSING:
         return snapshot
-    async with async_cache.cache.lock(f"{key}:lock", expire=_COMPUTE_LOCK_SECONDS, check_interval=0.05):
+    async with async_cache.cache.lock(f"{key}:lock", expire=_COMPUTE_LOCK_SECONDS, check_interval=0.2):
         # Whoever held the lock before us has usually just set it.
         return await async_cache.cache.get_or_set(key, compute_testing_status, expire=_SNAPSHOT_TTL_SECONDS)
 
