@@ -26,6 +26,8 @@ _ERROR_TITLES = {
     "invalid-uuid": "Invalid idempotency key",
     "type-error": "Malformed record",
     "edit-invalid": "Invalid edit",
+    "delete-invalid": "Invalid delete",
+    "create-raw-invalid": "Invalid create-raw",
     "conflict": "Conflict",
     "bad-request": "Bad request",
     "not-authenticated": "Authentication required",
@@ -57,6 +59,16 @@ class ImportsProblem(Exception):
         if self.uuid is not None:
             problem["uuid"] = self.uuid
         return problem
+
+
+def not_found(resource: str, ident: object) -> ImportsProblem:
+    """A 404 for a missing imports resource (a Patch, Batch or Project)."""
+    return ImportsProblem(404, "not-found", f"No {resource} {ident!r}.")
+
+
+def scope_all_forbidden() -> ImportsProblem:
+    """The 403 for ``?scope=all`` from a non-privileged account."""
+    return ImportsProblem(403, "forbidden", "`?scope=all` requires a librarian or higher account.")
 
 
 async def imports_problem_handler(_request: Request, exc: Exception) -> JSONResponse:

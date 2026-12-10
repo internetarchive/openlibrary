@@ -31,9 +31,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.catalog import add_book
-from openlibrary.core.imports import edit_submissions
+from openlibrary.core.imports import deletions, edit_submissions, raw_creates
 from openlibrary.core.imports import patches as import_patches
-from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
+from openlibrary.core.imports import policy as import_policy
+from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem, not_found, scope_all_forbidden
 from openlibrary.plugins.importapi.import_validator import import_validator
 from openlibrary.utils.request_context import site
 
@@ -86,19 +87,40 @@ class PatchList(BaseModel):
 
 
 class ImportAccount(BaseModel):
-    """The authenticated submitter: a username plus whether it may use ``?scope=all``."""
+    """The authenticated submitter and the capabilities the patch policy reads.
+
+    ``is_privileged`` gates ``?scope=all``; ``is_alpha`` and ``is_import_exempt``
+    feed :mod:`openlibrary.core.imports.policy` (the access gate and the
+    review-exemption for creates).
+    """
 
     username: str
     is_privileged: bool
+    is_alpha: bool = False
+    is_import_exempt: bool = False
 
 
-def _privileged(username: str) -> bool:
-    """Whether ``username`` may widen a listing (librarian or higher)."""
+def _import_exempt(user_key: str) -> bool:
+    """Whether ``user_key`` is exempt from create review — the existing can_write system (unchanged)."""
+    from openlibrary.plugins.openlibrary.code import _get_bots, _get_members_of_group  # noqa: PLC0415
+
+    exempt = _get_members_of_group("/usergroup/api") + _get_members_of_group("/usergroup/admin") + _get_bots()
+    return user_key in exempt
+
+
+def _caps_for(username: str) -> dict:
+    """Resolve the submitter's policy capabilities from their account doc."""
     try:
         user = site.get().get(f"/people/{username}")
     except Exception:  # noqa: BLE001
-        return False
-    return bool(user and user.is_librarian_or_higher())
+        user = None
+    if not user:
+        return {"is_privileged": False, "is_alpha": False, "is_import_exempt": False}
+    return {
+        "is_privileged": bool(user.is_librarian_or_higher()),
+        "is_alpha": bool(user.is_usergroup_member(import_policy.ALPHA_USERGROUP)),
+        "is_import_exempt": _import_exempt(user.key),
+    }
 
 
 def _account_from_s3(request: Request) -> ImportAccount | None:
@@ -126,7 +148,7 @@ def _account_from_s3(request: Request) -> ImportAccount | None:
     ol_account = OpenLibraryAccount.get_by_link(xauth.get("itemname", ""))
     if not ol_account:
         return None
-    return ImportAccount(username=ol_account.username, is_privileged=_privileged(ol_account.username))
+    return ImportAccount(username=ol_account.username, **_caps_for(ol_account.username))
 
 
 def require_import_account(request: Request) -> ImportAccount:
@@ -138,7 +160,12 @@ def require_import_account(request: Request) -> ImportAccount:
     """
     if user := get_current_user():
         username = user.key.removeprefix("/people/")
-        return ImportAccount(username=username, is_privileged=bool(user.is_librarian_or_higher()))
+        return ImportAccount(
+            username=username,
+            is_privileged=bool(user.is_librarian_or_higher()),
+            is_alpha=bool(user.is_usergroup_member(import_policy.ALPHA_USERGROUP)),
+            is_import_exempt=_import_exempt(user.key),
+        )
     if account := _account_from_s3(request):
         return account
     raise ImportsProblem(401, "not-authenticated", "Submit requires a logged-in session or archive.org S3 keys.")
@@ -258,15 +285,15 @@ async def submit_patches(
     content_type = request.headers.get("content-type", "")
     envelopes = _parse_envelopes(body, content_type)
     bulk = _is_bulk(content_type, len(envelopes))
-    # Up-front per-kind validation is sync/CPU; keep it off the loop.
-    pairs = await run_in_threadpool(_validate_submission, envelopes)
+    # Up-front per-kind validation and the policy gate are sync/CPU; keep them off the loop.
+    patches = await run_in_threadpool(_validate_submission, envelopes, account)
 
     if preview:
         # add_book.load hits the DB and blocks; keep the dry run off the loop too.
-        return await run_in_threadpool(_preview, pairs, bulk)
+        return await run_in_threadpool(_preview, patches, bulk)
 
     # submit_patches resolves the Batch and writes every Patch in one transaction: all-or-nothing.
-    receipts = await import_patches.submit_patches(account.username, pairs)
+    receipts = await import_patches.submit_patches(account.username, patches)
     if bulk:
         return _ndjson(receipts, status_code=201)
     receipt = receipts[0]
@@ -303,20 +330,45 @@ def _validate_edit(record: dict, uuid: str | None) -> None:
         raise ImportsProblem(422, "edit-invalid", "; ".join(errors), uuid=uuid)
 
 
-def _validate_submission(envelopes: list[dict]) -> list[tuple[dict, str | None]]:
-    """Validate every Patch by kind up front so one bad Patch fails the whole submit (no partial writes)."""
-    pairs = []
+def _validate_delete(record: dict, uuid: str | None) -> None:
+    """Reject a malformed delete Patch with a 422 before any write."""
+    if errors := deletions.validate_delete(record):
+        raise ImportsProblem(422, "delete-invalid", "; ".join(errors), uuid=uuid)
+
+
+def _validate_create_raw(record: dict, uuid: str | None) -> None:
+    """Reject a malformed create-raw Patch with a 422 before any write."""
+    if errors := raw_creates.validate_create_raw(record):
+        raise ImportsProblem(422, "create-raw-invalid", "; ".join(errors), uuid=uuid)
+
+
+#: Submit-time validator per kind. Move has none (it 501s before this map).
+_VALIDATORS = {
+    import_patches.KIND_EDIT: _validate_edit,
+    import_patches.KIND_DELETE: _validate_delete,
+    import_patches.KIND_CREATE_RAW: _validate_create_raw,
+    import_patches.KIND_CREATE: _validate_record,
+}
+
+
+def _validate_submission(envelopes: list[dict], account: ImportAccount) -> list[tuple[dict, str | None, str]]:
+    """Validate and policy-gate every Patch up front; one bad or forbidden Patch fails the whole submit.
+
+    For each envelope: detect the kind, enforce the access gate (alpha kinds need
+    an ``ImportsAPIalpha`` account), validate the kind's body, and resolve the
+    landing status the policy dictates. Returns ``(record, uuid, status)`` triples.
+    """
+    patches = []
     for envelope in envelopes:
         record, uuid = _record_and_uuid(envelope)
         kind = import_patches.detect_patch_kind(record)
-        if kind == import_patches.KIND_EDIT:
-            _validate_edit(record, uuid)
-        elif kind == import_patches.KIND_MOVE:
+        if kind == import_patches.KIND_MOVE:
             _reject_unimplemented_kind(kind, uuid)
-        else:
-            _validate_record(record, uuid)
-        pairs.append((record, uuid))
-    return pairs
+        if not import_policy.may_submit(kind, account):
+            raise ImportsProblem(403, "forbidden", f"The `{kind}` patch kind is limited to ImportsAPIalpha members.", uuid=uuid)
+        _VALIDATORS[kind](record, uuid)
+        patches.append((record, uuid, import_policy.submit_status(kind, account)))
+    return patches
 
 
 def _preview_edit(record: dict) -> dict:
@@ -335,12 +387,43 @@ def _preview_edit(record: dict) -> dict:
     }
 
 
-def _preview(pairs: list[tuple[dict, str | None]], bulk: bool) -> Response:
-    """Dry-run each Patch (create via add_book.load, edit via the planner); write nothing."""
+def _preview_delete(record: dict) -> dict:
+    """Dry-run a delete: report whether the targeted records exist. Writes nothing."""
+    keys = deletions.delete_keys(record)
+    missing = [key for key in keys if site.get().get(key) is None]
+    return {
+        "op": import_patches.KIND_DELETE,
+        "keys": keys,
+        "status": "preview",
+        "outcome": "missing" if missing else "ready",
+        "message": f"no record at {', '.join(missing)}" if missing else f"would delete {len(keys)} record(s)",
+    }
+
+
+def _preview_create_raw(record: dict) -> dict:
+    """Dry-run a create-raw: report the entity that would be created. Writes nothing."""
+    return {
+        "op": import_patches.KIND_CREATE_RAW,
+        "entity": record.get("entity"),
+        "status": "preview",
+        "outcome": "ready",
+        "message": f"would create a new {record.get('entity')}",
+    }
+
+
+def _preview(patches: list[tuple[dict, str | None, str]], bulk: bool) -> Response:
+    """Dry-run each Patch (create via add_book.load, others via their planner); write nothing."""
     results = []
-    for record, uuid in pairs:
-        if import_patches.detect_patch_kind(record) == import_patches.KIND_EDIT:
+    for record, uuid, _status in patches:
+        kind = import_patches.detect_patch_kind(record)
+        if kind == import_patches.KIND_EDIT:
             results.append(_preview_edit(record))
+            continue
+        if kind == import_patches.KIND_DELETE:
+            results.append(_preview_delete(record))
+            continue
+        if kind == import_patches.KIND_CREATE_RAW:
+            results.append(_preview_create_raw(record))
             continue
         try:
             results.append(add_book.load(dict(record), save=False))
@@ -367,12 +450,12 @@ async def get_patch(patch_id: str, account: ImportAccountDep) -> Patch:
     try:
         pid = int(patch_id)
     except ValueError:
-        raise ImportsProblem(404, "not-found", f"No Patch {patch_id!r}.")
+        raise not_found("Patch", patch_id)
     patch = await import_patches.get_patch(pid)
     # Don't leak another account's Patch to a non-privileged caller — 404, not 403,
     # so a stranger cannot even probe which ids exist.
     if patch is None or (patch.get("submitter") != account.username and not account.is_privileged):
-        raise ImportsProblem(404, "not-found", f"No Patch {patch_id!r}.")
+        raise not_found("Patch", patch_id)
     return Patch(**patch)
 
 
@@ -393,6 +476,6 @@ async def list_patches(
     """Query your Patches by status or `uuid`; `?scope=all` widens it for privileged accounts."""
     scope_all = scope == "all"
     if scope_all and not account.is_privileged:
-        raise ImportsProblem(403, "forbidden", "`?scope=all` requires a librarian or higher account.")
+        raise scope_all_forbidden()
     total, patches = await import_patches.list_patches(account.username, status=status, uuid=uuid, scope_all=scope_all, limit=limit, offset=offset)
     return PatchList(total=total, scope="all" if scope_all else "mine", patches=[Patch(**p) for p in patches])

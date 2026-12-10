@@ -14,6 +14,15 @@ import uuid as uuid_lib
 from typing import TYPE_CHECKING, Any, Final
 
 from openlibrary.core.async_db import connection, fetch_all, fetch_one, fetch_val
+from openlibrary.core.imports.policy import (
+    KIND_CREATE,
+    KIND_CREATE_RAW,
+    KIND_DELETE,
+    KIND_EDIT,
+    KIND_MOVE,
+    NEEDS_REVIEW,
+    detect_patch_kind,
+)
 from openlibrary.core.imports.projects import ImportProjects
 from openlibrary.core.imports.queue import Batch
 
@@ -22,30 +31,18 @@ if TYPE_CHECKING:
 
     from openlibrary.core.imports.projects import ImportProject
 
-#: The status a submitted Patch lands in (held for a human to approve).
-REVIEW_STATUS: Final = "needs_review"
+#: Back-compat alias kept for callers importing ``REVIEW_STATUS`` from this module.
+REVIEW_STATUS = NEEDS_REVIEW
 
-#: The Patch operations ``/api/import/patches`` dispatches on (only ``create`` is implemented in P1).
-KIND_CREATE: Final = "create"
-KIND_EDIT: Final = "edit"
-KIND_MOVE: Final = "move"
-
-#: Keys that mark an *edit* Patch's value-based change (the #14750 IR).
-_EDIT_KEYS: Final = frozenset({"based_on", "set", "add", "remove", "unset"})
-
-
-def detect_patch_kind(record: dict) -> str:
-    """Classify a Patch body as ``create``, ``edit`` or ``move``.
-
-    An explicit ``op`` wins; otherwise the edit keys mark an edit and anything
-    else is a create. ``move`` has no settled shape, so it needs an explicit ``op``.
-    """
-    op = record.get("op")
-    if op in (KIND_CREATE, KIND_EDIT, KIND_MOVE):
-        return op
-    if _EDIT_KEYS & record.keys():
-        return KIND_EDIT
-    return KIND_CREATE
+__all__ = [
+    "KIND_CREATE",
+    "KIND_CREATE_RAW",
+    "KIND_DELETE",
+    "KIND_EDIT",
+    "KIND_MOVE",
+    "REVIEW_STATUS",
+    "detect_patch_kind",
+]
 
 
 #: Columns of ``import_item`` the Patch receipt/fetch surfaces.
@@ -122,9 +119,12 @@ async def create_patch(
     record: dict,
     submitter: str,
     uuid: str | None = None,
+    status: str = REVIEW_STATUS,
 ) -> dict:
-    """Create one ``needs_review`` Patch in ``batch`` on ``conn`` and return its receipt.
+    """Create one Patch in ``batch`` on ``conn`` at ``status`` and return its receipt.
 
+    ``status`` is the per-kind, per-account landing status the policy resolved
+    (``needs_review`` for almost everything; ``pending`` for an exempt create).
     Idempotent on ``(batch_id, uuid)``: ``uuid`` becomes the row's ``ia_id`` (the
     queue's per-batch dedup key); absent, a random one is minted.
     """
@@ -138,7 +138,7 @@ async def create_patch(
         {
             "batch_id": batch.id,
             "ia_id": ia_id,
-            "status": REVIEW_STATUS,
+            "status": status,
             "data": data,
             "submitter": submitter,
         },
@@ -157,18 +157,20 @@ async def create_patch(
     }
 
 
-async def submit_patches(submitter: str, pairs: list[tuple[dict, str | None]]) -> list[dict]:
+async def submit_patches(submitter: str, patches: list[tuple[dict, str | None, str]]) -> list[dict]:
     """Resolve a Batch and create every Patch of one submit in ONE transaction.
 
-    Batch routing and every ``create_patch`` share one connection, so a submit is
-    all-or-nothing: any failure rolls back every ``import_item`` *and* the freshly
-    minted Batch -- no orphan Batch, no partial Patches.
+    Each ``patches`` entry is ``(record, uuid, status)`` — the policy-resolved
+    landing status per Patch. Batch routing and every ``create_patch`` share one
+    connection, so a submit is all-or-nothing: any failure rolls back every
+    ``import_item`` *and* the freshly minted Batch -- no orphan Batch, no partial
+    Patches.
     """
     receipts: list[dict] = []
     async with connection() as conn:
         batch, project = await resolve_batch(submitter, conn=conn)
-        for record, uuid in pairs:
-            receipt = await create_patch(conn, batch, record, submitter=submitter, uuid=uuid)
+        for record, uuid, status in patches:
+            receipt = await create_patch(conn, batch, record, submitter=submitter, uuid=uuid, status=status)
             receipt["project"] = project
             receipts.append(receipt)
     return receipts

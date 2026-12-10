@@ -7,6 +7,7 @@ from pathlib import Path
 
 from openlibrary.core.imports import IMPORT_ITEM_STATUSES
 from openlibrary.plugins.openlibrary.imports_portal import (
+    ALPHA,
     API_ENDPOINTS,
     BETA,
     CATEGORIES,
@@ -14,7 +15,6 @@ from openlibrary.plugins.openlibrary.imports_portal import (
     MERGE_QUEUE_URL,
     OPERATIONS,
     OUTCOMES,
-    PLANNED,
     PROPOSED,
     PROPOSED_FAILURES,
     RATIFIED,
@@ -66,11 +66,11 @@ def test_capability_ids_and_numbers_are_unique():
     assert len(numbers) == len(set(numbers))
 
 
-def test_book_record_and_edit_are_supported_today():
-    # Create (Book Record) and Edit shipped in v1; the record-specific creates and
-    # the structural ops (move/delete) are still Planned.
+def test_supported_capabilities_are_the_shipped_kinds():
+    # Book Record and Edit shipped; create-raw (per-entity) and delete ship in alpha.
+    # Only move remains unbuilt.
     supported = [cap for category in CATEGORIES for cap in category.capabilities if cap.status is SUPPORTED]
-    assert [cap.id for cap in supported] == ["book-record", "edit-patch"]
+    assert [cap.id for cap in supported] == ["book-record", "edition-record", "work-record", "author-record", "edit-patch", "delete-records"]
 
 
 def test_every_referenced_record_type_has_a_schema_on_disk():
@@ -109,15 +109,14 @@ def test_edit_playground_checks_the_ir_envelope_not_a_schema():
     assert set(spec["verbs"]) == {"set", "add", "remove", "unset"}
 
 
-def test_planned_create_types_get_a_mock_schema_validator():
-    # Not-yet-ratified create types validate against a lenient mock contract so
-    # they can be exercised before the backend exists — marked preview.
+def test_create_raw_types_check_the_create_raw_envelope():
+    # The per-entity creates are create-raw Patches: the playground checks the
+    # {op, entity, record} envelope, and the contract is alpha (preview).
     spec = build_playground(_cap("edition-record"))
-    assert spec["mode"] == "schema"
-    assert "works" in spec["required"]
-    assert spec["additionalProperties"] is True
+    assert spec["mode"] == "create-raw"
     assert spec["preview"] is True
-    assert spec["example"]
+    assert spec["example"]["op"] == "create-raw"
+    assert spec["example"]["entity"] == "edition"
 
 
 def test_create_examples_only_use_fields_their_schema_allows():
@@ -127,8 +126,10 @@ def test_create_examples_only_use_fields_their_schema_allows():
         for cap in category.capabilities:
             doc = load_schema(cap.record_type) if cap.record_type in SCHEMA_FILES else None
             if doc and cap.example and not doc.additional_properties:
+                # A create-raw example wraps the record in an {op, entity, record} envelope.
+                body = cap.example["record"] if cap.example.get("op") == "create-raw" else cap.example
                 allowed = set(json.loads(doc.raw).get("properties", {}))
-                extra = set(cap.example) - allowed
+                extra = set(body) - allowed
                 assert not extra, f"{cap.id} example has fields not in the {cap.record_type} schema: {extra}"
 
 
@@ -144,11 +145,13 @@ def test_examples_omit_the_catalog_managed_fields():
                 assert not leaked, f"{cap.id} example carries Catalog-managed field(s): {leaked}"
 
 
-def test_work_record_example_authors_use_the_author_role_wrapper():
-    # work.schema.json's author_role requires the {type, author} wrapper.
-    for entry in _cap("work-record").example["authors"]:
-        assert entry["type"]["key"] == "/type/author_role"
-        assert "author" in entry
+def test_create_raw_examples_are_wrapped_envelopes():
+    # Each per-entity create is a create-raw Patch: {op, entity, record}.
+    for cap_id, entity in (("edition-record", "edition"), ("work-record", "work"), ("author-record", "author")):
+        example = _cap(cap_id).example
+        assert example["op"] == "create-raw"
+        assert example["entity"] == entity
+        assert isinstance(example["record"], dict)
 
 
 def test_schema_states_are_assigned_as_expected():
@@ -156,18 +159,21 @@ def test_schema_states_are_assigned_as_expected():
     # Edit shipped and is validated at submit, but its shape may still move
     # (object-array dedup is a fast-follow), so it is Beta, not yet Ratified.
     assert _cap("edit-patch").schema_state is BETA
-    # Everything not yet built is Proposed.
-    for cap_id in ("edition-record", "work-record", "author-record", "delete-work", "move-works"):
-        assert _cap(cap_id).schema_state is PROPOSED
+    # delete shipped in alpha with a settling contract -> Beta.
+    assert _cap("delete-records").schema_state is BETA
+    # The create-raw per-entity creates ship in alpha -> Alpha.
+    for cap_id in ("edition-record", "work-record", "author-record"):
+        assert _cap(cap_id).schema_state is ALPHA
+    # Move is not built yet -> Proposed.
+    assert _cap("move-works").schema_state is PROPOSED
 
 
 def test_only_live_endpoints_get_runnable_examples():
-    # Book Record (ratified) and Edit (alpha) have a live endpoint; the rest show
-    # a static example only.
-    assert {ex.id for ex in build_examples(_cap("book-record"))} == {"curl", "python", "olclient", "js"}
-    assert {ex.id for ex in build_examples(_cap("edit-patch"))} == {"curl", "python", "olclient", "js"}
-    assert build_examples(_cap("edition-record")) == []
-    assert build_examples(_cap("delete-work")) == []
+    # Book Record, Edit, create-raw and delete have a live endpoint, so each gets
+    # runnable examples; Move (no endpoint) shows a static example only.
+    for cap_id in ("book-record", "edit-patch", "edition-record", "delete-records"):
+        assert {ex.id for ex in build_examples(_cap(cap_id))} == {"curl", "python", "olclient", "js"}
+    assert build_examples(_cap("move-works")) == []
 
 
 def test_examples_use_fake_keys_and_dry_run_for_live_types():
@@ -191,7 +197,8 @@ def test_every_example_type_has_a_real_validator():
                 spec = build_playground(cap)
                 assert spec, cap.id
                 assert spec["mode"] != "json", cap.id
-    assert build_playground(_cap("delete-work"))["mode"] == "delete"
+    assert build_playground(_cap("delete-records"))["mode"] == "delete"
+    assert build_playground(_cap("author-record"))["mode"] == "create-raw"
     assert build_playground(_cap("move-editions"))["mode"] == "move"
     # Ratified contracts aren't flagged preview; proposed/alpha ones are.
     assert build_playground(_cap("book-record"))["preview"] is False
@@ -208,10 +215,11 @@ def test_build_context_loads_schemas_playgrounds_and_examples():
     assert "book-record" in patch_types.playgrounds
     assert "edit-patch" in patch_types.playgrounds
     assert json.loads(patch_types.playgrounds["book-record"])["mode"] == "schema"
-    # Runnable examples are built for the live-endpoint types only.
+    # Runnable examples are built for the live-endpoint types.
     assert "book-record" in patch_types.examples
     assert "edit-patch" in patch_types.examples
-    assert "edition-record" not in patch_types.examples
+    assert "edition-record" in patch_types.examples
+    assert "delete-records" in patch_types.examples
 
 
 def test_merge_is_not_a_patch_flavor():
@@ -306,14 +314,13 @@ def test_record_types_carry_no_build_status():
 
 
 def test_build_status_lives_on_the_create_patches_not_the_record_types():
-    # "Create a Book" is Supported today; "Create an Edition/Work/Author" are Planned.
-    # That status is expressed on the create Capabilities, which is where a reader
-    # looks for what they can actually do.
+    # The build status is expressed on the create Capabilities, not the Record
+    # Types: Book Record and the per-entity create-raw paths all ship today.
     create = next(c for c in CATEGORIES if c.id == "create")
     by_record = {cap.record_type: cap for cap in create.capabilities}
     assert by_record["import"].status is SUPPORTED  # the Book Record create path
     for record_type in ("edition", "work", "author"):
-        assert by_record[record_type].status is PLANNED
+        assert by_record[record_type].status is SUPPORTED
 
 
 def test_imports_api_contract_lists_only_shipped_routes():

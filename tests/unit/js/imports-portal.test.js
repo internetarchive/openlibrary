@@ -169,12 +169,26 @@ describe('validate (json structural mode)', () => {
 
 describe('validate (operation envelopes)', () => {
     test('a valid delete passes', () => {
-        expect(validate({ delete: { work: '/works/OL1W' } }, { mode: 'delete' })).toEqual([]);
-        expect(validate({ delete: { editions: ['/books/OL1M'] } }, { mode: 'delete' })).toEqual([]);
+        expect(validate({ op: 'delete', keys: ['/works/OL1W', '/books/OL1M'] }, { mode: 'delete' })).toEqual([]);
     });
 
-    test('a delete with neither editions nor work is reported', () => {
-        expect(messages(validate({ delete: {} }, { mode: 'delete' }))).toContain('Name editions (an array of keys) or work (a work key) to delete.');
+    test('a delete with no keys is reported', () => {
+        expect(messages(validate({ op: 'delete', keys: [] }, { mode: 'delete' }))).toContain('A delete Patch needs a non-empty "keys" array of record keys.');
+    });
+
+    test('a delete key with a bad prefix is reported', () => {
+        const msgs = messages(validate({ op: 'delete', keys: ['/tags/OL1T'] }, { mode: 'delete' }));
+        expect(msgs.some(m => /a delete key must be a \/works\//.test(m))).toBe(true);
+    });
+
+    test('a valid create-raw passes', () => {
+        expect(validate({ op: 'create-raw', entity: 'author', record: { name: 'Kenneth Grahame' } }, { mode: 'create-raw' })).toEqual([]);
+    });
+
+    test('a create-raw with an unknown entity is reported', () => {
+        expect(messages(validate({ op: 'create-raw', entity: 'subject', record: {} }, { mode: 'create-raw' }))).toContain(
+            'create-raw.entity must be one of: work, edition, author.'
+        );
     });
 
     test('a valid merge passes', () => {
@@ -198,7 +212,7 @@ describe('validate (operation envelopes)', () => {
     });
 
     test('a preview contract adds a may-change note on success', () => {
-        const problems = validate({ delete: { work: '/works/OL1W' } }, { mode: 'delete', preview: true, title: 'Delete a work' });
+        const problems = validate({ op: 'delete', keys: ['/works/OL1W'] }, { mode: 'delete', preview: true, title: 'Delete a record' });
         expect(problems.every(p => p.severity !== 'error')).toBe(true);
         expect(problems.some(p => p.severity === 'note' && /not yet ratified/.test(p.message))).toBe(true);
     });

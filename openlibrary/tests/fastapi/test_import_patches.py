@@ -29,8 +29,10 @@ VALID_RECORD = {
 def as_account(fastapi_client):
     """Override auth to run as a given account; clears the override after."""
 
-    def _override(username: str = "bookservice", privileged: bool = False):
-        fastapi_client.app.dependency_overrides[require_import_account] = lambda: ImportAccount(username=username, is_privileged=privileged)
+    def _override(username: str = "bookservice", privileged: bool = False, alpha: bool = False, import_exempt: bool = False):
+        fastapi_client.app.dependency_overrides[require_import_account] = lambda: ImportAccount(
+            username=username, is_privileged=privileged, is_alpha=alpha, is_import_exempt=import_exempt
+        )
         return fastapi_client
 
     yield _override
@@ -47,16 +49,16 @@ def mock_create(monkeypatch):
     """
     calls = {"create": [], "resolve": 0}
 
-    async def fake_submit(submitter, pairs):
+    async def fake_submit(submitter, patches):
         calls["resolve"] += 1
         receipts = []
-        for record, uuid in pairs:
-            calls["create"].append({"record": record, "submitter": submitter, "uuid": uuid})
+        for record, uuid, status in patches:
+            calls["create"].append({"record": record, "submitter": submitter, "uuid": uuid, "status": status})
             receipts.append(
                 {
                     "patch_id": str(40 + len(calls["create"])),
                     "batch_id": 1837,
-                    "status": "needs_review",
+                    "status": status,
                     "uuid": uuid or "patch:minted",
                     "project": f"{submitter}-default",
                 }
@@ -223,7 +225,7 @@ class TestPreview:
         assert captured["save"] is False
 
     def test_preview_edit_reports_outcome_without_writing(self, as_account, mock_create, monkeypatch):
-        client = as_account()
+        client = as_account(alpha=True)
         monkeypatch.setattr(
             "openlibrary.fastapi.imports.patches.edit_submissions.preview_edit_submission",
             lambda record: types.SimpleNamespace(outcome="applied", message="applied 1 op(s)", key="/works/OL1W"),
@@ -302,7 +304,7 @@ class TestPatchKindDispatch:
     def test_valid_edit_patch_queues_needs_review(self, as_account, mock_create):
         # A well-formed edit IR validates up front and is queued like a create
         # (needs_review); the Courier applies it later.
-        client = as_account()
+        client = as_account(alpha=True)
         edit = {"work": "/works/OL1W", "based_on": 3, "set": {"title": "x"}}
         response = client.post("/api/import/patches", json={"uuid": "e1", "patch": edit})
         assert response.status_code == 201
@@ -312,7 +314,7 @@ class TestPatchKindDispatch:
 
     def test_invalid_edit_patch_is_422_zero_writes(self, as_account, mock_create):
         # `set` without `based_on` is an invalid edit -> rejected up front, nothing written.
-        client = as_account()
+        client = as_account(alpha=True)
         response = client.post("/api/import/patches", json={"uuid": "e2", "patch": {"work": "/works/OL1W", "set": {"title": "x"}}})
         assert response.status_code == 422
         body = response.json()
@@ -322,7 +324,7 @@ class TestPatchKindDispatch:
 
     def test_object_array_edit_is_rejected_up_front(self, as_account, mock_create):
         # The shipped guard (Guillermo #4) surfaces as a 422 at the endpoint.
-        client = as_account()
+        client = as_account(alpha=True)
         edit = {"edition": "/books/OL1M", "add": {"languages": [{"key": "/languages/eng"}]}}
         response = client.post("/api/import/patches", json={"patch": edit})
         assert response.status_code == 422
@@ -343,13 +345,71 @@ class TestPatchKindDispatch:
 
     def test_mixed_bulk_with_an_invalid_edit_fails_whole_submit(self, as_account, mock_create):
         # A valid create + an invalid edit (set without based_on) -> whole submit 422, zero writes.
-        client = as_account()
+        client = as_account(alpha=True)
         bad_edit = {"work": "/works/OL1W", "set": {"title": "x"}}
         payload = "\n".join([json.dumps({"uuid": "ok", "patch": VALID_RECORD}), json.dumps({"uuid": "e", "patch": bad_edit})])
         response = client.post("/api/import/patches", content=payload, headers={"content-type": "application/x-ndjson"})
         assert response.status_code == 422
         assert response.json()["uuid"] == "e"
         assert mock_create["create"] == []
+
+
+class TestPermissionPolicy:
+    """The one policy spot, enforced at submit: alpha access gate + per-kind review status."""
+
+    def test_delete_from_non_alpha_is_403(self, as_account, mock_create):
+        client = as_account(alpha=False)
+        response = client.post("/api/import/patches", json={"patch": {"op": "delete", "keys": ["/works/OL1W"]}})
+        assert response.status_code == 403
+        assert response.json()["type"].endswith("/forbidden")
+        assert mock_create["create"] == []
+
+    def test_create_raw_from_non_alpha_is_403(self, as_account, mock_create):
+        client = as_account(alpha=False)
+        patch = {"op": "create-raw", "entity": "author", "record": {"name": "Kenneth Grahame"}}
+        response = client.post("/api/import/patches", json={"patch": patch})
+        assert response.status_code == 403
+        assert mock_create["create"] == []
+
+    def test_delete_from_alpha_queues_needs_review(self, as_account, mock_create):
+        client = as_account(alpha=True)
+        response = client.post("/api/import/patches", json={"uuid": "d1", "patch": {"op": "delete", "keys": ["/works/OL1W"]}})
+        assert response.status_code == 201
+        assert response.json()["status"] == "needs_review"
+        assert mock_create["create"][0]["status"] == "needs_review"
+
+    def test_create_raw_from_alpha_queues_needs_review(self, as_account, mock_create):
+        client = as_account(alpha=True)
+        patch = {"op": "create-raw", "entity": "work", "record": {"title": "The Wind in the Willows"}}
+        response = client.post("/api/import/patches", json={"patch": patch})
+        assert response.status_code == 201
+        assert response.json()["status"] == "needs_review"
+
+    def test_invalid_create_raw_is_422(self, as_account, mock_create):
+        client = as_account(alpha=True)
+        patch = {"op": "create-raw", "entity": "edition", "record": {"title": "T"}}  # missing works
+        response = client.post("/api/import/patches", json={"patch": patch})
+        assert response.status_code == 422
+        assert response.json()["type"].endswith("/create-raw-invalid")
+        assert mock_create["create"] == []
+
+    def test_exempt_account_create_skips_review(self, as_account, mock_create):
+        client = as_account(import_exempt=True)
+        response = client.post("/api/import/patches", json={"patch": VALID_RECORD})
+        assert response.status_code == 201
+        assert response.json()["status"] == "pending"
+
+    def test_non_exempt_create_is_held_for_review(self, as_account, mock_create):
+        client = as_account(import_exempt=False)
+        response = client.post("/api/import/patches", json={"patch": VALID_RECORD})
+        assert response.json()["status"] == "needs_review"
+
+    def test_delete_is_never_exempt_from_review(self, as_account, mock_create):
+        # Even an import-exempt alpha account's delete is held for review.
+        client = as_account(alpha=True, import_exempt=True)
+        response = client.post("/api/import/patches", json={"patch": {"op": "delete", "keys": ["/works/OL1W"]}})
+        assert response.status_code == 201
+        assert response.json()["status"] == "needs_review"
 
 
 class TestErrorsAreProblemJson:

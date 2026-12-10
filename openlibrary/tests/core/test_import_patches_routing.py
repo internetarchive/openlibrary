@@ -157,7 +157,7 @@ class TestSubmitPatchesTransaction:
 
     @pytest.mark.asyncio
     async def test_happy_path_commits_all_patches_in_one_routed_batch(self, import_pg):
-        receipts = await import_patches.submit_patches("bookservice", [(_book_record("one"), "u1"), (_book_record("two"), "u2")])
+        receipts = await import_patches.submit_patches("bookservice", [(_book_record("one"), "u1", "needs_review"), (_book_record("two"), "u2", "needs_review")])
         assert len(receipts) == 2
         assert all(r["status"] == "needs_review" for r in receipts)
         assert all(r["project"] == "bookservice-default" for r in receipts)
@@ -175,16 +175,16 @@ class TestSubmitPatchesTransaction:
         real_create = import_patches.create_patch
         calls = {"n": 0}
 
-        async def flaky_create(conn, batch, record, submitter, uuid=None):
+        async def flaky_create(conn, batch, record, submitter, uuid=None, status="needs_review"):
             calls["n"] += 1
             if calls["n"] == 2:
                 raise RuntimeError("write blew up on row 2")
-            return await real_create(conn, batch, record, submitter=submitter, uuid=uuid)
+            return await real_create(conn, batch, record, submitter=submitter, uuid=uuid, status=status)
 
         monkeypatch.setattr(import_patches, "create_patch", flaky_create)
 
         with pytest.raises(RuntimeError):
-            await import_patches.submit_patches("bookservice", [(_book_record("one"), "u1"), (_book_record("two"), "u2")])
+            await import_patches.submit_patches("bookservice", [(_book_record("one"), "u1", "needs_review"), (_book_record("two"), "u2", "needs_review")])
 
         # All-or-nothing: no Patch AND no Batch survives the partial submit.
         assert await fetch_val("SELECT count(*) FROM import_item", {}) == 0

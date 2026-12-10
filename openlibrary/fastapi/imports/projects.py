@@ -26,7 +26,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from openlibrary.core.imports.projects import ImportProject, ImportProjects
-from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
+from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem, not_found
 from openlibrary.fastapi.imports.patches import ImportAccountDep  # noqa: TC001
 
 logger = logging.getLogger("openlibrary.import_projects")
@@ -100,7 +100,7 @@ def _authorize(project: ImportProject | None, account, project_id: int) -> Impor
     cannot be probed. You may touch your own; librarian+/admin may touch anyone's.
     """
     if project is None or (project.owner != account.username and not account.is_privileged):
-        raise ImportsProblem(404, "not-found", f"No Project {project_id}.")
+        raise not_found("Project", project_id)
     return project
 
 
@@ -183,5 +183,5 @@ async def reconfigure_project(
     # update_config returns None only if the row vanished between the check above
     # and the UPDATE (a concurrent delete) -- treat it as not-found.
     if updated is None:
-        raise ImportsProblem(404, "not-found", f"No Project {project_id}.")
+        raise not_found("Project", project_id)
     return _to_resource(updated)

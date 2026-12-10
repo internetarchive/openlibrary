@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from openlibrary.core.imports import batches as import_batches
-from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem
+from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem, not_found, scope_all_forbidden
 from openlibrary.fastapi.imports.patches import ImportAccountDep  # noqa: TC001
 
 router = APIRouter(tags=["import"])
@@ -130,11 +130,11 @@ async def get_batch(batch_id: str, account: ImportAccountDep) -> BatchResource:
     try:
         bid = int(batch_id)
     except ValueError:
-        raise ImportsProblem(404, "not-found", f"No Batch {batch_id!r}.")
+        raise not_found("Batch", batch_id)
     batch = await import_batches.get_batch(bid)
     # 404 (not 403) hides others' Batches so a stranger can't probe which ids exist.
     if batch is None or (batch.get("submitter") != account.username and not account.is_privileged):
-        raise ImportsProblem(404, "not-found", f"No Batch {batch_id!r}.")
+        raise not_found("Batch", batch_id)
     return BatchResource(**batch)
 
 
@@ -155,6 +155,6 @@ async def list_batches(
     """List your Batches, newest first; filter by `status` or `project_id`; `?scope=all` widens it for privileged accounts."""
     scope_all = scope == "all"
     if scope_all and not account.is_privileged:
-        raise ImportsProblem(403, "forbidden", "`?scope=all` requires a librarian or higher account.")
+        raise scope_all_forbidden()
     total, batches = await import_batches.list_batches(account.username, status=status, project_id=project_id, scope_all=scope_all, limit=limit, offset=offset)
     return BatchList(total=total, scope="all" if scope_all else "mine", batches=[BatchResource(**b) for b in batches])
