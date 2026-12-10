@@ -64,7 +64,7 @@ class Settings(YamlFileSettings):
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Keep each sync cache.memoize(engine="memcache") entry with a string key, every cache.memcache_memoize entry and
+    # Keep each cache.memoize(engine="memcache") entry with a string key, every cache.memcache_memoize entry and
     # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Tuple keys follow the next setting,
     # and everything stays on memcached while async_cache_url isn't a redis:// URL.
     memoize_to_valkey: bool = False
