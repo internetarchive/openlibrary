@@ -5,11 +5,13 @@ Both layers that cache documents by key, e.g. "/works/OL1W", use a ``Client``: `
 openlibrary/plugins/ol_infobase.py).
 """
 
+import threading
 import time
 from typing import Any
 
 from openlibrary.core import async_cache
 from openlibrary.core.cache import _loaded_settings, valkey_cache
+from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.olcompress import OLCompressor
 
 # Bounds how stale a copy gets after a write from a process that can't reach Valkey.
@@ -24,10 +26,17 @@ _compressor = OLCompressor()
 
 def to_valkey() -> bool:
     """Whether documents are read from Valkey: the setting is on, ``async_cache_url`` is a Valkey server, and
-    ``valkey_cache`` isn't skipping it. Memcached, which every write still updates, serves otherwise."""
+    ``valkey_cache`` isn't skipping it. Memcached, which every write still updates, serves otherwise.
+
+    Code on ``async_bridge``'s thread also uses memcached: ``valkey_cache`` can't wait on that thread's own loop.
+    """
     settings = _loaded_settings()
     return bool(
-        settings and settings.infobase_cache_to_valkey and async_cache.is_redis_url(settings.async_cache_url) and time.monotonic() >= valkey_cache.skip_until
+        settings
+        and settings.infobase_cache_to_valkey
+        and async_cache.is_redis_url(settings.async_cache_url)
+        and time.monotonic() >= valkey_cache.skip_until
+        and threading.current_thread() is not async_bridge._thread
     )
 
 

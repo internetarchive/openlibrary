@@ -87,3 +87,14 @@ class TestOn:
         assert cache.valkey_cache.skip_until > 0
         assert infobase_cache.to_valkey() is False
         assert client.get("/works/OL1W") == WORK
+
+
+@pytest.mark.usefixtures("to_valkey")
+def test_the_async_bridge_thread_uses_memcached_without_warning(client, caplog):
+    client.memcache.set("/works/OL1W", WORK)
+
+    async def read():
+        return client.get("/works/OL1W")
+
+    assert async_bridge.run(read()) == WORK
+    assert "async_bridge thread" not in caplog.text
