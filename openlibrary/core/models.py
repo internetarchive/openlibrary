@@ -820,7 +820,8 @@ class Work(Thing):
                 batch += 1
             current_date = current_date - timedelta(days=1)
 
-        logger.info(f"[update-redirects] Done, processed {total}, fixed {fixed}")
+        # key=value, so log searches and dashboards can read the counts.
+        logger.info(f"job_summary job=resolve-redirects processed={total} fixed={fixed}")
 
 
 class AuthorRemoteIdConflictError(ValueError):
