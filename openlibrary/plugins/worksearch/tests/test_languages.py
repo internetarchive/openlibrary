@@ -97,19 +97,17 @@ LANGUAGE_DATA = [
 
 @pytest_asyncio.fixture
 async def summary_sources():
-    """The Solr counts and infobase data behind get_language_summary, and an empty mem:// cache around each test."""
+    """The Solr counts and infobase data behind get_language_summary, and an empty cache around each test."""
 
     async def counts(solr_type, ebook_access=None):
         return [("/languages/fre", 2)] if ebook_access else [("/languages/eng", 10), ("/languages/fre", 5), ("/languages/xyz", 1)]
 
-    await async_cache.cache.clear()
     await async_cache.local_cache.clear()
     with (
         patch.object(languages, "get_all_language_counts", AsyncMock(side_effect=counts)) as fetch_counts,
         patch.object(languages, "latest_data_of_type", AsyncMock(return_value=LANGUAGE_DATA)) as fetch_data,
     ):
         yield fetch_counts, fetch_data
-    await async_cache.cache.clear()
     await async_cache.local_cache.clear()
 
 
@@ -148,22 +146,6 @@ class TestLanguageSummaryCache:
         fetch_counts, fetch_data = summary_sources
 
         await asyncio.gather(*(languages.get_top_languages(10, user_lang="en") for _ in range(20)))
-
-        assert fetch_counts.await_count == 2
-        assert fetch_data.await_count == 1
-
-    @pytest.mark.asyncio
-    async def test_valkey_down_still_computes_once_per_process(self, summary_sources):
-        fetch_counts, fetch_data = summary_sources
-        # Nothing listens on port 1, so every Valkey command fails at once.
-        async_cache.configure("redis://127.0.0.1:1/")
-        try:
-            for _ in range(5):
-                top = await languages.get_top_languages(10, user_lang="en")
-                assert top[0].key == "/languages/eng"
-        finally:
-            await async_cache.close()
-            async_cache.configure("mem://")
 
         assert fetch_counts.await_count == 2
         assert fetch_data.await_count == 1

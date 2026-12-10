@@ -52,10 +52,10 @@ async def get_top_languages(
     return results[:limit]
 
 
-# Refreshed in the background by one caller fleet-wide once it is an hour old, so the Solr queries don't
-# all run at once when it expires (#14427). The local copy keeps serving it while Valkey is unreachable.
-@async_cache.local_cache.early(ttl="10m", early_ttl="5m", key="languages:summary:v1")
-@async_cache.cache.early(ttl="2h", early_ttl="1h", key="languages:summary:v1")
+# Kept in each process, not Valkey: only a few processes serve it, so each recomputing hourly costs Solr
+# little. Once an hour old it is refreshed in the background while requests keep getting the cached value,
+# so the Solr queries never run for every request at once (#14427).
+@async_cache.local_cache.early(ttl="2h", early_ttl="1h")
 async def get_language_summary() -> dict[str, Any]:
     """The language counts, and each language's ``(name, {ui_lang: translated_name})``, read without memcache or infobase."""
     work_counts, ebook_counts, languages = await asyncio.gather(

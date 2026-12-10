@@ -4,11 +4,13 @@
 setting, which is Valkey in Kubernetes. Processes outside Kubernetes can't reach Valkey, so anything they read,
 write or invalidate stays in memcached (``openlibrary.core.cache``).
 
-``local_cache`` is always in-process. Decorate with it on top of ``cache`` when a value must keep being served
-while Valkey is unreachable: each process then recomputes it once per local TTL instead of on every request.
+``local_cache`` is always in-process: enough for a value that few processes use and that is cheap to compute
+once per process. It can also go on top of ``cache``, to keep a value served while Valkey is unreachable.
 
-Keys look like ``<area>:<name>:v<N>``: bump N when the cached value's shape changes. Valkey evicts and
-restarts empty, so a cached function must be safe to recompute at any time.
+In ``cache``, give each value a key like ``<area>:<name>:v<N>`` and bump N when its shape changes, because values
+outlive a deploy. ``local_cache`` starts empty in every process, so cashews' default key (the function's module
+and name, and its arguments) is fine. Valkey evicts and restarts empty, so a cached function must be safe to
+recompute at any time.
 """
 
 from typing import Any
