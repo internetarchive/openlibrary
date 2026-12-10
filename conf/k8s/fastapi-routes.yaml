@@ -74,8 +74,6 @@ fastapiRoutes:
     - GET POST /books/{olid}/covers.json
     - GET /borrow/ia/{ocaid}
     - GET /browse.json
-    - GET /cdn/graphite/{name}
-    - GET /cdn/snippets/{annotation_id}
     - GET /docs
     - GET /docs/oauth2-redirect
     - GET /health
@@ -146,6 +144,8 @@ fastapiRoutes:
     - POST /account/logout
     - GET /awards/count.json
     - GET /cdn/archive.org/{filename}
+    - GET /cdn/graphite/{name}
+    - GET /cdn/snippets/{annotation_id}
     - DELETE /check-ins/{check_in_id}
     - GET /languages.json
     - GET /observations.json

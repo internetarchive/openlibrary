@@ -7,16 +7,17 @@ write or invalidate stays in memcached (``openlibrary.core.cache``).
 ``local_cache`` is always in-process: enough for a value that few processes use and that is cheap to compute
 once per process. It can also go on top of ``cache``, to keep a value served while Valkey is unreachable.
 
-In ``cache``, give each value a key like ``<area>:<name>:v<N>`` and bump N when its shape changes, because values
-outlive a deploy. ``local_cache`` starts empty in every process, so cashews' default key (the function's module
-and name, and its arguments) is fine. Valkey evicts and restarts empty, so a cached function must be safe to
-recompute at any time.
+cashews' default key (the function's module and name, and its arguments) is fine; set one only when other code
+must name it, e.g. to delete it. Values in ``cache`` outlive a deploy, so change the key when a cached value's
+shape changes. Valkey evicts and restarts empty, so a cached function must be safe to recompute at any time.
 """
 
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from cashews import Cache
+
+from openlibrary.utils import server_timing
 
 cache = Cache()
 cache.setup("mem://")
@@ -45,10 +46,13 @@ def redis_options(url: str) -> dict[str, Any]:
     return {name: value for name, value in REDIS_DEFAULTS.items() if name not in given}
 
 
+async def _timed_command(call, cmd, backend, *args, **kwargs):
+    """A cashews middleware: time each command as ``valkey`` in Server-Timing and ``ol_backend_call_seconds``."""
+    with server_timing.timed("valkey"):
+        return await call(*args, **kwargs)
+
+
 def configure(url: str) -> None:
     """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it before the first request; it connects lazily."""
-    cache.setup(url, **redis_options(url))
-
-
-async def close() -> None:
-    await cache.close()
+    middlewares = (_timed_command,) if urlsplit(url).scheme in ("redis", "rediss") else ()
+    cache.setup(url, middlewares=middlewares, **redis_options(url))
