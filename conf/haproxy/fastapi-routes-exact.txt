@@ -57,6 +57,7 @@ GET /search/inside.json
 GET /search/lists
 GET /search/lists.json
 GET /search/publishers
+GET /search/status.json
 GET /search/subjects
 GET /search/subjects.json
 GET /snippets
@@ -87,5 +88,6 @@ POST /availability/v2
 POST /hide_banner
 POST /import/preview.json
 POST /reading-goal.json
+POST /search/status.json
 POST /tasks/admin/new
 POST /verify_human

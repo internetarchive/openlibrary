@@ -127,7 +127,7 @@ async def get_trending_books(
     return [book["work"] for book in logged_books if book.get("work")]
 
 
-@cache.memoize("memcache", "stats.trending", expires=dateutil.HOUR_SECS)
+@cache.memoize("valkey", "stats.trending", expires=dateutil.HOUR_SECS)
 def cached_get_most_logged_books(
     shelf_ids: list[int] | None = None,
     since_days: int | None = 1,

@@ -7,7 +7,6 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -16,11 +15,13 @@ from sentry_sdk import set_tag
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import infogami
+from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
+from openlibrary.settings import get_settings
 from openlibrary.utils import prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
 from openlibrary.utils.request_context import set_context_from_fastapi
@@ -53,29 +54,16 @@ def _load_legacy_wsgi():
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    import infogami  # type: ignore
     from infogami import config  # type: ignore
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
-    from openlibrary.config import apply_env_overrides
-
-    ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
-    ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
+    from openlibrary.config import load_infogami_config
 
     config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
 
-    infogami.load_config(ol_config_file)
-    apply_env_overrides()
-
-    # Configure infobase from YAML reference in openlibrary.yml
-    if config.get("infobase_config_file"):
-        base_dir = os.path.dirname(ol_config_file)
-        # TODO: fix the types here
-        path = os.path.join(base_dir, config.infobase_config_file)  # type: ignore[attr-defined]
-        with open(path) as f:
-            config.infobase = yaml.safe_load(f)  # type: ignore[attr-defined]
+    # Unset or empty, there is no config file: never fall back to conf/openlibrary.yml, which is for local dev.
+    load_infogami_config(os.environ.get("OL_CONFIG") or None)
 
     config.middleware.append(_https_middleware)
 
@@ -261,6 +249,7 @@ def create_app() -> FastAPI | None:
         try:
             # We still call this even though we don't use it because of the side effects
             _load_legacy_wsgi()
+            async_cache.configure(get_settings().async_cache_url)
 
             global sentry
             if sentry is not None:

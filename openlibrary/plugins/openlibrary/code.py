@@ -609,7 +609,7 @@ class BatchImportApprove(delegate.page):
     following (CSRF). The GET is inert and redirects to the batch view, where
     Approve is rendered as a POST form.
 
-    CSRF protection rests on the auth cookie (``config.login_cookie_name`` ->
+    CSRF protection rests on the auth cookie (``LOGIN_COOKIE_NAME`` ->
     ``session``) being ``SameSite=Lax``, so a forged cross-site POST arrives
     without the admin's session and fails the admin check below.
     ``test_session_cookie_is_samesite_lax`` is the tripwire that fails loudly if

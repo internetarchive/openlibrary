@@ -58,13 +58,11 @@ config_ia_loan_api_url = None
 config_ia_xauth_api_url = None
 config_ia_availability_api_v2_url = cast(str, None)
 config_ia_access_secret = None
-config_ia_domain = None
 config_ia_ol_shared_key = None
 config_ia_ol_xauth_s3 = None
 config_ia_s3_auth_url = None
 config_ia_ol_metadata_write_s3 = None
 config_ia_users_loan_history = None
-config_ia_loan_api_developer_key = None
 config_http_request_timeout = None
 config_bookreader_host = None
 config_internal_tests_api_key = None
@@ -79,11 +77,10 @@ def setup(config):
     global config_ia_loan_api_url, config_http_request_timeout
     global config_ia_availability_api_v2_url, config_ia_ol_metadata_write_s3
     global config_ia_xauth_api_url, config_http_request_timeout, config_ia_s3_auth_url
-    global config_ia_users_loan_history, config_ia_loan_api_developer_key
-    global config_ia_domain, config_fts_context, config_ia_s3_loan_url
+    global config_ia_users_loan_history
+    global config_fts_context, config_ia_s3_loan_url
 
     config_bookreader_host = config.get("bookreader_host", "archive.org")
-    config_ia_domain = config.get("ia_base_url", "https://archive.org")
     config_ia_loan_api_url = config.get("ia_loan_api_url")
     config_ia_s3_loan_url = config.get("ia_s3_loan_url")
     config_ia_availability_api_v2_url = cast(str, config.get("ia_availability_api_v2_url"))
@@ -94,7 +91,6 @@ def setup(config):
     config_ia_ol_metadata_write_s3 = config.get("ia_ol_metadata_write_s3")
     config_ia_s3_auth_url = config.get("ia_s3_auth_url")
     config_ia_users_loan_history = config.get("ia_users_loan_history")
-    config_ia_loan_api_developer_key = config.get("ia_loan_api_developer_key")
     config_internal_tests_api_key = config.get("internal_tests_api_key")
     config_http_request_timeout = config.get("http_request_timeout")
     config_fts_context = config.get("fts_context")
@@ -409,9 +405,9 @@ async def get_availability_async(
     def key_func(_id: str) -> str:
         return cache.build_memcache_key("lending.get_availability", id_type, _id)
 
-    mc = cache.get_memcache()
+    mc = cache.shared_cache()
 
-    cached_values = cast(dict[str, AvailabilityStatusV2], mc.get_multi([key_func(_id) for _id in ids]))
+    cached_values = cast(dict[str, AvailabilityStatusV2], await cache.in_shared_cache(lambda: mc.get_multi([key_func(_id) for _id in ids])))
     availabilities = {_id: cached_values[key] for _id in ids if (key := key_func(_id)) in cached_values}
     ids_to_fetch = set(ids) - set(availabilities)
 
@@ -456,9 +452,11 @@ async def get_availability_async(
             for _id, availability in response["responses"].items()
         }
         availabilities |= uncached_values
-        mc.set_multi(
-            {key_func(_id): availability for _id, availability in uncached_values.items()},
-            expires=5 * dateutil.MINUTE_SECS,
+        await cache.in_shared_cache(
+            lambda: mc.set_multi(
+                {key_func(_id): availability for _id, availability in uncached_values.items()},
+                expires=5 * dateutil.MINUTE_SECS,
+            )
         )
         return availabilities
     except Exception as e:  # TODO: Narrow exception scope
@@ -790,8 +788,6 @@ class IA_Lending_API:
 
     def _post(self, **payload):
         logger.info("POST %s %s", config_ia_loan_api_url, payload)
-        if config_ia_loan_api_developer_key:
-            payload["developer"] = config_ia_loan_api_developer_key
         payload["token"] = config_ia_ol_shared_key
 
         try:

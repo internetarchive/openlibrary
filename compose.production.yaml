@@ -121,6 +121,35 @@ services:
       # use hostname, and a cyclical networks request (or something)
       infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
+  # Runs the hourly cover-archival cron (#8278). A dedicated container keeps the
+  # privileged (root) batch off the public covers serving container; it mirrors
+  # covers' connectivity (same coverstore code, DB reach and cover files) but
+  # serves no traffic.
+  covers-cron:
+    profiles: ["ol-covers1"]
+    image: "${OLIMAGE:-openlibrary/olbase:latest}"
+    hostname: "$HOSTNAME"
+    user: root
+    command: docker/ol-cron-start.sh
+    restart: unless-stopped
+    environment:
+      - CRONTAB_FILE=/etc/cron.d/openlibrary.ol_covers1
+      - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
+    volumes:
+      # Cron file ships in this repo so a single #14990 merge is self-contained;
+      # the configs it references still come from the ../olsystem mount below.
+      - ./docker/cron/openlibrary.ol_covers1:/etc/cron.d/openlibrary.ol_covers1:ro
+      - ../olsystem:/olsystem
+      - /1:/1
+    # Mirror the covers service's networks (set in the base compose.yaml) so the
+    # batch has the same reach; the coverstore DB is an external IP, so this is
+    # belt-and-suspenders rather than load-bearing.
+    networks:
+      - webnet
+      - dbnet
+    extra_hosts:
+      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
+
   covers_nginx:
     profiles: ["ol-covers1"]
     image: "${OLIMAGE:-openlibrary/olbase:latest}"
@@ -161,6 +190,10 @@ services:
 
   memcached:
     # The memcached cluster is currently managed manually on production
+    profiles: ["ol-never"]
+
+  valkey:
+    # Production's Valkey runs in Kubernetes, where VMs can't reach it
     profiles: ["ol-never"]
 
   cron-jobs:
@@ -302,6 +335,7 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
+      - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
       - OSP_DUMP=1
     volumes:
       - ../olsystem:/olsystem
@@ -326,6 +360,7 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr1:8983/solr/openlibrary
       - OL_SOLR_NEXT=true
+      - SOLR_UPDATER_SOURCE=${SOLR_NEXT_UPDATER_SOURCE:-database}
       - STATE_FILE=solr-next-update.offset
       - TRENDING_OFFSET_FILE=trending-next-update.offset
       - OSP_DUMP=1

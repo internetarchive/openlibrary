@@ -89,10 +89,12 @@ def get_source_record(record_id: str) -> SourceRecord:
 
 def _link(url: str, label: str, rel: str | None = None) -> Markup:
     if not url:
-        return Markup(label)
-    rel_attr = f' rel="{rel}"' if rel else ""
+        return Markup.escape(label)
+    if rel:
+        # detect-missing-i18n-skip-line
+        return Markup('<a href="{}" rel="{}">{}</a>').format(url, rel, label)
     # detect-missing-i18n-skip-line
-    return Markup(f'<a href="{url}"{rel_attr}>{label}</a>')
+    return Markup('<a href="{}">{}</a>').format(url, label)
 
 
 def get_source_html(record_id: str) -> Markup:

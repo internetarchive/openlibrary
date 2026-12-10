@@ -1,15 +1,6 @@
 import { initEditExcerpts, initEditLinks, initRoleValidation } from '../../../openlibrary/plugins/openlibrary/js/edit.js';
 import { contributorsSample, excerptsSample, linksSample } from './html-test-data.js';
 
-beforeEach(() => {
-    vi.stubGlobal('$', undefined);
-    vi.stubGlobal('jQuery', undefined);
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-});
-
 test('validates contributors and keeps row IDs unique after removal', () => {
     document.body.innerHTML = `<form>${contributorsSample}</form>`;
     initRoleValidation();

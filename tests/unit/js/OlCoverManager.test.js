@@ -28,7 +28,8 @@ const STATE = {
 /** An edition with no cover of its own: the page shows its Internet Archive scan. */
 const FALLBACK = {
     key: '/books/OL1M',
-    current: 'suggestion:archive-cover',
+    current: null,
+    suggested: 'suggestion:archive-cover',
     items: STATE.items.slice(0, 2)
 };
 
@@ -385,16 +386,26 @@ describe('ol-cover-manager asking why', () => {
         expect(saveButton(el).disabled).toBe(false);
     });
 
-    test('a scan shown in place of a cover is the current cover, and replacing it asks nothing', async () => {
+    test('a scan shown in place of a cover is picked as the new cover, not the current one', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         const el = await mount();
-        expect(slotImage(el, 'current')).toBe('scan-cover.jpg');
-        expect(currentPick(el).checked).toBe(true);
+        expect(q(el, '.slot.current')).toBeNull();
+        expect(currentPick(el)).toBeUndefined();
+        expect(slotImage(el, 'new')).toBe('scan-cover.jpg');
+        expect(q(el, '.slot.new .slot-note').textContent).toContain('isn’t saved as the cover yet');
+        expect(saveButton(el).disabled).toBe(false);
         picks(el)[1].click();
         await el.updateComplete;
         expect(slotImage(el, 'new')).toBe('scan-title.jpg');
+        expect(q(el, '.slot.new .slot-note')).toBeNull();
         expect(q(el, '.reason')).toBeNull();
-        expect(saveButton(el).disabled).toBe(false);
+    });
+
+    test('saves the suggested scan as the cover', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK }, 'POST /books/OL1M/covers.json': { body: { cover_id: 77 } } });
+        const el = await mount();
+        await el._save();
+        expect(sent()).toEqual({ suggestion: 'archive-cover', removed: [] });
     });
 
     test('an author photo never asks', async () => {
@@ -417,7 +428,7 @@ describe('ol-cover-manager asking why', () => {
         expect(saveButton(el).disabled).toBe(false);
     });
 
-    test('titles the dialog for changing when a scan stands in for the cover', async () => {
+    test('titles the dialog for adding when a scan stands in for the cover', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         // ol-dialog isn't registered here; an open stand-in is enough for the manager to load and title it.
         const dialog = document.createElement('ol-dialog');
@@ -427,7 +438,7 @@ describe('ol-cover-manager asking why', () => {
         dialog.appendChild(el);
         document.body.appendChild(dialog);
         await vi.waitFor(() => expect(el._loadState).toBe('ready'));
-        expect(dialog.label).toBe('Change the cover');
+        expect(dialog.label).toBe('Add a cover');
     });
 });
 

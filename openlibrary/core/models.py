@@ -35,7 +35,7 @@ from openlibrary.core.ratings import Ratings
 from openlibrary.core.vendors import get_amazon_metadata
 from openlibrary.core.wikidata import WikidataEntity, get_wikidata_entity
 from openlibrary.plugins.upstream.utils import get_identifier_config
-from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name
+from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name, server_timing
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10, to_isbn_13
 from openlibrary.utils.request_context import get_print_disabled, site, visitor
 
@@ -51,6 +51,11 @@ if TYPE_CHECKING:
 SubjectType = Literal["subject", "place", "person", "time"]
 
 logger = logging.getLogger("openlibrary.core")
+
+# Every ("d" + key, sub) memoize shares one cache entry holding all its sub-keys, and each write stores the whole entry with
+# its own expiry. Sites must pass this same value so that no site's expiry replaces another's. Bounds how long a missed
+# invalidation can leave the entry stale.
+DATA_ENTRY_EXPIRES = 60 * 60
 
 
 def _get_ol_base_url() -> str:
@@ -74,7 +79,9 @@ class Image:
         if url.startswith("//"):
             url = "http:" + url
         try:
-            response = requests.get(url, timeout=timeout)
+            with server_timing.timed("coverstore-info") as call:
+                response = requests.get(url, timeout=timeout)
+                call.failed = response.status_code >= 500
             if response.status_code == 404:
                 return None
             d = response.json()
@@ -137,7 +144,7 @@ class Thing(client.Thing):
 
         return history
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "h"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
     def _get_history_preview(self) -> dict[str, list[dict]]:
         h = {}
         if self.revision < 5:
@@ -219,7 +226,7 @@ class Thing(client.Thing):
             lists = safesort(lists, reverse=True, key=lambda list: list.last_modified)
         return lists
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=50, offset=0)
 
@@ -538,7 +545,7 @@ class Work(Thing):
     __str__ = __repr__
 
     @functools.cached_property
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "e"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
     def edition_count(self):
         return self._site._request("/count_editions_by_work", data={"key": self.key})
 
@@ -813,7 +820,8 @@ class Work(Thing):
                 batch += 1
             current_date = current_date - timedelta(days=1)
 
-        logger.info(f"[update-redirects] Done, processed {total}, fixed {fixed}")
+        # key=value, so log searches and dashboards can read the counts.
+        logger.info(f"job_summary job=resolve-redirects processed={total} fixed={fixed}")
 
 
 class AuthorRemoteIdConflictError(ValueError):
@@ -1045,7 +1053,7 @@ class User(Thing):
 
         return f"https://archive.org/services/img/{itemname}"
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=100, offset=0)
 

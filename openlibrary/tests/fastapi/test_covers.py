@@ -13,7 +13,11 @@ from openlibrary.utils.request_context import RequestContextVars, req_context, s
 STATE: dict = {
     "key": "/books/OL1M",
     "current": None,
-    "items": [{"id": "suggestion:edition-70", "kind": "edition", "suggestion": "edition-70", "thumb": "70-M.jpg", "details": ["Penguin", "1994"]}],
+    "suggested": "suggestion:archive-cover",
+    "items": [
+        {"id": "suggestion:archive-cover", "kind": "archive_cover", "suggestion": "archive-cover", "thumb": "cover_w360.jpg"},
+        {"id": "suggestion:edition-70", "kind": "edition", "suggestion": "edition-70", "thumb": "70-M.jpg", "details": ["Penguin", "1994"]},
+    ],
 }
 
 

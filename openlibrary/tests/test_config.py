@@ -2,67 +2,88 @@ import pytest
 import web
 
 from infogami import config
-from openlibrary.config import apply_env_overrides
+from openlibrary.config import PLUGIN_MODULES, SITE_NAME, load_config
+from openlibrary.settings import Settings
 
 
 @pytest.fixture
-def overrides(monkeypatch):
-    def set_overrides(mapping: dict[str, str]):
-        monkeypatch.setattr("openlibrary.config.ENV_OVERRIDES", mapping)
-
-    return set_overrides
-
-
-def test_env_var_replaces_nested_yaml_value(monkeypatch, overrides):
-    overrides({"SENTRY_DSN": "sentry.dsn"})
-    monkeypatch.setattr(config, "sentry", web.storage(enabled=True, dsn="from-yaml"), raising=False)
-    monkeypatch.setenv("SENTRY_DSN", "from-env")
-
-    apply_env_overrides()
-
-    assert config.sentry.dsn == "from-env"
-    assert config.sentry.enabled is True
+def infobase_configs(monkeypatch):
+    """Run load_config without infogami's YAML loader, returning what it passes to Infobase."""
+    monkeypatch.setattr("openlibrary.config.infogami.load_config", lambda config_file: None)
+    infobase_configs = []
+    monkeypatch.setattr("openlibrary.config.server.update_config", infobase_configs.append)
+    monkeypatch.setattr(config, "site", "infogami.org")
+    monkeypatch.setattr(config, "plugin_modules", [])
+    monkeypatch.setattr(config, "login_cookie_name", "infogami_session", raising=False)
+    for name in {field.split("__")[0] for field in Settings.model_fields}:
+        monkeypatch.setattr(config, name, None, raising=False)
+    monkeypatch.setattr(config, "infobase", {}, raising=False)
+    monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
+    monkeypatch.setattr("openlibrary.settings._settings", None)
+    return infobase_configs
 
 
-def test_yaml_value_kept_when_env_var_unset_or_empty(monkeypatch, overrides):
-    overrides({"SENTRY_DSN": "sentry.dsn"})
-    monkeypatch.setattr(config, "sentry", web.storage(dsn="from-yaml"), raising=False)
+def test_load_config_sets_infogami_constants(monkeypatch, infobase_configs):
+    monkeypatch.setattr("openlibrary.config.setup_infobase_config", lambda config_file: None)
 
-    monkeypatch.delenv("SENTRY_DSN", raising=False)
-    apply_env_overrides()
-    assert config.sentry.dsn == "from-yaml"
+    load_config("conf/openlibrary.yml")
 
-    monkeypatch.setenv("SENTRY_DSN", "")
-    apply_env_overrides()
-    assert config.sentry.dsn == "from-yaml"
+    assert config.login_cookie_name == "session"
+    assert config.site == SITE_NAME
+    assert config.plugin_modules == PLUGIN_MODULES
 
 
-def test_missing_parents_are_created(monkeypatch, overrides):
-    overrides({"OL_TEST_DEEP": "ol_test_section.inner.value"})
-    monkeypatch.setattr(config, "ol_test_section", None, raising=False)
-    monkeypatch.setenv("OL_TEST_DEEP", "x")
+def test_env_vars_beat_infobase_yml(monkeypatch, infobase_configs):
+    monkeypatch.setattr(config, "infobase_config_file", "infobase.yml", raising=False)
+    monkeypatch.setenv("INFOBASE_SECRET_KEY", "key-from-env")
+    monkeypatch.setenv("OL_DB_PASSWORD", "password-from-env")
 
-    apply_env_overrides()
+    load_config("conf/openlibrary.yml")
 
-    assert config.ol_test_section.inner.value == "x"
-
-
-def test_null_intermediate_section_is_replaced(monkeypatch, overrides):
-    overrides({"OL_TEST_DEEP": "ol_test_section.inner.value"})
-    monkeypatch.setattr(config, "ol_test_section", web.storage(inner=None, other=1), raising=False)
-    monkeypatch.setenv("OL_TEST_DEEP", "x")
-
-    apply_env_overrides()
-
-    assert config.ol_test_section.inner.value == "x"
-    assert config.ol_test_section.other == 1
+    [infobase] = infobase_configs
+    assert infobase["secret_key"] == "key-from-env"
+    assert infobase["db_parameters"]["password"] == "password-from-env"
+    assert infobase["db_parameters"]["database"] == "openlibrary"
 
 
-def test_top_level_key(monkeypatch, overrides):
-    overrides({"OL_TEST_TOP": "ol_test_top"})
-    monkeypatch.setattr(config, "ol_test_top", "from-yaml", raising=False)
-    monkeypatch.setenv("OL_TEST_TOP", "from-env")
+def test_infobase_section_used_without_an_infobase_file(monkeypatch, infobase_configs):
+    monkeypatch.setattr(config, "infobase_config_file", None, raising=False)
+    monkeypatch.setattr(config, "infobase", {"db_parameters": {"database": "from-section"}}, raising=False)
+    monkeypatch.setenv("INFOBASE_SECRET_KEY", "key-from-env")
 
-    apply_env_overrides()
+    load_config("conf/openlibrary.yml")
 
-    assert config.get("ol_test_top") == "from-env"
+    [infobase] = infobase_configs
+    assert infobase["db_parameters"]["database"] == "from-section"
+    assert infobase["secret_key"] == "key-from-env"
+
+
+def test_config_file_is_read_by_infogami(monkeypatch, infobase_configs):
+    read = []
+    monkeypatch.setattr("openlibrary.config.infogami.load_config", read.append)
+
+    load_config("conf/openlibrary.yml")
+
+    assert read == ["conf/openlibrary.yml"]
+
+
+def test_no_config_file_loads_env_vars_and_defaults(monkeypatch, infobase_configs):
+    def fail(config_file):
+        raise AssertionError(f"read {config_file}")
+
+    monkeypatch.setattr("openlibrary.config.infogami.load_config", fail)
+    monkeypatch.setattr(config, "db_parameters", None)
+    monkeypatch.setenv("OL_SERVERNAME", "env.example.org")
+    monkeypatch.setenv("OL_DB_HOST", "db.example.org")
+    monkeypatch.setenv("INFOBASE_SECRET_KEY", "key-from-env")
+
+    load_config(None)
+
+    assert config.site == SITE_NAME
+    assert config.plugin_modules == PLUGIN_MODULES
+    assert config.servername == "env.example.org"
+    assert web.config.db_parameters is None
+    [infobase] = infobase_configs
+    assert infobase["db_parameters"] == {"host": "db.example.org"}
+    assert infobase["secret_key"] == "key-from-env"
+    assert infobase["account_bot"] == Settings.model_fields["infobase__account_bot"].default

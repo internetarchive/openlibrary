@@ -14,7 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
-from infogami import config
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
@@ -46,7 +46,8 @@ def _resolve_ocaid_to_olid(ocaid: str) -> str | None:
     """Resolves an IA identifier to its canonical OL edition OLID, or None
     if there's no such edition."""
     ia_edition = site.get().get(f"/books/ia:{ocaid}")
-    if not ia_edition:
+    # An IA item with no OL edition comes back as a placeholder /type/edition, not a redirect, so it has no location.
+    if not ia_edition or not ia_edition.location:
         return None
     edition = site.get().get(ia_edition.location)
     return edition.key.removeprefix("/books/")
@@ -83,7 +84,7 @@ async def borrow(
                 status_code=301 if result.permanent else 303,
             )
             if result.clear_login_cookie:
-                response.delete_cookie(config.login_cookie_name)
+                response.delete_cookie(LOGIN_COOKIE_NAME)
             if result.flash:
                 set_flash_cookie(response, *result.flash)
             return response

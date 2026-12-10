@@ -24,6 +24,7 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
     models,  # noqa: F401 side effects may be needed
@@ -31,6 +32,7 @@ from openlibrary.core import (
     vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -256,7 +258,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
-        lending.get_cached_loans_of_user.memcache_delete(user.key, {})  # invalidate cache for user loans
+        lending.get_cached_loans_of_user.memcache_delete_by_args(user.key)  # invalidate cache for user loans
         home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
         return_path = f"{edition_redirect}/borrow?action={action}"
@@ -279,14 +281,14 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             flash = ("success", _("%s has been returned.") % title)
         return BorrowRedirect(edition_redirect, flash=flash)
     elif action == "join-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        lending.get_cached_user_waiting_loans.memcache_delete_by_args(user.key)  # invalidate cache for user waiting loans
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
         stats.increment("ol.loans.joinWaitlist")
         # 303, not 301: this is the result of a POST, so the redirect is
         # per-request and must not be cached against the borrow URL.
         return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        lending.get_cached_user_waiting_loans.memcache_delete_by_args(user.key)  # invalidate cache for user waiting loans
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
@@ -370,7 +372,7 @@ class borrow(delegate.page):
                 raise web.notfound()
             case BorrowRedirect():
                 if result.clear_login_cookie:
-                    web.setcookie(config.login_cookie_name, "", expires=-1)
+                    web.setcookie(LOGIN_COOKIE_NAME, "", expires=-1)
                 if result.flash:
                     add_flash_message(*result.flash)
                 raise (web.redirect if result.permanent else web.seeother)(result.url)
@@ -386,6 +388,8 @@ class borrow_status(delegate.page):
     def GET(self, key):
 
         i = web.input(callback=None)
+        if i.callback and not JS_CALLBACK_RE.match(i.callback):
+            raise web.badrequest("Invalid callback")
 
         edition = site.get().get(key)
 
@@ -414,6 +418,7 @@ class borrow_status(delegate.page):
         if i.callback:
             content_type = "text/javascript"
             output_text = f"{i.callback} ( {output_text} );"
+            web.header("X-Content-Type-Options", "nosniff")
 
         return delegate.RawText(output_text, content_type=content_type)
 

@@ -93,7 +93,6 @@
             "message": "Use a --font-size-* or --font-weight-* token (#14298)"
           }
         ],
-        "color-no-hex": null,
         "color-named": null,
         "no-descending-specificity": null,
         "no-duplicate-selectors": null,

@@ -62,6 +62,22 @@ class TestSearchFacetsPartial:
         assert "/select?q=tolkien" in caplog.text
 
     @pytest.mark.parametrize(
+        "facet_counts",
+        [None, {"facet_fields": {"subject_facet": ["Fiction", 10, "History", 5]}}],
+        ids=["no-facets", "some-facets"],
+    )
+    def test_partial_solr_result_is_a_503(self, fastapi_client, mock_solr, caplog, facet_counts):
+        solr_result = {"responseHeader": {"partialResults": True}, "response": {"numFound": 1234, "docs": []}}
+        if facet_counts is not None:
+            solr_result["facet_counts"] = facet_counts
+        mock_solr.return_value = SearchResponse.from_solr_result(solr_result, sort="", solr_select="/select?q=tolkien", time=10.0)
+        with caplog.at_level(logging.WARNING, logger="openlibrary.fastapi.shared.site_page"):
+            response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search", "query": "?q=tolkien"})
+
+        assert response.status_code == 503
+        assert "incomplete facet counts" in caplog.text
+
+    @pytest.mark.parametrize(
         "path",
         [None, "", "search", "https://example.com/search", "//example.com/search", 123],
         ids=["missing", "empty", "relative", "absolute-url", "protocol-relative-url", "not-a-string"],

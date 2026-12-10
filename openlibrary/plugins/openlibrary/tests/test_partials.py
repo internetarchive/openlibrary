@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from pydantic import ValidationError
 
 from infogami.utils import macro
+from openlibrary.core import async_cache
 from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.vendors import betterworldbooks_fmt
@@ -31,6 +32,7 @@ from openlibrary.plugins.openlibrary.partials import (
     _solr_query_to_subject_key,
     build_nearby_books_placeholder_config,
     build_stores,
+    gather_lazy_carousel_data_async,
     gather_nearby_books_async,
     get_carousel_card_data,
     normalize_carousel_layout,
@@ -468,7 +470,7 @@ def _solr_result(docs):
     return result
 
 
-# Bypass the memcache memoization so results don't leak between tests.
+# Bypass the async cache so results don't leak between tests.
 _gather_nearby_books = gather_nearby_books_async.__wrapped__
 
 
@@ -486,6 +488,20 @@ class TestGatherNearbyBooksAsync:
 
         assert docs == []
         mock_solr.select_async.assert_awaited_once_with('key:"/works/OL1W"', fields=["ddc_sort"], rows=1, request_label="NEARBY_BOOKS_ANCHOR")
+
+    @pytest.mark.asyncio
+    async def test_failure_is_not_cached(self):
+        await async_cache.cache.clear()
+        mock_solr = Mock()
+        mock_solr.escape = Solr.escape
+        mock_solr.select_async = AsyncMock(side_effect=[RuntimeError("solr down"), _solr_result([{"key": "/works/OL1W"}])])
+
+        with patch("openlibrary.plugins.worksearch.search.get_solr", return_value=mock_solr):
+            assert await gather_nearby_books_async("/works/OL1W", None, 20) is None
+            assert await gather_nearby_books_async("/works/OL1W", None, 20) == []
+            assert await gather_nearby_books_async("/works/OL1W", None, 20) == []
+
+        assert mock_solr.select_async.await_count == 2
 
     @pytest.mark.asyncio
     async def test_returns_empty_for_non_numeric_ddc_sort(self):
@@ -551,6 +567,21 @@ class TestGatherNearbyBooksAsync:
             await _gather_nearby_books('/works/OL1W" OR key:"', language=None, limit=20)
 
         assert mock_solr.select_async.call_args.args[0] == 'key:"/works/OL1W\\" OR key\\:\\""'
+
+
+class TestLazyCarouselData:
+    @pytest.mark.asyncio
+    async def test_error_is_not_cached(self):
+        await async_cache.cache.clear()
+        search = AsyncMock(side_effect=[{"docs": [], "error": "solr down"}, {"docs": [{"key": "/works/OL1W"}]}])
+
+        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", search):
+            args = ("subject:x", "new", 20, True, True)
+            assert "error" in await gather_lazy_carousel_data_async(*args)
+            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
+            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
+
+        assert search.await_count == 2
 
 
 class TestNearbyBooksParams:

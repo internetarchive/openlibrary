@@ -70,6 +70,7 @@ services:
     environment:
       - OL_CONFIG=conf/openlibrary.yml
       - OL_URL=http://web:8080/
+      - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
       - STATE_FILE=solr-update.offset
       - TRENDING_OFFSET_FILE=trending-update.offset
     volumes:
@@ -80,6 +81,14 @@ services:
 
   memcached:
     image: memcached
+    networks:
+      - webnet
+
+  # The async cache (openlibrary/core/async_cache.py), like production's Valkey in Kubernetes:
+  # nothing is persisted, and the least recently used keys are evicted when it is full.
+  valkey:
+    image: valkey/valkey:9.1
+    command: valkey-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
     networks:
       - webnet
 

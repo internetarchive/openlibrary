@@ -55,10 +55,9 @@ A review starts in one of these ways:
 It never reviews a draft or a closed PR. If you ask for a review and there's nothing to review (a
 draft, a closed PR, or a commit it already reviewed), the bot replies to say so.
 
-A PR stacked on another PR's branch, rather than master, isn't reviewed on its own: for those,
-GitHub would run the other branch's copy of the bot, which may not be merged yet. A review request
-there gets a one-time reply saying to comment `@openlibrary-bot review` instead, which runs
-master's copy.
+A PR stacked on another PR's branch, rather than master, is reviewed the same way. For those,
+GitHub would run the other branch's copy of the bot, which may not be merged yet, so a review
+request instead starts the Code Review Action workflow on master, which runs master's copy.
 
 ### What happens when you push
 
@@ -292,7 +291,6 @@ dismissing that review. The first review of a PR is always posted too.
 | ⏳ pending | `<time>` UTC: review starts now (Bot: Fast Review label). | The PR, or an issue it links to, has the `Bot: Fast Review` label, so the re-review starts without waiting. |
 | ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `Bot: No Automation`). |
 | ⏳ pending | Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer. | No review has been requested yet. |
-| ⏳ pending | Stacked on another branch. Comment @openlibrary-bot review to review it. | The PR is into another PR's branch, so pushes don't start a review. |
 | ⏳ pending | Superseded by `<commit>`: the PR changed during the review. | New commits arrived mid-review. The review was posted on this commit; the newest commit's check says when it will be reviewed. |
 | ❌ failure | N findings to address. | The review found problems that block. |
 | ❌ failure | N unresolved review threads. | No blocking findings, but some review threads are still open. |
@@ -356,7 +354,9 @@ A few more things worth knowing:
 - **Changing the lines under a comment** makes GitHub mark its thread "outdated". An outdated
   thread doesn't hold up the `code-review` check, but the bot still re-checks it and resolves it
   once the problem is fixed.
-- **A finding the bot still sees** stays open; it doesn't post the same finding again.
+- **A finding the bot still sees** stays open; it doesn't post the same finding again. Before
+  uploading a review, the bot drops any finding within 3 lines of one of its own open threads in
+  the same file, even if it's worded differently. Threads that are resolved or outdated don't count.
 
 If the bot gets something wrong in a way worth fixing, open an issue with the `Theme: Bots` label.
 

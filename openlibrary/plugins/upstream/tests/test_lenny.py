@@ -96,6 +96,8 @@ class TestPkce:
 class TestDiscovery:
     def _resp(self, payload):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -270,6 +272,8 @@ class TestTokenExchange:
         """A node is not obliged to issue one, and a borrow works without it."""
 
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -285,6 +289,8 @@ class TestTokenExchange:
 
     def test_a_response_without_a_token_raises(self, memcache, monkeypatch):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -522,6 +528,8 @@ class TestRefresher:
 
     def _post_resp(self, payload):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -572,6 +580,8 @@ class TestRefresher:
         until the node revoked the family."""
 
         class Resp:
+            status_code = 400
+
             def raise_for_status(self):
                 raise RuntimeError("400 invalid_grant")
 

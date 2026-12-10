@@ -48,6 +48,25 @@ class TestDockerCompose:
             assert "OL_DEPLOYMENT_NAME=testing" in staging_dc["services"][service_name]["environment"]
             assert "OL_DEPLOYMENT_NAME=production" in prod_dc["services"][service_name]["environment"]
 
+    def test_only_dev_and_testing_use_the_compose_valkey(self):
+        """
+        Compose merges `environment` entries by name, so OL_ASYNC_CACHE_URL set on web or fast_web in
+        compose.yaml would also reach the production VMs, which have no Valkey of their own.
+        """
+        with open(p("..", "compose.yaml")) as f:
+            root_dc: dict = yaml.safe_load(f)
+        with open(p("..", "compose.production.yaml")) as f:
+            prod_dc: dict = yaml.safe_load(f)
+        assert prod_dc["services"]["valkey"]["profiles"] == ["ol-never"]
+
+        for service_name in ("web", "fast_web"):
+            for dc in (root_dc, prod_dc):
+                assert not any(env.startswith("OL_ASYNC_CACHE_URL=") for env in dc["services"][service_name]["environment"])
+            for compose_file in ("compose.override.yaml", "compose.staging.yaml"):
+                with open(p("..", compose_file)) as f:
+                    env = yaml.safe_load(f)["services"][service_name]["environment"]
+                assert "OL_ASYNC_CACHE_URL=redis://valkey:6379/" in env, f"{compose_file} {service_name}"
+
     def test_node_exporter_matches_across_environments(self):
         """
         node-exporter should be configured identically in staging and production

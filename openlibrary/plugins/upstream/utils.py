@@ -51,7 +51,7 @@ from infogami.utils.view import (
 from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context
+from openlibrary.utils import normalize_subject_name, request_context, server_timing
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -743,6 +743,24 @@ def get_abbrev_from_full_lang_name(input_lang_name: str, languages=None) -> str:
     return target_abbrev
 
 
+@public
+def is_http_url(url: object) -> bool:
+    """True for an absolute http(s) URL with a host, the only kind of
+    user-supplied URL that is safe to render as a link to another site."""
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def has_unsafe_url_scheme(url: object) -> bool:
+    """True if url names a scheme other than http(s), such as javascript: or data:.
+    A value with no scheme, like a bare domain, is not unsafe."""
+    if not isinstance(url, str):
+        return False
+    return urlparse(url.strip()).scheme not in ("", "http", "https")
+
+
 def is_safe_redirect(url: str) -> bool:
     if not url:
         return False
@@ -1199,11 +1217,24 @@ def _get_identifier_config(identifier: Literal["work", "edition", "author"]) -> 
 from openlibrary.core.olmarkdown import OLMarkdown
 
 
-def get_markdown(text: str, safe_mode: bool = False) -> OLMarkdown:
+def get_markdown(text: str, safe_mode: bool = False, macros: bool = True) -> OLMarkdown:
     md = OLMarkdown(source=text, safe_mode=safe_mode)
-    view._register_mdx_extensions(md)
+    if macros:
+        view._register_mdx_extensions(md)
+    else:
+        view.mdx_footnotes.makeExtension({}).extendMarkdown(md, view.markdown.__dict__)
     md.postprocessors += view.wiki_processors
     return md
+
+
+@public
+def format_user_text(text: str | None) -> str:
+    """Sanitized HTML for markdown that any patron can edit, such as a list description or an author bio.
+
+    Unlike infogami's format(), {{Macro()}} calls stay plain text. Macro output is not sanitized,
+    so only pages that trusted editors control (wiki pages, tags) may run macros.
+    """
+    return get_markdown(web.safeunicode(text or ""), macros=False).convert()
 
 
 class HTML(str):
@@ -1359,7 +1390,10 @@ def _get_blog_feeds():
     url = "https://blog.openlibrary.org/feed/"
     try:
         stats.begin("get_blog_feeds", url=url)
-        tree = ET.fromstring(requests.get(url).text)
+        with server_timing.timed("blog-feed") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
+        tree = ET.fromstring(response.text)
     except Exception:
         # Handle error gracefully.
         logging.getLogger("openlibrary").error("Failed to fetch blog feeds", exc_info=True)
@@ -1533,7 +1567,7 @@ def markdown_excerpt(text: str, max_length: int = 200) -> str:
 
     Cuts at a word boundary and adds an ellipsis when the text is longer than max_length.
     """
-    html = get_markdown(str(text or "")).convert()
+    html = get_markdown(str(text or ""), macros=False).convert()
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.DOTALL | re.IGNORECASE)
     plain = " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
     plain = re.sub(r" ([,.;:!?)])", r"\1", plain)
@@ -1703,8 +1737,7 @@ def setup() -> None:
     web.template.Template.globals["phrase_query"] = phrase_query
     web.template.Template.globals["all_words_query"] = all_words_query
 
-    if config.get("use_gzip") is True:
-        config.middleware.append(GZipMiddleware)
+    config.middleware.append(GZipMiddleware)
 
 
 if __name__ == "__main__":

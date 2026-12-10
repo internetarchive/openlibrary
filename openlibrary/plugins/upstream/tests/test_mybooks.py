@@ -513,3 +513,11 @@ class TestPendingActionBanner:
 
         assert '<a href="/works/OL1W" class="pending-action-link"' in html
         assert 'data-ol-link-track="PreserveIntent|Continue"' in html
+
+
+class TestMyBooksTemplateUnknownUser:
+    def test_username_is_escaped_in_the_404_body(self, mock_site, monkeypatch):
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        with pytest.raises(web.HTTPError) as exc_info:
+            mybooks.MyBooksTemplate('<img src=x onerror="alert(1)">', "books")
+        assert exc_info.value.data == "User &lt;img src=x onerror=&quot;alert(1)&quot;&gt;"

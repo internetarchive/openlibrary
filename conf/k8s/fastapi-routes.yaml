@@ -74,14 +74,11 @@ fastapiRoutes:
     - GET POST /books/{olid}/covers.json
     - GET /borrow/ia/{ocaid}
     - GET /browse.json
-    - GET /cdn/graphite/{name}
-    - GET /cdn/snippets/{annotation_id}
     - GET /docs
     - GET /docs/oauth2-redirect
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
-    - GET /languages.json
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
     - GET /lists/{olid}/editions.json
@@ -120,6 +117,7 @@ fastapiRoutes:
     - GET /search/facets.json
     - GET /search/inside.json
     - GET /search/lists.json
+    - GET POST /search/status.json
     - GET /series/{list_id}.json
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
@@ -146,7 +144,10 @@ fastapiRoutes:
     - POST /account/logout
     - GET /awards/count.json
     - GET /cdn/archive.org/{filename}
+    - GET /cdn/graphite/{name}
+    - GET /cdn/snippets/{annotation_id}
     - DELETE /check-ins/{check_in_id}
+    - GET /languages.json
     - GET /observations.json
     - GET /partials/ReadingState.json
     - GET /people/{username}/follows.json

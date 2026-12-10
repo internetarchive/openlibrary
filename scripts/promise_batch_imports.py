@@ -163,6 +163,7 @@ def batch_import(promise_id, batch_size=1000, dry_run=False):
     batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks]
     for i in range(0, len(batch_items), batch_size):
         batch.add_items(batch_items[i : i + batch_size])
+    return len(batch_items)
 
 
 def get_promise_items_url(start_date: str, end_date: str):
@@ -211,15 +212,16 @@ def main(ol_config: str, dates: str, dry_run: bool = False):
 
     if not identifiers:
         logger.info("No promise items found for date(s) %s", dates)
-        return
 
     if not dry_run:
         load_config(ol_config)
 
+    records = 0
     for promise_id in identifiers:
         if dry_run:
             print([promise_id, dry_run], flush=True)
-        batch_import(promise_id, dry_run=dry_run)
+        records += batch_import(promise_id, dry_run=dry_run) or 0
+    print(f"job_summary job=import-promise-items promise_items={len(identifiers)} records={records}", flush=True)
 
 
 if __name__ == "__main__":

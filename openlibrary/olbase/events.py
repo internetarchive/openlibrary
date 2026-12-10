@@ -15,6 +15,7 @@ import re
 import eventer
 
 from infogami.infobase import config, server
+from openlibrary.core import cache
 from openlibrary.utils import olmemcache
 
 logger = logging.getLogger("openlibrary.olbase")
@@ -48,12 +49,15 @@ def trigger_subevents(event):
 
 @eventer.bind("infobase.edit")
 def invalidate_memcache(changeset):
-    """Invalidate memcache entries effected by this change."""
+    """Invalidate the memoized entries effected by this change, in memcached and, if they live there, in Valkey."""
+    if not (keys := MemcacheInvalidater().find_keys(changeset)):
+        return
+    logger.info("invalidating %s", keys)
+    # memcached is always cleared: processes with memoize_tuple_keys_to_valkey off still read it.
     if memcache_client := get_memcache():
-        keys = MemcacheInvalidater().find_keys(changeset)
-        if keys:
-            logger.info("invalidating %s", keys)
-            memcache_client.delete_multi(keys)
+        memcache_client.delete_multi(keys)
+    if (tuple_key_cache := cache.memoize_cache("memcache", tuple_key=True)) is cache.valkey_cache:
+        tuple_key_cache.delete_multi(keys)
 
 
 class MemcacheInvalidater:

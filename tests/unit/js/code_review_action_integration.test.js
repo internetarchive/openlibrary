@@ -19,9 +19,10 @@ const SCRIPTS = join(ROOT, '.github', 'scripts', 'code_review');
 const load = createRequire(import.meta.url);
 const range = load(join(SCRIPTS, 'range.cjs'));
 const analyzeGate = load(join(SCRIPTS, 'analyze_gate.cjs'));
+const gate = load(join(SCRIPTS, 'gate.cjs'));
 const post = load(join(SCRIPTS, 'post.cjs'));
 const pending = load(join(SCRIPTS, 'pending.cjs'));
-const { SECURITY_REVIEW_STATUS } = load(join(SCRIPTS, 'shared.cjs'));
+const { SECURITY_REVIEW_STATUS, SUGGESTION_MARKER } = load(join(SCRIPTS, 'shared.cjs'));
 const status = load(join(SCRIPTS, 'status.cjs'));
 
 // Run a step function with injected globals, as the workflow's github-script step does.
@@ -937,6 +938,84 @@ test('analyze-gate: a finding with a line or a file in the PR counts; one about 
     assert.equal(await countFor([{ path: 'elsewhere.py', line: 1 }]), '0', 'a file outside the PR: a note');
     assert.equal(await countFor([{}]), '0', 'no path: a note');
     assert.equal(await countFor([{}], { INLINE_KEY_ISSUES: 'false' }), '1', 'inline comments off: every finding is in the summary and blocks');
+});
+
+// ===================== A finding an open thread already covers isn't posted again =====================
+const botThread = (over = {}) => ({
+    id: 'PRRT_1',
+    isResolved: false,
+    isOutdated: false,
+    path: 'x',
+    line: 1,
+    startLine: null,
+    comments: { nodes: [{ author: { login: 'openlibrary-bot' }, body: '**MEDIUM · Correctness — t**' }] },
+    ...over
+});
+const gateWithThreads = async (findings, reviewThreads, env = { PR: '15002' }) => {
+    const review = cleanReview();
+    review.dimensions.correctness = { status: 'findings' };
+    review.findings = findings.map(f => ({ dimension: 'correctness', severity: 'medium', confidence: 8, title: 'reworded', body: 'b', ...f }));
+    writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
+    writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,9 +1,9 @@\n+1\n+2\n+3\n+4\n+5\n+6\n+7\n+8\n+9\n');
+    const { github } = mockGitHub({ reviewThreads });
+    const res = await runScript(analyzeGate.gateAnalysis, { github, context, env: { GITHUB_WORKSPACE: dir, ...env } });
+    const written = JSON.parse(readFileSync(join(dir, 'review.json'), 'utf8'));
+    // `post` checks the uploaded file with the gate again and posts nothing if it fails.
+    assert.ok(gate.check(written, readFileSync(join(dir, 'review.diff'), 'utf8')).publish, 'the uploaded review passes the gate again');
+    return { res, kept: written.findings, written };
+};
+test('analyze-gate: a finding on the lines of an open bot thread is dropped and not counted', async () => {
+    const { res, kept } = await gateWithThreads([{ path: 'x', line: 2 }], [botThread()]);
+    assert.deepEqual(kept, []);
+    assert.equal(res.outputs.public_findings_count, '0');
+});
+test('analyze-gate: a dimension keeps its other findings when one is dropped', async () => {
+    const { kept, written } = await gateWithThreads(
+        [
+            { path: 'x', line: 1 },
+            { path: 'x', line: 9, title: 'other' }
+        ],
+        [botThread()]
+    );
+    assert.deepEqual(
+        kept.map(f => f.title),
+        ['other']
+    );
+    assert.equal(written.dimensions.correctness.status, 'findings');
+});
+test('analyze-gate: a finding elsewhere in the file, or near a thread that does not count, is kept', async () => {
+    const keptWith = async (finding, threads) => (await gateWithThreads([finding], threads)).kept.length;
+    assert.equal(await keptWith({ path: 'x', line: 8 }, [botThread()]), 1, 'more than 3 lines away');
+    assert.equal(await keptWith({ path: 'y', line: 1 }, [botThread()]), 1, 'another file');
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [botThread({ isResolved: true })]), 1, 'a resolved thread');
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [botThread({ isOutdated: true })]), 1, 'an outdated thread');
+    const byPerson = botThread({ comments: { nodes: [{ author: { login: 'someone' }, body: 'hm' }] } });
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [byPerson]), 1, 'a thread someone else opened');
+    const suggestion = botThread({ comments: { nodes: [{ author: { login: 'openlibrary-bot' }, body: `${SUGGESTION_MARKER}\nx` }] } });
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [suggestion]), 1, "a suggestion thread, which doesn't block");
+});
+test('analyze-gate: a file-level finding repeats only a file-level thread', async () => {
+    assert.equal((await gateWithThreads([{ path: 'x' }], [botThread({ line: null })])).kept.length, 0);
+    assert.equal((await gateWithThreads([{ path: 'x' }], [botThread()])).kept.length, 1);
+    assert.equal((await gateWithThreads([{ path: 'x', line: 1 }], [botThread({ line: null })])).kept.length, 1);
+});
+test('analyze-gate: a multi-line thread covers findings inside its range', async () => {
+    assert.equal((await gateWithThreads([{ path: 'x', line: 9 }], [botThread({ startLine: 5, line: 6 })])).kept.length, 0);
+});
+test('analyze-gate: if the threads cannot be read, every finding is kept', async () => {
+    const review = cleanReview();
+    review.dimensions.correctness = { status: 'findings' };
+    review.findings = [{ dimension: 'correctness', severity: 'medium', confidence: 8, title: 't', body: 'b', path: 'x', line: 1 }];
+    writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
+    writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
+    const { github } = mockGitHub();
+    github.graphql = async () => {
+        throw new Error('boom');
+    };
+    const res = await runScript(analyzeGate.gateAnalysis, { github, context, env: { GITHUB_WORKSPACE: dir, PR: '15002' } });
+    assert.equal(res.failed, null);
+    assert.equal(res.outputs.public_findings_count, '1');
+    assert.equal(res.warnings.length, 1);
 });
 test('post: a LOW finding becomes a suggestion in the summary, not a blocking inline thread', async () => {
     const review = cleanReview();

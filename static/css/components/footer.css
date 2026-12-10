@@ -1,107 +1,164 @@
-/* stylelint-disable selector-max-specificity */
-div#footer-content {
-  max-width: 1060px;
-  margin: var(--spacing-stack-xs) auto;
-  padding: 20px;
-}
+/**
+ * Site footer
+ * ===========
+ * Rendered by openlibrary/templates/shell/footer.html.jinja: a brand column
+ * (name, one line about the site, Donate button, social links) beside the
+ * link groups, then a base row: the Internet Archive line and Terms of
+ * Service, then the deployed version and the language list.
+ */
 
-div#footer-links {
-  display: flex;
-  margin-left: var(--spacing-inline-lg);
+.site-footer {
+  margin-top: var(--spacing-section-gap);
+  border-top: 1px solid var(--color-border-muted);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-body);
+  font-size: var(--font-size-label-medium);
   line-height: var(--line-height-list);
 }
 
-#footer-content div {
-  flex: 1;
-  flex-wrap: wrap;
+.site-footer__inner {
+  box-sizing: border-box;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: var(--spacing-3xl) var(--spacing-xl) var(--spacing-xl);
+}
+
+.site-footer__top {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: var(--spacing-3xl) var(--spacing-5xl);
+}
+
+.site-footer__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-md);
+}
+
+.site-footer__brand p {
+  margin: 0;
+  font-size: inherit;
+}
+
+.site-footer__brand .site-footer__name {
+  color: var(--color-text);
+  font-family: var(--font-family-title);
+  font-size: var(--font-size-body-xlarge);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+
+.site-footer__about {
+  max-width: 28ch;
+}
+
+.site-footer__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--spacing-2xl) var(--spacing-lg);
+}
+
+.site-footer__heading {
+  margin: 0 0 var(--spacing-sm);
+  color: var(--color-text-secondary);
   font-family: var(--font-family-body);
-  min-width: 150px;
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  line-height: var(--line-height-list);
+  text-transform: var(--text-transform-overline);
 }
 
-footer {
-  display: flex;
-  width: 100%;
-  bottom: 0;
+.site-footer__list,
+.site-footer__social,
+.site-footer .locale-options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-footer__list li {
+  padding-block: 1px;
+}
+
+.site-footer__list li,
+.site-footer__social li,
+.site-footer .locale-options li {
+  margin: 0;
+  font-size: inherit;
+}
+
+/* Two classes so these beat the global `a:link` and `a:visited` rules. */
+.site-footer .site-footer__link {
+  display: inline-block;
+  padding-block: var(--spacing-3xs);
+  color: var(--color-text);
   font-size: var(--font-size-body-small);
+  text-decoration: none;
 }
 
-footer #footer-details {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .site-footer .site-footer__link:hover {
+    text-decoration: underline;
+  }
+}
+
+.site-footer__social {
   display: flex;
-  width: 100%;
+  gap: var(--spacing-3xs);
+  /* Lines the first glyph up with the column's text edge. */
+  margin-inline-start: calc(-1 * var(--spacing-xs));
 }
 
-footer h2 {
-  color: var(--color-text);
-  font-size: inherit;
-  margin: 0;
-}
-
-footer hr {
-  border: 0;
-  border-top: 1px solid var(--color-border-muted);
-  margin: 20px 0;
-}
-
-footer ul {
-  padding: 0;
-  margin: 0;
-}
-
-footer ul li {
-  font-size: inherit;
-  list-style-type: none;
-  white-space: nowrap;
-  margin: var(--spacing-stack-xs) 0;
-}
-
-.footer-icon {
+.site-footer .site-footer__social-link {
   display: inline-flex;
-  width: 35px;
-  height: 35px;
-  cursor: pointer;
-  background-color: var(--dark-grey);
-  border-radius: 3px;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-medium);
+  height: var(--control-height-medium);
+  border-radius: var(--border-radius-button);
+  color: var(--color-text-secondary);
 }
 
-.footer-icon img {
-  padding: var(--spacing-inset-sm);
+@media (hover: hover) and (pointer: fine) {
+  .site-footer .site-footer__social-link:hover {
+    background: var(--color-hover-overlay);
+    color: var(--color-text);
+  }
 }
 
-#footer-links ul li a {
-  color: var(--dark-blue);
+.site-footer__base {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-lg);
+  margin-top: var(--spacing-2xl);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border-muted);
 }
 
-#footer-links div {
-  margin: 20px 0;
-  padding: 0;
+.site-footer__legal,
+.site-footer__settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-lg);
 }
 
-/* Logo in far left of footer */
-img#archive-logo {
-  margin-right: var(--spacing-inline-lg);
-  padding: 0;
-  height: 27.5px;
-  opacity: 0.7;
+.site-footer__base p {
+  margin: 0;
+  font-size: inherit;
 }
 
-/* Legal information */
-div#legal-details {
-  flex: 0.9;
-  margin-bottom: var(--spacing-stack-sm);
+.site-footer__base p a:link,
+.site-footer__base p a:visited {
+  color: inherit;
 }
 
-/* Github version shown in bottom right corner of footer */
-div#version-details {
-  text-align: right;
-  flex: 0.1;
-  margin-top: var(--spacing-stack-sm);
-}
-
-/* FIXME: merge with above CSS rule? */
-.version {
-  color: var(--color-text);
-  border: 1px solid var(--color-border-muted);
-  border-radius: 3px;
-  padding: var(--spacing-inset-sm);
+@media (max-width: 767px) {
+  .site-footer__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

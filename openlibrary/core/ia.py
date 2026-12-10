@@ -23,13 +23,6 @@ session = httpx.Client(transport=server_timing.TimedSyncTransport("ia"))
 get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("ia")))
 
 
-def setup(config):
-    """Initializes this module from openlibrary config."""
-    global IA_BASE_URL
-
-    IA_BASE_URL = config.get("ia_base_url", "https://archive.org")
-
-
 def get_api_response(url: str, params: dict | None = None) -> dict:
     """
     Makes an API GET request to archive.org, collects stats
@@ -247,11 +240,8 @@ class ItemEdition(dict):
                     return "no-imagecount"
 
         # items start with these prefixes are not books
-        ignore_prefixes = config.get("ia_ignore_prefixes", [])
-        for prefix in ignore_prefixes:
-            # ignore all JSTOR items
-            if itemid.startswith(prefix):
-                return "prefix-blacklisted"
+        if itemid.startswith(("jstor-", "imslp-", "nasa_techdoc_", "gov.uscourts.", "pdfymirrors")):
+            return "prefix-blacklisted"
 
         # Anand - Oct 2013
         # If an item is with noindex=true and it is not marked as
