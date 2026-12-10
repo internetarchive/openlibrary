@@ -73,17 +73,17 @@ export class OlToggle extends FormAssociatedMixin(FocusableHostMixin(LitElement)
         focusRingLayered,
         css`
             :host {
-                --toggle-track-width: 36px;
-                --toggle-track-height: 20px;
-                --toggle-knob-size: 16px;
+                --toggle-track-width: 32px;
+                --toggle-track-height: 18px;
+                --toggle-knob-size: 14px;
                 --toggle-knob-inset: 2px;
                 --toggle-gap: 10px;
                 /* Knob shape change on press: stretched along the track and
-               squashed, as scale factors (18×14px on the 16px knob), large
+               squashed, as scale factors (16×12px on the 14px knob), large
                enough that the deformation stays visible. Hover deliberately
                leaves the knob alone. */
-                --toggle-knob-press-scale-x: 1.125;
-                --toggle-knob-press-scale-y: 0.875;
+                --toggle-knob-press-scale-x: calc(16 / 14);
+                --toggle-knob-press-scale-y: calc(12 / 14);
 
                 /* Current deformation, set by the press rule below. */
                 --_toggle-knob-scale-x: 1;
@@ -136,6 +136,23 @@ export class OlToggle extends FormAssociatedMixin(FocusableHostMixin(LitElement)
             :host(:disabled) .toggle {
                 opacity: 0.5;
                 cursor: not-allowed;
+            }
+
+            /* The switch sits on the label's first line, as a radio does, so a
+           label that wraps or carries a second line doesn't pull it down to
+           the middle. Whichever of the track and the line is shorter is
+           centred on the other. The button variant has a fixed height and
+           stays centred. */
+            :host(:not([variant='button'])) .toggle {
+                align-items: flex-start;
+            }
+
+            :host(:not([variant='button'])) .toggle__switch {
+                margin-block-start: max(0px, calc((1lh - var(--toggle-track-height)) / 2));
+            }
+
+            :host(:not([variant='button'])) .toggle__text {
+                margin-block-start: max(0px, calc((var(--toggle-track-height) - 1lh) / 2));
             }
 
             /* ── The switch ─────────────────────────────────────────────────── */

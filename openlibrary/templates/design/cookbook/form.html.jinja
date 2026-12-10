@@ -1,7 +1,8 @@
 {#
   Recipe: a page with a form. Ruled groups, each with its legend in a left
   column. A field reads straight down: label, help, control, then its error.
-  Switches and short menus stay on one line. One primary action at the left.
+  Every control starts on the same left edge, and a switch leads its row the
+  way a radio does. One primary action at the left.
 #}
 {% import "design/cookbook/_parts.html.jinja" as parts %}
 {% set LANGUAGES = "[{\"value\":\"en\",\"label\":\"English\"},{\"value\":\"es\",\"label\":\"Spanish\"},{\"value\":\"fr\",\"label\":\"French\"},{\"value\":\"de\",\"label\":\"German\"},{\"value\":\"hi\",\"label\":\"Hindi\"},{\"value\":\"ja\",\"label\":\"Japanese\"}]" %}
@@ -69,7 +70,7 @@
                            autocomplete="address-level2">
                 </div>
             </div>
-            <div class="ol-field ol-field--inline">
+            <div class="ol-field">
                 <span class="ol-field__label">Reading language</span>
                 <div class="ol-field__control">
                     <ol-options-popover name="language" label="Choose a language" selected="en" show-selection aria-label="Reading language" items="{{ LANGUAGES }}">
@@ -93,21 +94,21 @@
         </fieldset>
         <fieldset class="ol-form__group ol-form__group--split">
             <legend class="ol-form__legend">Email</legend>
-            <div class="ol-field ol-field--inline">
-                <span class="ol-field__label" id="cb-due-label">Due date reminders</span>
-                <p class="ol-field__help">Three days before a loan ends.</p>
-                <div class="ol-field__control">
-                    <ol-toggle name="due" checked accessible-label="Due date reminders">
-                    </ol-toggle>
-                </div>
+            <div class="ol-field ol-field--switch">
+                <ol-toggle name="due" checked accessible-label="Due date reminders">
+                    <span class="ol-field__text">
+                        <span class="ol-field__label">Due date reminders</span>
+                        <span class="ol-field__help">Three days before a loan ends.</span>
+                    </span>
+                </ol-toggle>
             </div>
-            <div class="ol-field ol-field--inline">
-                <span class="ol-field__label" id="cb-news-label">Monthly newsletter</span>
-                <p class="ol-field__help">New features and what the community has been reading.</p>
-                <div class="ol-field__control">
-                    <ol-toggle name="news" accessible-label="Monthly newsletter">
-                    </ol-toggle>
-                </div>
+            <div class="ol-field ol-field--switch">
+                <ol-toggle name="news" accessible-label="Monthly newsletter">
+                    <span class="ol-field__text">
+                        <span class="ol-field__label">Monthly newsletter</span>
+                        <span class="ol-field__help">New features and what the community has been reading.</span>
+                    </span>
+                </ol-toggle>
             </div>
         </fieldset>
         <div class="ol-form__actions">
