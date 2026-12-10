@@ -8,7 +8,9 @@ import web
 from markupsafe import Markup
 
 from openlibrary.book_providers import Acquisition, AcquisitionAccessLiteral
+from openlibrary.core import cache
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.mocks import mock_memcache
 from openlibrary.plugins.upstream import borrow
 
 
@@ -88,6 +90,45 @@ class TestMutatingActionsArePostOnly:
         """The fix must not break the legitimate POST path."""
         _result, s3_loan_api = self._handle(action, is_post=True)
         s3_loan_api.assert_called_once()
+
+
+class TestBorrowInvalidatesPatronCaches:
+    """The cached loans and waiting list are stored under the real memoize key, so the handler must delete exactly that key."""
+
+    @pytest.mark.parametrize(
+        ("action", "memoized_name"),
+        [
+            ("return", "get_cached_loans_of_user"),
+            ("join-waitinglist", "get_cached_user_waiting_loans"),
+            ("leave-waitinglist", "get_cached_user_waiting_loans"),
+        ],
+    )
+    def test_the_cached_entry_is_removed(self, action, memoized_name):
+        user = MagicMock(key="/people/reader")
+        user.has_borrowed.return_value = False
+        edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M", title="Some Title")
+        edition.url.return_value = "/books/OL1M/Some_Title"
+        memoized = cache.memcache_memoize(lambda user_key: [], key_prefix=f"test.{memoized_name}")
+        memoized._memcache = mock_memcache.Client([])
+        memoized.memcache_set((user.key,), {}, ["stale"], 0)
+        assert memoized.memcache_get((user.key,), {}) is not None
+
+        with ExitStack() as stack:
+            p = stack.enter_context
+            mock_site = p(patch("openlibrary.plugins.upstream.borrow.site"))
+            mock_site.get.return_value.get.return_value = edition
+            p(patch("openlibrary.book_providers.get_book_provider", return_value=None))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_availability_async", return_value={}))
+            p(patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=user))
+            p(patch("openlibrary.plugins.upstream.borrow.OpenLibraryAccount.get_by_email", return_value=MagicMock(itemname="ia_item")))
+            p(patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"s3_key": "x"}))
+            p(patch(f"openlibrary.plugins.upstream.borrow.lending.{memoized_name}", memoized))
+            p(patch("openlibrary.plugins.upstream.borrow.home_member"))
+            p(patch("openlibrary.plugins.upstream.borrow.stats"))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
+            borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
+
+        assert memoized.memcache_get((user.key,), {}) is None
 
 
 class TestBorrowPostCore:
