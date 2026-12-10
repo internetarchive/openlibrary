@@ -1,6 +1,7 @@
 import pytest
 
 from openlibrary.core import async_cache
+from openlibrary.utils import server_timing
 
 
 @pytest.mark.parametrize(
@@ -17,3 +18,19 @@ from openlibrary.core import async_cache
 )
 def test_redis_options_fill_only_what_the_url_leaves_out(url, expected):
     assert async_cache.redis_options(url) == expected
+
+
+@pytest.mark.asyncio
+async def test_valkey_commands_are_timed_even_when_it_is_down():
+    def valkey_calls() -> float:
+        return server_timing.CALL_SECONDS.labels(server_timing._server, "valkey", "ok")._sum.get()
+
+    # Nothing listens on port 1: the command fails at once, and cashews reads that as a miss.
+    async_cache.configure("redis://127.0.0.1:1/")
+    try:
+        before = valkey_calls()
+        assert await async_cache.cache.get("k") is None
+        assert valkey_calls() > before
+    finally:
+        await async_cache.close()
+        async_cache.configure("mem://")
