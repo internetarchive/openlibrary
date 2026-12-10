@@ -10,6 +10,7 @@ snapshot at once instead of on its next tick.
 
 import asyncio
 import logging
+import secrets
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
@@ -22,8 +23,9 @@ from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from infogami import config
 from openlibrary.accounts import get_current_user
-from openlibrary.core import async_cache, cache
+from openlibrary.core import async_cache
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
@@ -44,7 +46,7 @@ from openlibrary.plugins.openlibrary.status import (
     status_page_values,
 )
 from openlibrary.settings import get_settings
-from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
+from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY, SolrUpdaterStatus
 from openlibrary.utils.async_utils import cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.fastapi.status")
@@ -135,11 +137,10 @@ class SearchStatus(BaseModel):
     )
 
 
-# Plain def: the memcache client is sync, so the route runs in the threadpool.
 @public_router.get("/search/status.json", response_model=SearchStatus)
-def search_status() -> SearchStatus:
-    """How up to date search is, from the progress the Solr updater saves to memcache after each batch."""
-    progress = cache.get_memcache().get(SOLR_UPDATER_STATUS_KEY)
+async def search_status() -> SearchStatus:
+    """How up to date search is, from the progress the Solr updater saves after each batch."""
+    progress = await async_cache.cache.get(SOLR_UPDATER_STATUS_KEY)
     if not progress or not progress.get("indexed_through"):
         return SearchStatus(state="unknown")
     now = datetime.now(UTC)
@@ -165,6 +166,23 @@ def search_status() -> SearchStatus:
         updater_last_seen=updater_last_seen,
         catch_up_at=catch_up_at,
     )
+
+
+@public_router.post("/search/status.json", status_code=status.HTTP_204_NO_CONTENT)
+async def save_search_status(progress: SolrUpdaterStatus, key: str | None = None) -> None:
+    """Save the Solr updater's progress, which can't reach Valkey itself.
+
+    This endpoint is a holdover until the Solr updater can write to Valkey directly.
+    The updater sends the ``solr_updater_status_secret`` setting as the ``key`` query parameter.
+    Without that setting the endpoint stays closed.
+    """
+    # TODO: Drop this endpoint once the Solr updater can reach Valkey directly.
+    secret = config.get("solr_updater_status_secret")
+    if secret is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    if key is None or not secrets.compare_digest(key, secret):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+    await async_cache.cache.set(SOLR_UPDATER_STATUS_KEY, progress.model_dump(mode="json"))
 
 
 class PRsRequest(BaseModel):
@@ -267,10 +285,16 @@ async def deploy_status() -> dict[str, bool | str]:
 
 
 @pages.get("/status")
-def status_page(user: CurrentUserDep) -> SitePage:
-    """Server status, plus the testing-environment panel for maintainers. Sync: it reads files and infobase."""
+async def status_page(user: CurrentUserDep) -> SitePage:
+    """Server status, plus the testing-environment panel for maintainers."""
+    search = await search_status()
+    return await run_in_threadpool(_render_status_page, user, search)
+
+
+def _render_status_page(user: CurrentUserDep, search: SearchStatus) -> SitePage:
+    """The blocking part of the page: it reads files and infobase."""
     # The shell's user has no maintainer flag, so only logged-in visitors pay for this second lookup.
     full_user = get_current_user() if user else None
     values = status_page_values(is_maintainer=bool(full_user and full_user.is_maintainer()))
-    body = render_jinja_template("status.html.jinja", search=search_status(), local_dev=get_ol_env().LOCAL_DEV, **values)
+    body = render_jinja_template("status.html.jinja", search=search, local_dev=get_ol_env().LOCAL_DEV, **values)
     return SitePage(body, page=PageMeta(title=_("Open Library server status"), cssfile="status"))

@@ -2,11 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from openlibrary.core import cache
+from infogami import config
+from openlibrary.core import async_cache
 from openlibrary.fastapi.status import pages
 from openlibrary.plugins.openlibrary import status as status_module
 from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
@@ -33,7 +35,7 @@ def client(site_page_app, monkeypatch) -> TestClient:
     monkeypatch.setattr(status_module, "status_info", {"Host": "ol-dev1"})
     monkeypatch.setattr(status_module, "get_dev_merged_status", lambda: status_module.DevMergedStatus.from_output(DEV_MERGED_OUTPUT))
     monkeypatch.setattr(status_module, "_load_testing_state", lambda: status_module.TestingState(last_deploy_at="", prs=[]))
-    monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: None))
+    monkeypatch.setattr(async_cache.cache, "get", AsyncMock(return_value=None))
 
     def current_user():
         user = site.get().get_user()
@@ -127,7 +129,7 @@ def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta, backlo
         "updated_at": (now - last_seen).isoformat(),
         "backlog_shrink_rate": backlog_shrink_rate,
     }
-    monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: progress if key == SOLR_UPDATER_STATUS_KEY else None))
+    monkeypatch.setattr(async_cache.cache, "get", AsyncMock(return_value=progress))
 
 
 @pytest.mark.parametrize(
@@ -161,7 +163,7 @@ def test_search_status_estimates_when_search_catches_up(fastapi_client, monkeypa
 
 
 def test_search_status_before_the_updater_saves_anything(fastapi_client, monkeypatch):
-    monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: None))
+    monkeypatch.setattr(async_cache.cache, "get", AsyncMock(return_value=None))
 
     assert fastapi_client.get("/search/status.json").json() == {
         "state": "unknown",
@@ -171,3 +173,52 @@ def test_search_status_before_the_updater_saves_anything(fastapi_client, monkeyp
         "updater_last_seen": None,
         "catch_up_at": None,
     }
+
+
+def _progress_payload() -> dict:
+    now = datetime.now(UTC)
+    return {
+        "transaction": 1000,
+        "force_update": 0,
+        "indexed_through": (now - timedelta(minutes=5)).isoformat(),
+        "latest_transaction": 1250,
+        "updated_at": now.isoformat(),
+        "backlog_shrink_rate": None,
+    }
+
+
+def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client, monkeypatch):
+    monkeypatch.setattr(config, "solr_updater_status_secret", "s3cret", raising=False)
+    set_mock = AsyncMock()
+    monkeypatch.setattr(async_cache.cache, "set", set_mock)
+
+    response = fastapi_client.post("/search/status.json", params={"key": "s3cret"}, json=_progress_payload())
+
+    assert response.status_code == 204
+    key, saved = set_mock.await_args.args
+    assert key == SOLR_UPDATER_STATUS_KEY
+    assert saved["transaction"] == 1000
+    assert saved["latest_transaction"] == 1250
+
+
+@pytest.mark.parametrize("key", [None, "wrong"])
+def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client, monkeypatch, key):
+    monkeypatch.setattr(config, "solr_updater_status_secret", "s3cret", raising=False)
+    set_mock = AsyncMock()
+    monkeypatch.setattr(async_cache.cache, "set", set_mock)
+
+    response = fastapi_client.post("/search/status.json", params={"key": key} if key else {}, json=_progress_payload())
+
+    assert response.status_code == 403
+    set_mock.assert_not_awaited()
+
+
+def test_saving_search_status_is_closed_without_a_configured_secret(fastapi_client, monkeypatch):
+    monkeypatch.setattr(config, "solr_updater_status_secret", None, raising=False)
+    set_mock = AsyncMock()
+    monkeypatch.setattr(async_cache.cache, "set", set_mock)
+
+    response = fastapi_client.post("/search/status.json", params={"key": "anything"}, json=_progress_payload())
+
+    assert response.status_code == 404
+    set_mock.assert_not_awaited()

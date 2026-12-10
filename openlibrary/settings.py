@@ -156,6 +156,9 @@ class Settings(YamlFileSettings):
     admin_password: SecretStr | None = Field(None, validation_alias="OL_ADMIN_PASSWORD")
     otp_seed: SecretStr | None = Field(None, validation_alias="OTP_SEED")
     internal_tests_api_key: SecretStr | None = Field(None, validation_alias="INTERNAL_TESTS_API_KEY")
+    # The Solr updater runs outside the cluster, where it can't reach Valkey, so it POSTs its
+    # progress to /search/status.json with this shared secret. Unset, that endpoint stays closed.
+    solr_updater_status_secret: SecretStr | None = Field(None, validation_alias="SOLR_UPDATER_STATUS_SECRET")
     # Infobase, as a library: database reads, password hashing and token encryption. Only the
     # database/username/password form of infobase.yml's db_parameters reads these two.
     infobase__db_parameters__username: SecretStr | None = Field(None, validation_alias="OL_DB_USERNAME")

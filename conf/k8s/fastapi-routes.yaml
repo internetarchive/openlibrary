@@ -117,7 +117,7 @@ fastapiRoutes:
     - GET /search/facets.json
     - GET /search/inside.json
     - GET /search/lists.json
-    - GET /search/status.json
+    - GET POST /search/status.json
     - GET /series/{list_id}.json
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
