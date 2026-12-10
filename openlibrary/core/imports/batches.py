@@ -11,8 +11,11 @@ from __future__ import annotations
 import uuid as uuid_lib
 from typing import Any, Final
 
-from openlibrary.core.async_db import fetch_all, fetch_one
+from openlibrary.core import cache
+from openlibrary.core.async_db import fetch_all, fetch_one, fetch_val
 from openlibrary.core.imports.projects import ImportProject, ImportProjects
+from openlibrary.utils import dateutil
+from openlibrary.utils.async_utils import async_bridge
 
 #: In-flight ``import_item`` statuses. ``needs_review`` is excluded deliberately:
 #: it rolls up ahead of these (see :func:`derive_status`).
@@ -183,3 +186,24 @@ async def _counts_for_batches(batch_ids: list[int]) -> dict[int, dict[str, int]]
     for row in rows:
         counts_by_id.setdefault(row["batch_id"], {})[row["status"]] = row["count"]
     return counts_by_id
+
+
+async def count_needs_review_batches() -> int:
+    """How many Batches roll up to ``needs_review`` (hold an item awaiting review)."""
+    return await fetch_val(
+        "SELECT COUNT(DISTINCT batch_id) FROM import_item WHERE status = %(status)s",
+        {"status": STATUS_NEEDS_REVIEW},
+    )
+
+
+def _count_needs_review_batches_sync() -> int:
+    return async_bridge.run(count_needs_review_batches())
+
+
+def cached_needs_review_batch_count() -> int:
+    """Memcached ``needs_review`` Batch count for the admin header bubble."""
+    return cache.memcache_memoize(
+        _count_needs_review_batches_sync,
+        "imports_needs_review_batch_count",
+        timeout=dateutil.MINUTE_SECS,
+    )()

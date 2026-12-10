@@ -273,7 +273,9 @@ def super_librarian_client(site_page_app) -> TestClient:
         ia_id=None,
         is_librarian=True,
         is_super_librarian=True,
+        is_admin=True,
         open_merges_count=0,
+        needs_review_count=0,
     )
     return TestClient(app)
 

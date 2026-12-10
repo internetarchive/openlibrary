@@ -43,7 +43,9 @@ class FakeSite:
 
 
 def shell_user(is_librarian: bool) -> ShellUser:
-    return ShellUser(key="/people/u", created=None, ia_id=None, is_librarian=is_librarian, is_super_librarian=False, open_merges_count=0)
+    return ShellUser(
+        key="/people/u", created=None, ia_id=None, is_librarian=is_librarian, is_super_librarian=False, is_admin=False, open_merges_count=0, needs_review_count=0
+    )
 
 
 @pytest.fixture

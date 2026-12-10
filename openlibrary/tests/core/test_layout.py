@@ -27,7 +27,16 @@ def _req(**overrides) -> ShellRequest:
 
 
 def _user(**overrides) -> ShellUser:
-    values = {"key": "/people/bob", "created": None, "ia_id": None, "is_librarian": False, "is_super_librarian": False, "open_merges_count": 0}
+    values = {
+        "key": "/people/bob",
+        "created": None,
+        "ia_id": None,
+        "is_librarian": False,
+        "is_super_librarian": False,
+        "is_admin": False,
+        "open_merges_count": 0,
+        "needs_review_count": 0,
+    }
     return ShellUser(**(values | overrides))
 
 
@@ -219,7 +228,16 @@ def test_layout_build_header_user_logged_out(request_context_fixture):
 def test_layout_build_header_user_logged_in(request_context_fixture):
     """LayoutContext should build HeaderUser from the ShellUser."""
     request_context_fixture(lang="en")
-    user = _user(key="/people/super_librarian", created=dt.datetime(2020, 1, 1), ia_id="ia_bob", is_librarian=True, is_super_librarian=True, open_merges_count=42)
+    user = _user(
+        key="/people/super_librarian",
+        created=dt.datetime(2020, 1, 1),
+        ia_id="ia_bob",
+        is_librarian=True,
+        is_super_librarian=True,
+        is_admin=True,
+        open_merges_count=42,
+        needs_review_count=7,
+    )
 
     layout = _build(user=user)
     assert layout.header.user is not None
@@ -228,16 +246,18 @@ def test_layout_build_header_user_logged_in(request_context_fixture):
     assert layout.header.user.ia_id == "ia_bob"
     assert layout.header.user.account_title == "super_librarian\nJoined January 1, 2020"
     assert layout.header.user.is_privileged_user is True
+    assert layout.header.user.is_admin is True
     assert layout.header.user.shows_merge_count is True
     assert layout.header.user.open_merges_count == 42
+    assert layout.header.user.needs_review_count == 7
 
 
 class MockUser:
     key = "/people/super_librarian"
     created = dt.datetime(2020, 1, 1)
 
-    def __init__(self, librarian: bool = True, super_librarian: bool = True):
-        self.librarian, self.super_librarian = librarian, super_librarian
+    def __init__(self, librarian: bool = True, super_librarian: bool = True, admin: bool = True):
+        self.librarian, self.super_librarian, self.admin = librarian, super_librarian, admin
 
     def is_librarian_or_higher(self):
         return self.librarian
@@ -245,27 +265,36 @@ class MockUser:
     def is_super_librarian_or_higher(self):
         return self.super_librarian
 
+    def is_admin(self):
+        return self.admin
+
 
 def test_load_shell_user(monkeypatch):
     """load_shell_user() does every lookup the shell needs, so building the shell does none."""
     monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", MockUser)
     monkeypatch.setattr("openlibrary.core.shell.user.get_internet_archive_id", lambda key: f"ia:{key}")
     monkeypatch.setattr("openlibrary.core.shell.user.cached_get_counts_by_mode", lambda mode="open": 42)
+    monkeypatch.setattr("openlibrary.core.shell.user.cached_needs_review_batch_count", lambda: 7)
     assert load_shell_user() == ShellUser(
         key="/people/super_librarian",
         created=dt.datetime(2020, 1, 1),
         ia_id="ia:/people/super_librarian",
         is_librarian=True,
         is_super_librarian=True,
+        is_admin=True,
         open_merges_count=42,
+        needs_review_count=7,
     )
 
-    # Only super-librarians see the merge count, so it isn't looked up for anyone else.
-    monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", lambda: MockUser(super_librarian=False))
+    # The merge count is looked up only for super-librarians, the review count only for admins,
+    # so neither is looked up for a plain librarian.
+    monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", lambda: MockUser(super_librarian=False, admin=False))
     monkeypatch.setattr("openlibrary.core.shell.user.cached_get_counts_by_mode", pytest.fail)
+    monkeypatch.setattr("openlibrary.core.shell.user.cached_needs_review_batch_count", pytest.fail)
     user = load_shell_user()
     assert user is not None
-    assert (user.is_librarian, user.is_super_librarian, user.open_merges_count) == (True, False, 0)
+    assert (user.is_librarian, user.is_super_librarian, user.is_admin) == (True, False, False)
+    assert (user.open_merges_count, user.needs_review_count) == (0, 0)
 
 
 def test_load_shell_user_degrades_safely(monkeypatch):
@@ -280,9 +309,10 @@ def test_load_shell_user_degrades_safely(monkeypatch):
     monkeypatch.setattr("openlibrary.core.shell.user.get_internet_archive_id", boom)
     monkeypatch.setattr(MockUser, "is_librarian_or_higher", boom)
     monkeypatch.setattr(MockUser, "is_super_librarian_or_higher", boom)
+    monkeypatch.setattr(MockUser, "is_admin", boom)
     user = load_shell_user()
     assert user is not None
-    assert (user.key, user.ia_id, user.is_librarian, user.is_super_librarian) == ("/people/super_librarian", None, False, False)
+    assert (user.key, user.ia_id, user.is_librarian, user.is_super_librarian, user.is_admin) == ("/people/super_librarian", None, False, False, False)
 
     monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", boom)
     assert load_shell_user() is None

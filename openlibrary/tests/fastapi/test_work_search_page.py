@@ -39,7 +39,9 @@ def _client_as(site_page_app, *, is_librarian: bool = False, is_super_librarian:
         ia_id=None,
         is_librarian=is_librarian,
         is_super_librarian=is_super_librarian,
+        is_admin=is_super_librarian,
         open_merges_count=0,
+        needs_review_count=0,
     )
     return TestClient(app)
 
