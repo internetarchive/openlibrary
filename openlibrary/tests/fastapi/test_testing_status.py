@@ -1694,6 +1694,23 @@ async def test_a_mutation_caches_the_new_snapshot_before_waking_streams(monkeypa
 
 
 @pytest.mark.asyncio
+async def test_a_failed_recompute_does_not_fail_the_mutation(monkeypatch):
+    valkey = FakeValkey()
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    woken = await _subscribed(valkey)
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=RuntimeError("GitHub broke")):
+        await fastapi_status._invalidate_cached_snapshot()
+    assert await async_cache.cache.get(fastapi_status._SNAPSHOT_VERSION_KEY) == 1
+    assert woken.qsize() == 1  # streams are still told, and compute it themselves
+
+
+async def _subscribed(valkey: FakeValkey) -> asyncio.Queue:
+    pubsub = valkey.pubsub()
+    await pubsub.subscribe(fastapi_status._CHANGED_CHANNEL)
+    return pubsub.queue
+
+
+@pytest.mark.asyncio
 async def test_a_failed_publish_does_not_fail_the_mutation(monkeypatch):
     valkey = FakeValkey(down=True)
     monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)

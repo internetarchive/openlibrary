@@ -101,7 +101,7 @@ async def _invalidate_cached_snapshot() -> None:
 def _valkey() -> Redis | None:
     """A client for the change channel, or None when ``async_cache_url`` isn't Valkey."""
     url = get_settings().async_cache_url
-    return Redis.from_url(url, socket_connect_timeout=0.25) if async_cache.is_redis_url(url) else None
+    return Redis.from_url(url, socket_connect_timeout=0.25, socket_timeout=1) if async_cache.is_redis_url(url) else None
 
 
 async def _wakeups() -> AsyncGenerator[None]:
