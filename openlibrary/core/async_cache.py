@@ -54,5 +54,5 @@ async def _timed_command(call, cmd, backend, *args, **kwargs):
 
 def configure(url: str) -> None:
     """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it before the first request; it connects lazily."""
-    options = redis_options(url)
-    cache.setup(url, middlewares=(_timed_command,) if options else (), **options)
+    middlewares = (_timed_command,) if urlsplit(url).scheme in ("redis", "rediss") else ()
+    cache.setup(url, middlewares=middlewares, **redis_options(url))
