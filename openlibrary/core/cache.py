@@ -423,6 +423,10 @@ class ValkeyCache(Cache):
     def delete(self, key: str) -> bool:
         return bool(self._run(lambda c: c.delete(key), False))
 
+    def delete_multi(self, keys: list[str]) -> None:
+        if keys:  # DEL with no keys is an error in Valkey
+            self._run(lambda c: c.delete_many(*keys), None)
+
 
 memory_cache = MemoryCache()
 memcache_cache = MemcacheCache()
@@ -476,14 +480,17 @@ async def in_shared_cache[R](call: Callable[[], R]) -> R:
     return call()
 
 
-def memoize_cache(engine: Literal["memory", "memcache", "valkey"]) -> Cache:
-    """The cache ``memoize(engine=engine)`` keeps a sync function's string-key entries in.
+def memoize_cache(engine: Literal["memory", "memcache", "valkey"], *, tuple_key: bool = False) -> Cache:
+    """The cache ``memoize(engine=engine)`` keeps a sync function's entries in.
 
     Delete a memoized entry through this, so the delete reaches the cache its reads use.
+
+    :param tuple_key: whether the entry is a tuple key's first part, e.g. "d/works/OL1W"
     """
-    if engine == "memcache" and _memcache_to_valkey():
-        return valkey_cache
-    return _get_cache(engine)
+    if engine != "memcache" or not (settings := _loaded_settings()):
+        return _get_cache(engine)
+    to_valkey = settings.memoize_tuple_keys_to_valkey if tuple_key else settings.memoize_to_valkey
+    return valkey_cache if to_valkey and async_cache.is_redis_url(settings.async_cache_url) else memcache_cache
 
 
 class memoize:
@@ -500,8 +507,9 @@ class memoize:
     * engine:
         Engine to store the results. Available options are:
             * memory: stores the result in memory.
-            * memcache: stores the result in memcached, or in Valkey for a sync function with a
-              string key when the ``memoize_to_valkey`` setting is on with a Valkey ``async_cache_url``.
+            * memcache: stores the result in memcached, or in Valkey for a sync function when the
+              ``memoize_to_valkey`` setting (string keys) or ``memoize_tuple_keys_to_valkey`` setting
+              (tuple keys) is on with a Valkey ``async_cache_url``.
             * valkey: stores the result in the ``async_cache_url`` setting's cache (see ``ValkeyCache``).
               Only for sync functions with string keys.
 
@@ -646,11 +654,10 @@ class memoize:
             return self._cache_for(key).set(key, value, expires=self.expires)
 
     def _cache_for(self, key: str | tuple) -> Cache:
-        if isinstance(key, tuple):
-            if self.cache is valkey_cache:
-                raise TypeError('memoize(engine="valkey") needs string keys: tuple keys are invalidated in memcached')
-            return self.cache
-        return self.cache if self.is_async else memoize_cache(self.engine)
+        tuple_key = isinstance(key, tuple)
+        if tuple_key and self.cache is valkey_cache:
+            raise TypeError('memoize(engine="valkey") needs string keys: tuple keys follow the memoize_tuple_keys_to_valkey setting')
+        return self.cache if self.is_async else memoize_cache(self.engine, tuple_key=tuple_key)
 
 
 def build_memcache_key(prefix: str, *args, **kw) -> str:

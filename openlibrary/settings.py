@@ -65,9 +65,13 @@ class Settings(YamlFileSettings):
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
     # Keep each sync cache.memoize(engine="memcache") entry with a string key, every cache.memcache_memoize entry and
-    # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Tuple keys and async functions
-    # stay on memcached, as does everything while async_cache_url isn't a redis:// URL.
+    # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Async functions stay on memcached,
+    # tuple keys follow the next setting, and everything stays on memcached while async_cache_url isn't a redis:// URL.
     memoize_to_valkey: bool = False
+    # The same for tuple keys, e.g. ("d" + work.key, "e"). Most never expire: the Infobase edit hook deletes them. So turn
+    # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
+    # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
+    memoize_tuple_keys_to_valkey: bool = False
 
     # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
     # stops the infobase service's write log and HTTP listeners; the Solr updater reads the transaction table.
