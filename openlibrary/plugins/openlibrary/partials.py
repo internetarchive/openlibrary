@@ -633,6 +633,9 @@ class SearchFacetsPartial:
 
         if search_response.num_found is None:
             raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
+        # A query that Solr cuts off at timeAllowed can come back with a hit count but no facets.
+        if search_response.facet_counts is None:
+            raise SolrUnavailableError("Solr returned no facet counts", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,

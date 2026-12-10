@@ -61,6 +61,15 @@ class TestSearchFacetsPartial:
         assert "temporarily unavailable" in response.json()["detail"]
         assert "/select?q=tolkien" in caplog.text
 
+    def test_partial_solr_result_without_facets_is_a_503(self, fastapi_client, mock_solr, caplog):
+        solr_result = {"responseHeader": {"partialResults": True}, "response": {"numFound": 1234, "docs": []}}
+        mock_solr.return_value = SearchResponse.from_solr_result(solr_result, sort="", solr_select="/select?q=tolkien", time=10.0)
+        with caplog.at_level(logging.WARNING, logger="openlibrary.fastapi.shared.site_page"):
+            response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search", "query": "?q=tolkien"})
+
+        assert response.status_code == 503
+        assert "no facet counts" in caplog.text
+
     @pytest.mark.parametrize(
         "path",
         [None, "", "search", "https://example.com/search", "//example.com/search", 123],
