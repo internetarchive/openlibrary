@@ -91,11 +91,18 @@ class TestCoverManagerState:
             ("img:10", "upload"),
         ]
 
-    def test_an_edition_without_covers_shows_its_scan(self, infos):
-        assert covers.cover_manager_state(FakeEdition([]))["current"] == "suggestion:archive-cover"
+    def test_an_edition_without_covers_suggests_its_scan(self, infos):
+        state = covers.cover_manager_state(FakeEdition([]))
+        assert state["current"] is None
+        assert state["suggested"] == "suggestion:archive-cover"
+
+    def test_an_edition_with_a_cover_suggests_nothing(self, infos):
+        infos[10] = info()
+        state = covers.cover_manager_state(FakeEdition([10]))
+        assert (state["current"], state["suggested"]) == ("img:10", None)
 
     def test_no_scan_no_cover(self, infos):
-        assert covers.cover_manager_state(FakeEdition([], ocaid=None)) == {"key": "/books/OL1M", "current": None, "items": []}
+        assert covers.cover_manager_state(FakeEdition([], ocaid=None)) == {"key": "/books/OL1M", "current": None, "suggested": None, "items": []}
 
     def test_a_work_offers_its_editions_covers(self, infos):
         items = covers.cover_manager_state(FakeWork([], edition_covers=[70]))["items"]
