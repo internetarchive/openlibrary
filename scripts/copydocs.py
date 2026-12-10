@@ -244,26 +244,30 @@ def copy(
     if editions:
         work_keys = [key for key in keys if key.startswith("/works/")]
 
-        assert isinstance(src, OpenLibrary), "fetching editions only works with OL src"
-        if work_keys:
-            # eg https://openlibrary.org/search.json?q=key:/works/OL102584W
+        assert isinstance(src, (OpenLibrary, scripts.tests.test_copydocs.FakeServer)), "fetching editions only works with OL src"
+        edition_keys = []
+        # Batched because all the keys go in the URL, and nginx rejects URLs over ~8 KB.
+        for chunk in web.group(work_keys, 100):
+            # eg https://openlibrary.org/search.json?q=key:("/works/OL1W" OR "/works/OL2W")
+            # Without the parentheses, only the first key is a key: search and the rest
+            # are slow full-text searches that can time out.
             resp = src.search(
-                "key:" + " OR ".join(work_keys),
-                limit=len(work_keys),
+                "key:(" + " OR ".join(f'"{key}"' for key in chunk) + ")",
+                limit=len(chunk),
                 fields=["edition_key"],
             )
-            edition_keys = [f"/books/{olid}" for doc in resp["docs"] for olid in doc["edition_key"] if f"/books/{olid}" not in seen]
-            if edition_keys:
-                print("copying edition keys")
-                copy(
-                    src,
-                    dest,
-                    edition_keys,
-                    comment,
-                    recursive=recursive,
-                    cache=cache,
-                    seen=seen,
-                )
+            edition_keys += [f"/books/{olid}" for doc in resp["docs"] for olid in doc.get("edition_key", []) if f"/books/{olid}" not in seen]
+        if edition_keys:
+            print("copying edition keys")
+            copy(
+                src,
+                dest,
+                edition_keys,
+                comment,
+                recursive=recursive,
+                cache=cache,
+                seen=seen,
+            )
 
     if recursive:
         refs = get_references(docs)
