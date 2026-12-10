@@ -12,12 +12,12 @@ class OLEnv:
 
     @cached_property
     def OL_IN_PROCESS_WRITES(self) -> bool:
-        """Web workers write to Infobase in-process instead of through the infobase service.
+        """Whether Infobase writes run in-process instead of through the infobase service.
 
-        Set it only on web workers, never on the infobase service: it stops the write log,
-        which the Solr updater reads until it reads from the database instead.
+        On unless set to "false". It also stops the infobase write log and its HTTP
+        listeners; the Solr updater reads the database's transaction table instead.
         """
-        return os.environ.get("OL_IN_PROCESS_WRITES") == "true"
+        return os.environ.get("OL_IN_PROCESS_WRITES") != "false"
 
 
 DeploymentName = Literal["development", "testing", "production"]

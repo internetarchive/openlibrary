@@ -535,10 +535,8 @@ class HybridConnection(client.Connection):
 
     The local connection is used for reads and the remote connection is used for writes.
 
-    This compatibility mode keeps writes on the Infobase service so its write
-    listeners continue to run. The opt-in ``OL_IN_PROCESS_WRITES`` env var uses a
-    local connection for both reads and writes after downstream services no
-    longer depend on those listeners.
+    Used only when ``OL_IN_PROCESS_WRITES=false``, to send writes back to the
+    Infobase service; by default a local connection does both.
     """
 
     def __init__(self, reader: client.Connection, writer: client.Connection):
