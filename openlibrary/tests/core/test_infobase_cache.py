@@ -1,0 +1,89 @@
+import json
+
+import cashews
+import pytest
+from pymemcache.test.utils import MockMemcacheClient
+
+from openlibrary.core import async_cache, cache, infobase_cache
+from openlibrary.settings import get_settings
+from openlibrary.utils.async_utils import async_bridge
+
+WORK = json.dumps({"key": "/works/OL1W", "title": "A"})
+NEW_WORK = json.dumps({"key": "/works/OL1W", "title": "B"})
+
+
+class Memcached(MockMemcacheClient):
+    """Like olmemcache.Client: keys may be bytes, and values come back as str."""
+
+    def get(self, key, *args, **kwargs):
+        value = super().get(key, *args, **kwargs)
+        return value.decode() if isinstance(value, bytes) else value
+
+
+@pytest.fixture
+def to_valkey(monkeypatch):
+    monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", True)
+    # fresh_valkey_cache keeps the test's entries in process anyway.
+    monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+
+
+@pytest.fixture
+def client():
+    return infobase_cache.Client(Memcached())
+
+
+def test_off_by_default_and_without_a_valkey_url(monkeypatch, client):
+    client.set("/works/OL1W", WORK)
+    assert client.get("/works/OL1W") == WORK
+    monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", True)
+    assert infobase_cache.to_valkey() is False
+
+
+@pytest.mark.usefixtures("to_valkey")
+class TestOn:
+    def test_reads_valkey_and_writes_both(self, client):
+        client.memcache.set("/works/OL1W", WORK)
+        assert client.get("/works/OL1W") is None
+
+        client.set_multi({b"/works/OL1W": NEW_WORK})
+        assert client.get(b"/works/OL1W") == client.get_multi(["/works/OL1W"])["/works/OL1W"] == NEW_WORK
+        assert client.memcache.get("/works/OL1W") == NEW_WORK
+
+    def test_kept_compressed_with_an_expiry(self, client):
+        client.set("/works/OL1W", WORK)
+        client.add("/works/OL1W@3", WORK, time=60)
+        backend = cache.valkey_cache.backend
+        stored = async_bridge.run(backend.get("ib:/works/OL1W"))
+        assert isinstance(stored, bytes)
+        assert stored != WORK.encode()
+        assert 60 < async_bridge.run(backend.get_expire("ib:/works/OL1W")) <= infobase_cache.EXPIRES
+        assert 0 < async_bridge.run(backend.get_expire("ib:/works/OL1W@3")) <= 60
+
+    def test_store_entries_stay_in_memcached(self, client):
+        client.set("/_store/account/x", "{}")
+        assert async_bridge.run(cache.valkey_cache.backend.get("ib:/_store/account/x")) is None
+        assert client.get("/_store/account/x") == "{}"
+
+    def test_type_documents_are_kept_in_the_process(self, client):
+        client.set("/type/work", "{}")
+        assert client.get("/type/work") == "{}"
+        async_bridge.run(cache.valkey_cache.backend.delete("ib:/type/work"))
+        assert client.get("/type/work") == "{}"
+        client.set("/type/work", '{"a": 1}')
+        assert client.get("/type/work") == '{"a": 1}'
+
+    def test_other_calls_go_to_memcached(self, client):
+        client.memcache.set("k", "v")
+        client.delete("k")
+        assert client.memcache.get("k") is None
+
+    def test_while_valkey_is_unreachable_memcached_serves(self, client, monkeypatch):
+        backend = cashews.Cache()
+        # Nothing listens on port 1: each command fails at once.
+        async_cache.setup(backend, "redis://127.0.0.1:1/", suppress=False)
+        monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+
+        client.set("/works/OL1W", WORK)
+        assert cache.valkey_cache.skip_until > 0
+        assert infobase_cache.to_valkey() is False
+        assert client.get("/works/OL1W") == WORK
