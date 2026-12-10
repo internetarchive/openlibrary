@@ -4,9 +4,8 @@ The testing-environment endpoints expose the same data that powers the
 /status deploy table, so developers can query it via JSON without a browser.
 
 ``/status/testing/stream`` serves the same snapshot as Server-Sent Events,
-fed by ``cache.singleflight_cache``: one fleet-wide compute per
-_SNAPSHOT_TTL_SECONDS, and every mutation invalidates it so every tab sees
-the result within ~1s.
+cached in ``async_cache``: one fleet-wide compute per _SNAPSHOT_TTL_SECONDS,
+and every mutation invalidates it so every tab sees the result within ~1s.
 """
 
 import asyncio
@@ -16,11 +15,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
 from openlibrary.accounts import get_current_user
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
@@ -54,21 +54,31 @@ public_router = APIRouter(tags=["status"])
 _STREAM_TICK_SECONDS = 1.0  # per-tab tick; normally a cache hit, no upstream I/O
 _SNAPSHOT_TTL_SECONDS = 5.0  # fleet-wide: at most one upstream compute per window
 _SNAPSHOT_KEY = "status.testing.snapshot"
+_SNAPSHOT_VERSION_KEY = "status.testing.snapshot.version"
+_COMPUTE_LOCK_SECONDS = 30  # longer than a compute takes; a crashed holder frees the lock after this
+_MISSING = object()  # a cached None is a hit
 
 
 async def _current_status() -> dict[str, Any] | None:
-    """The panel snapshot, from the fleet-wide single-flight cache.
+    """The panel snapshot, computed at most once per _SNAPSHOT_TTL_SECONDS across every process.
 
-    None (no state file) is cacheable like any other value, so a stateless
+    None (no state file) is cached like any other value, so a stateless
     instance with N tabs makes zero Jenkins calls.
     """
-    return await cache.singleflight_cache(_SNAPSHOT_KEY, compute_testing_status, ttl=_SNAPSHOT_TTL_SECONDS)
+    # The version is part of the key, so a compute that raced an invalidation writes a key nobody reads.
+    version = await async_cache.cache.get(_SNAPSHOT_VERSION_KEY, default=0)
+    key = f"{_SNAPSHOT_KEY}:{version}"
+    if (snapshot := await async_cache.cache.get(key, default=_MISSING)) is not _MISSING:
+        return snapshot
+    async with async_cache.cache.lock(f"{key}:lock", expire=_COMPUTE_LOCK_SECONDS, check_interval=0.05):
+        # Whoever held the lock before us has usually just set it.
+        return await async_cache.cache.get_or_set(key, compute_testing_status, expire=_SNAPSHOT_TTL_SECONDS)
 
 
-def _invalidate_cached_snapshot() -> None:
+async def _invalidate_cached_snapshot() -> None:
     """After a mutation: the next tick recomputes once, fleet-wide, and
     pushes the result to every stream within ~1s."""
-    cache.invalidate(_SNAPSHOT_KEY)
+    await async_cache.cache.incr(_SNAPSHOT_VERSION_KEY)
 
 
 class ServerStatus(BaseModel):
@@ -186,23 +196,23 @@ async def testing_status_stream() -> AsyncIterator[ServerSentEvent]:
 async def add_prs_endpoint(user: Annotated[AuthenticatedUser, Depends(require_maintainer)], data: PRsRequest) -> dict[str, Any]:
     """Add PRs to the testing set."""
     result = await add_prs(data.prs, user.username)
-    _invalidate_cached_snapshot()
+    await _invalidate_cached_snapshot()
     return result
 
 
 @router.post("/status/remove")
-def remove_prs(data: PRsRequest) -> dict[str, Any]:
+async def remove_prs(data: PRsRequest) -> dict[str, Any]:
     """Remove PRs from the testing environment state."""
-    result = remove_testing_prs(data.prs)
-    _invalidate_cached_snapshot()
+    result = await run_in_threadpool(remove_testing_prs, data.prs)
+    await _invalidate_cached_snapshot()
     return result
 
 
 @router.post("/status/restore")
-def restore_status(data: PRsRequest) -> dict[str, Any]:
+async def restore_status(data: PRsRequest) -> dict[str, Any]:
     """Restore PRs with staged removals."""
-    result = restore_prs(data.prs)
-    _invalidate_cached_snapshot()
+    result = await run_in_threadpool(restore_prs, data.prs)
+    await _invalidate_cached_snapshot()
     return result
 
 
@@ -210,22 +220,22 @@ def restore_status(data: PRsRequest) -> dict[str, Any]:
 async def pull_latest(data: PRsRequest) -> dict[str, bool]:
     """Stage the latest GitHub commit for PRs in the testing set."""
     result = await pull_latest_prs(data.prs)
-    _invalidate_cached_snapshot()
+    await _invalidate_cached_snapshot()
     return result
 
 
 @router.patch("/status/testing/prs")
-def set_prs_active_endpoint(data: ActivePRsRequest) -> dict[str, Any]:
+async def set_prs_active_endpoint(data: ActivePRsRequest) -> dict[str, Any]:
     """Stage PRs to be enabled or disabled on the next testing deploy."""
-    result = set_prs_active(data.prs, data.active)
-    _invalidate_cached_snapshot()
+    result = await run_in_threadpool(set_prs_active, data.prs, data.active)
+    await _invalidate_cached_snapshot()
     return result
 
 
 @router.post("/status/refresh")
-def refresh_status() -> dict[str, bool]:
+async def refresh_status() -> dict[str, bool]:
     """Refresh testing-environment data from GitHub on the next read."""
-    _invalidate_cached_snapshot()
+    await _invalidate_cached_snapshot()
     return {"ok": True}
 
 
@@ -233,7 +243,7 @@ def refresh_status() -> dict[str, bool]:
 async def deploy_status() -> dict[str, bool | str]:
     """Deploy the staged testing-environment changes."""
     result = await deploy_testing_status()
-    _invalidate_cached_snapshot()
+    await _invalidate_cached_snapshot()
     return result
 
 

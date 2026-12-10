@@ -12,6 +12,7 @@ from fastapi.sse import ServerSentEvent
 import openlibrary.fastapi.status as fastapi_status
 import openlibrary.plugins.openlibrary.jenkins as jenkins_module
 import openlibrary.plugins.openlibrary.status as status_module
+from openlibrary.core import async_cache
 from openlibrary.fastapi.status import _current_status, _stream_events
 
 
@@ -228,7 +229,7 @@ async def test_get_drift_info_refreshes_metadata_in_place_without_writing_the_st
     the panel from those objects), but the state file is never written by the
     read path: the file's metadata is a seed, refreshed in-memory before every
     use, and its only writers are mutation paths. This also keeps the read
-    pure, the contract cache.singleflight_cache requires of its compute.
+    pure, the contract the cached snapshot in fastapi/status.py relies on.
     """
     state = _make_state(prs=[_make_pr(pr_number=13269)])
     state.prs[0].title = "A staler title"
@@ -1094,40 +1095,10 @@ def test_add_forbidden_for_non_maintainer(fastapi_client, mock_authenticated_use
     assert state.prs == []
 
 
-def _dict_memcache(store: dict) -> MagicMock:
-    """A memcache stub backed by ``store``, so get/set/add/delete round-trip like memcached.
-
-    ``add`` fails when the key exists, so exactly one concurrent acquirer
-    wins the singleflight lease; ``delete`` really clears the entry, so a
-    test using this stub fails if the code under test evicts a cache it
-    should have extended.
-    """
-    mc = MagicMock()
-    mc.get.side_effect = store.get
-    mc.set.side_effect = lambda key, value, expires=0: store.__setitem__(key, value)
-
-    def _add(key, value, expires=0):
-        if key in store:
-            return False
-        store[key] = value
-        return True
-
-    mc.add.side_effect = _add
-    mc.delete.side_effect = lambda key: store.pop(key, None)
-    return mc
-
-
 @pytest.fixture(autouse=True)
-def fresh_memcache():
-    """A fresh in-memory memcache per test.
-
-    Without configured servers the real client is an in-memory mock shared
-    across this whole session — one test's singleflight entry would be
-    served fresh to the next. Tests that patch ``get_memcache`` explicitly
-    override this within their own ``with`` block.
-    """
-    with patch("openlibrary.core.cache.get_memcache", return_value=_dict_memcache({})):
-        yield
+def fresh_async_cache():
+    """An empty async cache per test: it is in-process and shared, so one test's snapshot would be served to the next."""
+    asyncio.run(async_cache.cache.clear())
 
 
 def test_testing_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
@@ -1429,12 +1400,12 @@ def test_refresh_status_endpoint_requires_auth(fastapi_client):
 def test_refresh_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
     """Refresh = invalidate: the next read recomputes from GitHub."""
     mock_maintainer_user(is_maintainer=True)
-    with patch("openlibrary.fastapi.status._invalidate_cached_snapshot") as invalidate:
+    with patch("openlibrary.fastapi.status._invalidate_cached_snapshot", new_callable=AsyncMock) as invalidate:
         response = fastapi_client.post("/status/refresh", json={})
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    invalidate.assert_called_once_with()
+    invalidate.assert_awaited_once_with()
 
 
 def test_deploy_status_endpoint_requires_auth(fastapi_client):
@@ -1561,21 +1532,50 @@ def test_remove_prs_endpoint_e2e_stages_never_deployed_pr(fastapi_client, mock_a
 
 
 @pytest.mark.asyncio
-async def test_current_status_shares_one_fleet_wide_compute():
-    """The port onto cache.singleflight_cache: within the TTL every tab
-    on every worker shares one compute; a mutation invalidates it."""
+async def test_current_status_shares_one_compute_until_invalidated():
     payload = status_module.build_testing_status(_make_state(), {}).model_dump()
-    with (
-        patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value=payload) as compute,
-        patch("openlibrary.core.cache.get_memcache", return_value=_dict_memcache({})),
-    ):
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value=payload) as compute:
         assert await _current_status() == payload
         assert await _current_status() == payload
-        assert compute.await_count == 1  # fresh: the fleet-wide cache served both
+        assert compute.await_count == 1
 
-        fastapi_status._invalidate_cached_snapshot()  # a mutation landed, somewhere
+        await fastapi_status._invalidate_cached_snapshot()
         assert await _current_status() == payload
-        assert compute.await_count == 2  # invalidated despite a fresh TTL
+        assert compute.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_current_status_computes_once_for_concurrent_callers():
+    async def slow_compute():
+        await asyncio.sleep(0.05)
+        return {"prs": []}
+
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=slow_compute) as compute:
+        results = await asyncio.gather(*(_current_status() for _ in range(5)))
+
+    assert results == [{"prs": []}] * 5
+    assert compute.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_current_status_caches_none():
+    """No state file is the common case on a dev instance; it must not cost a compute per tick."""
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value=None) as compute:
+        assert await _current_status() is None
+        assert await _current_status() is None
+    assert compute.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_current_status_never_serves_a_compute_that_raced_an_invalidation():
+    async def compute_while_a_mutation_lands():
+        await fastapi_status._invalidate_cached_snapshot()
+        return "computed-before-the-mutation"
+
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=compute_while_a_mutation_lands):
+        assert await _current_status() == "computed-before-the-mutation"
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value="recomputed"):
+        assert await _current_status() == "recomputed"
 
 
 @pytest.mark.asyncio
@@ -1619,13 +1619,11 @@ def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client,
 def test_remove_endpoint_invalidates_the_cached_snapshot(fastapi_client, mock_authenticated_user, mock_maintainer_user):
     """A mutation bumps the snapshot's version key, invalidating it fleet-wide."""
     mock_maintainer_user(is_maintainer=True)
-    store: dict = {}
     with (
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
         patch("openlibrary.plugins.openlibrary.status._save_testing_state"),
-        patch("openlibrary.core.cache.get_memcache", return_value=_dict_memcache(store)),
     ):
         response = fastapi_client.post("/status/remove", json={"prs": [13269]})
 
     assert response.json()["ok"] is True
-    assert store[f"{fastapi_status._SNAPSHOT_KEY}.v"] == 1
+    assert asyncio.run(async_cache.cache.get(fastapi_status._SNAPSHOT_VERSION_KEY)) == 1
