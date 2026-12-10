@@ -192,7 +192,7 @@ def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client, m
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)
 
-    response = fastapi_client.post("/search/status.json", params={"key": "s3cret"}, json=_progress_payload())
+    response = fastapi_client.post("/search/status.json", headers={"Authorization": "Bearer s3cret"}, json=_progress_payload())
 
     assert response.status_code == 204
     key, saved = set_mock.await_args.args
@@ -201,13 +201,14 @@ def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client, m
     assert saved["latest_transaction"] == 1250
 
 
-@pytest.mark.parametrize("key", [None, "wrong"])
-def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client, monkeypatch, key):
+@pytest.mark.parametrize("authorization", [None, "Bearer wrong", "s3cret"])
+def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client, monkeypatch, authorization):
     monkeypatch.setattr(config, "solr_updater_status_secret", "s3cret", raising=False)
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)
 
-    response = fastapi_client.post("/search/status.json", params={"key": key} if key else {}, json=_progress_payload())
+    headers = {"Authorization": authorization} if authorization else {}
+    response = fastapi_client.post("/search/status.json", headers=headers, json=_progress_payload())
 
     assert response.status_code == 403
     set_mock.assert_not_awaited()
@@ -218,7 +219,7 @@ def test_saving_search_status_is_closed_without_a_configured_secret(fastapi_clie
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)
 
-    response = fastapi_client.post("/search/status.json", params={"key": "anything"}, json=_progress_payload())
+    response = fastapi_client.post("/search/status.json", headers={"Authorization": "Bearer anything"}, json=_progress_payload())
 
     assert response.status_code == 404
     set_mock.assert_not_awaited()

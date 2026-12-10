@@ -16,7 +16,7 @@ from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
@@ -169,18 +169,22 @@ async def search_status() -> SearchStatus:
 
 
 @public_router.post("/search/status.json", status_code=status.HTTP_204_NO_CONTENT)
-async def save_search_status(progress: SolrUpdaterStatus, key: str | None = None) -> None:
+async def save_search_status(
+    progress: SolrUpdaterStatus,
+    authorization: Annotated[str | None, Header()] = None,
+) -> None:
     """Save the Solr updater's progress, which can't reach Valkey itself.
 
     This endpoint is a holdover until the Solr updater can write to Valkey directly.
-    The updater sends the ``solr_updater_status_secret`` setting as the ``key`` query parameter.
-    Without that setting the endpoint stays closed.
+    The updater sends the ``solr_updater_status_secret`` setting as an
+    ``Authorization: Bearer`` header. Without that setting the endpoint stays closed.
     """
     # TODO: Drop this endpoint once the Solr updater can reach Valkey directly.
     secret = config.get("solr_updater_status_secret")
-    if secret is None:
+    if not secret:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    if key is None or not secrets.compare_digest(key, secret):
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not secrets.compare_digest(token, secret):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
     await async_cache.cache.set(SOLR_UPDATER_STATUS_KEY, progress.model_dump(mode="json"))
 
