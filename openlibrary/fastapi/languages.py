@@ -10,6 +10,7 @@ from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.search import SortLinksDep  # noqa: TC001
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.worksearch.languages import get_top_languages
@@ -30,6 +31,7 @@ router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
 
 
+@nonblocking
 @router.get("/languages.json", response_model=list[Language])
 async def list_languages(
     request: Request,
