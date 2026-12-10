@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock
 
 import cashews
@@ -226,3 +227,147 @@ class TestMemoizeCache:
         cache.memoize_cache("memcache").delete("defs")
         defs()
         assert defs.__wrapped__.calls == 2
+
+
+def stored(m, *args):
+    """The (value, time) entry ``m`` keeps for ``args`` in Valkey, or None."""
+    return (json_str := in_valkey(m.compute_key(args, {}))) and json.loads(json_str)
+
+
+class TestValkeyCacheAdd:
+    def test_adds_only_a_missing_key(self):
+        assert cache.valkey_cache.add("k", 1) is True
+        assert cache.valkey_cache.add("k", 2) is False
+        assert in_valkey("k") == 1
+
+    def test_expires(self):
+        cache.valkey_cache.add("k", 1, expires=300)
+        assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("k")) <= 300
+
+    def test_valkey_down_is_not_added(self, monkeypatch):
+        backend = cashews.Cache()
+        async_cache.setup(backend, "redis://127.0.0.1:1/")
+        monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+        assert cache.valkey_cache.add("k", 1) is False
+
+    def test_on_the_bridge_thread_it_is_not_added(self):
+        async def on_bridge():
+            return cache.valkey_cache.add("k", 1)
+
+        assert async_bridge.run(on_bridge()) is False
+        assert in_valkey("k") is None
+
+
+class TestMemcacheMemoizeValkey:
+    def square_memoize(self, **kwargs):
+        @counted
+        def square(x):
+            return x * x
+
+        return cache.memcache_memoize(square, key_prefix="square", **kwargs)
+
+    def test_off_by_default(self):
+        m = self.square_memoize()
+        assert m(3) == 9
+        assert m.memcache.get(m.compute_key((3,), {}))
+        assert stored(m, 3) is None
+
+    @pytest.mark.parametrize("opt_in", ["setting", "engine"])
+    def test_caches_in_valkey(self, request, opt_in):
+        if opt_in == "setting":
+            request.getfixturevalue("memoize_to_valkey")
+        m = self.square_memoize(**({"engine": "valkey"} if opt_in == "engine" else {}))
+
+        assert m(3) == 9
+        assert m(3) == 9
+        assert m.f.calls == 1
+        assert stored(m, 3)[0] == 9
+        assert m.memcache.get(m.compute_key((3,), {})) is None
+
+    def test_values_round_trip_through_json_like_memcache(self):
+        def f():
+            return {"t": (1, 2), "n": None}
+
+        on_memcache = cache.memcache_memoize(f, key_prefix="f")
+        on_valkey = cache.memcache_memoize(f, key_prefix="f", engine="valkey")
+        on_memcache()
+        on_valkey()
+        assert on_memcache.memcache_get((), {})[0] == on_valkey.memcache_get((), {})[0] == {"t": [1, 2], "n": None}
+
+    def test_stale_value_is_served_and_refreshed_in_the_background(self):
+        m = self.square_memoize(engine="valkey")
+        m.memcache_set((4,), {}, 15, 0.0)
+
+        assert m(4) == 15
+        m.join_threads()
+        assert m.stats.async_updates == 1
+        assert stored(m, 4)[0] == 16
+        assert in_valkey(m.compute_key((4,), {}) + "/flag") is None
+        assert m.active_threads == {}
+
+    def test_contended_refresh_leaves_the_flag_and_the_value(self):
+        m = self.square_memoize(engine="valkey")
+        flag = m.compute_key((4,), {}) + "/flag"
+        cache.valkey_cache.add(flag, "another worker")
+
+        m.update_async(4)
+        m.join_threads()
+
+        assert m.f.calls == 0
+        assert in_valkey(flag) == "another worker"
+        assert m.active_threads == {}
+
+    def test_refresh_flag_expires(self):
+        m = self.square_memoize(engine="valkey")
+        flag = m.compute_key((4,), {}) + "/flag"
+        expiries = []
+
+        def square_seeing_flag(x):
+            expiries.append(async_bridge.run(cache.valkey_cache.backend.get_expire(flag)))
+            return x * x
+
+        m.f = square_seeing_flag
+        m.update_async(4)
+        m.join_threads()
+        assert 0 < expiries[0] <= cache.REFRESH_FLAG_SECS
+
+    def test_delete_and_set_helpers_reach_valkey(self):
+        m = self.square_memoize(engine="valkey")
+        m(5)
+        m.memcache_delete_by_args(5)
+        assert stored(m, 5) is None
+
+        m.memcache_set((5,), {}, 99, 1.0)
+        assert m.memcache_get((5,), {}) == [99, 1.0]
+        assert m(5) == 99
+
+    def test_decided_at_call_time(self, monkeypatch):
+        m = self.square_memoize()
+        m(2)
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        m(3)
+        assert m.memcache.get(m.compute_key((2,), {}))
+        assert stored(m, 3)[0] == 9
+
+    def test_valkey_down_computes_each_time(self, monkeypatch):
+        backend = cashews.Cache()
+        async_cache.setup(backend, "redis://127.0.0.1:1/")
+        monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+        m = self.square_memoize(engine="valkey")
+
+        assert m(6) == 36
+        assert m(6) == 36
+        assert m.f.calls == 2
+
+        m.update_async(6)
+        m.join_threads()
+        assert m.f.calls == 2
+        assert m.active_threads == {}
+
+    def test_pd_org_query_is_in_valkey(self, monkeypatch):
+        from openlibrary.plugins.openlibrary import pd  # noqa: PLC0415
+
+        orgs = [{"identifier": "org1", "title": "Org 1"}]
+        monkeypatch.setattr(pd, "make_pd_org_query", lambda: orgs)
+        assert pd.cached_pd_org_query() == orgs
+        assert json.loads(in_valkey("pd-org-query$"))[0] == orgs

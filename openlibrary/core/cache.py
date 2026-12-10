@@ -41,6 +41,8 @@ __all__ = [
 ]
 
 DEFAULT_CACHE_LIFETIME = 2 * MINUTE_SECS
+# A refresh that takes longer than this may run twice at once.
+REFRESH_FLAG_SECS = 5 * MINUTE_SECS
 
 logger = logging.getLogger("openlibrary.cache")
 
@@ -56,13 +58,15 @@ class memcache_memoize[**P, T]:
 
     This expects that both the args and return value are json encodable.
 
-    This uses the memcache servers specified in the configuration.
+    This uses the memcache servers specified in the configuration, or ``valkey_cache`` when ``engine`` is "valkey"
+    or the ``memoize_to_valkey`` setting is on.
 
     :param f: function to be memozied
     :param key_prefix: key prefix used in memcache to store memoized results. A random value will be used if not specified.
     :param servers: list of  memcached servers, each specified as "ip:port"
     :param timeout: timeout in seconds after which the return value must be updated
     :param prethread: Function to call on the new thread to set it up
+    :param engine: "valkey" to keep the entries in ``valkey_cache`` whatever the ``memoize_to_valkey`` setting says
     """
 
     def __init__(
@@ -72,6 +76,7 @@ class memcache_memoize[**P, T]:
         timeout: int = MINUTE_SECS,
         prethread: Callable[[], None] | None = None,
         hash_args: bool = False,
+        engine: Literal["memcache", "valkey"] = "memcache",
     ):
         """Creates a new memoized function for ``f``."""
         self.f: Callable[P, T] = f
@@ -84,6 +89,7 @@ class memcache_memoize[**P, T]:
         self.active_threads: dict[str, threading.Thread] = {}
         self.prethread = prethread
         self.hash_args = hash_args
+        self.engine = engine
 
     @property
     def memcache(self) -> memcache.Client:
@@ -98,6 +104,13 @@ class memcache_memoize[**P, T]:
                 self._memcache = MockMemcacheClient()
 
         return self._memcache
+
+    @property
+    def _cache(self):
+        """Where the entries and refresh flags live, decided at each call like ``memoize_cache``."""
+        if self.engine == "valkey" or memoize_cache("memcache") is valkey_cache:
+            return valkey_cache
+        return self.memcache
 
     def _generate_key_prefix(self) -> str:
         try:
@@ -143,8 +156,11 @@ class memcache_memoize[**P, T]:
 
     def _update_async_worker(self, *args: P.args, **kw: P.kwargs) -> None:
         key = self.compute_key(args, kw) + "/flag"
+        flags = self._cache
 
-        if not self.memcache.add(key, "true"):
+        # Valkey keeps a flag until it expires: one left by a killed worker must not stop refreshes for good.
+        added = flags.add(key, "true", REFRESH_FLAG_SECS) if flags is valkey_cache else flags.add(key, "true")
+        if not added:
             # already somebody else is computing this value.
             self.active_threads.pop(threading.current_thread().name, None)
             return
@@ -158,7 +174,7 @@ class memcache_memoize[**P, T]:
             self.active_threads.pop(threading.current_thread().name, None)
 
             # remove the flag
-            self.memcache.delete(key)
+            flags.delete(key)
 
     def update(self, *args: P.args, **kw: P.kwargs) -> tuple[T, float]:
         """Computes the value and adds it to memcache.
@@ -214,13 +230,13 @@ class memcache_memoize[**P, T]:
         json_data = self.json_encode([value, time])
 
         stats.begin("memcache.set", key=key)
-        self.memcache.set(key, json_data)
+        self._cache.set(key, json_data)
         stats.end()
 
     def memcache_delete(self, args: tuple, kw: dict) -> None:
         key = self.compute_key(args, kw)
         stats.begin("memcache.delete", key=key)
-        self.memcache.delete(key)
+        self._cache.delete(key)
         stats.end()
 
     def memcache_delete_by_args(self, *args, **kw):
@@ -234,7 +250,7 @@ class memcache_memoize[**P, T]:
         """
         key = self.compute_key(args, kw)
         stats.begin("memcache.get", key=key)
-        json_str = cast(str, self.memcache.get(key))
+        json_str = cast(str, self._cache.get(key))
         stats.end(hit=bool(json_str))
 
         if json_str:
@@ -397,6 +413,10 @@ class ValkeyCache(Cache):
 
     def set(self, key: str, value: Any, expires=0) -> bool:
         return bool(self._run(lambda c: c.set(key, json.dumps(value), expire=expires or None), False))
+
+    def add(self, key: str, value: Any, expires=0) -> bool:
+        """Sets the key only if it's absent, atomically. False when Valkey is down."""
+        return bool(self._run(lambda c: c.set(key, json.dumps(value), expire=expires or None, exist=False), False))
 
     def delete(self, key: str) -> bool:
         return bool(self._run(lambda c: c.delete(key), False))
