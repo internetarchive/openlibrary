@@ -633,6 +633,10 @@ class SearchFacetsPartial:
 
         if search_response.num_found is None:
             raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
+        # A query that Solr cuts off at timeAllowed comes back with a hit count but some or all facets missing.
+        partial = (search_response.raw_resp or {}).get("responseHeader", {}).get("partialResults")
+        if partial or search_response.facet_counts is None:
+            raise SolrUnavailableError("Solr returned incomplete facet counts", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,
