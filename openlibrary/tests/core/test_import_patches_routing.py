@@ -231,22 +231,25 @@ class TestSubmitPatchesEndpoint:
         return app
 
     @pytest.mark.asyncio
-    async def test_post_create_relational_lands_needs_review_with_the_envelope(self, import_pg):
+    async def test_post_typed_create_lands_needs_review_with_the_envelope(self, import_pg):
         patch = {
-            "op": "create-relational",
-            "work": {"title": "The Wind in the Willows"},
-            "authors": [{"name": "Kenneth Grahame"}],
-            "editions": [{"title": "The Wind in the Willows", "publishers": ["Methuen"]}],
+            "op": "create",
+            "type": {"key": "/type/work"},
+            "title": "The Wind in the Willows",
+            "authors": [{"type": {"key": "/type/author"}, "name": "Kenneth Grahame"}],
+            "editions": [
+                {"type": {"key": "/type/edition"}, "title": "The Wind in the Willows", "publishers": ["Methuen"], "source_records": ["bwb:9781234567897"]}
+            ],
         }
         app = self._alpha_app()
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
-            resp = await client.post("/api/import/patches", json={"patch": patch, "uuid": "rel-1"})
+            resp = await client.post("/api/import/patches", json={"patch": patch, "uuid": "typed-1"})
 
         assert resp.status_code == 201
         receipt = resp.json()
         assert receipt["status"] == "needs_review"  # alpha-gated kind is always held for review
-        # The stored row carries the full relational envelope for the Courier to apply later.
-        stored = await fetch_val("SELECT data FROM import_item WHERE ia_id = %(u)s", {"u": "rel-1"})
+        # The stored row carries the full typed envelope for the Courier to apply later.
+        stored = await fetch_val("SELECT data FROM import_item WHERE ia_id = %(u)s", {"u": "typed-1"})
         assert json.loads(stored) == patch
 
     @pytest.mark.asyncio

@@ -1,0 +1,316 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library typed create \u2014 shared node definitions",
+  "description": "Nested typed node shapes reused by the per-type create schemas. A node is NEW (no `key`, minted and linked) or a reference to an EXISTING record (`type` + `key` only).",
+  "definitions": {
+    "type_work": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "enum": [
+            "/type/work"
+          ]
+        }
+      }
+    },
+    "type_edition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "enum": [
+            "/type/edition"
+          ]
+        }
+      }
+    },
+    "type_author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "enum": [
+            "/type/author"
+          ]
+        }
+      }
+    },
+    "author_new": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/type_author"
+        },
+        "role": {
+          "type": "string"
+        },
+        "as": {
+          "type": "string"
+        },
+        "name": {
+          "$ref": "author.schema.json#/properties/name"
+        },
+        "personal_name": {
+          "$ref": "author.schema.json#/properties/personal_name"
+        },
+        "fuller_name": {
+          "$ref": "author.schema.json#/properties/fuller_name"
+        },
+        "title": {
+          "$ref": "author.schema.json#/properties/title"
+        },
+        "entity_type": {
+          "$ref": "author.schema.json#/properties/entity_type"
+        },
+        "birth_date": {
+          "$ref": "author.schema.json#/properties/birth_date"
+        },
+        "death_date": {
+          "$ref": "author.schema.json#/properties/death_date"
+        },
+        "date": {
+          "$ref": "author.schema.json#/properties/date"
+        },
+        "bio": {
+          "$ref": "author.schema.json#/properties/bio"
+        },
+        "alternate_names": {
+          "$ref": "author.schema.json#/properties/alternate_names"
+        },
+        "links": {
+          "$ref": "author.schema.json#/properties/links"
+        },
+        "remote_ids": {
+          "$ref": "author.schema.json#/properties/remote_ids"
+        },
+        "photos": {
+          "$ref": "author.schema.json#/properties/photos"
+        }
+      }
+    },
+    "author_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/type_author"
+        },
+        "key": {
+          "$ref": "shared_definitions.json#/author_key"
+        },
+        "role": {
+          "type": "string"
+        },
+        "as": {
+          "type": "string"
+        }
+      }
+    },
+    "author_node": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/author_new"
+        },
+        {
+          "$ref": "#/definitions/author_ref"
+        }
+      ]
+    },
+    "edition_new": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "title"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/type_edition"
+        },
+        "title": {
+          "$ref": "edition.schema.json#/properties/title"
+        },
+        "subtitle": {
+          "$ref": "edition.schema.json#/properties/subtitle"
+        },
+        "publishers": {
+          "$ref": "edition.schema.json#/properties/publishers"
+        },
+        "publish_date": {
+          "$ref": "edition.schema.json#/properties/publish_date"
+        },
+        "publish_places": {
+          "$ref": "edition.schema.json#/properties/publish_places"
+        },
+        "isbn_10": {
+          "$ref": "edition.schema.json#/properties/isbn_10"
+        },
+        "isbn_13": {
+          "$ref": "edition.schema.json#/properties/isbn_13"
+        },
+        "lccn": {
+          "$ref": "edition.schema.json#/properties/lccn"
+        },
+        "oclc_numbers": {
+          "$ref": "edition.schema.json#/properties/oclc_numbers"
+        },
+        "ocaid": {
+          "$ref": "edition.schema.json#/properties/ocaid"
+        },
+        "identifiers": {
+          "$ref": "edition.schema.json#/properties/identifiers"
+        },
+        "languages": {
+          "$ref": "edition.schema.json#/properties/languages"
+        },
+        "number_of_pages": {
+          "$ref": "edition.schema.json#/properties/number_of_pages"
+        },
+        "pagination": {
+          "$ref": "edition.schema.json#/properties/pagination"
+        },
+        "physical_format": {
+          "$ref": "edition.schema.json#/properties/physical_format"
+        },
+        "series": {
+          "$ref": "edition.schema.json#/properties/series"
+        },
+        "covers": {
+          "$ref": "edition.schema.json#/properties/covers"
+        },
+        "links": {
+          "$ref": "edition.schema.json#/properties/links"
+        },
+        "by_statement": {
+          "$ref": "edition.schema.json#/properties/by_statement"
+        },
+        "source_records": {
+          "$ref": "edition.schema.json#/properties/source_records"
+        },
+        "subjects": {
+          "$ref": "edition.schema.json#/properties/subjects"
+        },
+        "description": {
+          "$ref": "edition.schema.json#/properties/description"
+        },
+        "notes": {
+          "$ref": "edition.schema.json#/properties/notes"
+        }
+      }
+    },
+    "edition_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/type_edition"
+        },
+        "key": {
+          "$ref": "shared_definitions.json#/edition_key"
+        }
+      }
+    },
+    "edition_node": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/edition_new"
+        },
+        {
+          "$ref": "#/definitions/edition_ref"
+        }
+      ]
+    },
+    "work_new": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "title"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/type_work"
+        },
+        "title": {
+          "$ref": "work.schema.json#/properties/title"
+        },
+        "subtitle": {
+          "$ref": "work.schema.json#/properties/subtitle"
+        },
+        "covers": {
+          "$ref": "work.schema.json#/properties/covers"
+        },
+        "links": {
+          "$ref": "work.schema.json#/properties/links"
+        },
+        "subjects": {
+          "$ref": "work.schema.json#/properties/subjects"
+        },
+        "genres": {
+          "$ref": "work.schema.json#/properties/genres"
+        },
+        "lc_classifications": {
+          "$ref": "work.schema.json#/properties/lc_classifications"
+        },
+        "first_publish_date": {
+          "$ref": "work.schema.json#/properties/first_publish_date"
+        },
+        "description": {
+          "$ref": "work.schema.json#/properties/description"
+        },
+        "notes": {
+          "$ref": "work.schema.json#/properties/notes"
+        }
+      }
+    },
+    "work_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/type_work"
+        },
+        "key": {
+          "$ref": "shared_definitions.json#/work_key"
+        }
+      }
+    },
+    "work_node": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/work_new"
+        },
+        {
+          "$ref": "#/definitions/work_ref"
+        }
+      ]
+    }
+  }
+}

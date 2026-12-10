@@ -533,81 +533,34 @@ class ImportItem(web.storage):
             self.set_status("failed", error="delete-target-missing")
         return None
 
-    def apply_create_raw(self, record: dict) -> Edition | None:
-        """Apply a queued create-raw Patch; map the outcome to the row status.
+    def apply_create_typed(self, record: dict) -> Edition | None:
+        """Apply a queued typed create Patch; map the root node's outcome to the row.
 
-        Created -> ``created`` with the new key; an invalid body or save failure ->
-        ``failed``. (See :mod:`openlibrary.core.imports.raw_creates`.)
+        The whole typed tree is matched-or-created and saved atomically, so a failure
+        leaves no partial tree. The row takes the root node's key and status
+        (created/modified/matched). (See :mod:`openlibrary.core.imports.typed_creates`.)
         """
-        from openlibrary.core.imports.raw_creates import apply_create_raw
+        from openlibrary.core.imports.typed_creates import apply_typed_create
 
         try:
-            result = apply_create_raw(record)
+            result = apply_typed_create(record, save=True)
         except Exception:
-            logger.exception("create-raw submission apply raised for %s", record.get("entity"))
-            self.set_status("failed", error="create-raw-apply-error")
+            logger.exception("typed create submission apply raised")
+            self.set_status("failed", error="create-typed-apply-error")
             return None
 
-        if result.created and result.key:
-            self.set_status("created", ol_key=result.key)
-            return site.get().get(result.key)
-        self.set_status("failed", error="create-raw-invalid")
+        if result.success and result.root:
+            self.set_status(result.root.status, ol_key=result.root.key)
+            return site.get().get(result.root.key)
+        self.set_status("failed", error="create-typed-invalid")
         return None
 
-    def apply_create_relational(self, record: dict) -> Edition | None:
-        """Apply a queued create-relational Patch; map the outcome to the row status.
+    def apply_create(self, record: dict | None = None) -> Edition | None:
+        """Apply the public Book Record create: parse the raw data and run add_book.load.
 
-        Created -> ``created`` with the new work's key; an invalid body or save
-        failure -> ``failed``. The whole bundle is saved atomically, so a failure
-        leaves no record. (See :mod:`openlibrary.core.imports.relational_creates`.)
+        This is the original import path, unchanged; ``record`` is ignored so the
+        legacy format handling (MARC/XML as well as JSON) in ``parse_data`` is kept.
         """
-        from openlibrary.core.imports.relational_creates import apply_create_relational
-
-        try:
-            result = apply_create_relational(record)
-        except Exception:
-            logger.exception("create-relational submission apply raised")
-            self.set_status("failed", error="create-relational-apply-error")
-            return None
-
-        if result.created and result.keys:
-            # The bundle's hub is the new work; report it as the row's ol_key.
-            work_key = next(key for key in result.keys if key.startswith("/works/"))
-            self.set_status("created", ol_key=work_key)
-            return site.get().get(work_key)
-        self.set_status("failed", error="create-relational-invalid")
-        return None
-
-    def _route_to_needs_review(self, error: str | None = None) -> None:
-        """Send a claimed row back to ``needs_review`` without clearing its data."""
-        logger.info("route-to-needs-review %s:%s - %s", self.batch_id, self.id, error)
-        d = {
-            "status": "needs_review",
-            "error": error,
-            "import_time": dt.datetime.now(dt.UTC).replace(tzinfo=None),
-        }
-        db.update("import_item", where="id=$id", vars=self, **d)
-        self.update(d)
-
-    def single_import(self) -> Edition | None:
-        """Import the item using load(), swallow errors, update status, and return the Edition if any."""
-        # Patch kinds other than a new-record create follow their own apply path.
-        # The policy module owns the kind vocabulary; see #13775 / #14750.
-        if (record := self._load_record()) is not None:
-            from openlibrary.core.imports.edit_submissions import is_edit_submission
-            from openlibrary.core.imports.policy import KIND_CREATE_RAW, KIND_CREATE_RELATIONAL, KIND_DELETE, detect_patch_kind
-
-            if is_edit_submission(record):
-                return self.apply_edit(record)
-            kind = detect_patch_kind(record)
-            if kind == KIND_DELETE:
-                self.apply_delete(record)
-                return None
-            if kind == KIND_CREATE_RAW:
-                return self.apply_create_raw(record)
-            if kind == KIND_CREATE_RELATIONAL:
-                return self.apply_create_relational(record)
-
         try:
             # Avoids a circular import issue.
             from openlibrary.plugins.importapi.code import parse_data
@@ -622,15 +575,42 @@ class ImportItem(web.storage):
                 else:
                     error_code = reply.get("error_code", "unknown-error")
                     self.set_status("failed", error=error_code)
-
         except ValidationError:
             self.set_status("failed", error="invalid-value")
             return None
         except Exception:  # noqa: BLE001
             self.set_status("failed", error="unknown-error")
             return None
-
         return None
+
+    def _route_to_needs_review(self, error: str | None = None) -> None:
+        """Send a claimed row back to ``needs_review`` without clearing its data."""
+        logger.info("route-to-needs-review %s:%s - %s", self.batch_id, self.id, error)
+        d = {
+            "status": "needs_review",
+            "error": error,
+            "import_time": dt.datetime.now(dt.UTC).replace(tzinfo=None),
+        }
+        db.update("import_item", where="id=$id", vars=self, **d)
+        self.update(d)
+
+    def single_import(self) -> Edition | None:
+        """Apply the queued Patch via the policy-chosen path; swallow errors into status.
+
+        The policy module owns the kind vocabulary and names the apply method for each
+        kind (see #13775 / #14750), so the Courier dispatches by data rather than a
+        per-kind ``if`` ladder. A non-JSON body (MARC/XML) is a public Book Record
+        create. Delete returns no Edition; every other kind returns the saved record.
+        """
+        from openlibrary.core.imports.policy import KIND_CREATE, detect_patch_kind, policy_for
+
+        record = self._load_record()
+        kind = detect_patch_kind(record) if record is not None else KIND_CREATE
+        policy = policy_for(kind) if kind is not None else None
+        if policy is None or not policy.implemented:
+            self.set_status("failed", error="unsupported-kind")
+            return None
+        return getattr(self, policy.apply)(record)
 
     @staticmethod
     def find_by_identifier(identifier):

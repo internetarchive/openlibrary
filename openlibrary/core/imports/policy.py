@@ -11,12 +11,16 @@ The matrix (ratified):
 kind               who may submit      status on submit
 =================  ==================  ========================================
 create             any account        needs_review, except import-exempt accounts
+create-typed       ImportsAPIalpha     needs_review (always)
 edit               ImportsAPIalpha     needs_review (always)
 delete             ImportsAPIalpha     needs_review (always — no exemption)
-create-raw         ImportsAPIalpha     needs_review (always)
-create-relational  ImportsAPIalpha     needs_review (always)
 move               (reserved, 501)     --
 =================  ==================  ========================================
+
+``create`` is the public Book Record import (``add_book.load``); ``create-typed``
+is the same flow generalized to a typed OL record tree (see
+:mod:`openlibrary.core.imports.typed_creates`). Both are submitted as ``op:create``
+— the root ``type`` tells them apart — so the public path stays untouched.
 
 ``ImportsAPIalpha`` is an **access** gate (who may call the alpha kinds), not an
 auto-approve grant: an alpha member's edit still lands ``needs_review``.
@@ -38,11 +42,14 @@ NEEDS_REVIEW: Final = "needs_review"
 PENDING: Final = "pending"
 
 KIND_CREATE: Final = "create"
-KIND_CREATE_RAW: Final = "create-raw"
-KIND_CREATE_RELATIONAL: Final = "create-relational"
+KIND_CREATE_TYPED: Final = "create-typed"
 KIND_EDIT: Final = "edit"
 KIND_DELETE: Final = "delete"
 KIND_MOVE: Final = "move"
+
+#: The op values a submitter may send. ``create-typed`` is an internal kind, not a
+#: submittable op: a typed create is sent as ``op:create`` and detected by root type.
+_SUBMITTABLE_OPS: Final = frozenset({KIND_CREATE, KIND_EDIT, KIND_DELETE, KIND_MOVE})
 
 #: Keys that mark an *edit* Patch's value-based change (the #14750 IR).
 _EDIT_KEYS: Final = frozenset({"based_on", "set", "add", "remove", "unset"})
@@ -83,24 +90,32 @@ class PatchPolicy:
 #: The matrix as data. One row per kind; every router and the Courier read this.
 POLICIES: Final[dict[str, PatchPolicy]] = {
     KIND_CREATE: PatchPolicy(KIND_CREATE, Access.PUBLIC, Review.UNLESS_EXEMPT, "apply_create"),
+    KIND_CREATE_TYPED: PatchPolicy(KIND_CREATE_TYPED, Access.ALPHA, Review.ALWAYS, "apply_create_typed"),
     KIND_EDIT: PatchPolicy(KIND_EDIT, Access.ALPHA, Review.ALWAYS, "apply_edit"),
     KIND_DELETE: PatchPolicy(KIND_DELETE, Access.ALPHA, Review.ALWAYS, "apply_delete"),
-    KIND_CREATE_RAW: PatchPolicy(KIND_CREATE_RAW, Access.ALPHA, Review.ALWAYS, "apply_create_raw"),
-    KIND_CREATE_RELATIONAL: PatchPolicy(KIND_CREATE_RELATIONAL, Access.ALPHA, Review.ALWAYS, "apply_create_relational"),
     KIND_MOVE: PatchPolicy(KIND_MOVE, Access.ALPHA, Review.ALWAYS, "apply_move", implemented=False),
 }
 
 
-def detect_patch_kind(record: dict) -> str:
-    """Classify a Patch body as one of the :data:`POLICIES` kinds.
+def detect_patch_kind(record: dict) -> str | None:
+    """Classify a Patch body as one of the :data:`POLICIES` kinds, or ``None`` if its
+    ``op`` names no submittable kind.
 
-    An explicit ``op`` wins; otherwise the edit keys mark an edit and anything
-    else is a create. ``move``, ``delete`` and ``create-raw`` have no inferable
-    shape, so they need an explicit ``op``.
+    A typed root ``type`` (``/type/{work,edition,author}``) marks a typed create; the
+    ``delete``/``move`` ops have no inferable shape and must be explicit; an edit is
+    marked by the #14750 verb keys; everything else is the public Book Record create.
     """
-    if (op := record.get("op")) in POLICIES:
-        return op
-    if _EDIT_KEYS & record.keys():
+    from openlibrary.core.imports.typed_creates import is_typed_create
+
+    op = record.get("op")
+    if op is not None and op not in _SUBMITTABLE_OPS:
+        return None
+    if op in (KIND_DELETE, KIND_MOVE, KIND_EDIT):
+        return op  # an explicit op wins
+    if is_typed_create(record):
+        return KIND_CREATE_TYPED
+    # op is "create" or absent here; the edit keys only infer an edit when op is absent.
+    if op is None and (_EDIT_KEYS & record.keys()):
         return KIND_EDIT
     return KIND_CREATE
 

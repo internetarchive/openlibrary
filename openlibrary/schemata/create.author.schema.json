@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library typed create \u2014 Author",
+  "description": "Create a new Author (op=create, type=/type/author). May nest new or existing Works the author is credited on. Alpha; always needs_review.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "name"
+  ],
+  "properties": {
+    "op": {
+      "enum": [
+        "create"
+      ]
+    },
+    "type": {
+      "$ref": "create.definitions.json#/definitions/type_author"
+    },
+    "name": {
+      "$ref": "author.schema.json#/properties/name"
+    },
+    "personal_name": {
+      "$ref": "author.schema.json#/properties/personal_name"
+    },
+    "fuller_name": {
+      "$ref": "author.schema.json#/properties/fuller_name"
+    },
+    "title": {
+      "$ref": "author.schema.json#/properties/title"
+    },
+    "entity_type": {
+      "$ref": "author.schema.json#/properties/entity_type"
+    },
+    "birth_date": {
+      "$ref": "author.schema.json#/properties/birth_date"
+    },
+    "death_date": {
+      "$ref": "author.schema.json#/properties/death_date"
+    },
+    "date": {
+      "$ref": "author.schema.json#/properties/date"
+    },
+    "bio": {
+      "$ref": "author.schema.json#/properties/bio"
+    },
+    "alternate_names": {
+      "$ref": "author.schema.json#/properties/alternate_names"
+    },
+    "links": {
+      "$ref": "author.schema.json#/properties/links"
+    },
+    "remote_ids": {
+      "$ref": "author.schema.json#/properties/remote_ids"
+    },
+    "photos": {
+      "$ref": "author.schema.json#/properties/photos"
+    },
+    "works": {
+      "type": "array",
+      "items": {
+        "$ref": "create.definitions.json#/definitions/work_node"
+      }
+    }
+  }
+}

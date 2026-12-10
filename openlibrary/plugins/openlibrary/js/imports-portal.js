@@ -8,8 +8,7 @@
  *   schema     — enforce the import schema's required fields and field types.
  *   edit       — the Edit IR has no record schema; check the envelope instead.
  *   delete     — the delete envelope: op plus a keys array of record keys.
- *   create-raw — the create-raw envelope: op, entity and a record object.
- *   create-relational — one new work with new linked authors and editions.
+ *   create-typed — a typed OL record tree: root type, new vs ref nodes by key.
  *   json       — a type whose submission schema isn't settled; check well-formed
  *                JSON only, and say so.
  */
@@ -128,72 +127,42 @@ function validateDelete(patch) {
     return problems;
 }
 
-/** Check a create-raw envelope: {op: "create-raw", entity: "work|edition|author", record: {...}}. */
-function validateCreateRaw(patch) {
-    const problems = [];
-    const entities = ['work', 'edition', 'author'];
-    if (patch.op !== 'create-raw') {
-        problems.push({ severity: 'error', message: 'A create-raw Patch needs "op": "create-raw".' });
-    }
-    if (!entities.includes(patch.entity)) {
-        problems.push({ severity: 'error', message: `create-raw.entity must be one of: ${entities.join(', ')}.` });
-    }
-    if (!isObject(patch.record)) {
-        problems.push({ severity: 'error', message: 'create-raw.record must be the new record object.' });
-    }
-    for (const name of Object.keys(patch)) {
-        if (name !== 'op' && name !== 'entity' && name !== 'record') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
-    }
-    return problems;
-}
-
 /**
- * Check a create-relational envelope: one new Work with new linked Authors and
- * Editions. {op: "create-relational", work: {...}, authors: [...], editions: [...]}.
- * Authors attach to the work and editions reference it, so editions carry no
- * authors or works field and the work carries no authors field.
+ * Check a typed-create envelope: a typed OL record tree. The root `type` names what
+ * is created (/type/{work,edition,author}); a node without `key` is matched-or-created,
+ * one with `key` references an existing record. Submitted as op:create (optional). The
+ * server runs full per-type schema validation; this checks the envelope's shape.
  */
-function validateCreateRelational(patch) {
+function validateCreateTyped(patch) {
     const problems = [];
-    if (patch.op !== 'create-relational') {
-        problems.push({ severity: 'error', message: 'A create-relational Patch needs "op": "create-relational".' });
+    const roots = ['/type/work', '/type/edition', '/type/author'];
+    if ('op' in patch && patch.op !== 'create') {
+        problems.push({ severity: 'error', message: 'A typed create uses "op": "create" (or omits op).' });
     }
-    if (!isObject(patch.work)) {
-        problems.push({ severity: 'error', message: 'create-relational.work must be the new work object.' });
-    } else {
-        if (!patch.work.title) problems.push({ severity: 'error', message: 'work.title is required.' });
-        if ('authors' in patch.work) problems.push({ severity: 'error', message: 'Put new authors in the top-level "authors" array, not on the work.' });
+    const rootType = isObject(patch.type) ? patch.type.key : undefined;
+    if (!roots.includes(rootType)) {
+        problems.push({ severity: 'error', message: `The root "type" must be one of: ${roots.join(', ')}.` });
     }
-    const authors = patch.authors;
-    if (authors !== undefined) {
-        if (!Array.isArray(authors) || authors.length === 0) {
-            problems.push({ severity: 'error', message: '"authors" must be a non-empty array of new author objects.' });
-        } else {
-            for (const author of authors) {
-                if (!isObject(author) || !author.name) problems.push({ severity: 'error', message: 'Each author needs a "name".' });
-            }
+    if ('key' in patch) {
+        problems.push({ severity: 'error', message: 'A create mints new records — the root carries no "key". To change an existing record, use edit.' });
+    }
+    if (rootType === '/type/edition' && !Array.isArray(patch.works)) {
+        problems.push({ severity: 'error', message: 'An Edition cannot exist without a Work — name exactly one in "works".' });
+    }
+    const checkNode = (node, type, label) => {
+        if (!isObject(node) || !isObject(node.type) || node.type.key !== type) {
+            problems.push({ severity: 'error', message: `Each ${label} needs a "type" of ${type}.` });
+            return;
         }
-    }
-    const editions = patch.editions;
-    if (editions !== undefined) {
-        if (!Array.isArray(editions) || editions.length === 0) {
-            problems.push({ severity: 'error', message: '"editions" must be a non-empty array of new edition objects.' });
-        } else {
-            for (const edition of editions) {
-                if (!isObject(edition) || !edition.title) problems.push({ severity: 'error', message: 'Each edition needs a "title".' });
-                else if ('works' in edition) problems.push({ severity: 'error', message: 'Editions link to the new work automatically — omit "works".' });
-                else if ('authors' in edition)
-                    problems.push({ severity: 'error', message: 'Authorship is on the work, not the edition — omit edition "authors".' });
-            }
+        if ('key' in node) {
+            // A reference: type + key only (an author may also credit a role/as).
+            const extra = Object.keys(node).filter(k => !['type', 'key', 'role', 'as'].includes(k));
+            if (extra.length) problems.push({ severity: 'error', message: `A referenced ${label} carries only "key" — drop: ${extra.join(', ')}.` });
         }
-    }
-    if (authors === undefined && editions === undefined) {
-        problems.push({ severity: 'error', message: 'Create at least one linked "authors" or "editions"; for a standalone work use op=create-raw.' });
-    }
-    const known = new Set(['op', 'work', 'authors', 'editions']);
-    for (const name of Object.keys(patch)) {
-        if (!known.has(name)) problems.push({ severity: 'error', message: `Unknown key: ${name}` });
-    }
+    };
+    for (const a of patch.authors || []) checkNode(a, '/type/author', 'author');
+    for (const e of patch.editions || []) checkNode(e, '/type/edition', 'edition');
+    for (const w of patch.works || []) checkNode(w, '/type/work', 'work');
     return problems;
 }
 
@@ -251,8 +220,7 @@ function validateMove(patch) {
 const VALIDATORS = {
     edit: validateEdit,
     delete: validateDelete,
-    'create-raw': validateCreateRaw,
-    'create-relational': validateCreateRelational,
+    'create-typed': validateCreateTyped,
     merge: validateMerge,
     move: validateMove,
     schema: validateSchema

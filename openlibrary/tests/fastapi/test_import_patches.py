@@ -364,9 +364,9 @@ class TestPermissionPolicy:
         assert response.json()["type"].endswith("/forbidden")
         assert mock_create["create"] == []
 
-    def test_create_raw_from_non_alpha_is_403(self, as_account, mock_create):
+    def test_typed_create_from_non_alpha_is_403(self, as_account, mock_create):
         client = as_account(alpha=False)
-        patch = {"op": "create-raw", "entity": "author", "record": {"name": "Kenneth Grahame"}}
+        patch = {"type": {"key": "/type/author"}, "name": "Kenneth Grahame"}
         response = client.post("/api/import/patches", json={"patch": patch})
         assert response.status_code == 403
         assert mock_create["create"] == []
@@ -378,19 +378,19 @@ class TestPermissionPolicy:
         assert response.json()["status"] == "needs_review"
         assert mock_create["create"][0]["status"] == "needs_review"
 
-    def test_create_raw_from_alpha_queues_needs_review(self, as_account, mock_create):
+    def test_typed_create_from_alpha_queues_needs_review(self, as_account, mock_create):
         client = as_account(alpha=True)
-        patch = {"op": "create-raw", "entity": "work", "record": {"title": "The Wind in the Willows"}}
+        patch = {"type": {"key": "/type/work"}, "title": "The Wind in the Willows"}
         response = client.post("/api/import/patches", json={"patch": patch})
         assert response.status_code == 201
         assert response.json()["status"] == "needs_review"
 
-    def test_invalid_create_raw_is_422(self, as_account, mock_create):
+    def test_invalid_typed_create_is_422(self, as_account, mock_create):
         client = as_account(alpha=True)
-        patch = {"op": "create-raw", "entity": "edition", "record": {"title": "T"}}  # missing works
+        patch = {"type": {"key": "/type/edition"}, "title": "T"}  # missing works
         response = client.post("/api/import/patches", json={"patch": patch})
         assert response.status_code == 422
-        assert response.json()["type"].endswith("/create-raw-invalid")
+        assert response.json()["type"].endswith("/create-typed-invalid")
         assert mock_create["create"] == []
 
     def test_exempt_account_create_skips_review(self, as_account, mock_create):
@@ -412,75 +412,79 @@ class TestPermissionPolicy:
         assert response.json()["status"] == "needs_review"
 
 
-RELATIONAL_PATCH = {
-    "op": "create-relational",
-    "work": {"title": "The Wind in the Willows"},
-    "authors": [{"name": "Kenneth Grahame"}],
-    "editions": [{"title": "The Wind in the Willows", "publishers": ["Methuen"]}],
+TYPED_PATCH = {
+    "op": "create",
+    "type": {"key": "/type/work"},
+    "title": "The Wind in the Willows",
+    "authors": [{"type": {"key": "/type/author"}, "name": "Kenneth Grahame"}],
+    "editions": [{"type": {"key": "/type/edition"}, "title": "The Wind in the Willows", "publishers": ["Methuen"], "source_records": ["bwb:9781234567897"]}],
 }
 
 
-class TestCreateRelational:
-    """Create a new Work with new linked Authors and Editions: alpha-gated, always needs_review."""
+class TestCreateTyped:
+    """A typed create: a typed OL record tree. Alpha-gated, always needs_review, told apart by root type."""
 
     def test_from_non_alpha_is_403(self, as_account, mock_create):
         client = as_account(alpha=False)
-        response = client.post("/api/import/patches", json={"patch": RELATIONAL_PATCH})
+        response = client.post("/api/import/patches", json={"patch": TYPED_PATCH})
         assert response.status_code == 403
         assert response.json()["type"].endswith("/forbidden")
         assert mock_create["create"] == []
 
     def test_from_alpha_queues_needs_review(self, as_account, mock_create):
         client = as_account(alpha=True)
-        response = client.post("/api/import/patches", json={"uuid": "r1", "patch": RELATIONAL_PATCH})
+        response = client.post("/api/import/patches", json={"uuid": "t1", "patch": TYPED_PATCH})
         assert response.status_code == 201
         assert response.json()["status"] == "needs_review"
-        assert mock_create["create"][0]["record"] == RELATIONAL_PATCH
-        assert mock_create["create"][0]["uuid"] == "r1"
+        assert mock_create["create"][0]["record"] == TYPED_PATCH
+        assert mock_create["create"][0]["uuid"] == "t1"
 
     def test_is_never_exempt_from_review(self, as_account, mock_create):
         client = as_account(alpha=True, import_exempt=True)
-        response = client.post("/api/import/patches", json={"patch": RELATIONAL_PATCH})
+        response = client.post("/api/import/patches", json={"patch": TYPED_PATCH})
         assert response.status_code == 201
         assert response.json()["status"] == "needs_review"
 
-    def test_bare_work_is_422_and_points_to_create_raw(self, as_account, mock_create):
+    def test_edition_without_works_is_422(self, as_account, mock_create):
         client = as_account(alpha=True)
-        response = client.post("/api/import/patches", json={"patch": {"op": "create-relational", "work": {"title": "T"}}})
+        response = client.post("/api/import/patches", json={"patch": {"type": {"key": "/type/edition"}, "title": "T"}})
         assert response.status_code == 422
-        body = response.json()
-        assert body["type"].endswith("/create-relational-invalid")
-        assert "create-raw" in body["detail"]
+        assert response.json()["type"].endswith("/create-typed-invalid")
         assert mock_create["create"] == []
 
-    def test_edition_carrying_authors_is_422(self, as_account, mock_create):
-        # OL's data model: authorship is on the work; an edition `authors` field is rejected up front.
+    def test_edition_node_carrying_authors_is_422(self, as_account, mock_create):
+        # OL's data model: authorship is on the work; an edition node's `authors` is rejected up front.
         client = as_account(alpha=True)
-        patch = {"op": "create-relational", "work": {"title": "T"}, "editions": [{"title": "T", "authors": [{"name": "X"}]}]}
+        patch = {
+            "type": {"key": "/type/work"},
+            "title": "T",
+            "editions": [{"type": {"key": "/type/edition"}, "title": "T", "authors": [{"name": "X"}]}],
+        }
         response = client.post("/api/import/patches", json={"patch": patch})
         assert response.status_code == 422
-        assert response.json()["type"].endswith("/create-relational-invalid")
+        assert response.json()["type"].endswith("/create-typed-invalid")
         assert mock_create["create"] == []
 
-    def test_preview_reports_the_bundle_without_writing(self, as_account, mock_create):
+    def test_preview_returns_the_receipt_without_writing(self, as_account, mock_create, monkeypatch):
         client = as_account(alpha=True)
-        response = client.post("/api/import/patches?preview=true", json={"patch": RELATIONAL_PATCH})
+        plan = {"root": "/works/__new__1", "created": [{"type": "/type/work", "key": "/works/__new__1"}], "modified": [], "matched": [], "referenced": []}
+        fake = types.SimpleNamespace(success=True, message=None, receipt=lambda: plan)
+        monkeypatch.setattr("openlibrary.fastapi.imports.patches.typed_creates.apply_typed_create", lambda record, save=True: fake)
+        response = client.post("/api/import/patches?preview=true", json={"patch": TYPED_PATCH})
         assert response.status_code == 200
         body = response.json()
-        assert body["op"] == "create-relational"
+        assert body["op"] == "create"
         assert body["outcome"] == "ready"
-        assert "1 author(s)" in body["message"]
-        assert "1 edition(s)" in body["message"]
+        assert body["receipt"] == plan
         assert mock_create["create"] == []
 
-    def test_bulk_mixing_create_relational_and_create_raw(self, as_account, mock_create):
+    def test_bulk_mixing_typed_create_and_book_record(self, as_account, mock_create):
         client = as_account(alpha=True)
-        raw = {"op": "create-raw", "entity": "author", "record": {"name": "Jane Doe"}}
-        payload = "\n".join([json.dumps({"uuid": "rel", "patch": RELATIONAL_PATCH}), json.dumps({"uuid": "raw", "patch": raw})])
+        payload = "\n".join([json.dumps({"uuid": "typed", "patch": TYPED_PATCH}), json.dumps({"uuid": "book", "patch": VALID_RECORD})])
         response = client.post("/api/import/patches", content=payload, headers={"content-type": "application/x-ndjson"})
         assert response.status_code == 201
         assert len(mock_create["create"]) == 2
-        assert {p["uuid"] for p in mock_create["create"]} == {"rel", "raw"}
+        assert {p["uuid"] for p in mock_create["create"]} == {"typed", "book"}
 
 
 class TestErrorsAreProblemJson:

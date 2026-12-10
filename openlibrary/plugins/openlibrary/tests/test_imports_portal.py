@@ -67,19 +67,20 @@ def test_capability_ids_and_numbers_are_unique():
 
 
 def test_supported_capabilities_are_the_shipped_kinds():
-    # Book Record and Edit shipped; create-raw (per-entity) and delete ship in alpha.
+    # Book Record and Edit shipped; the typed create and delete ship in alpha.
     # Only move remains unbuilt.
     supported = [cap for category in CATEGORIES for cap in category.capabilities if cap.status is SUPPORTED]
-    assert [cap.id for cap in supported] == ["book-record", "edition-record", "work-record", "author-record", "linked-records", "edit-patch", "delete-records"]
+    assert [cap.id for cap in supported] == ["book-record", "typed-record", "edit-patch", "delete-records"]
 
 
 def test_every_referenced_record_type_has_a_schema_on_disk():
     # The audit the page exists to make: a capability may only claim a schema we
-    # actually ship (the "edit" type validates against the record schemas, which
-    # are covered by the four files below).
+    # actually ship. The "edit" and "create-typed" kinds validate their envelope
+    # shape rather than a single record schema, so they carry no SCHEMA_FILES entry.
+    envelope_kinds = {"edit", "create-typed"}
     for category in CATEGORIES:
         for cap in category.capabilities:
-            if cap.record_type and cap.record_type != "edit":
+            if cap.record_type and cap.record_type not in envelope_kinds:
                 assert cap.record_type in SCHEMA_FILES
                 assert load_schema(cap.record_type) is not None
 
@@ -109,33 +110,22 @@ def test_edit_playground_checks_the_ir_envelope_not_a_schema():
     assert set(spec["verbs"]) == {"set", "add", "remove", "unset"}
 
 
-def test_create_raw_types_check_the_create_raw_envelope():
-    # The per-entity creates are create-raw Patches: the playground checks the
-    # {op, entity, record} envelope, and the contract is alpha (preview).
-    spec = build_playground(_cap("edition-record"))
-    assert spec["mode"] == "create-raw"
-    assert spec["preview"] is True
-    assert spec["example"]["op"] == "create-raw"
-    assert spec["example"]["entity"] == "edition"
-
-
-def test_create_relational_type_checks_the_relational_envelope():
-    # Linked records is a create-relational Patch: one new work with new linked
-    # authors and editions. The playground checks that envelope (alpha -> preview).
-    cap = _cap("linked-records")
-    assert cap.record_type == ""  # a composite envelope, not one record schema
+def test_typed_create_checks_the_typed_envelope():
+    # The typed create is a typed OL record tree: op:create, a root type, and nested
+    # typed nodes. The playground checks that envelope, and the contract is alpha (preview).
+    cap = _cap("typed-record")
     spec = build_playground(cap)
-    assert spec["mode"] == "create-relational"
+    assert spec["mode"] == "create-typed"
     assert spec["preview"] is True
-    assert spec["example"]["op"] == "create-relational"
-    assert spec["example"]["work"]["title"]
-    # Authors live on the work, editions carry neither authors nor works.
-    assert "authors" not in spec["example"]["editions"][0]
-    assert "works" not in spec["example"]["editions"][0]
+    assert spec["example"]["op"] == "create"
+    assert spec["example"]["type"]["key"] == "/type/work"
+    # Nested nodes carry their own type; authors are credited on the work, editions reference it.
+    assert spec["example"]["authors"][0]["type"]["key"] == "/type/author"
+    assert spec["example"]["editions"][0]["type"]["key"] == "/type/edition"
 
 
-def test_create_relational_schema_state_is_alpha():
-    assert _cap("linked-records").schema_state is ALPHA
+def test_typed_create_schema_state_is_alpha():
+    assert _cap("typed-record").schema_state is ALPHA
 
 
 def test_create_examples_only_use_fields_their_schema_allows():
@@ -145,10 +135,8 @@ def test_create_examples_only_use_fields_their_schema_allows():
         for cap in category.capabilities:
             doc = load_schema(cap.record_type) if cap.record_type in SCHEMA_FILES else None
             if doc and cap.example and not doc.additional_properties:
-                # A create-raw example wraps the record in an {op, entity, record} envelope.
-                body = cap.example["record"] if cap.example.get("op") == "create-raw" else cap.example
                 allowed = set(json.loads(doc.raw).get("properties", {}))
-                extra = set(body) - allowed
+                extra = set(cap.example) - allowed
                 assert not extra, f"{cap.id} example has fields not in the {cap.record_type} schema: {extra}"
 
 
@@ -160,17 +148,21 @@ def test_examples_omit_the_catalog_managed_fields():
     for category in CATEGORIES:
         for cap in category.capabilities:
             if cap.example:
-                leaked = managed & set(cap.example)
+                # A typed create is told apart by its root `type`, so `type` is a
+                # required discriminator there, not an omittable managed field.
+                omit = managed - {"type"} if cap.id == "typed-record" else managed
+                leaked = omit & set(cap.example)
                 assert not leaked, f"{cap.id} example carries Catalog-managed field(s): {leaked}"
 
 
-def test_create_raw_examples_are_wrapped_envelopes():
-    # Each per-entity create is a create-raw Patch: {op, entity, record}.
-    for cap_id, entity in (("edition-record", "edition"), ("work-record", "work"), ("author-record", "author")):
-        example = _cap(cap_id).example
-        assert example["op"] == "create-raw"
-        assert example["entity"] == entity
-        assert isinstance(example["record"], dict)
+def test_typed_create_example_is_a_typed_tree():
+    # The typed create example is a typed OL record tree (op:create + root type), not
+    # a wrapped {op, entity, record} envelope.
+    example = _cap("typed-record").example
+    assert example["op"] == "create"
+    assert example["type"]["key"] == "/type/work"
+    assert isinstance(example["authors"], list)
+    assert isinstance(example["editions"], list)
 
 
 def test_schema_states_are_assigned_as_expected():
@@ -180,17 +172,16 @@ def test_schema_states_are_assigned_as_expected():
     assert _cap("edit-patch").schema_state is BETA
     # delete shipped in alpha with a settling contract -> Beta.
     assert _cap("delete-records").schema_state is BETA
-    # The create-raw per-entity creates ship in alpha -> Alpha.
-    for cap_id in ("edition-record", "work-record", "author-record"):
-        assert _cap(cap_id).schema_state is ALPHA
+    # The typed create ships in alpha -> Alpha.
+    assert _cap("typed-record").schema_state is ALPHA
     # Move is not built yet -> Proposed.
     assert _cap("move-works").schema_state is PROPOSED
 
 
 def test_only_live_endpoints_get_runnable_examples():
-    # Book Record, Edit, create-raw and delete have a live endpoint, so each gets
-    # runnable examples; Move (no endpoint) shows a static example only.
-    for cap_id in ("book-record", "edit-patch", "edition-record", "delete-records"):
+    # Book Record, Edit, the typed create and delete have a live endpoint, so each
+    # gets runnable examples; Move (no endpoint) shows a static example only.
+    for cap_id in ("book-record", "edit-patch", "typed-record", "delete-records"):
         assert {ex.id for ex in build_examples(_cap(cap_id))} == {"curl", "python", "olclient", "js"}
     assert build_examples(_cap("move-works")) == []
 
@@ -217,11 +208,11 @@ def test_every_example_type_has_a_real_validator():
                 assert spec, cap.id
                 assert spec["mode"] != "json", cap.id
     assert build_playground(_cap("delete-records"))["mode"] == "delete"
-    assert build_playground(_cap("author-record"))["mode"] == "create-raw"
+    assert build_playground(_cap("typed-record"))["mode"] == "create-typed"
     assert build_playground(_cap("move-editions"))["mode"] == "move"
     # Ratified contracts aren't flagged preview; proposed/alpha ones are.
     assert build_playground(_cap("book-record"))["preview"] is False
-    assert build_playground(_cap("author-record"))["preview"] is True
+    assert build_playground(_cap("typed-record"))["preview"] is True
     assert build_playground(_cap("edit-patch"))["preview"] is True
 
 
@@ -237,7 +228,7 @@ def test_build_context_loads_schemas_playgrounds_and_examples():
     # Runnable examples are built for the live-endpoint types.
     assert "book-record" in patch_types.examples
     assert "edit-patch" in patch_types.examples
-    assert "edition-record" in patch_types.examples
+    assert "typed-record" in patch_types.examples
     assert "delete-records" in patch_types.examples
 
 
@@ -334,12 +325,11 @@ def test_record_types_carry_no_build_status():
 
 def test_build_status_lives_on_the_create_patches_not_the_record_types():
     # The build status is expressed on the create Capabilities, not the Record
-    # Types: Book Record and the per-entity create-raw paths all ship today.
+    # Types: the Book Record and the typed create both ship today.
     create = next(c for c in CATEGORIES if c.id == "create")
     by_record = {cap.record_type: cap for cap in create.capabilities}
     assert by_record["import"].status is SUPPORTED  # the Book Record create path
-    for record_type in ("edition", "work", "author"):
-        assert by_record[record_type].status is SUPPORTED
+    assert by_record["create-typed"].status is SUPPORTED  # the typed create path
 
 
 def test_imports_api_contract_lists_only_shipped_routes():
@@ -411,10 +401,10 @@ def test_edit_example_keys_match_the_shipped_validator():
 
 
 def test_create_capabilities_have_short_sidebar_labels():
-    # The left-sidebar index shows Book/Edition/Work/Author under Create, not the
-    # longer card titles ("Book Record", …).
+    # The left-sidebar index shows Book/Typed under Create, not the longer card
+    # titles ("Book Record", "Typed create").
     create = next(c for c in CATEGORIES if c.id == "create")
-    assert [cap.nav_label for cap in create.capabilities] == ["Book", "Edition", "Work", "Author", "Linked"]
+    assert [cap.nav_label for cap in create.capabilities] == ["Book", "Typed"]
 
 
 def test_proposed_failures_answer_the_edit_edge_cases():
