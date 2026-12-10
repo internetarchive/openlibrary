@@ -311,13 +311,15 @@ preflight_checks() {
     if [ -z "$KILL_CRON" ]; then
         # [o]ldump etc., so the pattern can't match this command's own command line.
         queue_server_job ol-home0 crons "! ps -ef | grep -E '[o]ldump.sh|[p]rocess_partner_data.sh|[u]pdate_stale_work_references.py|[p]romise_batch_imports.py'"
+        # The hourly cover archival in the covers-cron container; recreating it mid-run leaves a truncated zip.
+        queue_server_job ol-covers1 crons "! ps -ef | grep -E '[c]overstore/archive.py'"
     fi
     run_server_jobs && return 0
     case "$FAILED_CHECKS" in *" access "*)
         echo "access: these checks can't answer prompts. If ssh wanted a password or to confirm a host key, ssh to that server once by hand." ;;
     esac
     case "$FAILED_CHECKS" in *" crons "*)
-        echo "crons: critical jobs are running on ol-home0 (listed above). Wait for them to finish, or set KILL_CRON=1 and run again to deploy anyway." ;;
+        echo "crons: critical jobs are running (listed above). Wait for them to finish, or set KILL_CRON=1 and run again to deploy anyway." ;;
     esac
     case "$FAILED_CHECKS" in *" storage "*)
         print_storage_advice ;;
