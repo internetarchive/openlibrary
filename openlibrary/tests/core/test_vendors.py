@@ -1,10 +1,11 @@
 import importlib
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from openlibrary.core import async_cache
 from openlibrary.core.vendors import (
     AmazonAPI,
     AmazonCreatorsAPI,
@@ -321,6 +322,30 @@ def test_get_amazon_metadata() -> None:
     ):
         got = get_amazon_metadata(id_=isbn, id_type="isbn")
         assert got == expected
+
+
+@pytest.mark.asyncio
+async def test_get_amazon_metadata_async_caches_hits_but_not_none() -> None:
+    await async_cache.cache.clear()
+    hit = {"title": "Harry Potter and the Sorcerer's Stone"}
+    session = SimpleNamespace(get=AsyncMock())
+    session.get.return_value = SimpleNamespace(raise_for_status=lambda: True, json=lambda: {"hit": None})
+
+    with (
+        patch("openlibrary.core.vendors.get_async_session", new=lambda: session),
+        patch("openlibrary.core.vendors.affiliate_server_url", new=True),
+    ):
+        assert await get_amazon_metadata_async("059035342X") is None
+        assert await get_amazon_metadata_async("059035342X") is None
+        assert session.get.await_count == 2
+
+        session.get.return_value = SimpleNamespace(raise_for_status=lambda: True, json=lambda: {"hit": hit})
+        assert await get_amazon_metadata_async("059035342X") == hit
+        assert await get_amazon_metadata_async("059035342X") == hit
+        assert session.get.await_count == 3
+
+        assert await get_amazon_metadata_async("0590353428", id_type="isbn") == hit
+        assert session.get.await_count == 4
 
 
 @pytest.mark.asyncio
