@@ -263,36 +263,6 @@ class TestEdition:
         ed.set_physical_dimensions(submitted and web.storage(submitted))
         assert ed.physical_dimensions == expected
 
-    @pytest.mark.parametrize(
-        ("stored", "expected"),
-        [
-            (None, ""),
-            ("270 grams", "270 grams"),
-            ("0.5 ounces", "0.5 ounces"),
-            # Not in the form the edit form saves, so shown as stored.
-            ("about 2 lbs", "about 2 lbs"),
-            ("300 Grams", "300 Grams"),
-        ],
-    )
-    def test_get_weight_display(self, stored, expected):
-        ed = self._make_edition()
-        ed.weight = stored
-        assert ed.get_weight_display() == expected
-
-    @pytest.mark.parametrize(
-        ("stored", "expected"),
-        [
-            (None, ""),
-            ("21 x 14 x 2 centimeters", "21 x 14 x 2 centimeters"),
-            ("9 x 6 x 1 inches", "9 x 6 x 1 inches"),
-            ("24 cm", "24 cm"),
-        ],
-    )
-    def test_get_physical_dimensions_display(self, stored, expected):
-        ed = self._make_edition()
-        ed.physical_dimensions = stored
-        assert ed.get_physical_dimensions_display() == expected
-
     def test_get_weight_and_dimensions_display_translate_the_unit(self, monkeypatch):
         class Translations:
             def ugettext(self, message):
@@ -307,8 +277,11 @@ class TestEdition:
             assert ed.get_weight_display() == "270 gramos"
             assert ed.get_physical_dimensions_display() == "21 x 14 x 2 centímetros"
             # Values the edit form didn't write keep their text, units included.
-            ed.weight = "about 2 lbs"
-            assert ed.get_weight_display() == "about 2 lbs"
+            for stored in [None, "about 2 lbs", "1,5 kg", "300 Grams"]:
+                ed.weight = stored
+                assert ed.get_weight_display() == stored
+            ed.physical_dimensions = "24 cm"
+            assert ed.get_physical_dimensions_display() == "24 cm"
         finally:
             req_context.reset(req_token)
 

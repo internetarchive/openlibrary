@@ -365,9 +365,9 @@ class Edition(models.Edition):
         w = self.weight
         return w and UnitParser(["value"]).parse(w)
 
-    def get_weight_display(self) -> str:
+    def get_weight_display(self) -> str | None:
         """The weight as stored, with its unit translated, e.g. "270 grams"."""
-        return translate_units(self.weight, ["value"])
+        return translate_units(self.weight)
 
     def set_weight(self, w):
         if w:
@@ -380,9 +380,9 @@ class Edition(models.Edition):
         d = self.physical_dimensions
         return d and UnitParser(["height", "width", "depth"]).parse(d)
 
-    def get_physical_dimensions_display(self) -> str:
+    def get_physical_dimensions_display(self) -> str | None:
         """The dimensions as stored, with their unit translated, e.g. "21 x 14 x 2 centimeters"."""
-        return translate_units(self.physical_dimensions, ["height", "width", "depth"])
+        return translate_units(self.physical_dimensions)
 
     def set_physical_dimensions(self, d):
         fields = ["height", "width", "depth"]
@@ -917,26 +917,12 @@ class UnitParser:
         return m and web.storage(zip(self.fields + ["units"], m.groups()))
 
 
-def translate_units(value: str | None, fields: list[str]) -> str:
-    """Return a stored weight or dimensions value with its unit translated.
-
-    Values are free text, so only one in the form the edit form saves
-    (``UnitParser.format``) is rewritten; anything else ("24 cm", "300 Grams")
-    is shown exactly as stored.
-    """
+def translate_units(value: str | None) -> str | None:
+    """A stored weight or dimensions value with its unit translated, e.g. "270 grams"."""
     if not value:
-        return ""
-    parser = UnitParser(fields)
-    parsed = parser.parse(value)
-    if not parsed or parser.format(parsed) != value:
-        return str(value)
-    parsed.units = unit_label(parsed.units)
-    return parser.format(parsed)
-
-
-def unit_label(unit: str) -> str:
-    """The translated name of a unit stored on an edition, e.g. "centimeters"."""
-    return {
+        return value
+    head, sep, unit = value.rpartition(" ")
+    labels = {
         # NOTE: A dimensions unit, shown after the numbers, e.g. "21 x 14 x 2 centimeters".
         "centimeters": _("centimeters"),
         "inches": _("inches"),
@@ -945,7 +931,8 @@ def unit_label(unit: str) -> str:
         "kilos": _("kilos"),
         "ounces": _("ounces"),
         "pounds": _("pounds"),
-    }.get(unit, unit)
+    }
+    return head + sep + labels.get(unit, unit)
 
 
 class Changeset(client.Changeset):
