@@ -151,6 +151,7 @@ def add_new_scans(args):
     batch_name = f"new-scans-{date.year:04}{date.month:02}"
     batch = Batch.find(batch_name) or Batch.new(batch_name)
     batch.add_items(items)
+    print(f"job_summary job=import-new-scans date={date} items={len(items)}", flush=True)
 
 
 def import_batch(args, **kwargs):
