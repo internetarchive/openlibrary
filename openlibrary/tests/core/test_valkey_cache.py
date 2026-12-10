@@ -22,6 +22,11 @@ def memoize_to_valkey(monkeypatch):
     monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
 
 
+@pytest.fixture
+def tuple_keys_to_valkey(monkeypatch):
+    monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
+
+
 def counted(f):
     def wrapper(*args, **kwargs):
         wrapper.calls += 1
@@ -39,6 +44,18 @@ class TestValkeyCache:
         assert vc.get("k") == {"a": [1, 2]}
         assert vc.delete("k") is True
         assert vc.get("k") is None
+
+    def test_delete_multi(self):
+        for key in ("a", "b", "c"):
+            cache.valkey_cache.set(key, 1)
+        cache.valkey_cache.delete_multi(["a", "b", "missing"])
+        assert (in_valkey("a"), in_valkey("b"), in_valkey("c")) == (None, None, 1)
+
+    def test_delete_multi_with_no_keys_sends_nothing(self, monkeypatch):
+        backend = Mock()
+        monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+        cache.valkey_cache.delete_multi([])
+        backend.delete_many.assert_not_called()
 
     def test_values_round_trip_through_json_like_memcache(self):
         value = {"t": (1, 2), "n": None}
@@ -128,6 +145,7 @@ class TestMemoizeValkeyEngine:
         assert in_valkey("f--1") is None
         assert in_valkey("f-1") == 1
 
+    @pytest.mark.usefixtures("tuple_keys_to_valkey")
     def test_tuple_keys_are_refused(self):
         @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "h"))
         def f(x):
@@ -371,3 +389,91 @@ class TestMemcacheMemoizeValkey:
         monkeypatch.setattr(pd, "make_pd_org_query", lambda: orgs)
         assert pd.cached_pd_org_query() == orgs
         assert json.loads(in_valkey("pd-org-query$"))[0] == orgs
+
+
+class TestMemoizeTupleKeysToValkeySetting:
+    def test_off_by_default(self):
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
+        def edition_count(x):
+            return 3
+
+        edition_count("/works/OL1W")
+        assert in_memcache("d/works/OL1W") == {"e": 3}
+        assert in_valkey("d/works/OL1W") is None
+        assert cache.memoize_cache("memcache", tuple_key=True) is cache.memcache_cache
+
+    @pytest.mark.usefixtures("tuple_keys_to_valkey")
+    def test_tuple_keys_share_one_valkey_entry_per_first_part(self):
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
+        @counted
+        def edition_count(x):
+            return 0
+
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "l"))
+        def lists(x):
+            return ["/people/a/lists/OL1L"]
+
+        assert edition_count("/works/OL1W") == 0
+        assert edition_count("/works/OL1W") == 0
+        assert edition_count.__wrapped__.calls == 1
+        lists("/works/OL1W")
+        assert in_valkey("d/works/OL1W") == {"e": 0, "l": ["/people/a/lists/OL1L"]}
+        assert in_memcache("d/works/OL1W") is None
+
+    @pytest.mark.usefixtures("tuple_keys_to_valkey")
+    def test_values_round_trip_as_in_memcache(self, monkeypatch):
+        # The shape of Thing._get_history_preview's value.
+        preview = {"initial": [{"revision": 1, "created": "2026-01-01T00:00:00", "author": None, "changes": "[]"}], "recent": []}
+
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "h"))
+        def history(x):
+            return preview
+
+        history("/works/OL1W")
+        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", False)
+        history("/works/OL1W")
+        assert in_valkey("d/works/OL1W") == in_memcache("d/works/OL1W") == {"h": preview}
+
+    @pytest.mark.usefixtures("tuple_keys_to_valkey")
+    def test_expires_applies_to_the_entry(self):
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "default-cover-id"), expires=60)
+        def cover_id(x):
+            return 7
+
+        cover_id("/people/a/lists/OL1L")
+        assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("d/people/a/lists/OL1L")) <= 60
+
+    @pytest.mark.usefixtures("tuple_keys_to_valkey")
+    def test_string_keys_follow_their_own_setting(self):
+        @cache.memoize(engine="memcache", key="square")
+        def square(x):
+            return x * x
+
+        square(2)
+        assert in_memcache("square-2") == 4
+        assert in_valkey("square-2") is None
+
+    @pytest.mark.usefixtures("tuple_keys_to_valkey")
+    @pytest.mark.asyncio
+    async def test_async_functions_stay_on_memcache(self):
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
+        async def edition_count(x):
+            return 3
+
+        await edition_count("/works/OL1W")
+        assert in_memcache("d/works/OL1W") == {"e": 3}
+        assert in_valkey("d/works/OL1W") is None
+
+    @pytest.mark.parametrize("to_valkey", [False, True])
+    def test_a_delete_through_memoize_cache_invalidates_the_entry(self, monkeypatch, to_valkey):
+        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", to_valkey)
+
+        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "l"))
+        @counted
+        def lists(x):
+            return []
+
+        lists("/people/a")
+        cache.memoize_cache("memcache", tuple_key=True).delete("d/people/a")
+        lists("/people/a")
+        assert lists.__wrapped__.calls == 2
