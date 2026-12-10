@@ -15,7 +15,9 @@ from typing import Any, Literal, ParamSpec, TypeVar, cast
 
 import cashews
 import memcache
+import redis.exceptions
 import web
+from cashews.exceptions import CacheBackendInteractionError
 
 from infogami import config
 from infogami.infobase.client import Nothing
@@ -390,14 +392,22 @@ class ValkeyCache(Cache):
     """A sync cache on the ``async_cache_url`` backend: Valkey in Kubernetes, else a per-process "mem://".
 
     Each call waits on ``async_bridge``, whose loop alone uses this cache's client. Values are JSON, as in
-    ``MemcacheCache``, so a hit returns a fresh copy with the same types. Valkey being down reads as a miss.
-    Under "mem://", a delete reaches only the current process.
+    ``MemcacheCache``, so a hit returns a fresh copy with the same types. A failed command reads as a miss, and after
+    a timeout or connection error the process skips Valkey for ``SKIP_SECS``, as python-memcached's ``dead_retry``
+    does for a memcached server. Under "mem://", a delete reaches only the current process.
     """
+
+    SKIP_SECS = 10
+    # The causes, inside cashews' CacheBackendInteractionError, of a hung or unreachable Valkey.
+    UNREACHABLE = (redis.exceptions.ConnectionError, redis.exceptions.TimeoutError, OSError)
+
+    def __init__(self):
+        self.skip_until = 0.0
 
     @functools.cached_property
     def backend(self) -> cashews.Cache:
         backend = cashews.Cache()
-        async_cache.setup(backend, settings.async_cache_url if (settings := _loaded_settings()) else "mem://")
+        async_cache.setup(backend, settings.async_cache_url if (settings := _loaded_settings()) else "mem://", suppress=False)
         return backend
 
     def _run[R](self, command: Callable[[cashews.Cache], Coroutine[Any, Any, R]], miss: R) -> R:
@@ -405,7 +415,22 @@ class ValkeyCache(Cache):
         if threading.current_thread() is async_bridge._thread:
             logger.warning("ValkeyCache called on the async_bridge thread; treating it as a miss")
             return miss
-        return async_bridge.run(command(self.backend))
+        if time.monotonic() < self.skip_until:
+            return miss
+        try:
+            return async_bridge.run(command(self.backend))
+        except CacheBackendInteractionError as e:
+            if isinstance(e.__cause__, self.UNREACHABLE):
+                self.skip_until = time.monotonic() + self.SKIP_SECS
+                logger.warning(
+                    "Valkey is unreachable (%s: %s): skipping it for %ds; reads miss and writes and deletes are dropped",
+                    type(e.__cause__).__name__,
+                    e.__cause__,
+                    self.SKIP_SECS,
+                )
+            else:
+                logger.warning("Valkey command failed; treating it as a miss", exc_info=True)
+            return miss
 
     def get(self, key: str) -> Any:
         value = self._run(lambda c: c.get(key), None)

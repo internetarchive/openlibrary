@@ -56,10 +56,15 @@ async def _timed_command(call, cmd, backend, *args, **kwargs):
         return await call(*args, **kwargs)
 
 
-def setup(target: Cache, url: str) -> None:
-    """Point ``target`` at ``url`` with Open Library's Redis defaults and command timing. It connects lazily."""
-    middlewares = (_timed_command,) if is_redis_url(url) else ()
-    target.setup(url, middlewares=middlewares, **redis_options(url))
+def setup(target: Cache, url: str, *, suppress: bool = True) -> None:
+    """Point ``target`` at ``url`` with Open Library's Redis defaults and command timing. It connects lazily.
+
+    :param suppress: whether a failed Redis command reads as a miss; if not, it raises ``CacheBackendInteractionError``
+    """
+    if not is_redis_url(url):
+        target.setup(url)
+        return
+    target.setup(url, middlewares=(_timed_command,), suppress=suppress, **redis_options(url))
 
 
 def configure(url: str) -> None:
