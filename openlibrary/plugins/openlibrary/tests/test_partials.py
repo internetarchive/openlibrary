@@ -32,6 +32,7 @@ from openlibrary.plugins.openlibrary.partials import (
     _solr_query_to_subject_key,
     build_nearby_books_placeholder_config,
     build_stores,
+    gather_lazy_carousel_data_async,
     gather_nearby_books_async,
     get_carousel_card_data,
     normalize_carousel_layout,
@@ -566,6 +567,21 @@ class TestGatherNearbyBooksAsync:
             await _gather_nearby_books('/works/OL1W" OR key:"', language=None, limit=20)
 
         assert mock_solr.select_async.call_args.args[0] == 'key:"/works/OL1W\\" OR key\\:\\""'
+
+
+class TestLazyCarouselData:
+    @pytest.mark.asyncio
+    async def test_error_is_not_cached(self):
+        await async_cache.cache.clear()
+        search = AsyncMock(side_effect=[{"docs": [], "error": "solr down"}, {"docs": [{"key": "/works/OL1W"}]}])
+
+        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", search):
+            args = ("subject:x", "new", 20, True, True)
+            assert "error" in await gather_lazy_carousel_data_async(*args)
+            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
+            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
+
+        assert search.await_count == 2
 
 
 class TestNearbyBooksParams:
