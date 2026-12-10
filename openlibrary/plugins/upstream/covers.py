@@ -9,6 +9,7 @@ import requests
 import web
 from PIL import Image as PILImage
 
+from infogami.infobase.client import ClientException
 from infogami.utils import delegate
 from openlibrary import accounts
 from openlibrary.plugins.upstream.models import Image
@@ -344,8 +345,8 @@ def copy_scan_cover(edition, *, user) -> int | None:
         return None
     try:
         return apply_cover_changes(edition, suggestion="archive-cover", added=[], removed=[], user=user, ip=web.ctx.get("ip", ""))
-    # A scan still being processed has no cover page yet; the cover dialog still suggests it later.
-    except RuntimeError, ValueError:
+    # A scan still being processed has no cover page yet, and the copy's own save can conflict; the book's edit is already saved.
+    except RuntimeError, ValueError, ClientException:
         logger.warning("Couldn't copy the scan cover onto %s", edition.key, exc_info=True)
         return None
 

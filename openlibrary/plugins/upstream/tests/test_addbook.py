@@ -1221,6 +1221,31 @@ class TestSiteContextMigration:
         assert current.changesets[-1]["comment"] == "Saved book"
         assert dict(web.ctx.headers)["Location"].endswith("/edit?mode=add-work")
 
+    @pytest.mark.parametrize("matched_work", [False, True])
+    def test_add_book_with_an_ocaid_copies_the_scan_cover(self, current, monkeypatch, matched_work):
+        form = {
+            "book_title": "New book",
+            "publisher": "Publisher",
+            "publish_date": "2020",
+            "authors--0--author--key": "/authors/OL9A",
+            "author_names--0": "Author",
+            "id_name": "ocaid",
+            "id_value": "newbook0000auth",
+        }
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, **form))
+        current.save_many(
+            [
+                {"type": {"key": "/type/author"}, "key": "/authors/OL9A", "name": "Author"},
+                {"type": {"key": "/type/work"}, "key": "/works/OL5W", "title": "New book"},
+            ]
+        )
+        monkeypatch.setattr(delegate.pages["/books/add"][None], "find_matches", lambda self, i: current.get("/works/OL5W") if matched_work else None)
+        copied = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: copied.append((edition.key, edition.ocaid)))
+        with pytest.raises(web.HTTPError, match="303 See Other"):
+            delegate.pages["/books/add"][None]().POST()
+        assert copied == [("/books/OL1M", "newbook0000auth")]
+
     @pytest.mark.parametrize(
         ("handler", "key", "type_"),
         [(addbook.book_edit, "/books/OL1M", "edition"), (addbook.work_edit, "/works/OL1W", "work"), (addbook.author_edit, "/authors/OL1A", "author")],

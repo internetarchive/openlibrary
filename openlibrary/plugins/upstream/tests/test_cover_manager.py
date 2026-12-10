@@ -8,6 +8,7 @@ import requests
 import web
 from PIL import Image as PILImage
 
+from infogami.infobase.client import ClientException
 from openlibrary.core.models import Image
 from openlibrary.plugins.upstream import covers
 
@@ -343,3 +344,12 @@ class TestCopyScanCover:
         doc = FakeEdition(None)
         assert self.copy(doc) is None
         assert doc.saves == []
+
+    def test_a_failed_save_leaves_the_edit_alone(self, infos, uploads, monkeypatch):
+        doc = FakeEdition(None)
+
+        def conflict(*args, **kwargs):
+            raise ClientException("409 Conflict", "conflict")
+
+        monkeypatch.setattr(doc, "_save", conflict)
+        assert self.copy(doc) is None
