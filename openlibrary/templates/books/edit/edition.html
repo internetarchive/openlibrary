@@ -7,11 +7,11 @@ $ is_super_librarian = ctx.user and ctx.user.is_super_librarian()
 $ is_privileged_user = ctx.user and ctx.user.is_librarian_or_higher()
 
 $def radiobuttons(name, options, value):
-    $for v in options:
+    $for v, label in options:
         $ id = name + '--' + v.replace(' ', '-')
         $ checked = cond(v == value, 'checked="checked"', '')
         <input name="$name" type="radio" id="$id" value="$v" $checked />
-        <label for="$id">$v</label>
+        <label for="$id">$label</label>
         &nbsp;&nbsp;
 
 $jsdef render_language_autocomplete_item(item):
@@ -568,7 +568,8 @@ $jsdef render_work_autocomplete_item(item):
                     <input name="edition--weight--value" type="number" step="any"
                            id="edition--weight--value" min="0" size="6" value="$weight.value"/>
                     <span class="tip">
-                        $:radiobuttons("edition--weight--units", ["grams", "kilos", "ounces", "pounds"], weight.units)
+                        $ weight_units = [("grams", _("grams")), ("kilos", _("kilos")), ("ounces", _("ounces")), ("pounds", _("pounds"))]
+                        $:radiobuttons("edition--weight--units", weight_units, weight.units)
                     </span>
                 </div>
             </div>
@@ -578,7 +579,8 @@ $jsdef render_work_autocomplete_item(item):
                 <legend>$_("Dimensions")</legend>
                 $ dimensions = book.get_physical_dimensions() or storage(height="", width="", depth="", units="centimeters")
                   <span class="tip">
-                    $:radiobuttons("edition--physical_dimensions--units", ["centimeters", "inches"], dimensions.units)
+                    $ dimension_units = [("centimeters", _("centimeters")), ("inches", _("inches"))]
+                    $:radiobuttons("edition--physical_dimensions--units", dimension_units, dimensions.units)
                   </span>
 
                 <div class="formElement">

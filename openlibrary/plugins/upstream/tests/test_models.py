@@ -8,8 +8,10 @@ import pytest
 import web
 
 from infogami.infobase import client
+from openlibrary import i18n
 from openlibrary.core.cache import _get_cache
 from openlibrary.mocks.mock_infobase import MockSite
+from openlibrary.utils.request_context import RequestContextVars, req_context
 from openlibrary.utils.request_context import site as site_context
 
 from .. import models
@@ -260,6 +262,55 @@ class TestEdition:
         ed.physical_dimensions = stored
         ed.set_physical_dimensions(submitted and web.storage(submitted))
         assert ed.physical_dimensions == expected
+
+    @pytest.mark.parametrize(
+        ("stored", "expected"),
+        [
+            (None, ""),
+            ("270 grams", "270 grams"),
+            ("0.5 ounces", "0.5 ounces"),
+            # Not in the form the edit form saves, so shown as stored.
+            ("about 2 lbs", "about 2 lbs"),
+            ("300 Grams", "300 Grams"),
+        ],
+    )
+    def test_get_weight_display(self, stored, expected):
+        ed = self._make_edition()
+        ed.weight = stored
+        assert ed.get_weight_display() == expected
+
+    @pytest.mark.parametrize(
+        ("stored", "expected"),
+        [
+            (None, ""),
+            ("21 x 14 x 2 centimeters", "21 x 14 x 2 centimeters"),
+            ("9 x 6 x 1 inches", "9 x 6 x 1 inches"),
+            ("24 cm", "24 cm"),
+        ],
+    )
+    def test_get_physical_dimensions_display(self, stored, expected):
+        ed = self._make_edition()
+        ed.physical_dimensions = stored
+        assert ed.get_physical_dimensions_display() == expected
+
+    def test_get_weight_and_dimensions_display_translate_the_unit(self, monkeypatch):
+        class Translations:
+            def ugettext(self, message):
+                return {"grams": "gramos", "centimeters": "centímetros"}.get(message, message)
+
+        monkeypatch.setattr(i18n, "load_translations", lambda lang: Translations())
+        req_token = req_context.set(RequestContextVars(None, "pytest-agent", "es", False, False))
+        try:
+            ed = self._make_edition()
+            ed.weight = "270 grams"
+            ed.physical_dimensions = "21 x 14 x 2 centimeters"
+            assert ed.get_weight_display() == "270 gramos"
+            assert ed.get_physical_dimensions_display() == "21 x 14 x 2 centímetros"
+            # Values the edit form didn't write keep their text, units included.
+            ed.weight = "about 2 lbs"
+            assert ed.get_weight_display() == "about 2 lbs"
+        finally:
+            req_context.reset(req_token)
 
     def test_get_ia_meta_fields_no_external_identifier(self):
         ed = self._make_edition(ocaid="testitem00archive")

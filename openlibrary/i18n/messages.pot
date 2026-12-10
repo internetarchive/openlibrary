@@ -3957,8 +3957,34 @@ msgstr ""
 msgid "How much does the book weigh?"
 msgstr ""
 
+#. A weight unit, shown after the number, e.g. "270 grams".
+#: books/edit/edition.html openlibrary/plugins/upstream/models.py
+msgid "grams"
+msgstr ""
+
+#: books/edit/edition.html openlibrary/plugins/upstream/models.py
+msgid "kilos"
+msgstr ""
+
+#: books/edit/edition.html openlibrary/plugins/upstream/models.py
+msgid "ounces"
+msgstr ""
+
+#: books/edit/edition.html openlibrary/plugins/upstream/models.py
+msgid "pounds"
+msgstr ""
+
 #: books/edit/edition.html type/edition/view.html type/work/view.html
 msgid "Dimensions"
+msgstr ""
+
+#. A dimensions unit, shown after the numbers, e.g. "21 x 14 x 2 centimeters".
+#: books/edit/edition.html openlibrary/plugins/upstream/models.py
+msgid "centimeters"
+msgstr ""
+
+#: books/edit/edition.html openlibrary/plugins/upstream/models.py
+msgid "inches"
 msgstr ""
 
 #: books/edit/edition.html
