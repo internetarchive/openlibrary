@@ -5,7 +5,6 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from hashlib import md5
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
@@ -18,7 +17,7 @@ from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
-from openlibrary.core import async_cache, cache
+from openlibrary.core import async_cache
 from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
@@ -908,15 +907,7 @@ class CarouselData(TypedDict):
     error: NotRequired[bool]
 
 
-@cache.memoize(
-    engine="memcache",
-    # TODO: move this into the cache decorator so it supports hashing like memcache_memoize does
-    key=lambda query, sort, limit, has_fulltext_only, safe_mode: (
-        "LazyCarouselData-" + md5(f"{query}-{sort}-{limit}-{has_fulltext_only}-{safe_mode}".encode()).hexdigest()
-    ),
-    expires=300,
-    cacheable=lambda key, value: "error" not in value,
-)
+@async_cache.cache(ttl=300, condition=lambda value, *_, **__: "error" not in value)
 async def gather_lazy_carousel_data_async(
     query: str,
     sort: str,
