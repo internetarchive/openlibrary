@@ -62,6 +62,7 @@ fastapiRoutes:
     - GET /api/import/batches/{batch_id}
     - GET POST /api/import/patches
     - GET /api/import/patches/{patch_id}
+    - POST /api/import/projects
     - GET PUT /api/import/projects/{project_id}
     - POST /api/link
     - GET /api/monthly_logins.json
