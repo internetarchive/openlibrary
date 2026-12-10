@@ -1,0 +1,5 @@
+{# <ol-search-status> filled from a SearchStatus (openlibrary/fastapi/status.py), so it is right before its first refresh. #}
+{% macro search_status(status, variant) %}
+    <ol-search-status variant="{{ variant }}" state="{{ status.state }}" {% if status.up_to_date_through %}up-to-date-through="{{ status.up_to_date_through|datetimestr_utc }}" transactions-left="{{ status.transactions_left }}" updater-last-seen="{{ status.updater_last_seen|datetimestr_utc }}"{% endif %} live>
+    </ol-search-status>
+{% endmacro %}

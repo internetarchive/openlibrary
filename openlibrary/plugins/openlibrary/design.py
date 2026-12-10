@@ -369,6 +369,14 @@ COMPONENTS = (
         tag="ol-scorecard",
         avoid="Purpose-built for the book-quality score; don't repurpose it as a generic gauge.",
     ),
+    Component(
+        "search-status",
+        "Search Status",
+        "design/components/search-status.html.jinja",
+        group="Feedback",
+        tag="ol-search-status",
+        avoid="Only for how up to date search is. For any other notice use Banner or Message.",
+    ),
     # --- Content ---------------------------------------------------------
     Component(
         "carousel",
