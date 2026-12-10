@@ -28,6 +28,8 @@ from openlibrary.api import OLError, OpenLibrary, marshal
 
 __version__ = "0.2"
 
+USER_AGENT = f"OpenLibraryCopydocs/{__version__} (+https://github.com/internetarchive/openlibrary/blob/master/scripts/copydocs.py)"
+
 
 def find(server, prefix):
     q = {"key~": prefix, "limit": 1000}
@@ -343,8 +345,8 @@ def main(
 
     # Mypy doesn't handle union-ing types across if statements -_-
     # https://github.com/python/mypy/issues/6233
-    src_ol: Disk | OpenLibrary = OpenLibrary(src) if src.startswith("http://") else Disk(src)
-    dest_ol: Disk | OpenLibrary = OpenLibrary(dest) if dest.startswith("http://") else Disk(dest)
+    src_ol: Disk | OpenLibrary = OpenLibrary(src, user_agent=USER_AGENT) if src.startswith("http://") else Disk(src)
+    dest_ol: Disk | OpenLibrary = OpenLibrary(dest, user_agent=USER_AGENT) if dest.startswith("http://") else Disk(dest)
 
     if search:
         assert isinstance(src_ol, OpenLibrary), "Search only works with OL src"
