@@ -69,7 +69,7 @@ class Settings(YamlFileSettings):
     memoize_to_valkey: bool = False
     # The same for tuple keys, e.g. ("d" + work.key, "e"). Most never expire: the Infobase edit hook deletes them. So turn
     # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
-    # only once every Infobase write runs in a process that has it on (OL_IN_PROCESS_WRITES), not in the Infobase service.
+    # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
     memoize_tuple_keys_to_valkey: bool = False
 
     # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
