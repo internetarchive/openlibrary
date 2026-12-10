@@ -9,6 +9,7 @@ import requests
 import web
 from PIL import Image as PILImage
 
+from infogami.infobase.client import ClientException
 from infogami.utils import delegate
 from openlibrary import accounts
 from openlibrary.plugins.upstream.models import Image
@@ -334,6 +335,21 @@ def apply_cover_changes(
         replaced = current_ids[:1] != new_ids[:1]
         kind.save(doc, new_ids, new_id=new_id, url=imported_from, reason=reason_data if replaced else None)
     return new_ids[0] if new_ids else None
+
+
+def copy_scan_cover(edition, *, user) -> int | None:
+    """Copy an edition's Internet Archive scan cover onto it, if it has a scan and has never had a cover; returns the cover id.
+
+    An edition whose `covers` is present but empty had them removed on purpose, so it's left alone.
+    """
+    if edition.type.key != "/type/edition" or not edition.get("ocaid") or edition.get("covers") is not None:
+        return None
+    try:
+        return apply_cover_changes(edition, suggestion="archive-cover", added=[], removed=[], user=user, ip=web.ctx.get("ip", ""))
+    # A scan still being processed has no cover page yet, and the copy's own save can conflict; the book's edit is already saved.
+    except RuntimeError, ValueError, ClientException:
+        logger.warning("Couldn't copy the scan cover onto %s", edition.key, exc_info=True)
+        return None
 
 
 def _latest(doc):

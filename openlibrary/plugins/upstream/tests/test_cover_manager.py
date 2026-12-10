@@ -8,6 +8,7 @@ import requests
 import web
 from PIL import Image as PILImage
 
+from infogami.infobase.client import ClientException
 from openlibrary.core.models import Image
 from openlibrary.plugins.upstream import covers
 
@@ -27,7 +28,11 @@ class FakeEdition:
         self.saves = []
 
     def get_covers(self):
-        return [Image(self._site, "b", i) for i in self.covers]
+        return [Image(self._site, "b", i) for i in self.covers or []]
+
+    # `covers=None` stands for a record that has never had the field.
+    def get(self, key, default=None):
+        return getattr(self, key, default)
 
     def get_isbn10(self):
         return self.isbn10
@@ -312,3 +317,46 @@ class TestImageValidator:
         assert bomb.getbuffer().nbytes < 100_000
         with pytest.raises(ValueError, match="too many pixels"):
             covers.image_validator().validate_image(bomb)
+
+
+class TestCopyScanCover:
+    @pytest.fixture(autouse=True)
+    def request_ip(self, monkeypatch):
+        monkeypatch.setattr(web.ctx, "ip", "1.2.3.4", raising=False)
+
+    def copy(self, doc):
+        return covers.copy_scan_cover(doc, user=web.storage(key="/people/ada"))
+
+    def test_a_book_that_never_had_a_cover_gets_its_scan(self, infos, uploads):
+        doc = FakeEdition(None)
+        assert self.copy(doc) == 500
+        assert uploads == [{"source_url": f"{SCAN}/cover", "author_key": "/people/ada", "ip": "1.2.3.4"}]
+        assert doc.covers == [500]
+        assert doc.saves[0][1] == "add-cover"
+
+    def test_covers_removed_on_purpose_stay_removed(self, infos, uploads):
+        assert self.copy(FakeEdition([])) is None
+        assert uploads == []
+
+    def test_a_book_with_a_cover_is_left_alone(self, infos, uploads):
+        assert self.copy(FakeEdition([10])) is None
+        assert uploads == []
+
+    def test_a_book_without_a_scan_is_left_alone(self, infos, uploads):
+        assert self.copy(FakeEdition(None, ocaid=None)) is None
+        assert uploads == []
+
+    def test_a_failed_copy_leaves_the_book_as_it_was(self, infos, monkeypatch):
+        monkeypatch.setattr(covers, "upload_to_coverstore", lambda *args, **kwargs: web.storage(error="404 Not Found"))
+        doc = FakeEdition(None)
+        assert self.copy(doc) is None
+        assert doc.saves == []
+
+    def test_a_failed_save_leaves_the_edit_alone(self, infos, uploads, monkeypatch):
+        doc = FakeEdition(None)
+
+        def conflict(*args, **kwargs):
+            raise ClientException("409 Conflict", "conflict")
+
+        monkeypatch.setattr(doc, "_save", conflict)
+        assert self.copy(doc) is None
