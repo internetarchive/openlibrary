@@ -4,8 +4,8 @@ import json
 import pytest
 
 from infogami import config
-from openlibrary.core.env import get_ol_env
 from openlibrary.plugins.openlibrary import connection as connections
+from openlibrary.settings import get_settings
 
 
 class MockConnection:
@@ -134,7 +134,7 @@ class TestMigrationMiddleware:
 class TestOLConnection:
     @pytest.mark.parametrize(("in_process_writes", "connection_types"), [(True, ["local"]), (False, ["local", "remote"])])
     def test_in_process_writes_flag(self, monkeypatch, in_process_writes, connection_types):
-        monkeypatch.setattr(get_ol_env(), "OL_IN_PROCESS_WRITES", in_process_writes)
+        monkeypatch.setattr(get_settings(), "in_process_writes", in_process_writes)
         monkeypatch.setattr(config, "memcache_servers", None, raising=False)
         monkeypatch.setattr(config, "infobase_server", "infobase:7000", raising=False)
         monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
