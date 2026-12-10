@@ -4,12 +4,15 @@
     <header class="ol-page-header">
         <h1 class="ol-page-header__title">{{ _("Server status") }}</h1>
     </header>
-    <section class="ol-section ol-section--major" aria-labelledby="status-search">
-        <div class="ol-section__header">
-            <h2 class="ol-section__title" id="status-search">{{ _("Search") }}</h2>
-        </div>
-        {{ search_status(search, "section") }}
-    </section>
+    {# Unknown means nothing saved progress to this server's memcache, as on testing and local dev. #}
+    {% if search.state != "unknown" %}
+        <section class="ol-section ol-section--major" aria-labelledby="status-search">
+            <div class="ol-section__header">
+                <h2 class="ol-section__title" id="status-search">{{ _("Search") }}</h2>
+            </div>
+            {{ search_status(search, "section") }}
+        </section>
+    {% endif %}
     {% if show_testing %}
         <section class="ol-section ol-section--ruled">
             {% include "TestingEnvironment.html.jinja" %}

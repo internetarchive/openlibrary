@@ -82,11 +82,10 @@ def test_status_page_says_how_far_behind_search_is(client, monkeypatch):
     assert 'transactions-left="250"' in html
 
 
-def test_status_page_before_the_updater_saves_anything(client):
+def test_status_page_leaves_out_search_when_nothing_saved_progress(client):
     html = client.get("/status").text
 
-    assert 'state="unknown"' in html
-    assert "up-to-date-through" not in html
+    assert "<ol-search-status" not in html
 
 
 def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_concurrently):
