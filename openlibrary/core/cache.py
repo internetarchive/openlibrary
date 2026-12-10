@@ -33,10 +33,12 @@ __all__ = [
     "MemoryCache",
     "ValkeyCache",
     "get_memcache",
+    "in_shared_cache",
     "invalidate",
     "memcache_memoize",
     "memoize",
     "memoize_cache",
+    "shared_cache",
     "singleflight_cache",
 ]
 
@@ -59,7 +61,7 @@ class memcache_memoize[**P, T]:
     This expects that both the args and return value are json encodable.
 
     This uses the memcache servers specified in the configuration, or ``valkey_cache`` when ``engine`` is "valkey"
-    or the ``memoize_to_valkey`` setting is on.
+    or the ``memoize_to_valkey`` setting is on with a Valkey ``async_cache_url``.
 
     :param f: function to be memozied
     :param key_prefix: key prefix used in memcache to store memoized results. A random value will be used if not specified.
@@ -451,6 +453,33 @@ def _loaded_settings() -> Settings | None:
         return None
 
 
+def _memcache_to_valkey() -> bool:
+    """Whether the ``memoize_to_valkey`` setting moves memcache entries to ``valkey_cache``.
+
+    Only when ``async_cache_url`` is a Valkey server: under "mem://" each process would keep its own entries,
+    so a delete, a lock or a single-use value would reach only the process that wrote it.
+    """
+    settings = _loaded_settings()
+    return bool(settings and settings.memoize_to_valkey and async_cache.is_redis_url(settings.async_cache_url))
+
+
+def shared_cache() -> Cache:
+    """A cache every process shares: Valkey when ``memoize_to_valkey`` is on and ``async_cache_url`` is a Valkey
+    server, else memcache. Values are JSON, so a hit returns the same types from either."""
+    return valkey_cache if _memcache_to_valkey() else get_memcache()
+
+
+async def in_shared_cache[R](call: Callable[[], R]) -> R:
+    """Run ``call``, which uses ``shared_cache()``, from async code.
+
+    With Valkey it runs on a worker thread: on ``async_bridge``'s own loop a Valkey command can't be waited on and
+    reads as a miss, so a write would be lost. Memcache calls run inline.
+    """
+    if shared_cache() is valkey_cache:
+        return await asyncio.to_thread(call)
+    return call()
+
+
 def memoize_cache(engine: Literal["memory", "memcache", "valkey"], *, tuple_key: bool = False) -> Cache:
     """The cache ``memoize(engine=engine)`` keeps a sync function's entries in.
 
@@ -461,7 +490,7 @@ def memoize_cache(engine: Literal["memory", "memcache", "valkey"], *, tuple_key:
     if engine != "memcache" or not (settings := _loaded_settings()):
         return _get_cache(engine)
     to_valkey = settings.memoize_tuple_keys_to_valkey if tuple_key else settings.memoize_to_valkey
-    return valkey_cache if to_valkey else memcache_cache
+    return valkey_cache if to_valkey and async_cache.is_redis_url(settings.async_cache_url) else memcache_cache
 
 
 class memoize:
@@ -480,7 +509,7 @@ class memoize:
             * memory: stores the result in memory.
             * memcache: stores the result in memcached, or in Valkey for a sync function when the
               ``memoize_to_valkey`` setting (string keys) or ``memoize_tuple_keys_to_valkey`` setting
-              (tuple keys) is on.
+              (tuple keys) is on with a Valkey ``async_cache_url``.
             * valkey: stores the result in the ``async_cache_url`` setting's cache (see ``ValkeyCache``).
               Only for sync functions with string keys.
 

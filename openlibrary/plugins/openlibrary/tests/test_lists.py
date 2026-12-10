@@ -677,6 +677,7 @@ class TestUserListsEviction:
 
     def test_process_delete_evicts_the_showcase_where_memoize_keeps_it(self, monkeypatch):
         monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
         doc = Mock(key="/people/alice/lists/OL1L")
         token = legacy_lists.site.set(Mock())
         try:
@@ -692,6 +693,7 @@ class TestUserListsEviction:
 
     def test_evicts_the_users_lists_where_tuple_keys_live(self, monkeypatch):
         monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
         with (
             patch.object(legacy_lists.cache.memcache_cache, "delete") as memcache_delete,
             patch.object(legacy_lists.cache.valkey_cache, "delete") as valkey_delete,

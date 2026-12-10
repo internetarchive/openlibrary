@@ -37,12 +37,16 @@ REDIS_DEFAULTS: dict[str, Any] = {
 }
 
 
+def is_redis_url(url: str) -> bool:
+    """Whether ``url`` names a Redis/Valkey server, which every process can share, rather than e.g. "mem://"."""
+    return urlsplit(url).scheme in ("redis", "rediss")
+
+
 def redis_options(url: str) -> dict[str, Any]:
     """The ``REDIS_DEFAULTS`` that ``url`` doesn't set, or none if it isn't a Redis/Valkey URL."""
-    parts = urlsplit(url)
-    if parts.scheme not in ("redis", "rediss"):
+    if not is_redis_url(url):
         return {}
-    given = {name.lower() for name, _ in parse_qsl(parts.query)}
+    given = {name.lower() for name, _ in parse_qsl(urlsplit(url).query)}
     return {name: value for name, value in REDIS_DEFAULTS.items() if name not in given}
 
 
@@ -54,7 +58,7 @@ async def _timed_command(call, cmd, backend, *args, **kwargs):
 
 def setup(target: Cache, url: str) -> None:
     """Point ``target`` at ``url`` with Open Library's Redis defaults and command timing. It connects lazily."""
-    middlewares = (_timed_command,) if urlsplit(url).scheme in ("redis", "rediss") else ()
+    middlewares = (_timed_command,) if is_redis_url(url) else ()
     target.setup(url, middlewares=middlewares, **redis_options(url))
 
 

@@ -288,7 +288,7 @@ def freeze(site, initiative: Initiative, editions: list[list]) -> None:
         "frozen_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "editions": editions,
     }
-    cache.get_memcache().delete(started_key(initiative.slug))
+    cache.shared_cache().delete(started_key(initiative.slug))
 
 
 def gaps_key(slug: str) -> str:
@@ -325,7 +325,7 @@ def delete(site, initiative: Initiative) -> None:
         if site.store.get(key):
             del site.store[key]
     cache.memoize_cache("memcache").delete("contribute.definitions")
-    mc = cache.get_memcache()
+    mc = cache.shared_cache()
     for key in (gaps_key(initiative.slug), pool.lock_key(gaps_key(initiative.slug)), started_key(initiative.slug)):
         mc.delete(key)
 
@@ -478,11 +478,11 @@ def started_key(slug: str) -> str:
 
 def started_at(initiative: Initiative, site) -> datetime | None:
     """When the list was picked, or None before then. The doc carries the whole list, so the date is kept once read: in
-    the process for a built-in one, whose date never changes, and in memcache for one set up in the store, which
+    the process for a built-in one, whose date never changes, and in the shared cache for one set up in the store, which
     ``freeze`` and ``delete`` clear, since it can be deleted and made again."""
     if initiative.slug in _started:
         return _started[initiative.slug]
-    mc = cache.get_memcache()
+    mc = cache.shared_cache()
     if not is_builtin(initiative) and (kept := mc.get(started_key(initiative.slug))):
         return datetime.fromisoformat(kept)
     if not (doc := site.store.get(initiative.store_key)):

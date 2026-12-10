@@ -124,6 +124,7 @@ class TestInvalidateMemcache:
 
     def test_deletes_from_valkey_when_tuple_keys_live_there(self, monkeypatch, infobase_memcache):
         monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
 
         @cache.memoize(engine="memcache", key=lambda key: ("d" + key, "e"))
         def edition_count(key):
