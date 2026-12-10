@@ -59,6 +59,11 @@ class TestOn:
         assert 60 < async_bridge.run(backend.get_expire("ib:/works/OL1W")) <= infobase_cache.EXPIRES
         assert 0 < async_bridge.run(backend.get_expire("ib:/works/OL1W@3")) <= 60
 
+    def test_add_leaves_an_existing_memcached_entry(self, client):
+        client.add("/works/OL1W@3", WORK, time=60)
+        client.add("/works/OL1W@3", NEW_WORK, time=60)
+        assert client.memcache.get("/works/OL1W@3") == WORK
+
     def test_store_entries_stay_in_memcached(self, client):
         client.set("/_store/account/x", "{}")
         assert async_bridge.run(cache.valkey_cache.backend.get("ib:/_store/account/x")) is None

@@ -83,16 +83,17 @@ class Client:
         return self.set_multi({key: val}, time)
 
     def set_multi(self, mapping, time=0):
-        result = self.memcache.set_multi(mapping, time)
+        self._set_valkey(mapping, time)
+        return self.memcache.set_multi(mapping, time)
+
+    def add(self, key, val, time=0):
+        # Only for a document at a given revision, which never changes, so Valkey can just set it.
+        self._set_valkey({key: val}, time)
+        return self.memcache.add(key, val, time)
+
+    def _set_valkey(self, mapping, time):
         if self._valkey(mapping):
             for k in mapping:
                 self.types.pop(_key(k), None)
             values = {KEY_PREFIX + _key(k): _compressor.compress(v) for k, v in mapping.items()}
             valkey_cache._run(lambda c: c.set_many(values, expire=time or EXPIRES), None)
-        return result
-
-    def add(self, key, val, time=0):
-        if self._valkey([key]):
-            # Only for a document at a given revision, which never changes.
-            self.set_multi({key: val}, time)
-        return self.memcache.add(key, val, time)
