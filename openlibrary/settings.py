@@ -64,8 +64,8 @@ class Settings(YamlFileSettings):
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Keep each sync cache.memoize(engine="memcache") entry with a string key in async_cache_url's cache instead of
-    # memcached. Tuple keys, async functions and memcache_memoize stay on memcached.
+    # Keep each sync cache.memoize(engine="memcache") entry with a string key, and every cache.memcache_memoize entry,
+    # in async_cache_url's cache instead of memcached. Tuple keys and async functions stay on memcached.
     memoize_to_valkey: bool = False
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
