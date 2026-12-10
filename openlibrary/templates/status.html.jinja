@@ -1,11 +1,5 @@
-{# Takes `search` (SearchStatus), `now`, `status` (dict), `dev_merged_status` (DevMergedStatus or None), `is_maintainer`, `has_testing_state`, `show_testing`, `jenkins_job_url` and `vue_component_html` #}
-{% set search_states = {
-    "ok": (_("Up to date"), _("New edits show up in search within minutes.")),
-    "behind": (_("Behind"), _("Edits made since then don't show up in search yet. They will once search catches up.")),
-    "stalled": (_("Stopped"), _("Search hasn't taken in any edits for a while. Edits made since then don't show up in search yet.")),
-    "unknown": (_("Unknown"), _("This server can't tell how up to date search is.")),
-} %}
-{% set search_label, search_summary = search_states[search.state] %}
+{# Takes `search` (SearchStatus), `status` (dict), `dev_merged_status` (DevMergedStatus or None), `is_maintainer`, `has_testing_state`, `show_testing`, `jenkins_job_url` and `vue_component_html` #}
+{% from "search/search_status.html.jinja" import search_status %}
 <div class="ol-page ol-page--medium">
     <header class="ol-page-header">
         <h1 class="ol-page-header__title">{{ _("Server status") }}</h1>
@@ -13,36 +7,8 @@
     <section class="ol-section ol-section--major" aria-labelledby="status-search">
         <div class="ol-section__header">
             <h2 class="ol-section__title" id="status-search">{{ _("Search") }}</h2>
-            <span class="status-badge status-badge--{{ search.state }}">{{ search_label }}</span>
         </div>
-        {% if search.up_to_date_through %}
-            <p class="status-headline">
-                {{ _("Search has every edit made before %(date)s, %(time)s UTC.", date=search.up_to_date_through|datestr(now, relative=False), time=search.up_to_date_through.strftime("%H:%M")) }}
-            </p>
-        {% endif %}
-        <p class="ol-section__blurb status-summary">{{ search_summary }}</p>
-        {% if search.up_to_date_through %}
-            <dl class="ol-meta-list">
-                <div class="ol-meta-list__row">
-                    <dt>{{ _("Newest edit in search") }}</dt>
-                    <dd>
-                        {{ search.up_to_date_through|datestr(now) }}
-                    </dd>
-                </div>
-                <div class="ol-meta-list__row">
-                    <dt>{{ _("Edits waiting") }}</dt>
-                    <dd>
-                        {{ search.transactions_left|commify }}
-                    </dd>
-                </div>
-                <div class="ol-meta-list__row">
-                    <dt>{{ _("Last update") }}</dt>
-                    <dd>
-                        {{ search.updater_last_seen|datestr(now) }}
-                    </dd>
-                </div>
-            </dl>
-        {% endif %}
+        {{ search_status(search, "section") }}
     </section>
     {% if show_testing %}
         <section class="ol-section ol-section--ruled">
@@ -75,7 +41,7 @@
                                     <pre>{{ pr_status.body }}</pre>
                                 </details>
                             </div>
-                            {% if pr_status.merge_failed %}<span class="status-badge status-badge--stalled">{{ _("Merge failed") }}</span>{% endif %}
+                            {% if pr_status.merge_failed %}<span class="status-build__failed">{{ _("Merge failed") }}</span>{% endif %}
                         </li>
                     {% endfor %}
                 </ul>

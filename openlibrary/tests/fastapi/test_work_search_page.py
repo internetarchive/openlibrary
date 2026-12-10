@@ -6,6 +6,7 @@ these test the page's own body, its inputs and its redirects.
 
 import asyncio
 from contextlib import ExitStack
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,6 +19,7 @@ from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.search import SearchNav, SortLinks
 from openlibrary.fastapi.shared.site_page import get_shell_user
+from openlibrary.fastapi.status import SearchStatus
 from openlibrary.fastapi.work_search import pages, search_page
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
@@ -197,6 +199,18 @@ def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
 
     assert "Data quality table" in html
     assert "Solr Editions" in html
+
+
+@pytest.mark.parametrize(("is_librarian", "shown"), [(True, True), (False, False)])
+def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, is_librarian, shown):
+    when = datetime(2026, 12, 9, 7, 13, tzinfo=UTC)
+    behind = SearchStatus(state="behind", up_to_date_through=when, transactions_left=250, updater_last_seen=when)
+    monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", lambda: behind)
+    with ExitStack() as stack:
+        patched_search(stack, _response(_work(), num_found=1))
+        html = _client_as(site_page_app, is_librarian=is_librarian).get("/search?q=tolkien").text
+
+    assert ('<ol-search-status variant="notice" state="behind"' in html) == shown
 
 
 def test_admin_debug_blocks(site_page_app):

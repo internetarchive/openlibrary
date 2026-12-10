@@ -77,17 +77,16 @@ def test_status_page_says_how_far_behind_search_is(client, monkeypatch):
 
     html = client.get("/status").text
 
-    assert 'status-badge--behind">Behind<' in html
-    assert "Search has every edit made before" in html
-    assert "3 hours ago" in html
-    assert "250" in html
+    assert '<ol-search-status variant="section"' in html
+    assert 'state="behind"' in html
+    assert 'transactions-left="250"' in html
 
 
 def test_status_page_before_the_updater_saves_anything(client):
     html = client.get("/status").text
 
-    assert 'status-badge--unknown">Unknown<' in html
-    assert "Search has every edit" not in html
+    assert 'state="unknown"' in html
+    assert "up-to-date-through" not in html
 
 
 def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_concurrently):

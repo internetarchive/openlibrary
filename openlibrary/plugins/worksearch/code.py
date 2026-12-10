@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from openlibrary.accounts.model import User
     from openlibrary.core.reading_state import ReadingState
     from openlibrary.fastapi.search import SearchNav
+    from openlibrary.fastapi.status import SearchStatus
     from openlibrary.plugins.worksearch.schemes import SearchScheme
     from openlibrary.solr.solr_types import SolrDocument
     from openlibrary.utils.solr import SolrRequestLabel
@@ -986,6 +987,8 @@ class WorkSearchPageData:
     has_solr_editions_enabled: bool
     debug: bool
     debug_fulltext: bool
+    # Only FastAPI fills it; the notice above the results needs it.
+    search_status: SearchStatus | None = None
 
 
 def render_work_search_body(data: WorkSearchPageData) -> str:
@@ -1022,6 +1025,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         has_solr_editions_enabled=data.has_solr_editions_enabled,
         debug=data.debug,
         debug_fulltext=data.debug_fulltext,
+        search_status=data.search_status,
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),

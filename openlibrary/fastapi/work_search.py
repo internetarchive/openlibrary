@@ -18,6 +18,7 @@ from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.fastapi.search import SearchNavDep, SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.status import search_status
 from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
 from openlibrary.plugins.upstream.mybooks import get_reading_states_async
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
@@ -115,6 +116,8 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             has_solr_editions_enabled=req_context.get().solr_editions,
             debug=bool(params.get("debug")),
             debug_fulltext=bool(params.get("debug_fulltext")),
+            # Librarians are the ones who notice when an edit is slow to reach search. The memcache client is sync.
+            search_status=await run_in_threadpool(search_status) if is_librarian else None,
         )
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))

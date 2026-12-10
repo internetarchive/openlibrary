@@ -712,60 +712,11 @@ msgid "Search is temporarily unavailable. Please try again in a few minutes."
 msgstr ""
 
 #: status.html.jinja
-msgid "Up to date"
-msgstr ""
-
-#: status.html.jinja
-msgid "New edits show up in search within minutes."
-msgstr ""
-
-#: status.html.jinja
-msgid "Behind"
-msgstr ""
-
-#: status.html.jinja
-msgid "Edits made since then don't show up in search yet. They will once search catches up."
-msgstr ""
-
-#: status.html.jinja
-msgid "Stopped"
-msgstr ""
-
-#: status.html.jinja
-msgid "Search hasn't taken in any edits for a while. Edits made since then don't show up in search yet."
-msgstr ""
-
-#: openlibrary/core/edits.py status.html.jinja
-msgid "Unknown"
-msgstr ""
-
-#: status.html.jinja
-msgid "This server can't tell how up to date search is."
-msgstr ""
-
-#: status.html.jinja
 msgid "Server status"
 msgstr ""
 
 #: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja status.html.jinja type/local_id/view.html
 msgid "Search"
-msgstr ""
-
-#: status.html.jinja
-#, python-format
-msgid "Search has every edit made before %(date)s, %(time)s UTC."
-msgstr ""
-
-#: status.html.jinja
-msgid "Newest edit in search"
-msgstr ""
-
-#: status.html.jinja
-msgid "Edits waiting"
-msgstr ""
-
-#: status.html.jinja
-msgid "Last update"
 msgstr ""
 
 #: status.html.jinja
@@ -6542,7 +6493,7 @@ msgstr ""
 msgid "Debug Stats"
 msgstr ""
 
-#: EditionNavBar.html shell/stats.html.jinja
+#: EditionNavBar.html lit/OlSearchStatus.js shell/stats.html.jinja
 msgid "Details"
 msgstr ""
 
@@ -9627,6 +9578,65 @@ msgstr ""
 
 #: lit/OlScorecard.js
 msgid "This record was recently edited and this scorecard is outdated. It should update in a minute or so."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+#, python-format
+msgid "Search has stopped taking in changes. Changes made after %(time)s may not show up yet."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+#, python-format
+msgid "Search is running behind. Changes made after %(time)s may not show up yet."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Up to date"
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "New edits show up in search within minutes."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Behind"
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Edits made since then don't show up in search yet. They will once search catches up."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Stopped"
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Search hasn't taken in any edits for a while. Edits made since then don't show up in search yet."
+msgstr ""
+
+#: lit/OlSearchStatus.js openlibrary/core/edits.py
+msgid "Unknown"
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "This server can't tell how up to date search is."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+#, python-format
+msgid "Search has every edit made before %(time)s."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Newest edit in search"
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Edits waiting"
+msgstr ""
+
+#: lit/OlSearchStatus.js
+msgid "Last update"
 msgstr ""
 
 #: lit/OlSelectPopover.js

@@ -6,7 +6,7 @@
    Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
-   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext,
+   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None from web.py and for non-librarians),
    passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
 #}
@@ -15,6 +15,7 @@
 {% from "OlPagination.html.jinja" import ol_pagination %}
 {% from "LoadingIndicator.html.jinja" import loading_indicator %}
 {% from "SearchResultsWork.html.jinja" import search_result %}
+{% from "search/search_status.html.jinja" import search_status as search_status_notice %}
 {# Lazy-loaded Search Inside band. `exclude` holds ocaids already listed on the page, so the
    band only adds books the results above don't show. #}
 {% macro fulltext_rescue(query, exclude=none) %}
@@ -122,6 +123,10 @@
                 {% endif %}
             {% endif %}
         </div>
+        {# Only when edits are slow to reach search, so on a normal day nothing shows. #}
+        {% if param and search_status and search_status.state in ("behind", "stalled") %}
+            {{ search_status_notice(search_status, "notice") }}
+        {% endif %}
         <!-- results -->
         {% if search_response.error %}
             {# The shell renders flash messages from the request's cookie, so a route can't add one
