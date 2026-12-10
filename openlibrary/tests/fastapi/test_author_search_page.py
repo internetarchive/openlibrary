@@ -216,7 +216,9 @@ def test_authors_page_escapes_query(client):
 
 
 def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client, monkeypatch):
-    librarian = ShellUser(key="/people/lib", created=None, ia_id=None, is_librarian=True, is_super_librarian=False, open_merges_count=0)
+    librarian = ShellUser(
+        key="/people/lib", created=None, ia_id=None, is_librarian=True, is_super_librarian=False, is_admin=False, open_merges_count=0, needs_review_count=0
+    )
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: librarian)
     docs = [_author("OL1A", "Jane Austen"), _author("OL2A", "Jane Austin")]
     with ExitStack() as stack:
