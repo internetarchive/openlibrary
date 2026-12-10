@@ -18,6 +18,8 @@ from openlibrary.utils.retry import RetryStrategy
 
 logger = logging.getLogger("openlibrary.importer")
 
+USER_AGENT = "OpenLibraryImportBot (+https://github.com/internetarchive/openlibrary/blob/master/scripts/manage-imports.py)"
+
 
 # Set in import-all pool workers, which reuse the parent's session rather than
 # all logging in at once: most of a burst of logins to one account fail.
@@ -26,7 +28,7 @@ _session_cookie: str | None = None
 
 @functools.cache
 def get_ol(servername: str) -> OpenLibrary:
-    ol = OpenLibrary(servername)
+    ol = OpenLibrary(servername, user_agent=USER_AGENT)
     if _session_cookie:
         ol.cookie = _session_cookie
     elif get_ol_env().LOCAL_DEV:
