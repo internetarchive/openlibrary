@@ -27,6 +27,7 @@ const UNITS = [
  * @prop {String} upToDateThrough - ISO time: every edit made before it is in search
  * @prop {Number} transactionsLeft - Saved edits search hasn't taken in yet
  * @prop {String} updaterLastSeen - ISO time the search updater last saved its progress
+ * @prop {String} catchUpAt - ISO time search should catch up, at its recent pace. Shown only while behind
  * @prop {Boolean} live - Refresh from /search/status.json every minute
  *
  * @example
@@ -40,6 +41,7 @@ export class OlSearchStatus extends LitElement {
         upToDateThrough: { type: String, attribute: 'up-to-date-through' },
         transactionsLeft: { type: Number, attribute: 'transactions-left' },
         updaterLastSeen: { type: String, attribute: 'updater-last-seen' },
+        catchUpAt: { type: String, attribute: 'catch-up-at' },
         live: { type: Boolean }
     };
 
@@ -170,6 +172,7 @@ export class OlSearchStatus extends LitElement {
         this.upToDateThrough = '';
         this.transactionsLeft = 0;
         this.updaterLastSeen = '';
+        this.catchUpAt = '';
         this.live = false;
     }
 
@@ -195,6 +198,7 @@ export class OlSearchStatus extends LitElement {
                 this.upToDateThrough = status.up_to_date_through;
                 this.transactionsLeft = status.transactions_left;
                 this.updaterLastSeen = status.updater_last_seen;
+                this.catchUpAt = status.catch_up_at;
             }
         } catch {
             // A missed refresh keeps the last values; the next tick tries again.
@@ -226,6 +230,10 @@ export class OlSearchStatus extends LitElement {
         return format.format(seconds, 'second');
     }
 
+    _catchUp() {
+        return this.catchUpAt ? fmt(_('At this pace, search will catch up %(time)s.'), { time: this._ago(this.catchUpAt) }) : '';
+    }
+
     _renderNotice() {
         const time = this._time(this.upToDateThrough);
         const text =
@@ -234,7 +242,7 @@ export class OlSearchStatus extends LitElement {
                 : fmt(_('Search is running behind. Changes made after %(time)s may not show up yet.'), { time });
         return html`<p class="notice" role="status">
             <ol-icon name="clock" size="sm"></ol-icon>
-            <span>${text} <a href="/status">${_('Details')}</a></span>
+            <span>${text} ${this._catchUp()} <a href="/status">${_('Details')}</a></span>
         </p>`;
     }
 
@@ -254,7 +262,7 @@ export class OlSearchStatus extends LitElement {
                     ? html`<p class="headline">${fmt(_('Search has every edit made before %(time)s.'), { time: this._time(this.upToDateThrough) })}</p>`
                     : nothing
             }
-            <p class="summary">${summary}</p>
+            <p class="summary">${summary} ${this._catchUp()}</p>
             ${
                 this.upToDateThrough
                     ? html`<dl class="facts">

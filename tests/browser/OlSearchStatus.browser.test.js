@@ -39,6 +39,13 @@ test('the notice says search is behind, with a link to the details', async () =>
     expect(el.checkVisibility()).toBe(true);
 });
 
+test('the notice says when search should catch up', async () => {
+    const catchUpAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+    const el = await mount({ variant: 'notice', state: 'behind', 'up-to-date-through': BEHIND.up_to_date_through, 'catch-up-at': catchUpAt });
+
+    expect(text(el)).toContain('At this pace, search will catch up in 2 hours.');
+});
+
 test('the notice shows nothing while search is up to date', async () => {
     const el = await mount({ variant: 'notice', state: 'ok', 'up-to-date-through': '2026-12-10T00:13:00Z' });
 

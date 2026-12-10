@@ -9582,6 +9582,11 @@ msgstr ""
 
 #: lit/OlSearchStatus.js
 #, python-format
+msgid "At this pace, search will catch up %(time)s."
+msgstr ""
+
+#: lit/OlSearchStatus.js
+#, python-format
 msgid "Search has stopped taking in changes. Changes made after %(time)s may not show up yet."
 msgstr ""
 

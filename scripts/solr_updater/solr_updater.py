@@ -15,6 +15,7 @@ import logging
 import re
 import socket
 import sys
+from collections import deque
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal, TypedDict, cast
@@ -294,6 +295,26 @@ def find_transactions_start(transactions_offset_file: Path, log_offset_file: Pat
     return dt.datetime.combine(dt.datetime.now(dt.UTC).date(), dt.time())
 
 
+BACKLOG_TREND_WINDOW = dt.timedelta(minutes=15)
+
+
+class BacklogTrend:
+    """How fast the backlog of unindexed transactions shrinks, net of new edits, over the last 15 minutes."""
+
+    def __init__(self) -> None:
+        self.samples: deque[tuple[dt.datetime, int]] = deque()
+
+    def add(self, at: dt.datetime, backlog: int) -> float | None:
+        """Record the backlog; return how many transactions a second it shrank (negative if it grew), or None until 5 minutes are recorded."""
+        self.samples.append((at, backlog))
+        while at - self.samples[0][0] > BACKLOG_TREND_WINDOW:
+            self.samples.popleft()
+        oldest_at, oldest_backlog = self.samples[0]
+        if at - oldest_at < BACKLOG_TREND_WINDOW / 3:
+            return None
+        return (oldest_backlog - backlog) / (at - oldest_at).total_seconds()
+
+
 async def run_from_transactions(state_file: str, initial_state: str | None, exclude_edits_containing: str | None) -> None:
     """Index keys from the ``transaction`` table, forever, saving the offset next to the Infobase log's."""
     log_offset_file = Path(state_file)
@@ -305,19 +326,26 @@ async def run_from_transactions(state_file: str, initial_state: str | None, excl
 
     log = TransactionLog(start.transaction, exclude=exclude_edits_containing)
     force_updates = ForceUpdates(start.force_update)
+    backlog_trend = BacklogTrend()
     while True:
         forced = await force_updates.read()
         keys, count = await log.read()
         await update_keys([*forced, *keys])
+        latest_transaction = await get_latest_transaction_id()
         offset = TransactionsOffset(
             transaction=log.offset,
             force_update=force_updates.last_seq,
             indexed_through=await log.find_read_through(),
-            latest_transaction=await get_latest_transaction_id(),
+            latest_transaction=latest_transaction,
         )
         await save_transactions_offset(transactions_offset_file, offset)
+        now = dt.datetime.now(dt.UTC)
+        backlog_shrink_rate = backlog_trend.add(now, latest_transaction - log.offset)
         if not get_solr_next():
-            get_memcache().set(SOLR_UPDATER_STATUS_KEY, {**offset.model_dump(mode="json"), "updated_at": dt.datetime.now(dt.UTC).isoformat()})
+            get_memcache().set(
+                SOLR_UPDATER_STATUS_KEY,
+                {**offset.model_dump(mode="json"), "updated_at": now.isoformat(), "backlog_shrink_rate": backlog_shrink_rate},
+            )
 
         if count:
             lag = dt.datetime.now(dt.UTC).replace(tzinfo=None) - log.last_created_at if log.last_created_at else None

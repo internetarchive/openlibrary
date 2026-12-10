@@ -117,7 +117,7 @@ def test_status_json_before_setup_has_null_fields(fastapi_client, monkeypatch):
     assert fastapi_client.get("/status.json").json() == {"software_version": None, "python_version": None, "host": None, "start_time": None}
 
 
-def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta) -> None:
+def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta, backlog_shrink_rate: float | None = None) -> None:
     now = datetime.now(UTC)
     progress = {
         "transaction": 1000,
@@ -125,6 +125,7 @@ def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta) -> Non
         "indexed_through": (now - behind).isoformat(),
         "latest_transaction": 1250,
         "updated_at": (now - last_seen).isoformat(),
+        "backlog_shrink_rate": backlog_shrink_rate,
     }
     monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: progress if key == SOLR_UPDATER_STATUS_KEY else None))
 
@@ -147,6 +148,18 @@ def test_search_status(fastapi_client, monkeypatch, behind, last_seen, state):
     assert abs(body["lag_seconds"] - behind.total_seconds()) < 5
 
 
+@pytest.mark.parametrize(("backlog_shrink_rate", "catch_up_in"), [(0.5, timedelta(seconds=500)), (-0.5, None), (None, None)])
+def test_search_status_estimates_when_search_catches_up(fastapi_client, monkeypatch, backlog_shrink_rate, catch_up_in):
+    _saved_progress(monkeypatch, timedelta(hours=3), timedelta(0), backlog_shrink_rate)
+
+    catch_up_at = fastapi_client.get("/search/status.json").json()["catch_up_at"]
+
+    if catch_up_in is None:
+        assert catch_up_at is None
+    else:
+        assert abs(datetime.fromisoformat(catch_up_at) - datetime.now(UTC) - catch_up_in) < timedelta(seconds=5)
+
+
 def test_search_status_before_the_updater_saves_anything(fastapi_client, monkeypatch):
     monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: None))
 
@@ -156,4 +169,5 @@ def test_search_status_before_the_updater_saves_anything(fastapi_client, monkeyp
         "lag_seconds": None,
         "transactions_left": None,
         "updater_last_seen": None,
+        "catch_up_at": None,
     }
