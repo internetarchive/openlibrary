@@ -773,7 +773,7 @@ async def _get_drift_info(state: TestingState) -> dict:
     build the panel from those refreshed objects — but never writes the state
     file. The file's metadata is a seed, refreshed in-memory before every use;
     its only writers are mutation paths, which keeps this a pure read — the
-    contract ``cache.singleflight_cache`` requires of its compute.
+    contract the cached snapshot in ``fastapi/status.py`` relies on.
 
     Per-PR fetches run concurrently (asyncio.gather) — with a handful of PRs,
     sequential awaits would stack each GitHub round-trip. When a
