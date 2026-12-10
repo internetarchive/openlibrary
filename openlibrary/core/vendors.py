@@ -9,7 +9,6 @@ from urllib.parse import quote
 
 import httpx
 import requests
-from cashews import NOT_NONE
 from dateutil import parser as isoparser
 from paapi5_python_sdk.api.default_api import DefaultApi
 from paapi5_python_sdk.api_client import Configuration
@@ -21,7 +20,7 @@ from paapi5_python_sdk.search_items_request import SearchItemsRequest
 
 from openlibrary import accounts
 from openlibrary.catalog.add_book import load
-from openlibrary.core import async_cache
+from openlibrary.core import cache
 from openlibrary.core import helpers as h
 from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
@@ -605,7 +604,12 @@ class AmazonCreatorsAPI:
         return book
 
 
-@async_cache.cache(ttl=dateutil.WEEK_SECS, condition=NOT_NONE)
+@cache.memoize(
+    engine="memcache",
+    key="get_amazon_metadata_async",
+    expires=dateutil.WEEK_SECS,
+    cacheable=lambda key, value: value is not None,
+)
 async def get_amazon_metadata_async(
     id_: str,
     id_type: Literal["asin", "isbn"] = "isbn",
@@ -620,9 +624,10 @@ async def get_amazon_metadata_async(
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
     server with a shared per-loop httpx client (see ``get_async_session``) so
-    it never blocks the event loop. Results are cached for a week;
+    it never blocks the event loop. Results are cached in memcache for a week;
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
-    not cached, so the next call retries.
+    not cached, so the next call retries — matching the historical "only the
+    value None will cause re-cache" behaviour.
 
     :param str id_: The item id: isbn (10/13), or Amazon ASIN.
     :param str id_type: 'isbn' or 'asin'.
