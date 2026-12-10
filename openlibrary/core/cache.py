@@ -505,9 +505,9 @@ class memoize:
     * engine:
         Engine to store the results. Available options are:
             * memory: stores the result in memory.
-            * memcache: stores the result in memcached, or in Valkey for a sync function when the
+            * memcache: stores the result in memcached, or in Valkey when the
               ``memoize_to_valkey`` setting (string keys) or ``memoize_tuple_keys_to_valkey`` setting
-              (tuple keys) is on with a Valkey ``async_cache_url``.
+              (tuple keys) is on with a Valkey ``async_cache_url``. An async function reaches Valkey on a worker thread.
             * valkey: stores the result in the ``async_cache_url`` setting's cache (see ``ValkeyCache``).
               Only for sync functions with string keys.
 
@@ -559,7 +559,6 @@ class memoize:
     ):
         self.engine = engine
         self.cache = _get_cache(engine)
-        self.is_async = False
         self.keyfunc = key if callable(key) else functools.partial(build_memcache_key, key)
         self.cacheable = cacheable
         self.expires = expires
@@ -571,7 +570,6 @@ class memoize:
             if self.engine == "valkey":
                 # Waiting on async_bridge blocks the caller's event loop; async code should use async_cache directly.
                 raise TypeError(f'memoize(engine="valkey") supports only sync functions; use async_cache for {f.__qualname__}')
-            self.is_async = True
 
             # Async function - return async wrapper
             @functools.wraps(f)
@@ -582,10 +580,10 @@ class memoize:
                 Otherwise, value from the cache is returned.
                 """
                 key = self.keyfunc(*args, **kwargs)
-                value = self.cache_get(key)
+                value = await self._in_cache_thread(key, self.cache_get, key)
                 if value is None:
                     value = await f(*args, **kwargs)
-                    self.cache_set(key, value)
+                    await self._in_cache_thread(key, self.cache_set, key, value)
                 return value
 
             return async_func
@@ -651,11 +649,20 @@ class memoize:
         else:
             return self._cache_for(key).set(key, value, expires=self.expires)
 
+    async def _in_cache_thread(self, key: str | tuple, call: Callable[..., Any], *args):
+        """Run ``call`` for an async function: on a worker thread when ``key``'s cache is Valkey, else inline.
+
+        ``ValkeyCache`` waits on ``async_bridge``, which blocks a loop that isn't the bridge's and reads as a miss on it.
+        """
+        if self._cache_for(key) is valkey_cache:
+            return await asyncio.to_thread(call, *args)
+        return call(*args)
+
     def _cache_for(self, key: str | tuple) -> Cache:
         tuple_key = isinstance(key, tuple)
         if tuple_key and self.cache is valkey_cache:
             raise TypeError('memoize(engine="valkey") needs string keys: tuple keys follow the memoize_tuple_keys_to_valkey setting')
-        return self.cache if self.is_async else memoize_cache(self.engine, tuple_key=tuple_key)
+        return memoize_cache(self.engine, tuple_key=tuple_key)
 
 
 def build_memcache_key(prefix: str, *args, **kw) -> str:
