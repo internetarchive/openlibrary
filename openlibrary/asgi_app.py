@@ -234,7 +234,6 @@ async def lifespan(app: FastAPI):
             yield
     finally:
         await close_pool()
-        await async_cache.close()
 
 
 def create_app() -> FastAPI | None:

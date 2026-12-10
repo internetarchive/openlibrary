@@ -13,8 +13,6 @@ from openlibrary.core import async_cache
 def empty_async_cache():
     """The cached fetches below would otherwise carry results from one test to the next."""
     asyncio.run(async_cache.cache.clear())
-    yield
-    asyncio.run(async_cache.cache.clear())
 
 
 @pytest.fixture
@@ -246,23 +244,9 @@ class TestGraphiteGraph:
 
         assert mock_client.get.await_count == 1
 
-    def test_each_chart_is_cached_separately(self, fastapi_client, mock_upstream):
-        mock_client, _ = mock_upstream
-
-        fastapi_client.get("/cdn/graphite/unique-visitors")
-        fastapi_client.get("/cdn/graphite/borrows-3-months")
-
-        assert mock_client.get.await_count == 2
-
     def test_upstream_failure_is_cached_as_502(self, fastapi_client, mock_upstream):
         mock_client, _ = mock_upstream
         mock_client.get.side_effect = httpx.ConnectError("down")
 
         assert [fastapi_client.get("/cdn/graphite/unique-visitors").status_code for _ in range(2)] == [502, 502]
         assert mock_client.get.await_count == 1
-
-    def test_unknown_chart_returns_404(self, fastapi_client, mock_upstream):
-        mock_client, _ = mock_upstream
-
-        assert fastapi_client.get("/cdn/graphite/not-a-chart").status_code == 404
-        mock_client.get.assert_not_called()

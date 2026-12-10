@@ -32,5 +32,4 @@ async def test_valkey_commands_are_timed_even_when_it_is_down():
         assert await async_cache.cache.get("k") is None
         assert valkey_calls() > before
     finally:
-        await async_cache.close()
         async_cache.configure("mem://")

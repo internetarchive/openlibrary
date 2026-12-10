@@ -52,24 +52,7 @@ async def _timed_command(call, cmd, backend, *args, **kwargs):
         return await call(*args, **kwargs)
 
 
-_uses_redis = False
-
-
 def configure(url: str) -> None:
     """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it before the first request; it connects lazily."""
-    global _uses_redis
-    if options := redis_options(url):
-        cache.setup(url, middlewares=(_timed_command,), **options)
-    else:
-        cache.setup(url)
-    _uses_redis = bool(options)
-
-
-async def close() -> None:
-    """Close the Valkey connections, if any.
-
-    A memory backend needs no closing, and closing one waits on a task bound to the event loop that first used it,
-    which fails from any other loop (e.g. another TestClient's).
-    """
-    if _uses_redis:
-        await cache.close()
+    options = redis_options(url)
+    cache.setup(url, middlewares=(_timed_command,) if options else (), **options)
