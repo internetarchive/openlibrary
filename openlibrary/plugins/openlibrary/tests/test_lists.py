@@ -677,6 +677,7 @@ class TestUserListsEviction:
 
     def test_process_delete_evicts_the_showcase_where_memoize_keeps_it(self, monkeypatch):
         monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
         doc = Mock(key="/people/alice/lists/OL1L")
         token = legacy_lists.site.set(Mock())
         try:

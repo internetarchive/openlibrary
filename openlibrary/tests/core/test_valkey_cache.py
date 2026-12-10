@@ -17,9 +17,15 @@ def in_memcache(key):
     return cache.memcache_cache.get(key)
 
 
+def turn_on_memoize_to_valkey(monkeypatch, on=True):
+    monkeypatch.setattr(get_settings(), "memoize_to_valkey", on)
+    # The setting does nothing under "mem://"; fresh_valkey_cache keeps the test's entries in process anyway.
+    monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+
+
 @pytest.fixture
 def memoize_to_valkey(monkeypatch):
-    monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+    turn_on_memoize_to_valkey(monkeypatch)
 
 
 def counted(f):
@@ -203,10 +209,14 @@ class TestMemoizeToValkeySetting:
             return x * x
 
         square(2)
-        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        turn_on_memoize_to_valkey(monkeypatch)
         square(3)
         assert in_memcache("square-2") == 4
         assert in_valkey("square-3") == 9
+
+    def test_a_mem_url_stays_on_memcache(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        assert cache.memoize_cache("memcache") is cache.memcache_cache
 
     def test_scripts_without_settings_stay_on_memcache(self, monkeypatch):
         monkeypatch.setattr("openlibrary.settings._settings", None)
@@ -216,7 +226,7 @@ class TestMemoizeToValkeySetting:
 class TestMemoizeCache:
     @pytest.mark.parametrize("to_valkey", [False, True])
     def test_a_delete_through_it_invalidates_the_entry(self, monkeypatch, to_valkey):
-        monkeypatch.setattr(get_settings(), "memoize_to_valkey", to_valkey)
+        turn_on_memoize_to_valkey(monkeypatch, to_valkey)
 
         @cache.memoize(engine="memcache", key="defs")
         @counted
@@ -344,7 +354,7 @@ class TestMemcacheMemoizeValkey:
     def test_decided_at_call_time(self, monkeypatch):
         m = self.square_memoize()
         m(2)
-        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        turn_on_memoize_to_valkey(monkeypatch)
         m(3)
         assert m.memcache.get(m.compute_key((2,), {}))
         assert stored(m, 3)[0] == 9

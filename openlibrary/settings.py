@@ -64,8 +64,9 @@ class Settings(YamlFileSettings):
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Keep each sync cache.memoize(engine="memcache") entry with a string key, and every cache.memcache_memoize entry,
-    # in async_cache_url's cache instead of memcached. Tuple keys and async functions stay on memcached.
+    # Keep each sync cache.memoize(engine="memcache") entry with a string key, every cache.memcache_memoize entry and
+    # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Tuple keys and async functions
+    # stay on memcached, as does everything while async_cache_url isn't a redis:// URL.
     memoize_to_valkey: bool = False
 
     # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also

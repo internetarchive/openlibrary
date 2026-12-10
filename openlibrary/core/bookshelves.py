@@ -385,8 +385,9 @@ class Bookshelves(db.CommonExtras):
         change has committed, or a page built in between could cache the old shelf
         under the new version. Work merges (CommonExtras.update_work_id) don't call
         this; affected shelves catch up when their order expires (SHELF_ORDER_TTL).
+        Async code calls it through ``cache.in_shared_cache``.
         """
-        cache.get_memcache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
+        cache.shared_cache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
 
     @classmethod
     def reading_log_version(cls, username: str) -> str:
@@ -397,10 +398,10 @@ class Bookshelves(db.CommonExtras):
     def _reading_log_version(cls, username: str) -> str:
         """
         The version of `username`'s reading log that cached shelf orders are keyed
-        on. When memcache has none, a new random one is stored, so a version that
+        on. When the shared cache has none, a new random one is stored, so a version that
         was evicted never comes back and serves the orders cached under it.
         """
-        mc = cache.get_memcache()
+        mc = cache.shared_cache()
         key = cls._reading_log_version_key(username)
         if version := mc.get(key):
             return version
@@ -468,17 +469,17 @@ class Bookshelves(db.CommonExtras):
                 work_keys = sorted_keys + [key for key in work_keys if key not in in_sorted]
             return [work_ids[key] for key in work_keys]
 
-        version = cls._reading_log_version(username)
+        version = await cache.in_shared_cache(lambda: cls._reading_log_version(username))
         cache_key = "bookshelves.shelf_order." + hashlib.md5(json.dumps([username, bookshelf_id, sort, fq, version]).encode()).hexdigest()
-        mc = cache.get_memcache()
-        if (order := mc.get(cache_key)) is not None:
+        mc = cache.shared_cache()
+        if (order := await cache.in_shared_cache(lambda: mc.get(cache_key))) is not None:
             return order
         try:
             order = await build_order()
         except ShelfOrderError as e:
             logger.error(f"Reading log sort {sort!r} with filters {fq} failed: {e}")
             return None
-        mc.set(cache_key, order, expires=cls.SHELF_ORDER_TTL)
+        await cache.in_shared_cache(lambda: mc.set(cache_key, order, expires=cls.SHELF_ORDER_TTL))
         return order
 
     @classmethod
@@ -808,7 +809,7 @@ class Bookshelves(db.CommonExtras):
                     params,
                 )
                 rowcount = insert.rowcount
-        cls.reading_log_changed(username)
+        await cache.in_shared_cache(lambda: cls.reading_log_changed(username))
         return rowcount
 
     @classmethod
@@ -827,7 +828,7 @@ class Bookshelves(db.CommonExtras):
                 "DELETE FROM bookshelves_events WHERE username = %(username)s AND work_id = %(work_id)s",
                 {"username": username, "work_id": int(work_id)},
             )
-        cls.reading_log_changed(username)
+        await cache.in_shared_cache(lambda: cls.reading_log_changed(username))
         return deleted.rowcount or None
 
     @classmethod

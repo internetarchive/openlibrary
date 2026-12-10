@@ -447,7 +447,7 @@ def build_part(user, part: str, s3_cookie: str | None = None) -> dict:
     return member | {"complete": not failed and known}
 
 
-# Each rendered half is kept per reader. One memcache entry holds a rendering per language (and per
+# Each rendered half is kept per reader. One shared cache entry holds a rendering per language (and per
 # print-disabled setting, which changes what counts as borrowable), each tagged with the reading log's
 # version so a shelf change makes it stale. A borrow or return deletes both halves' entries.
 
@@ -462,11 +462,11 @@ def cache_variant(username: str) -> str:
 
 
 def get_cached_html(username: str, part: str, variant: str) -> str | None:
-    return (cache.get_memcache().get(_cache_key(username, part)) or {}).get(variant)
+    return (cache.shared_cache().get(_cache_key(username, part)) or {}).get(variant)
 
 
 def cache_html(username: str, part: str, html: str, variant: str, expires: int = MEMBER_CACHE_SECS) -> None:
-    mc = cache.get_memcache()
+    mc = cache.shared_cache()
     version = variant.split(":", 1)[0]
     current = {k: v for k, v in (mc.get(_cache_key(username, part)) or {}).items() if k.startswith(version)}
     mc.set(_cache_key(username, part), current | {variant: html}, expires=expires)
@@ -474,4 +474,4 @@ def cache_html(username: str, part: str, html: str, variant: str, expires: int =
 
 def invalidate_cache(username: str) -> None:
     for part in PARTS:
-        cache.get_memcache().delete(_cache_key(username, part))
+        cache.shared_cache().delete(_cache_key(username, part))
