@@ -84,6 +84,14 @@ services:
     networks:
       - webnet
 
+  # The async cache (openlibrary/core/async_cache.py), like production's Valkey in Kubernetes:
+  # nothing is persisted, and the least recently used keys are evicted when it is full.
+  valkey:
+    image: valkey/valkey:9.1
+    command: valkey-server --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+    networks:
+      - webnet
+
   covers:
     image: "${OLIMAGE:-oldev:latest}"
     environment:
