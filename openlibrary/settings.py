@@ -68,7 +68,7 @@ class Settings(YamlFileSettings):
     # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Async functions stay on memcached,
     # tuple keys follow the next setting, and everything stays on memcached while async_cache_url isn't a redis:// URL.
     memoize_to_valkey: bool = False
-    # The same for tuple keys, e.g. ("d" + work.key, "e"). Most never expire: the Infobase edit hook deletes them. So turn
+    # The same for tuple keys, e.g. ("d" + work.key, "e"). The Infobase edit hook deletes them, and they expire after an hour. So turn
     # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
     # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
     memoize_tuple_keys_to_valkey: bool = False
