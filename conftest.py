@@ -16,6 +16,7 @@ import types
 os.environ.pop("LOCAL_DEV", None)
 os.environ.pop("OL_DEPLOYMENT_NAME", None)
 
+import cashews
 import pytest
 import web
 from pymemcache.test.utils import MockMemcacheClient
@@ -82,6 +83,14 @@ def fresh_memcache(monkeypatch):
     values would otherwise carry over from one test to the next.
     """
     monkeypatch.setitem(vars(cache.memcache_cache), "memcache", MockMemcacheClient())
+
+
+@pytest.fixture(autouse=True)
+def fresh_valkey_cache(monkeypatch):
+    """Give each test an empty in-process ValkeyCache, for the same reason as fresh_memcache."""
+    backend = cashews.Cache()
+    backend.setup("mem://", check_interval=0)  # no expiry task left running on async_bridge's loop per test
+    monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
 
 
 def _global_config():
