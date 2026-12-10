@@ -192,6 +192,10 @@ services:
     # The memcached cluster is currently managed manually on production
     profiles: ["ol-never"]
 
+  valkey:
+    # Production's Valkey runs in Kubernetes, where VMs can't reach it
+    profiles: ["ol-never"]
+
   cron-jobs:
     profiles: ["ol-home0"]
     image: "${OLIMAGE:-openlibrary/olbase:latest}"
