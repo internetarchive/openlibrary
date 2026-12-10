@@ -37,7 +37,7 @@ from scripts.solr_updater.transaction_log import (
     TransactionLog,
     TransactionsOffset,
     find_force_update_seq_at,
-    find_keys,
+    find_removed_keys,
     find_transaction_id_at,
     get_latest_transaction_id,
     get_transaction_created_at,
@@ -151,11 +151,7 @@ def parse_log(records: Iterable[InfobaseLogRecord]):
                 yield cast(str, after["key"])
                 # before is None if the item is new
                 if before:
-                    before_keys = set(find_keys(before))
-                    after_keys = set(find_keys(after))
-                    # If a key was changed or was removed, the previous keys
-                    # also need to be updated
-                    yield from before_keys - after_keys
+                    yield from find_removed_keys(before, after)
 
         elif action == "store.put":
             # Record shape: {"action": "store.put", "data": {"key": <key>, "data": <store doc>}, ...}

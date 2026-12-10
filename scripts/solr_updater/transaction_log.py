@@ -52,6 +52,16 @@ def find_keys(d: dict | list) -> Iterator[str]:
             yield from find_keys(val)
 
 
+def find_removed_keys(before: dict, after: dict) -> set[str]:
+    """Keys the old revision referenced but the new one doesn't, e.g. the work an edition moved away from.
+
+    None for a list: a seed's search document doesn't record the lists it's on, and a list can have thousands.
+    """
+    if before["type"]["key"] == "/type/list":
+        return set()
+    return set(find_keys(before)) - set(find_keys(after))
+
+
 class TransactionsOffset(BaseModel):
     """How far the transactions source has indexed, saved after every batch."""
 
@@ -161,10 +171,7 @@ class TransactionLog:
             self.last_created_at = row["created"]
             keys.append(row["changed_key"])
             if row["previous_data"] and row["current_data"]:
-                # Keys the old revision referenced but the new one doesn't, e.g. the
-                # work an edition moved away from.
-                before = set(find_keys(json.loads(row["previous_data"])))
-                keys.extend(before - set(find_keys(json.loads(row["current_data"]))))
+                keys.extend(find_removed_keys(json.loads(row["previous_data"]), json.loads(row["current_data"])))
         return list(dict.fromkeys(keys)), len(read_ids)
 
     async def find_read_through(self) -> dt.datetime | None:

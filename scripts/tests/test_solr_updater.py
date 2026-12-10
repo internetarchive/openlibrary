@@ -11,7 +11,7 @@ sys.modules["_init_path"] = MagicMock()
 
 from scripts.solr_updater import solr_updater, transaction_log
 from scripts.solr_updater.solr_updater import parse_log
-from scripts.solr_updater.transaction_log import TransactionLog, TransactionsOffset
+from scripts.solr_updater.transaction_log import TransactionLog, TransactionsOffset, find_removed_keys
 
 
 class TestParseLog:
@@ -408,3 +408,15 @@ def test_backlog_trend_needs_five_minutes_and_forgets_after_fifteen():
     assert trend.add(start + dt.timedelta(minutes=10), 400) == 1
     # The start sample is past the window; the 4-minute one, 900 left, is the oldest now.
     assert trend.add(start + dt.timedelta(minutes=18), 1740) == -1
+
+
+def test_removed_keys_are_the_ones_an_edition_left():
+    before = {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "works": [{"key": "/works/OL1W"}]}
+
+    assert find_removed_keys(before, {**before, "works": [{"key": "/works/OL2W"}]}) == {"/works/OL1W"}
+
+
+def test_a_list_losing_its_seeds_removes_no_keys():
+    before = {"key": "/people/a/lists/OL1L", "type": {"key": "/type/list"}, "seeds": [{"key": "/works/OL1W"}, {"key": "/works/OL2W"}]}
+
+    assert find_removed_keys(before, {"key": before["key"], "type": {"key": "/type/delete"}}) == set()
