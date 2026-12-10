@@ -82,10 +82,13 @@ def test_status_page_says_how_far_behind_search_is(client, monkeypatch):
     assert 'transactions-left="250"' in html
 
 
-def test_status_page_leaves_out_search_when_nothing_saved_progress(client):
+@pytest.mark.parametrize("local_dev", [True, False])
+def test_only_local_dev_shows_search_when_nothing_saved_progress(client, monkeypatch, local_dev):
+    monkeypatch.setattr("openlibrary.fastapi.status.get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=local_dev))
+
     html = client.get("/status").text
 
-    assert "<ol-search-status" not in html
+    assert ('<ol-search-status variant="section" state="unknown"' in html) == local_dev
 
 
 def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_concurrently):

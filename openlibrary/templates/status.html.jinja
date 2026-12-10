@@ -1,11 +1,11 @@
-{# Takes `search` (SearchStatus), `status` (dict), `dev_merged_status` (DevMergedStatus or None), `is_maintainer`, `has_testing_state`, `show_testing`, `jenkins_job_url` and `vue_component_html` #}
+{# Takes `search` (SearchStatus), `local_dev`, `status` (dict), `dev_merged_status` (DevMergedStatus or None), `is_maintainer`, `has_testing_state`, `show_testing`, `jenkins_job_url` and `vue_component_html` #}
 {% from "search/search_status.html.jinja" import search_status %}
 <div class="ol-page ol-page--medium">
     <header class="ol-page-header">
         <h1 class="ol-page-header__title">{{ _("Server status") }}</h1>
     </header>
-    {# Unknown means nothing saved progress to this server's memcache, as on testing and local dev. #}
-    {% if search.state != "unknown" %}
+    {# Unknown means nothing saves progress to this server's memcache, as on testing. Local dev keeps it, to work on. #}
+    {% if search.state != "unknown" or local_dev %}
         <section class="ol-section ol-section--major" aria-labelledby="status-search">
             <div class="ol-section__header">
                 <h2 class="ol-section__title" id="status-search">{{ _("Search") }}</h2>
