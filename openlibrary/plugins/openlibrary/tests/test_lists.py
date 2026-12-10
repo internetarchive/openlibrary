@@ -690,6 +690,16 @@ class TestUserListsEviction:
         valkey_delete.assert_called_once_with("core.patron_lists./people/alice/lists/OL1L")
         memcache_delete.assert_called_once_with("d/people/alice")
 
+    def test_evicts_the_users_lists_where_tuple_keys_live(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
+        with (
+            patch.object(legacy_lists.cache.memcache_cache, "delete") as memcache_delete,
+            patch.object(legacy_lists.cache.valkey_cache, "delete") as valkey_delete,
+        ):
+            legacy_lists.evict_user_lists("/people/alice")
+        valkey_delete.assert_called_once_with("d/people/alice")
+        memcache_delete.assert_not_called()
+
 
 class TestConvertList:
     def test_convert_list_uses_contextvar_site(self, monkeypatch):
