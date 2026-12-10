@@ -397,3 +397,14 @@ class TestFindReadThrough:
         log = TransactionLog(0, batch_size=100)
         asyncio.run(log.read())
         assert asyncio.run(log.find_read_through()) == dt.datetime(2026, 11, 3, 12, 1, tzinfo=dt.UTC)
+
+
+def test_backlog_trend_needs_five_minutes_and_forgets_after_fifteen():
+    trend = solr_updater.BacklogTrend()
+    start = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
+
+    assert trend.add(start, 1000) is None
+    assert trend.add(start + dt.timedelta(minutes=4), 900) is None
+    assert trend.add(start + dt.timedelta(minutes=10), 400) == 1
+    # The start sample is past the window; the 4-minute one, 900 left, is the oldest now.
+    assert trend.add(start + dt.timedelta(minutes=18), 1740) == -1

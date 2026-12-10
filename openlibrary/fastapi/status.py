@@ -103,6 +103,9 @@ class SearchStatus(BaseModel):
     lag_seconds: int | None = Field(default=None, description="How long ago up_to_date_through was")
     transactions_left: int | None = Field(default=None, description="Saved edits the Solr updater hasn't indexed yet")
     updater_last_seen: datetime | None = Field(default=None, description="When the Solr updater last saved its progress")
+    catch_up_at: datetime | None = Field(
+        default=None, description="When search should catch up, at the pace its backlog shrank over the last 15 minutes. Only while behind and catching up"
+    )
 
 
 # Plain def: the memcache client is sync, so the route runs in the threadpool.
@@ -123,12 +126,17 @@ def search_status() -> SearchStatus:
         state = "behind"
     else:
         state = "ok"
+    transactions_left = progress["latest_transaction"] - progress["transaction"]
+    catch_up_at = None
+    if state == "behind" and (shrink_rate := progress.get("backlog_shrink_rate")) and shrink_rate > 0:
+        catch_up_at = updater_last_seen + timedelta(seconds=transactions_left / shrink_rate)
     return SearchStatus(
         state=state,
         up_to_date_through=up_to_date_through,
         lag_seconds=int(lag.total_seconds()),
-        transactions_left=progress["latest_transaction"] - progress["transaction"],
+        transactions_left=transactions_left,
         updater_last_seen=updater_last_seen,
+        catch_up_at=catch_up_at,
     )
 
 
