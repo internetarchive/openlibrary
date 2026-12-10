@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDic
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
+from cashews import NOT_NONE
 from markupsafe import Markup
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -17,7 +18,7 @@ from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache
 from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
@@ -1363,12 +1364,10 @@ def build_nearby_books_placeholder_config(work_key: str, language: str | None = 
     )
 
 
-@cache.memoize(
-    engine="memcache",
-    key=lambda work_key, language, limit: "NearbyBooks-" + md5(f"{work_key}-{language}-{limit}".encode()).hexdigest(),
-    expires=300,
+@async_cache.cache(
+    ttl=300,
     # None means Solr failed; don't pin that for five minutes.
-    cacheable=lambda key, value: value is not None,
+    condition=NOT_NONE,
 )
 async def gather_nearby_books_async(
     work_key: str,
