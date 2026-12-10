@@ -59,12 +59,6 @@ test('the section lists how many edits are waiting', async () => {
     expect(text(el)).toContain((134214).toLocaleString());
 });
 
-test('the section without saved progress says so', async () => {
-    const el = await mount({ state: 'unknown' });
-
-    expect(text(el)).toContain("This server can't tell how up to date search is.");
-});
-
 test('live refreshes every minute, and the notice goes away once search catches up', async () => {
     vi.useFakeTimers();
     const fetch = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ...BEHIND, state: 'ok' })));

@@ -171,7 +171,6 @@ export class OlSearchStatus extends LitElement {
         this.transactionsLeft = 0;
         this.updaterLastSeen = '';
         this.live = false;
-        this._timer = null;
     }
 
     connectedCallback() {
@@ -184,7 +183,6 @@ export class OlSearchStatus extends LitElement {
     disconnectedCallback() {
         super.disconnectedCallback();
         clearInterval(this._timer);
-        this._timer = null;
     }
 
     async _refresh() {
@@ -194,9 +192,9 @@ export class OlSearchStatus extends LitElement {
             if (!response.ok) return;
             const status = await response.json();
             this.state = status.state;
-            this.upToDateThrough = status.up_to_date_through ?? '';
-            this.transactionsLeft = status.transactions_left ?? 0;
-            this.updaterLastSeen = status.updater_last_seen ?? '';
+            this.upToDateThrough = status.up_to_date_through;
+            this.transactionsLeft = status.transactions_left;
+            this.updaterLastSeen = status.updater_last_seen;
         } catch {
             // A missed refresh keeps the last values; the next tick tries again.
         }
@@ -246,7 +244,7 @@ export class OlSearchStatus extends LitElement {
             stalled: [_('Stopped'), _("Search hasn't taken in any edits for a while. Edits made since then don't show up in search yet.")],
             unknown: [_('Unknown'), _("This server can't tell how up to date search is.")]
         };
-        const [label, summary] = labels[this.state] ?? labels.unknown;
+        const [label, summary] = labels[this.state];
         return html`<div class="section" aria-live="polite">
             <span class="badge">${label}</span>
             ${
