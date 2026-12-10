@@ -5,36 +5,44 @@ import functools
 import hashlib
 import inspect
 import json
+import logging
 import random
 import string
 import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any, Literal, ParamSpec, TypeVar, cast
 
+import cashews
 import memcache
 import web
 
 from infogami import config
 from infogami.infobase.client import Nothing
 from infogami.utils import stats
+from openlibrary.core import async_cache
 from openlibrary.core.helpers import NothingEncoder
+from openlibrary.settings import get_settings
 from openlibrary.utils import olmemcache
-from openlibrary.utils.async_utils import cache_per_event_loop
+from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 from openlibrary.utils.dateutil import MINUTE_SECS
 
 __all__ = [
     "Cache",
     "MemcacheCache",
     "MemoryCache",
+    "ValkeyCache",
     "get_memcache",
     "invalidate",
     "memcache_memoize",
     "memoize",
+    "memoize_cache",
     "singleflight_cache",
 ]
 
 DEFAULT_CACHE_LIFETIME = 2 * MINUTE_SECS
+
+logger = logging.getLogger("openlibrary.cache")
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -362,8 +370,67 @@ class MemcacheCache(Cache):
         return value
 
 
+class ValkeyCache(Cache):
+    """A sync cache in the ``async_cache_url`` setting's cache: Valkey in Kubernetes, else "mem://" in each process.
+
+    Each call waits on ``async_bridge``, whose loop alone uses this cache's client. Values are JSON, as in
+    ``MemcacheCache``, so a hit returns a fresh copy with the same types. Valkey being down reads as a miss.
+    """
+
+    @functools.cached_property
+    def backend(self) -> cashews.Cache:
+        try:
+            url = get_settings().async_cache_url
+        except RuntimeError:  # a script that never loaded the settings
+            url = "mem://"
+        backend = cashews.Cache()
+        async_cache.setup(backend, url)
+        return backend
+
+    def _run[R](self, command: Callable[[cashews.Cache], Coroutine[Any, Any, R]], miss: R) -> R:
+        # async_bridge.run() can't wait on its own loop: code running there gets a miss and computes the value.
+        if threading.current_thread() is async_bridge._thread:
+            logger.debug("ValkeyCache called on the async_bridge thread; treating it as a miss")
+            return miss
+        return async_bridge.run(command(self.backend))
+
+    @staticmethod
+    def _check_key(key: str) -> str:
+        if not isinstance(key, str):
+            # Infobase invalidates the tuple-key entries in memcached, which a copy here would outlive.
+            raise TypeError(f"ValkeyCache keys must be strings, not {type(key).__name__}: {key!r}")
+        return key
+
+    def get(self, key: str) -> Any:
+        value = self._run(lambda c: c.get(self._check_key(key)), None)
+        return value and json.loads(value)
+
+    def get_multi(self, keys: list[str]) -> dict[str, Any]:
+        keys = [self._check_key(k) for k in keys]
+        values: tuple[Any, ...] = self._run(lambda c: c.get_many(*keys), ())
+        return {k: json.loads(v) for k, v in zip(keys, values) if v is not None}
+
+    def set(self, key: str, value: Any, expires=0) -> bool:
+        return bool(self._run(lambda c: c.set(self._check_key(key), json.dumps(value), expire=expires or None), False))
+
+    def set_multi(self, mapping: dict[str, Any], expires=0) -> None:
+        pairs = {self._check_key(k): json.dumps(v) for k, v in mapping.items()}
+        self._run(lambda c: c.set_many(pairs, expire=expires or None), None)
+
+    def add(self, key: str, value: Any, expires=0) -> bool:
+        return bool(self._run(lambda c: c.set(self._check_key(key), json.dumps(value), expire=expires or None, exist=False), False))
+
+    def delete(self, key: str) -> bool:
+        return bool(self._run(lambda c: c.delete(self._check_key(key)), False))
+
+    def delete_multi(self, keys: list[str]) -> None:
+        keys = [self._check_key(k) for k in keys]
+        self._run(lambda c: c.delete_many(*keys), None)
+
+
 memory_cache = MemoryCache()
 memcache_cache = MemcacheCache()
+valkey_cache = ValkeyCache()
 
 
 def get_memcache():
@@ -374,8 +441,26 @@ def _get_cache(engine):
     d = {
         "memory": memory_cache,
         "memcache": memcache_cache,
+        "valkey": valkey_cache,
     }
     return d.get(engine)
+
+
+def _memoize_to_valkey() -> bool:
+    try:
+        return get_settings().memoize_to_valkey
+    except RuntimeError:  # a script that never loaded the settings
+        return False
+
+
+def memoize_cache(engine: Literal["memory", "memcache", "valkey"]) -> Cache:
+    """The cache ``memoize(engine=engine)`` keeps a sync function's string-key entries in.
+
+    Delete a memoized entry through this, so the delete reaches the cache its reads use.
+    """
+    if engine == "memcache" and _memoize_to_valkey():
+        return valkey_cache
+    return _get_cache(engine)
 
 
 class memoize:
@@ -392,7 +477,10 @@ class memoize:
     * engine:
         Engine to store the results. Available options are:
             * memory: stores the result in memory.
-            * memcache: stores the result in memcached.
+            * memcache: stores the result in memcached, or in Valkey for a sync function with a
+              string key when the ``memoize_to_valkey`` setting is on.
+            * valkey: stores the result in the ``async_cache_url`` setting's cache (see ``ValkeyCache``).
+              Only for sync functions with string keys.
 
     * key:
         key to be used in the cache. If this is a string, arguments are append
@@ -434,13 +522,15 @@ class memoize:
 
     def __init__(
         self,
-        engine: Literal["memory", "memcache"],
+        engine: Literal["memory", "memcache", "valkey"],
         key: str | Callable[..., str | tuple],
         expires: int = 0,
         background: bool = False,
         cacheable: Callable | None = None,
     ):
+        self.engine = engine
         self.cache = _get_cache(engine)
+        self.is_async = False
         self.keyfunc = key if callable(key) else functools.partial(build_memcache_key, key)
         self.cacheable = cacheable
         self.expires = expires
@@ -449,6 +539,11 @@ class memoize:
         """Returns the memoized version of f."""
 
         if inspect.iscoroutinefunction(f):
+            if self.engine == "valkey":
+                # Its client is bound to async_bridge's loop, and waiting on that from another loop would block it.
+                raise TypeError(f'memoize(engine="valkey") supports only sync functions; use async_cache for {f.__qualname__}')
+            self.is_async = True
+
             # Async function - return async wrapper
             @functools.wraps(f)
             async def async_func(*args, **kwargs):
@@ -497,10 +592,10 @@ class memoize:
         """
         if isinstance(key, tuple):
             k0, k1 = key
-            d = self.cache.get(k0)
+            d = self._tuple_key_cache().get(k0)
             return d and d.get(k1)
         else:
-            return self.cache.get(key)
+            return self._string_key_cache().get(key)
 
     def cache_set(self, key: str | tuple, value):
         """Sets a key to a given value in the cache.
@@ -520,11 +615,20 @@ class memoize:
 
         if isinstance(key, tuple):
             k1, k2 = key
-            d = self.cache.get(k1) or {}
+            tuple_key_cache = self._tuple_key_cache()
+            d = tuple_key_cache.get(k1) or {}
             d[k2] = value
-            return self.cache.set(k1, d, expires=self.expires)
+            return tuple_key_cache.set(k1, d, expires=self.expires)
         else:
-            return self.cache.set(key, value, expires=self.expires)
+            return self._string_key_cache().set(key, value, expires=self.expires)
+
+    def _string_key_cache(self) -> Cache:
+        return self.cache if self.is_async else memoize_cache(self.engine)
+
+    def _tuple_key_cache(self) -> Cache:
+        if self.cache is valkey_cache:
+            raise TypeError('memoize(engine="valkey") needs string keys: tuple keys are invalidated in memcached')
+        return self.cache
 
 
 def build_memcache_key(prefix: str, *args, **kw) -> str:

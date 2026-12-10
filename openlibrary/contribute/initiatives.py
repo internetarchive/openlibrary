@@ -277,7 +277,7 @@ def change(site, slug: str, changes: dict, by: str, action: str, rev: str) -> No
     except ClientException as e:
         # The store checks the revision again as it writes, which catches a change made since the read above.
         raise Conflict(slug) from e
-    cache.get_memcache().delete("contribute.definitions")
+    cache.memoize_cache("memcache").delete("contribute.definitions")
 
 
 def freeze(site, initiative: Initiative, editions: list[list]) -> None:
@@ -324,8 +324,9 @@ def delete(site, initiative: Initiative) -> None:
     for key in (definition_key(initiative.slug), initiative.store_key):
         if site.store.get(key):
             del site.store[key]
+    cache.memoize_cache("memcache").delete("contribute.definitions")
     mc = cache.get_memcache()
-    for key in ("contribute.definitions", gaps_key(initiative.slug), pool.lock_key(gaps_key(initiative.slug)), started_key(initiative.slug)):
+    for key in (gaps_key(initiative.slug), pool.lock_key(gaps_key(initiative.slug)), started_key(initiative.slug)):
         mc.delete(key)
 
 
@@ -600,7 +601,7 @@ def record_start(initiative: Initiative, site, gaps: list[list]) -> None:
         # Someone changed the definition as this wrote; the next build tries again.
         logger.info("Could not record where %s started", initiative.slug)
         return
-    cache.get_memcache().delete("contribute.definitions")
+    cache.memoize_cache("memcache").delete("contribute.definitions")
 
 
 def first_counted_reach(initiative: Initiative, site) -> datetime | None:
@@ -632,7 +633,7 @@ def record_reached(initiative: Initiative, site, gaps: list[list]) -> None:
     except ClientException:
         logger.info("Could not record when %s reached its goal", initiative.slug)
         return
-    cache.get_memcache().delete("contribute.definitions")
+    cache.memoize_cache("memcache").delete("contribute.definitions")
 
 
 def get_gaps(initiative: Initiative) -> list[list] | None:

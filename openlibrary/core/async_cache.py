@@ -52,7 +52,12 @@ async def _timed_command(call, cmd, backend, *args, **kwargs):
         return await call(*args, **kwargs)
 
 
+def setup(target: Cache, url: str) -> None:
+    """Point ``target`` at ``url`` with Open Library's Redis defaults and command timing. It connects lazily."""
+    middlewares = (_timed_command,) if urlsplit(url).scheme in ("redis", "rediss") else ()
+    target.setup(url, middlewares=middlewares, **redis_options(url))
+
+
 def configure(url: str) -> None:
     """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it before the first request; it connects lazily."""
-    middlewares = (_timed_command,) if urlsplit(url).scheme in ("redis", "rediss") else ()
-    cache.setup(url, middlewares=middlewares, **redis_options(url))
+    setup(cache, url)
