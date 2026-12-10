@@ -359,7 +359,7 @@ class List(Thing):
         return seed in self._get_seed_strings()
 
     # Expires after 60 seconds rather than being cleared on edit. Not a ("d" + key, ...) tuple key: those share one entry,
-    # and so one expiry, with the page's history and lists, which expire after an hour.
+    # and so one expiry, with the page's history and lists, which use models.DATA_ENTRY_EXPIRES.
     @cache.memoize("memcache", key=lambda self: "default-cover-id" + self.key, expires=60)
     def _get_default_cover_id(self):
         for s in self.get_seeds():
