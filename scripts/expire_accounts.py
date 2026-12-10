@@ -8,7 +8,6 @@ from openlibrary.utils.request_context import site
 
 
 def delete_old_links():
-    deleted = retained = 0
     for doc in site.get().store.values(type="account-link"):
         expiry_date = datetime.strptime(doc["expires_on"], "%Y-%m-%dT%H:%M:%S.%f")
         # Make expiry_date timezone-aware:
@@ -18,11 +17,8 @@ def delete_old_links():
         if expiry_date > now:
             print("Deleting link %s" % (key))
             del site.get().store[key]
-            deleted += 1
         else:
             print("Retaining link %s" % (key))
-            retained += 1
-    print(f"job_summary job=expire-unverified-accounts deleted={deleted} retained={retained}", flush=True)
 
 
 def main():
