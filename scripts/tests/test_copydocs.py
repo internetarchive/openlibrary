@@ -58,11 +58,12 @@ class FakeServer:
         self.search_queries.append(query)
         work_keys = [key.strip('"') for key in query.removeprefix("key:(").removesuffix(")").split(" OR ")]
         editions = [doc for key in self.db if (doc := self.get(key)) and doc["type"]["key"] == "/type/edition"]
-        docs = [
-            {"edition_key": [e["key"].removeprefix("/books/") for e in editions if {"key": work_key} in e.get("works", [])]}
-            for work_key in work_keys
-            if work_key in self.db
-        ]
+        docs = []
+        for work_key in work_keys:
+            if work_key in self.db:
+                olids = [e["key"].removeprefix("/books/") for e in editions if {"key": work_key} in e.get("works", [])]
+                # Like Solr, leave out edition_key for a work with no editions
+                docs.append({"edition_key": olids} if olids else {})
         return {"docs": docs[:limit]}
 
     def save_many(self, docs: list[dict], comment: str | None = None) -> None:
@@ -109,7 +110,8 @@ class TestCopy:
         work_keys = [f"/works/OL{i}W" for i in range(1, 251)]
         docs = [{"key": key, "revision": 1, "type": {"key": "/type/work"}} for key in work_keys]
         docs += [{"key": f"/books/OL{i}M", "revision": 1, "type": {"key": "/type/edition"}, "works": [{"key": key}]} for i, key in enumerate(work_keys, start=1)]
+        docs.append({"key": "/works/OL251W", "revision": 1, "type": {"key": "/type/work"}})
         src = FakeServer(docs)
-        copy(src, self.dest, work_keys, "asdf", editions=True)
-        assert [len(q.split(" OR ")) for q in src.search_queries] == [100, 100, 50]
-        assert len(self.dest.db) == 500
+        copy(src, self.dest, [*work_keys, "/works/OL251W"], "asdf", editions=True)
+        assert [len(q.split(" OR ")) for q in src.search_queries] == [100, 100, 51]
+        assert len(self.dest.db) == 501
