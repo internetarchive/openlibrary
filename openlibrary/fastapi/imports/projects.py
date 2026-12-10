@@ -1,10 +1,13 @@
 """FastAPI endpoints for the v1 Imports *Projects* API (``/api/import/projects``).
 
 A **Project** is an account's submission stream (see
-:mod:`openlibrary.core.imports.projects`). ``GET`` returns a Project and its Batch
-history; ``PUT`` reconfigures its ``name`` and ``batch_cycle_seconds``.
+:mod:`openlibrary.core.imports.projects`). ``POST`` creates a named Project; ``GET``
+returns a Project and its Batch history; ``PUT`` reconfigures its ``name`` and
+``batch_cycle_seconds``.
 
-Authorisation mirrors the Patches API: you may touch your own Project, librarian+/
+Creating a Project is a public surface: any authenticated account may do it (a
+Project is an organisational container, not a reviewable Patch). Reading and
+reconfiguring mirror the Patches API: you may touch your own Project, librarian+/
 admin may touch anyone's, and a Project you may not touch -- or that does not
 exist -- returns the same probe-proof **404** (as ``GET /api/import/patches/{id}``
 does). Errors are ``problem+json``; reuses the Patches API's auth dependency and
@@ -18,6 +21,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Path
+from fastapi.responses import JSONResponse
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
@@ -28,6 +32,17 @@ from openlibrary.fastapi.imports.patches import ImportAccountDep  # noqa: TC001
 logger = logging.getLogger("openlibrary.import_projects")
 
 router = APIRouter(tags=["import"])
+
+
+class ProjectCreate(BaseModel):
+    """The ``POST`` body: a Project's ``name``, and optionally its Batch cycle."""
+
+    name: str = Field(min_length=1, description="The Project's name (unique per owner).")
+    batch_cycle_seconds: int = Field(
+        default=ImportProjects.DEFAULT_BATCH_CYCLE_SECONDS,
+        gt=0,
+        description="How long a Batch stays open before a new one opens, in seconds (default 86400 = 1 day).",
+    )
 
 
 class ProjectReconfigure(BaseModel):
@@ -87,6 +102,33 @@ def _authorize(project: ImportProject | None, account, project_id: int) -> Impor
     if project is None or (project.owner != account.username and not account.is_privileged):
         raise ImportsProblem(404, "not-found", f"No Project {project_id}.")
     return project
+
+
+@router.post(
+    "/api/import/projects",
+    status_code=201,
+    summary="Create a Project",
+    responses={
+        201: {"model": Project, "description": "Project created; the resource, plus a Location header to it."},
+        401: _PROBLEM_RESPONSE,
+        409: {**_PROBLEM_RESPONSE, "description": "You already have a Project with that name."},
+    },
+)
+async def create_project(body: ProjectCreate, account: ImportAccountDep) -> JSONResponse:
+    """Create a named Project you own -- an organisational container for your Batches.
+
+    Public: any authenticated account may create a Project. ``(owner, name)`` is
+    unique, so a repeat name is a 409.
+    """
+    try:
+        project = await ImportProjects.create(account.username, name=body.name, batch_cycle_seconds=body.batch_cycle_seconds)
+    except UniqueViolation:
+        raise ImportsProblem(409, "conflict", f"You already have a Project named {body.name!r}.")
+    return JSONResponse(
+        status_code=201,
+        content=_to_resource(project).model_dump(),
+        headers={"Location": f"/api/import/projects/{project.id}"},
+    )
 
 
 @router.get(

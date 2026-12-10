@@ -49,7 +49,7 @@ def as_account(fastapi_client):
 @pytest.fixture
 def mock_model(monkeypatch):
     """Stub the async model so endpoint tests don't touch the DB."""
-    state = {"get": _project(), "updated": None, "update_args": None, "raises": None, "batches": []}
+    state = {"get": _project(), "updated": None, "update_args": None, "raises": None, "batches": [], "created": None, "create_args": None, "create_raises": None}
 
     async def fake_get(project_id):
         return state["get"]
@@ -63,9 +63,16 @@ def mock_model(monkeypatch):
     async def fake_batches(project_id):
         return state["batches"]
 
+    async def fake_create(owner, name="default", batch_cycle_seconds=86400, config=None):
+        state["create_args"] = {"owner": owner, "name": name, "batch_cycle_seconds": batch_cycle_seconds}
+        if state["create_raises"]:
+            raise state["create_raises"]
+        return state["created"]
+
     monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.get", fake_get)
     monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.update_config", fake_update)
     monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.select_batches_by_project", fake_batches)
+    monkeypatch.setattr("openlibrary.fastapi.imports.projects.ImportProjects.create", fake_create)
     return state
 
 
@@ -80,6 +87,67 @@ class TestOpenAPI:
         schema = fastapi_client.get("/openapi.json").json()
         get = schema["paths"]["/api/import/projects/{project_id}"]["get"]
         assert {"200", "401", "404"} <= set(get["responses"])
+
+    def test_post_in_openapi_schema(self, fastapi_client):
+        schema = fastapi_client.get("/openapi.json").json()
+        assert "/api/import/projects" in schema["paths"]
+        post = schema["paths"]["/api/import/projects"]["post"]
+        assert {"201", "401", "409"} <= set(post["responses"])
+
+
+class TestCreate:
+    def test_create_returns_201_with_location(self, as_account, mock_model):
+        mock_model["created"] = _project(id=42, owner="bookservice", name="imports", batch_cycle_seconds=3600)
+
+        resp = as_account("bookservice").post("/api/import/projects", json={"name": "imports", "batch_cycle_seconds": 3600})
+
+        assert resp.status_code == 201
+        assert resp.headers["location"] == "/api/import/projects/42"
+        payload = resp.json()
+        assert payload["project_id"] == 42
+        assert payload["name"] == "imports"
+        assert payload["batch_cycle_seconds"] == 3600
+        # Owner derives from the authenticated identity, not the body.
+        assert mock_model["create_args"] == {"owner": "bookservice", "name": "imports", "batch_cycle_seconds": 3600}
+
+    def test_create_defaults_batch_cycle(self, as_account, mock_model):
+        mock_model["created"] = _project(id=42, owner="bookservice", name="imports")
+
+        resp = as_account("bookservice").post("/api/import/projects", json={"name": "imports"})
+
+        assert resp.status_code == 201
+        assert mock_model["create_args"]["batch_cycle_seconds"] == 86400
+
+    def test_create_is_public_for_any_account(self, as_account, mock_model):
+        # No ImportsAPIalpha gate: a non-privileged account may create a Project.
+        mock_model["created"] = _project(id=42, owner="newbie", name="imports")
+
+        resp = as_account("newbie", privileged=False).post("/api/import/projects", json={"name": "imports"})
+
+        assert resp.status_code == 201
+        assert mock_model["create_args"]["owner"] == "newbie"
+
+    def test_create_missing_name_is_422(self, as_account, mock_model):
+        resp = as_account("bookservice").post("/api/import/projects", json={})
+        assert resp.status_code == 422
+        assert mock_model["create_args"] is None
+
+    def test_create_empty_name_is_422(self, as_account, mock_model):
+        resp = as_account("bookservice").post("/api/import/projects", json={"name": ""})
+        assert resp.status_code == 422
+        assert mock_model["create_args"] is None
+
+    def test_create_non_positive_cycle_is_422(self, as_account, mock_model):
+        resp = as_account("bookservice").post("/api/import/projects", json={"name": "imports", "batch_cycle_seconds": 0})
+        assert resp.status_code == 422
+
+    def test_create_duplicate_name_is_409(self, as_account, mock_model):
+        mock_model["create_raises"] = UniqueViolation("duplicate")
+
+        resp = as_account("bookservice").post("/api/import/projects", json={"name": "default"})
+
+        assert resp.status_code == 409
+        assert resp.headers["content-type"] == "application/problem+json"
 
 
 class TestFetch:
