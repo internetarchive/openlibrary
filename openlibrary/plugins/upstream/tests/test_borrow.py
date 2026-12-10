@@ -474,7 +474,7 @@ class TestBearerModeBookReader:
     BookReaderAuth link carries an encrypted ``iaBearer`` in place of the
     ``iaAuthToken`` that mints a full Archive.org session (#15059)."""
 
-    def _borrow(self, *, bearer_enabled, access_token="atk-1", refresh_token="rt-1"):
+    def _borrow(self, *, bearer_enabled, access_token="atk-1", refresh_token="rt-1", action="borrow"):
         user = MagicMock(key="/people/reader")
         user.has_borrowed.return_value = False
         account = MagicMock(itemname="ia_item")
@@ -504,7 +504,7 @@ class TestBearerModeBookReader:
             s3_loan_api = p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
             result = borrow.handle_borrow(
                 "/books/OL1M",
-                borrow.BorrowParams(action="borrow"),
+                borrow.BorrowParams(action=action),
                 s3_cookie="s3-token",
                 refresh_cookie="refresh-token",
                 is_post=True,
@@ -513,6 +513,13 @@ class TestBearerModeBookReader:
 
     def test_loan_api_called_with_bearer_token(self):
         _result, s3_loan_api = self._borrow(bearer_enabled=True)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] == "atk-1"
+
+    @pytest.mark.parametrize("action", ["return", "join-waitinglist", "leave-waitinglist"])
+    def test_mutating_actions_also_carry_the_bearer_token(self, action):
+        # return_loan / join_waitlist / leave_waitlist each sit in their own elif
+        # branch; assert the bearer reaches every one, not just borrow.
+        _result, s3_loan_api = self._borrow(bearer_enabled=True, action=action)
         assert s3_loan_api.call_args.kwargs["bearer_token"] == "atk-1"
 
     def test_redirects_to_auth_link_with_iabearer_not_iaauthtoken(self):
