@@ -129,6 +129,7 @@ def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
     )
 
     store_data(data, today.strftime("%Y-%m-%d"))
+    stored = len(data)
     # Now gather data which can be queried based on date ranges
     # The queries will be from the beginning of today till right now
     # The data will be stored as the counts of the current day.
@@ -140,6 +141,7 @@ def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
         # Fresh per day: a key that raises NoStats or fails for this day mustn't inherit the later day's value.
         data = run_gathering_functions(infobase_db, coverstore_db, start, end, prefix="admin_range__")
         store_data(data, start.strftime("%Y-%m-%d"))
+        stored += len(data)
         end = start
         start = end - dt.timedelta(days=1)
 
@@ -148,4 +150,5 @@ def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
         pscores = gather_participation_scores()
         write_to_statsd(openlibrary_config, pscores)
 
+    logger.info(f"job_summary job=store-counts days={ndays} stats={stored}")
     return 0

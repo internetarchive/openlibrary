@@ -125,6 +125,9 @@ def _report(results: list[dict], dry_run: bool) -> bool:
                 result.get("records", 0),
                 " (dry run, nothing written)" if dry_run else "",
             )
+    records = sum(result.get("records", 0) for result in results)
+    errors = sum(1 for result in results if result.get("error"))
+    logger.info(f"job_summary job=bookworm-harvest feeds={len(results)} records={records} failed={errors}")
     return failed
 
 
