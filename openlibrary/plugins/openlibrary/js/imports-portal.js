@@ -22,6 +22,13 @@ const TYPE_CHECKS = {
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+/** A non-negative integer revision, as a number or a digit string (mirrors `_parse_based_on`). */
+const isVersion = value => {
+    if (typeof value === 'boolean') return false;
+    if (typeof value === 'number') return Number.isInteger(value) && value >= 0;
+    return typeof value === 'string' && /^\d+$/.test(value);
+};
+
 /** Enforce the compact import-schema spec: required fields and coarse types. */
 function validateSchema(patch, spec) {
     const problems = [];
@@ -42,7 +49,7 @@ function validateSchema(patch, spec) {
         }
         const coarse = allowed[name];
         const check = TYPE_CHECKS[coarse];
-        if (check && value !== null && !check(value)) {
+        if (check && !check(value)) {
             problems.push({ severity: 'error', message: `Field ${name} should be ${coarse}.` });
         }
     }
@@ -62,9 +69,6 @@ function validateEdit(patch, spec) {
     } else if (typeof patch[named[0]] !== 'string') {
         problems.push({ severity: 'error', message: `${named[0]} must be a record key, e.g. "/works/OL123W".` });
     }
-    if (!Number.isInteger(patch.based_on)) {
-        problems.push({ severity: 'error', message: 'based_on must be the integer revision your edit is based on.' });
-    }
     const usedVerbs = verbs.filter(verb => verb in patch);
     if (usedVerbs.length === 0) {
         problems.push({ severity: 'error', message: `Include at least one verb: ${verbs.join(', ')}.` });
@@ -73,6 +77,16 @@ function validateEdit(patch, spec) {
         if (!isObject(patch[verb])) {
             problems.push({ severity: 'error', message: `${verb} must be an object mapping fields to values.` });
         }
+    }
+    // based_on is required only for set/unset, which need a base revision to detect
+    // a lost update; add/remove-only edits need none. It may be a number or a digit
+    // string. Mirrors validate_edit_submission in edit_submissions.py.
+    const needsBase = usedVerbs.includes('set') || usedVerbs.includes('unset');
+    const hasBase = 'based_on' in patch && patch.based_on !== null;
+    if (hasBase && !isVersion(patch.based_on)) {
+        problems.push({ severity: 'error', message: 'based_on must be a non-negative integer revision.' });
+    } else if (!hasBase && needsBase) {
+        problems.push({ severity: 'error', message: 'based_on is required for set/unset — the revision your edit is based on.' });
     }
     const known = new Set([...targets, ...verbs, 'based_on', 'comment']);
     for (const name of Object.keys(patch)) {
@@ -255,7 +269,7 @@ export function initImportsPlayground(root) {
 }
 
 /**
- * The alpha callout under the page title: the native <summary> toggle opens it;
+ * The status callout under the page title: the native <summary> toggle opens it;
  * once open, a click anywhere in the callout (outside the summary, whose own
  * click already toggles) collapses it again.
  */
@@ -263,11 +277,14 @@ export function initImportsCallout(callout) {
     callout.addEventListener('click', event => {
         const link = event.target.closest('a');
         if (link) {
-            // A link inside the <summary> would otherwise toggle the callout as a
-            // side effect of the click. Suppress the native toggle and follow the
-            // link ourselves so clicking it just navigates.
-            event.preventDefault();
-            window.open(link.href, link.target || '_self', 'noopener');
+            // A same-page `#section` link navigates within the page; leave it native.
+            // An external link inside the <summary> would otherwise toggle the callout
+            // as a side effect, so suppress the native toggle and follow it ourselves.
+            const href = link.getAttribute('href') || '';
+            if (!href.startsWith('#')) {
+                event.preventDefault();
+                window.open(link.href, link.target || '_self', 'noopener');
+            }
             return;
         }
         if (callout.open && !event.target.closest('summary')) {

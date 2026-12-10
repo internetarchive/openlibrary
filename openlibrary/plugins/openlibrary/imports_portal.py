@@ -42,8 +42,8 @@ SCHEMATA_DIR = Path(__file__).parents[2] / "schemata"
 # archive.org account S3 keys (Authorization: LOW access:secret); there are no
 # separate bot API keys. Append ?preview=true for a dry run.
 IMPORT_ENDPOINT = "https://openlibrary.org/api/import"
-# The v1.0 queue-routed write endpoint (Planned) — where edit/move/delete Patches
-# are headed, and the general JSON write path.
+# The v1.0 queue-routed write endpoint (live) — the general JSON write path for
+# create and edit Patches. Move is reserved (501); delete isn't a Patch kind yet.
 IMPORT_API_PATCHES_URL = "https://openlibrary.org/api/import/patches"
 S3_KEYS_URL = "https://archive.org/account/s3.php"
 LOGIN_URL = "https://openlibrary.org/account/login.json"
@@ -99,7 +99,7 @@ SECTIONS = (
             NavItem("auth", "Authentication"),
             NavItem("prepare", "Make your first call"),
             NavItem("batches", "Batches & Projects"),
-            NavItem("projects", "Creating Projects"),
+            NavItem("projects", "Projects"),
             NavItem("review", "Admin review process"),
             NavItem("monitoring", "Monitoring your imports"),
             NavItem("api", "The Imports API"),
@@ -385,18 +385,18 @@ EDIT = Category(
             "edit-patch",
             "2.a-d",
             "Add · Remove · Set · Unset",
-            IN_PROGRESS,
+            SUPPORTED,
             "The four edit verbs. The precondition on each verb is the conflict check: there is no three-way "
             "merge, so an edit either applies against the live record or fails without overwriting a change it "
             "did not expect.",
-            schema_state=ALPHA,
+            schema_state=BETA,
             nav_label="Verbs",
             record_type="edit",
             example=_EDIT_PATCH_EXAMPLE,
             reference="https://github.com/internetarchive/openlibrary/issues/14750",
             reference_label="#14750",
-            # Edits are headed for the v1.0 queue endpoint, not the create-only
-            # legacy /api/import — so the (not-live) preview shows the right URL.
+            # Edits submit to the v1.0 queue endpoint, not the create-only legacy
+            # /api/import.
             endpoint=IMPORT_API_PATCHES_URL,
         ),
     ),
@@ -477,10 +477,10 @@ class Concept:
     body: str
 
 
-# The routing model. Only the default-to-today's-batch behaviour that ships with
-# the Book Record import is Supported; named Projects, batch_cycle routing and
-# the account-level default Project are the planned shape — marked as such so the
-# page can't quietly over-promise.
+# The routing model, all live: a default account-level Project, batch_cycle
+# routing to the current-cycle Batch, and the default-to-today's-batch behaviour.
+# Creating a *named* Project (POST) is the one deferred piece — your default
+# Project is auto-created and reconfigurable via PUT.
 SUBMIT_CONCEPTS = (
     Concept(
         "batch",
@@ -496,20 +496,19 @@ SUBMIT_CONCEPTS = (
     Concept(
         "project",
         "Project",
-        IN_PROGRESS,
+        SUPPORTED,
         'A flexible label that organizes an import stream or use case — a "BookSpace Covers Writeback" '
-        "project, say. A Project sets a `batch_cycle_seconds` (integer seconds; default 86400 = 1 day); submit "
-        "Patches to the Project and they are routed to the right Batch for the current cycle window, so you need "
-        "not name a Batch yourself.",
+        "project, say. A Project sets a `batch_cycle_seconds` (integer seconds; default 86400 = 1 day); Patches "
+        "submitted to the Project are routed to the right Batch for the current cycle window, so you need not "
+        "name a Batch yourself. Reconfigure yours (name and cycle) with `PUT /api/import/projects/{id}`.",
     ),
     Concept(
         "default-routing",
         "Default routing",
-        IN_PROGRESS,
-        "If you submit a Patch without naming a Batch, it will go to a default, account-level (namespaced) "
-        "Project running a daily cycle: the Patch joins today's Batch for that Project, or opens a new one for "
-        "today if none exists yet. You can override this by submitting to a Batch of your own, or to a named "
-        "Project.",
+        SUPPORTED,
+        "A Patch submitted without a Batch goes to your default, account-level Project running a daily cycle: it "
+        "joins today's Batch for that Project, or opens a new one for today if none exists yet. Override this by "
+        "submitting to a Batch of your own.",
     ),
 )
 
@@ -531,14 +530,14 @@ class Outcome:
 
 
 # Ordered as a Patch travels: accepted -> queued -> applied (or not). Every id
-# that isn't `proposed` is a real value of import_item.status; `conflict` is the
-# proposed Edit-Patch outcome (#14750), not yet a column value.
+# that isn't `proposed` is a real value of import_item.status; `conflict` is not a
+# column value — an edit conflict surfaces as a failure reason under needs_review.
 OUTCOMES = (
     Outcome("staged", "staged", "Accepted and de-duplicated, but not yet queued into a Batch for the Courier to pick up."),
     Outcome(
         "needs_review",
         "needs_review",
-        "Held for a human to approve before it applies. Edit, Delete and Move Patches, and Creates from most accounts, start here.",
+        "Held for a human to approve before it applies. Edit Patches, and Creates from most accounts, start here.",
     ),
     Outcome("pending", "pending", "Approved and queued; the Courier will apply it on its next pass."),
     Outcome("processing", "processing", "The Courier is applying it right now."),
@@ -616,16 +615,14 @@ ERROR_CODES = (
 class ApiEndpoint:
     """One endpoint in the Imports HTTP API.
 
-    The queue-routed JSON API (``/api/import/patches|batches|projects``) is the
-    settled contract: a developer POSTs one or many Patches as
-    ``application/json``, they enter a Batch under review, and the GET endpoints
-    report status as JSON. It follows web conventions — a Patch is a resource you
-    create (``201`` + ``Location``) and poll, Patches hang off a Batch/Project as
-    a sub-collection, and ``?scope=all`` (not a role-switched body) widens a
-    listing for privileged accounts. It is documented here before it is built
-    (this page is an RFC — see #13775), so the shape is reviewable. ``/api/import``
-    is the one live endpoint: the legacy admin path that writes a record straight
-    to the Catalog, bypassing the review queue, kept for the accounts that have it.
+    The queue-routed JSON API (``/api/import/patches|batches|projects``) is live:
+    a developer POSTs one or many Patches as ``application/json``, they enter a
+    Batch under review, and the GET endpoints report status as JSON. It follows
+    web conventions — a Patch is a resource you create (``201`` + ``Location``)
+    and poll, and ``?scope=all`` (not a role-switched body) widens a listing for
+    privileged accounts. ``/api/import`` is the legacy admin path that writes a
+    record straight to the Catalog, bypassing the review queue, kept for the
+    accounts that have it.
     """
 
     method: str
@@ -635,57 +632,52 @@ class ApiEndpoint:
     legacy: bool = False
 
 
-# The settled contract. Grouped by resource — Patches (the unit), Batches (a
+# The live v1.0 contract, grouped by resource — Patches (the unit), Batches (a
 # grouping), Projects (a cycling stream of Batches) — then the legacy direct path
-# last. Submit endpoints take one Patch or many in a single request. All are
-# Planned (not built yet) except the legacy /api/import, which is live (Supported)
-# but superseded.
+# last. Only the routes that actually ship are listed; creating a named Project
+# (POST) is deferred, so it has no row. Every row is Supported.
 API_ENDPOINTS = (
     ApiEndpoint(
         "POST",
         "/api/import/patches",
-        "Submit one or many Patches to your account's default Project — routed to its current-cycle Batch. The general write "
-        "path: any authenticated account, held for review unless your role is review-exempt. `201` with the queued Patch(es).",
+        "Submit one or many Patches (create or edit) to your account's default Project — routed to its current-cycle Batch. The "
+        "general write path: any authenticated account, held for review unless your role is review-exempt. `201` with the queued "
+        "Patch(es); a move Patch returns `501` (reserved).",
+        status=SUPPORTED,
     ),
-    ApiEndpoint("GET", "/api/import/patches", "Query your Patches by status, `uuid` or Project (`?scope=all` for everyone's, if privileged)."),
+    ApiEndpoint("GET", "/api/import/patches", "Query your Patches by `status` or `uuid` (`?scope=all` for everyone's, if privileged).", status=SUPPORTED),
     ApiEndpoint(
         "GET",
         "/api/import/patches/{patch_id}",
         "Fetch one Patch — its status, outcome and any failure reason — as JSON.",
+        status=SUPPORTED,
     ),
-    ApiEndpoint("POST", "/api/import/batches", "Create a Batch; returns its `batch_id`."),
-    ApiEndpoint("GET", "/api/import/batches", "List your Batches (`?scope=all` if privileged)."),
+    ApiEndpoint("POST", "/api/import/batches", "Create a Batch; returns its `batch_id`.", status=SUPPORTED),
+    ApiEndpoint("GET", "/api/import/batches", "List your Batches (`?scope=all` if privileged).", status=SUPPORTED),
     ApiEndpoint(
         "GET",
         "/api/import/batches/{batch_id}",
         "Fetch one Batch — its status and a count of Patches by status. The machine-readable monitor.",
+        status=SUPPORTED,
     ),
-    ApiEndpoint("GET", "/api/import/batches/{batch_id}/patches", "List the Patches in a Batch; filter with `?status=`."),
-    ApiEndpoint("POST", "/api/import/batches/{batch_id}/patches", "Submit one or many Patches to a specific Batch."),
     ApiEndpoint(
-        "POST",
-        "/api/import/projects",
-        "Create a Project (optionally with a `batch_cycle_seconds`, integer seconds; default 86400 = 1 day). Deferred for v1 — your "
-        "default Project is created automatically on your first unbatched submit, so you need not create one.",
+        "GET",
+        "/api/import/projects/{project_id}",
+        "Fetch a Project — its config (incl. `batch_cycle_seconds`).",
+        status=SUPPORTED,
     ),
-    ApiEndpoint("GET", "/api/import/projects", "List your Projects (`?scope=all` if privileged). Deferred for v1."),
-    ApiEndpoint("GET", "/api/import/projects/{project_id}", "Fetch a Project — its config (incl. `batch_cycle_seconds`) and its Batches."),
     ApiEndpoint(
         "PUT",
         "/api/import/projects/{project_id}",
         "Reconfigure a Project's `name` and/or `batch_cycle_seconds` (integer seconds; default 86400 = 1 day). Your own, or any if "
         "privileged; the body accepts exactly the `batch_cycle_seconds` GET returns.",
-    ),
-    ApiEndpoint(
-        "POST",
-        "/api/import/projects/{project_id}/patches",
-        "Submit one or many Patches to a Project — routed to its current-cycle Batch; the receipt names the Batch.",
+        status=SUPPORTED,
     ),
     ApiEndpoint(
         "POST",
         "/api/import",
         "Legacy admin path: applies a single record synchronously, straight to the Catalog — it skips the review queue. "
-        "Restricted to bot/admin accounts; superseded by the queue-routed endpoints above.",
+        "Restricted to accounts with import permission; superseded by the queue-routed endpoints above.",
         status=SUPPORTED,
         legacy=True,
     ),
@@ -693,19 +685,20 @@ API_ENDPOINTS = (
 
 # The request/response for POST /api/import/patches. The record content rides in
 # `patch`; routing (`uuid`, target Batch/Project) is the envelope around it, so
-# the record body keeps validating against its own schema. A create Patch (shown)
-# is settled; how an *edit* Patch encodes its change — JSON Patch vs a value-based
-# IR — and the auth scheme are still open (see the page note). Bulk submit sends
-# one JSON object per line (jsonl).
-_PROPOSED_PATCH_SUBMISSION = {
+# the record body keeps validating against its own schema. An edit Patch encodes
+# its change as a value-based IR (set/add/remove/unset — see edit_submissions.py);
+# auth is a logged-in session or S3 keys. Bulk submit sends one JSON object per
+# line (jsonl). The receipt keys mirror what submit_patches returns.
+_PATCH_SUBMISSION_EXAMPLE = {
     "uuid": "bookservice:9781234567897",
     "patch": _BOOK_RECORD_EXAMPLE,
 }
-_PROPOSED_PATCH_RECEIPT = {
-    "patch_id": "a1b2c3d4",
+_PATCH_RECEIPT_EXAMPLE = {
+    "patch_id": "90514",
     "batch_id": 1837,
-    "project": "bookservice-default",
     "status": "needs_review",
+    "uuid": "bookservice:9781234567897",
+    "project": "bookservice-default",
 }
 
 # The version of the Batch Imports API contract this page documents. The system is
@@ -1101,10 +1094,10 @@ def build_examples(cap: Capability) -> list[CodeExample]:
     if not cap.endpoint or not cap.example:
         return []
     auth = f"{_FAKE_ACCESS}:{_FAKE_SECRET}"
-    # Only the Book Record create path is live today; the edit endpoint isn't
-    # implemented yet, so its examples are a preview of the planned call, not a
-    # working request.
-    live = cap.record_type == "import"
+    # A Supported Patch type (Book Record create, Edit) has a live endpoint, so its
+    # examples are runnable and default to a `?preview=true` dry run; a Planned type
+    # shows a labelled, not-yet-live preview instead.
+    live = cap.status is SUPPORTED
     url = f"{cap.endpoint}?preview=true" if live else cap.endpoint
     # curl/JS consume JSON; Python/olclient consume a Python literal. Splicing the
     # JSON form into Python would render None/True/False as null/true/false and
@@ -1167,8 +1160,8 @@ class ImportsContext:
     outcomes: tuple[Outcome, ...] = OUTCOMES
     api_version: str = API_VERSION
     api_endpoints: tuple[ApiEndpoint, ...] = API_ENDPOINTS
-    api_patch_request: str = field(default_factory=lambda: json.dumps(_PROPOSED_PATCH_SUBMISSION, indent=2, ensure_ascii=False))
-    api_patch_response: str = field(default_factory=lambda: json.dumps(_PROPOSED_PATCH_RECEIPT, indent=2, ensure_ascii=False))
+    api_patch_request: str = field(default_factory=lambda: json.dumps(_PATCH_SUBMISSION_EXAMPLE, indent=2, ensure_ascii=False))
+    api_patch_response: str = field(default_factory=lambda: json.dumps(_PATCH_RECEIPT_EXAMPLE, indent=2, ensure_ascii=False))
     api_error_example: str = field(default_factory=lambda: json.dumps(_API_ERROR_EXAMPLE, indent=2, ensure_ascii=False))
     response_examples: tuple[ResponseExample, ...] = RESPONSE_EXAMPLES
     error_codes: tuple[ErrorCode, ...] = ERROR_CODES

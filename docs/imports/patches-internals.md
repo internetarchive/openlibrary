@@ -1,7 +1,7 @@
 # Patches (edit submissions) — internals
 
 > **Audience:** Open Library contributors / maintainers.
-> **Status:** draft (tracks PR #14756 / issue #14750, part of epic #13775).
+> **Status:** live — shipped in Imports v1 (#14750, epic #13775).
 > **See also:** [`patches-api.md`](patches-api.md) (developer guide), [`add-book-internals.md`](add-book-internals.md), [`imports-oversight.md`](imports-oversight.md).
 
 A **Patch** extends the batch submission system to accept *edits to existing records*, not just new imports. This note covers how it works behind the scenes; the API doc covers how to submit one.
