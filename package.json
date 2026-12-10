@@ -100,6 +100,7 @@
       "qs": "6.16.1"
     },
     "shell-quote": "1.11.0",
+    "css-what": "^8.1.0",
     "@vue/server-renderer": "3.5.45",
     "minimatch": "^11.0.1",
     "glob": "^14.0.6"
