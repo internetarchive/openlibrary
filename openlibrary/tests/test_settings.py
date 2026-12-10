@@ -60,6 +60,16 @@ def test_no_config_file_reads_env_vars_and_defaults(monkeypatch):
     assert loaded.from_address == DEFAULT_FROM_ADDRESS
 
 
+@pytest.mark.parametrize(("value", "expected"), [(None, True), ("", True), ("true", True), ("false", False)])
+def test_in_process_writes_on_unless_false(monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv("OL_IN_PROCESS_WRITES", raising=False)
+    else:
+        monkeypatch.setenv("OL_IN_PROCESS_WRITES", value)
+
+    assert load_settings(None).in_process_writes is expected
+
+
 def test_get_settings_returns_loaded_settings(config_file):
     loaded = load_settings(config_file("{}\n"))
     assert get_settings() is loaded

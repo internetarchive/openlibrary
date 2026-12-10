@@ -10,15 +10,6 @@ class OLEnv:
     def LOCAL_DEV(self) -> bool:
         return os.environ.get("LOCAL_DEV") == "true"
 
-    @cached_property
-    def OL_IN_PROCESS_WRITES(self) -> bool:
-        """Whether Infobase writes run in-process instead of through the infobase service.
-
-        On unless set to "false". It also stops the infobase write log and its HTTP
-        listeners; the Solr updater reads the database's transaction table instead.
-        """
-        return os.environ.get("OL_IN_PROCESS_WRITES") != "false"
-
 
 DeploymentName = Literal["development", "testing", "production"]
 

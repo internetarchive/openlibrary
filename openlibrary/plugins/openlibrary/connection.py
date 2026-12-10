@@ -12,7 +12,7 @@ from infogami import config
 from infogami.infobase import client
 from infogami.utils import stats
 from openlibrary.core import ia
-from openlibrary.core.env import get_ol_env
+from openlibrary.settings import get_settings
 
 logger = logging.getLogger("openlibrary")
 
@@ -590,7 +590,7 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
         )
 
     conn: client.Connection | ConnectionMiddleware
-    if get_ol_env().OL_IN_PROCESS_WRITES:
+    if get_settings().in_process_writes:
         conn = create_local_connection()
     else:
         conn = HybridConnection(

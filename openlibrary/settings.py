@@ -68,6 +68,10 @@ class Settings(YamlFileSettings):
     # memcached. Tuple keys, async functions and memcache_memoize stay on memcached.
     memoize_to_valkey: bool = False
 
+    # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
+    # stops the infobase service's write log and HTTP listeners; the Solr updater reads the transaction table.
+    in_process_writes: bool = True
+
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
 
