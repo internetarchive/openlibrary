@@ -72,6 +72,9 @@ class Settings(YamlFileSettings):
     # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
     # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
     memoize_tuple_keys_to_valkey: bool = False
+    # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
+    # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
+    infobase_cache_to_valkey: bool = False
 
     # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
     # stops the infobase service's write log and HTTP listeners; the Solr updater reads the transaction table.
