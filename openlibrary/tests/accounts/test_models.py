@@ -299,6 +299,36 @@ def test_verify_xauth_sends_activate_op(mock_xauth):
     assert call_kwargs["token"] == "mytoken"
 
 
+# --- InternetArchiveAccount.issue_key() / issue_s3_key() ---
+
+
+@mock.patch.object(InternetArchiveAccount, "xauth")
+def test_issue_key_returns_full_response_with_refresh_token(mock_xauth):
+    # xauthn's issue_key op returns the s3 keypair and a scope=openlibrary
+    # refresh token in one response (#15059); issue_key surfaces the whole thing.
+    mock_xauth.return_value = {"s3": {"access": "AK", "secret": "SEC"}, "refresh_token": "rt-xyz"}
+    response = InternetArchiveAccount.issue_key(email="Patron@Example.com", token="tok-1")
+    assert response["s3"] == {"access": "AK", "secret": "SEC"}
+    assert response["refresh_token"] == "rt-xyz"
+    call_kwargs = mock_xauth.call_args.kwargs
+    assert call_kwargs["op"] == "issue_key"
+    assert call_kwargs["key_type"] == "s3"
+    assert call_kwargs["issuer_token"] == "tok-1"
+    assert call_kwargs["email"] == "patron@example.com"
+
+
+@mock.patch.object(InternetArchiveAccount, "xauth")
+def test_issue_s3_key_extracts_only_the_s3_keypair(mock_xauth):
+    mock_xauth.return_value = {"s3": {"access": "AK", "secret": "SEC"}, "refresh_token": "rt-xyz"}
+    assert InternetArchiveAccount.issue_s3_key(email="patron@example.com", token="tok-1") == {"access": "AK", "secret": "SEC"}
+
+
+@mock.patch.object(InternetArchiveAccount, "xauth")
+def test_issue_s3_key_returns_none_when_absent(mock_xauth):
+    mock_xauth.return_value = {"refresh_token": "rt-xyz"}
+    assert InternetArchiveAccount.issue_s3_key(email="patron@example.com", token="tok-1") is None
+
+
 @pytest.mark.asyncio
 async def test_anonymize_removes_the_ia_link_last(monkeypatch):
     # The Infobase account record holds the IA link, and IA treats "no linked account" as safe to delete.

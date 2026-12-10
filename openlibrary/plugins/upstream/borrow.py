@@ -1,5 +1,6 @@
 """Handlers for borrowing books"""
 
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -12,6 +13,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 import web
+from cryptography.fernet import Fernet
 from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
 
@@ -331,22 +333,20 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         if i.auto_read_aloud is not None:
             bookPath += "?_autoReadAloud=show"
 
-        # In bearer mode, open the BookReader with the short-lived scoped token
-        # in the URL; the HMAC BookReaderAuth link (which can mint a full
-        # Archive.org session) is not used.
-        if bearer_token:
-            return BorrowRedirect(make_bookreader_bearer_url(bookPath, bearer_token))
-
         # Look for loans for this book
         loans = lending.get_loans_of_user(user.key)
         for loan in loans:
             if loan["book"] == edition.key:
+                # In bearer mode the link carries an encrypted iaBearer instead
+                # of iaAuthToken, so Petabox authorizes a book-scoped session
+                # rather than minting a full Archive.org one.
                 return BorrowRedirect(
                     make_bookreader_auth_link(
                         loan["_key"],
                         edition.ocaid,
                         bookPath,
                         ia_userid=ia_itemname,
+                        bearer_token=bearer_token,
                     )
                 )
 
@@ -546,10 +546,31 @@ def make_ia_token(item_id: str, expiry_seconds: int) -> str:
     return token
 
 
-def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> str:
+def _seal_bearer(bearer_token: str, ia_userid: str, expiry_seconds: int) -> str:
+    """Encrypt a scoped bearer token for a single BookReaderAuth handoff.
+
+    The Fernet key is derived from the existing ``ia_hash`` HMAC -- keyed on the
+    ``ia_access_secret`` Open Library and Petabox already share, over
+    ``ia_userid`` and the same ``timestamp`` returned in the URL -- so Petabox
+    recomputes the identical key and decrypts. The bearer never travels in the
+    clear; the URL carries only the timestamp and ciphertext, and no new secret
+    is provisioned.
+    """
+    timestamp = int(time.time() + expiry_seconds)
+    seed = ia_hash("%s-%d" % (ia_userid, timestamp)).encode("utf-8")
+    key = base64.urlsafe_b64encode(hashlib.sha256(seed).digest())
+    ciphertext = Fernet(key).encrypt(bearer_token.encode("utf-8")).decode("utf-8")
+    return "%d-%s" % (timestamp, ciphertext)
+
+
+def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None, bearer_token=None) -> str:
     """
     Generate a link to BookReaderAuth.php that starts the BookReader
-    with the information to initiate reading a borrowed book
+    with the information to initiate reading a borrowed book.
+
+    In bearer mode (``bearer_token`` set) the link carries ``iaBearer`` -- the
+    scoped bearer token, encrypted -- in place of ``iaAuthToken``, so Petabox
+    authorizes a book-scoped session instead of minting a full Archive.org one.
     """
     auth_link = "https://%s/bookreader/BookReaderAuth.php?" % bookreader_host
     params = {
@@ -558,23 +579,12 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
         "id": item_id,
         "bookPath": book_path,
         "iaUserId": ia_userid,
-        "iaAuthToken": make_ia_token(ia_userid, READER_AUTH_SECONDS),
     }
+    if bearer_token:
+        params["iaBearer"] = _seal_bearer(bearer_token, ia_userid, READER_AUTH_SECONDS)
+    else:
+        params["iaAuthToken"] = make_ia_token(ia_userid, READER_AUTH_SECONDS)
     return auth_link + urllib.parse.urlencode(params)
-
-
-# Query parameter the BookReader reads the scoped bearer token from. Being
-# finalized with the BookReader side (#15059); centralized here.
-BOOKREADER_BEARER_PARAM = "token"
-
-
-def make_bookreader_bearer_url(book_path: str, bearer_token: str) -> str:
-    """Open the BookReader for a borrowed book with a short-lived scoped bearer
-    token in the URL, in place of the HMAC BookReaderAuth link.
-    """
-    url = f"https://{bookreader_host}{book_path}"
-    sep = "&" if "?" in url else "?"
-    return f"{url}{sep}{BOOKREADER_BEARER_PARAM}={urllib.parse.quote(bearer_token)}"
 
 
 lending.setup(config)

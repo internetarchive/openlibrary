@@ -5,7 +5,6 @@ import sys
 from unittest import mock
 
 import pytest
-import requests
 import web
 
 from openlibrary.accounts.model import create_link_doc
@@ -315,74 +314,45 @@ class TestAccountLoginSetCookies:
 
 
 class TestSetScopedRefreshCookie:
-    """Minting + storing the scoped OAuth2 refresh token at login (#15059)."""
-
-    def _token(self, refresh_token="rt-1"):
-        return mock.Mock(refresh_token=refresh_token)
+    """Storing the scoped OAuth2 refresh token (issued by xauthn at login) (#15059)."""
 
     @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_flag_off_mints_nothing(self, mock_web):
+    def test_flag_off_stores_nothing(self, mock_web):
         with mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", False):
-            account._set_scoped_refresh_cookie("patron@example.com", "pw")
+            account._set_scoped_refresh_cookie("rt-1")
         mock_web.setcookie.assert_not_called()
 
     @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_mints_and_stores_encrypted_refresh_cookie(self, mock_web):
+    def test_no_refresh_token_stores_nothing(self, mock_web):
+        # An S3-key login has no xauthn step and thus no refresh token; the loan
+        # path falls back to the s3 cookie.
+        with mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True):
+            account._set_scoped_refresh_cookie(None)
+        mock_web.setcookie.assert_not_called()
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_stores_encrypted_refresh_cookie(self, mock_web):
         with (
-            mock.patch("openlibrary.plugins.upstream.account.encrypt_token", return_value="ENC"),
+            mock.patch("openlibrary.plugins.upstream.account.encrypt_token", return_value="ENC") as enc,
             mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
-            mock.patch.object(account.oauth2_client, "request_token_password", return_value=self._token()) as mint,
         ):
-            account._set_scoped_refresh_cookie("patron@example.com", "pw", remember=True)
-        mint.assert_called_once_with("patron@example.com", "pw")
+            account._set_scoped_refresh_cookie("rt-1", remember=True)
+        enc.assert_called_once_with("rt-1")
         name, value = mock_web.setcookie.call_args[0]
         assert name == account.oauth2_client.REFRESH_TOKEN_COOKIE
         assert value == "ENC"
         assert mock_web.setcookie.call_args.kwargs["httponly"] is True
+        assert mock_web.setcookie.call_args.kwargs["secure"] is True
+        assert mock_web.setcookie.call_args.kwargs["expires"] == 3600 * 24 * 365
 
     @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_no_password_mints_nothing(self, mock_web):
+    def test_no_remember_uses_session_expiry(self, mock_web):
         with (
+            mock.patch("openlibrary.plugins.upstream.account.encrypt_token", return_value="ENC"),
             mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
-            mock.patch.object(account.oauth2_client, "request_token_password") as mint,
         ):
-            account._set_scoped_refresh_cookie("patron@example.com", "")
-        mint.assert_not_called()
-        mock_web.setcookie.assert_not_called()
-
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_mint_failure_never_blocks_login(self, mock_web):
-        with (
-            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
-            mock.patch.object(
-                account.oauth2_client,
-                "request_token_password",
-                side_effect=account.oauth2_client.OAuth2TokenError("invalid_grant"),
-            ),
-        ):
-            account._set_scoped_refresh_cookie("patron@example.com", "pw")
-        mock_web.setcookie.assert_not_called()
-
-    @pytest.mark.parametrize(
-        "exc",
-        [
-            requests.Timeout("slow"),
-            requests.ConnectionError("down"),
-            requests.HTTPError("502"),
-            ValueError("bad json"),
-            RuntimeError("custodial keys missing"),
-        ],
-    )
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_transient_token_endpoint_failure_never_blocks_login(self, mock_web, exc):
-        # A timeout/5xx/malformed response from the token endpoint must not 500
-        # the login POST; it just skips the cookie and loans fall back to s3.
-        with (
-            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
-            mock.patch.object(account.oauth2_client, "request_token_password", side_effect=exc),
-        ):
-            account._set_scoped_refresh_cookie("patron@example.com", "pw")
-        mock_web.setcookie.assert_not_called()
+            account._set_scoped_refresh_cookie("rt-1", remember=False)
+        assert mock_web.setcookie.call_args.kwargs["expires"] == ""
 
 
 class TestAccountLoginRedirect:

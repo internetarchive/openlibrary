@@ -1,10 +1,13 @@
 """Tests for the shared /borrow logic and its legacy web.py adapter."""
 
+import base64
+import hashlib
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
+from cryptography.fernet import Fernet, InvalidToken
 from markupsafe import Markup
 
 from openlibrary.book_providers import Acquisition, AcquisitionAccessLiteral
@@ -468,8 +471,8 @@ class TestBorrowStatusCallback:
 
 class TestBearerModeBookReader:
     """In bearer mode the loan is authorized with a scoped bearer token and the
-    BookReader is opened with that token in the URL, instead of the S3 keys and
-    the HMAC BookReaderAuth link (#15059)."""
+    BookReaderAuth link carries an encrypted ``iaBearer`` in place of the
+    ``iaAuthToken`` that mints a full Archive.org session (#15059)."""
 
     def _borrow(self, *, bearer_enabled, access_token="atk-1", refresh_token="rt-1"):
         user = MagicMock(key="/people/reader")
@@ -512,37 +515,85 @@ class TestBearerModeBookReader:
         _result, s3_loan_api = self._borrow(bearer_enabled=True)
         assert s3_loan_api.call_args.kwargs["bearer_token"] == "atk-1"
 
-    def test_redirects_to_bookreader_with_token_not_auth_link(self):
+    def test_redirects_to_auth_link_with_iabearer_not_iaauthtoken(self):
         result, _ = self._borrow(bearer_enabled=True)
         assert isinstance(result, borrow.BorrowRedirect)
-        assert "BookReaderAuth.php" not in result.url
-        assert f"{borrow.BOOKREADER_BEARER_PARAM}=atk-1" in result.url
-        assert "/stream/ocaid123" in result.url
+        assert "BookReaderAuth.php" in result.url
+        assert "iaBearer=" in result.url
+        assert "iaAuthToken=" not in result.url
+        # The access token is encrypted into iaBearer, never passed in the clear.
+        assert "atk-1" not in result.url
+        assert "id=ocaid123" in result.url
 
-    def test_flag_off_uses_auth_link_and_no_bearer(self):
+    def test_flag_off_uses_iaauthtoken_and_no_bearer(self):
         result, s3_loan_api = self._borrow(bearer_enabled=False)
         assert s3_loan_api.call_args.kwargs["bearer_token"] is None
-        assert "BookReaderAuth.php" in result.url
+        assert "iaAuthToken=" in result.url
+        assert "iaBearer=" not in result.url
 
-    def test_token_exchange_returning_none_falls_back_to_s3_and_auth_link(self):
+    def test_token_exchange_returning_none_falls_back_to_s3_and_iaauthtoken(self):
         # A rejected/unreachable token endpoint yields no bearer; the loan uses
-        # the s3 keys and the BookReader opens via the HMAC auth link.
+        # the s3 keys and the BookReader opens via the legacy iaAuthToken link.
         result, s3_loan_api = self._borrow(bearer_enabled=True, access_token=None)
         assert s3_loan_api.call_args.kwargs["bearer_token"] is None
-        assert "BookReaderAuth.php" in result.url
+        assert "iaAuthToken=" in result.url
+        assert "iaBearer=" not in result.url
 
     def test_flag_on_but_no_refresh_cookie_uses_s3(self):
         result, s3_loan_api = self._borrow(bearer_enabled=True, refresh_token=None)
         assert s3_loan_api.call_args.kwargs["bearer_token"] is None
-        assert "BookReaderAuth.php" in result.url
+        assert "iaAuthToken=" in result.url
+        assert "iaBearer=" not in result.url
 
 
-class TestMakeBookreaderBearerUrl:
-    def test_appends_token_param(self):
-        url = borrow.make_bookreader_bearer_url("/stream/ocaid123", "atk-9")
-        assert url.endswith(f"?{borrow.BOOKREADER_BEARER_PARAM}=atk-9")
-        assert "/stream/ocaid123" in url
+_IA_SECRET = patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "test-secret", create=True)
 
-    def test_uses_ampersand_when_path_already_has_query(self):
-        url = borrow.make_bookreader_bearer_url("/stream/ocaid123?_autoReadAloud=show", "atk-9")
-        assert f"&{borrow.BOOKREADER_BEARER_PARAM}=atk-9" in url
+
+def _derive_key(ia_userid: str, timestamp: str) -> bytes:
+    """Reproduce the _seal_bearer key the way Petabox would, from URL inputs."""
+    seed = borrow.ia_hash(f"{ia_userid}-{timestamp}").encode("utf-8")
+    return base64.urlsafe_b64encode(hashlib.sha256(seed).digest())
+
+
+class TestSealBearer:
+    """iaBearer is the bearer token encrypted under a key derived from the shared
+    ia_access_secret, so only OL and Petabox can recompute the key (#15059)."""
+
+    def test_sealed_bearer_round_trips(self):
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+        timestamp, ciphertext = sealed.split("-", 1)
+        with _IA_SECRET:
+            key = _derive_key("ia_item", timestamp)
+        assert Fernet(key).decrypt(ciphertext.encode("utf-8")).decode("utf-8") == "atk-secret"
+
+    def test_raw_bearer_not_in_sealed_output(self):
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+        assert "atk-secret" not in sealed
+
+    def test_wrong_secret_cannot_decrypt(self):
+        # The key derivation depends on ia_access_secret; a different secret yields
+        # a different key and Fernet refuses the ciphertext.
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+        timestamp, ciphertext = sealed.split("-", 1)
+        with patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "other-secret", create=True):
+            key = _derive_key("ia_item", timestamp)
+        with pytest.raises(InvalidToken):
+            Fernet(key).decrypt(ciphertext.encode("utf-8"))
+
+
+class TestMakeBookreaderAuthLink:
+    def test_bearer_mode_emits_iabearer_not_iaauthtoken(self):
+        with _IA_SECRET:
+            url = borrow.make_bookreader_auth_link("loan-1", "ocaid123", "/stream/ocaid123", ia_userid="ia_item", bearer_token="atk-1")
+        assert "iaBearer=" in url
+        assert "iaAuthToken=" not in url
+        assert "atk-1" not in url
+
+    def test_s3_mode_emits_iaauthtoken_not_iabearer(self):
+        with _IA_SECRET:
+            url = borrow.make_bookreader_auth_link("loan-1", "ocaid123", "/stream/ocaid123", ia_userid="ia_item")
+        assert "iaAuthToken=" in url
+        assert "iaBearer=" not in url
