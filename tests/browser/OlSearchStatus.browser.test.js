@@ -72,9 +72,11 @@ test('live refreshes every minute, and the notice goes away once search catches 
     expect(text(el)).toContain('Search is running behind.');
 
     await vi.advanceTimersByTimeAsync(60 * 1000);
-    await el.updateComplete;
+    // The response is read after the tick; poll for it on real timers.
+    vi.useRealTimers();
 
     expect(fetch).toHaveBeenCalledWith('/search/status.json');
-    expect(el.getAttribute('state')).toBe('ok');
+    await expect.poll(() => el.getAttribute('state')).toBe('ok');
+    await el.updateComplete;
     expect(text(el)).toBe('');
 });
