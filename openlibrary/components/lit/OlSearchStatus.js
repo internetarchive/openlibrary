@@ -189,12 +189,13 @@ export class OlSearchStatus extends LitElement {
         if (document.hidden) return;
         try {
             const response = await fetch('/search/status.json');
-            if (!response.ok) return;
-            const status = await response.json();
-            this.state = status.state;
-            this.upToDateThrough = status.up_to_date_through;
-            this.transactionsLeft = status.transactions_left;
-            this.updaterLastSeen = status.updater_last_seen;
+            if (response.ok) {
+                const status = await response.json();
+                this.state = status.state;
+                this.upToDateThrough = status.up_to_date_through;
+                this.transactionsLeft = status.transactions_left;
+                this.updaterLastSeen = status.updater_last_seen;
+            }
         } catch {
             // A missed refresh keeps the last values; the next tick tries again.
         }
@@ -245,8 +246,9 @@ export class OlSearchStatus extends LitElement {
             unknown: [_('Unknown'), _("This server can't tell how up to date search is.")]
         };
         const [label, summary] = labels[this.state];
-        return html`<div class="section" aria-live="polite">
-            <span class="badge">${label}</span>
+        // Only the badge is live: the facts change every minute as the clock moves.
+        return html`<div class="section">
+            <span class="badge" aria-live="polite">${label}</span>
             ${
                 this.upToDateThrough
                     ? html`<p class="headline">${fmt(_('Search has every edit made before %(time)s.'), { time: this._time(this.upToDateThrough) })}</p>`
