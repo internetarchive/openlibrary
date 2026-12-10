@@ -7,10 +7,9 @@ write or invalidate stays in memcached (``openlibrary.core.cache``).
 ``local_cache`` is always in-process: enough for a value that few processes use and that is cheap to compute
 once per process. It can also go on top of ``cache``, to keep a value served while Valkey is unreachable.
 
-In ``cache``, give each value a key like ``<area>:<name>:v<N>`` and bump N when its shape changes, because values
-outlive a deploy. ``local_cache`` starts empty in every process, so cashews' default key (the function's module
-and name, and its arguments) is fine. Valkey evicts and restarts empty, so a cached function must be safe to
-recompute at any time.
+cashews' default key (the function's module and name, and its arguments) is fine; set one only when other code
+must name it, e.g. to delete it. Values in ``cache`` outlive a deploy, so change the key when a cached value's
+shape changes. Valkey evicts and restarts empty, so a cached function must be safe to recompute at any time.
 """
 
 from typing import Any

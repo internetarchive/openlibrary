@@ -74,7 +74,7 @@ GRAPHS: dict[str, dict[str, str]] = {
 }
 
 
-@async_cache.cache(ttl=GRAPHITE_CACHE_SECONDS, key="cdn:graphite:{name}:v1")
+@async_cache.cache(ttl=GRAPHITE_CACHE_SECONDS)
 async def fetch_graphite_graph(name: str) -> str | None:
     """Fetch one Graphite chart as a base64 PNG, or None on failure.
 
@@ -129,7 +129,7 @@ def parse_snippet_image_url(annotation: dict) -> str | None:
     return url
 
 
-SNIPPET_IMAGE_URLS_CACHE_KEY = "cdn:snippets:image_urls:v1"
+SNIPPET_IMAGE_URLS_CACHE_KEY = "cdn:snippets:image_urls"
 
 
 @async_cache.cache(ttl=60, key=SNIPPET_IMAGE_URLS_CACHE_KEY)
