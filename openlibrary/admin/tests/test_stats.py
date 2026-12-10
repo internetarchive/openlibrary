@@ -34,3 +34,27 @@ def test_connect_to_pg_passes_port_and_password(monkeypatch, tmp_path):
         {"dbn": "postgres", "db": "openlibrary", "user": "ol", "pw": "secret", "host": "db", "port": 6432},
         {"dbn": "postgres", "db": "coverstore", "user": "ol", "pw": "secret", "host": "db", "port": 6432},
     ]
+
+
+def test_connect_to_pg_takes_what_the_file_leaves_out_from_infobase(monkeypatch, tmp_path):
+    "On Kubernetes the database settings come from OL_DB_* env vars, which load_config puts in web.config.db_parameters."
+    connected = []
+    monkeypatch.setattr(stats.web, "database", lambda **kw: connected.append(kw))
+    infobase = {"dbn": "postgres", "db": "openlibrary", "user": "ol", "pw": "secret", "host": "db", "port": 6432}
+    monkeypatch.setitem(stats.web.config, "db_parameters", infobase)
+    empty_yml = tmp_path / "openlibrary.yml"
+    empty_yml.write_text("{}\n")
+    coverstore_yml = tmp_path / "coverstore.yml"
+    coverstore_yml.write_text("db_parameters:\n  database: coverstore\n")
+
+    stats.connect_to_pg(str(empty_yml))
+    stats.connect_to_pg(str(coverstore_yml))
+
+    assert connected == [infobase, infobase | {"db": "coverstore"}]
+
+
+def test_write_to_statsd_without_a_server_sends_nothing(monkeypatch):
+    from openlibrary.admin import vitals
+
+    monkeypatch.setattr(vitals, "create_stats_client", lambda: False)
+    vitals.write_to_statsd({"star_ratings": 1})

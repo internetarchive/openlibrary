@@ -28,21 +28,26 @@ def connect_to_pg(config_file):
     """Connects to the postgres database specified by the `db_parameters`
     key of the YAML file at `config_file`. Accepts either key style found in
     our configs (`database`/`username`/`password` or `db`/`user`/`pw`); `host`,
-    `port` and the password are used when present."""
+    `port` and the password are used when present.
+
+    A parameter the file leaves out is Infobase's (`OL_DB_*` or infobase.yml),
+    so a file without `db_parameters` connects to Infobase's database. Call it
+    after `setup_ol_config`, which loads those."""
     with open(config_file) as f:
-        config = yaml.safe_load(f)
-    params = config["db_parameters"]
+        config = yaml.safe_load(f) or {}
+    params = config.get("db_parameters") or {}
+    infobase = web.config.get("db_parameters") or {}
     conf = {
-        "db": params.get("database") or params.get("db"),
-        "pw": params.get("password") or params.get("pw") or "",
+        "db": params.get("database") or params.get("db") or infobase.get("db"),
+        "pw": params.get("password") or params.get("pw") or infobase.get("pw") or "",
     }
     if not conf["db"]:
         raise KeyError("database/db")
-    if user := params.get("username") or params.get("user"):
+    if user := params.get("username") or params.get("user") or infobase.get("user"):
         conf["user"] = user
-    if host := params.get("host"):
+    if host := params.get("host") or infobase.get("host"):
         conf["host"] = host
-    if port := params.get("port"):
+    if port := params.get("port") or infobase.get("port"):
         conf["port"] = port
     logger.debug(" Postgres Database : %(db)s" % conf)
     return web.database(dbn="postgres", **conf)  # noqa: TID251
@@ -100,14 +105,13 @@ def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
         format="%(levelname)-8s : %(filename)-12s:%(lineno)4d : %(message)s",
     )
     logger.info("Parsing config file")
+    setup_ol_config(openlibrary_config)
     try:
         infobase_db = connect_to_pg(infobase_config)
         coverstore_db = connect_to_pg(coverstore_config)
     except KeyError as k:
         logger.critical("Config file section '%s' missing", k.args[0])
         return -1
-
-    setup_ol_config(openlibrary_config)
 
     # Gather delta and total counts
     # Total counts are simply computed and updated for the current day
@@ -148,7 +152,7 @@ def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
     # Gather participation scores for the previous hour
     if int(ndays) == 1:
         pscores = gather_participation_scores()
-        write_to_statsd(openlibrary_config, pscores)
+        write_to_statsd(pscores)
 
     logger.info(f"job_summary job=store-counts days={ndays} stats={stored}")
     return 0

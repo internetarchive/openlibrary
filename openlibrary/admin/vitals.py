@@ -1,24 +1,20 @@
-import yaml
-from statsd import StatsClient
+import logging
 
 from openlibrary.core import db  # noqa: TID251
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.ratings import Ratings
+from openlibrary.core.stats import create_stats_client
+
+logger = logging.getLogger(__name__)
 
 STATSD_EVENT_PREFIX = "stats.ol.participation"
 
 
-def write_to_statsd(configfile, stats):
-    def configure_statsd(_configfile):
-        with open(_configfile) as f:
-            configs = yaml.safe_load(f)
-        url = configs.get("admin", {}).get("statsd_server", None)
-        if not url:
-            raise KeyError("StatsD server not configured")
-        split_url = url.split(":")
-        return StatsClient(split_url[0], split_url[1])
-
-    statsd = configure_statsd(configfile)
+def write_to_statsd(stats):
+    """Sends the participation scores to the config's `admin.statsd_server`, if it has one."""
+    if not (statsd := create_stats_client()):
+        logger.info("No statsd_server configured; not sending participation scores")
+        return
 
     # Star ratings
     statsd.gauge(f"{STATSD_EVENT_PREFIX}.star_ratings.hourly.total", stats.get("star_ratings"))
