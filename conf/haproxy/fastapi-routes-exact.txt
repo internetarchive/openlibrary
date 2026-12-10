@@ -84,6 +84,7 @@ POST /account/login
 POST /account/logout
 POST /api/import/batches
 POST /api/import/patches
+POST /api/import/projects
 POST /api/link
 POST /api/unlink
 POST /authors/merge.json
