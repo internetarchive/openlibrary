@@ -764,6 +764,50 @@ def test_dry_run_heal_changes_nothing_but_flags_stuck(store, monkeypatch):
     assert store.snapshot() == before  # but nothing is moved, reset or rebuilt
 
 
+def test_main_pages_and_exits_nonzero_on_a_readable_but_incomplete_zip(store, monkeypatch):
+    """A zip that is readable yet missing a cover its rows say is archived (clean central
+    dir, name/count mismatch vs the DB) never finalizes, so the run must not exit 0 while
+    wedged. Here the missing cover's original is gone too, so the heal can only page."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    zip_covers(store, [BATCH, BATCH + 1])  # a genuine, readable zip of only two covers
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 2}, archived=True)  # rows claim a third
+    for p in (store.root / "localdisk").rglob(f"{BATCH + 2}*.jpg"):
+        p.unlink()  # its original is gone, so the heal cannot rebuild it
+
+    assert archive.ZipManager.is_readable(archive.Batch.get_abspath("0014", "62", ext="zip"))  # readable...
+    assert ("0014", "62") in archive.find_interrupted_batches()  # ...yet detected as stuck
+
+    with pytest.raises(SystemExit) as excinfo:
+        archive.main("openlibrary.yml", "coverstore.yml")
+    assert excinfo.value.code != 0
+    assert not (store.root / "items" / ".quarantine").exists()  # paged, nothing moved
+    assert store.remote.files == {}
+    assert store.db.select("cover", where="id=$id AND archived", vars={"id": BATCH}).list()  # rows not reset
+
+
+def test_readable_but_incomplete_zip_is_auto_healed_when_safe(store, monkeypatch):
+    """The same readable-but-incomplete zip, but every original is still on disk and
+    archive.org holds nothing: the heal rebuilds a complete zip rather than paging."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    zip_covers(store, [BATCH, BATCH + 1])  # readable zip of two
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 2}, archived=True)  # rows say three
+
+    assert ("0014", "62") in archive.find_interrupted_batches()
+
+    archive.main("openlibrary.yml", "coverstore.yml")  # heals: quarantines, rebuilds complete
+    full = archive.Batch.get_abspath("0014", "62", ext="zip")
+    assert archive.ZipManager.names_in_zip(full) == {f"{cid:010}.jpg" for cid in ids}
+
+    archive.Batch.process_pending(upload=True, finalize=True, test=False)  # finalizes next pass
+    assert store.lost(ids) == []
+    assert store.uploaded(ids) == ids
+    assert all(store.on_archive_org(cid) for cid in ids)
+
+
 def test_finalize_can_keep_originals_when_asked(store):
     """Item 2 seam: finalize(delete_originals=False) repoints rows and removes the
     reproducible zips but keeps the irreplaceable local originals. Default stays as is."""

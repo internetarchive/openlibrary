@@ -632,11 +632,23 @@ def _archive(limit=None, start_id=None, end_id=None):
             cdb.update(cover.id, archived=True)
 
 
+# is_zip_complete errors that leave a batch wedged forever (process_pending will
+# never finalize it), as opposed to a batch still mid-archival, which the next run
+# advances: a zip that is missing, unreadable, or readable yet holding a different
+# set of covers than the rows.
+STUCK_ZIP_ERRORS = frozenset({"nozip", "zip_corrupt", "zip_discrepency"})
+
+
 def find_interrupted_batches():
     """(item_id, batch_id) of every closed batch whose rows say its covers are
-    archived but whose zips are missing or unreadable on disk — a run killed
-    mid-write (#14884 item 3). Read-only; reads the db so it still fires when the
-    zips are already gone, not only when they are corrupt on disk.
+    archived but whose zip can never finalize: missing, unreadable, or readable yet
+    holding a different set of covers than the rows (#14884 item 3). Read-only; reads
+    the db so it still fires when the zips are already gone, not only when they are
+    corrupt on disk.
+
+    A readable-but-incomplete zip is included: process_pending refuses to finalize it
+    forever, so without it the run would exit 0 while wedged — the very failure the
+    stuck exit exists to catch.
     """
     cdb = CoverDB()
     out = []
@@ -644,7 +656,7 @@ def find_interrupted_batches():
         if not cdb.is_batch_closed(start_id):
             continue
         item_id, batch_id = Cover.id_to_item_and_batch_id(start_id)
-        if any(not os.path.exists(p := Batch.get_abspath(item_id, batch_id, ext="zip", size=size)) or not ZipManager.is_readable(p) for size in BATCH_SIZES):
+        if any(e["error"] in STUCK_ZIP_ERRORS for size in BATCH_SIZES for e in Batch.is_zip_complete(item_id, batch_id, size=size, verbose=True)[1]):
             out.append((item_id, batch_id))
     return out
 
