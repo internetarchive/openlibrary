@@ -295,6 +295,13 @@ class Cache:
         """
         raise NotImplementedError
 
+    def get_multi(self, keys: list[str]) -> dict[str, Any]:
+        """Returns the values of the keys that are present, by key."""
+        raise NotImplementedError
+
+    def set_multi(self, mapping: dict[str, Any], expires=0):
+        raise NotImplementedError
+
 
 class MemoryCache(Cache):
     """Cache implementation in memory.
@@ -419,13 +426,15 @@ class ValkeyCache(Cache):
             return miss
         try:
             return async_bridge.run(command(self.backend))
-        except CacheBackendInteractionError as e:
-            if isinstance(e.__cause__, self.UNREACHABLE):
+        # cashews wraps a single command's errors; a pipeline's (set_many) come through unwrapped.
+        except (CacheBackendInteractionError, redis.exceptions.RedisError, OSError) as e:
+            cause = e.__cause__ if isinstance(e, CacheBackendInteractionError) else e
+            if isinstance(cause, self.UNREACHABLE):
                 self.skip_until = time.monotonic() + self.SKIP_SECS
                 logger.warning(
                     "Valkey is unreachable (%s: %s): skipping it for %ds; reads miss and writes and deletes are dropped",
-                    type(e.__cause__).__name__,
-                    e.__cause__,
+                    type(cause).__name__,
+                    cause,
                     self.SKIP_SECS,
                 )
             else:
@@ -449,6 +458,14 @@ class ValkeyCache(Cache):
     def delete_multi(self, keys: list[str]) -> None:
         if keys:  # DEL with no keys is an error in Valkey
             self._run(lambda c: c.delete_many(*keys), None)
+
+    def get_multi(self, keys: list[str]) -> dict[str, Any]:
+        values: tuple[Any, ...] = self._run(lambda c: c.get_many(*keys), ()) if keys else ()
+        return {key: json.loads(value) for key, value in zip(keys, values) if value is not None}
+
+    def set_multi(self, mapping: dict[str, Any], expires=0) -> None:
+        if mapping:
+            self._run(lambda c: c.set_many({key: json.dumps(value) for key, value in mapping.items()}, expire=expires or None), None)
 
 
 memory_cache = MemoryCache()

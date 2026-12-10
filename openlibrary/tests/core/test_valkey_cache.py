@@ -74,6 +74,17 @@ class TestValkeyCache:
         cache.valkey_cache.delete_multi([])
         backend.delete_many.assert_not_called()
 
+    def test_get_multi_returns_the_keys_present(self):
+        cache.valkey_cache.set_multi({"a": {"x": 1}, "b": [2]}, expires=300)
+        assert cache.valkey_cache.get_multi(["a", "missing", "b"]) == {"a": {"x": 1}, "b": [2]}
+        assert cache.valkey_cache.get_multi([]) == {}
+
+    def test_set_multi_with_no_keys_sends_nothing(self, monkeypatch):
+        backend = Mock()
+        monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+        cache.valkey_cache.set_multi({})
+        backend.set_many.assert_not_called()
+
     def test_values_round_trip_through_json_like_memcache(self):
         value = {"t": (1, 2), "n": None}
         cache.valkey_cache.set("k", value)
@@ -623,6 +634,12 @@ class FakeValkey:
     def delete_many(self, *keys):
         return self._answer(None)
 
+    def get_many(self, *keys):
+        return self._answer((None,) * len(keys))
+
+    def set_many(self, pairs, expire=None):
+        return self._answer(None)
+
 
 class TestSkipAfterFailure:
     vc = cache.valkey_cache
@@ -651,6 +668,8 @@ class TestSkipAfterFailure:
         assert self.vc.add("k", 1) is False
         assert self.vc.delete("k") is False
         self.vc.delete_multi(["k", "j"])
+        assert self.vc.get_multi(["k"]) == {}
+        self.vc.set_multi({"k": 1})
         assert fake_valkey.calls == 1
 
         clock[0] += cache.ValkeyCache.SKIP_SECS
@@ -663,6 +682,15 @@ class TestSkipAfterFailure:
         fake_valkey.error = None
         assert self.vc.set("k", 1) is True
         assert fake_valkey.calls == 2
+
+    def test_an_unwrapped_pipeline_error_is_skipped_too(self, fake_valkey, clock, caplog):
+        async def set_many(pairs, expire=None):
+            raise redis.exceptions.ConnectionError("refused")
+
+        fake_valkey.set_many = set_many
+        self.vc.set_multi({"k": 1})
+        assert "skipping it for 10s" in caplog.text
+        assert self.vc.skip_until > clock[0]
 
     def test_a_real_unreachable_valkey_is_skipped(self, monkeypatch):
         backend = cashews.Cache()

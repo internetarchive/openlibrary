@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -5,8 +6,9 @@ import pytest
 from bs4 import BeautifulSoup
 
 from infogami.utils import macro
-from openlibrary.core import lending
+from openlibrary.core import cache, lending
 from openlibrary.core.jinja import render_jinja_macro
+from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
@@ -58,7 +60,14 @@ class TestGetAvailability:
         # Cleanup
         req_context.reset(token)
 
-    def test_cache(self):
+    @pytest.fixture(params=["memcache", "valkey"])
+    def availability_cache(self, request, monkeypatch):
+        if request.param == "valkey":
+            monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+            monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+        return {"memcache": cache.memcache_cache, "valkey": cache.valkey_cache}[request.param]
+
+    def test_cache(self, availability_cache):
         mock_get = AsyncMock()
         with patch(
             "openlibrary.core.ia.get_async_session",
@@ -109,6 +118,14 @@ class TestGetAvailability:
             assert mock_get.call_count == 2
             assert mock_get.call_args[1]["params"]["identifier"] == "bar"
             assert r3 == {"foo": foo_expected, "bar": bar_expected}
+            assert availability_cache.get(cache.build_memcache_key("lending.get_availability", "identifier", "bar")) == bar_expected
+
+    def test_an_async_caller_off_the_bridge_reads_the_cache(self, availability_cache):
+        key = cache.build_memcache_key("lending.get_availability", "identifier", "foo")
+        availability_cache.set(key, {"status": "open", "identifier": "foo"})
+        with patch("openlibrary.core.ia.get_async_session") as session:
+            assert asyncio.run(lending.get_availability_async("identifier", ["foo"])) == {"foo": {"status": "open", "identifier": "foo"}}
+        session.assert_not_called()
 
 
 @pytest.mark.usefixtures("request_context_fixture")
