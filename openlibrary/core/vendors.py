@@ -624,7 +624,7 @@ async def get_amazon_metadata_async(
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
     server with a shared per-loop httpx client (see ``get_async_session``) so
-    it never blocks the event loop. Results are cached in memcache for a week;
+    it never blocks the event loop. Results are cached for a week (in memcache, or Valkey per ``memoize_to_valkey``);
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
     not cached, so the next call retries — matching the historical "only the
     value None will cause re-cache" behaviour.

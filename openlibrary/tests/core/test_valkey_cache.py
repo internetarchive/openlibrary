@@ -1,4 +1,6 @@
+import functools
 import json
+import threading
 from unittest.mock import Mock
 
 import cashews
@@ -215,17 +217,6 @@ class TestMemoizeToValkeySetting:
         assert in_memcache("d/books/OL1M") == {"h": ["/books/OL1M"]}
         assert in_valkey("d/books/OL1M") is None
 
-    @pytest.mark.usefixtures("memoize_to_valkey")
-    @pytest.mark.asyncio
-    async def test_async_functions_stay_on_memcache(self):
-        @cache.memoize(engine="memcache", key="asquare")
-        async def asquare(x):
-            return x * x
-
-        await asquare(3)
-        assert in_memcache("asquare-3") == 9
-        assert in_valkey("asquare-3") is None
-
     def test_decided_at_call_time(self, monkeypatch):
         @cache.memoize(engine="memcache", key="square")
         def square(x):
@@ -244,6 +235,110 @@ class TestMemoizeToValkeySetting:
     def test_scripts_without_settings_stay_on_memcache(self, monkeypatch):
         monkeypatch.setattr("openlibrary.settings._settings", None)
         assert cache.memoize_cache("memcache") is cache.memcache_cache
+
+
+class TestAsyncMemoize:
+    @staticmethod
+    def make(**kwargs):
+        async def square(x):
+            return x * x if x is not None else None
+
+        @functools.wraps(square)
+        async def counting(x):
+            counting.calls += 1
+            return await square(x)
+
+        counting.calls = 0
+        return cache.memoize(engine="memcache", key="asquare", expires=60, **kwargs)(counting)
+
+    @pytest.mark.asyncio
+    async def test_off_by_default_uses_memcache_inline(self, monkeypatch):
+        to_thread = Mock(side_effect=AssertionError("to_thread"))
+        monkeypatch.setattr(cache.asyncio, "to_thread", to_thread)
+        asquare = self.make()
+        assert await asquare(3) == 9
+        assert await asquare(3) == 9
+        assert asquare.__wrapped__.calls == 1
+        assert in_memcache("asquare-3") == 9
+        assert in_valkey("asquare-3") is None
+        to_thread.assert_not_called()
+
+    @pytest.mark.usefixtures("memoize_to_valkey")
+    @pytest.mark.asyncio
+    async def test_caches_in_valkey_on_a_running_loop(self, monkeypatch):
+        threads = []
+        original = cache.valkey_cache._run
+
+        def spy(*args, **kwargs):
+            threads.append(threading.current_thread())
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(cache.valkey_cache, "_run", spy)
+        asquare = self.make()
+        assert await asquare(3) == 9
+        assert await asquare(3) == 9
+        assert len(threads) == 3  # get, set, get
+        assert threading.main_thread() not in threads
+        assert async_bridge._thread not in threads
+        assert asquare.__wrapped__.calls == 1
+        assert in_valkey("asquare-3") == 9
+        assert in_memcache("asquare-3") is None
+        assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("asquare-3")) <= 60
+
+    @pytest.mark.usefixtures("memoize_to_valkey")
+    def test_caches_in_valkey_when_run_on_the_bridge_loop(self, caplog):
+        asquare = self.make()
+        running_on = []
+
+        async def on_bridge(x):
+            running_on.append(threading.current_thread())
+            return await asquare(x)
+
+        assert async_bridge.run(on_bridge(4)) == 16
+        assert async_bridge.run(on_bridge(4)) == 16
+        assert running_on == [async_bridge._thread] * 2
+        assert asquare.__wrapped__.calls == 1
+        assert in_valkey("asquare-4") == 16
+        assert in_memcache("asquare-4") is None
+        assert "async_bridge thread" not in caplog.text
+
+    @pytest.mark.usefixtures("memoize_to_valkey")
+    def test_wrap_from_sync_code_caches_in_valkey(self, caplog):
+        asquare = self.make()
+        wrapped = async_bridge.wrap(asquare)
+        assert (wrapped(5), wrapped(5)) == (25, 25)
+        assert asquare.__wrapped__.calls == 1
+        assert in_valkey("asquare-5") == 25
+        assert "async_bridge thread" not in caplog.text
+
+    @pytest.mark.usefixtures("memoize_to_valkey")
+    @pytest.mark.asyncio
+    async def test_cacheable_is_respected(self):
+        asquare = self.make(cacheable=lambda key, value: value != 9)
+        await asquare(3)
+        await asquare(3)
+        await asquare(2)
+        assert asquare.__wrapped__.calls == 3
+        assert in_valkey("asquare-3") is None
+        assert in_valkey("asquare-2") == 4
+
+    @pytest.mark.usefixtures("memoize_to_valkey")
+    @pytest.mark.asyncio
+    async def test_none_is_not_cached(self):
+        asquare = self.make()
+        assert await asquare(None) is None
+        assert await asquare(None) is None
+        assert asquare.__wrapped__.calls == 2
+        assert in_valkey("asquare-null") is None
+
+    @pytest.mark.asyncio
+    async def test_decided_at_call_time(self, monkeypatch):
+        asquare = self.make()
+        await asquare(2)
+        turn_on_memoize_to_valkey(monkeypatch)
+        await asquare(3)
+        assert in_memcache("asquare-2") == 4
+        assert in_valkey("asquare-3") == 9
 
 
 class TestMemoizeCache:
@@ -474,14 +569,14 @@ class TestMemoizeTupleKeysToValkeySetting:
 
     @pytest.mark.usefixtures("tuple_keys_to_valkey")
     @pytest.mark.asyncio
-    async def test_async_functions_stay_on_memcache(self):
+    async def test_async_functions_follow_the_setting(self):
         @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
         async def edition_count(x):
             return 3
 
         await edition_count("/works/OL1W")
-        assert in_memcache("d/works/OL1W") == {"e": 3}
-        assert in_valkey("d/works/OL1W") is None
+        assert in_valkey("d/works/OL1W") == {"e": 3}
+        assert in_memcache("d/works/OL1W") is None
 
     @pytest.mark.parametrize("to_valkey", [False, True])
     def test_a_delete_through_memoize_cache_invalidates_the_entry(self, monkeypatch, to_valkey):
