@@ -1102,6 +1102,17 @@ def fresh_async_cache():
     asyncio.run(async_cache.cache.clear())
 
 
+@pytest.fixture(autouse=True)
+def offline():
+    """Every mutation computes the snapshot; without this, endpoint tests would reach GitHub and Jenkins."""
+    unavailable = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
+    with (
+        patch("openlibrary.plugins.openlibrary.github.get_github_client", return_value=unavailable),
+        patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, return_value=None),
+    ):
+        yield
+
+
 def test_testing_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     state = _make_state()
@@ -1642,7 +1653,8 @@ async def test_status_stream_wakes_on_a_published_change(monkeypatch):
     monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
     first = {"deploying": False, "prs": []}
     changed = {"deploying": False, "prs": [{"pr": 15092}]}
-    with patch("openlibrary.fastapi.status._current_status", new_callable=AsyncMock, side_effect=[first, changed]):
+    # The mutation computes the changed snapshot, then the woken stream reads it.
+    with patch("openlibrary.fastapi.status._current_status", new_callable=AsyncMock, side_effect=[first, changed, changed]):
         events = _stream_events()
         assert (await anext(events)).data == first
         next_event = asyncio.ensure_future(anext(events))
@@ -1664,6 +1676,21 @@ async def test_status_stream_ticks_when_valkey_is_unreachable(monkeypatch):
         assert (await anext(events)).data == first
         assert (await asyncio.wait_for(anext(events), timeout=1)).data == changed
         await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_mutation_caches_the_new_snapshot_before_waking_streams(monkeypatch):
+    valkey = FakeValkey()
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    cached_when_published = []
+
+    async def publish(channel, message):
+        cached_when_published.append(await async_cache.cache.get(f"{fastapi_status._SNAPSHOT_KEY}:1"))
+
+    monkeypatch.setattr(valkey, "publish", publish)
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value={"prs": []}):
+        await fastapi_status._invalidate_cached_snapshot()
+    assert cached_when_published == [{"prs": []}]
 
 
 @pytest.mark.asyncio

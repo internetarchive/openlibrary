@@ -83,8 +83,13 @@ async def _current_status() -> dict[str, Any] | None:
 
 
 async def _invalidate_cached_snapshot() -> None:
-    """After a mutation: wake every stream, which recompute once, fleet-wide, and push the result."""
+    """After a mutation: recompute the snapshot, then wake every stream to send it."""
     await async_cache.cache.incr(_SNAPSHOT_VERSION_KEY)
+    try:
+        # Computed before the publish, so the woken streams read it from the cache instead of queueing on the compute lock.
+        await _current_status()
+    except Exception:
+        logger.warning("Could not recompute the status snapshot; streams will compute it", exc_info=True)
     if valkey := _valkey():
         try:
             await valkey.publish(_CHANGED_CHANNEL, "")
