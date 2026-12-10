@@ -7,7 +7,6 @@ import datetime as dt
 import logging
 
 import web
-import yaml
 
 from openlibrary.admin import numbers
 from openlibrary.admin.vitals import gather_participation_scores, write_to_statsd
@@ -15,6 +14,8 @@ from openlibrary.setup import setup_for_script
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger(__name__)
+
+COVERSTORE_DATABASE = "coverstore"
 
 
 web.config.debug = False
@@ -24,33 +25,14 @@ class InvalidType(TypeError):
     pass
 
 
-def connect_to_pg(config_file):
-    """Connects to the postgres database specified by the `db_parameters`
-    key of the YAML file at `config_file`. Accepts either key style found in
-    our configs (`database`/`username`/`password` or `db`/`user`/`pw`); `host`,
-    `port` and the password are used when present.
-
-    A parameter the file leaves out is Infobase's (`OL_DB_*` or infobase.yml),
-    so a file without `db_parameters` connects to Infobase's database. Call it
-    after `setup_ol_config`, which loads those."""
-    with open(config_file) as f:
-        config = yaml.safe_load(f) or {}
-    params = config.get("db_parameters") or {}
-    infobase = web.config.get("db_parameters") or {}
-    conf = {
-        "db": params.get("database") or params.get("db") or infobase.get("db"),
-        "pw": params.get("password") or params.get("pw") or infobase.get("pw") or "",
-    }
-    if not conf["db"]:
-        raise KeyError("database/db")
-    if user := params.get("username") or params.get("user") or infobase.get("user"):
-        conf["user"] = user
-    if host := params.get("host") or infobase.get("host"):
-        conf["host"] = host
-    if port := params.get("port") or infobase.get("port"):
-        conf["port"] = port
-    logger.debug(" Postgres Database : %(db)s" % conf)
-    return web.database(dbn="postgres", **conf)  # noqa: TID251
+def connect_to_pg(database=None):
+    """Connects to Infobase's database, or to `database` on the same server with the same
+    credentials. Call it after `setup_for_script`, which loads `OL_DB_*` and infobase.yml."""
+    params = dict(web.config.db_parameters)
+    if database:
+        params["db"] = database
+    logger.debug(" Postgres Database : %s", params["db"])
+    return web.database(**params)  # noqa: TID251
 
 
 def store_data(data, date):
@@ -99,19 +81,15 @@ def setup_ol_config(openlibrary_config_file):
     setup_for_script(openlibrary_config_file)
 
 
-def main(infobase_config, openlibrary_config, coverstore_config, ndays=1):
+def main(openlibrary_config, ndays=1):
     logging.basicConfig(
         level=logging.DEBUG,
         format="%(levelname)-8s : %(filename)-12s:%(lineno)4d : %(message)s",
     )
     logger.info("Parsing config file")
     setup_ol_config(openlibrary_config)
-    try:
-        infobase_db = connect_to_pg(infobase_config)
-        coverstore_db = connect_to_pg(coverstore_config)
-    except KeyError as k:
-        logger.critical("Config file section '%s' missing", k.args[0])
-        return -1
+    infobase_db = connect_to_pg()
+    coverstore_db = connect_to_pg(COVERSTORE_DATABASE)
 
     # Gather delta and total counts
     # Total counts are simply computed and updated for the current day
