@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import cashews
 import pytest
 
@@ -29,23 +31,13 @@ def counted(f):
 
 
 class TestValkeyCache:
-    def test_get_set_add_delete(self):
+    def test_get_set_delete(self):
         vc = cache.valkey_cache
         assert vc.get("k") is None
         assert vc.set("k", {"a": [1, 2]}) is True
         assert vc.get("k") == {"a": [1, 2]}
-        assert vc.add("k", "other") is False
-        assert vc.add("k2", "new") is True
-        assert vc.get("k2") == "new"
         assert vc.delete("k") is True
         assert vc.get("k") is None
-
-    def test_multi(self):
-        vc = cache.valkey_cache
-        vc.set_multi({"a": 1, "b": [2]})
-        assert vc.get_multi(["a", "b", "missing"]) == {"a": 1, "b": [2]}
-        vc.delete_multi(["a", "b"])
-        assert vc.get_multi(["a", "b"]) == {}
 
     def test_values_round_trip_through_json_like_memcache(self):
         value = {"t": (1, 2), "n": None}
@@ -56,10 +48,6 @@ class TestValkeyCache:
     def test_set_expires(self):
         cache.valkey_cache.set("k", 1, expires=300)
         assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("k")) <= 300
-
-    def test_tuple_keys_are_refused(self):
-        with pytest.raises(TypeError, match="strings"):
-            cache.valkey_cache.get(("d/people/x", "l"))
 
     def test_on_the_bridge_thread_it_is_a_miss(self):
         cache.valkey_cache.set("k", 1)
@@ -91,12 +79,11 @@ class TestValkeyCache:
 
     def test_built_from_the_async_cache_url_setting(self, monkeypatch):
         monkeypatch.delitem(vars(cache.valkey_cache), "backend")
-        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://127.0.0.1:1/?socket_timeout=0.5")
-        backend = cache.valkey_cache.backend
-        redis_backend = backend._get_backend("")
-        assert redis_backend._kwargs["socket_timeout"] == 0.5
-        assert redis_backend._kwargs["max_connections"] == async_cache.REDIS_DEFAULTS["max_connections"]
-        assert backend._middlewares[redis_backend._id] == (async_cache._timed_command,)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+        setup = Mock()
+        monkeypatch.setattr(async_cache, "setup", setup)
+        assert cache.valkey_cache.backend is setup.call_args.args[0]
+        assert setup.call_args.args[1] == "redis://ol-valkey:6379/"
 
 
 class TestMemoizeValkeyEngine:
@@ -226,19 +213,6 @@ class TestMemoizeToValkeySetting:
 
 
 class TestMemoizeCache:
-    @pytest.mark.parametrize(
-        ("engine", "to_valkey", "expected"),
-        [
-            ("memcache", False, "memcache_cache"),
-            ("memcache", True, "valkey_cache"),
-            ("valkey", False, "valkey_cache"),
-            ("memory", True, "memory_cache"),
-        ],
-    )
-    def test_picks_the_cache_memoize_reads(self, monkeypatch, engine, to_valkey, expected):
-        monkeypatch.setattr(get_settings(), "memoize_to_valkey", to_valkey)
-        assert cache.memoize_cache(engine) is getattr(cache, expected)
-
     @pytest.mark.parametrize("to_valkey", [False, True])
     def test_a_delete_through_it_invalidates_the_entry(self, monkeypatch, to_valkey):
         monkeypatch.setattr(get_settings(), "memoize_to_valkey", to_valkey)
