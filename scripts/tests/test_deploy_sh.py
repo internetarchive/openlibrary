@@ -346,11 +346,33 @@ def test_the_cron_check_does_not_find_itself(run):
     assert "crons failed" not in out
 
 
+def test_cover_archival_on_ol_covers1_fails_the_cron_check(run):
+    # ps shows the cron's own command line, from docker/cron/openlibrary.ol_covers1.
+    _, out, _ = run(
+        """
+        ssh() {
+            while [ "${1#-}" != "$1" ]; do shift 2; done
+            case "$1:$2" in ol-covers1.test:*"ps -ef"*)
+                ps() {
+                    echo "root 9 1 0 01:00 ? su openlibrary -c PYTHONPATH=/openlibrary python /openlibrary/scripts/cron_wrapper.py" \\
+                        "cover-archival /openlibrary/openlibrary/coverstore/archive.py"
+                }
+                eval "$2";;
+            esac
+        }
+        SERVERS="h3" preflight_checks || echo "rc=$?"
+        """
+    )
+    assert "crons failed on ol-covers1.test:" in out
+    assert "crons failed on ol-home0.test" not in out
+    assert "rc=1" in out
+
+
 def test_preflight_checks_run_in_parallel(run):
     started = time.monotonic()
     rc, out, _ = run('ssh() { sleep 1; }; SERVERS="h1 h2 h3 h4" preflight_checks')
     assert rc == 0, out
-    assert time.monotonic() - started < 4, "the nine 1s checks ran one after another"
+    assert time.monotonic() - started < 4, "the ten 1s checks ran one after another"
 
 
 def test_at_most_six_ssh_connections_at_once(run, tmp_path):
@@ -368,7 +390,7 @@ def test_at_most_six_ssh_connections_at_once(run, tmp_path):
         """
     )
     assert rc == 0, out
-    assert len(ssh_calls) == 13, ssh_calls
+    assert len(ssh_calls) == 14, ssh_calls
     assert max(int(n) for n in ssh_calls) <= 6, ssh_calls
 
 
