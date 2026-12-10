@@ -422,7 +422,8 @@ class ValkeyCache(Cache):
         return bool(self._run(lambda c: c.delete(key), False))
 
     def delete_multi(self, keys: list[str]) -> None:
-        self._run(lambda c: c.delete_many(*keys), None)
+        if keys:  # DEL with no keys is an error in Valkey
+            self._run(lambda c: c.delete_many(*keys), None)
 
 
 memory_cache = MemoryCache()
