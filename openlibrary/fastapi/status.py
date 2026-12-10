@@ -4,13 +4,15 @@ The testing-environment endpoints expose the same data that powers the
 /status deploy table, so developers can query it via JSON without a browser.
 
 ``/status/testing/stream`` serves the same snapshot as Server-Sent Events,
-cached in ``async_cache``: one fleet-wide compute per _SNAPSHOT_TTL_SECONDS,
-and every mutation invalidates it so every tab sees the result within ~1s.
+cached in ``async_cache``: one fleet-wide compute per _SNAPSHOT_TTL_SECONDS.
+Every mutation invalidates it and publishes on a Valkey channel, so every
+stream reads the new snapshot at once instead of on its next tick.
 """
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -18,6 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.core import async_cache, cache
@@ -39,7 +43,9 @@ from openlibrary.plugins.openlibrary.status import (
     set_prs_active,
     status_page_values,
 )
+from openlibrary.settings import get_settings
 from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
+from openlibrary.utils.async_utils import cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.fastapi.status")
 
@@ -57,6 +63,7 @@ _SNAPSHOT_KEY = "status.testing.snapshot"
 _SNAPSHOT_VERSION_KEY = "status.testing.snapshot.version"
 _COMPUTE_LOCK_SECONDS = 30  # longer than a compute takes; a crashed holder frees the lock after this
 _MISSING = object()  # a cached None is a hit
+_CHANGED_CHANNEL = "status.testing.changed"
 
 
 async def _current_status() -> dict[str, Any] | None:
@@ -76,9 +83,41 @@ async def _current_status() -> dict[str, Any] | None:
 
 
 async def _invalidate_cached_snapshot() -> None:
-    """After a mutation: the next tick recomputes once, fleet-wide, and
-    pushes the result to every stream within ~1s."""
+    """After a mutation: wake every stream, which recompute once, fleet-wide, and push the result."""
     await async_cache.cache.incr(_SNAPSHOT_VERSION_KEY)
+    if valkey := _valkey():
+        try:
+            await valkey.publish(_CHANGED_CHANNEL, "")
+        except RedisError:
+            logger.warning("Could not publish a status change; streams will see it on their next tick", exc_info=True)
+
+
+@cache_per_event_loop
+def _valkey() -> Redis | None:
+    """A client for the change channel, or None when ``async_cache_url`` isn't Valkey."""
+    url = get_settings().async_cache_url
+    return Redis.from_url(url, socket_connect_timeout=0.25) if async_cache.is_redis_url(url) else None
+
+
+async def _wakeups() -> AsyncGenerator[None]:
+    """Yields at once, then whenever a change is published, or after _STREAM_TICK_SECONDS at most.
+
+    The tick still catches what nobody publishes: Jenkins deploy progress and changes on GitHub.
+    """
+    if (valkey := _valkey()) is None:
+        while True:
+            yield
+            await asyncio.sleep(_STREAM_TICK_SECONDS)
+    async with valkey.pubsub(ignore_subscribe_messages=True) as pubsub:
+        while True:
+            yield
+            try:
+                if not pubsub.subscribed:
+                    await pubsub.subscribe(_CHANGED_CHANNEL)
+                await pubsub.get_message(timeout=_STREAM_TICK_SECONDS)
+            except RedisError:
+                logger.warning("Status change channel unavailable; ticking instead", exc_info=True)
+                await asyncio.sleep(_STREAM_TICK_SECONDS)
 
 
 class ServerStatus(BaseModel):
@@ -175,14 +214,14 @@ async def _stream_events() -> AsyncIterator[ServerSentEvent]:
     is logged and skipped, so the stream itself never dies.
     """
     last_sent: dict[str, Any] | None = None
-    while True:
-        try:
-            if (payload := await _current_status()) is not None and payload != last_sent:
-                last_sent = payload
-                yield ServerSentEvent(data=payload, event="status")
-        except Exception:
-            logger.warning("Status stream tick failed; retrying next tick", exc_info=True)
-        await asyncio.sleep(_STREAM_TICK_SECONDS)
+    async with aclosing(_wakeups()) as wakeups:
+        async for _ in wakeups:
+            try:
+                if (payload := await _current_status()) is not None and payload != last_sent:
+                    last_sent = payload
+                    yield ServerSentEvent(data=payload, event="status")
+            except Exception:
+                logger.warning("Status stream tick failed; retrying next tick", exc_info=True)
 
 
 @router.get("/status/testing/stream", response_class=EventSourceResponse)

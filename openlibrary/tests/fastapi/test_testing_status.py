@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from fastapi.sse import ServerSentEvent
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 import openlibrary.fastapi.status as fastapi_status
 import openlibrary.plugins.openlibrary.jenkins as jenkins_module
@@ -1590,6 +1591,87 @@ async def test_status_stream_frames_only_changed_payloads(monkeypatch):
         # this anext can only resolve on the third tick's changed payload.
         assert (await anext(events)).data == changed
         await events.aclose()
+
+
+class FakeValkey:
+    """Valkey pub/sub in memory: every subscriber gets every message published after it subscribed."""
+
+    def __init__(self, down=False):
+        self.down = down
+        self.queues: list[asyncio.Queue] = []
+
+    async def publish(self, channel, message):
+        if self.down:
+            raise RedisConnectionError("down")
+        for queue in self.queues:
+            queue.put_nowait(message)
+
+    def pubsub(self, **_):
+        valkey = self
+
+        class PubSub:
+            subscribed = False
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            async def subscribe(self, channel):
+                if valkey.down:
+                    raise RedisConnectionError("down")
+                self.queue = asyncio.Queue()
+                valkey.queues.append(self.queue)
+                self.subscribed = True
+
+            async def get_message(self, timeout):  # noqa: ASYNC109 - redis-py's signature
+                try:
+                    async with asyncio.timeout(timeout):
+                        return await self.queue.get()
+                except TimeoutError:
+                    return None
+
+        return PubSub()
+
+
+@pytest.mark.asyncio
+async def test_status_stream_wakes_on_a_published_change(monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 60)
+    valkey = FakeValkey()
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    first = {"deploying": False, "prs": []}
+    changed = {"deploying": False, "prs": [{"pr": 15092}]}
+    with patch("openlibrary.fastapi.status._current_status", new_callable=AsyncMock, side_effect=[first, changed]):
+        events = _stream_events()
+        assert (await anext(events)).data == first
+        next_event = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0.01)  # let the stream subscribe and start waiting
+        await fastapi_status._invalidate_cached_snapshot()
+        assert (await asyncio.wait_for(next_event, timeout=1)).data == changed
+        await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_status_stream_ticks_when_valkey_is_unreachable(monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 0.01)
+    valkey = FakeValkey(down=True)
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    first = {"deploying": False, "prs": []}
+    changed = {"deploying": True, "prs": []}
+    with patch("openlibrary.fastapi.status._current_status", new_callable=AsyncMock, side_effect=[first, changed]):
+        events = _stream_events()
+        assert (await anext(events)).data == first
+        assert (await asyncio.wait_for(anext(events), timeout=1)).data == changed
+        await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_publish_does_not_fail_the_mutation(monkeypatch):
+    valkey = FakeValkey(down=True)
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    await fastapi_status._invalidate_cached_snapshot()
+    assert await async_cache.cache.get(fastapi_status._SNAPSHOT_VERSION_KEY) == 1
 
 
 def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client, mock_authenticated_user, mock_maintainer_user):
