@@ -26,9 +26,8 @@ import requests
 import infogami
 from infogami import config
 from openlibrary.config import load_config
-from openlibrary.core.cache import get_memcache
 from openlibrary.solr import update
-from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY, get_solr_next
+from openlibrary.solr.utils import get_solr_next
 from openlibrary.utils.open_syllabus_project import set_osp_dump_location
 from openlibrary.utils.sentry import init_sentry
 from openlibrary.utils.shutdown import setup_graceful_shutdown
@@ -238,7 +237,10 @@ async def main(
     init_sentry(getattr(infogami.config, "sentry", {}))
 
     if source == "database":
-        await run_from_transactions(state_file, initial_state, exclude_edits_containing)
+        status_secret = config.get("solr_updater_status_secret")
+        if not status_secret:
+            logger.warning("solr_updater_status_secret is not set; the Solr updater will not publish its progress")
+        await run_from_transactions(state_file, initial_state, exclude_edits_containing, ol_url, status_secret)
     else:
         await run_from_infobase_log(state_file, initial_state, exclude_edits_containing)
 
@@ -311,7 +313,17 @@ class BacklogTrend:
         return (oldest_backlog - backlog) / (at - oldest_at).total_seconds()
 
 
-async def run_from_transactions(state_file: str, initial_state: str | None, exclude_edits_containing: str | None) -> None:
+async def post_status(ol_url: str, secret: str, progress: dict) -> None:
+    """Send progress to Open Library, which keeps it in Valkey because the updater can't reach it."""
+    url = f"{ol_url.rstrip('/')}/search/status.json"
+    try:
+        response = await asyncio.to_thread(requests.post, url, headers={"Authorization": f"Bearer {secret}"}, json=progress, timeout=10)
+        response.raise_for_status()
+    except requests.RequestException:
+        logger.warning("Could not publish search status to %s; retrying with the next batch", url, exc_info=True)
+
+
+async def run_from_transactions(state_file: str, initial_state: str | None, exclude_edits_containing: str | None, ol_url: str, status_secret: str | None) -> None:
     """Index keys from the ``transaction`` table, forever, saving the offset next to the Infobase log's."""
     log_offset_file = Path(state_file)
     transactions_offset_file = get_transactions_offset_file(log_offset_file)
@@ -337,9 +349,10 @@ async def run_from_transactions(state_file: str, initial_state: str | None, excl
         await save_transactions_offset(transactions_offset_file, offset)
         now = dt.datetime.now(dt.UTC)
         backlog_shrink_rate = backlog_trend.add(now, latest_transaction - log.offset)
-        if not get_solr_next():
-            get_memcache().set(
-                SOLR_UPDATER_STATUS_KEY,
+        if not get_solr_next() and status_secret:
+            await post_status(
+                ol_url,
+                status_secret,
                 {**offset.model_dump(mode="json"), "updated_at": now.isoformat(), "backlog_shrink_rate": backlog_shrink_rate},
             )
 

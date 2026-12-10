@@ -205,7 +205,7 @@ def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
 def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, is_librarian, shown):
     when = datetime(2026, 12, 9, 7, 13, tzinfo=UTC)
     behind = SearchStatus(state="behind", up_to_date_through=when, transactions_left=250, updater_last_seen=when)
-    monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", lambda: behind)
+    monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", AsyncMock(return_value=behind))
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=1))
         html = _client_as(site_page_app, is_librarian=is_librarian).get("/search?q=tolkien").text
