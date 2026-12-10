@@ -11,7 +11,7 @@ $def radiobuttons(name, options, value):
         $ id = name + '--' + v.replace(' ', '-')
         $ checked = cond(v == value, 'checked="checked"', '')
         <input name="$name" type="radio" id="$id" value="$v" $checked />
-        <label for="$id">$v</label>
+        <label for="$id">$_(v)</label>
         &nbsp;&nbsp;
 
 $jsdef render_language_autocomplete_item(item):

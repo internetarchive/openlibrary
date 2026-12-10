@@ -13023,6 +13023,32 @@ msgstr ""
 msgid "Borrowed from %(library)s."
 msgstr ""
 
+#. A dimensions unit, shown after the numbers, e.g. "21 x 14 x 2 centimeters".
+#: openlibrary/plugins/upstream/models.py
+msgid "centimeters"
+msgstr ""
+
+#: openlibrary/plugins/upstream/models.py
+msgid "inches"
+msgstr ""
+
+#. A weight unit, shown after the number, e.g. "270 grams".
+#: openlibrary/plugins/upstream/models.py
+msgid "grams"
+msgstr ""
+
+#: openlibrary/plugins/upstream/models.py
+msgid "kilos"
+msgstr ""
+
+#: openlibrary/plugins/upstream/models.py
+msgid "ounces"
+msgstr ""
+
+#: openlibrary/plugins/upstream/models.py
+msgid "pounds"
+msgstr ""
+
 #: openlibrary/plugins/upstream/models.py
 #, python-format
 msgid "This merge cannot be undone automatically because %(record)s references %(reference)s, which no longer exists."
