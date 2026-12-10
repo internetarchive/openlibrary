@@ -5,6 +5,7 @@ import pytest
 from pymemcache.test.utils import MockMemcacheClient
 
 from openlibrary.core import async_cache, cache, infobase_cache
+from openlibrary.plugins.openlibrary.connection import MemcacheMiddleware
 from openlibrary.settings import get_settings
 from openlibrary.utils.async_utils import async_bridge
 
@@ -25,6 +26,10 @@ def to_valkey(monkeypatch):
     monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", True)
     # fresh_valkey_cache keeps the test's entries in process anyway.
     monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+
+
+def in_valkey(key):
+    return async_bridge.run(cache.valkey_cache.backend.get("ib:" + key)) is not None
 
 
 @pytest.fixture
@@ -64,10 +69,58 @@ class TestOn:
         client.add("/works/OL1W@3", NEW_WORK, time=60)
         assert client.memcache.get("/works/OL1W@3") == WORK
 
-    def test_store_entries_stay_in_memcached(self, client):
+    def test_store_entries_round_trip_through_valkey(self, client):
         client.set("/_store/account/x", "{}")
-        assert async_bridge.run(cache.valkey_cache.backend.get("ib:/_store/account/x")) is None
+        assert in_valkey("/_store/account/x")
+        client.memcache.delete("/_store/account/x")
         assert client.get("/_store/account/x") == "{}"
+
+    def test_delete_removes_the_valkey_copy(self, client):
+        client.set("/_store/account/x", "{}")
+        client.set_multi({"/_store/account/y": "{}", "/_store/account/z": "{}"})
+        client.set("/works/OL1W", WORK)
+        assert all(in_valkey(k) for k in ["/_store/account/x", "/_store/account/y", "/_store/account/z", "/works/OL1W"])
+        client.delete("/_store/account/x")
+        client.delete_multi([b"/_store/account/y", "/works/OL1W"])
+        assert [in_valkey(k) for k in ["/_store/account/x", "/_store/account/y", "/works/OL1W", "/_store/account/z"]] == [False, False, False, True]
+        assert client.memcache.get("/works/OL1W") is None
+
+    def test_delete_drops_the_in_process_type_document(self, client):
+        client.set("/type/work", "{}")
+        assert client.get("/type/work") == "{}"
+        client.delete("/type/work")
+        assert client.get("/type/work") is None
+
+    def test_deleting_nothing_is_fine(self, client):
+        assert client.delete_multi([]) is not False
+
+    def test_store_put_leaves_no_stale_copy(self, client):
+        class Conn:
+            def request(self, sitename, path, method="GET", data=None):
+                if method == "PUT":
+                    # A reader caches the old entry while the write is in flight.
+                    middleware.store_get("openlibrary.org", path)
+                    self.stored = data
+                return self.stored
+
+            stored = '{"v": 1}'
+
+        class Middleware(MemcacheMiddleware):
+            def get_memcache(self, servers):
+                return client
+
+        middleware = Middleware(Conn(), [])
+        path = "/_store/account/x"
+        assert middleware.store_get("openlibrary.org", path) == '{"v": 1}'
+        assert in_valkey(path)
+
+        middleware.store_put("openlibrary.org", path, '{"v": 2}')
+        assert not in_valkey(path)
+        assert middleware.store_get("openlibrary.org", path) == '{"v": 2}'
+
+        assert in_valkey(path)
+        middleware.store_delete("openlibrary.org", path, None)
+        assert not in_valkey(path)
 
     def test_type_documents_are_kept_in_the_process(self, client):
         client.set("/type/work", "{}")
@@ -76,11 +129,6 @@ class TestOn:
         assert client.get("/type/work") == "{}"
         client.set("/type/work", '{"a": 1}')
         assert client.get("/type/work") == '{"a": 1}'
-
-    def test_other_calls_go_to_memcached(self, client):
-        client.memcache.set("k", "v")
-        client.delete("k")
-        assert client.memcache.get("k") is None
 
     def test_while_valkey_is_unreachable_memcached_serves(self, client, monkeypatch):
         backend = cashews.Cache()

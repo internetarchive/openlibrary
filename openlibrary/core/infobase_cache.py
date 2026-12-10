@@ -47,9 +47,8 @@ def _key(key: str | bytes) -> str:
 class Client:
     """An ``olmemcache.Client`` that reads documents from Valkey while ``to_valkey()``, compressed as in memcached.
 
-    Every write still goes to memcached: the Solr updater on ol-home0, which can't reach Valkey, reads documents there,
-    and it serves again when the setting goes off. Store entries ("/_store/...") stay in memcached only, since scripts
-    on ol-home0 change them.
+    Every write and delete still goes to memcached: the Solr updater on ol-home0, which can't reach Valkey, reads
+    documents there, and it serves again when the setting goes off.
     """
 
     def __init__(self, memcache):
@@ -59,11 +58,8 @@ class Client:
     def __getattr__(self, name: str) -> Any:
         return getattr(self.memcache, name)
 
-    def _valkey(self, keys) -> bool:
-        return to_valkey() and not any(_key(k).startswith("/_store/") for k in keys)
-
     def get(self, key):
-        if not self._valkey([key]):
+        if not to_valkey():
             return self.memcache.get(key)
         if (entry := self.types.get(_key(key))) and entry[0] > time.monotonic():
             return entry[1]
@@ -73,7 +69,7 @@ class Client:
         return value
 
     def get_multi(self, keys):
-        if not self._valkey(keys):
+        if not to_valkey():
             return self.memcache.get_multi(keys)
         keys = [_key(k) for k in keys]
         values = valkey_cache._run(lambda c: c.get_many(*(KEY_PREFIX + k for k in keys)), ())
@@ -91,8 +87,23 @@ class Client:
         self._set_valkey({key: val}, time)
         return self.memcache.add(key, val, time)
 
+    def delete(self, key, *args, **kwargs):
+        self._delete_valkey([key])
+        return self.memcache.delete(key, *args, **kwargs)
+
+    def delete_multi(self, keys, *args, **kwargs):
+        self._delete_valkey(keys)
+        return self.memcache.delete_multi(keys, *args, **kwargs)
+
+    def _delete_valkey(self, keys):
+        if keys and to_valkey():
+            keys = [_key(k) for k in keys]
+            for k in keys:
+                self.types.pop(k, None)
+            valkey_cache._run(lambda c: c.delete_many(*(KEY_PREFIX + k for k in keys)), None)
+
     def _set_valkey(self, mapping, time):
-        if self._valkey(mapping):
+        if to_valkey():
             for k in mapping:
                 self.types.pop(_key(k), None)
             values = {KEY_PREFIX + _key(k): _compressor.compress(v) for k, v in mapping.items()}
