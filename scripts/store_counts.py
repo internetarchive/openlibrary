@@ -7,9 +7,9 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 from openlibrary.admin import stats
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 3:
         print(
-            "Usage : %s infobase_config openlibrary_config coverstore_config number_of_days",
+            f"Usage : {sys.argv[0]} openlibrary_config number_of_days",
             file=sys.stderr,
         )
         sys.exit(-1)
