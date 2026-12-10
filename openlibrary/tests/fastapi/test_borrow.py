@@ -1,14 +1,16 @@
 """Tests for the FastAPI /borrow endpoint's outcome translation."""
 
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
 
-from openlibrary.fastapi.borrow import pages, router
+from openlibrary.fastapi.borrow import _resolve_ocaid_to_olid, pages, router
 from openlibrary.plugins.upstream.borrow import BorrowNotFound, BorrowRedirect
+from openlibrary.utils.request_context import site
 
 
 @pytest.fixture
@@ -200,3 +202,33 @@ class TestCheckoutWithOcaidRoute:
         params = mock_core.call_args.args[1]
         assert params.action == "return"
         assert params.redirect == "/books/OL1M/Some_Title"
+
+
+class TestResolveOcaidToOlid:
+    @pytest.fixture
+    def fake_site(self):
+        docs = {}
+
+        class FakeSite:
+            def get(self, key):
+                return docs.get(key)
+
+        token = site.set(FakeSite())
+        yield docs
+        site.reset(token)
+
+    def test_redirect_resolves_to_the_edition_olid(self, fake_site):
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location="/books/OL1M")
+        fake_site["/books/OL1M"] = SimpleNamespace(key="/books/OL1M")
+
+        assert _resolve_ocaid_to_olid("foo00bar") == "OL1M"
+
+    def test_unknown_item_is_none(self, fake_site):
+        assert _resolve_ocaid_to_olid("foo00bar") is None
+
+    def test_ia_item_without_an_ol_edition_is_none(self, fake_site):
+        """IAMiddleware answers /books/ia:<id> for an item with no OL edition with
+        a placeholder /type/edition, which has no location to follow."""
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location=None)
+
+        assert _resolve_ocaid_to_olid("foo00bar") is None
