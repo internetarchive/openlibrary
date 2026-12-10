@@ -334,6 +334,7 @@ def test_imports_api_contract_lists_only_shipped_routes():
         ("POST", "/api/import/batches"),
         ("GET", "/api/import/batches"),
         ("GET", "/api/import/batches/{batch_id}"),
+        ("POST", "/api/import/projects"),
         ("GET", "/api/import/projects/{project_id}"),
         ("PUT", "/api/import/projects/{project_id}"),
         ("POST", "/api/import"),
@@ -344,12 +345,11 @@ def test_imports_api_contract_lists_only_shipped_routes():
     legacy = [ep for ep in API_ENDPOINTS if ep.legacy]
     assert [ep.path for ep in legacy] == ["/api/import"]
     # Routes that don't exist must not be advertised: no submit-to-a-specific-Batch
-    # or -Project, no list-patches-by-Batch, no Projects collection.
+    # or -Project, no list-patches-by-Batch, no Projects listing.
     for gone in (
         ("POST", "/api/import/batches/{batch_id}/patches"),
         ("GET", "/api/import/batches/{batch_id}/patches"),
         ("POST", "/api/import/projects/{project_id}/patches"),
-        ("POST", "/api/import/projects"),
         ("GET", "/api/import/projects"),
         ("POST", "/api/import/batches/{batch_id}"),
     ):

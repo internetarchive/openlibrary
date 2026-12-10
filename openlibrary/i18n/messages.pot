@@ -6372,6 +6372,10 @@ msgid "Pending Merge Requests"
 msgstr ""
 
 #: shell/header.html.jinja
+msgid "Imports Awaiting Review"
+msgstr ""
+
+#: shell/header.html.jinja
 msgid "Log out"
 msgstr ""
 

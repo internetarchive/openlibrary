@@ -311,3 +311,30 @@ class TestListBatches:
         total, page = await import_batches.list_batches("/people/alice", limit=2, offset=0)
         assert total == 5
         assert len(page) == 2
+
+
+# --- count_needs_review_batches ---------------------------------------------
+
+
+@pytest.mark.integration
+class TestCountNeedsReviewBatches:
+    @pytest.mark.asyncio
+    async def test_counts_distinct_batches_awaiting_review(self, pg_db):
+        await _schema()
+        reviewed = await import_batches.create_batch("/people/alice", name="r")
+        also = await import_batches.create_batch("/people/bob", name="a")
+        done = await import_batches.create_batch("/people/alice", name="d")
+        # Two items in one needs_review Batch count that Batch once.
+        await _add_item(reviewed["batch_id"], "r:1", "needs_review")
+        await _add_item(reviewed["batch_id"], "r:2", "needs_review")
+        await _add_item(also["batch_id"], "a:1", "needs_review")
+        await _add_item(done["batch_id"], "d:1", "created")
+
+        assert await import_batches.count_needs_review_batches() == 2
+
+    @pytest.mark.asyncio
+    async def test_zero_when_nothing_awaits_review(self, pg_db):
+        await _schema()
+        bid = (await import_batches.create_batch("/people/alice"))["batch_id"]
+        await _add_item(bid, "x:1", "created")
+        assert await import_batches.count_needs_review_batches() == 0

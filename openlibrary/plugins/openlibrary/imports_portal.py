@@ -525,8 +525,8 @@ class Concept:
 
 # The routing model, all live: a default account-level Project, batch_cycle
 # routing to the current-cycle Batch, and the default-to-today's-batch behaviour.
-# Creating a *named* Project (POST) is the one deferred piece — your default
-# Project is auto-created and reconfigurable via PUT.
+# Your default Project is auto-created; named Projects are created via POST and
+# reconfigured via PUT.
 SUBMIT_CONCEPTS = (
     Concept(
         "batch",
@@ -546,7 +546,8 @@ SUBMIT_CONCEPTS = (
         'A flexible label that organizes an import stream or use case — a "BookSpace Covers Writeback" '
         "project, say. A Project sets a `batch_cycle_seconds` (integer seconds; default 86400 = 1 day); Patches "
         "submitted to the Project are routed to the right Batch for the current cycle window, so you need not "
-        "name a Batch yourself. Reconfigure yours (name and cycle) with `PUT /api/import/projects/{id}`.",
+        "name a Batch yourself. Create one with `POST /api/import/projects`, or reconfigure yours (name and "
+        "cycle) with `PUT /api/import/projects/{id}`.",
     ),
     Concept(
         "default-routing",
@@ -680,8 +681,7 @@ class ApiEndpoint:
 
 # The live v1.0 contract, grouped by resource — Patches (the unit), Batches (a
 # grouping), Projects (a cycling stream of Batches) — then the legacy direct path
-# last. Only the routes that actually ship are listed; creating a named Project
-# (POST) is deferred, so it has no row. Every row is Supported.
+# last. Only the routes that actually ship are listed. Every row is Supported.
 API_ENDPOINTS = (
     ApiEndpoint(
         "POST",
@@ -704,6 +704,13 @@ API_ENDPOINTS = (
         "GET",
         "/api/import/batches/{batch_id}",
         "Fetch one Batch — its status and a count of Patches by status. The machine-readable monitor.",
+        status=SUPPORTED,
+    ),
+    ApiEndpoint(
+        "POST",
+        "/api/import/projects",
+        "Create a named Project (an organizational container for your Batches); returns it with a `Location`. "
+        "Public — any authenticated account. `201`, or `409` if you already have a Project with that name.",
         status=SUPPORTED,
     ),
     ApiEndpoint(
