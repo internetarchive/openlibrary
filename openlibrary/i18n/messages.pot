@@ -9470,6 +9470,10 @@ msgid "A photo or scan of the front cover."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "The book page shows this scan, but it isn’t saved as the cover yet."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "This image is small and may look blurry. Covers look best at least 500 px tall."
 msgstr ""
 
