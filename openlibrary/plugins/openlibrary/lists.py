@@ -256,7 +256,7 @@ def evict_user_lists(user_key: str) -> None:
 
     The infobase edit hook evicts the same entry, but not reliably in every environment.
     """
-    cache.memcache_cache.delete("d" + user_key)
+    cache.memoize_cache("memcache", tuple_key=True).delete("d" + user_key)
 
 
 @public
