@@ -3,9 +3,13 @@ from unittest.mock import Mock
 
 import cashews
 import pytest
+import redis.exceptions
+from cashews.exceptions import CacheBackendInteractionError
+from prometheus_client import REGISTRY
 
 from openlibrary.core import async_cache, cache
 from openlibrary.settings import get_settings
+from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
 
 
@@ -497,3 +501,88 @@ class TestMemoizeTupleKeysToValkeySetting:
         cache.memoize_cache("memcache", tuple_key=True).delete("d/people/a")
         lists("/people/a")
         assert lists.__wrapped__.calls == 2
+
+
+class FakeValkey:
+    """Stands in for the cashews backend: answers like an empty cache, or raises ``error`` the way cashews does."""
+
+    def __init__(self):
+        self.error: Exception | None = None
+        self.calls = 0
+
+    async def _answer(self, value):
+        self.calls += 1
+        if self.error:
+            raise CacheBackendInteractionError from self.error
+        return value
+
+    def get(self, key):
+        return self._answer(None)
+
+    def set(self, key, value, expire=None, exist=None):
+        return self._answer(True)
+
+    def delete(self, key):
+        return self._answer(True)
+
+    def delete_many(self, *keys):
+        return self._answer(None)
+
+
+class TestSkipAfterFailure:
+    vc = cache.valkey_cache
+
+    @pytest.fixture
+    def fake_valkey(self, monkeypatch):
+        backend = FakeValkey()
+        monkeypatch.setitem(vars(self.vc), "backend", backend)
+        return backend
+
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        now = [1000.0]
+        monkeypatch.setattr(cache.time, "monotonic", lambda: now[0])
+        return now
+
+    @pytest.mark.parametrize("error", [redis.exceptions.TimeoutError("Timeout reading"), redis.exceptions.ConnectionError("refused")])
+    def test_a_hung_or_unreachable_valkey_is_skipped_for_a_while(self, fake_valkey, clock, error, caplog):
+        fake_valkey.error = error
+        assert self.vc.get("k") is None
+        assert "skipping it for 10s" in caplog.text
+
+        fake_valkey.error = None
+        assert self.vc.get("k") is None
+        assert self.vc.set("k", 1) is False
+        assert self.vc.add("k", 1) is False
+        assert self.vc.delete("k") is False
+        self.vc.delete_multi(["k", "j"])
+        assert fake_valkey.calls == 1
+
+        clock[0] += cache.ValkeyCache.SKIP_SECS
+        assert self.vc.set("k", 1) is True
+        assert fake_valkey.calls == 2
+
+    def test_other_errors_are_misses_without_skipping(self, fake_valkey, clock):
+        fake_valkey.error = redis.exceptions.ResponseError("WRONGTYPE")
+        assert self.vc.get("k") is None
+        fake_valkey.error = None
+        assert self.vc.set("k", 1) is True
+        assert fake_valkey.calls == 2
+
+    def test_a_real_unreachable_valkey_is_skipped(self, monkeypatch):
+        backend = cashews.Cache()
+        async_cache.setup(backend, "redis://127.0.0.1:1/", suppress=False)
+        monkeypatch.setitem(vars(self.vc), "backend", backend)
+        assert self.vc.get("k") is None
+        assert self.vc.skip_until > 0
+
+
+def test_a_wrapped_redis_timeout_is_timed_as_a_timeout():
+    def count(outcome):
+        labels = {"server": server_timing._server, "call": "test-valkey", "outcome": outcome}
+        return REGISTRY.get_sample_value("ol_backend_call_seconds_count", labels) or 0
+
+    with pytest.raises(CacheBackendInteractionError), server_timing.timed("test-valkey"):
+        raise CacheBackendInteractionError from redis.exceptions.TimeoutError()
+    assert count("timeout") == 1
+    assert count("error") == 0
