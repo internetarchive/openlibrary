@@ -6,6 +6,7 @@ import glob
 import hashlib
 import os
 import re
+import shutil
 import sys
 import time
 import zipfile
@@ -47,9 +48,15 @@ def log(*args):
 
 @contextmanager
 def archival_lock():
-    """Held by archive(), process_pending and finalize whenever they write, so
-    finalize never runs while archive() is appending to a zip it is verifying.
-    A second run fails fast.
+    """Held by a whole run (heal + archive + process_pending + finalize) whenever it
+    writes, so a second run fails fast rather than racing — even a heal that runs
+    longer than the hourly cron interval.
+
+    It is an flock, so the kernel releases it when the holder dies: a lock left by a
+    killed run is reclaimed by the next run (no stale lockfile wedges the pipeline),
+    while a live holder is never stolen. That liveness is why there is no pid/ttl
+    steal — a ttl could rob a legitimately long heal, the one thing that must not
+    happen.
     """
     path = os.path.join(config.data_root, "items", ".archive.lock")
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -59,7 +66,7 @@ def archival_lock():
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError(f"Another archival run holds {path}; wait for it to finish (check `ps`)") from None
+            raise RuntimeError(f"Another archival run holds {path}; wait for it to finish (`fuser {path}` or `lsof {path}` names the live holder)") from None
         yield
     finally:
         os.close(fd)
@@ -175,43 +182,51 @@ class Batch:
         """
         # test=True only reads, so it can report while another run holds the lock.
         with nullcontext() if test else archival_lock():
-            for batch in cls.get_pending():
-                item_id, batch_id = cls.zip_path_to_item_and_batch_id(batch)
+            cls._process_pending(upload=upload, finalize=finalize, test=test)
 
-                print(f"\n## [Processing batch {item_id}_{batch_id}] ##")
-                verified = True
+    @classmethod
+    def _process_pending(cls, upload=False, finalize=False, test=True):
+        """process_pending()'s body, for a caller already holding archival_lock()
+        (or in test mode). main() runs it in one lock with the heal and _archive() so
+        the whole run is a single critical section.
+        """
+        for batch in cls.get_pending():
+            item_id, batch_id = cls.zip_path_to_item_and_batch_id(batch)
 
-                for size in BATCH_SIZES:
-                    itemname, filename = cls.get_relpath(item_id, batch_id, ext="zip", size=size).split(os.path.sep)
-                    zip_complete, errors = cls.is_zip_complete(item_id, batch_id, size=size, verbose=True)
-                    print(f"* {filename}: Complete? {zip_complete} {errors or ''}")
-                    if not zip_complete:
-                        verified = False
-                        continue
-                    # TODO Uploader.check_item_health(itemname)
-                    # to ensure no conflicting tasks/redrows
-                    if cls.remote_matches_local(item_id, batch_id, size=size):
-                        print(f"* {filename}: identical copy on archive.org")
-                        continue
+            print(f"\n## [Processing batch {item_id}_{batch_id}] ##")
+            verified = True
+
+            for size in BATCH_SIZES:
+                itemname, filename = cls.get_relpath(item_id, batch_id, ext="zip", size=size).split(os.path.sep)
+                zip_complete, errors = cls.is_zip_complete(item_id, batch_id, size=size, verbose=True)
+                print(f"* {filename}: Complete? {zip_complete} {errors or ''}")
+                if not zip_complete:
                     verified = False
-                    if not upload:
-                        continue
-                    local = cls.get_abspath(item_id, batch_id, ext="zip", size=size)
-                    remote = Uploader.remote_file(itemname, filename)
-                    if ZipManager.read_entries(local) is None:
-                        print(f"=> Not uploading {filename}: its data fails its checksums")
-                    elif remote and ("size" not in remote or int(remote["size"]) > os.path.getsize(local)):
-                        # A genuine replacement only ever adds covers to archive.org's copy.
-                        print(f"=> Not uploading {filename}: archive.org's copy is larger (or of unknown size) and may hold covers this one lacks")
-                    elif test:
-                        print(f"=> Would upload {filename} to {itemname} [test=True]")
-                    else:
-                        print(f"=> Uploading {filename} to {itemname}")
-                        Uploader.upload(itemname, local)
+                    continue
+                # TODO Uploader.check_item_health(itemname)
+                # to ensure no conflicting tasks/redrows
+                if cls.remote_matches_local(item_id, batch_id, size=size):
+                    print(f"* {filename}: identical copy on archive.org")
+                    continue
+                verified = False
+                if not upload:
+                    continue
+                local = cls.get_abspath(item_id, batch_id, ext="zip", size=size)
+                remote = Uploader.remote_file(itemname, filename)
+                if ZipManager.read_entries(local) is None:
+                    print(f"=> Not uploading {filename}: its data fails its checksums")
+                elif remote and ("size" not in remote or int(remote["size"]) > os.path.getsize(local)):
+                    # A genuine replacement only ever adds covers to archive.org's copy.
+                    print(f"=> Not uploading {filename}: archive.org's copy is larger (or of unknown size) and may hold covers this one lacks")
+                elif test:
+                    print(f"=> Would upload {filename} to {itemname} [test=True]")
+                else:
+                    print(f"=> Uploading {filename} to {itemname}")
+                    Uploader.upload(itemname, local)
 
-                print(f"* Finalize? {finalize and verified}")
-                if finalize and verified:
-                    cls._finalize(item_id, batch_id, test=test)
+            print(f"* Finalize? {finalize and verified}")
+            if finalize and verified:
+                cls._finalize(item_id, batch_id, test=test)
 
     @staticmethod
     def get_pending():
@@ -285,7 +300,7 @@ class Batch:
         return (ITEM_SIZE * int(item_id)) + (BATCH_SIZE * int(batch_id))
 
     @classmethod
-    def finalize(cls, item_id, batch_id, test=True) -> bool:
+    def finalize(cls, item_id, batch_id, test=True, delete_originals=True) -> bool:
         """Point a batch's archived covers at its archive.org zips, then delete
         their local files and the local zips.
 
@@ -293,12 +308,16 @@ class Batch:
         verified, that every zip's data passes its checksums, and that every
         local file it will delete is byte-for-byte the zip entry (size and CRC).
         Otherwise it changes nothing. Returns whether it finalized.
+
+        delete_originals=False repoints the rows and removes the reproducible
+        zips but keeps the irreplaceable local originals, so reclaiming their
+        disk can be a separate, later step (#14884 item 2).
         """
         with nullcontext() if test else archival_lock():
-            return cls._finalize(item_id, batch_id, test=test)
+            return cls._finalize(item_id, batch_id, test=test, delete_originals=delete_originals)
 
     @classmethod
-    def _finalize(cls, item_id, batch_id, test=True) -> bool:
+    def _finalize(cls, item_id, batch_id, test=True, delete_originals=True) -> bool:
         """finalize(), for callers already holding archival_lock()."""
         start_id = cls.batch_start_id(item_id, batch_id)
         if start_id < MIN_ARCHIVABLE_ID:
@@ -333,7 +352,8 @@ class Batch:
         not_repointed = []
         for cover in to_finalize:
             if cdb.update_completed_batch(start_id, ids=[cover.id]) == 1:
-                cover.delete_files()
+                if delete_originals:
+                    cover.delete_files()
             else:
                 not_repointed.append(cover.id)
         if not_repointed:
@@ -446,6 +466,35 @@ class CoverDB:
             **kwargs,
         )
 
+    def get_archived_unfinalized_batch_starts(self, min_id):
+        """Start ids of batches that hold covers marked archived but not yet
+        finalized (still pointing at a local file, not a .zip). These are the
+        batches a rebuild could be owed: the rows claim a zip that may be gone
+        or corrupt, which is why detection reads the db, not only the disk.
+        """
+        rows = self.db.query(
+            f"SELECT DISTINCT id - (id % {BATCH_SIZE}) AS start_id FROM {self.TABLE} "
+            "WHERE archived=true AND failed=false AND (uploaded IS NULL OR uploaded=false) "
+            "AND (filename IS NULL OR filename NOT LIKE '%.zip') AND id>=$min_id "
+            "ORDER BY start_id",
+            vars={"min_id": min_id},
+        )
+        return [r.start_id for r in rows]
+
+    def reset_archived_for_rebuild(self, start_id):
+        """Mark this batch's archived-but-not-finalized covers unarchived so the
+        next archive() rebuilds their zips from the local originals. Never touches
+        a finalized row (filename already a .zip): its only copy may be remote.
+        """
+        end_id = start_id + BATCH_SIZE
+        return self.db.update(
+            self.TABLE,
+            where="id>=$start_id AND id<$end_id AND archived=true AND failed=false "
+            "AND (uploaded IS NULL OR uploaded=false) AND (filename IS NULL OR filename NOT LIKE '%.zip')",
+            vars={"start_id": start_id, "end_id": end_id},
+            archived=False,
+        )
+
     def update_completed_batch(self, start_id, ids):
         """Point exactly `ids` (covers of this batch) at the batch's zips."""
         if not ids:
@@ -531,6 +580,15 @@ def archive(limit=None, start_id=None, end_id=None):
     are still landing in it, so a zip of it would be partial (#9836). Never
     touches covers below MIN_ARCHIVABLE_ID either.
     """
+    with archival_lock():
+        _archive(limit=limit, start_id=start_id, end_id=end_id)
+
+
+def _archive(limit=None, start_id=None, end_id=None):
+    """archive(), for a caller already holding archival_lock(). main() runs it in
+    one lock with the heal and process_pending so the whole run is one critical
+    section (a second invocation then fails fast rather than racing a long heal).
+    """
     cdb = CoverDB()
     max_id = cdb.get_max_id()
     open_batch_start = max_id - (max_id % BATCH_SIZE)
@@ -545,7 +603,7 @@ def archive(limit=None, start_id=None, end_id=None):
             return
         start_id = first - (first % BATCH_SIZE)
 
-    with archival_lock(), ZipManager() as file_manager:
+    with ZipManager() as file_manager:
         if limit:
             covers = cdb.get_unarchived_covers(limit=limit, min_id=MIN_ARCHIVABLE_ID)
         else:
@@ -572,6 +630,66 @@ def archive(limit=None, start_id=None, end_id=None):
             for d in cover.files.values():
                 file_manager.add_file(d.name, filepath=d.path, mtime=cover.timestamp)
             cdb.update(cover.id, archived=True)
+
+
+def find_interrupted_batches():
+    """(item_id, batch_id) of every closed batch whose rows say its covers are
+    archived but whose zips are missing or unreadable on disk — a run killed
+    mid-write (#14884 item 3). Read-only; reads the db so it still fires when the
+    zips are already gone, not only when they are corrupt on disk.
+    """
+    cdb = CoverDB()
+    out = []
+    for start_id in cdb.get_archived_unfinalized_batch_starts(min_id=MIN_ARCHIVABLE_ID):
+        if not cdb.is_batch_closed(start_id):
+            continue
+        item_id, batch_id = Cover.id_to_item_and_batch_id(start_id)
+        if any(not os.path.exists(p := Batch.get_abspath(item_id, batch_id, ext="zip", size=size)) or not ZipManager.is_readable(p) for size in BATCH_SIZES):
+            out.append((item_id, batch_id))
+    return out
+
+
+def heal_interrupted_batch(item_id, batch_id, test=True) -> str:
+    """Recover one interrupted batch so the next archive() rebuilds its zips from
+    the local originals. Returns "healing" if it did (or would), or "page" if it
+    is not safe to touch and a human is needed.
+
+    Only ever moves the corrupt zips aside (never deletes them) and marks rows
+    unarchived; it never deletes an original and never touches archive.org. It
+    refuses — pages — unless every archived cover's original is still on disk,
+    archive.org holds nothing for the batch, and no row is marked failed. Those
+    gates are what make resetting the rows non-destructive.
+    """
+    start_id = Batch.batch_start_id(item_id, batch_id)
+    cdb = CoverDB()
+    # Finalized rows (filename already a .zip) legitimately have no local file; the
+    # remote-copy gate below, not this one, is what guards them.
+    rebuildable = [c for c in (Cover(**c) for c in cdb.get_batch_archived(start_id=start_id)) if not (c.filename or "").endswith(".zip")]
+    reasons = []
+    if missing := sorted(c.id for c in rebuildable if not c.has_valid_files()):
+        reasons.append(f"local originals missing for {missing}")
+    if on_remote := [
+        size or "full" for size in BATCH_SIZES if Uploader.remote_file(*Batch.get_relpath(item_id, batch_id, ext="zip", size=size).split(os.path.sep))
+    ]:
+        reasons.append(f"archive.org already holds {on_remote} (replacing it is #9836 territory)")
+    if cdb.get_batch_failures(start_id=start_id):
+        reasons.append("a cover in the batch is marked failed")
+    if reasons:
+        log(f"PAGE: cannot auto-heal {item_id}_{batch_id}: {'; '.join(reasons)}")
+        return "page"
+    if test:
+        log(f"Would auto-heal {item_id}_{batch_id}: quarantine zips and reset {len(rebuildable)} rows for rebuild")
+        return "healing"
+
+    quarantine = os.path.join(config.get("data_root"), "items", ".quarantine", f"covers_{item_id}_{batch_id}_{int(time.time())}")
+    for size in BATCH_SIZES:
+        path = Batch.get_abspath(item_id, batch_id, ext="zip", size=size)
+        if os.path.exists(path):
+            os.makedirs(quarantine, exist_ok=True)
+            shutil.move(path, os.path.join(quarantine, os.path.basename(path)))
+    reset = cdb.reset_archived_for_rebuild(start_id)
+    log(f"Auto-healing {item_id}_{batch_id}: quarantined corrupt zips, reset {reset} rows; archive() will rebuild from local originals")
+    return "healing"
 
 
 def audit(item_id, batch_ids=(0, 100), sizes=BATCH_SIZES) -> None:
@@ -747,13 +865,28 @@ def main(openlibrary_yml: str, coverstore_yml: str, dry_run: bool = False):
 
     load_config(openlibrary_yml)
     load_config(coverstore_yml)
-    if not dry_run:
-        try:
-            archive()
-        except RuntimeError as e:
-            # e.g. a damaged zip in the lowest batch; batches already zipped can still proceed
-            print(f"archive() stopped: {e}")
-    Batch.process_pending(upload=True, finalize=True, test=dry_run)
+    # Heal, archive and process_pending share ONE lock, so detecting an interrupted
+    # batch, quarantining its zips, resetting its rows and rebuilding them is a single
+    # critical section: a second (hourly) invocation fails fast instead of racing a
+    # heal that may run longer than an hour. A dry run takes no lock, so it can report
+    # alongside a real run. archival_lock is flock-based, so a killed holder's lock is
+    # released by the kernel (reclaimable) while a live holder is never stolen.
+    with nullcontext() if dry_run else archival_lock():
+        for item_id, batch_id in find_interrupted_batches():
+            heal_interrupted_batch(item_id, batch_id, test=dry_run)
+        if not dry_run:
+            try:
+                _archive()
+            except RuntimeError as e:
+                # e.g. a damaged zip in the lowest batch; batches already zipped can still proceed
+                print(f"archive() stopped: {e}")
+        Batch._process_pending(upload=True, finalize=True, test=dry_run)
+    # A batch still interrupted here could not be auto-healed (or was only reported, in a
+    # dry run). Exit non-zero so the stall is not missed: it once printed errors yet exited
+    # 0 and hid for ~25h. (A richer alert, e.g. #13763, can hook this signal later.)
+    if stuck := find_interrupted_batches():
+        print(f"ERROR: cover archival is stuck and needs a human: {['_'.join(b) for b in stuck]}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
