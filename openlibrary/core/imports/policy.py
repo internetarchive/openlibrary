@@ -7,15 +7,16 @@ router and the Courier consult :data:`POLICIES` rather than scattering per-kind
 
 The matrix (ratified):
 
-===========  ==================  ========================================
-kind         who may submit      status on submit
-===========  ==================  ========================================
-create       any account        needs_review, except import-exempt accounts
-edit         ImportsAPIalpha     needs_review (always)
-delete       ImportsAPIalpha     needs_review (always — no exemption)
-create-raw   ImportsAPIalpha     needs_review (always)
-move         (reserved, 501)     --
-===========  ==================  ========================================
+=================  ==================  ========================================
+kind               who may submit      status on submit
+=================  ==================  ========================================
+create             any account        needs_review, except import-exempt accounts
+edit               ImportsAPIalpha     needs_review (always)
+delete             ImportsAPIalpha     needs_review (always — no exemption)
+create-raw         ImportsAPIalpha     needs_review (always)
+create-relational  ImportsAPIalpha     needs_review (always)
+move               (reserved, 501)     --
+=================  ==================  ========================================
 
 ``ImportsAPIalpha`` is an **access** gate (who may call the alpha kinds), not an
 auto-approve grant: an alpha member's edit still lands ``needs_review``.
@@ -38,6 +39,7 @@ PENDING: Final = "pending"
 
 KIND_CREATE: Final = "create"
 KIND_CREATE_RAW: Final = "create-raw"
+KIND_CREATE_RELATIONAL: Final = "create-relational"
 KIND_EDIT: Final = "edit"
 KIND_DELETE: Final = "delete"
 KIND_MOVE: Final = "move"
@@ -84,6 +86,7 @@ POLICIES: Final[dict[str, PatchPolicy]] = {
     KIND_EDIT: PatchPolicy(KIND_EDIT, Access.ALPHA, Review.ALWAYS, "apply_edit"),
     KIND_DELETE: PatchPolicy(KIND_DELETE, Access.ALPHA, Review.ALWAYS, "apply_delete"),
     KIND_CREATE_RAW: PatchPolicy(KIND_CREATE_RAW, Access.ALPHA, Review.ALWAYS, "apply_create_raw"),
+    KIND_CREATE_RELATIONAL: PatchPolicy(KIND_CREATE_RELATIONAL, Access.ALPHA, Review.ALWAYS, "apply_create_relational"),
     KIND_MOVE: PatchPolicy(KIND_MOVE, Access.ALPHA, Review.ALWAYS, "apply_move", implemented=False),
 }
 

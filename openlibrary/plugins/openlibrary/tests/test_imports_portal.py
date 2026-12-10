@@ -70,7 +70,7 @@ def test_supported_capabilities_are_the_shipped_kinds():
     # Book Record and Edit shipped; create-raw (per-entity) and delete ship in alpha.
     # Only move remains unbuilt.
     supported = [cap for category in CATEGORIES for cap in category.capabilities if cap.status is SUPPORTED]
-    assert [cap.id for cap in supported] == ["book-record", "edition-record", "work-record", "author-record", "edit-patch", "delete-records"]
+    assert [cap.id for cap in supported] == ["book-record", "edition-record", "work-record", "author-record", "linked-records", "edit-patch", "delete-records"]
 
 
 def test_every_referenced_record_type_has_a_schema_on_disk():
@@ -117,6 +117,25 @@ def test_create_raw_types_check_the_create_raw_envelope():
     assert spec["preview"] is True
     assert spec["example"]["op"] == "create-raw"
     assert spec["example"]["entity"] == "edition"
+
+
+def test_create_relational_type_checks_the_relational_envelope():
+    # Linked records is a create-relational Patch: one new work with new linked
+    # authors and editions. The playground checks that envelope (alpha -> preview).
+    cap = _cap("linked-records")
+    assert cap.record_type == ""  # a composite envelope, not one record schema
+    spec = build_playground(cap)
+    assert spec["mode"] == "create-relational"
+    assert spec["preview"] is True
+    assert spec["example"]["op"] == "create-relational"
+    assert spec["example"]["work"]["title"]
+    # Authors live on the work, editions carry neither authors nor works.
+    assert "authors" not in spec["example"]["editions"][0]
+    assert "works" not in spec["example"]["editions"][0]
+
+
+def test_create_relational_schema_state_is_alpha():
+    assert _cap("linked-records").schema_state is ALPHA
 
 
 def test_create_examples_only_use_fields_their_schema_allows():
@@ -395,7 +414,7 @@ def test_create_capabilities_have_short_sidebar_labels():
     # The left-sidebar index shows Book/Edition/Work/Author under Create, not the
     # longer card titles ("Book Record", …).
     create = next(c for c in CATEGORIES if c.id == "create")
-    assert [cap.nav_label for cap in create.capabilities] == ["Book", "Edition", "Work", "Author"]
+    assert [cap.nav_label for cap in create.capabilities] == ["Book", "Edition", "Work", "Author", "Linked"]
 
 
 def test_proposed_failures_answer_the_edit_edge_cases():

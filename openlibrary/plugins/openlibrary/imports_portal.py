@@ -271,6 +271,16 @@ _CREATE_RAW_AUTHOR_EXAMPLE = {
     "record": {"name": "Kenneth Grahame", "birth_date": "1859", "death_date": "1932"},
 }
 
+# create-relational: one new Work with the new Authors and Editions that link to it.
+_CREATE_RELATIONAL_EXAMPLE = {
+    "op": "create-relational",
+    "work": {"title": "The Wind in the Willows", "subjects": ["Animals", "Friendship"]},
+    "authors": [{"name": "Kenneth Grahame", "birth_date": "1859"}],
+    "editions": [
+        {"title": "The Wind in the Willows", "publishers": ["Methuen"], "publish_date": "1908", "isbn_13": ["9781234567897"]},
+    ],
+}
+
 CREATE = Category(
     "create",
     "1",
@@ -336,6 +346,22 @@ CREATE = Category(
             record_type="author",
             review_required=True,
             example=_CREATE_RAW_AUTHOR_EXAMPLE,
+            endpoint=IMPORT_API_PATCHES_URL,
+        ),
+        Capability(
+            "linked-records",
+            "1.5",
+            "Linked records (create-relational)",
+            SUPPORTED,
+            "Create one new Work together with the new Authors and Editions that link to it, in a single atomic Patch: "
+            "the Authors are credited on the Work and every Edition references it. Use this when the parent Work does "
+            "not exist yet, so its key is minted as the bundle is saved; to add a record under a Work or Author that "
+            f"already exists, use a create-raw type above. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
+            schema_state=ALPHA,
+            nav_label="Linked",
+            cases=("Create a new Work, its new Author(s) and new Edition(s) at once, with the Editions linked to the Work and the Authors credited on it.",),
+            review_required=True,
+            example=_CREATE_RELATIONAL_EXAMPLE,
             endpoint=IMPORT_API_PATCHES_URL,
         ),
     ),
@@ -1033,6 +1059,7 @@ _OP_MODES = {
     "edition-record": "create-raw",
     "work-record": "create-raw",
     "author-record": "create-raw",
+    "linked-records": "create-relational",
     "move-editions": "move",
     "move-works": "move",
 }

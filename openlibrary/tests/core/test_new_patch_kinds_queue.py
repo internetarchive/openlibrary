@@ -94,3 +94,41 @@ class TestSingleImportDispatchesCreateRaw:
         row = queue_db.select("import_item", where="id=1", vars={})[0]
         assert row.status == "failed"
         assert row.error == "create-raw-invalid"
+
+
+@pytest.mark.usefixtures("mock_site")
+class TestSingleImportDispatchesCreateRelational:
+    def test_creates_the_work_authors_and_editions_linked(self, queue_db, mock_site):
+        item = _queue(
+            queue_db,
+            {
+                "op": "create-relational",
+                "work": {"title": "The Wind in the Willows"},
+                "authors": [{"name": "Kenneth Grahame"}],
+                "editions": [{"title": "The Wind in the Willows", "publishers": ["Methuen"]}],
+            },
+        )
+
+        item.single_import()
+
+        row = queue_db.select("import_item", where="id=1", vars={})[0]
+        assert row.status == "created"
+        # Keys are minted deterministically by mock_site: author, then work, then edition.
+        work = mock_site.get("/works/OL1W")
+        assert row.ol_key == "/works/OL1W"  # the row's ol_key is the new work (the hub)
+        assert work.authors[0]["author"]["key"] == "/authors/OL1A"
+        assert mock_site.get("/authors/OL1A").name == "Kenneth Grahame"
+        # The new edition links back to the freshly minted work.
+        assert mock_site.get("/books/OL1M").dict()["works"] == [{"key": "/works/OL1W"}]
+
+    def test_invalid_create_relational_fails(self, queue_db, mock_site):
+        # A bare work (no linked author or edition) is rejected (use create-raw instead).
+        item = _queue(queue_db, {"op": "create-relational", "work": {"title": "T"}})
+
+        item.single_import()
+
+        row = queue_db.select("import_item", where="id=1", vars={})[0]
+        assert row.status == "failed"
+        assert row.error == "create-relational-invalid"
+        # Nothing was written: no orphan work from a rejected bundle.
+        assert mock_site.get("/works/OL1W") is None

@@ -222,6 +222,33 @@ class TestSubmitPatchesEndpoint:
         assert await fetch_val("SELECT count(*) FROM import_batch", {}) == 1
         assert await fetch_val("SELECT count(*) FROM import_item WHERE batch_id = %(b)s", {"b": receipt["batch_id"]}) == 1
 
+    @staticmethod
+    def _alpha_app() -> FastAPI:
+        app = FastAPI()
+        app.include_router(patches_router)
+        app.add_exception_handler(ImportsProblem, imports_problem_handler)
+        app.dependency_overrides[require_import_account] = lambda: ImportAccount(username="bookservice", is_privileged=False, is_alpha=True)
+        return app
+
+    @pytest.mark.asyncio
+    async def test_post_create_relational_lands_needs_review_with_the_envelope(self, import_pg):
+        patch = {
+            "op": "create-relational",
+            "work": {"title": "The Wind in the Willows"},
+            "authors": [{"name": "Kenneth Grahame"}],
+            "editions": [{"title": "The Wind in the Willows", "publishers": ["Methuen"]}],
+        }
+        app = self._alpha_app()
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            resp = await client.post("/api/import/patches", json={"patch": patch, "uuid": "rel-1"})
+
+        assert resp.status_code == 201
+        receipt = resp.json()
+        assert receipt["status"] == "needs_review"  # alpha-gated kind is always held for review
+        # The stored row carries the full relational envelope for the Courier to apply later.
+        stored = await fetch_val("SELECT data FROM import_item WHERE ia_id = %(u)s", {"u": "rel-1"})
+        assert json.loads(stored) == patch
+
     @pytest.mark.asyncio
     async def test_mid_submit_failure_leaves_zero_batch_and_zero_item(self, import_pg, monkeypatch):
         real_create = import_patches.create_patch

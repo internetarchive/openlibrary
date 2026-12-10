@@ -28,6 +28,7 @@ _ERROR_TITLES = {
     "edit-invalid": "Invalid edit",
     "delete-invalid": "Invalid delete",
     "create-raw-invalid": "Invalid create-raw",
+    "create-relational-invalid": "Invalid create-relational",
     "conflict": "Conflict",
     "bad-request": "Bad request",
     "not-authenticated": "Authentication required",

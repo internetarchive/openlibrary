@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.catalog import add_book
-from openlibrary.core.imports import deletions, edit_submissions, raw_creates
+from openlibrary.core.imports import deletions, edit_submissions, raw_creates, relational_creates
 from openlibrary.core.imports import patches as import_patches
 from openlibrary.core.imports import policy as import_policy
 from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem, not_found, scope_all_forbidden
@@ -342,11 +342,18 @@ def _validate_create_raw(record: dict, uuid: str | None) -> None:
         raise ImportsProblem(422, "create-raw-invalid", "; ".join(errors), uuid=uuid)
 
 
+def _validate_create_relational(record: dict, uuid: str | None) -> None:
+    """Reject a malformed create-relational Patch with a 422 before any write."""
+    if errors := relational_creates.validate_create_relational(record):
+        raise ImportsProblem(422, "create-relational-invalid", "; ".join(errors), uuid=uuid)
+
+
 #: Submit-time validator per kind. Move has none (it 501s before this map).
 _VALIDATORS = {
     import_patches.KIND_EDIT: _validate_edit,
     import_patches.KIND_DELETE: _validate_delete,
     import_patches.KIND_CREATE_RAW: _validate_create_raw,
+    import_patches.KIND_CREATE_RELATIONAL: _validate_create_relational,
     import_patches.KIND_CREATE: _validate_record,
 }
 
@@ -411,6 +418,18 @@ def _preview_create_raw(record: dict) -> dict:
     }
 
 
+def _preview_create_relational(record: dict) -> dict:
+    """Dry-run a create-relational: report the linked records that would be created. Writes nothing."""
+    authors = len(record.get("authors", []))
+    editions = len(record.get("editions", []))
+    return {
+        "op": import_patches.KIND_CREATE_RELATIONAL,
+        "status": "preview",
+        "outcome": "ready",
+        "message": f"would create a new work with {authors} author(s) and {editions} edition(s)",
+    }
+
+
 def _preview(patches: list[tuple[dict, str | None, str]], bulk: bool) -> Response:
     """Dry-run each Patch (create via add_book.load, others via their planner); write nothing."""
     results = []
@@ -424,6 +443,9 @@ def _preview(patches: list[tuple[dict, str | None, str]], bulk: bool) -> Respons
             continue
         if kind == import_patches.KIND_CREATE_RAW:
             results.append(_preview_create_raw(record))
+            continue
+        if kind == import_patches.KIND_CREATE_RELATIONAL:
+            results.append(_preview_create_relational(record))
             continue
         try:
             results.append(add_book.load(dict(record), save=False))

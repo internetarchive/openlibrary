@@ -554,6 +554,30 @@ class ImportItem(web.storage):
         self.set_status("failed", error="create-raw-invalid")
         return None
 
+    def apply_create_relational(self, record: dict) -> Edition | None:
+        """Apply a queued create-relational Patch; map the outcome to the row status.
+
+        Created -> ``created`` with the new work's key; an invalid body or save
+        failure -> ``failed``. The whole bundle is saved atomically, so a failure
+        leaves no record. (See :mod:`openlibrary.core.imports.relational_creates`.)
+        """
+        from openlibrary.core.imports.relational_creates import apply_create_relational
+
+        try:
+            result = apply_create_relational(record)
+        except Exception:
+            logger.exception("create-relational submission apply raised")
+            self.set_status("failed", error="create-relational-apply-error")
+            return None
+
+        if result.created and result.keys:
+            # The bundle's hub is the new work; report it as the row's ol_key.
+            work_key = next(key for key in result.keys if key.startswith("/works/"))
+            self.set_status("created", ol_key=work_key)
+            return site.get().get(work_key)
+        self.set_status("failed", error="create-relational-invalid")
+        return None
+
     def _route_to_needs_review(self, error: str | None = None) -> None:
         """Send a claimed row back to ``needs_review`` without clearing its data."""
         logger.info("route-to-needs-review %s:%s - %s", self.batch_id, self.id, error)
@@ -571,7 +595,7 @@ class ImportItem(web.storage):
         # The policy module owns the kind vocabulary; see #13775 / #14750.
         if (record := self._load_record()) is not None:
             from openlibrary.core.imports.edit_submissions import is_edit_submission
-            from openlibrary.core.imports.policy import KIND_CREATE_RAW, KIND_DELETE, detect_patch_kind
+            from openlibrary.core.imports.policy import KIND_CREATE_RAW, KIND_CREATE_RELATIONAL, KIND_DELETE, detect_patch_kind
 
             if is_edit_submission(record):
                 return self.apply_edit(record)
@@ -581,6 +605,8 @@ class ImportItem(web.storage):
                 return None
             if kind == KIND_CREATE_RAW:
                 return self.apply_create_raw(record)
+            if kind == KIND_CREATE_RELATIONAL:
+                return self.apply_create_relational(record)
 
         try:
             # Avoids a circular import issue.

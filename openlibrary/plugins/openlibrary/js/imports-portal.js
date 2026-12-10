@@ -9,6 +9,7 @@
  *   edit       — the Edit IR has no record schema; check the envelope instead.
  *   delete     — the delete envelope: op plus a keys array of record keys.
  *   create-raw — the create-raw envelope: op, entity and a record object.
+ *   create-relational — one new work with new linked authors and editions.
  *   json       — a type whose submission schema isn't settled; check well-formed
  *                JSON only, and say so.
  */
@@ -146,6 +147,56 @@ function validateCreateRaw(patch) {
     return problems;
 }
 
+/**
+ * Check a create-relational envelope: one new Work with new linked Authors and
+ * Editions. {op: "create-relational", work: {...}, authors: [...], editions: [...]}.
+ * Authors attach to the work and editions reference it, so editions carry no
+ * authors or works field and the work carries no authors field.
+ */
+function validateCreateRelational(patch) {
+    const problems = [];
+    if (patch.op !== 'create-relational') {
+        problems.push({ severity: 'error', message: 'A create-relational Patch needs "op": "create-relational".' });
+    }
+    if (!isObject(patch.work)) {
+        problems.push({ severity: 'error', message: 'create-relational.work must be the new work object.' });
+    } else {
+        if (!patch.work.title) problems.push({ severity: 'error', message: 'work.title is required.' });
+        if ('authors' in patch.work) problems.push({ severity: 'error', message: 'Put new authors in the top-level "authors" array, not on the work.' });
+    }
+    const authors = patch.authors;
+    if (authors !== undefined) {
+        if (!Array.isArray(authors) || authors.length === 0) {
+            problems.push({ severity: 'error', message: '"authors" must be a non-empty array of new author objects.' });
+        } else {
+            for (const author of authors) {
+                if (!isObject(author) || !author.name) problems.push({ severity: 'error', message: 'Each author needs a "name".' });
+            }
+        }
+    }
+    const editions = patch.editions;
+    if (editions !== undefined) {
+        if (!Array.isArray(editions) || editions.length === 0) {
+            problems.push({ severity: 'error', message: '"editions" must be a non-empty array of new edition objects.' });
+        } else {
+            for (const edition of editions) {
+                if (!isObject(edition) || !edition.title) problems.push({ severity: 'error', message: 'Each edition needs a "title".' });
+                else if ('works' in edition) problems.push({ severity: 'error', message: 'Editions link to the new work automatically — omit "works".' });
+                else if ('authors' in edition)
+                    problems.push({ severity: 'error', message: 'Authorship is on the work, not the edition — omit edition "authors".' });
+            }
+        }
+    }
+    if (authors === undefined && editions === undefined) {
+        problems.push({ severity: 'error', message: 'Create at least one linked "authors" or "editions"; for a standalone work use op=create-raw.' });
+    }
+    const known = new Set(['op', 'work', 'authors', 'editions']);
+    for (const name of Object.keys(patch)) {
+        if (!known.has(name)) problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+    }
+    return problems;
+}
+
 /** Check a merge envelope: {merge: {type, master, duplicates: [...]}}. */
 function validateMerge(patch) {
     const problems = [];
@@ -201,6 +252,7 @@ const VALIDATORS = {
     edit: validateEdit,
     delete: validateDelete,
     'create-raw': validateCreateRaw,
+    'create-relational': validateCreateRelational,
     merge: validateMerge,
     move: validateMove,
     schema: validateSchema

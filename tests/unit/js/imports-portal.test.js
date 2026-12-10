@@ -191,6 +191,29 @@ describe('validate (operation envelopes)', () => {
         );
     });
 
+    test('a valid create-relational passes', () => {
+        const patch = { op: 'create-relational', work: { title: 'A Work' }, authors: [{ name: 'Jane Doe' }] };
+        expect(validate(patch, { mode: 'create-relational' })).toEqual([]);
+    });
+
+    test('a create-relational with a bare work points to create-raw', () => {
+        const msgs = messages(validate({ op: 'create-relational', work: { title: 'A Work' } }, { mode: 'create-relational' }));
+        expect(msgs.some(m => /create-raw/.test(m))).toBe(true);
+    });
+
+    test('a create-relational edition carrying authors or works is reported', () => {
+        const authorsOnEdition = validate(
+            { op: 'create-relational', work: { title: 'W' }, editions: [{ title: 'W', authors: [{ name: 'X' }] }] },
+            { mode: 'create-relational' }
+        );
+        expect(messages(authorsOnEdition)).toContain('Authorship is on the work, not the edition — omit edition "authors".');
+        const worksOnEdition = validate(
+            { op: 'create-relational', work: { title: 'W' }, editions: [{ title: 'W', works: [{ key: '/works/OL1W' }] }] },
+            { mode: 'create-relational' }
+        );
+        expect(messages(worksOnEdition)).toContain('Editions link to the new work automatically — omit "works".');
+    });
+
     test('a valid merge passes', () => {
         const patch = { merge: { type: 'author', master: '/authors/OL1A', duplicates: ['/authors/OL2A'] } };
         expect(validate(patch, { mode: 'merge' })).toEqual([]);

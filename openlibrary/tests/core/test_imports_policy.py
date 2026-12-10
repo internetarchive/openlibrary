@@ -7,7 +7,7 @@ live catalog are exercised in the queue/integration tests.
 
 from dataclasses import dataclass
 
-from openlibrary.core.imports import deletions, policy, raw_creates
+from openlibrary.core.imports import deletions, policy, raw_creates, relational_creates
 
 
 @dataclass
@@ -20,6 +20,7 @@ class TestDetectPatchKind:
     def test_explicit_op_wins(self):
         assert policy.detect_patch_kind({"op": "delete", "keys": ["/works/OL1W"]}) == "delete"
         assert policy.detect_patch_kind({"op": "create-raw", "entity": "work", "record": {}}) == "create-raw"
+        assert policy.detect_patch_kind({"op": "create-relational", "work": {"title": "T"}}) == "create-relational"
         assert policy.detect_patch_kind({"op": "move"}) == "move"
 
     def test_edit_keys_infer_edit(self):
@@ -38,7 +39,7 @@ class TestAccessGate:
         assert policy.may_submit("create", Caps(is_alpha=False)) is True
 
     def test_alpha_kinds_require_alpha(self):
-        for kind in ("edit", "delete", "create-raw"):
+        for kind in ("edit", "delete", "create-raw", "create-relational"):
             assert policy.may_submit(kind, Caps(is_alpha=False)) is False
             assert policy.may_submit(kind, Caps(is_alpha=True)) is True
 
@@ -52,7 +53,7 @@ class TestSubmitStatus:
         assert policy.submit_status("create", Caps(is_import_exempt=True)) == "pending"
 
     def test_edit_and_create_raw_always_reviewed_even_for_exempt(self):
-        for kind in ("edit", "create-raw"):
+        for kind in ("edit", "create-raw", "create-relational"):
             assert policy.submit_status(kind, Caps(is_alpha=True, is_import_exempt=True)) == "needs_review"
 
     def test_delete_is_never_exempt(self):
@@ -88,3 +89,39 @@ class TestValidateCreateRaw:
     def test_unknown_record_field_is_rejected(self):
         errors = raw_creates.validate_create_raw({"op": "create-raw", "entity": "author", "record": {"name": "X", "revision": 3}})
         assert errors
+
+
+class TestValidateCreateRelational:
+    def _patch(self, **overrides):
+        patch = {"op": "create-relational", "work": {"title": "A Work"}, "authors": [{"name": "Jane Doe"}]}
+        patch.update(overrides)
+        return patch
+
+    def test_valid_work_with_author(self):
+        assert relational_creates.validate_create_relational(self._patch()) == []
+
+    def test_valid_work_with_edition_only(self):
+        patch = {"op": "create-relational", "work": {"title": "A Work"}, "editions": [{"title": "A Work"}]}
+        assert relational_creates.validate_create_relational(patch) == []
+
+    def test_bare_work_is_rejected_and_points_to_create_raw(self):
+        errors = relational_creates.validate_create_relational({"op": "create-relational", "work": {"title": "A Work"}})
+        assert errors
+        assert "create-raw" in errors[0]
+
+    def test_missing_work_is_rejected(self):
+        assert relational_creates.validate_create_relational({"op": "create-relational", "authors": [{"name": "X"}]})
+
+    def test_author_on_work_is_rejected(self):
+        # Authorship comes from the top-level authors list, never inline on the work.
+        assert relational_creates.validate_create_relational(self._patch(work={"title": "A Work", "authors": []}))
+
+    def test_edition_carrying_works_is_rejected(self):
+        # Editions link to the new work automatically; a `works` field is not allowed.
+        patch = self._patch(editions=[{"title": "A Work", "works": [{"key": "/works/OL1W"}]}])
+        assert relational_creates.validate_create_relational(patch)
+
+    def test_edition_carrying_authors_is_rejected(self):
+        # Authorship is on the work, not the edition (OL's data model).
+        patch = self._patch(editions=[{"title": "A Work", "authors": [{"name": "X"}]}])
+        assert relational_creates.validate_create_relational(patch)
