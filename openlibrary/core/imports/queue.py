@@ -512,6 +512,48 @@ class ImportItem(web.storage):
             self.set_status("failed", error="edit-invalid")
         return None
 
+    def apply_delete(self, record: dict) -> None:
+        """Apply a queued delete Patch; map the outcome to the row status.
+
+        Clean retire -> ``modified`` (a tombstone revision); a missing target or
+        invalid body -> ``failed``. (See :mod:`openlibrary.core.imports.deletions`.)
+        """
+        from openlibrary.core.imports.deletions import apply_delete
+
+        try:
+            result = apply_delete(record)
+        except Exception:
+            logger.exception("delete submission apply raised for %s", record.get("keys"))
+            self.set_status("failed", error="delete-apply-error")
+            return None
+
+        if result.deleted:
+            self.set_status("modified", ol_key=result.keys[0] if result.keys else None)
+        else:
+            self.set_status("failed", error="delete-target-missing")
+        return None
+
+    def apply_create_raw(self, record: dict) -> Edition | None:
+        """Apply a queued create-raw Patch; map the outcome to the row status.
+
+        Created -> ``created`` with the new key; an invalid body or save failure ->
+        ``failed``. (See :mod:`openlibrary.core.imports.raw_creates`.)
+        """
+        from openlibrary.core.imports.raw_creates import apply_create_raw
+
+        try:
+            result = apply_create_raw(record)
+        except Exception:
+            logger.exception("create-raw submission apply raised for %s", record.get("entity"))
+            self.set_status("failed", error="create-raw-apply-error")
+            return None
+
+        if result.created and result.key:
+            self.set_status("created", ol_key=result.key)
+            return site.get().get(result.key)
+        self.set_status("failed", error="create-raw-invalid")
+        return None
+
     def _route_to_needs_review(self, error: str | None = None) -> None:
         """Send a claimed row back to ``needs_review`` without clearing its data."""
         logger.info("route-to-needs-review %s:%s - %s", self.batch_id, self.id, error)
@@ -525,13 +567,20 @@ class ImportItem(web.storage):
 
     def single_import(self) -> Edition | None:
         """Import the item using load(), swallow errors, update status, and return the Edition if any."""
-        # An edit submission (a patch on an existing versioned record) follows a
-        # different apply path than a new-record import. See #14750.
+        # Patch kinds other than a new-record create follow their own apply path.
+        # The policy module owns the kind vocabulary; see #13775 / #14750.
         if (record := self._load_record()) is not None:
             from openlibrary.core.imports.edit_submissions import is_edit_submission
+            from openlibrary.core.imports.policy import KIND_CREATE_RAW, KIND_DELETE, detect_patch_kind
 
             if is_edit_submission(record):
                 return self.apply_edit(record)
+            kind = detect_patch_kind(record)
+            if kind == KIND_DELETE:
+                self.apply_delete(record)
+                return None
+            if kind == KIND_CREATE_RAW:
+                return self.apply_create_raw(record)
 
         try:
             # Avoids a circular import issue.

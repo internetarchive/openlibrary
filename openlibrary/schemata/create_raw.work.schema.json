@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library create-raw Work Patch",
+  "description": "Direct creation of a standalone Work record (alpha; always needs_review).",
+  "type": "object",
+  "required": ["op", "entity", "record"],
+  "additionalProperties": false,
+  "properties": {
+    "op": { "enum": ["create-raw"] },
+    "entity": { "enum": ["work"] },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "$ref": "work.schema.json#/properties/title" },
+        "subtitle": { "$ref": "work.schema.json#/properties/subtitle" },
+        "authors": { "$ref": "work.schema.json#/properties/authors" },
+        "covers": { "$ref": "work.schema.json#/properties/covers" },
+        "links": { "$ref": "work.schema.json#/properties/links" },
+        "subjects": { "$ref": "work.schema.json#/properties/subjects" },
+        "genres": { "$ref": "work.schema.json#/properties/genres" },
+        "lc_classifications": { "$ref": "work.schema.json#/properties/lc_classifications" },
+        "first_publish_date": { "$ref": "work.schema.json#/properties/first_publish_date" },
+        "description": { "$ref": "work.schema.json#/properties/description" },
+        "notes": { "$ref": "work.schema.json#/properties/notes" }
+      }
+    }
+  }
+}

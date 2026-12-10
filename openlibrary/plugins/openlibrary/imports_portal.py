@@ -62,6 +62,9 @@ WORKS_MERGE_URL = "/works/merge"
 AUTHORS_MERGE_URL = "/authors/merge"
 OLCLIENT_URL = "https://github.com/internetarchive/openlibrary-client"
 
+#: The usergroup that gates the alpha patch kinds, as a developer sees it named.
+ALPHA_USERGROUP_NAME = "ImportsAPIalpha"
+
 
 @dataclass(frozen=True)
 class NavItem:
@@ -100,7 +103,7 @@ SECTIONS = (
             NavItem("prepare", "Make your first call"),
             NavItem("batches", "Batches & Projects"),
             NavItem("projects", "Projects"),
-            NavItem("review", "Admin review process"),
+            NavItem("review", "Access & review policy"),
             NavItem("monitoring", "Monitoring your imports"),
             NavItem("api", "The Imports API"),
             NavItem("direct-api", "Direct API"),
@@ -251,12 +254,30 @@ _AUTHOR_RECORD_EXAMPLE = {
     "death_date": "1932",
 }
 
+# create-raw envelopes: a direct, single-record create wrapped as {op, entity, record}.
+_CREATE_RAW_WORK_EXAMPLE = {
+    "op": "create-raw",
+    "entity": "work",
+    "record": {"title": "The Wind in the Willows", "subjects": ["Animals", "Friendship"]},
+}
+_CREATE_RAW_EDITION_EXAMPLE = {
+    "op": "create-raw",
+    "entity": "edition",
+    "record": {"works": [{"key": "/works/OL123W"}], "title": "The Wind in the Willows", "isbn_13": ["9781234567897"]},
+}
+_CREATE_RAW_AUTHOR_EXAMPLE = {
+    "op": "create-raw",
+    "entity": "author",
+    "record": {"name": "Kenneth Grahame", "birth_date": "1859", "death_date": "1932"},
+}
+
 CREATE = Category(
     "create",
     "1",
     "Create records",
     "Add new works, editions and authors to the Catalog. The Book Record is the hybrid entry point that most "
-    "importers use; the record-specific types below are the planned way to target one record type precisely.",
+    "importers use; the create-raw types below target one record type directly (alpha — limited to "
+    f"{ALPHA_USERGROUP_NAME} members during rollout).",
     (
         Capability(
             "book-record",
@@ -278,41 +299,44 @@ CREATE = Category(
         Capability(
             "edition-record",
             "1.2",
-            "Edition Record",
-            PLANNED,
-            "An Edition for an existing Work, naming the parent Work by key.",
-            schema_state=PROPOSED,
+            "Edition (create-raw)",
+            SUPPORTED,
+            f"Create a standalone Edition directly, naming its parent Work by key. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
+            schema_state=ALPHA,
             nav_label="Edition",
-            cases=("Add an Edition under the Work named in `works`.",),
+            cases=("Add an Edition under the Work named in `works`, without the Book Record matching path.",),
             record_type="edition",
-            example=_EDITION_RECORD_EXAMPLE,
+            review_required=True,
+            example=_CREATE_RAW_EDITION_EXAMPLE,
+            endpoint=IMPORT_API_PATCHES_URL,
         ),
         Capability(
             "work-record",
             "1.3",
-            "Work Record",
-            PLANNED,
-            "A Work together with one or more Editions.",
-            schema_state=PROPOSED,
+            "Work (create-raw)",
+            SUPPORTED,
+            f"Create a standalone Work directly. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
+            schema_state=ALPHA,
             nav_label="Work",
-            cases=(
-                "An existing Work is found by `key` and the Editions in `editions` are created as needed.",
-                "A Work `type` is given without a key, with required work-level data, and its Editions are added.",
-            ),
+            cases=("Create a new Work with work-level data, without the Book Record matching path.",),
             record_type="work",
-            example=_WORK_RECORD_EXAMPLE,
+            review_required=True,
+            example=_CREATE_RAW_WORK_EXAMPLE,
+            endpoint=IMPORT_API_PATCHES_URL,
         ),
         Capability(
             "author-record",
             "1.4",
-            "Author Record",
-            PLANNED,
-            "An Author, optionally with one or more Works.",
-            schema_state=PROPOSED,
+            "Author (create-raw)",
+            SUPPORTED,
+            f"Create a standalone Author directly. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
+            schema_state=ALPHA,
             nav_label="Author",
-            cases=("Create a new Author.",),
+            cases=("Create a new Author record directly.",),
             record_type="author",
-            example=_AUTHOR_RECORD_EXAMPLE,
+            review_required=True,
+            example=_CREATE_RAW_AUTHOR_EXAMPLE,
+            endpoint=IMPORT_API_PATCHES_URL,
         ),
     ),
 )
@@ -432,31 +456,28 @@ MOVE = Category(
     ),
 )
 
+_DELETE_EXAMPLE = {"op": "delete", "keys": ["/works/OL123W", "/books/OL1M"]}
+
 DELETE = Category(
     "delete",
     "4",
     "Delete a record",
-    "Remove records from the Catalog. Always queued for review.",
+    f"Retire one or more records by key. Alpha — {ALPHA_USERGROUP_NAME} members only, and ALWAYS held for review: "
+    "no account is ever exempt from review for a delete.",
     (
         Capability(
-            "delete-editions",
+            "delete-records",
             "4.a",
-            "Delete editions",
-            PLANNED,
-            "Remove one or more Editions from an existing Work.",
-            nav_label="Editions",
+            "Delete records",
+            SUPPORTED,
+            "Retire Works, Editions or Authors by key. Each targeted record is tombstoned (saved as `/type/delete`), "
+            f"never hard-deleted. Alpha — {ALPHA_USERGROUP_NAME} members only; always held for review.",
+            schema_state=BETA,
+            nav_label="Delete",
+            cases=("Retire one or more records named in `keys` (`/works/…W`, `/books/…M`, `/authors/…A`).",),
             review_required=True,
-            example={"delete": {"editions": ["/books/OL1M", "/books/OL2M"]}},
-        ),
-        Capability(
-            "delete-work",
-            "4.b",
-            "Delete a work",
-            PLANNED,
-            "Remove a Work and all of its Editions.",
-            nav_label="Work",
-            review_required=True,
-            example={"delete": {"work": "/works/OL123W"}},
+            example=_DELETE_EXAMPLE,
+            endpoint=IMPORT_API_PATCHES_URL,
         ),
     ),
 )
@@ -465,6 +486,31 @@ DELETE = Category(
 # separate Librarian Merge Queue (its own UI + API). It's surfaced as a top-level
 # tab, not a left-sidebar Patch type. We may fold it in as a 5th flavor later.
 CATEGORIES = (CREATE, EDIT, MOVE, DELETE)
+
+
+@dataclass(frozen=True)
+class PolicyRow:
+    """One row of the per-kind permission & review matrix, for developers.
+
+    Mirrors ``openlibrary.core.imports.policy`` — the code that actually enforces
+    it — so the published matrix can't drift from what the server does.
+    """
+
+    kind: str
+    who: str  # who may submit this kind
+    review: str  # when it is held for review
+    live: bool  # whether the kind ships today
+
+
+# The ratified matrix (see openlibrary/core/imports/policy.py). Create is open to
+# everyone; edit/delete/create-raw are limited to ImportsAPIalpha during rollout.
+PATCH_POLICY = (
+    PolicyRow("create", "Any authenticated account", "Held for review, unless your account is import-exempt", True),
+    PolicyRow("edit", f"{ALPHA_USERGROUP_NAME} members", "Always held for review", True),
+    PolicyRow("delete", f"{ALPHA_USERGROUP_NAME} members", "Always held for review — no account is ever exempt", True),
+    PolicyRow("create-raw", f"{ALPHA_USERGROUP_NAME} members", "Always held for review", True),
+    PolicyRow("move", "Reserved", "Not yet available (returns 501)", False),
+)
 
 
 @dataclass(frozen=True)
@@ -974,58 +1020,12 @@ def load_schema(record_type: str) -> SchemaDoc | None:
     )
 
 
-# Mock validation contracts for the types whose real submission schema isn't
-# settled yet, so every Patch type can be exercised in the browser before its
-# backend exists. Each is ``(required, fields)`` for the schema validator; they
-# are deliberately lenient (additionalProperties allowed) so you can experiment,
-# and marked ``preview`` so the result says the contract may still change. When a
-# backend lands in another PR, the real schema replaces the mock here.
-_MOCK_RECORD_CONTRACTS: dict[str, tuple[list[str], dict[str, str]]] = {
-    "edition-record": (
-        ["works", "title", "source_records"],
-        {
-            "works": "array",
-            "title": "string",
-            "subtitle": "string",
-            "source_records": "array",
-            "publishers": "array",
-            "publish_date": "string",
-            "isbn_10": "array",
-            "isbn_13": "array",
-            "number_of_pages": "integer",
-            "physical_format": "string",
-        },
-    ),
-    "work-record": (
-        ["title"],
-        {
-            "type": "object",
-            "title": "string",
-            "subtitle": "string",
-            "authors": "array",
-            "editions": "array",
-            "subjects": "array",
-            "description": "string",
-        },
-    ),
-    "author-record": (
-        ["name"],
-        {
-            "type": "object",
-            "name": "string",
-            "personal_name": "string",
-            "birth_date": "string",
-            "death_date": "string",
-            "bio": "string",
-            "alternate_names": "array",
-        },
-    ),
-}
-
-# Operation types validate their envelope shape rather than a record schema.
+# Operation and envelope types validate their envelope shape rather than a record schema.
 _OP_MODES = {
-    "delete-editions": "delete",
-    "delete-work": "delete",
+    "delete-records": "delete",
+    "edition-record": "create-raw",
+    "work-record": "create-raw",
+    "author-record": "create-raw",
     "move-editions": "move",
     "move-works": "move",
 }
@@ -1038,11 +1038,9 @@ def build_playground(cap: Capability) -> dict:
     the contract, not just a JSON linter. The ``mode`` tells the browser how to
     check it:
 
-      * ``schema`` — required fields + field types (Book Record uses the real
-        published schema; the other create types use a mock contract until their
-        import schema is ratified).
+      * ``schema`` — required fields + field types (Book Record's published schema).
       * ``edit`` — the Edit IR envelope: a target key, ``based_on``, ≥1 verb.
-      * ``delete`` / ``move`` — the operation envelope's shape.
+      * ``create-raw`` / ``delete`` / ``move`` — the operation envelope's shape.
 
     ``preview`` marks a not-yet-ratified contract so the result says it may still
     change. Returns ``{}`` when there's nothing to seed (no example).
@@ -1059,9 +1057,6 @@ def build_playground(cap: Capability) -> dict:
         )
     elif cap.id == "edit-patch":
         base.update(mode="edit", targets=["work", "edition", "author"], verbs=["set", "add", "remove", "unset"])
-    elif cap.id in _MOCK_RECORD_CONTRACTS:
-        required, fields = _MOCK_RECORD_CONTRACTS[cap.id]
-        base.update(mode="schema", required=required, additionalProperties=True, fields=fields)
     elif cap.id in _OP_MODES:
         base.update(mode=_OP_MODES[cap.id])
     return base
@@ -1158,6 +1153,8 @@ class ImportsContext:
     edit_verbs: tuple[EditVerb, ...] = EDIT_VERBS
     submit_concepts: tuple[Concept, ...] = SUBMIT_CONCEPTS
     outcomes: tuple[Outcome, ...] = OUTCOMES
+    patch_policy: tuple[PolicyRow, ...] = PATCH_POLICY
+    alpha_usergroup: str = ALPHA_USERGROUP_NAME
     api_version: str = API_VERSION
     api_endpoints: tuple[ApiEndpoint, ...] = API_ENDPOINTS
     api_patch_request: str = field(default_factory=lambda: json.dumps(_PATCH_SUBMISSION_EXAMPLE, indent=2, ensure_ascii=False))

@@ -114,12 +114,61 @@
         </p>
     </section>
     <section class="ds-section" id="review">
-        <h3 class="ds-section__title">Admin review process</h3>
+        <h3 class="ds-section__title">Access &amp; review policy</h3>
         <p class="ds-section__blurb">
-            When most accounts submit a Batch, its Patches start as <code>needs_review</code> — held for a librarian or staff
-            member to approve on the <a href="#monitoring">batch page</a>. Approved Patches move to <code>pending</code> and the
-            Courier applies them on its next pass. <strong>Admin accounts are the exception</strong>: their Batches skip review
-            and start <code>pending</code>. So Create and Edit Patches are reviewed for everyone except admins.
+            Who may submit each Patch kind, and when it is held for review, is set by one policy — the table below mirrors it.
+            A submitted Patch starts as <code>needs_review</code>, held for a librarian or staff member to approve on the
+            <a href="#monitoring">batch page</a>; approved Patches move to <code>pending</code> and the
+            <a href="#patches">Courier</a> applies them on its next pass.
+        </p>
+        <div class="ds-table-wrap">
+            <table class="ds-table">
+                <thead>
+                    <tr>
+                        <th>Patch kind</th>
+                        <th>Who may submit</th>
+                        <th>Review on submit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in patch_policy %}
+                        <tr>
+                            <td><code>{{ row.kind }}</code>{% if not row.live %} <span class="imports-tag">Reserved</span>{% endif %}</td>
+                            <td>{{ row.who }}</td>
+                            <td>{{ row.review }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="ds-section__blurb">
+            <strong>Alpha rollout.</strong> <code>create</code> is open to every authenticated account. The other write kinds
+            — <code>edit</code>, <code>delete</code> and <code>create-raw</code> — are limited to members of the
+            <code>{{ alpha_usergroup }}</code> group for a small set of use cases while they harden, and will be opened to
+            everyone incrementally. Access to the group is the gate on <em>calling</em> those kinds; it is not an auto-approve
+            grant — an alpha member's edit, delete or create-raw is still held for review.
+        </p>
+        <h4 class="ds-section__title imports-subhead">Am I in <code>{{ alpha_usergroup }}</code>, and can I be added?</h4>
+        <p class="ds-section__blurb">
+            If a <code>create</code> Patch is accepted but an <code>edit</code>, <code>delete</code> or
+            <code>create-raw</code> comes back <code>403</code> (<em>limited to {{ alpha_usergroup }} members</em>), you are not
+            in the group yet. It is granted by hand by Open Library staff during the alpha; ask the team through the community
+            channels, describing the import use case you need it for.
+        </p>
+        <h4 class="ds-section__title imports-subhead">I submitted a Patch — why is it still in review?</h4>
+        <p class="ds-section__blurb">
+            Almost every Patch is held for a human by design, so there is nothing wrong: <code>edit</code>, <code>delete</code>
+            and <code>create-raw</code> are <strong>always</strong> reviewed, for everyone, and a <code>create</code> is reviewed
+            unless your account is import-exempt. Review is manual, so turnaround depends on staff availability; watch the Patch's
+            status on its <a href="#monitoring">batch page</a> or via <code>GET /api/import/patches/{patch_id}</code>.
+        </p>
+        <h4 class="ds-section__title imports-subhead">The docs say my kind shouldn't need review — what's happening?</h4>
+        <p class="ds-section__blurb">
+            Only a <code>create</code> skips review, and only for accounts exempt through the existing import-privilege system
+            (the same accounts the legacy <a href="#direct-api"><code>/api/import</code></a> trusts). A <code>delete</code> is
+            <strong>never</strong> exempt, for any account. If an exempt-looking <code>create</code> still lands
+            <code>needs_review</code>, the account resolving your request isn't the exempt one — check you are authenticated as the
+            account you expect (session vs S3 keys).
         </p>
     </section>
     <section class="ds-section" id="monitoring">

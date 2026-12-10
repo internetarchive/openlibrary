@@ -5,10 +5,12 @@
  * Progressive: the page is readable with this bundle absent.
  *
  * Modes, so the page never claims validation it can't honestly do:
- *   schema — enforce the import schema's required fields and field types.
- *   edit   — the Edit IR has no record schema; check the envelope instead.
- *   json   — a type whose submission schema isn't settled; check well-formed
- *            JSON only, and say so.
+ *   schema     — enforce the import schema's required fields and field types.
+ *   edit       — the Edit IR has no record schema; check the envelope instead.
+ *   delete     — the delete envelope: op plus a keys array of record keys.
+ *   create-raw — the create-raw envelope: op, entity and a record object.
+ *   json       — a type whose submission schema isn't settled; check well-formed
+ *                JSON only, and say so.
  */
 
 const TYPE_CHECKS = {
@@ -101,26 +103,45 @@ function validateEdit(patch, spec) {
  * Check one parsed Patch against its type's spec.
  * Returns a list of {severity, message}; an empty list means it validates.
  */
-/** Check a delete envelope: {delete: {editions: [...]} | {work: "/works/..."}}. */
+const DELETE_PREFIXES = ['/works/', '/books/', '/authors/'];
+
+/** Check a delete envelope: {op: "delete", keys: ["/works/...W", "/books/...M"]}. */
 function validateDelete(patch) {
     const problems = [];
-    const d = patch.delete;
-    if (!isObject(d)) {
-        return [{ severity: 'error', message: 'A delete Patch needs a "delete" object.' }];
+    if (patch.op !== 'delete') {
+        problems.push({ severity: 'error', message: 'A delete Patch needs "op": "delete".' });
     }
-    const hasEditions = Array.isArray(d.editions) && d.editions.length > 0;
-    const hasWork = typeof d.work === 'string';
-    if (!hasEditions && !hasWork) {
-        problems.push({ severity: 'error', message: 'Name editions (an array of keys) or work (a work key) to delete.' });
-    }
-    if (d.editions !== undefined && !Array.isArray(d.editions)) {
-        problems.push({ severity: 'error', message: 'delete.editions must be an array of edition keys.' });
-    }
-    if (d.work !== undefined && typeof d.work !== 'string') {
-        problems.push({ severity: 'error', message: 'delete.work must be a work key, e.g. "/works/OL123W".' });
+    const keys = patch.keys;
+    if (!Array.isArray(keys) || keys.length === 0) {
+        problems.push({ severity: 'error', message: 'A delete Patch needs a non-empty "keys" array of record keys.' });
+    } else {
+        for (const key of keys) {
+            if (typeof key !== 'string' || !DELETE_PREFIXES.some(p => key.startsWith(p))) {
+                problems.push({ severity: 'error', message: `${JSON.stringify(key)}: a delete key must be a /works/, /books/ or /authors/ key.` });
+            }
+        }
     }
     for (const name of Object.keys(patch)) {
-        if (name !== 'delete') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+        if (name !== 'op' && name !== 'keys') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
+    }
+    return problems;
+}
+
+/** Check a create-raw envelope: {op: "create-raw", entity: "work|edition|author", record: {...}}. */
+function validateCreateRaw(patch) {
+    const problems = [];
+    const entities = ['work', 'edition', 'author'];
+    if (patch.op !== 'create-raw') {
+        problems.push({ severity: 'error', message: 'A create-raw Patch needs "op": "create-raw".' });
+    }
+    if (!entities.includes(patch.entity)) {
+        problems.push({ severity: 'error', message: `create-raw.entity must be one of: ${entities.join(', ')}.` });
+    }
+    if (!isObject(patch.record)) {
+        problems.push({ severity: 'error', message: 'create-raw.record must be the new record object.' });
+    }
+    for (const name of Object.keys(patch)) {
+        if (name !== 'op' && name !== 'entity' && name !== 'record') problems.push({ severity: 'error', message: `Unknown key: ${name}` });
     }
     return problems;
 }
@@ -179,6 +200,7 @@ function validateMove(patch) {
 const VALIDATORS = {
     edit: validateEdit,
     delete: validateDelete,
+    'create-raw': validateCreateRaw,
     merge: validateMerge,
     move: validateMove,
     schema: validateSchema

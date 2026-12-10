@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library create-raw Edition Patch",
+  "description": "Direct creation of a standalone Edition record (alpha; always needs_review).",
+  "type": "object",
+  "required": ["op", "entity", "record"],
+  "additionalProperties": false,
+  "properties": {
+    "op": { "enum": ["create-raw"] },
+    "entity": { "enum": ["edition"] },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "works"],
+      "properties": {
+        "title": { "$ref": "edition.schema.json#/properties/title" },
+        "subtitle": { "$ref": "edition.schema.json#/properties/subtitle" },
+        "works": { "$ref": "edition.schema.json#/properties/works" },
+        "authors": { "$ref": "edition.schema.json#/properties/authors" },
+        "publishers": { "$ref": "edition.schema.json#/properties/publishers" },
+        "publish_date": { "$ref": "edition.schema.json#/properties/publish_date" },
+        "publish_places": { "$ref": "edition.schema.json#/properties/publish_places" },
+        "isbn_10": { "$ref": "edition.schema.json#/properties/isbn_10" },
+        "isbn_13": { "$ref": "edition.schema.json#/properties/isbn_13" },
+        "lccn": { "$ref": "edition.schema.json#/properties/lccn" },
+        "oclc_numbers": { "$ref": "edition.schema.json#/properties/oclc_numbers" },
+        "ocaid": { "$ref": "edition.schema.json#/properties/ocaid" },
+        "identifiers": { "$ref": "edition.schema.json#/properties/identifiers" },
+        "languages": { "$ref": "edition.schema.json#/properties/languages" },
+        "number_of_pages": { "$ref": "edition.schema.json#/properties/number_of_pages" },
+        "pagination": { "$ref": "edition.schema.json#/properties/pagination" },
+        "physical_format": { "$ref": "edition.schema.json#/properties/physical_format" },
+        "series": { "$ref": "edition.schema.json#/properties/series" },
+        "covers": { "$ref": "edition.schema.json#/properties/covers" },
+        "links": { "$ref": "edition.schema.json#/properties/links" },
+        "by_statement": { "$ref": "edition.schema.json#/properties/by_statement" },
+        "source_records": { "$ref": "edition.schema.json#/properties/source_records" },
+        "subjects": { "$ref": "edition.schema.json#/properties/subjects" },
+        "description": { "$ref": "edition.schema.json#/properties/description" },
+        "notes": { "$ref": "edition.schema.json#/properties/notes" }
+      }
+    }
+  }
+}
