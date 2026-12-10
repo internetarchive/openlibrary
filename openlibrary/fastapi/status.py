@@ -3,14 +3,15 @@
 The testing-environment endpoints expose the same data that powers the
 /status deploy table, so developers can query it via JSON without a browser.
 
-``/status/testing/stream`` serves the same snapshot as Server-Sent Events,
-cached in ``async_cache``: one fleet-wide compute per _SNAPSHOT_TTL_SECONDS,
-and every mutation invalidates it so every tab sees the result within ~1s.
+``/status/testing/stream`` serves the same snapshot as Server-Sent Events.
+Every mutation publishes on a Valkey channel, so every stream sends the new
+snapshot at once instead of on its next tick.
 """
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -18,6 +19,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.core import async_cache, cache
@@ -33,13 +36,16 @@ from openlibrary.plugins.openlibrary.status import (
     add_prs,
     compute_testing_status,
     deploy_testing_status,
+    forget_github_and_jenkins,
     pull_latest_prs,
     remove_testing_prs,
     restore_prs,
     set_prs_active,
     status_page_values,
 )
+from openlibrary.settings import get_settings
 from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
+from openlibrary.utils.async_utils import cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.fastapi.status")
 
@@ -51,34 +57,45 @@ router = APIRouter(
 pages = APIRouter(route_class=SitePageRoute)
 public_router = APIRouter(tags=["status"])
 
-_STREAM_TICK_SECONDS = 1.0  # per-tab tick; normally a cache hit, no upstream I/O
-_SNAPSHOT_TTL_SECONDS = 5.0  # fleet-wide: at most one upstream compute per window
-_SNAPSHOT_KEY = "status.testing.snapshot"
-_SNAPSHOT_VERSION_KEY = "status.testing.snapshot.version"
-_COMPUTE_LOCK_SECONDS = 30  # longer than a compute takes; a crashed holder frees the lock after this
-_MISSING = object()  # a cached None is a hit
+_STREAM_TICK_SECONDS = 1.0  # per-tab tick; GitHub and Jenkins come from the cache, so a tick is cheap
+_CHANGED_CHANNEL = "status.testing.changed"
 
 
-async def _current_status() -> dict[str, Any] | None:
-    """The panel snapshot, computed at most once per _SNAPSHOT_TTL_SECONDS across every process.
+async def _publish_change() -> None:
+    """After a mutation: wake every stream to send the new snapshot."""
+    if valkey := _valkey():
+        try:
+            await valkey.publish(_CHANGED_CHANNEL, "")
+        except RedisError:
+            logger.warning("Could not publish a status change; streams will see it on their next tick", exc_info=True)
 
-    None (no state file) is cached like any other value, so a stateless
-    instance with N tabs makes zero Jenkins calls.
+
+@cache_per_event_loop
+def _valkey() -> Redis | None:
+    """A client for the change channel, or None when ``async_cache_url`` isn't Valkey."""
+    url = get_settings().async_cache_url
+    return Redis.from_url(url, socket_connect_timeout=0.25, socket_timeout=1) if async_cache.is_redis_url(url) else None
+
+
+async def _wakeups() -> AsyncGenerator[None]:
+    """Yields at once, then whenever a change is published, or after _STREAM_TICK_SECONDS at most.
+
+    The tick still catches what nobody publishes: Jenkins deploy progress and changes on GitHub.
     """
-    # The version is part of the key, so a compute that raced an invalidation writes a key nobody reads.
-    version = await async_cache.cache.get(_SNAPSHOT_VERSION_KEY, default=0)
-    key = f"{_SNAPSHOT_KEY}:{version}"
-    if (snapshot := await async_cache.cache.get(key, default=_MISSING)) is not _MISSING:
-        return snapshot
-    async with async_cache.cache.lock(f"{key}:lock", expire=_COMPUTE_LOCK_SECONDS, check_interval=0.2):
-        # Whoever held the lock before us has usually just set it.
-        return await async_cache.cache.get_or_set(key, compute_testing_status, expire=_SNAPSHOT_TTL_SECONDS)
-
-
-async def _invalidate_cached_snapshot() -> None:
-    """After a mutation: the next tick recomputes once, fleet-wide, and
-    pushes the result to every stream within ~1s."""
-    await async_cache.cache.incr(_SNAPSHOT_VERSION_KEY)
+    if (valkey := _valkey()) is None:
+        while True:
+            yield
+            await asyncio.sleep(_STREAM_TICK_SECONDS)
+    async with valkey.pubsub(ignore_subscribe_messages=True) as pubsub:
+        while True:
+            yield
+            try:
+                if not pubsub.subscribed:
+                    await pubsub.subscribe(_CHANGED_CHANNEL)
+                await pubsub.get_message(timeout=_STREAM_TICK_SECONDS)
+            except RedisError:
+                logger.warning("Status change channel unavailable; ticking instead", exc_info=True)
+                await asyncio.sleep(_STREAM_TICK_SECONDS)
 
 
 class ServerStatus(BaseModel):
@@ -161,7 +178,7 @@ class ActivePRsRequest(PRsRequest):
 @router.get("/status/testing.json", response_model=TestingStatus)
 async def testing_status() -> dict[str, Any]:
     """Return the testing environment status backing the /status deploy table."""
-    result = await _current_status()
+    result = await compute_testing_status()
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No testing state file found")
     return result
@@ -175,14 +192,14 @@ async def _stream_events() -> AsyncIterator[ServerSentEvent]:
     is logged and skipped, so the stream itself never dies.
     """
     last_sent: dict[str, Any] | None = None
-    while True:
-        try:
-            if (payload := await _current_status()) is not None and payload != last_sent:
-                last_sent = payload
-                yield ServerSentEvent(data=payload, event="status")
-        except Exception:
-            logger.warning("Status stream tick failed; retrying next tick", exc_info=True)
-        await asyncio.sleep(_STREAM_TICK_SECONDS)
+    async with aclosing(_wakeups()) as wakeups:
+        async for _ in wakeups:
+            try:
+                if (payload := await compute_testing_status()) is not None and payload != last_sent:
+                    last_sent = payload
+                    yield ServerSentEvent(data=payload, event="status")
+            except Exception:
+                logger.warning("Status stream tick failed; retrying next tick", exc_info=True)
 
 
 @router.get("/status/testing/stream", response_class=EventSourceResponse)
@@ -196,7 +213,7 @@ async def testing_status_stream() -> AsyncIterator[ServerSentEvent]:
 async def add_prs_endpoint(user: Annotated[AuthenticatedUser, Depends(require_maintainer)], data: PRsRequest) -> dict[str, Any]:
     """Add PRs to the testing set."""
     result = await add_prs(data.prs, user.username)
-    await _invalidate_cached_snapshot()
+    await _publish_change()
     return result
 
 
@@ -204,7 +221,7 @@ async def add_prs_endpoint(user: Annotated[AuthenticatedUser, Depends(require_ma
 async def remove_prs(data: PRsRequest) -> dict[str, Any]:
     """Remove PRs from the testing environment state."""
     result = await run_in_threadpool(remove_testing_prs, data.prs)
-    await _invalidate_cached_snapshot()
+    await _publish_change()
     return result
 
 
@@ -212,7 +229,7 @@ async def remove_prs(data: PRsRequest) -> dict[str, Any]:
 async def restore_status(data: PRsRequest) -> dict[str, Any]:
     """Restore PRs with staged removals."""
     result = await run_in_threadpool(restore_prs, data.prs)
-    await _invalidate_cached_snapshot()
+    await _publish_change()
     return result
 
 
@@ -220,7 +237,7 @@ async def restore_status(data: PRsRequest) -> dict[str, Any]:
 async def pull_latest(data: PRsRequest) -> dict[str, bool]:
     """Stage the latest GitHub commit for PRs in the testing set."""
     result = await pull_latest_prs(data.prs)
-    await _invalidate_cached_snapshot()
+    await _publish_change()
     return result
 
 
@@ -228,14 +245,15 @@ async def pull_latest(data: PRsRequest) -> dict[str, bool]:
 async def set_prs_active_endpoint(data: ActivePRsRequest) -> dict[str, Any]:
     """Stage PRs to be enabled or disabled on the next testing deploy."""
     result = await run_in_threadpool(set_prs_active, data.prs, data.active)
-    await _invalidate_cached_snapshot()
+    await _publish_change()
     return result
 
 
 @router.post("/status/refresh")
 async def refresh_status() -> dict[str, bool]:
     """Refresh testing-environment data from GitHub on the next read."""
-    await _invalidate_cached_snapshot()
+    await forget_github_and_jenkins()
+    await _publish_change()
     return {"ok": True}
 
 
@@ -243,7 +261,8 @@ async def refresh_status() -> dict[str, bool]:
 async def deploy_status() -> dict[str, bool | str]:
     """Deploy the staged testing-environment changes."""
     result = await deploy_testing_status()
-    await _invalidate_cached_snapshot()
+    await forget_github_and_jenkins()
+    await _publish_change()
     return result
 
 

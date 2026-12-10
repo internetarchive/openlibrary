@@ -8,12 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from fastapi.sse import ServerSentEvent
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 import openlibrary.fastapi.status as fastapi_status
 import openlibrary.plugins.openlibrary.jenkins as jenkins_module
 import openlibrary.plugins.openlibrary.status as status_module
 from openlibrary.core import async_cache
-from openlibrary.fastapi.status import _current_status, _stream_events
+from openlibrary.fastapi.status import _stream_events
 
 
 @pytest.fixture
@@ -1101,6 +1102,17 @@ def fresh_async_cache():
     asyncio.run(async_cache.cache.clear())
 
 
+@pytest.fixture(autouse=True)
+def offline():
+    """Every mutation computes the snapshot; without this, endpoint tests would reach GitHub and Jenkins."""
+    unavailable = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
+    with (
+        patch("openlibrary.plugins.openlibrary.github.get_github_client", return_value=unavailable),
+        patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, return_value=None),
+    ):
+        yield
+
+
 def test_testing_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     state = _make_state()
@@ -1400,12 +1412,15 @@ def test_refresh_status_endpoint_requires_auth(fastapi_client):
 def test_refresh_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
     """Refresh = invalidate: the next read recomputes from GitHub."""
     mock_maintainer_user(is_maintainer=True)
-    with patch("openlibrary.fastapi.status._invalidate_cached_snapshot", new_callable=AsyncMock) as invalidate:
-        response = fastapi_client.post("/status/refresh", json={})
+    with patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, side_effect=[{"status": "old"}, {"status": "new"}]):
+        assert asyncio.run(status_module._recent_jenkins_status()) == {"status": "old"}
+        with patch("openlibrary.fastapi.status._publish_change", new_callable=AsyncMock) as publish:
+            response = fastapi_client.post("/status/refresh", json={})
+        assert asyncio.run(status_module._recent_jenkins_status()) == {"status": "new"}
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    invalidate.assert_awaited_once_with()
+    publish.assert_awaited_once_with()
 
 
 def test_deploy_status_endpoint_requires_auth(fastapi_client):
@@ -1532,50 +1547,37 @@ def test_remove_prs_endpoint_e2e_stages_never_deployed_pr(fastapi_client, mock_a
 
 
 @pytest.mark.asyncio
-async def test_current_status_shares_one_compute_until_invalidated():
-    payload = status_module.build_testing_status(_make_state(), {}).model_dump()
-    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value=payload) as compute:
-        assert await _current_status() == payload
-        assert await _current_status() == payload
-        assert compute.await_count == 1
+async def test_github_and_jenkins_are_asked_once_per_refresh_window():
+    with (
+        patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
+        patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, return_value={}) as github,
+        patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, return_value=None) as jenkins,
+    ):
+        first = await status_module.compute_testing_status()
+        assert await status_module.compute_testing_status() == first
+    assert (github.await_count, jenkins.await_count) == (1, 1)
 
-        await fastapi_status._invalidate_cached_snapshot()
-        assert await _current_status() == payload
-        assert compute.await_count == 2
 
-
-@pytest.mark.asyncio
-async def test_current_status_computes_once_for_concurrent_callers():
-    async def slow_compute():
-        await asyncio.sleep(0.05)
-        return {"prs": []}
-
-    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=slow_compute) as compute:
-        results = await asyncio.gather(*(_current_status() for _ in range(5)))
-
-    assert results == [{"prs": []}] * 5
-    assert compute.await_count == 1
+async def _age_cached_drift():
+    """Make the cached drift due for a refresh, as if _REFRESH_SECONDS had passed."""
+    [key] = [key async for key in async_cache.cache.scan("*status.testing.drift")]
+    _, value = await async_cache.cache.get(key)
+    await async_cache.cache.set(key, (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1), value), expire=3600)
 
 
 @pytest.mark.asyncio
-async def test_current_status_caches_none():
-    """No state file is the common case on a dev instance; it must not cost a compute per tick."""
-    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value=None) as compute:
-        assert await _current_status() is None
-        assert await _current_status() is None
-    assert compute.await_count == 1
-
-
-@pytest.mark.asyncio
-async def test_current_status_never_serves_a_compute_that_raced_an_invalidation():
-    async def compute_while_a_mutation_lands():
-        await fastapi_status._invalidate_cached_snapshot()
-        return "computed-before-the-mutation"
-
-    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=compute_while_a_mutation_lands):
-        assert await _current_status() == "computed-before-the-mutation"
-    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value="recomputed"):
-        assert await _current_status() == "recomputed"
+async def test_stale_github_info_is_served_while_it_refreshes_in_the_background():
+    stale = {13269: {**status_module.unknown_pr_drift(), "head_sha": "old"}}
+    fresh = {13269: {**status_module.unknown_pr_drift(), "head_sha": "new"}}
+    with (
+        patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
+        patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, side_effect=[stale, fresh]),
+    ):
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"
+        await _age_cached_drift()
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"
+        await asyncio.sleep(0.01)  # the background refresh
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "new"
 
 
 @pytest.mark.asyncio
@@ -1583,13 +1585,93 @@ async def test_status_stream_frames_only_changed_payloads(monkeypatch):
     monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 0.01)
     first = {"deploying": False, "prs": []}
     changed = {"deploying": True, "prs": []}
-    with patch("openlibrary.fastapi.status._current_status", new_callable=AsyncMock, side_effect=[first, first, changed]):
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=[first, first, changed]):
         events = _stream_events()
         assert (await anext(events)).data == first
         # The second tick returned an identical payload — no frame for it, so
         # this anext can only resolve on the third tick's changed payload.
         assert (await anext(events)).data == changed
         await events.aclose()
+
+
+class FakeValkey:
+    """Valkey pub/sub in memory: every subscriber gets every message published after it subscribed."""
+
+    def __init__(self, down=False):
+        self.down = down
+        self.queues: list[asyncio.Queue] = []
+
+    async def publish(self, channel, message):
+        if self.down:
+            raise RedisConnectionError("down")
+        for queue in self.queues:
+            queue.put_nowait(message)
+
+    def pubsub(self, **_):
+        valkey = self
+
+        class PubSub:
+            subscribed = False
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            async def subscribe(self, channel):
+                if valkey.down:
+                    raise RedisConnectionError("down")
+                self.queue = asyncio.Queue()
+                valkey.queues.append(self.queue)
+                self.subscribed = True
+
+            async def get_message(self, timeout):  # noqa: ASYNC109 - redis-py's signature
+                try:
+                    async with asyncio.timeout(timeout):
+                        return await self.queue.get()
+                except TimeoutError:
+                    return None
+
+        return PubSub()
+
+
+@pytest.mark.asyncio
+async def test_status_stream_wakes_on_a_published_change(monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 60)
+    valkey = FakeValkey()
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    first = {"deploying": False, "prs": []}
+    changed = {"deploying": False, "prs": [{"pr": 15092}]}
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=[first, changed]):
+        events = _stream_events()
+        assert (await anext(events)).data == first
+        next_event = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0.01)  # let the stream subscribe and start waiting
+        await fastapi_status._publish_change()
+        assert (await asyncio.wait_for(next_event, timeout=1)).data == changed
+        await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_status_stream_ticks_when_valkey_is_unreachable(monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 0.01)
+    valkey = FakeValkey(down=True)
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    first = {"deploying": False, "prs": []}
+    changed = {"deploying": True, "prs": []}
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=[first, changed]):
+        events = _stream_events()
+        assert (await anext(events)).data == first
+        assert (await asyncio.wait_for(anext(events), timeout=1)).data == changed
+        await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_publish_does_not_fail_the_mutation(monkeypatch):
+    valkey = FakeValkey(down=True)
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    await fastapi_status._publish_change()
 
 
 def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client, mock_authenticated_user, mock_maintainer_user):
@@ -1616,9 +1698,10 @@ def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client,
     assert json.loads(data_line[len("data:") :]) == payload
 
 
-def test_remove_endpoint_invalidates_the_cached_snapshot(fastapi_client, mock_authenticated_user, mock_maintainer_user):
-    """A mutation bumps the snapshot's version key, invalidating it fleet-wide."""
+def test_remove_endpoint_wakes_the_streams(fastapi_client, mock_authenticated_user, mock_maintainer_user, monkeypatch):
     mock_maintainer_user(is_maintainer=True)
+    valkey = MagicMock(publish=AsyncMock())
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
     with (
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
         patch("openlibrary.plugins.openlibrary.status._save_testing_state"),
@@ -1626,4 +1709,4 @@ def test_remove_endpoint_invalidates_the_cached_snapshot(fastapi_client, mock_au
         response = fastapi_client.post("/status/remove", json={"prs": [13269]})
 
     assert response.json()["ok"] is True
-    assert asyncio.run(async_cache.cache.get(fastapi_status._SNAPSHOT_VERSION_KEY)) == 1
+    valkey.publish.assert_awaited_once_with(fastapi_status._CHANGED_CHANNEL, "")

@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_serializer
 from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts import get_current_user
-from openlibrary.core import stats
+from openlibrary.core import async_cache, stats
 from openlibrary.core.env import get_ol_env
 from openlibrary.plugins.openlibrary.github import (
     GitHubAPIError,
@@ -569,8 +569,30 @@ def build_testing_status(state: TestingState, drift_info: dict, merge_conflicts:
     )
 
 
+# GitHub and Jenkins answers are served from the cache and refreshed in the background once they're
+# this old, so a snapshot is cheap enough to rebuild on every stream tick.
+_REFRESH_SECONDS = 5
+_UPSTREAM_TAG = "status.testing.upstream"
+
+
+@async_cache.cache.early(ttl="1h", early_ttl=_REFRESH_SECONDS, key="status.testing.drift", tags=[_UPSTREAM_TAG])
+async def _recent_drift_infos(prs: list[TestingPR]) -> dict[int, dict]:
+    """``_fetch_drift_infos`` for the PRs of whichever call last refreshed it; newer rows show unknown drift until the next refresh."""
+    return await _fetch_drift_infos(prs)
+
+
+@async_cache.cache.early(ttl="1h", early_ttl=_REFRESH_SECONDS, key="status.testing.jenkins", tags=[_UPSTREAM_TAG])
+async def _recent_jenkins_status() -> dict | None:
+    return await jenkins_deploy_status()
+
+
+async def forget_github_and_jenkins() -> None:
+    """Make the next snapshot fetch GitHub and Jenkins again, e.g. after a deploy or on "Refresh"."""
+    await async_cache.cache.delete_tags(_UPSTREAM_TAG)
+
+
 async def load_testing_status() -> TestingStatus | None:
-    """Load the state file and live drift info; None if there is no state file.
+    """Load the state file and recent drift info; None if there is no state file.
 
     The file is read twice: staged flags must come from *after* the slow
     GitHub fetch, not before — otherwise a mutation landing mid-fetch is
@@ -583,7 +605,7 @@ async def load_testing_status() -> TestingStatus | None:
     """
     if (state := _load_testing_state()) is None:
         return None
-    infos = await _fetch_drift_infos(state.prs)
+    infos = await _recent_drift_infos(state.prs)
     if (state := _load_testing_state()) is None:
         return None
     drift_info = _apply_drift_infos(state, infos)
@@ -596,7 +618,7 @@ async def compute_testing_status() -> dict[str, Any] | None:
     state file's time-window guess stands in only when Jenkins is down).
     None means no state file.
     """
-    result, jenkins = await asyncio.gather(load_testing_status(), jenkins_deploy_status())
+    result, jenkins = await asyncio.gather(load_testing_status(), _recent_jenkins_status())
     if result is None:
         return None
     if jenkins:
