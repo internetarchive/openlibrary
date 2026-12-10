@@ -129,6 +129,33 @@ class TestSaveBookHelper:
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
         assert "genres" not in addbook.SaveBookHelper(None, None).process_work(web.storage({"title": "A"}))
 
+    @pytest.mark.parametrize(("saved_ocaid", "copied"), [(None, True), ("homesteaders0000jose", False)])
+    def test_adding_an_ocaid_copies_the_scan_cover(self, monkeypatch, saved_ocaid, copied):
+        admin = mock_user()
+        admin.is_admin = lambda: True
+        monkeypatch.setattr(accounts, "get_current_user", lambda: admin)
+        calls = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: calls.append(edition.key))
+        site.get().save_many(
+            [
+                {"type": {"key": "/type/work"}, "key": "/works/OL1W", "title": "Homesteaders"},
+                {"type": {"key": "/type/edition"}, "key": "/books/OL1M", "title": "Homesteaders", "works": [{"key": "/works/OL1W"}]}
+                | ({"ocaid": saved_ocaid} if saved_ocaid else {}),
+            ]
+        )
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Homesteaders",
+                "edition--title": "Homesteaders",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--ocaid": "homesteaders0000jose",
+            }
+        )
+        addbook.SaveBookHelper(site.get().get("/works/OL1W"), site.get().get("/books/OL1M")).save(formdata)
+        assert site.get().get("/books/OL1M").ocaid == "homesteaders0000jose"
+        assert calls == (["/books/OL1M"] if copied else [])
+
     def test_editing_orphan_creates_work(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
 

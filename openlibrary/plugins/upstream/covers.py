@@ -335,6 +335,21 @@ def apply_cover_changes(
     return new_ids[0] if new_ids else None
 
 
+def copy_scan_cover(edition, *, user) -> int | None:
+    """Copy an edition's Internet Archive scan cover onto it, if it has a scan and has never had a cover; returns the cover id.
+
+    An edition whose `covers` is present but empty had them removed on purpose, so it's left alone.
+    """
+    if edition.type.key != "/type/edition" or not edition.get("ocaid") or edition.get("covers") is not None:
+        return None
+    try:
+        return apply_cover_changes(edition, suggestion="archive-cover", added=[], removed=[], user=user, ip=web.ctx.get("ip", ""))
+    # A scan still being processed has no cover page yet; the cover dialog still suggests it later.
+    except RuntimeError, ValueError:
+        logger.warning("Couldn't copy the scan cover onto %s", edition.key, exc_info=True)
+        return None
+
+
 def _latest(doc):
     """`doc` as stored now, past the site's cache of it."""
     doc._site._invalidate_cache([doc.key])
