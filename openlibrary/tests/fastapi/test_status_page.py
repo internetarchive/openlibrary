@@ -33,6 +33,7 @@ def client(site_page_app, monkeypatch) -> TestClient:
     monkeypatch.setattr(status_module, "status_info", {"Host": "ol-dev1"})
     monkeypatch.setattr(status_module, "get_dev_merged_status", lambda: status_module.DevMergedStatus.from_output(DEV_MERGED_OUTPUT))
     monkeypatch.setattr(status_module, "_load_testing_state", lambda: status_module.TestingState(last_deploy_at="", prs=[]))
+    monkeypatch.setattr(cache, "get_memcache", lambda: SimpleNamespace(get=lambda key: None))
 
     def current_user():
         user = site.get().get_user()
@@ -48,8 +49,8 @@ def test_maintainers_see_build_result_and_panel(client):
     assert "<title>Open Library server status | Open Library</title>" in html
     assert '<a href="https://github.com/internetarchive/openlibrary/pull/14668">#14668: &lt;b&gt;Bulk&lt;/b&gt; search</a>' in html
     assert "<code>origin master</code>" in html
-    assert html.count('<tr class="red">') == 1
-    assert "<td>ol-dev1</td>" in html
+    assert html.count("Merge failed") == 1
+    assert "<dt>Host</dt>" in html
     assert '<ol-testing-environment maintainer="true"' in html
 
 
@@ -68,7 +69,25 @@ def test_production_shows_only_system_info(client, monkeypatch):
 
     assert "Last Build Result" not in html
     assert "maintainers" not in html
-    assert "<td>ol-dev1</td>" in html
+    assert "<dt>Host</dt>" in html
+
+
+def test_status_page_says_how_far_behind_search_is(client, monkeypatch):
+    _saved_progress(monkeypatch, behind=timedelta(hours=3), last_seen=timedelta(seconds=30))
+
+    html = client.get("/status").text
+
+    assert 'status-badge--behind">Behind<' in html
+    assert "Search has every edit made before" in html
+    assert "3 hours ago" in html
+    assert "250" in html
+
+
+def test_status_page_before_the_updater_saves_anything(client):
+    html = client.get("/status").text
+
+    assert 'status-badge--unknown">Unknown<' in html
+    assert "Search has every edit" not in html
 
 
 def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_concurrently):

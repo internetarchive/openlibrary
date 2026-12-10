@@ -177,7 +177,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py status.html.jinja type/author/edit.html type/language/view.html
+#: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py type/author/edit.html type/language/view.html
 msgid "Name"
 msgstr ""
 
@@ -189,7 +189,7 @@ msgstr ""
 msgid "Added Time"
 msgstr ""
 
-#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja status.html.jinja
+#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja
 msgid "Status"
 msgstr ""
 
@@ -712,7 +712,60 @@ msgid "Search is temporarily unavailable. Please try again in a few minutes."
 msgstr ""
 
 #: status.html.jinja
+msgid "Up to date"
+msgstr ""
+
+#: status.html.jinja
+msgid "New edits show up in search within minutes."
+msgstr ""
+
+#: status.html.jinja
+msgid "Behind"
+msgstr ""
+
+#: status.html.jinja
+msgid "Edits made since then don't show up in search yet. They will once search catches up."
+msgstr ""
+
+#: status.html.jinja
+msgid "Stopped"
+msgstr ""
+
+#: status.html.jinja
+msgid "Search hasn't taken in any edits for a while. Edits made since then don't show up in search yet."
+msgstr ""
+
+#: openlibrary/core/edits.py status.html.jinja
+msgid "Unknown"
+msgstr ""
+
+#: status.html.jinja
+msgid "This server can't tell how up to date search is."
+msgstr ""
+
+#: status.html.jinja
 msgid "Server status"
+msgstr ""
+
+#: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja status.html.jinja type/local_id/view.html
+msgid "Search"
+msgstr ""
+
+#: status.html.jinja
+#, python-format
+msgid "Search has every edit made before %(date)s, %(time)s UTC."
+msgstr ""
+
+#: status.html.jinja
+msgid "Newest edit in search"
+msgstr ""
+
+#: status.html.jinja
+msgid "Edits waiting"
+msgstr ""
+
+#: status.html.jinja
+msgid "Last update"
 msgstr ""
 
 #: status.html.jinja
@@ -725,6 +778,10 @@ msgstr ""
 
 #: status.html.jinja
 msgid "View PRs on GitHub"
+msgstr ""
+
+#: status.html.jinja
+msgid "Merge failed"
 msgstr ""
 
 #: status.html.jinja
@@ -2927,10 +2984,6 @@ msgstr ""
 
 #: authors/index.html.jinja
 msgid "Search for an Author"
-msgstr ""
-
-#: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja type/local_id/view.html
-msgid "Search"
 msgstr ""
 
 #: authors/index.html.jinja search/authors.html.jinja
@@ -11354,10 +11407,6 @@ msgstr ""
 
 #: openlibrary/core/bookshelves.py
 msgid "[Record deleted]"
-msgstr ""
-
-#: openlibrary/core/edits.py
-msgid "Unknown"
 msgstr ""
 
 #: openlibrary/core/lending.py

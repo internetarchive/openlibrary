@@ -1,0 +1,109 @@
+/**
+ * Stylesheet entry point for /status (openlibrary/templates/status.html.jinja),
+ * built from the page primitives. page-cookbook.css is the reference for this
+ * import order.
+ */
+@import "base/common.css";
+@import "base/headings.css";
+@import "base/helpers-common.css";
+@import "layout/index.css";
+@import "components/header-bar.css";
+@import "components/skip-link.css";
+@import "components/iaBar.css";
+@import "components/buttonGhost.css";
+@import "components/buttonBtn.css";
+@import "components/page-banner.css";
+@import "components/header.css";
+@import "components/footer.css";
+@import "components/language.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
+
+/* ol-page first: the others refine its link colours at equal specificity. */
+@import "components/ol-page.css";
+@import "components/ol-list.css";
+@import "components/ol-message.css";
+
+/* A state and its colour, beside the heading it describes. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  align-self: center;
+  padding: var(--spacing-3xs) var(--spacing-inline-md);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--border-radius-badge);
+  background: var(--color-surface-sunken);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.status-badge::before {
+  content: "";
+  width: 8px;
+  aspect-ratio: 1;
+  border-radius: var(--border-radius-pill);
+  background: var(--color-neutral-object);
+}
+
+.status-badge--ok {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+
+.status-badge--ok::before {
+  background: var(--color-success-object);
+}
+
+.status-badge--behind {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+
+.status-badge--behind::before {
+  background: var(--color-warning-object);
+}
+
+.status-badge--stalled {
+  border-color: var(--color-error-border);
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+
+.status-badge--stalled::before {
+  background: var(--color-error-object);
+}
+
+/* The one sentence the search section is about. */
+.status-headline {
+  margin-block-end: var(--spacing-stack-sm);
+  font-size: var(--font-size-body-large);
+  line-height: var(--line-height-body);
+  text-wrap: pretty;
+}
+
+.status-summary {
+  margin-block-start: 0;
+}
+
+.status-build {
+  display: grid;
+  gap: var(--spacing-stack-md);
+  min-width: 0;
+}
+
+.status-build pre {
+  overflow-x: auto;
+  margin: 0;
+  font-size: var(--font-size-body-small);
+  white-space: pre-wrap;
+}
+
+.status-build__pr {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
