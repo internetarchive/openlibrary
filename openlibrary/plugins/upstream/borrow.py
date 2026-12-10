@@ -557,7 +557,11 @@ def _seal_bearer(bearer_token: str, ia_userid: str, expiry_seconds: int) -> str:
     is provisioned.
     """
     timestamp = int(time.time() + expiry_seconds)
-    seed = ia_hash("%s-%d" % (ia_userid, timestamp)).encode("utf-8")
+    # The "bearer-" prefix domain-separates this HMAC from make_ia_token's, whose
+    # digest over the same (ia_userid, timestamp) is published in cleartext as
+    # iaAuthToken; without the prefix, anyone who observed an iaAuthToken could
+    # recompute this Fernet key. Petabox must prepend the same prefix.
+    seed = ia_hash("bearer-%s-%d" % (ia_userid, timestamp)).encode("utf-8")
     key = base64.urlsafe_b64encode(hashlib.sha256(seed).digest())
     ciphertext = Fernet(key).encrypt(bearer_token.encode("utf-8")).decode("utf-8")
     return "%d-%s" % (timestamp, ciphertext)

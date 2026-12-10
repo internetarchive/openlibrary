@@ -551,7 +551,7 @@ _IA_SECRET = patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret"
 
 def _derive_key(ia_userid: str, timestamp: str) -> bytes:
     """Reproduce the _seal_bearer key the way Petabox would, from URL inputs."""
-    seed = borrow.ia_hash(f"{ia_userid}-{timestamp}").encode("utf-8")
+    seed = borrow.ia_hash(f"bearer-{ia_userid}-{timestamp}").encode("utf-8")
     return base64.urlsafe_b64encode(hashlib.sha256(seed).digest())
 
 
@@ -582,6 +582,18 @@ class TestSealBearer:
             key = _derive_key("ia_item", timestamp)
         with pytest.raises(InvalidToken):
             Fernet(key).decrypt(ciphertext.encode("utf-8"))
+
+    def test_key_not_derivable_from_cleartext_iaauthtoken_digest(self):
+        # make_ia_token publishes ia_hash("{ia_userid}-{timestamp}") in cleartext
+        # as iaAuthToken. The seal key is domain-separated ("bearer-" prefix), so
+        # that observable digest must NOT reconstruct the key.
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+            timestamp, ciphertext = sealed.split("-", 1)
+            auth_digest = borrow.ia_hash(f"ia_item-{timestamp}")  # what an attacker sees in iaAuthToken
+        attacker_key = base64.urlsafe_b64encode(hashlib.sha256(auth_digest.encode("utf-8")).digest())
+        with pytest.raises(InvalidToken):
+            Fernet(attacker_key).decrypt(ciphertext.encode("utf-8"))
 
 
 class TestMakeBookreaderAuthLink:
