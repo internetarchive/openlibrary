@@ -4,6 +4,7 @@ import contextlib
 import functools
 import ipaddress
 import json
+import logging
 import mimetypes
 import os
 import random
@@ -20,6 +21,8 @@ import httpx
 from cashews import Cache
 
 from openlibrary.utils.async_utils import cache_per_event_loop
+
+logger = logging.getLogger(__name__)
 
 COVERSTORE_USER_AGENT = "Mozilla/5.0 (Compatible; coverstore downloader http://covers.openlibrary.org)"
 # Note: These domains need to also be kept insync with the IA squid proxy
@@ -168,7 +171,11 @@ ol_cache = Cache()
 @functools.cache
 def setup_ol_cache() -> None:
     # cashews' disk backend opens its SQLite files in setup(), so this runs on first use in each worker, never in the gunicorn master.
-    ol_cache.setup(f"disk://?directory=/var/lib/openlibrary/coverstore_cache&size_limit={1024**3}")
+    try:
+        ol_cache.setup(f"disk://?directory=/var/lib/openlibrary/coverstore_cache&size_limit={1024**3}")
+    except Exception:
+        logger.warning("Could not open the disk cache; using an in-memory cache", exc_info=True)
+        ol_cache.setup("mem://?size=10000")
 
 
 def lookup_disk_cached(func):
