@@ -4,7 +4,8 @@ import builtins
 import io
 import json
 import pathlib
-import textwrap
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 import jinja2
@@ -14,15 +15,23 @@ import web
 from bs4 import BeautifulSoup
 from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
-from markupsafe import escape as _markupsafe_escape
+from markupsafe import Markup
 
-from infogami.utils.context import context as infogami_context
+from infogami.utils import macro
 from openlibrary import i18n as i18n_module
+from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
 from openlibrary.core import shell as shell_module
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.fulltext import FulltextRow, Snippet
+from openlibrary.core.helpers import commify, format_decimal
+from openlibrary.core.jinja import get_jinja_env, register_jinja_helpers
+from openlibrary.core.lending import get_read_button_state
+from openlibrary.core.shell import PageMeta, ShellRequest
+from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
+from openlibrary.plugins.upstream.loan_status import LoanStatus
+from openlibrary.plugins.worksearch.results import FulltextHit, TrendingBadge, build_search_result_row
 from openlibrary.utils.request_context import req_context
 
 MACROS_DIR = pathlib.Path(__file__).resolve().parents[3] / "openlibrary" / "macros"
@@ -87,8 +96,7 @@ def _create_validation_env() -> jinja2.Environment:
     env.policies["ext.i18n.trimmed"] = True
 
     # Structural validation renders with ``RenderableUndefined`` data, so
-    # ``tojson`` (used for the search trigger's ``data-i18n`` payloads) must
-    # coerce unknown values instead of raising. ``str(undefined)`` is ``""``.
+    # ``tojson`` must coerce unknown values instead of raising. ``str(undefined)`` is ``""``.
     env.policies["json.dumps_function"] = lambda obj, **kwargs: json.dumps(obj, default=str, **kwargs)
 
     # Stubbed: this env only validates template structure, without infogami's
@@ -101,21 +109,18 @@ def _create_validation_env() -> jinja2.Environment:
 
     env.globals["icon"] = lambda *a, **kw: ""
 
-    # The TestingEnvironment macro renders a Vue component via
-    # render_component(); this env has no component build output, so stub it
-    # the same way render_templetor_template is stubbed above.
-    def _stub_render_component(*a, **kw):
+    # Templates that render a Vue component are passed vue_component_html; this
+    # env has no component build output, so stub it the same way
+    # render_templetor_template is stubbed above.
+    def _stub_vue_component_html(*a, **kw):
         return ""
 
-    env.globals["render_component"] = _stub_render_component
+    env.globals["vue_component_html"] = _stub_vue_component_html
 
     # static_url is a true Jinja global (like icon) — used by many templates.
     # For validation, stub it so it does not require built files on disk.
     env.globals["static_url"] = lambda path: f"/static/{path}"
-
-    env.filters["force_escape"] = lambda s: _markupsafe_escape(str(s).strip())
-
-    env.filters["dedent"] = lambda s: textwrap.dedent(str(s)).strip()
+    register_jinja_helpers(env)
 
     return env
 
@@ -142,8 +147,9 @@ def assert_valid_html(html_string: str) -> None:
         pytest.fail(f"Rendered HTML contains orphan/mismatched tags: {e}")
 
 
-def test_site_layout_template_uses_jinja_template(monkeypatch):
+def test_site_layout_template_uses_jinja_template(monkeypatch, request_context_fixture):
     """The ``site`` pile entry should delegate to the Jinja site wrapper."""
+    request_context_fixture(lang="en")
     rendered = "<html>"
 
     def mock_render(template_name, **kwargs):
@@ -177,7 +183,6 @@ def test_site_layout_template_uses_jinja_template(monkeypatch):
         assert isinstance(layout.header.homepath, str)
         assert isinstance(layout.header.my_books_props, dict)
         assert isinstance(layout.header.browse_links, list)
-        assert isinstance(layout.header.search_modal, shell_module.SearchModalContext)
         assert isinstance(layout.header, shell_module.HeaderContext)
         assert isinstance(layout.head, shell_module.HeadContext)
         # No flat layout keys should leak into root context
@@ -211,6 +216,8 @@ def test_site_layout_template_uses_jinja_template(monkeypatch):
         return rendered
 
     monkeypatch.setattr(jinja_module, "render_jinja_template", mock_render)
+    for key, value in {"path": "/", "host": "localhost", "query": "", "env": {}}.items():
+        monkeypatch.setattr(web.ctx, key, value, raising=False)
 
     site_template = shell_module.SiteLayoutTemplate()
     assert site_template.filename == "openlibrary/templates/shell/base.html.jinja"
@@ -296,6 +303,19 @@ class TestGetJinjaEnv:
         assert "?v=" in result
         upstream_static_url.cache_clear()
         get_jinja_env.cache_clear()
+
+    def test_commify_and_format_decimal_use_request_context_lang(self, monkeypatch, request_context_fixture):
+        """commify and format_decimal read req_context.lang rather than web.ctx.lang."""
+        monkeypatch.setattr(web, "ctx", web.storage())
+        request_context_fixture(lang="de")
+        assert commify(1234) == "1.234"
+        assert format_decimal(3.5) == "3,5"
+
+    def test_commify_list_escapes_text_and_keeps_markup(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        template = get_jinja_env().from_string("{{ items | commify_list }}")
+        rendered = template.render(items=["<b>Ann</b>", Markup('<a href="/a">Bo</a>')])
+        assert rendered == '&lt;b&gt;Ann&lt;/b&gt; and <a href="/a">Bo</a>'
 
     def test_has_autoescape_enabled(self):
         """Should have autoescaping enabled."""
@@ -430,18 +450,130 @@ class TestGetJinjaEnv:
 
 
 def test_ngettext_formats_named_placeholders(request_context_fixture):
-    """Standard Jinja newstyle ngettext formats ``%(num)s`` placeholders.
-
-    Client-fill strings — which must reach the browser with their ``%s``
-    placeholders intact — are built in Python and serialized to JSON rather
-    than rendered through ``_`` (see ``SearchModalContext`` in
-    ``openlibrary/core/shell/search_modal.py``).
-    """
+    """Standard Jinja newstyle ngettext formats ``%(num)s`` placeholders."""
     request_context_fixture(lang="en")
     env = get_jinja_env()
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3) }}").render() == "3 books"
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 1) }}").render() == "1 book"
     assert env.from_string("{{ ngettext('%(num)d book', '%(num)d books', 3, num=7) }}").render() == "7 books"
+
+
+def _sample_search_row() -> dict[str, Any]:
+    """A row with every optional part, built the way the page builds it."""
+    work = {
+        "key": "/works/OL1W",
+        "title": "A Book",
+        "author_key": ["OL21594A"],
+        "author_name": ["Jane Austen"],
+        "first_publish_year": 1813,
+        "edition_count": 2,
+        "ia": ["abook00", "abook01"],
+        "editions": {"docs": [{"key": "/books/OL1M", "title": "A Book", "ia": ["abook00"]}]},
+        "availability": {"is_lendable": True, "available_to_borrow": True},
+    }
+    highlighting = {"subject": ["<em>Fiction</em>"], "chapter": ["OL1M | 1|<em>Chapter</em>|12"]}
+    return {"row": build_search_result_row(work, user=None, highlighting=highlighting, show_librarian_extras=True)}
+
+
+def _sample_read_button() -> dict[str, Any]:
+    button = get_read_button_state("abook00", borrow=True, listen=True, edition_key="OL1M", book_title="A Book")
+    return {"button": button, "edition_key": "OL1M", "track_pattern": "CTAClick|{action}"}
+
+
+def _sample_provider_read_button() -> dict[str, Any]:
+    acquisition = Acquisition(access="borrow", format="web", price=None, url="https://lenny.example/borrow", provider_name="lenny")
+    loan = {"read_url": "https://lenny.example/read", "return_url": "/borrow/lenny/OL1M/return", "expiry": "2026-12-05T00:00:00"}
+    return {
+        "button": ProviderReadButton(acquisition, "Lenny", loan),
+        "edition_key": "OL1M",
+        "track_pattern": "CTAClick|{action}",
+        "show_locate": True,
+        "redirect_to": "/books/OL1M",
+    }
+
+
+def _sample_loan_status() -> dict[str, Any]:
+    doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "loan": {"expiry": "2026-12-05T00:00:00"}}
+    return {"status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True)}
+
+
+def _sample_fulltext_hit() -> dict[str, Any]:
+    row = FulltextRow(ocaid="abook00", snippets=[Snippet([("the ", False), ("whale", True)])], edition={"key": "/books/OL1M", "title": "A Book"})
+    return {"hit": FulltextHit(row, build_search_result_row(row.edition, user=None, cta=False)), "phrase": '"whale"'}
+
+
+# Macro files hold only definitions, so each macro is called with representative arguments.
+SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str, Any]]] = {
+    ("BookByline.html.jinja", "book_byline"): {
+        "author_data": [{"name": "Jane Austen", "url": "/authors/OL21594A", "birth_date": "1775"}, {"name": "Anonymous"}],
+        "limit": 1,
+        "overflow_url": "/works/OL66554W",
+        "show_years": True,
+    },
+    ("BookPreview.html.jinja", "book_preview"): {"ocaid": "abook00"},
+    ("CarouselSkeleton.html.jinja", "carousel_skeleton"): {"title": "Trending", "title_link": True, "header": True, "see_all": True},
+    ("CheckWorldcat.html.jinja", "check_worldcat"): {"edition_key": "OL1M"},
+    ("CodeBlock.html.jinja", "code_block"): {"caller": lambda: "<p>An example</p>"},
+    ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
+    ("FulltextHit.html.jinja", "fulltext_hit"): _sample_fulltext_hit,
+    ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,
+    ("NotInLibrary.html.jinja", "not_in_library"): {},
+    ("PreviewSearchInside.html.jinja", "preview_search_inside"): {"ocaid": "abook00"},
+    ("ReadButton.html.jinja", "read_button"): _sample_read_button,
+    ("ReadingOptionsMenu.html.jinja", "reading_options_menu"): {"edition_key": "OL1M", "listen_url": "/listen", "listen_track_name": "CTAClick|Listen"},
+    ("ReturnForm.html.jinja", "return_form"): {
+        "action_url": "/borrow/ia/abook00",
+        "expiry": datetime(2026, 12, 5),
+        "redirect_to": "/books/OL1M",
+        "track_name": "LoanStatus|ReturnClick",
+    },
+    ("SearchResultsWork.html.jinja", "search_result"): _sample_search_row,
+    ("StarRatingsByline.html.jinja", "star_ratings_byline"): {"ratings_count": 3, "ratings_average": 3.5, "want_to_read_count": 1200},
+    ("StarRatingsComponent.html.jinja", "star_ratings"): {"ratings_count": 3, "ratings_average": 3.5},
+    ("TrendingBadge.html.jinja", "trending_badge"): {"badge": TrendingBadge(1.5, [2, 0, 0, 0, 0, 0, 0, 4])},
+    ("TruncateString.html.jinja", "truncate_string"): {"s": "A long title", "n": 5},
+    ("book_providers/read_button.html.jinja", "provider_read_button"): _sample_provider_read_button,
+}
+
+
+def test_every_sampled_macro_renders_valid_html(request_context_fixture, subtests):
+    request_context_fixture(lang="en")
+    macro.load_macros("openlibrary", lazy=True)
+    env = get_jinja_env()
+    for (template, name), args in SAMPLE_MACRO_CALLS.items():
+        with subtests.test(macro=f"{template}:{name}"):
+            output = getattr(env.get_template(template).module, name)(**(args() if callable(args) else args))
+            assert output.strip()
+            assert_valid_html(str(output))
+
+
+# Where shared component macros live. The design and contribute pages' own macro files are not shared, so not scanned.
+COMPONENT_DIRS = (MACROS_DIR, TEMPLATES_DIR / "book_providers")
+
+
+def _public_macros_of_macro_only_files() -> list[tuple[str, str]]:
+    """Every exported macro in a component file that holds only definitions and imports."""
+    env = get_jinja_env()
+    found = []
+    for directory in COMPONENT_DIRS:
+        for path in sorted(directory.glob("*.jinja")):
+            body = [
+                node
+                for node in env.parse(path.read_text()).body
+                if not (isinstance(node, jinja2.nodes.Output) and all(isinstance(n, jinja2.nodes.TemplateData) and not n.data.strip() for n in node.nodes))
+            ]
+            if any(isinstance(node, jinja2.nodes.Macro) for node in body) and all(
+                isinstance(node, jinja2.nodes.Macro | jinja2.nodes.FromImport | jinja2.nodes.Import) for node in body
+            ):
+                name = path.relative_to(MACROS_DIR if directory == MACROS_DIR else TEMPLATES_DIR).as_posix()
+                found += [(name, node.name) for node in body if isinstance(node, jinja2.nodes.Macro) and not node.name.startswith("_")]
+    return found
+
+
+def test_every_macro_in_a_macro_file_has_a_sample_call():
+    """A macro-only file renders nothing on its own, so only a sample call checks its HTML."""
+    missing = [macro for macro in _public_macros_of_macro_only_files() if macro not in SAMPLE_MACRO_CALLS]
+    assert not missing, f"Add these to SAMPLE_MACRO_CALLS: {missing}"
 
 
 def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests):
@@ -473,61 +605,99 @@ def test_all_jinja_templates_render_valid_html(request_context_fixture, subtests
             assert_valid_html(output)
 
 
-def _render_head(monkeypatch, **ctx_values):
-    """Render shell/head.html.jinja from a real LayoutContext plus per-page ctx.
+def _layout(title: str = "", **page_values) -> shell_module.LayoutContext:
+    req = ShellRequest(path="/", readable_path="/", query_string="", host="localhost")
+    return shell_module.LayoutContext.build(req=req, page=PageMeta(title=title, **page_values), user=None)
 
-    Reset the shared infogami context first so a stray ``cssfile``/``description``
-    etc. left by an earlier test in the same session can't flip the head's
-    defaults (e.g. page-user.css -> page-work.css).
-    """
+
+def _render_head(monkeypatch, _title: str = "", **page_values):
+    """Render shell/head.html.jinja from a real LayoutContext for the given page."""
     env = get_jinja_env()
     monkeypatch.setitem(env.globals, "static_url", lambda p: f"/static/{p}")
-    infogami_context.clear()
-    try:
-        for key, value in ctx_values.items():
-            if key != "_title":
-                infogami_context[key] = value
-        layout = shell_module.LayoutContext.build(title=ctx_values.get("_title", ""))
-        return env.get_template("shell/head.html.jinja").render(layout=layout)
-    finally:
-        infogami_context.clear()
+    return env.get_template("shell/head.html.jinja").render(layout=_layout(_title, **page_values))
 
 
 def test_head_renders_shell(monkeypatch, request_context_fixture):
     """The Jinja head should render canonical URL, title, description and scripts."""
     request_context_fixture(lang="en")
-    html = _render_head(monkeypatch, _title="My <em>Page</em>")
+    html = _render_head(monkeypatch, _title="My Page")
     assert 'rel="canonical"' in html
-    assert "My <em>Page</em> | Open Library" in html
+    assert "<title>My Page | Open Library</title>" in html
     assert "Open Library is an open, editable library catalog" in html
-    assert "window.OL_EXPERIMENTS = {};" in html
-    assert "@licstart" in html
+    assert '<script type="application/json" id="ol-experiments">{}</script>' in html
+    assert '<script src="/static/build/js/matomoSetup.js"' in html
+    assert '<script src="/static/build/js/clientJs.js"></script>' in html
+    assert 'data-days-registered="visitor"' in html
     assert "/static/build/css/page-user.css" in html
 
 
+@pytest.mark.parametrize(
+    ("lang", "expected"),
+    [
+        ("es", '<script src="/static/build/i18n/es.js?v=hash"></script>'),
+        ("en", None),
+        # Not a language code, so it never becomes a path.
+        ("../../x", None),
+    ],
+)
+def test_head_loads_the_javascript_catalog(monkeypatch, request_context_fixture, lang, expected):
+    request_context_fixture(lang=lang)
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", lambda path: f"/static/{path}?v=hash")
+    html = _render_head(monkeypatch)
+    if expected:
+        assert expected in html
+    else:
+        assert "build/i18n/" not in html
+
+
+def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
+    """No file yet (a checkout that hasn't run ``make i18n``): the page loads no catalog and shows English."""
+
+    def missing(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", missing)
+    assert _javascript_catalog_url("es") is None
+
+
 def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):
-    """Bots must not get the Matomo/analytics bootstrap, but keep the license notice."""
+    """Bots must not get the Matomo setup."""
     request_context_fixture(lang="en", is_bot=True)
     html = _render_head(monkeypatch)
-    assert "_paq" not in html
-    assert "_mtm" not in html
-    assert "@licstart" in html
+    assert "matomoSetup.js" not in html
+    # Bots still get the pre-paint layout that CSS keys on client-js.
+    assert "clientJs.js" in html
 
 
-def test_head_escapes_description_but_keeps_title_and_snippets_raw(monkeypatch, request_context_fixture):
-    """``description``/``robots`` are escaped; title, links and metatags stay raw HTML."""
+def test_head_omits_analytics_when_the_page_disables_it(monkeypatch, request_context_fixture):
+    request_context_fixture(lang="en")
+    assert "matomoSetup.js" not in _render_head(monkeypatch, disable_analytics=True)
+
+
+def test_head_escapes_page_values_unless_markup(monkeypatch, request_context_fixture):
+    """Title, links and metatags are escaped like description, unless they're Markup (web.py's, already escaped)."""
     request_context_fixture(lang="en")
     html = _render_head(
         monkeypatch,
         _title="<em>Raw</em>",
         description="a <b> & c",
         robots="noindex,nofollow",
-        links=['<link rel="alternate" href="/x">'],
-        metatags=['<meta name="custom" content="v">'],
+        links=('<link rel="alternate" href="/x">',),
+        metatags=('<meta name="custom" content="v">',),
     )
     assert "a &lt;b&gt; &amp; c" in html
     assert '<meta name="robots" content="noindex,nofollow" />' in html
-    assert "<em>Raw</em> | Open Library" in html
+    assert "&lt;em&gt;Raw&lt;/em&gt; | Open Library" in html
+    assert "&lt;link rel=&#34;alternate&#34; href=&#34;/x&#34;&gt;" in html
+    assert '<meta name="custom"' not in html
+
+    html = _render_head(
+        monkeypatch,
+        _title=Markup("Tom &amp; Jerry"),
+        links=(Markup('<link rel="alternate" href="/x">'),),
+        metatags=(Markup('<meta name="custom" content="v">'),),
+    )
+    assert "<title>Tom &amp; Jerry | Open Library</title>" in html
     assert '<link rel="alternate" href="/x">' in html
     assert '<meta name="custom" content="v">' in html
 
@@ -549,7 +719,7 @@ def test_head_embeds_sentry_config_when_enabled(monkeypatch, request_context_fix
     html = _render_head(monkeypatch)
     assert '<meta name="sentry-trace" content="TRACE">' in html
     assert '<meta name="baggage" content="BAGGAGE">' in html
-    assert 'window.OL_SENTRY = {"dsn": "https://x"};' in html
+    assert '<script type="application/json" id="ol-sentry-config">{"dsn": "https://x"}</script>' in html
 
 
 def test_site_shell_renders_with_real_layout_context(monkeypatch, request_context_fixture):
@@ -562,8 +732,7 @@ def test_site_shell_renders_with_real_layout_context(monkeypatch, request_contex
     env = get_jinja_env()
     monkeypatch.setitem(env.globals, "static_url", lambda p: f"/static/{p}")
     monkeypatch.setitem(env.globals, "icon", lambda *a, **kw: "")
-    monkeypatch.setitem(env.globals, "render_templetor_template", lambda name, *a, **kw: "")
-    layout = shell_module.LayoutContext.build(title="Shell Test")
+    layout = _layout("Shell Test")
     html = env.get_template("shell/base.html.jinja").render(page="<p>hi</p>", layout=layout)
     assert "<head>" in html
     assert "<title>Shell Test | Open Library</title>" in html
@@ -571,22 +740,20 @@ def test_site_shell_renders_with_real_layout_context(monkeypatch, request_contex
     assert "<p>hi</p>" in html
 
 
-def test_header_search_i18n_attributes_are_json_with_raw_placeholders(monkeypatch, request_context_fixture):
-    """The search trigger ships client-fill strings as JSON with ``%s`` intact.
-
-    These strings are interpolated in the browser (``sprintf``), so they are
-    built in Python and serialized — never rendered through Jinja's formatting
-    ``_``, which would turn ``"See %s book"`` into ``"See {} book"``.
-    """
+def test_third_party_scripts_load_async(monkeypatch, request_context_fixture):
+    """donate.js and athena.js come from archive.org; a slow fetch must not block rendering."""
     request_context_fixture(lang="en")
     env = get_jinja_env()
     monkeypatch.setitem(env.globals, "static_url", lambda p: f"/static/{p}")
     monkeypatch.setitem(env.globals, "icon", lambda *a, **kw: "")
-    layout = shell_module.LayoutContext.build(title="x")
-    html = env.get_template("shell/header.html.jinja").render(layout=layout)
-    trigger = BeautifulSoup(html, "lxml").find("button", class_="search-bar-trigger")
-    availability = json.loads(trigger["data-i18n"])
-    strings = json.loads(trigger["data-i18n-ui"])
-    assert availability["all"]["label"] == "All books"
-    assert strings["seeOne"] == "See %s book"
-    assert strings["resultsAnnounce"] == "Showing %s of %s results"
+    layout = _layout()
+    soup = BeautifulSoup(env.get_template("shell/base.html.jinja").render(page="", layout=layout), "lxml")
+
+    donate = soup.find("script", src=layout.donate_script_url)
+    assert donate is not None
+    assert donate.has_attr("async")
+    assert donate["data-platform"] == "ol"
+
+    athena = soup.find("script", src="/cdn/archive.org/athena.js")
+    assert athena is not None
+    assert athena.has_attr("async")

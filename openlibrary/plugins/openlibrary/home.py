@@ -2,16 +2,18 @@
 
 import logging
 import random
+import re
 
 import web
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from infogami.utils.view import render_template
+from openlibrary.accounts import get_current_user
 from openlibrary.core import admin, cache, env
 from openlibrary.core.helpers import commify
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary import home_genres
+from openlibrary.plugins.openlibrary import home_genres, home_member
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_blog_feeds,
@@ -21,7 +23,7 @@ from openlibrary.plugins.worksearch import search, subjects
 from openlibrary.plugins.worksearch.code import work_search_async
 from openlibrary.utils import dateutil
 from openlibrary.utils.async_utils import async_bridge
-from openlibrary.utils.request_context import caching_prethread, get_request_lang, req_context
+from openlibrary.utils.request_context import caching_prethread, get_request_lang, req_context, set_context_from_legacy_web_py
 
 logger = logging.getLogger("openlibrary.home")
 
@@ -177,6 +179,18 @@ def get_cached_homepage():
     return page
 
 
+# The signed-in reader's heading in the cached page (home/member_skeleton.html.jinja), which says "Welcome back" to everyone.
+GREETING_TITLE = re.compile(r'(<h2 [^>]*id="home-now-title"[^>]*>).*?(</h2>)', re.DOTALL)
+
+
+def greet(body: str, user) -> str:
+    """The cached home page `body` with its heading greeting `user` by name, when they have one worth greeting by."""
+    if not (name := home_member.greeting_name(user)):
+        return body
+    greeting = web.websafe(_("Welcome back, %(name)s", name=name))
+    return GREETING_TITLE.sub(lambda m: m[1] + greeting + m[2], body, count=1)
+
+
 class home(delegate.page):
     path = "/"
 
@@ -189,6 +203,8 @@ class home(delegate.page):
         # when homepage is cached, home/index.html template
         # doesn't run ctx.setdefault to set the cssfile so we must do so here:
         web.template.Template.globals["ctx"]["cssfile"] = "home"
+        if user := get_current_user():
+            homepage_data = homepage_data | {"__body__": greet(homepage_data["__body__"], user)}
         return web.template.TemplateResult(homepage_data)
 
 
@@ -207,6 +223,7 @@ def get_random_borrowable_ebook_keys(count: int, language: str | None = None) ->
         fields=["key"],
         rows=count,
         sort=f"random_{random.random()} desc",
+        request_label="RANDOM_BOOK",
     )["docs"]
     return [doc["key"] for doc in docs]
 
@@ -233,6 +250,7 @@ def get_featured_subjects():
     # web.ctx must be initialized as it won't be available to the background thread.
     if "env" not in web.ctx:
         delegate.fakeload()
+        set_context_from_legacy_web_py()
 
     FEATURED_SUBJECTS = [
         {
@@ -311,7 +329,7 @@ def get_featured_subjects():
             "emoji": "🔬",
         },
     ]
-    return [{**subject, **(subjects.get_subject(subject["key"], limit=0) or {})} for subject in FEATURED_SUBJECTS]
+    return [{**subject, **(subjects.get_subject(subject["key"], limit=0, request_label="FEATURED_SUBJECTS") or {})} for subject in FEATURED_SUBJECTS]
 
 
 def get_cached_featured_subjects():
@@ -345,6 +363,7 @@ def get_featured_genres():
     """Tiles for home/browse_stacks.html.jinja, Featured first. A genre without picked covers gets no tile."""
     if "env" not in web.ctx:
         delegate.fakeload()
+        set_context_from_legacy_web_py()
     picked = home_genres.load_tile_covers()
     # Fall back to the picked Featured covers when the live query is empty (Solr error, or a dev index with no trending data).
     picked = {**picked, home_genres.FEATURED["slug"]: get_featured_tile_covers() or picked.get(home_genres.FEATURED["slug"], [])}

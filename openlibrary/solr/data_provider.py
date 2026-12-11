@@ -24,16 +24,32 @@ from openlibrary.core import ia
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.ratings import Ratings, WorkRatingsSummary
-from openlibrary.solr.utils import get_solr_base_url
-from openlibrary.utils import extract_numeric_id_from_olid
+from openlibrary.solr.utils import get_httpx_client, get_solr_base_url
+from openlibrary.utils import extract_numeric_id_from_olid, request_context
 
 if typing.TYPE_CHECKING:
     from infogami.infobase.client import Site
+    from openlibrary.core.models import ThingReferenceDict
 
 logger = logging.getLogger("openlibrary.solr.data_provider")
 
 IA_METADATA_FIELDS = ("identifier", "boxid", "collection", "access-restricted-item")
 OCAID_PATTERN = re.compile(r"^[^\s&#?/]+$")
+SUPPORTED_WORK_TAG_FIELDS = (
+    "genres",
+    "subgenres",
+    "audiences",
+    "content_warnings",
+    "content_formats",
+    "literary_forms",
+    "awards",
+)
+
+
+def normalize_tag(tag: str | ThingReferenceDict) -> ThingReferenceDict:
+    """Normalize a tag key or reference to a standard thing reference."""
+    key = tag["key"] if isinstance(tag, dict) else tag
+    return {"key": key}
 
 
 def get_data_provider(type="default"):
@@ -119,22 +135,21 @@ class DataProvider:
             return []
 
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get(
-                    "https://archive.org/advancedsearch.php",
-                    timeout=30,  # The default is silly short
-                    headers={
-                        "x-application-id": "ol-solr",
-                    },
-                    params={
-                        "doc_ids": ",".join(ocaids),
-                        "rows": len(ocaids),
-                        "fl": ",".join(IA_METADATA_FIELDS),
-                        "output": "json",
-                        # This is only available from prod
-                        **({} if get_ol_env().LOCAL_DEV else {"service": "metadata__unlimited"}),
-                    },
-                )
+            r = await get_httpx_client().get(
+                "https://archive.org/advancedsearch.php",
+                timeout=30,  # The default is silly short
+                headers={
+                    "x-application-id": "ol-solr",
+                },
+                params={
+                    "doc_ids": ",".join(ocaids),
+                    "rows": len(ocaids),
+                    "fl": ",".join(IA_METADATA_FIELDS),
+                    "output": "json",
+                    # This is only available from prod
+                    **({} if get_ol_env().LOCAL_DEV else {"service": "metadata__unlimited"}),
+                },
+            )
             r.raise_for_status()
             return r.json()["response"]["docs"]
         except HTTPError:
@@ -150,11 +165,10 @@ class DataProvider:
     @staticmethod
     async def _get_lite_metadata_direct(ocaid: str):
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get(
-                    f"https://archive.org/metadata/{ocaid}/metadata",
-                    timeout=30,  # The default is silly short
-                )
+            r = await get_httpx_client().get(
+                f"https://archive.org/metadata/{ocaid}/metadata",
+                timeout=30,  # The default is silly short
+            )
             r.raise_for_status()
             response = r.json()
             if "error" not in response:
@@ -207,14 +221,16 @@ class DataProvider:
                 self.ia_cache[doc["identifier"]] = doc
 
         missing_ocaids = [ocaid for ocaid in valid_ocaids if ocaid not in self.ia_cache]
-        missing_ocaid_batches = list(itertools.batched(missing_ocaids, 6, strict=False))
-        for missing_batch in missing_ocaid_batches:
-            # Start them all async
-            tasks = [asyncio.create_task(self._get_lite_metadata_direct(ocaid)) for ocaid in missing_batch]
-            for task in tasks:
-                lite_metadata = await task
-                if lite_metadata:
-                    self.ia_cache[lite_metadata["identifier"]] = lite_metadata
+        # At most 6 requests at a time, starting the next as soon as one finishes, so a slow item doesn't hold up the others.
+        limit = asyncio.Semaphore(6)
+
+        async def fetch_direct(ocaid: str):
+            async with limit:
+                return await self._get_lite_metadata_direct(ocaid)
+
+        for lite_metadata in await asyncio.gather(*(fetch_direct(ocaid) for ocaid in missing_ocaids)):
+            if lite_metadata:
+                self.ia_cache[lite_metadata["identifier"]] = lite_metadata
 
     def preload_editions_of_works(self, work_keys: Iterable[str]):
         """
@@ -349,17 +365,19 @@ class DatabaseDataProvider(DataProvider):
         from infogami.utils import delegate
 
         # web.ctx might not be defined at this time -_-
-        self.get_site = lambda: site or web.ctx.site
+        self.get_site = lambda: site or request_context.site.get()
 
         if not db:
             infogami._setup()
             delegate.fakeload()
+            request_context.site.set(web.ctx.site)
+            request_context.req_context.set(request_context.create_context_for_script())
 
-            from openlibrary.core.db import get_db
+            from openlibrary.core.db import get_db  # noqa: TID251
 
             self.db = get_db()
             covers_db_parameters = web.config.db_parameters | {"db": "coverstore"}
-            self.covers_db = web.database(**covers_db_parameters)
+            self.covers_db = web.database(**covers_db_parameters)  # noqa: TID251
         else:
             self.db = db
 
@@ -377,6 +395,7 @@ class DatabaseDataProvider(DataProvider):
         self.preload_documents0(keys2)
         self._preload_works()
         self._preload_authors()
+        self._preload_tags()
         self._preload_editions()
         await self._preload_metadata_of_editions()
         self.preload_cover_dimensions()
@@ -428,6 +447,15 @@ class DatabaseDataProvider(DataProvider):
                 keys.extend(a["author"]["key"] for a in doc["authors"])
             if doc and doc["type"]["key"] == "/type/edition" and doc.get("authors"):
                 keys.extend(a["key"] for a in doc["authors"])
+        self.preload_documents0(list(set(keys)))
+
+    def _preload_tags(self):
+        """Preloads tags (genres, etc.) for all works in the cache."""
+        keys = []
+        for doc in self.cache.values():
+            if doc and doc["type"]["key"] == "/type/work":
+                for field in SUPPORTED_WORK_TAG_FIELDS:
+                    keys.extend(normalize_tag(t)["key"] for t in doc.get(field, []))
         self.preload_documents0(list(set(keys)))
 
     def find_redirects(self, key):
@@ -534,7 +562,7 @@ class DatabaseDataProvider(DataProvider):
     @typing.override
     def get_work_reading_log(self, work_key: str) -> WorkReadingLogSolrSummary:
         work_id = extract_numeric_id_from_olid(work_key)
-        counts = Bookshelves.get_work_summary(work_id)
+        counts = Bookshelves.get_work_summary_sync(work_id)
         return cast(
             WorkReadingLogSolrSummary,
             {
@@ -545,25 +573,24 @@ class DatabaseDataProvider(DataProvider):
 
     @typing.override
     async def get_trending_data(self, work_key: str) -> dict:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                get_solr_base_url() + "/get",
-                params={
-                    "id": work_key,
-                    "fl": ",".join(  # noqa: FLY002
-                        (
-                            "trending_score_hourly_sum",
-                            "trending_score_hourly_*",
-                            "trending_score_daily_*",
-                            "trending_z_score",
-                        )
-                    ),
-                },
-            )
-            response.raise_for_status()
-            solr_doc = response.json()["doc"] or {}
+        response = await get_httpx_client().get(
+            get_solr_base_url() + "/get",
+            params={
+                "id": work_key,
+                "fl": ",".join(  # noqa: FLY002
+                    (
+                        "trending_score_hourly_sum",
+                        "trending_score_hourly_*",
+                        "trending_score_daily_*",
+                        "trending_z_score",
+                    )
+                ),
+            },
+        )
+        response.raise_for_status()
+        solr_doc = response.json()["doc"] or {}
 
-            return {field: solr_doc.get(field, 0) for field in get_all_trending_fields()}
+        return {field: solr_doc.get(field, 0) for field in get_all_trending_fields()}
 
     def clear_cache(self):
         super().clear_cache()

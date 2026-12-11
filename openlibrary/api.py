@@ -28,6 +28,8 @@ import web
 
 logger = logging.getLogger("openlibrary.api")
 
+DEFAULT_USER_AGENT = f"OpenLibraryAPIClient/{__version__} (+https://github.com/internetarchive/openlibrary)"
+
 
 class OLError(Exception):
     def __init__(self, e):
@@ -38,8 +40,12 @@ class OLError(Exception):
 
 
 class OpenLibrary:
-    def __init__(self, base_url="https://openlibrary.org"):
+    def __init__(self, base_url="https://openlibrary.org", user_agent=DEFAULT_USER_AGENT):
+        """
+        :param user_agent: sent with every request, so the server's operators can tell which script made it
+        """
         self.base_url = base_url.rstrip("/") if base_url else "https://openlibrary.org"
+        self.user_agent = user_agent
         self.cookie = None
 
     def _request(
@@ -53,7 +59,7 @@ class OpenLibrary:
     ):
         logger.info("%s %s", method, path)
         url = self.base_url + path
-        headers = headers or {}
+        headers = {"User-Agent": self.user_agent, **(headers or {})}
         params = params or {}
         if self.cookie:
             headers["Cookie"] = self.cookie
@@ -117,6 +123,10 @@ class OpenLibrary:
         if "Set-Cookie" in response.headers:
             cookies = response.headers["Set-Cookie"].split(",")
             self.cookie = ";".join([c.split(";")[0] for c in cookies])
+
+        status = response.code if isinstance(response, OLError) else response.status_code
+        cookie_names = [c.split("=", 1)[0].strip() for c in (self.cookie or "").split(";") if "=" in c]
+        logger.info("login status=%s location=%s cookies=%s", status, response.headers.get("Location"), cookie_names)
 
     def get(self, key, v=None):
         response = self._request(key + ".json", params={"v": v} if v else {})

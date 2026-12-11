@@ -43,7 +43,7 @@ Local dev runs a single Solr container at `http://localhost:8983`. The `OL_SOLR_
 | `openlibrary/plugins/worksearch/schemes/authors.py` | `AuthorSearchScheme`. |
 | `openlibrary/plugins/worksearch/schemes/editions.py` | `EditionSearchScheme` — for the edition block-join subquery. |
 | `openlibrary/fastapi/search.py` | FastAPI endpoint definitions: `/search.json`, `/search/carousels.json`, etc. |
-| `scripts/solr_updater/solr_updater.py` | The long-running daemon that tails the Infobase changelog and calls `update_keys()`. |
+| `scripts/solr_updater/solr_updater.py` | The long-running daemon that reads edits (the `transaction` table by default, or the Infobase write log) and calls `update_keys()`. |
 | `scripts/solr_updater/trending_updater.py` | Separate daemon that writes trending scores into Solr. |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker). |
 | `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts both daemons. |
@@ -67,15 +67,18 @@ Subjects are **not stored as documents**. They are derived at query time from wo
 
 `scripts/solr_updater/solr_updater.py` is a long-running daemon that keeps the index current:
 
-1. On startup, reads a **state file** (`/solr-updater-data/solr_state`) containing the last consumed changelog offset, formatted as `YYYY-MM-DD:N` (e.g. `2023-02-11:4217`).
-2. Polls the **Infobase changelog** at `http://{infobase_host}/openlibrary.org/log/{offset}?limit=100`, which returns up to 100 log records and the new offset.
-3. Extracts the affected OL keys from each log record and passes them to `update_keys()`.
-4. Persists the new offset to the state file after each batch.
-5. On empty response, waits and retries.
+It reads edits from one of two sources, chosen with `--source` (`SOLR_UPDATER_SOURCE` in compose):
+
+- **`infobase`**: polls the Infobase write log at `http://{infobase_host}/openlibrary.org/log/{offset}?limit=100` and saves the log offset (`YYYY-MM-DD:N`, e.g. `2023-02-11:4217`) in its state file (`STATE_FILE`, e.g. `/solr-updater-data/solr-update.offset`).
+- **`database`** (default): reads Infobase's `transaction` table directly (`scripts/solr_updater/transaction_log.py`). Each row lists the keys and revisions a save changed; the previous revision in `data` gives the keys a document stopped referencing (e.g. the work an edition moved away from). Transaction ids are handed out before commit, so ids that aren't visible yet are re-read until they commit or are rolled back. Its offset is saved next to the Infobase log's, e.g. `/solr-updater-data/solr-update.transactions-offset.json` containing `{"transaction": 4027, "force_update": 6}`, and each batch logs how far behind the newest edit it is.
+
+Each source keeps its own offset file. On startup, if the other source ran more recently, it replays from the beginning of the day the other one had reached, so switching back and forth never skips an edit. With no saved offset, `--initial-state` sets the start (an Infobase offset, or for `database` also a UTC date or datetime); otherwise it is the beginning of today.
+
+**Admin force-updates** (`/admin/solr`) overwrite the `solr-force-update` store document; the Infobase source sees each write in the log. The document also keeps the last 100 requests with an increasing `seq`, and the database source remembers the last `seq` it indexed, so it doesn't miss an overwritten request and never writes to the database.
 
 A second daemon, `trending_updater.py`, runs in parallel and writes trending scores from the OL DB into Solr periodically.
 
-The `docker/ol-solr-updater-start.sh` entrypoint starts both. The OSP (Open Syllabus Project) dump is downloaded on startup from IA to `/solr-updater-data/osp_totals.db`.
+The `docker/ol-solr-updater-start.sh` entrypoint starts both. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
 
 ### Indexing flow
 
@@ -83,7 +86,7 @@ The `docker/ol-solr-updater-start.sh` entrypoint starts both. The OSP (Open Syll
 OL database (postgres/infobase)
     │
     │  solr-updater daemon
-    │  polls /log/{offset} → extract changed keys
+    │  reads the Infobase log or the transaction table → extract changed keys
     ▼
 openlibrary/solr/update.py → update_keys()
     │  runs [EditionSolrUpdater, WorkSolrUpdater, AuthorSolrUpdater, ListSolrUpdater]
@@ -236,7 +239,8 @@ All `*.json` endpoints are defined in `openlibrary/fastapi/search.py`, served by
 | `POST /search/carousels.json` | `search_carousels_json()` | Up to 20 queries in one call. Used by OPDS. Max 20. (PR #12987) |
 | `GET /search` (HTML) | `search` in `worksearch/code.py` | Search results page — facets, ISBN redirect, spellcheck. |
 | `GET /subjects/{key}` | `subjects` in `worksearch/subjects.py` | Subject page: works list + related subjects. |
-| `GET /search/subjects` | `subject_search` in `worksearch/code.py` | Subject autocomplete (HTML). |
+| `GET /search/inside` | `search_inside()` in `fastapi/search.py` | Full-text search inside books (HTML). |
+| `GET /search/subjects` (HTML) | `search_subjects()` in `fastapi/search.py` | Subject search page. web.py's `subject_search` renders the same template until production routes it. |
 | `GET /search/authors` | `author_search` in `worksearch/code.py` | Author search (HTML). |
 | `GET /advancedsearch` | `advancedsearch` in `worksearch/code.py` | Advanced search form (HTML). |
 

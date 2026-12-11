@@ -26,11 +26,15 @@ from openlibrary.coverstore.utils import (
     changequery,
     download_external_image,
     get_async_session,
+    is_allowed_default_redirect_url,
     ol_get,
     ol_things,
+    safe_redirect_target,
     safeint,
 )
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.plugins.upstream.utils import setup_requests
+from openlibrary.utils.request_context import site
 
 if coverstore_config := os.getenv("COVERSTORE_CONFIG"):
     load_config(coverstore_config)
@@ -238,10 +242,17 @@ def get_details(coverid: int, size: CoverSizeLower = "") -> PartialCoverDetails 
     return db.details(coverid)
 
 
+# olcovers338-olcovers368 don't exist on archive.org (checked 2026-09-30, #13770), so the
+# covers they would hold (3,380,000-3,689,999) fall through to local lookup instead.
+MISSING_CLUSTER_ITEMS: Final = range(338, 369)
+
+
 def is_cover_in_cluster(coverid: int) -> bool:
     """Returns True if the cover is moved to archive.org cluster.
     It is found by looking at the config variable max_coveritem_index.
     """
+    if coverid // IMAGES_PER_ITEM in MISSING_CLUSTER_ITEMS:
+        return False
     try:
         return coverid < IMAGES_PER_ITEM * config.get("max_coveritem_index", 0)
     except TypeError, ValueError:
@@ -316,7 +327,9 @@ def _serve_default(default: str) -> Response:
     if config.default_image and default.lower() != "false" and not is_valid_url(default):
         media_type = mimetypes.guess_type(config.default_image)[0] or "image/jpeg"
         return Response(content=read_file(config.default_image), media_type=media_type)
-    elif is_valid_url(default):
+    # GHSA-8ffj: only 303 to a vetted OL/IA/cover host, never an arbitrary
+    # attacker-supplied ?default= URL (open redirect / phishing).
+    elif is_allowed_default_redirect_url(default):
         return RedirectResponse(default, status_code=303)
     else:
         return Response(status_code=404)
@@ -370,7 +383,7 @@ async def _serve_cover(request: Request, category: CoverCategory, key: str, valu
     try:
         from openlibrary.coverstore import archive
 
-        if d.id >= 8_000_000 and d.uploaded:
+        if d.id >= archive.MIN_ARCHIVABLE_ID and d.uploaded:
             url = archive.Cover.get_cover_url(d.id, size=size, protocol=request.url.scheme)
             # A 302 isn't cacheable unless it says so, and this one never changes.
             return RedirectResponse(url, status_code=302, headers=headers)
@@ -429,6 +442,8 @@ def query(
     details: Annotated[str, Query()] = "false",
     cmd: Annotated[str | None, Query()] = None,
 ) -> Response:
+    if callback and not JS_CALLBACK_RE.match(callback):
+        return Response(content="Invalid callback", status_code=400, media_type="text/plain")
     olids: str | list[str] | None = olid
     if olid and "," in olid:
         olids = olid.split(",")
@@ -456,7 +471,7 @@ def query(
 
     json_data = json.dumps(payload)
     content = f"{callback}({json_data});" if callback else json_data
-    return Response(content=content, media_type="text/javascript")
+    return Response(content=content, media_type="text/javascript", headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/{category}/touch", include_in_schema=False)
@@ -471,7 +486,7 @@ def touch(
         return Response(content=f"no such id: {cover_id}", media_type="text/plain")
 
     db.touch(cover_id)
-    return RedirectResponse(redirect_url or request.headers.get("referer") or "/", status_code=303)
+    return RedirectResponse(safe_redirect_target(redirect_url or request.headers.get("referer")), status_code=303)
 
 
 @router.post("/{category}/delete", include_in_schema=False)
@@ -486,7 +501,7 @@ def delete(
 
     db.delete(cover_id)
     if redirect_url:
-        return RedirectResponse(redirect_url, status_code=303)
+        return RedirectResponse(safe_redirect_target(redirect_url), status_code=303)
     return Response(content="cover has been deleted successfully.", media_type="text/plain")
 
 
@@ -502,8 +517,10 @@ async def upload(
     failure_url: Annotated[str | None, Form()] = None,
 ) -> Response:
     referer = request.headers.get("referer")
-    success = success_url or referer or "/"
-    failure = failure_url or referer or "/"
+    # Validate the caller-supplied redirect targets so upload cannot be used as
+    # an open redirect (same class as GHSA-8ffj).
+    success = safe_redirect_target(success_url or referer)
+    failure = safe_redirect_target(failure_url or referer)
 
     def error(code__msg: tuple[int, str]) -> RedirectResponse:
         code, msg = code__msg
@@ -540,7 +557,7 @@ def render_list_preview_image(lst_key: str):
     locations to create a new image for social-card"""
     from openlibrary.core.lists.model import List
 
-    lst = cast(List, web.ctx.site.get(lst_key))
+    lst = cast(List, site.get().get(lst_key))
     five_covers = itertools.islice(
         (cover for seed in lst.get_seeds() if seed._type != "subject" and (cover := seed.get_cover())),
         0,

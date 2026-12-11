@@ -1,5 +1,54 @@
 #!/bin/bash
 
+# Colors for what needs attention. Decided once, here: inside $(green ...) the output
+# is a pipe, not the terminal. Plain when output isn't a terminal (e.g. piped into tee)
+# or NO_COLOR is set.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    red() { printf '\033[31m%s\033[0m' "$*"; }
+    yellow() { printf '\033[33m%s\033[0m' "$*"; }
+    green() { printf '\033[32m%s\033[0m' "$*"; }
+    bold() { printf '\033[1m%s\033[0m' "$*"; }
+else
+    red() { printf '%s' "$*"; }
+    yellow() { printf '%s' "$*"; }
+    green() { printf '%s' "$*"; }
+    bold() { printf '%s' "$*"; }
+fi
+
+# The same for stderr, decided when printed: $(...) captures stdout, not stderr.
+stderr_red() {
+    if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
+        printf '\033[31m%s\033[0m' "$*"
+    else
+        printf '%s' "$*"
+    fi
+}
+
+# Background jobs are stopped, and their output removed, on any exit: background jobs in
+# a script ignore Ctrl-C and would keep running. An EXIT trap, since some failures
+# `exit 1` without going through clean_exit. `jobs -p` lists only jobs still running.
+JOB_OUTPUT_DIR=$(mktemp -d)
+
+stop_background_jobs() {
+    kill $(jobs -p) 2>/dev/null || true
+    rm -rf "$JOB_OUTPUT_DIR"
+}
+
+trap stop_background_jobs EXIT
+
+# Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
+# so each new connection costs two handshakes. ssh fails if the socket's path is 104
+# bytes or longer. Exported for restart_servers.sh and are_servers_in_sync.sh.
+# Skipped on MSYS2/Cygwin (e.g. Git Bash), whose ssh can't pass file descriptors over the
+# control socket, so every multiplexed session fails with "failed to receive fd 0 from client".
+case "$OSTYPE" in
+    msys* | cygwin*) ;;
+    *)
+        ssh() { command ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/ol-deploy-%C" -o ControlPersist=5m "$@"; }
+        export -f ssh
+        ;;
+esac
+
 clean_exit() {
     if [ -d "$DEPLOY_DIR" ]; then
         cleanup "$DEPLOY_DIR"
@@ -8,12 +57,12 @@ clean_exit() {
 }
 
 handle_error() {
-    echo -e "\n\nERR" >&2
+    echo -e "\n\n$(stderr_red ERR)" >&2
     clean_exit
 }
 
 handle_exit() {
-    echo -e "\n\nSIGINT" >&2
+    echo -e "\n\n$(stderr_red SIGINT)" >&2
     clean_exit
 }
 
@@ -30,15 +79,43 @@ mkdir -p $DEPLOY_DIR
 WEB_HOSTNAMES="ol-web0 ol-web2 ol-web3"
 # Note: ol-solr0 and ol-solr2 are currently excluded due to a version
 # upgrade pending full reindex
-ALL_HOSTNAMES="ol-home0 ol-covers0 ol-www0 $WEB_HOSTNAMES"
+ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1 $WEB_HOSTNAMES"
 SERVER_SUFFIX=${SERVER_SUFFIX:-".us.archive.org"}
 
+# `deploy.sh auto`, or AUTO=1: run the wizard unattended. Every question takes its
+# default, the Slack announcements are skipped, and anything that would wait for someone
+# to fix a problem ends the deploy instead. Exported so it survives the wizard restarting
+# itself after a pull, and reaches deploy_k8s.py.
+if [ "${1:-}" == "auto" ]; then
+    AUTO=1
+fi
+export AUTO=${AUTO:-""}
 KILL_CRON=${KILL_CRON:-""}
 SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
 # Set by check_nginx_config when the gate is skipped, so the end-of-deploy
 # summary can say so too; see the comment on SKIP_NGINX_CHECK there.
 NGINX_CHECK_SKIPPED=0
-LATEST_TAG=$(curl -s https://api.github.com/repos/internetarchive/openlibrary/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p')
+# Set when the wizard's pre-flight checks pass, so the olsystem step it runs a minute
+# later skips them. The openlibrary step, after the olbase build, checks again.
+PREFLIGHT_PASSED=""
+# The openlibrary commit this deploy ships: its code, and the olbase image built from it,
+# openlibrary/olbase:<first 12 characters>. Set once, by resolve_deploy_sha, so a merge
+# during the deploy doesn't change what it ships.
+DEPLOY_SHA=${DEPLOY_SHA:-""}
+# The digest of openlibrary/olbase:<DEPLOY_SHA's first 12 characters>; see fetch_olbase_digest.
+OLBASE_DIGEST=""
+# GET <path> from GitHub's API. Through gh when it's logged in: without it, GitHub allows
+# 60 requests an hour per IP, which a shared office IP can run out of.
+github_api() {
+    local response
+    if response=$(gh api "$1" 2>/dev/null); then
+        echo "$response"
+    else
+        curl -s "https://api.github.com/$1"
+    fi
+}
+
+LATEST_TAG=$(github_api repos/internetarchive/openlibrary/releases/latest | jq -r '.tag_name // empty')
 # Convert "deploy-2026-05-19-at-19-10" to "2026-05-19T19:10" (replace "-at-" with "T" and the final "-" in the time with ":")
 LATEST_TAG_TIMESTAMP=$(echo "$LATEST_TAG" | sed 's/^deploy-//; s/-at-/T/; s/-\([0-9][0-9]\)$/:\1/')
 RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...master"
@@ -62,10 +139,133 @@ cleanup() {
     rm -rf $TMP_DIR
 }
 
-# Show a looping y/n prompt
+# Where the deploy announcements go: channels in the "archive" Slack workspace, which
+# slack_message opens in the Slack app on 1, 2, 3...
+SLACK_TEAM=T03ST9K7K
+SLACK_CHANNEL_NAMES=(openlibrary-g openlibrary open-librarians-g)
+SLACK_CHANNEL_IDS=(C0ETZV72L C075DJ6G1 C0119PRDV46)
+
+# Put $1 on the clipboard with whatever this machine has. Returns 1 if there was no
+# clipboard tool and it asked the terminal to copy instead, which may not have worked.
+copy_to_clipboard() {
+    local tool
+    for tool in pbcopy wl-copy "xclip -selection clipboard" "xsel --clipboard --input" clip.exe; do
+        if command -v "${tool%% *}" >/dev/null 2>&1 && printf '%s' "$1" | $tool 2>/dev/null; then
+            return 0
+        fi
+    done
+    # OSC 52: iTerm2, kitty, WezTerm, Windows Terminal and others support it, also over
+    # SSH; macOS Terminal.app doesn't.
+    printf '\033]52;c;%s\a' "$(printf '%s' "$1" | base64 | tr -d '\n')"
+    return 1
+}
+
+# Open Slack channel <id> in the Slack app (macOS `open`, Linux `xdg-open`).
+open_slack_channel() {
+    local url="slack://channel?team=$SLACK_TEAM&id=$1" opener
+    for opener in open xdg-open; do
+        if command -v "$opener" >/dev/null 2>&1 && "$opener" "$url" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Show a message to paste into Slack, set apart so it's clear what to copy, under a
+# checklist: c copies it, 1, 2, 3... open each channel in the Slack app, and each gets a
+# ✓ once done. Returns on Enter. On a terminal the checklist updates in place.
+slack_message() {
+    local heading=$1 message=$2 key i line note copied="" opened=()
+    local hint="  Press c, then 1-${#SLACK_CHANNEL_NAMES[@]} to open each channel and paste. Press Enter once it's posted everywhere."
+    if [ -n "$AUTO" ]; then
+        echo "[Info] Not announcing (auto): ${heading#\[Now\] }"
+        return
+    fi
+    if [ -t 1 ]; then
+        # Two blank lines at the end: the checklist and hint, redrawn below.
+        printf '\033[1m%s\033[0m\n\n\033[1;36m%s\033[0m\n\n\n\n' "$heading" "$message"
+    else
+        printf '%s\n\n%s\n\n' "$heading" "$message"
+    fi
+    note=$hint
+    while true; do
+        line="  $(bold c) copy message${copied:+ $(green ✓)}"
+        for i in "${!SLACK_CHANNEL_NAMES[@]}"; do
+            line+="   $(bold $((i + 1))) #${SLACK_CHANNEL_NAMES[$i]}${opened[$i]:+ $(green ✓)}"
+        done
+        if [ -t 1 ]; then
+            printf '\033[2A\r\033[K%s\n\033[K\033[2m%s\033[0m' "$line" "$note"
+        else
+            printf '%s\n%s\n' "$line" "$note"
+        fi
+        read -r -s -n 1 key || key=""  # no more input: same as Enter
+        note=$hint
+        if [[ "$key" =~ ^[Cc]$ ]]; then
+            copied=1
+            if ! copy_to_clipboard "$message"; then
+                note="  Asked your terminal to copy it; if pasting doesn't work, select the message and copy it."
+            fi
+        elif [[ "$key" =~ ^[1-9]$ ]] && [ "$key" -le "${#SLACK_CHANNEL_NAMES[@]}" ]; then
+            i=$((key - 1))
+            if open_slack_channel "${SLACK_CHANNEL_IDS[$i]}"; then
+                opened[$i]=1
+            else
+                note="  Couldn't open Slack here; go to #${SLACK_CHANNEL_NAMES[$i]} yourself."
+            fi
+        elif [ -z "$key" ]; then
+            if [ -t 1 ]; then
+                printf '\n'
+            fi
+            break
+        fi
+        if [ -t 1 ]; then
+            printf '\n'  # the redraw starts two lines up from a fresh line
+        fi
+    done
+}
+
+# Throw away keys pressed during a long wait, so they can't answer the next question.
+discard_typeahead() {
+    [ -t 0 ] && python3 -c 'import sys, termios; termios.tcflush(sys.stdin, termios.TCIFLUSH)' 2>/dev/null || true
+}
+
+# Ask <prompt> and set the variable <name> to the answer, or to <default> on Enter.
+# With AUTO, take <default> without asking, and print the question so the log shows it.
+ask() {
+    local name=$1 default=$2 prompt=$3 reply
+    if [ -n "$AUTO" ]; then
+        echo "$prompt $default (auto)"
+        reply=$default
+    else
+        read -r -p "$prompt" reply
+        reply=${reply:-$default}
+    fi
+    printf -v "$name" '%s' "$reply"
+}
+
+stop_unattended() {
+    echo "$(red "[Error] Stopping the unattended deploy: this needs someone to fix it (see above).")"
+    clean_exit
+}
+
+# Wait for Enter after <prompt>, for someone to fix what failed. With AUTO no one will,
+# so end the deploy instead.
+pause() {
+    if [ -n "$AUTO" ]; then
+        stop_unattended
+    fi
+    read -r -p "$1"
+}
+
+# Show a looping y/n prompt. With AUTO the answer is no: these ask whether to go ahead
+# despite a problem.
 wait_yn() {
     local prompt=$1
 
+    if [ -n "$AUTO" ]; then
+        echo "$prompt n (auto)"
+        stop_unattended
+    fi
     while true; do
         read -p "$prompt (y/n) " yn
         case $yn in
@@ -76,129 +276,70 @@ wait_yn() {
     done
 }
 
-check_crons() {
-    # Check if any critical cron jobs are running:
-    CRITICAL_JOBS="oldump.sh|process_partner_data.sh|update_stale_work_references.py|promise_batch_imports.py"
-
-    echo ""
-    echo -n "Checking for running critical cron jobs... "
-    RUNNING_CRONS=$(ssh ol-home0.us.archive.org ps -ef | grep -v grep | grep -E "$CRITICAL_JOBS" || true)
-
-    # If KILL_CRON is an empty string and there are running jobs, exit early
-    if [ -z "$KILL_CRON" ] && [ -n "$RUNNING_CRONS" ]; then
-        echo "✗"
-        echo "Critical cron jobs are currently running. Halting deployment:"
-        echo "$RUNNING_CRONS"
-        echo ""
-        echo "Set KILL_CRON=1 and run script again to override."
-        echo ""
-        exit 1
-    else
-        echo "✓"
-    fi
-}
-
+# Look for uncommitted changes in <repo dir> on every server, which the deploy would
+# overwrite, and ask whether to go on if there are any.
 check_for_local_changes() {
-    SERVER=$1
-    REPO_DIR=$2
-
-    echo -n "   $SERVER ... "
-
-    # First check if it doesn't exist
-    if ! ssh $SERVER "test -d $REPO_DIR"; then
-        echo "✓ ($REPO_DIR doesn't exist, will be created on deploy)"
-        return
-    fi
-
-    # Not a git repo yet (e.g. partial failure before git init) -- skip check
-    if ! ssh $SERVER "test -d $REPO_DIR/.git"; then
-        echo "✓ ($REPO_DIR exists but is not a git repo yet)"
-        return
-    fi
-
-    OUTPUT=$(ssh $SERVER "cd $REPO_DIR; sudo git status --porcelain --untracked-files=all")
-
-    if [ -z "$OUTPUT" ]; then
-        echo "✓"
-    else
-        echo "✗"
-        echo "There are changes in the olsystem repo on $SERVER. Please commit or stash them, or they will be blown away."
-        ssh -t $SERVER "
-            cd $REPO_DIR
-            sudo git status --porcelain --untracked-files=all
-            echo ''
+    local repo_dir=$1 name
+    echo "Checking for changes in $repo_dir on the servers..."
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        # Not there yet, or not a git repo yet (e.g. a failure before git init): nothing to lose.
+        queue_server_job "$name" changes "
+            [ -d $repo_dir/.git ] || exit 0
+            cd $repo_dir
+            changes=\$(sudo git status --porcelain --untracked-files=all)
+            [ -z \"\$changes\" ] && exit 0
+            echo \"\$changes\"
+            echo
             sudo git diff
-        "
-
-        wait_yn "Ignore changes and continue?"
-    fi
-}
-
-check_server_access() {
-    echo ""
-    echo "Checking server access..."
-    HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
-    for SERVER in $FQDNS; do
-        echo -n "   $SERVER ... "
-        DOCKER_ACCESS=$(ssh -o ConnectTimeout=10 $SERVER "sudo usermod -a -G docker \"\$USER\"" && echo "✓" || echo "✗")
-        if [ "$DOCKER_ACCESS" == "✓" ]; then
-            echo "✓"
-        else
-            echo "⚠"
-            echo "Could not access $SERVER."
             exit 1
-        fi
+        "
     done
+    run_server_jobs && return 0
+    wait_yn "The deploy will overwrite the changes above. Continue anyway?"
 }
 
-copy_to_servers() {
-    TAR_PATH="$1"
-    DESTINATION="$2"
-    DIR_IN_TAR="$3"
-    DESTINATION_PARENT=$(dirname $DESTINATION)
-
-    TAR_FILE=$(basename $TAR_PATH)
-
-    HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
-    echo "Copying to the servers..."
-    for SERVER in $FQDNS; do
-        echo -n "   $SERVER: Copying ... "
-        ssh "$SERVER" "sudo rm -rf $DESTINATION /tmp/$TAR_FILE || true"
-
-        if OUTPUT=$(scp "$TAR_PATH" "$SERVER:/tmp/$TAR_FILE" 2>&1); then
-            echo -n "✓."
-        else
-            echo "⚠"
-            echo "$OUTPUT"
-            return 1
-        fi
-
-        echo -n " Extracting ... "
-        if OUTPUT=$(ssh "$SERVER" "sudo tar -xzf /tmp/$TAR_FILE -C $DESTINATION_PARENT" 2>&1); then
-            echo "✓"
-        else
-            echo "⚠"
-            echo "$OUTPUT"
-            ssh "$SERVER" "sudo rm -rf /tmp/$TAR_FILE"
-            return 1
-        fi
-
-        # If DIR_IN_TAR is different from the final part of the DESTINATION, move it
-        DESTINATION_FINAL=$(basename $DESTINATION)
-        if [ "$DIR_IN_TAR" != "$DESTINATION_FINAL" ]; then
-            ssh "$SERVER" "
-                set -e
-                sudo rm -rf $DESTINATION || true
-                sudo mv '$DESTINATION_PARENT/$DIR_IN_TAR' $DESTINATION
-            " 2>&1
-        fi
-
-        ssh "$SERVER" "sudo rm -rf /tmp/$TAR_FILE"
+# Access, critical crons and storage, on every server at once in one table. A failure
+# here is better fixed before the deploy is announced or anything is copied.
+preflight_checks() {
+    echo ""
+    echo "Pre-flight checks..."
+    local name
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        queue_server_job "$name" access "sudo usermod -a -G docker \"\$USER\""
     done
+    start_storage_checks
+    if [ -z "$KILL_CRON" ]; then
+        # [o]ldump etc., so the pattern can't match this command's own command line.
+        queue_server_job ol-home0 crons "! ps -ef | grep -E '[o]ldump.sh|[p]rocess_partner_data.sh|[p]romise_batch_imports.py'"
+        # The hourly cover archival in the covers-cron container; recreating it mid-run leaves a truncated zip.
+        queue_server_job ol-covers1 crons "! ps -ef | grep -E '[c]overstore/archive.py'"
+    fi
+    run_server_jobs && return 0
+    case "$FAILED_CHECKS" in *" access "*)
+        echo "access: these checks can't answer prompts. If ssh wanted a password or to confirm a host key, ssh to that server once by hand." ;;
+    esac
+    case "$FAILED_CHECKS" in *" crons "*)
+        echo "crons: critical jobs are running (listed above). Wait for them to finish, or set KILL_CRON=1 and run again to deploy anyway." ;;
+    esac
+    case "$FAILED_CHECKS" in *" storage "*)
+        print_storage_advice ;;
+    esac
+    return 1
+}
+
+# Extract <tarball> on every server as <destination>, replacing what's there. The
+# tarball's top directory must be named like <destination>'s last part.
+copy_to_servers() {
+    local tarball=$1 destination=$2 name
+    echo "Copying to the servers..."
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        queue_server_job "$name" copy "
+            set -e
+            sudo rm -rf $destination
+            sudo tar -xzf - -C $(dirname "$destination")
+        " "$tarball"
+    done
+    run_server_jobs
 }
 
 ssh_docker_compose() {
@@ -208,7 +349,7 @@ ssh_docker_compose() {
     shift
     local COMPOSE_COMMAND="$*"
 
-    echo -n "[Now] Running \`docker compose $COMPOSE_COMMAND\` on $SERVER:"
+    echo -n "$(bold "[Now] Running \`docker compose $COMPOSE_COMMAND\` on $SERVER:")"
     ssh "$SERVER" "
         set -e
         cd $REPO_DIR
@@ -221,7 +362,7 @@ reset_hard() {
     HOSTNAMES=${SERVERS:-$WEB_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
 
-    echo "[Now] Performing clean docker reset of $HOSTNAMES containers"
+    echo "$(bold "[Now] Performing clean docker reset of $HOSTNAMES containers")"
     for SERVER in $FQDNS; do
         echo "Resetting $SERVER container (docker down up)..."
         ssh_docker_compose $SERVER down
@@ -233,15 +374,14 @@ deploy_olsystem() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
 
-    echo "[Now] Starting $REPO deployment at $(date)"
+    echo "$(bold "[Now] Starting $REPO deployment at $(date)")"
     echo "Deploying to: $HOSTNAMES"
 
-    check_server_access
-    check_crons
-
-    while ! check_server_storage; do
-        read -p "Press Enter to retry..."
-    done
+    if [ -z "$PREFLIGHT_PASSED" ]; then
+        until preflight_checks; do
+            pause "Press Enter to retry..."
+        done
+    fi
 
     cd $DEPLOY_DIR
 
@@ -252,11 +392,8 @@ deploy_olsystem() {
     REPO_PREVIOUS="${REPO}_previous"
 
     echo ""
-    echo "Checking for changes in the $REPO repo on the servers..."
-    for SERVER in $FQDNS; do
-        check_for_local_changes $SERVER "/opt/$REPO"
-    done
-    echo -e "No changes found in the $REPO repo on the servers.\n"
+    check_for_local_changes "/opt/$REPO"
+    echo ""
 
     cd $DEPLOY_DIR
     if [ -d "$DEPLOY_DIR/$REPO_NEW" ]; then
@@ -267,11 +404,12 @@ deploy_olsystem() {
     echo -ne "Cloning $REPO repo ... "
     git clone --depth=1 "$CLONE_URL" $REPO_NEW 2> /dev/null
     echo -n "✔ (SHA: $(git -C $REPO_NEW rev-parse HEAD | cut -c -7))"
-    # compress the repo to speed up the transfer
-    tar -czf $REPO_NEW.tar.gz $REPO_NEW
+    # compress the repo to speed up the transfer. COPYFILE_DISABLE stops macOS tar
+    # from adding ._* AppleDouble entries, which extract as junk files on the servers.
+    COPYFILE_DISABLE=1 tar -czf $REPO_NEW.tar.gz $REPO_NEW
     echo " ($(du -h $REPO_NEW.tar.gz | cut -f1) compressed)"
 
-    if ! copy_to_servers "$DEPLOY_DIR/$REPO_NEW.tar.gz" "/opt/$REPO_NEW" "$REPO_NEW"; then
+    if ! copy_to_servers "$DEPLOY_DIR/$REPO_NEW.tar.gz" "/opt/$REPO_NEW"; then
         cleanup "${DEPLOY_DIR}/olsystem"
         exit 1
     fi
@@ -292,9 +430,9 @@ deploy_olsystem() {
             fi
             sudo mv /opt/$REPO_NEW /opt/$REPO
         "); then
-            echo "✓"
+            echo "$(green ✓)"
         else
-            echo "⚠"
+            echo "$(yellow ⚠)"
             echo "$OUTPUT"
             cleanup "${DEPLOY_DIR}/olsystem"
             exit 1
@@ -313,9 +451,9 @@ deploy_olsystem() {
 
     if [[ "$NGINX_CHECK_SKIPPED" == "1" ]]; then
         echo ""
-        echo "[Warning] This deploy ran with SKIP_NGINX_CHECK=1. The nginx config"
-        echo "          was NOT validated. A bad ruleset will surface as an [emerg]"
-        echo "          the next time nginx restarts (olsystem#420)."
+        echo "$(yellow "[Warning] This deploy ran with SKIP_NGINX_CHECK=1. The nginx config")"
+        echo "$(yellow "          was NOT validated. A bad ruleset will surface as an [emerg]")"
+        echo "$(yellow "          the next time nginx restarts (olsystem#420).")"
     fi
 
     echo "Finished $REPO deployment at $(date)"
@@ -326,23 +464,7 @@ deploy_olsystem() {
 
     # Present follow-up options
     echo "[Next] Run openlibrary deploy (~12m00 as of 2024-12-09):"
-    echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh openlibrary"
-}
-
-date_to_timestamp() {
-    # Check if Mac
-    if [ "$(uname)" == "Darwin" ]; then
-        # Remove the milliseconds
-        DATE_STRING=$(echo $1 | sed 's/\.[0-9]*//')
-        # Replace the Z with +0000
-        DATE_STRING=$(echo $DATE_STRING | sed 's/Z/+0000/')
-        # Replace a colon in the timezone with nothing
-        DATE_STRING=$(echo $DATE_STRING | sed 's/:\([0-9][0-9]\)$/\1/')
-
-        date -j -f "%FT%T%z" "$DATE_STRING" +%s
-    else
-        date -d "$1" +%s
-    fi
+    echo "time ${DEPLOY_SHA:+DEPLOY_SHA=$DEPLOY_SHA }SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh openlibrary"
 }
 
 tag_deploy() {
@@ -351,10 +473,9 @@ tag_deploy() {
         REPO_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
         local HEAD_SHA
         HEAD_SHA="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
-        echo "[Warning] Deploy clone not found; fallback to local repo at $REPO_DIR"
+        echo "$(yellow "[Warning] Deploy clone not found; fallback to local repo at $REPO_DIR")"
         echo "          Local HEAD is $HEAD_SHA — confirm this matches what was deployed."
-        read -p "Tag production as $HEAD_SHA from the local repo? [y/N]..." confirm
-        confirm=${confirm:-N}
+        ask confirm N "Tag production as $HEAD_SHA from the local repo? [y/N]..."
         if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
             echo "[Abort] Cancelled. Verify the correct commit is checked out before re-running."
             return 1
@@ -377,56 +498,105 @@ tag_release() {
     local REPO_DIR="${DEPLOY_DIR}/openlibrary"
     if [ ! -d "$REPO_DIR/.git" ]; then
         REPO_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
-        echo "[Warning] Deploy clone not found; reading tags from local repo at $REPO_DIR"
+        echo "$(yellow "[Warning] Deploy clone not found; reading tags from local repo at $REPO_DIR")"
     fi
     LATEST_TAG_NAME=$(git -C "$REPO_DIR" describe --tags --abbrev=0)
-    echo "[Now] Generate release: https://github.com/internetarchive/openlibrary/releases/new?tag=$LATEST_TAG_NAME"
+    echo "$(bold "[Now] Generate release: https://github.com/internetarchive/openlibrary/releases/new?tag=$LATEST_TAG_NAME")"
 }
 
-check_olbase_image_up_to_date() {
-    local git_branch="${GIT_BRANCH:-master}"
-    echo "[Now] Checking if Docker image is up-to-date"
-
-    # Get latest commit timestamp from GitHub API
-    GITHUB_COMMIT_API="https://api.github.com/repos/internetarchive/openlibrary/commits/$git_branch"
-    GIT_LAST_UPDATED=$(curl -s "$GITHUB_COMMIT_API" | jq -r '.commit.committer.date')
-    echo "Latest Git commit: $GIT_LAST_UPDATED"
-
-    # Get latest Docker image timestamp from Docker Hub
-    IMAGE_META=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest)
-    IMAGE_LAST_UPDATED=$(echo "$IMAGE_META" | jq -r '.last_updated')
-    echo "Latest Docker image: $IMAGE_LAST_UPDATED"
-
-    # Convert to timestamps
-    GIT_LAST_UPDATED_TS=$(date_to_timestamp "$GIT_LAST_UPDATED")
-    IMAGE_LAST_UPDATED_TS=$(date_to_timestamp "$IMAGE_LAST_UPDATED")
-
-    if [ "$GIT_LAST_UPDATED_TS" -gt "$IMAGE_LAST_UPDATED_TS" ]; then
-        echo "✗ Docker image is NOT up-to-date."
-        echo -e "[Now] Manage docker image build status at: https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml"
+# Sets DEPLOY_SHA to the head of GIT_BRANCH (default master), unless it's already set,
+# e.g. DEPLOY_SHA=<full sha> in the environment to deploy an older commit.
+resolve_deploy_sha() {
+    if [ -z "$DEPLOY_SHA" ]; then
+        local git_branch="${GIT_BRANCH:-master}"
+        DEPLOY_SHA=$(git ls-remote https://github.com/internetarchive/openlibrary.git "refs/heads/$git_branch" | cut -f1)
+        if [ -z "$DEPLOY_SHA" ]; then
+            echo "$(red "[Error] Couldn't find the head of the $git_branch branch on GitHub.")"
+            return 1
+        fi
+        echo "[Info] Deploying $git_branch's head, ${DEPLOY_SHA:0:12}. Later merges won't be in this deploy."
+    fi
+    if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "$(red "[Error] DEPLOY_SHA must be a full 40-character lowercase commit SHA, not '$DEPLOY_SHA'.")"
         return 1
-    else
-        echo "✓ Docker image is up-to-date."
-        return 0
     fi
 }
 
-# Start the olbase build with the gh CLI, if installed, so it builds during the rest
-# of the deploy. Sets OLBASE_RUN_ID. Returns 1 if gh is missing or the dispatch fails.
+check_olbase_image_built() {
+    resolve_deploy_sha || return 1
+    echo "$(bold "[Now] Checking that olbase has built ${DEPLOY_SHA:0:12}")"
+    if fetch_olbase_digest; then
+        echo "$(green ✓) openlibrary/olbase:${DEPLOY_SHA:0:12} is built."
+        return 0
+    fi
+    echo "$(red "✗ openlibrary/olbase:${DEPLOY_SHA:0:12} isn't on Docker Hub (not built yet, or Docker Hub couldn't be reached).")"
+    echo -e "$(bold "[Now] Manage docker image build status at: https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml")"
+    return 1
+}
+
+# Start the olbase build of DEPLOY_SHA with the gh CLI, if installed, so it builds during
+# the rest of the deploy, or use the one already running, e.g. from a deploy that was
+# stopped: olbase's concurrency group would queue a second one behind it.
+# Sets OLBASE_RUN_ID. Returns 1 if gh is missing or the dispatch fails.
 start_olbase_build() {
+    resolve_deploy_sha || return 1
     command -v gh &> /dev/null || return 1
     local run_url
-    run_url=$(gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref "${GIT_BRANCH:-master}" | grep /actions/runs/) || return 1
+    # Matches on olbase.yaml's run-name, the only place a run shows the commit it builds.
+    run_url=$(gh run list --repo internetarchive/openlibrary --workflow olbase.yaml \
+        --json displayTitle,status,url \
+        --jq ".[] | select(.status != \"completed\" and .displayTitle == \"olbase $DEPLOY_SHA\") | .url" 2>/dev/null | head -n 1)
+    if [ -n "$run_url" ]; then
+        OLBASE_RUN_ID=${run_url##*/}
+        echo "$(green ✓) An olbase build of ${DEPLOY_SHA:0:12} is already running: $run_url"
+        return 0
+    fi
+    run_url=$(gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref "${GIT_BRANCH:-master}" -f sha="$DEPLOY_SHA" | grep /actions/runs/) || return 1
     OLBASE_RUN_ID=${run_url##*/}
-    echo "✓ Started olbase build: $run_url"
+    echo "$(green ✓) Started olbase build of ${DEPLOY_SHA:0:12}: $run_url"
+}
+
+# Start the olbase build of DEPLOY_SHA, or without gh, ask the deployer to.
+request_olbase_build() {
+    start_olbase_build && return
+    echo "Start it at https://github.com/internetarchive/openlibrary/actions/workflows/olbase.yaml with 'Run workflow',"
+    echo "branch ${GIT_BRANCH:-master}, and this in the commit SHA field: $DEPLOY_SHA"
+    pause "Once you've clicked 'Run workflow', press Enter to continue..."
+}
+
+# Wait until olbase has built DEPLOY_SHA, watching the build start_olbase_build found or started.
+wait_for_olbase_image() {
+    local watch_failed="" rechecks=0
+    if [ -n "$OLBASE_RUN_ID" ]; then
+        # Ctrl-C here stops only the watch: while it runs, deploy.sh's own Ctrl-C handler
+        # (which ends the deploy) is swapped for one that just says so. gh still gets the
+        # signal, since a handler, unlike an ignored signal, isn't inherited.
+        trap 'echo ""; echo "Stopped watching; checking the image instead."' SIGINT
+        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || watch_failed=1
+        trap 'handle_exit' SIGINT
+    fi
+    until check_olbase_image_built; do
+        if [ -z "$AUTO" ]; then
+            read -r -p "Image not built yet. Check the olbase build, then press Enter to recheck..."
+        elif [ -z "$watch_failed" ] && [ $((rechecks += 1)) -le 10 ]; then
+            # Docker Hub can lag the end of the build a little. After a failed build
+            # (or a failed watch), waiting won't bring the image.
+            sleep 30
+        else
+            stop_unattended
+        fi
+    done
+    # Keys pressed during the watch (e.g. Enter to check it's alive) would otherwise
+    # answer the next prompt.
+    discard_typeahead
 }
 
 deploy_openlibrary() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-    local git_branch="${GIT_BRANCH:-master}"
 
-    echo "[Now] Deploying openlibrary"
+    echo "$(bold "[Now] Deploying openlibrary")"
+    resolve_deploy_sha || exit 1
 
     cd $DEPLOY_DIR
     if [ -d "$DEPLOY_DIR/openlibrary" ]; then
@@ -435,33 +605,28 @@ deploy_openlibrary() {
     if [ -d "$DEPLOY_DIR/openlibrary_new" ]; then
         cleanup "$DEPLOY_DIR/openlibrary_new"
     fi
-    echo -ne "Cloning openlibrary repo (branch: $git_branch) ... "
-    git clone --depth=1 "https://github.com/internetarchive/openlibrary.git" openlibrary 2> /dev/null
-    if [ -n "$git_branch" ]; then
-        git -C openlibrary fetch --depth=1 origin $git_branch
-        git -C openlibrary checkout FETCH_HEAD
+    echo -ne "Fetching openlibrary at ${DEPLOY_SHA:0:12} ... "
+    git init -q openlibrary
+    if ! git -C openlibrary fetch -q --depth=1 "https://github.com/internetarchive/openlibrary.git" "$DEPLOY_SHA"; then
+        echo "$(red "[Error] Couldn't fetch $DEPLOY_SHA from GitHub; is it a pushed commit?")"
+        cleanup "${DEPLOY_DIR}/openlibrary"
+        exit 1
     fi
-    GIT_SHA=$(git -C openlibrary rev-parse HEAD | cut -c -7)
-    echo "✔ (SHA: $GIT_SHA)"
+    git -C openlibrary checkout -q FETCH_HEAD
+    echo "✔"
     echo ""
 
-    if ! check_olbase_image_up_to_date; then
+    if ! check_olbase_image_built; then
         cleanup "${DEPLOY_DIR}/openlibrary"
         exit 1
     fi
 
-    check_server_access
-    check_crons
-
-    while ! check_server_storage; do
-        read -p "Press Enter to retry..."
+    until preflight_checks; do
+        pause "Press Enter to retry..."
     done
 
-    echo "Checking for changes in the openlibrary repo on the servers..."
-    for SERVER in $FQDNS; do
-        check_for_local_changes $SERVER "/opt/openlibrary"
-    done
-    echo -e "No changes found in the openlibrary repo on the servers.\n"
+    check_for_local_changes /opt/openlibrary
+    echo ""
 
     mkdir -p openlibrary_new
     cp -r openlibrary/compose*.yaml openlibrary_new
@@ -471,10 +636,13 @@ deploy_openlibrary() {
     cp -r openlibrary/docker openlibrary_new
     cp -r openlibrary/scripts openlibrary_new
     cp -r openlibrary/conf openlibrary_new
-    tar -czf openlibrary_new.tar.gz openlibrary_new
+    # scripts/obfi.sh reads the shared bot list from ../openlibrary/utils/
+    mkdir -p openlibrary_new/openlibrary/utils
+    cp openlibrary/openlibrary/utils/bot_user_agents.txt openlibrary_new/openlibrary/utils/
+    COPYFILE_DISABLE=1 tar -czf openlibrary_new.tar.gz openlibrary_new
 
     if [[ "$SKIP_OL_TRANSFER_CODE" != "1" ]]; then
-        if ! copy_to_servers "$DEPLOY_DIR/openlibrary_new.tar.gz" "/opt/openlibrary_new" "openlibrary_new"; then
+        if ! copy_to_servers "$DEPLOY_DIR/openlibrary_new.tar.gz" /opt/openlibrary_new; then
             cleanup "${DEPLOY_DIR}/openlibrary"
             exit 1
         fi
@@ -502,9 +670,9 @@ deploy_openlibrary() {
                 sudo git add . > /dev/null
                 sudo git commit -m 'Deployed openlibrary' > /dev/null
             "); then
-                echo "✓"
+                echo "$(green ✓)"
             else
-                echo "⚠"
+                echo "$(yellow ⚠)"
                 echo "$OUTPUT"
                 cleanup "${DEPLOY_DIR}/openlibrary"
                 exit 1
@@ -520,9 +688,14 @@ deploy_openlibrary() {
     if [[ "$SKIP_OL_TRANSFER_IMAGES" != "1" ]]; then
         echo ""
         echo "Pull the latest docker images..."
+        local pull_attempts=1
         until deploy_images; do
-            read -p "Pulling images failed, retry? [Y/n] " choice
-            choice=${choice:-Y}
+            # Retrying can fix a dropped download, but not every time.
+            if [ -n "$AUTO" ] && [ $((pull_attempts++)) -ge 3 ]; then
+                choice=n
+            else
+                ask choice Y "Pulling images failed, retry? [Y/n] "
+            fi
             if [[ ! "$choice" =~ ^[Yy]$ ]]; then
                 echo "Aborting deployment."
                 clean_exit
@@ -549,9 +722,9 @@ deploy_openlibrary() {
 
     if [[ "$NGINX_CHECK_SKIPPED" == "1" ]]; then
         echo ""
-        echo "[Warning] This deploy ran with SKIP_NGINX_CHECK=1. The nginx config"
-        echo "          was NOT validated. A bad ruleset will surface as an [emerg]"
-        echo "          the next time nginx restarts (olsystem#420)."
+        echo "$(yellow "[Warning] This deploy ran with SKIP_NGINX_CHECK=1. The nginx config")"
+        echo "$(yellow "          was NOT validated. A bad ruleset will surface as an [emerg]")"
+        echo "$(yellow "          the next time nginx restarts (olsystem#420).")"
     fi
 
     echo "Finished production deployment at $(date)"
@@ -562,142 +735,354 @@ deploy_openlibrary() {
     echo "time ./scripts/deployment/deploy.sh review"
 }
 
+SPINNER_FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+
+# Sets ELAPSED to <seconds> as text, e.g. 75 -> "1m15s". A variable rather than output,
+# since spinners call it every tick and $(...) would start a subshell each time.
+format_elapsed() {
+    if [ "$1" -lt 60 ]; then
+        ELAPSED="${1}s"
+    else
+        printf -v ELAPSED '%dm%02ds' $(($1 / 60)) $(($1 % 60))
+    fi
+}
+
+# Wait for background job <pid>, then print ✓ or ✗ and how long it took; returns the
+# job's exit status. On a terminal, shows a spinner and the elapsed time meanwhile,
+# after whatever is already on the line.
+wait_with_spinner() {
+    local pid=$1 start=$SECONDS n=0 rc=0
+    if [ -t 1 ]; then
+        printf '%s' $'\e7'  # save the cursor position
+        while kill -0 "$pid" 2>/dev/null; do
+            format_elapsed $((SECONDS - start))
+            printf '%s\033[K%s %s' $'\e8' "${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]}" "$ELAPSED"
+            n=$((n + 1))
+            sleep 0.1
+        done
+        printf '%s\033[K' $'\e8'
+    fi
+    wait "$pid" || rc=$?
+    format_elapsed $((SECONDS - start))
+    if [ $rc -eq 0 ]; then
+        echo "$(green ✓) ($ELAPSED)"
+    else
+        echo "$(red ✗) ($ELAPSED)"
+    fi
+    return $rc
+}
+
+SERVER_JOB_NAMES=()
+SERVER_JOB_CHECKS=()
+SERVER_JOB_COMMANDS=()
+SERVER_JOB_INPUTS=()
+SERVER_JOB_RESULTS=()
+
+# Queue <remote command> to run over ssh on <server> (a hostname without $SERVER_SUFFIX),
+# as <check>, the column run_server_jobs shows it in. The command reads [input file] on
+# its stdin, if given.
+queue_server_job() {
+    SERVER_JOB_NAMES+=("$1")
+    SERVER_JOB_CHECKS+=("$2")
+    SERVER_JOB_COMMANDS+=("$3")
+    SERVER_JOB_INPUTS+=("${4:-/dev/null}")
+}
+
+# Prints the index of <value> among the remaining arguments, or nothing.
+index_of() {
+    local value=$1 i=0 item
+    shift
+    for item in "$@"; do
+        if [ "$item" = "$value" ]; then
+            echo "$i"
+            return
+        fi
+        i=$((i + 1))
+    done
+}
+
+# At most this many at once: the servers are reached through IA's ssh gateway, which
+# drops new connections when too many start at the same moment.
+MAX_SSH_CONNECTIONS=6
+
+# Run the queued server jobs in the background, then print "<check> failed on <server>:"
+# and the output of each one that failed, once per server that ssh couldn't reach. Sets
+# SERVER_JOB_RESULTS to the jobs' exit statuses, and FAILED_CHECKS to the failed checks,
+# space-separated with a space at each end; returns 1 if any failed. On a terminal, shows a table with a row per server and a column per
+# check, redrawn in place: a spinner and the elapsed time while a check runs, then ✓ or ✗
+# and how long it took.
+run_server_jobs() {
+    local i r c n=0 next=0 active running frame line ok_mark fail_mark text visible padding output failed=0 width=10
+    local rows=() cols=() job_row=() job_col=() pids=() outputs=() started=() times=() cells=()
+    SERVER_JOB_RESULTS=()
+    for i in "${!SERVER_JOB_NAMES[@]}"; do
+        r=$(index_of "${SERVER_JOB_NAMES[$i]}" "${rows[@]}")
+        if [ -z "$r" ]; then
+            r=${#rows[@]}
+            rows+=("${SERVER_JOB_NAMES[$i]}")
+        fi
+        c=$(index_of "${SERVER_JOB_CHECKS[$i]}" "${cols[@]}")
+        if [ -z "$c" ]; then
+            c=${#cols[@]}
+            cols+=("${SERVER_JOB_CHECKS[$i]}")
+        fi
+        job_row[$i]=$r
+        job_col[$i]=$c
+    done
+    if [ -t 1 ]; then
+        ok_mark=$(green ✓)
+        fail_mark=$(red ✗)
+        printf '   %-12s' ''
+        for c in "${!cols[@]}"; do printf '%-*s' "$width" "${cols[$c]}"; done
+        echo
+        for r in "${!rows[@]}"; do echo; done
+    fi
+    while true; do
+        active=0
+        for i in "${!pids[@]}"; do
+            if [ -z "${SERVER_JOB_RESULTS[$i]}" ]; then
+                active=$((active + 1))
+            fi
+        done
+        while [ "$next" -lt "${#SERVER_JOB_NAMES[@]}" ] && [ "$active" -lt "$MAX_SSH_CONNECTIONS" ]; do
+            output=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
+            # BatchMode: a background ssh fails on a password or host key prompt instead
+            # of drawing it over the wizard. -S none: its own connection, since one reused
+            # from before the access check would lack the docker group that check adds.
+            ssh -o BatchMode=yes -o ConnectTimeout=10 -S none "${SERVER_JOB_NAMES[$next]}${SERVER_SUFFIX}" "${SERVER_JOB_COMMANDS[$next]}" \
+                < "${SERVER_JOB_INPUTS[$next]}" &> "$output" &
+            pids[$next]=$!
+            outputs[$next]=$output
+            started[$next]=$SECONDS
+            next=$((next + 1))
+            active=$((active + 1))
+        done
+        running=0
+        cells=()
+        for i in "${!SERVER_JOB_NAMES[@]}"; do
+            if [ -z "${pids[$i]}" ]; then
+                running=$((running + 1))
+                continue
+            fi
+            if [ -z "${SERVER_JOB_RESULTS[$i]}" ] && ! kill -0 "${pids[$i]}" 2>/dev/null; then
+                SERVER_JOB_RESULTS[$i]=0
+                wait "${pids[$i]}" || SERVER_JOB_RESULTS[$i]=$?
+                format_elapsed $((SECONDS - started[i]))
+                times[$i]=$ELAPSED
+            fi
+            if [ -z "${SERVER_JOB_RESULTS[$i]}" ]; then
+                running=$((running + 1))
+                format_elapsed $((SECONDS - started[i]))
+                text="${SPINNER_FRAMES[n % ${#SPINNER_FRAMES[@]}]} $ELAPSED"
+                visible=$((2 + ${#ELAPSED}))
+            elif [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
+                text="$ok_mark ${times[$i]}"
+                visible=$((2 + ${#times[$i]}))
+            else
+                text="$fail_mark ${times[$i]}"
+                visible=$((2 + ${#times[$i]}))
+            fi
+            printf -v padding '%*s' $((width - visible)) ''
+            cells[${job_row[$i]} * ${#cols[@]} + ${job_col[$i]}]="$text$padding"
+        done
+        if [ -t 1 ]; then
+            # Each frame is printed at once, so Ctrl-C can't land with the cursor mid-table.
+            printf -v frame '\033[%dA' "${#rows[@]}"  # back up to the first server's line
+            for r in "${!rows[@]}"; do
+                printf -v line '\033[K   %-12s' "${rows[$r]}"
+                for c in "${!cols[@]}"; do
+                    text=${cells[r * ${#cols[@]} + c]}
+                    if [ -z "$text" ]; then
+                        printf -v text '%*s' "$width" ''
+                    fi
+                    line+=$text
+                done
+                frame+="$line"$'\n'
+            done
+            printf '%s' "$frame"
+        fi
+        n=$((n + 1))
+        if [ "$running" -eq 0 ]; then
+            break
+        fi
+        sleep 0.1
+    done
+    if [ ! -t 1 ]; then
+        for i in "${!SERVER_JOB_NAMES[@]}"; do
+            if [ "${SERVER_JOB_RESULTS[$i]}" -eq 0 ]; then
+                echo "   ${SERVER_JOB_NAMES[$i]} ${SERVER_JOB_CHECKS[$i]} ... $(green ✓)"
+            else
+                echo "   ${SERVER_JOB_NAMES[$i]} ${SERVER_JOB_CHECKS[$i]} ... $(red ✗)"
+            fi
+        done
+    fi
+    FAILED_CHECKS=" "
+    local unreachable=" "
+    for i in "${!SERVER_JOB_NAMES[@]}"; do
+        if [ "${SERVER_JOB_RESULTS[$i]}" -ne 0 ]; then
+            # 255 is ssh failing to connect: say so once per server, not for each check.
+            if [ "${SERVER_JOB_RESULTS[$i]}" -eq 255 ]; then
+                case "$unreachable" in *" ${SERVER_JOB_NAMES[$i]} "*) continue ;; esac
+                unreachable+="${SERVER_JOB_NAMES[$i]} "
+            fi
+            echo "$(red "${SERVER_JOB_CHECKS[$i]} failed on ${SERVER_JOB_NAMES[$i]}${SERVER_SUFFIX}:")"
+            sed 's/^/      /' "${outputs[$i]}"
+            FAILED_CHECKS+="${SERVER_JOB_CHECKS[$i]} "
+            failed=1
+        fi
+    done
+    rm -f "${outputs[@]}"
+    SERVER_JOB_NAMES=() SERVER_JOB_CHECKS=() SERVER_JOB_COMMANDS=() SERVER_JOB_INPUTS=()
+    return $failed
+}
+
+# Sets OLBASE_DIGEST to the digest of the amd64 image of openlibrary/olbase:<DEPLOY_SHA's
+# first 12 characters>, or returns 1, silently, if Docker Hub doesn't have it.
+# Servers pull by digest because their registry mirror caches tags and could serve a stale
+# one if the commit is rebuilt. The amd64 image's digest, not the multi-arch list's: the
+# tag only becomes that list when combine-manifests runs, minutes after the amd64 image
+# is pushed.
+fetch_olbase_digest() {
+    resolve_deploy_sha || return 1
+    local digest
+    digest=$(curl -s "https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/${DEPLOY_SHA:0:12}" |
+        jq -r '.images[]? | select(.architecture == "amd64") | .digest' 2>/dev/null) || true
+    [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+    OLBASE_DIGEST=$digest
+}
+
+NEXUS_WARM_PID=""
+
+# Start pulling olbase@<digest> on one server in the background, before all the servers
+# pull it at once. Their registry mirror (nexus) goes to Docker Hub on a cache miss once
+# per server asking, so parallel cold pulls each count against Docker Hub's rate limit;
+# after this pull they're cache hits. Does nothing if <digest> is already being pulled,
+# and replaces a pull of a different digest.
+start_nexus_warm() {
+    local digest=$1
+    if [ -n "$NEXUS_WARM_PID" ]; then
+        if [ "$NEXUS_WARM_DIGEST" = "$digest" ]; then
+            return 0
+        fi
+        kill "$NEXUS_WARM_PID" 2>/dev/null || true
+        wait "$NEXUS_WARM_PID" 2>/dev/null || true
+        rm -f "$NEXUS_WARM_OUTPUT"
+        echo "   Replacing the nexus warm of olbase@${NEXUS_WARM_DIGEST}."
+    fi
+    NEXUS_WARM_DIGEST=$digest
+    NEXUS_WARM_SERVER=$(echo "${SERVERS:-$ALL_HOSTNAMES}" | awk '{print $1}')
+    NEXUS_WARM_OUTPUT=$(mktemp "$JOB_OUTPUT_DIR/XXXXXX")
+    # BatchMode and -S none: see run_server_jobs.
+    ssh -o BatchMode=yes -S none "${NEXUS_WARM_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${digest}" &> "$NEXUS_WARM_OUTPUT" &
+    NEXUS_WARM_PID=$!
+    echo "   Warming the nexus cache on ${NEXUS_WARM_SERVER} in the background (olbase@${digest})"
+}
+
+# For the wizard: start the warm as soon as the image exists, so it runs during the steps
+# before the image pull. deploy_openlibrary looks the digest up again, and deploy_images
+# re-warms if it changed (the commit was rebuilt).
+start_nexus_warm_early() {
+    if ! fetch_olbase_digest || ! start_nexus_warm "$OLBASE_DIGEST"; then
+        echo "$(yellow "[Warning] Couldn't start warming the nexus cache early; it'll run just before the image pull.")"
+    fi
+}
+
+wait_nexus_warm() {
+    local rc=0
+    echo -n "   Waiting for the nexus warm on ${NEXUS_WARM_SERVER} ... "
+    wait_with_spinner "$NEXUS_WARM_PID" || rc=$?
+    if [ $rc -ne 0 ]; then
+        echo "Failed to warm the nexus cache on ${NEXUS_WARM_SERVER}"
+        echo "Output:"
+        cat "$NEXUS_WARM_OUTPUT"
+    fi
+    rm -f "$NEXUS_WARM_OUTPUT"
+    NEXUS_WARM_PID=""
+    return $rc
+}
+
 deploy_images() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
 
     local COMPOSE_FILE="/opt/openlibrary/compose.yaml:/opt/openlibrary/compose.production.yaml"
 
-    # Lazy-fetch OLBASE_DIGEST if not set
-    if [ -z "$OLBASE_DIGEST" ]; then
-        # We need to fetch by the exact image sha, since the registry mirror on the prod servers
-        # has a cache which means fetching the `latest` image could be stale.
-        # Assert latest docker image is up-to-date
-        echo -n "   Fetching OLBASE_DIGEST ... "
-        IMAGE_META=$(curl -s https://hub.docker.com/v2/repositories/openlibrary/olbase/tags/latest)
-        OLBASE_DIGEST=$(echo "$IMAGE_META" | jq -r '.images[0].digest')
-        echo "✓ ($OLBASE_DIGEST)"
-    fi
-
-    # Pull on one node first to warm the nexus cache, avoiding Docker Hub rate limits
-    # when all servers pull in parallel.
-    local FIRST_SERVER
-    FIRST_SERVER=$(echo "$HOSTNAMES" | awk '{print $1}')
-    echo -n "   Warming nexus cache on ${FIRST_SERVER} ... "
-    local WARM_OUTPUT
-    WARM_OUTPUT=$(ssh "${FIRST_SERVER}${SERVER_SUFFIX}" "docker pull openlibrary/olbase@${OLBASE_DIGEST}" 2>&1)
-    if [ $? -eq 0 ]; then
-        echo "✓"
-    else
-        echo "✗"
-        echo "Failed to warm nexus cache on ${FIRST_SERVER}"
-        echo "Output:"
-        echo "$WARM_OUTPUT"
+    # Set by deploy_openlibrary's image check when it runs first, so this pulls the image
+    # that check passed.
+    if [ -z "$OLBASE_DIGEST" ] && ! fetch_olbase_digest; then
+        echo "$(red "[Error] Couldn't get the digest of openlibrary/olbase:${DEPLOY_SHA:0:12} from Docker Hub; has olbase built it?")"
         return 1
     fi
+    start_nexus_warm "$OLBASE_DIGEST"
+    wait_nexus_warm || return 1
 
-    local pids=()
-    local output_files=()
     for SERVER_NAME in $HOSTNAMES; do
-        echo -n "   $SERVER_NAME ... "
-        # Make a temporary file to house the output
-        OUTPUT_FILE=$(mktemp)
-        output_files+=("$OUTPUT_FILE")
-        ssh "${SERVER_NAME}${SERVER_SUFFIX}" "
+        queue_server_job "$SERVER_NAME" pull "
             set -e;
             docker pull openlibrary/olbase@${OLBASE_DIGEST}
             echo 'FROM openlibrary/olbase@${OLBASE_DIGEST}' | docker build --tag openlibrary/olbase:latest -f - .
             COMPOSE_FILE='${COMPOSE_FILE}' HOSTNAME=\$HOSTNAME docker compose --profile ${SERVER_NAME} pull
             source /opt/olsystem/bin/build_env.sh;
             COMPOSE_FILE='${COMPOSE_FILE}' HOSTNAME=\$HOSTNAME docker compose --profile ${SERVER_NAME} build
-        " &> "$OUTPUT_FILE" &
-        pids+=($!)
-        echo "(started in background)"
+        "
     done
-
-    # Convert server domain names string to an array
-    local FAILED=0
-    IFS=' ' read -r -a SERVER_NAMES_ARRAY <<< "$FQDNS"
     echo "Waiting for all servers to finish pulling images..."
-    for i in "${!pids[@]}"; do
-        pid="${pids[$i]}"
-        server="${SERVER_NAMES_ARRAY[$i]}"
-        echo -n "   $server ... "
-        if wait $pid; then
-            echo "✓"
-        else
-            echo "✗"
-            echo "Failed to pull images on $server"
-            echo "Output:"
-            cat "${output_files[$i]}"
-            FAILED=1
-        fi
-
-        # Clean up the output file
-        rm -f "${output_files[$i]}"
-    done
-
-    return $FAILED
+    run_server_jobs
 }
 
 check_servers_in_sync() {
-    echo "[Now] Ensuring git repo & docker images in sync across servers (~50s as of 2024-12-09):"
+    echo "$(bold "[Now] Ensuring git repo & docker images in sync across servers (~50s as of 2024-12-09):")"
     time SERVER_SUFFIX="$SERVER_SUFFIX" "$SCRIPT_DIR/are_servers_in_sync.sh"
     echo "[Next] Run restart on all servers (~3m as of 2024-12-09):"
     echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh rebuild"
 }
 
-check_server_storage() {
-    HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
-    echo "Checking server storage space..."
-    local FAILED=0
-    local SERVER_FAILED=0
-    for SERVER in $FQDNS; do
-        echo -n "   $SERVER ... "
-        SERVER_FAILED=0
-        # Get available space (in bytes) for each relevant mount point
-        AVAILABLE_SIZES=$(ssh $SERVER "sudo df -B1 | grep -E ' /[12]?$' | awk '{print \$4}'")
-        for SIZE in $AVAILABLE_SIZES; do
-            if [ "$SIZE" -lt 2147483648 ]; then
-                echo "✗ (Less than 2GB free!)"
-                ssh $SERVER "sudo df -h | grep -E ' /[12]?$'"
-                FAILED=1
-                SERVER_FAILED=1
-            fi
-        done
-        if [ $SERVER_FAILED -eq 0 ]; then
-            echo "✓"
-        fi
+# Fails a server with less than 2GB free on any of the mounts at /, /1 or /2.
+start_storage_checks() {
+    local name
+    for name in ${SERVERS:-$ALL_HOSTNAMES}; do
+        queue_server_job "$name" storage "
+            sudo df -B1 | grep -E ' /[12]?\$' | awk '\$4 < 2147483648 { low = 1 } END { exit low }' && exit 0
+            echo 'Less than 2GB free:'
+            sudo df -h | grep -E ' /[12]?\$'
+            exit 1
+        "
     done
+}
 
-    if [ $FAILED -eq 1 ]; then
-        echo "Some servers have less than 2GB of free space. Please free up space before proceeding."
-        echo "Run the docker builder cache prune command on the failing servers to free up space."
-        echo "eg. ssh FOO docker builder prune -f"
-        echo ""
-        echo "This command takes a while to run; 10 - 50 minutes. Note you CANNOT run any other docker "
-        echo "commands while this is running. Also note that you CANNOT kill the prune command once it has "
-        echo "started. If you do it will continue to run in the background, and docker commands will still "
-        echo "not work until it finishes."
-        return 1
-    fi
-    return 0
+print_storage_advice() {
+    echo "storage: some servers have less than 2GB of free space. Please free up space before proceeding."
+    echo "Run the docker builder cache prune command on the failing servers to free up space."
+    echo "eg. ssh FOO docker builder prune -f"
+    echo ""
+    echo "This command takes a while to run; 10 - 50 minutes. Note you CANNOT run any other docker "
+    echo "commands while this is running. Also note that you CANNOT kill the prune command once it has "
+    echo "started. If you do it will continue to run in the background, and docker commands will still "
+    echo "not work until it finishes."
+}
+
+check_server_storage() {
+    echo "Checking server storage space..."
+    start_storage_checks
+    run_server_jobs && return 0
+    print_storage_advice
+    return 1
 }
 
 prune_docker () {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
 
-    echo "[Now] Prune docker images/cache..."
+    echo "$(bold "[Now] Prune docker images/cache...")"
 
     PRUNE_CMD=""
     for arg in "$@"; do
         if [[ "$arg" == "image" ]]; then
             PRUNE_CMD+="docker image prune -f;"
+            # Images pulled by digest keep that name in the containerd image store, so prune never sees them as dangling.
+            # Remove the untagged olbase ones; docker rmi refuses any image a container uses.
+            PRUNE_CMD+='docker images openlibrary/olbase --format "{{.Tag}} {{.ID}}" | grep "^<none> " | cut -d" " -f2 | xargs -r docker rmi 2>/dev/null || true;'
         elif [[ "$arg" == "builder" ]]; then
-            read -p "[Warning] Docker on servers MUST NOT be restarted while 'prune builder' running. Continue? [N/y]..." answer
-            answer=${answer:-N}
+            ask answer N "$(yellow "[Warning] Docker on servers MUST NOT be restarted while 'prune builder' running. Continue? [N/y]...")"
             if [[ "$answer" =~ ^[Yy]$ ]]; then
                 PRUNE_CMD+="docker builder prune -f;"
             else
@@ -711,15 +1096,15 @@ prune_docker () {
         echo -n "   $SERVER ... "
 
         if [[ -z "$PRUNE_CMD" ]]; then
-            echo "[Error] Docker prune ran without image or builder args"
+            echo "$(red "[Error] Docker prune ran without image or builder args")"
             echo "deploy prune [image|builder]+"
             exit 1
         fi
 
         if OUTPUT=$(ssh $SERVER "$PRUNE_CMD" 2>&1); then
-            echo "✓"
+            echo "$(green ✓)"
         else
-            echo "⚠"
+            echo "$(yellow ⚠)"
             echo "$OUTPUT"
             return 1
         fi
@@ -730,18 +1115,18 @@ prune_docker () {
 # Which compose service runs nginx on each host; the compose profile is the
 # hostname. Hosts absent from this list don't run nginx.
 #
-# All three belong here, even though ol-www0/web_nginx is the only one that loads
+# All three belong here, even though ol-www1/web_nginx is the only one that loads
 # the ModSecurity ruleset (`modsecurity on` appears in docker/web_nginx.conf and
 # nowhere else). Every nginx service mounts the shared docker/nginx.conf, which
 # includes seven files out of /olsystem -- logging.conf, tagger.js, deny.conf,
 # is_blessed_ip.conf, is_blessed_ua.conf, is_sus_ip.conf, ua_rate_limit_key.conf
 # -- so a bad olsystem include crash-loops infobase_nginx and covers_nginx just
-# as readily. Narrowing this map to ol-www0 would leave those unguarded.
+# as readily. Narrowing this map to ol-www1 would leave those unguarded.
 nginx_service_for() {
     case "$1" in
-        ol-www0)    echo "web_nginx" ;;
+        ol-www1)    echo "web_nginx" ;;
         ol-home0)   echo "infobase_nginx" ;;
-        ol-covers0) echo "covers_nginx" ;;
+        ol-covers1) echo "covers_nginx" ;;
         *)          echo "" ;;
     esac
 }
@@ -830,7 +1215,7 @@ check_nginx_config() {
     local CALLER="${1:-olsystem}"
 
     if [[ "$SKIP_NGINX_CHECK" == "1" ]]; then
-        echo "[Warning] Skipping nginx config test (SKIP_NGINX_CHECK=1)"
+        echo "$(yellow "[Warning] Skipping nginx config test (SKIP_NGINX_CHECK=1)")"
         # Re-announced at the end of the deploy. A warning printed only at the
         # moment it is set scrolls past during a 12-minute deploy, and the
         # failure mode for this gate is someone setting the skip once under
@@ -844,14 +1229,13 @@ check_nginx_config() {
     local FAILED=0
     local CHECKED=0
     local SERVICE
-    local SERVER
     local CERT_FAILURE=0
     local RULE_FAILURE=0
 
     if [[ "$CALLER" == "openlibrary" ]]; then
-        echo "[Now] Re-testing nginx config, now against the newly deployed docker/ configs..."
+        echo "$(bold "[Now] Re-testing nginx config, now against the newly deployed docker/ configs...")"
     else
-        echo "[Now] Testing nginx config against the newly deployed olsystem rules..."
+        echo "$(bold "[Now] Testing nginx config against the newly deployed olsystem rules...")"
     fi
     for SERVER_NAME in $HOSTNAMES; do
         SERVICE=$(nginx_service_for "$SERVER_NAME")
@@ -859,30 +1243,17 @@ check_nginx_config() {
             continue
         fi
         CHECKED=1
-
-        SERVER="${SERVER_NAME}${SERVER_SUFFIX}"
-        echo -n "   $SERVER ($SERVICE) ... "
-
-        if OUTPUT=$(ssh "$SERVER" "
-            set -e
-            cd /opt/openlibrary
-            COMPOSE_FILE='$COMPOSE_FILE' HOSTNAME=\$HOSTNAME OLIMAGE='$OLIMAGE' docker compose --profile $SERVER_NAME run --rm --no-deps -T $SERVICE nginx -t
-        " 2>&1); then
-            echo "✓"
-        else
-            echo "⚠"
-            echo "$OUTPUT"
-            FAILED=1
-            # Classify rather than making a human under time pressure do it. A
-            # missing cert is a false-abort on a host certbot has never run on;
-            # a bad rule is the thing this gate exists to catch. They need
-            # opposite responses and look alike in a wall of nginx output.
-            if echo "$OUTPUT" | grep -qE 'cannot load certificate|BIO_new_file'; then
-                CERT_FAILURE=1
-            else
-                RULE_FAILURE=1
-            fi
-        fi
+        # Classify rather than making a human under time pressure do it. A missing cert
+        # (exit 3) is a false-abort on a host certbot has never run on; a bad rule is the
+        # thing this gate exists to catch. They need opposite responses and look alike in
+        # a wall of nginx output.
+        queue_server_job "$SERVER_NAME" nginx "
+            cd /opt/openlibrary || exit 1
+            output=\$(COMPOSE_FILE='$COMPOSE_FILE' HOSTNAME=\$HOSTNAME OLIMAGE='$OLIMAGE' docker compose --profile $SERVER_NAME run --rm --no-deps -T $SERVICE nginx -t 2>&1) && exit 0
+            echo \"\$output\"
+            echo \"\$output\" | grep -qE 'cannot load certificate|BIO_new_file' && exit 3
+            exit 1
+        "
     done
 
     if [ $CHECKED -eq 0 ]; then
@@ -890,10 +1261,20 @@ check_nginx_config() {
         return 0
     fi
 
+    run_server_jobs || FAILED=1
+    local rc
+    for rc in "${SERVER_JOB_RESULTS[@]}"; do
+        case $rc in
+            0) ;;
+            3) CERT_FAILURE=1 ;;
+            *) RULE_FAILURE=1 ;;
+        esac
+    done
+
     if [ $FAILED -eq 1 ]; then
         echo ""
         if [ $RULE_FAILURE -eq 1 ]; then
-            echo "[Error] nginx config test FAILED on one or more hosts (see output above)."
+            echo "$(red "[Error] nginx config test FAILED on one or more hosts (see output above).")"
             if [[ "$CALLER" == "openlibrary" ]]; then
                 echo "        openlibrary is already deployed, but the new config is invalid --"
                 echo "        restarting nginx now would take the site down (olsystem#420)."
@@ -916,7 +1297,7 @@ check_nginx_config() {
             fi
         fi
         if [ $CERT_FAILURE -eq 1 ]; then
-            echo "[Error] nginx could not load a TLS certificate (see output above)."
+            echo "$(red "[Error] nginx could not load a TLS certificate (see output above).")"
             if [ $RULE_FAILURE -eq 0 ]; then
                 echo "        No rule syntax error was reported -- this looks like a"
                 echo "        missing cert, not a bad ruleset. On a host where certbot"
@@ -934,80 +1315,136 @@ check_nginx_config() {
 }
 
 recreate_services() {
-    echo "[Now] Restarting services, keep an eye on sentry/grafana (~3m as of 2024-12-09)"
+    echo "$(bold "[Now] Restarting services, keep an eye on sentry/grafana (~3m as of 2024-12-09)")"
     echo "- Sentry: https://sentry.archive.org/organizations/ia-ux/issues/?project=7&statsPeriod=1d"
     echo "- Grafana: https://grafana.us.archive.org/d/000000176/open-library-dev?orgId=1&refresh=1m&from=now-6h&to=now"
     time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.sh"
 }
 
-deploy_wizard() {
-    # Pull openlibrary before continuing so we have latest deploy.sh
-    read -p "[Now] Switching to main branch and pulling latest changes? [Y/n]..." answer
-    answer=${answer:-Y}
-    if [[ "$answer" =~ ^[Yy]$ ]]; then
-        git checkout master
-        git pull https://github.com/internetarchive/openlibrary.git master
+# Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.
+# Usage: deploy_k8s [full commit SHA] [--push|--watch]; the SHA defaults to DEPLOY_SHA, then
+# to the commit of the openlibrary step's clone. Before a push of a given SHA, it starts or
+# waits on the olbase build of that commit if Docker Hub doesn't have its image.
+deploy_k8s() {
+    if ! command -v python3 &>/dev/null; then
+        echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\`.")"
+        return 1
     fi
+    local sha="${1:-${DEPLOY_SHA:-}}"
+    if [ -n "$sha" ] && [ "$2" != "--watch" ]; then
+        DEPLOY_SHA=$sha
+        resolve_deploy_sha || return 1
+        if ! check_olbase_image_built; then
+            request_olbase_build
+            wait_for_olbase_image
+        fi
+    fi
+    # `|| return` so a failure returns from here and deploy.sh's ERR trap cleans up.
+    # -u keeps its output in order with git's when piped (e.g. into tee).
+    python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} "${@:2}" || return
+}
+
+# `deploy.sh k8s [sha] [--push|--watch]`. With no SHA and no DEPLOY_SHA, a push offers
+# master's head. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
+deploy_k8s_command() {
+    if [ -z "$DEPLOY_SHA" ] && { [ -z "$1" ] || [ "$1" == "--push" ]; }; then
+        resolve_deploy_sha || return 1
+        echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
+        echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
+        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            echo "Not deploying."
+            return 0
+        fi
+        deploy_k8s "$DEPLOY_SHA" "$@"
+    elif [[ "$1" == --* ]]; then
+        deploy_k8s "" "$@"  # deploy_k8s takes its first argument as the SHA
+    else
+        deploy_k8s "$@"
+    fi
+}
+
+deploy_wizard() {
+    # Pull openlibrary before continuing so we have latest deploy.sh. bash read this
+    # function before the pull, so if the pull changed deploy.sh, start it again to run
+    # the new one; DEPLOY_WIZARD_RESTARTED skips this step the second time.
+    if [ -z "${DEPLOY_WIZARD_RESTARTED:-}" ]; then
+        ask answer Y "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")"
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            local before
+            before=$(cksum < "$SCRIPT_DIR/deploy.sh")
+            git checkout master
+            git pull https://github.com/internetarchive/openlibrary.git master
+            if [ "$(cksum < "$SCRIPT_DIR/deploy.sh")" != "$before" ]; then
+                echo ""
+                echo "[Info] The pull changed deploy.sh; starting it again to run the new version."
+                # exec skips the EXIT trap, so clean up what it would have.
+                stop_background_jobs
+                DEPLOY_WIZARD_RESTARTED=1 exec "$BASH" "$SCRIPT_DIR/deploy.sh"
+            fi
+        fi
+        echo ""
+    fi
+
+    resolve_deploy_sha || exit 1
+    RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"
     echo ""
 
     # Start the olbase image build before the announcement so it builds during the
     # announcement and olsystem deploy. Without gh, it has to be started by hand.
-    if ! check_olbase_image_up_to_date; then
-        if ! start_olbase_build; then
-            read -p "Once you've clicked 'Run workflow', press Enter to continue..."
-        fi
+    # If olbase has already built this commit, warm the nexus cache during those steps instead.
+    if check_olbase_image_built; then
+        start_nexus_warm_early
+    else
+        request_olbase_build
     fi
     echo ""
 
+    until preflight_checks; do
+        pause "Press Enter to retry..."
+    done
+    PREFLIGHT_PASSED=1
+    echo ""
+
     # Announce the deploy
-    echo "[Now] Announce deploy to #openlibrary-g, #openlibrary, and #open-librarians-g:"
-    echo ""
-    echo "Open Library is in the process of deploying its weekly release."
-    echo ""
-    echo "See what's changed: $RELEASE_DIFF_URL"
-    echo "PRs going out: $RELEASE_MERGED_PRS_URL"
-    echo ""
-    read -p "Once announced, press Enter to continue..."
+    if [ -z "$LATEST_TAG" ]; then
+        echo "$(yellow "[Warning] Couldn't get the latest release from GitHub, so the links below are missing it. Fix them before posting.")"
+    fi
+    slack_message "[Now] Announce deploy to #openlibrary-g, #openlibrary, and #open-librarians-g:" "Open Library is in the process of deploying its weekly release.
+
+See what's changed: $RELEASE_DIFF_URL
+PRs going out: $RELEASE_MERGED_PRS_URL"
     echo ""
 
     # Deploy olsystem
     echo "[Next] Run olsystem deploy (~2m30 as of 2024-12-06):"
     echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh olsystem"
-    read -p "[Now] Run olsystem deploy now? [Y/n]..." answer
-    answer=${answer:-Y}
+    ask answer Y "$(bold "[Now] Run olsystem deploy now? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         # deploy_olsystem gates on `nginx -t` itself; see check_nginx_config.
         time deploy_olsystem
     fi
     echo ""
 
-    if [ -n "$OLBASE_RUN_ID" ]; then
-        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || true
-    fi
-    until check_olbase_image_up_to_date; do
-        read -p "Image still out of date. Check the olbase build, then press Enter to recheck..."
-    done
+    wait_for_olbase_image
+    start_nexus_warm_early
     echo ""
 
     # Y = run every step with its default; p = pick the steps individually.
-    read -p "[Now] Run openlibrary deploy? [Y/n/p]..." answer
-    answer=${answer:-Y}
+    ask answer Y "$(bold "[Now] Run openlibrary deploy? [Y/n/p]...")"
     if [[ "$answer" =~ ^[YyPp]$ ]]; then
         if [[ "$answer" =~ ^[Pp]$ ]]; then
-            read -p "[Now] Transfer codebase to servers? [Y/n]..." step_answer
-            step_answer=${step_answer:-Y}
+            ask step_answer Y "$(bold "[Now] Transfer codebase to servers? [Y/n]...")"
             if [[ "$step_answer" =~ ^[Nn]$ ]]; then
                 SKIP_OL_TRANSFER_CODE=1
             fi
 
-            read -p "[Now] Deploy Docker Images? [Y/n]..." step_answer
-            step_answer=${step_answer:-Y}
+            ask step_answer Y "$(bold "[Now] Deploy Docker Images? [Y/n]...")"
             if [[ "$step_answer" =~ ^[Nn]$ ]]; then
                 SKIP_OL_TRANSFER_IMAGES=1
             fi
 
-            read -p "[Now] Tag deploy? [Y/n]..." step_answer
-            step_answer=${step_answer:-Y}
+            ask step_answer Y "$(bold "[Now] Tag deploy? [Y/n]...")"
             if [[ "$step_answer" =~ ^[Yy]$ ]]; then
                 TAG_DEPLOY=1
             fi
@@ -1024,30 +1461,58 @@ deploy_wizard() {
         time check_servers_in_sync
         echo ""
     else
-        read -p "[Now] Check if servers in sync? [Y/n]..." answer
-        answer=${answer:-Y}
+        ask answer Y "$(bold "[Now] Check if servers in sync? [Y/n]...")"
         if [[ "$answer" =~ ^[Yy]$ ]]; then
             time check_servers_in_sync
             echo ""
         fi
     fi
 
-    read -p "[Now] Restart services? [N/y]..." answer
-    answer=${answer:-N}
+    # Kubernetes serves all of openlibrary.org's traffic, so the VMs restart while
+    # its pods roll out instead of waiting for them.
+    local k8s_pushed="" k8s_failed=""
+    ask answer Y "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
-        time recreate_services
+        # The braces keep `time` the bash keyword: bash 3.2 (macOS's /bin/bash) reads `if time`
+        # as /usr/bin/time, which can't run a shell function.
+        if { time deploy_k8s "" --push; }; then
+            k8s_pushed=1
+        else
+            k8s_failed=1
+            echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\` runs it again.")"
+        fi
         echo ""
     fi
 
-    read -p "[Now] Create and announce release? [N/y]..." answer
-    answer=${answer:-N}
+    if [ -n "$k8s_pushed" ]; then
+        time recreate_services
+        echo ""
+        if ! { time deploy_k8s "" --watch; }; then
+            k8s_failed=1
+            echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>} --watch\` runs it again.")"
+        fi
+        echo ""
+    else
+        ask answer N "$(bold "[Now] Restart services? [N/y]...")"
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            time recreate_services
+            echo ""
+        fi
+    fi
+
+    ask answer N "$(bold "[Now] Create and announce release? [N/y]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         time tag_release
         read -p "Press Enter to continue..."
 
-        echo "[Now] Deploy complete, announce in #openlibrary-g, #openlibrary, and #open-librarians-g:"
-        echo ""
-        echo "The Open Library weekly deploy is now complete. See changes here: https://github.com/internetarchive/openlibrary/releases/tag/$LATEST_TAG_NAME. Please respond in this thread if anything seems broken or delightful!"
+        slack_message "[Now] Deploy complete, announce in #openlibrary-g, #openlibrary, and #open-librarians-g:" "The Open Library weekly deploy is now complete. See changes here: https://github.com/internetarchive/openlibrary/releases/tag/$LATEST_TAG_NAME. Please respond in this thread if anything seems broken or delightful!"
+    fi
+
+    # An unattended deploy is often checked only by its exit status, and the warnings
+    # above don't change it.
+    if [ -n "$AUTO" ] && [ -n "$k8s_failed" ]; then
+        echo "$(red "[Error] The unattended deploy didn't finish on Kubernetes (see the warnings above).")"
+        clean_exit
     fi
 }
 
@@ -1061,8 +1526,19 @@ elif [ "$1" == "openlibrary" ]; then
     fi
 elif [ "$1" == "images" ]; then
     deploy_images $2
+elif [ "$1" == "preflight" ]; then
+    preflight_checks
+elif [ "$1" == "warm" ]; then
+    if ! check_olbase_image_built; then
+        echo "Not warming: olbase hasn't built the commit a deploy now would ship."
+        exit 1
+    fi
+    start_nexus_warm "$OLBASE_DIGEST"
+    wait_nexus_warm
 elif [ "$1" == "tag" ]; then
     tag_deploy
+elif [ "$1" == "k8s" ]; then
+    deploy_k8s_command "${@:2}"
 elif [ "$1" == "review" ]; then
     check_servers_in_sync
 elif [ "$1" == "rebuild" ]; then
@@ -1077,15 +1553,17 @@ elif [ "$1" == "check_server_storage" ]; then
     check_server_storage
 elif [ "$1" == "reset" ]; then
     reset_hard
-elif [ "$1" == "" ]; then  # If this works to detect empty
+elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [olsystem|openlibrary|review|prune|rebuild|images|check_server_storage]"
+    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
+    echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
     echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
     echo "          TAG_DEPLOY=1              tag this commit as the deploy (set automatically by wizard)"
     echo "          SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
+    echo "          DEPLOY_SHA=<full sha>     deploy this commit and its olbase image instead of master's head"
     exit 1
 fi
 

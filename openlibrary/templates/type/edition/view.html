@@ -20,6 +20,8 @@ $ editions_limit = book_page_context.editions_limit
 $ previews = book_page_context.previews
 $ show_observations = book_page_context.show_observations
 $ lending_state = book_page_context.lending_state
+$# Empty fields a signed-in reader can fill in from here, each in the slot where its value would show.
+$ fill_slots = book_page_context.fill_slots
 
 $ ocaid = edition.get('ocaid')
 $ book_title = edition.get('title', '') or (work.title if work else '')
@@ -110,7 +112,7 @@ $ star_ratings_stats_mobile = macros.StarRatingsStats(work, mobile=True, microda
 $ component_times['ReadlogStats'] = time() - component_times['ReadlogStats']
 
 $ component_times['get_observation_metrics'] = time()
-$ reader_observations = get_observation_metrics(work['key']) if show_observations else {}
+$ reader_observations = get_observation_metrics_sync(work['key']) if show_observations else {}
 $ component_times['get_observation_metrics'] = time() - component_times['get_observation_metrics']
 
 $ component_times['affiliate_links component'] = time()
@@ -173,8 +175,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
           $ overview_desc = edition.description
         $else:
           $ overview_desc = work.description
-        <ol-read-more class="book-description" more-text="$_('Read More')" less-text="$_('Read Less')">
-          $:sanitize(format(overview_desc))
+        <ol-read-more class="book-description">
+          $:format_user_text(overview_desc)
         </ol-read-more>
       $elif edition:
         <div class="book-description">
@@ -195,6 +197,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                 <div>$_("Publish Date")</div>
                 <span itemprop="datePublished">$edition.publish_date</span>
               </div>
+            $elif "publish_date" in fill_slots:
+              $:render_jinja_template("books/fill/slot.html.jinja", field="publish_date", label=_("Publish Date"), action=fill_slots["publish_date"])
             $if edition.publishers:
               <div class="edition-omniline-item">
                 <div>$_("Publisher")</div>
@@ -205,11 +209,15 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                      >$p</a>$cond(loop.last, "", ", ")
                 </span>
               </div>
+            $elif "publishers" in fill_slots:
+              $:render_jinja_template("books/fill/slot.html.jinja", field="publishers", label=_("Publisher"), action=fill_slots["publishers"])
             $if edition.languages:
               <div class="edition-omniline-item">
                 <div class="language">$_("Language")</div>
                 <span itemprop="inLanguage">$:thingrepr(edition.languages)</span>
               </div>
+            $elif "languages" in fill_slots:
+              $:render_jinja_template("books/fill/slot.html.jinja", field="languages", label=_("Language"), action=fill_slots["languages"])
             $if edition.number_of_pages:
               <div class="edition-omniline-item">
                 <div class="pages">$_("Pages")</div>
@@ -217,6 +225,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                       itemprop="numberOfPages"
                       >$edition.number_of_pages</span>
               </div>
+            $elif "number_of_pages" in fill_slots:
+              $:render_jinja_template("books/fill/slot.html.jinja", field="number_of_pages", label=_("Pages"), action=fill_slots["number_of_pages"])
             $if is_librarian:
               $if ocaid:
                 <div class="edition-omniline-item">
@@ -281,24 +291,23 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
             <div class="section">
               <h3>$_("Table of Contents")</h3>
               $ component_times['TableOfContents'] = time()
-              <ol-read-more max-height="200px" style="min-height: 241px" more-text="$_('Read More')" less-text="$_('Read Less')">
+              <ol-read-more max-height="200px" style="min-height: 241px">
                 $:macros.TableOfContents(table_of_contents, ocaid)
               </ol-read-more>
               $ component_times['TableOfContents'] = time() - component_times['TableOfContents']
             </div>
 
-          $if edition.notes or edition.publish_places or edition.series or edition.volume or edition.genres or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from:
+          $if edition.notes or edition.publish_places or edition.series or edition.volume or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from:
             <div class="section">
                 <h3>$_("Edition Notes")</h3>
                 $if edition.notes:
                     <div class="edition-notes">
-                    $:format(edition.notes)
+                    $:format_user_text(edition.notes)
                     </div>
                 <dl class="meta">
                     $:display_value(_("Published in"), edition.publish_places)
                     $:display_value(_("Series"), edition.series)
                     $:display_value(_("Volume"), edition.volume)
-                    $:display_value(_("Genre"), edition.genres)
                     $:display_value(_("Other Titles"), edition.other_titles)
                     $:display_value(_("Copyright Date"), edition.copyright_date)
                     $:display_value(_("Translation Of"), edition.translation_of)
@@ -324,7 +333,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                 </dl>
             </div>
 
-          $ links = page.get_links()
+          $ links = [link for link in page.get_links() if is_http_url(link.url)]
           $if links:
             <div id="external-links">
               <h3 class="header">
@@ -356,8 +365,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                     $:display_value(_("Format"), edition.physical_format)
                     $:display_value(_("Pagination"), edition.pagination)
                     $:display_value(_("Number of pages"), edition.number_of_pages, itemprop="numberOfPages")
-                    $:display_value(_("Dimensions"), edition.physical_dimensions)
-                    $:display_value(_("Weight"), edition.weight)
+                    $:display_value(_("Dimensions"), edition.get_physical_dimensions_display())
+                    $:display_value(_("Weight"), edition.get_weight_display())
                 </dl>
             </div>
 
@@ -400,8 +409,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
 
             $if work.description and work.description != overview_desc:
               <h4>$_("Work Description")</h4>
-              <ol-read-more more-text="$_('Read More')" less-text="$_('Read Less')">
-                $:sanitize(format(work.description))
+              <ol-read-more>
+                $:format_user_text(work.description)
               </ol-read-more>
 
             $if work.original_languages:
@@ -427,18 +436,19 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                       $else:
                         $_("added anonymously.")
                       $if excerpt.comment:
-                        $:format(excerpt.comment)
+                        $:format_user_text(excerpt.comment)
                     </div>
                   </div>
               </div>
 
-            $if work.links or (work.wikipedia and work.wikipedia.startswith("http")):
+            $ work_links = [link for link in work.links if is_http_url(link.url)]
+            $if work_links or is_http_url(work.wikipedia):
               <h4>$:_('Links <span class="gray small sansserif">outside Open Library</span>')</h4>
               <div class="section">
                 <ul class="booklinks sansserif">
-                $if work.wikipedia and work.wikipedia.startswith("http"):
-                  <li><a href="$page.wikipedia">$_('Wikipedia')</a></li>
-                $for link in work.links:
+                $if is_http_url(work.wikipedia):
+                  <li><a href="$work.wikipedia">$_('Wikipedia')</a></li>
+                $for link in work_links:
                   <li><a href="$link.url">$link.title</a></li>
                 </ul>
               </div>
@@ -493,6 +503,9 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
     $ component_times['NearbyBooksCarousel'] = time()
     $:render_jinja_template("RawQueryCarouselPlaceholder.html.jinja", **build_nearby_books_placeholder_config(work.key, nearby_books_lang))
     $ component_times['NearbyBooksCarousel'] = time() - component_times['NearbyBooksCarousel']
+
+  $if fill_slots:
+    $:render_jinja_template("books/fill/drawer.html.jinja", olid=edition.key.split("/")[-1], url=book_page_context.fill_url)
 
   $:render_template("lib/exports", page)
   $ component_times['TotalTime'] = time() - component_times['TotalTime']

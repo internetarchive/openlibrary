@@ -8,27 +8,26 @@ emitted nothing for `borrow` before this, which for Lenny is half the catalogue
 """
 
 import logging
-from pathlib import Path
 from typing import Final
 from unittest.mock import Mock, patch
 
 import pytest
 import web
 from bs4 import BeautifulSoup
-from web.template import Template
 
 from infogami.utils import macro
 from openlibrary import book_providers
 from openlibrary.book_providers import (
     PROVIDER_ORDER,
     Acquisition,
-    AcquisitionAccessLiteral,
     EbookAccess,
     LennyProvider,
+    ProviderReadButton,
     get_book_provider,
 )
 from openlibrary.core.acquisitions import Acquisition as StoredAcquisition
 from openlibrary.core.db import _get_db, get_db
+from openlibrary.core.jinja import render_jinja_macro
 
 ACQUISITIONS_DDL: Final = """
 CREATE TABLE acquisitions (
@@ -214,53 +213,54 @@ class TestOneReadPerCall:
         assert lenny.get_acquisitions(edition("46539165")) == []
 
 
+def _render_read_button(acquisition, show_locate=False, provider_loan=None) -> str:
+    return render_jinja_macro(
+        "book_providers/read_button.html.jinja",
+        "provider_read_button",
+        button=ProviderReadButton(acquisition, "Lenny", provider_loan),
+        edition_key="OL46539165M",
+        track_pattern="CTAClick|{action}",
+        show_locate=show_locate,
+        redirect_to="/books/OL46539165M",
+    )
+
+
 class TestReadButtonTemplate:
     """The template had branches for `open-access` and `sample` only, so a
     `borrow` acquisition fell off the end of the chain and rendered an empty
     string -- a provider registered and a patron shown nothing."""
 
-    @staticmethod
-    def render(
-        access: AcquisitionAccessLiteral,
-        url: str,
-        provider_name: str | None = "lenny",
-        provider_loan: dict | None = None,
-    ) -> str:
-        path = Path("openlibrary/templates/book_providers/read_button.html")
-        template = Template(
-            path.read_text(encoding="utf-8"),
-            str(path),
-            globals={"_": lambda text, *args: text % args if args else text},
-        )
-        # The real dataclass, not a `web.storage` of the fields this template
-        # happens to read today. A stub silently omitting one raises
-        # `AttributeError` the moment the template reads it, which reports as
-        # the template being broken.
-        acquisition = Acquisition(access=access, format="web", price=None, url=url, provider_name=provider_name)
-        return str(
-            template(
-                "OL46539165M",
-                acquisition,
-                "Lenny",
-                lambda action: f'data-ol-link-track="CTAClick|{action}"',
-                provider_loan=provider_loan,
-            )
-        )
+    @pytest.fixture
+    def render(self, render_template, request_context_fixture):
+        request_context_fixture(lang="en")
+        web.ctx.path = web.ctx.fullpath = "/books/OL46539165M"
+        web.template.Template.globals["request"] = web.storage(fullpath="/books/OL46539165M")
+        macro.diskmacros.load_templates("openlibrary/macros")
 
-    def test_a_held_loan_offers_read_in_its_own_window(self):
+        def _render(access, url, provider_name="lenny", provider_loan=None) -> str:
+            # The real dataclass, not a `web.storage` of the fields this template
+            # happens to read today. A stub silently omitting one raises
+            # `AttributeError` the moment the template reads it, which reports as
+            # the template being broken.
+            acquisition = Acquisition(access=access, format="web", price=None, url=url, provider_name=provider_name)
+            return _render_read_button(acquisition, provider_loan=provider_loan)
+
+        return _render
+
+    def test_a_held_loan_offers_read_in_its_own_window(self, render):
         """Pinned rather than fixed: of the three places a Lenny reader link is
         rendered, this one was already right."""
-        html = self.render("borrow", BORROW_URL, provider_loan={"read_url": READ_URL})
+        html = render("borrow", BORROW_URL, provider_loan={"read_url": READ_URL})
         assert f'href="{READ_URL}"' in html
         assert 'target="_blank"' in html
         assert "noopener" in html
 
-    def test_a_borrow_acquisition_renders_a_button(self):
-        html = self.render("borrow", BORROW_URL)
+    def test_a_borrow_acquisition_renders_a_button(self, render):
+        html = render("borrow", BORROW_URL)
         assert "Borrow" in html
         assert 'href="/books/OL46539165M/-/borrow?action=borrow"' in html
 
-    def test_the_borrow_button_does_not_link_straight_out_to_the_node(self):
+    def test_the_borrow_button_does_not_link_straight_out_to_the_node(self, render):
         """`/-/borrow` is the href so #13688 has one place to land, and so the
         node URL is resolved server-side rather than published in the page.
 
@@ -272,32 +272,32 @@ class TestReadButtonTemplate:
         every other test in this class went red. An assertion satisfied by
         absence needs a companion that fails when nothing is rendered at all.
         """
-        html = self.render("borrow", BORROW_URL)
+        html = render("borrow", BORROW_URL)
         assert 'href="/books/OL46539165M/-/borrow?action=borrow"' in html
         assert BORROW_URL not in html
 
-    def test_an_open_access_acquisition_still_renders_read(self):
-        html = self.render("open-access", READ_URL)
+    def test_an_open_access_acquisition_still_renders_read(self, render):
+        html = render("open-access", READ_URL)
         # master's #13721 ("Button label audit") moved every CTA label into a
         # `cta-btn__label` span, so a bare `>Read</a>` no longer matches.
         assert '<span class="cta-btn__label">Read</span>' in html
         assert 'href="/books/OL46539165M/-/borrow?action=read"' in html
 
-    def test_the_borrow_button_says_which_provider_the_offer_came_from(self):
+    def test_the_borrow_button_says_which_provider_the_offer_came_from(self, render):
         """`provider_borrow_popup.js` selects on this to decide whether the
         borrow opens in a popup (#13688). Without the attribute the popup
         never opens and the patron leaves Open Library instead -- a silent
         regression, because the anchor still works."""
-        html = self.render("borrow", BORROW_URL)
+        html = render("borrow", BORROW_URL)
         assert ">Borrow</a>" in html
         assert 'data-ol-provider="lenny"' in html
 
-    def test_a_borrow_button_with_no_provider_name_still_renders(self):
+    def test_a_borrow_button_with_no_provider_name_still_renders(self, render):
         """`Acquisition.provider_name` is optional, and an edit-book
         `providers` entry need not carry one. An empty attribute matches no
         entry in the module's allow-list, so the button keeps its plain
         behaviour rather than raising here."""
-        html = self.render("borrow", BORROW_URL, provider_name=None)
+        html = render("borrow", BORROW_URL, provider_name=None)
         assert ">Borrow</a>" in html
         assert 'data-ol-provider=""' in html
 
@@ -306,14 +306,7 @@ RETURN_URL: Final = "/borrow/lenny/OL46539165M/return"
 
 
 class TestReadButtonReturnControl:
-    """The Return control beside Read for a held provider loan (#13909).
-
-    Rendered through `render_template` rather than the bare `Template` the class
-    above uses, because the control is `macros.ReturnForm` and reads
-    `$request.fullpath` -- neither of which a bare template provides. Loading
-    the `request` global before the macros is load-bearing for the same reason
-    it is in `test_loan_actions.py`: a disk macro captures the globals when it
-    loads, and `ReturnForm` NameErrors on `request` otherwise."""
+    """The Return control beside Read for a held provider loan (#13909)."""
 
     @pytest.fixture
     def render(self, render_template, request_context_fixture):
@@ -325,15 +318,7 @@ class TestReadButtonReturnControl:
 
         def _render(provider_loan):
             acquisition = Acquisition(access="borrow", format="web", price=None, url=BORROW_URL, provider_name="lenny")
-            return render_template(
-                "book_providers/read_button",
-                "OL46539165M",
-                acquisition,
-                "Lenny",
-                lambda action: f'data-ol-link-track="CTAClick|{action}"',
-                show_locate=True,
-                provider_loan=provider_loan,
-            )
+            return _render_read_button(acquisition, show_locate=True, provider_loan=provider_loan)
 
         return _render
 
@@ -367,23 +352,22 @@ class TestReadButtonReturnControl:
 
     def test_the_carousel_boundary_gates_the_provider_loan_lookup(self, monkeypatch):
         """Off the book page, LoanStatus passes check_loan_status=False, and
-        render_read_button must then not look up a provider loan at all -- which
+        read_button_context must then not look up a provider loan at all -- which
         is what keeps the Return control (and the Read-your-loan link) off
         carousels, lists and search results. Pinned at the decision point
         because no browser check can cheaply prove an absence across every
         surface; removing the `if check_loan_status` guard turns this red."""
         acq = [Acquisition(access="borrow", format="web", price=None, url=BORROW_URL, provider_name="lenny")]
         monkeypatch.setattr(LennyProvider, "get_acquisitions", lambda self, ed_or_solr: acq)
-        monkeypatch.setattr(book_providers, "render_template", lambda *a, **k: "")
         spy = Mock(return_value=None)
         monkeypatch.setattr(book_providers, "get_provider_loan", spy)
         provider = LennyProvider()
         ed = {"key": "/books/OL46539165M"}
 
-        provider.render_read_button("OL46539165M", ed, lambda action: "", show_locate=True, check_loan_status=False)
+        provider.read_button_context(ed, check_loan_status=False)
         assert spy.call_count == 0, "a carousel (check_loan_status=False) must not look up a provider loan"
 
-        provider.render_read_button("OL46539165M", ed, lambda action: "", show_locate=True, check_loan_status=True)
+        provider.read_button_context(ed, check_loan_status=True)
         assert spy.call_count == 1, "the book page (check_loan_status=True) must look up the provider loan"
 
 
@@ -533,3 +517,61 @@ class TestTheWarningChangesNothing:
         with caplog.at_level(logging.WARNING, logger="openlibrary.book_providers"):
             assert lenny.get_access(edition("46539165")) == EbookAccess.BORROWABLE
         assert len(lenny_warnings(caplog)) == 1
+
+
+class TestAcquisitionUrlSchemeIsValidated:
+    """A stored provider URL is rendered into the borrow interstitial, so a
+    non-http(s) scheme must never parse into an Acquisition (GHSA-74p9)."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "javascript:alert(1)",
+            "jav&#x0A;ascript:alert(1)",  # codespell:ignore ascript
+            "data:text/html,<script>alert(1)</script>",
+            "//evil.example.com",
+            "not a url",
+            "",
+        ],
+    )
+    def test_an_unsafe_url_is_rejected(self, url):
+        with pytest.raises(ValueError, match="Unsafe acquisition URL"):
+            Acquisition.from_json({"url": url, "access": "read"})
+
+    @pytest.mark.parametrize("url", ["http://example.com/b", "https://example.com/b"])
+    def test_an_http_url_is_accepted(self, url):
+        assert Acquisition.from_json({"url": url, "access": "read"}).url == url
+
+    def test_from_json_safe_drops_an_unsafe_row(self):
+        # The render path uses from_json_safe, so a poisoned row already in the
+        # database silently yields nothing rather than reaching the template.
+        assert Acquisition.from_json_safe({"url": "javascript:alert(1)", "access": "read"}) is None
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("https://example.com", True),
+            ("http://example.com/x", True),
+            ("javascript:alert(1)", False),
+            ("//example.com", False),
+            ("", False),
+            (None, False),
+            (["https://example.com"], False),
+            (5, False),
+        ],
+    )
+    def test_is_safe_provider_url(self, url, expected):
+        assert book_providers.is_safe_provider_url(url) is expected
+
+
+@pytest.mark.parametrize("legacy", ["missing", "different"])
+def test_provider_edition_lookup_uses_current_site(mock_site, monkeypatch, legacy):
+    lookup = Mock(return_value=["/books/OL1M"])
+    monkeypatch.setattr(mock_site, "things", lookup)
+    if legacy == "missing":
+        monkeypatch.delitem(web.ctx, "site")
+    else:
+        monkeypatch.setitem(web.ctx, "site", Mock())
+    provider = book_providers.ProjectGutenbergProvider()
+    assert provider.get_olids("123") == ["/books/OL1M"]
+    lookup.assert_called_once_with({"type": "/type/edition", provider.db_selector: "123"})

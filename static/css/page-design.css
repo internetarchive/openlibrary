@@ -24,6 +24,7 @@
    CSS component without loading its stylesheet renders unstyled markup, which
    is worse than not documenting it at all. */
 @import "components/ol-message.css";
+@import "components/choice-list.css";
 @import "components/copy-button.css";
 
 /* Page and component titles set in the serif; import the face so it loads. */
@@ -80,7 +81,7 @@ html:has(.ds) {
   margin: 0;
   font-family: var(--font-family-serif);
   font-size: var(--font-size-title-large);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   color: var(--color-text-heading);
 }
 
@@ -126,12 +127,12 @@ html:has(.ds) {
   height: 0;
   overflow: hidden;
   visibility: hidden;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .ds__tab--current {
   border-bottom-color: var(--color-text);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Much lighter than the current tab's bar, so a hovered neighbour reads as a
@@ -208,7 +209,7 @@ html:has(.ds) {
 
 .ds__nav-list a.is-current {
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .ds__nav-group {
@@ -680,7 +681,7 @@ html:has(.ds) {
 .ds-component__tag {
   font-family: var(--font-family-code);
   font-size: var(--font-size-label-medium);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   color: var(--color-text-muted);
 }
 
@@ -859,7 +860,7 @@ html:has(.ds) {
 }
 
 .ds-table th {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text);
   white-space: nowrap;
   background: var(--color-surface-sunken);
@@ -1162,6 +1163,7 @@ html:has(.ds) {
   border-radius: var(--border-radius-menu-row);
   color: var(--color-text);
   font-size: var(--font-size-body-medium);
+  font-weight: var(--font-weight-button);
   text-decoration: none;
   cursor: pointer;
 }
@@ -1200,7 +1202,7 @@ html:has(.ds) {
   display: block;
   margin-bottom: var(--spacing-stack-xs);
   font-size: var(--font-size-body-medium);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 /* Stands in for the reader's own `.danger` in the icon color example. */
@@ -1302,7 +1304,7 @@ fieldset.ds-demo-row {
 }
 
 .book-tip__title {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .book-tip__year,
@@ -1624,14 +1626,16 @@ fieldset.ds-demo-row {
 }
 
 /* The triggers are spaced by the width of the panel each one opens, so the
-   pinned panels fan out side by side instead of stacking. Narrower than
-   768px the panels are trays, so the row simply wraps there. */
+   pinned panels fan out side by side instead of stacking. Six panels are
+   wider than the column, so the shelf button sits second, where its panel
+   borrows the room under the tooltip trigger, which opens no panel. Narrower
+   than 768px the panels are trays, so the row simply wraps there. */
 .ds-menu-row {
   display: grid;
-  grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(
+  grid-template-columns: auto minmax(0, 2.4fr) minmax(0, 1fr) minmax(
       0,
-      1.2fr
-    ) minmax(0, 1.4fr);
+      1fr
+    ) minmax(0, 1.2fr) minmax(0, 1.4fr);
   gap: var(--spacing-inline-md);
 }
 
@@ -1808,7 +1812,7 @@ fieldset.ds-demo-row {
   margin: 0;
   font-family: var(--font-family-title);
   font-size: var(--font-size-headline-medium);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.2;
   color: var(--color-text);
 }
@@ -1844,7 +1848,7 @@ fieldset.ds-demo-row {
 }
 
 .rtl-check__hint {
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   color: var(--color-text-muted);
 }
 
@@ -1993,6 +1997,13 @@ fieldset.ds-demo-row {
   font-family: var(--font-family-serif);
   font-size: var(--font-size-title-medium);
   color: var(--color-text-heading);
+}
+
+/* The Cookbook's rules say the serif is for page and book titles only, so its
+   own rule names are set in the sans. */
+.ds-tensions--sans .ds-tensions__title {
+  font-family: var(--font-family-sans);
+  font-weight: var(--font-weight-medium);
 }
 
 .ds-tensions__body {
@@ -2156,7 +2167,7 @@ fieldset.ds-demo-row {
   border-radius: 3.2cqw;
   font-family: var(--font-family-button);
   font-size: 5.6cqw;
-  font-weight: 500;
+  font-weight: var(--font-weight-button);
   line-height: 1;
   color: var(--color-text);
 }
@@ -2385,7 +2396,7 @@ fieldset.ds-demo-row {
   border-radius: 1.6cqw;
   font-family: var(--font-family-button);
   font-size: 3cqw;
-  font-weight: 500;
+  font-weight: var(--font-weight-button);
   color: var(--color-link);
 }
 
@@ -2426,7 +2437,7 @@ fieldset.ds-demo-row {
 }
 
 .ds-fig__tab--bold {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text);
 }
 
@@ -2773,12 +2784,12 @@ fieldset.ds-demo-row {
 @keyframes ds-fig-weight {
   0%,
   100% {
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     color: var(--color-text-secondary);
   }
 
   50% {
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     color: var(--color-text);
   }
 }
@@ -2890,4 +2901,19 @@ fieldset.ds-demo-row {
   .ds-state-grid--wide {
     grid-template-columns: repeat(4, minmax(0, 220px));
   }
+}
+
+/* ---------------------------------------------------------------- cookbook */
+
+.ds-recipes {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  margin: 0;
+  padding: 0 0 0 var(--spacing-inset-lg);
+  font-size: var(--font-size-body-large);
+}
+
+/* base/common.css strips every list marker site-wide. */
+.ds-recipes li {
+  list-style: disc;
 }

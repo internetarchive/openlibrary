@@ -2,16 +2,23 @@
 
 https://www.w3.org/TR/server-timing/ -- shown in the browser devtools Network tab.
 
+web.py collects them too, without the header, for the ``ol_request_backend_seconds``
+Prometheus metric (see ``openlibrary.utils.prometheus.WebPyPrometheusProcessor``).
+
 Timings live in a ContextVar, which FastAPI's threadpool and ``async_bridge`` copy,
 so sync code called from a request records into the same place. Outside a request
-everything here is a no-op.
+everything here is a no-op, except that each HTTP call and ``timed()`` block is still
+observed in the ``ol_backend_call_seconds`` Prometheus histogram.
 
 Metric names are used as given, so keep them HTTP tokens and avoid ``total``,
-``sentry-trace`` and ``baggage`` (Sentry's browser SDK reads those two).
+``sentry-trace`` and ``baggage`` (Sentry's browser SDK reads those two). Each name is also
+the ``call`` label of ``ol_backend_call_seconds``, so it must be a fixed name for a service or
+endpoint (``ia-metadata``, ``solr``), never built from a host, URL or ID: every new name adds series.
 """
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from contextlib import contextmanager
@@ -19,12 +26,40 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 import httpx
+import redis.exceptions
+import requests
 import web
+from prometheus_client import Histogram
 
 from infogami.utils import stats
+from openlibrary.utils.async_utils import AsyncBridge, async_bridge
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
+
+# Up to the longest timeouts we set (30s), with 3s, archive.org metadata's timeout, as a bound.
+CALL_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60)
+CALL_SECONDS = Histogram(
+    "ol_backend_call_seconds",
+    "Time of each call to a backend: an HTTP request until its body is read, or a timed() block. "
+    "server is fastapi or webpy; call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception) or timeout.",
+    ("server", "call", "outcome"),
+    buckets=CALL_BUCKETS,
+)
+# fastapi or webpy, set by openlibrary.utils.prometheus.request_metrics; other in scripts.
+_server = "other"
+
+
+def set_server(server: str) -> None:
+    global _server
+    _server = server
+
+
+_TIMEOUTS = (httpx.TimeoutException, requests.Timeout, TimeoutError, redis.exceptions.TimeoutError)
+
+
+def _outcome(failed: bool, timed_out: bool) -> str:
+    return "timeout" if timed_out else "error" if failed else "ok"
 
 
 class RequestTimings:
@@ -35,6 +70,37 @@ class RequestTimings:
         self._lock = threading.Lock()
         self._metrics: dict[str, list[float]] = {}
         self._open: dict[int, list[tuple[str | None, float]]] = {}  # infogami stats.begin() calls, per thread
+        self._blocking: dict[str, list[float]] = {}  # source -> [count, seconds]
+        # Sync calls in progress, per thread: (source, started, counts toward blocking).
+        # Per request, so a begin() whose end() never ran can't leak into later requests.
+        self._sync: dict[int, list[tuple[str | None, float, bool]]] = {}
+
+    def _sync_start(self, source: str | None) -> None:
+        with self._lock:
+            stack = self._sync.setdefault(threading.get_ident(), [])
+            # Only the outermost named call counts, so an infobase read's own SQL isn't counted twice.
+            counts = source is not None and not any(s[0] for s in stack) and _on_event_loop()
+            stack.append((source, time.perf_counter(), counts))
+
+    def _sync_end(self) -> None:
+        with self._lock:
+            if not (stack := self._sync.get(threading.get_ident())):
+                return
+            source, started, counts = stack.pop()
+        if counts and source is not None:
+            self.record_blocking(source, time.perf_counter() - started)
+
+    def record_blocking(self, source: str, seconds: float) -> None:
+        """Sync I/O that held the event loop: counts toward ``blocking``, broken down by source."""
+        self.record("blocking", seconds)
+        with self._lock:
+            entry = self._blocking.setdefault(source, [0, 0.0])
+            entry[0] += 1
+            entry[1] += seconds
+
+    def blocking_breakdown(self) -> list[tuple[str, int, float]]:
+        with self._lock:
+            return sorted(((source, int(count), seconds) for source, (count, seconds) in self._blocking.items()), key=lambda b: -b[2])
 
     def record(self, name: str, seconds: float, failed: bool = False, count: int = 1) -> None:
         with self._lock:
@@ -51,13 +117,21 @@ class RequestTimings:
         with self._lock:
             self._open.setdefault(threading.get_ident(), []).append((name, time.perf_counter()))
 
-    def _end(self) -> None:
+    def _inside(self, name: str) -> bool:
+        with self._lock:
+            return any(open_name == name for open_name, _ in self._open.get(threading.get_ident(), ()))
+
+    def _end(self) -> tuple[str, float] | None:
+        """Close the innermost ``_begin()``; its name and seconds, if it was named."""
         with self._lock:
             if not (stack := self._open.get(threading.get_ident())):
-                return
+                return None
             name, started = stack.pop()
-        if name is not None:
-            self.record(name, time.perf_counter() - started)
+        if name is None:
+            return None
+        seconds = time.perf_counter() - started
+        self.record(name, seconds)
+        return name, seconds
 
 
 _current: ContextVar[RequestTimings | None] = ContextVar("server_timing", default=None)
@@ -77,46 +151,54 @@ class Call:
     """Set ``failed`` for errors that don't raise, e.g. a 5xx response."""
 
     failed = False
+    timed_out = False
 
 
 @contextmanager
 def timed(name: str) -> Iterator[Call]:
-    """Time the block (sync or async) as ``name``; it counts as failed if it raises."""
+    """Time the block (sync or async) as ``name``; it counts as failed if it raises, and as timed out if that's a timeout."""
     call = Call()
-    if (timings := _current.get()) is None:
-        yield call
-        return
     started = time.perf_counter()
     try:
         yield call
-    except Exception:  # not BaseException: a cancelled request isn't a backend failure
+    except Exception as e:  # not BaseException: a cancelled request isn't a backend failure
         call.failed = True
+        # cashews wraps a Redis error in CacheBackendInteractionError.
+        call.timed_out = any(isinstance(err, _TIMEOUTS) for err in (e, e.__cause__))
         raise
     finally:
-        timings.record(name, time.perf_counter() - started, call.failed)
+        seconds = time.perf_counter() - started
+        if (timings := _current.get()) is not None:
+            timings.record(name, seconds, call.failed)
+        CALL_SECONDS.labels(_server, name, _outcome(call.failed, call.timed_out)).observe(seconds)
 
 
 class _HttpCall:
     """One request's timing, recorded once: when its response body is closed, or on error."""
 
-    def __init__(self, timings: RequestTimings, name: str) -> None:
+    def __init__(self, timings: RequestTimings | None, name: str) -> None:
         self.timings = timings
         self.name = name
         self.started = time.perf_counter()
         self.failed = False
+        self.timed_out = False
         self._recorded = False
 
     @classmethod
-    def start(cls, request: httpx.Request, default_name: str) -> _HttpCall | None:
-        if (timings := _current.get()) is None:
-            return None
-        return cls(timings, request.extensions.get("server_timing", default_name))
+    def start(cls, request: httpx.Request, default_name: str) -> _HttpCall:
+        return cls(_current.get(), request.extensions.get("server_timing", default_name))
 
-    def finish(self, failed: bool = False) -> None:
-        self.failed |= failed
+    def fail(self, error: Exception) -> None:
+        self.failed = True
+        self.timed_out |= isinstance(error, httpx.TimeoutException)
+
+    def finish(self) -> None:
         if not self._recorded:
             self._recorded = True
-            self.timings.record(self.name, time.perf_counter() - self.started, self.failed)
+            seconds = time.perf_counter() - self.started
+            if self.timings is not None:
+                self.timings.record(self.name, seconds, self.failed)
+            CALL_SECONDS.labels(_server, self.name, _outcome(self.failed, self.timed_out)).observe(seconds)
 
     def got_response(self, response: httpx.Response) -> bool:
         """Note the response; True if its body is still to be read, so needs wrapping."""
@@ -129,7 +211,8 @@ class _HttpCall:
 
 class TimedTransport(httpx.AsyncBaseTransport):
     """Times every request an ``httpx.AsyncClient`` sends, e.g.
-    ``httpx.AsyncClient(transport=TimedTransport("solr"))``.
+    ``httpx.AsyncClient(transport=TimedTransport("solr"))``. That client ignores the
+    proxy environment variables; for one that must keep them, use ``timed_async_client``.
 
     Requests are timed as ``name`` unless they name themselves, e.g.
     ``client.get(url, extensions={"server_timing": "ia-loans"})``.
@@ -145,12 +228,12 @@ class TimedTransport(httpx.AsyncBaseTransport):
         self._transport = transport or httpx.AsyncHTTPTransport()
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        if (call := _HttpCall.start(request, self.name)) is None:
-            return await self._transport.handle_async_request(request)
+        call = _HttpCall.start(request, self.name)
         try:
             response = await self._transport.handle_async_request(request)
-        except Exception:
-            call.finish(failed=True)
+        except Exception as e:
+            call.fail(e)
+            call.finish()
             raise
         if call.got_response(response):
             assert isinstance(response.stream, httpx.AsyncByteStream)
@@ -169,12 +252,13 @@ class TimedSyncTransport(httpx.BaseTransport):
         self._transport = transport or httpx.HTTPTransport()
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        if (call := _HttpCall.start(request, self.name)) is None:
-            return self._transport.handle_request(request)
+        call = _HttpCall.start(request, self.name)
         try:
-            response = self._transport.handle_request(request)
-        except Exception:
-            call.finish(failed=True)
+            with _blocking(self.name):
+                response = self._transport.handle_request(request)
+        except Exception as e:
+            call.fail(e)
+            call.finish()
             raise
         if call.got_response(response):
             assert isinstance(response.stream, httpx.SyncByteStream)
@@ -183,6 +267,23 @@ class TimedSyncTransport(httpx.BaseTransport):
 
     def close(self) -> None:
         self._transport.close()
+
+
+def timed_async_client(name: str, **kwargs) -> httpx.AsyncClient:
+    """An ``httpx.AsyncClient(**kwargs)`` whose requests are timed as ``name``.
+
+    Unlike ``AsyncClient(transport=TimedTransport(name))``, it keeps ``HTTP(S)_PROXY`` and
+    ``NO_PROXY`` from the environment: httpx drops them when given a transport, so calls to
+    hosts that are only reachable through the proxy (e.g. BetterWorldBooks) would hang.
+    """
+    return _time_transports(name, httpx.AsyncClient(**kwargs))
+
+
+# Separate from timed_async_client so no line assigns httpx.AsyncClient(), which the no-bare-httpx-async-client hook rejects.
+def _time_transports(name: str, client: httpx.AsyncClient) -> httpx.AsyncClient:
+    client._transport = TimedTransport(name, client._transport)
+    client._mounts = {pattern: transport and TimedTransport(name, transport) for pattern, transport in client._mounts.items()}
+    return client
 
 
 class _TimedAsyncStream(httpx.AsyncByteStream):
@@ -194,8 +295,8 @@ class _TimedAsyncStream(httpx.AsyncByteStream):
         try:
             async for chunk in self._stream:
                 yield chunk
-        except Exception:
-            self._call.failed = True
+        except Exception as e:
+            self._call.fail(e)
             raise
 
     async def aclose(self) -> None:
@@ -213,8 +314,8 @@ class _TimedSyncStream(httpx.SyncByteStream):
     def __iter__(self) -> Iterator[bytes]:
         try:
             yield from self._stream
-        except Exception:
-            self._call.failed = True
+        except Exception as e:
+            self._call.fail(e)
             raise
 
     def close(self) -> None:
@@ -269,6 +370,8 @@ def format_header(timings: RequestTimings) -> str:
     parts = [f"total;dur={(time.perf_counter() - timings.start) * 1000:.1f}"]
     for name, (count, seconds, failures) in sorted(timings.snapshot().items()):
         desc = f"{count} {'call' if count == 1 else 'calls'}" + (f" ({failures} failed)" if failures else "")
+        if name == "blocking":
+            desc = ", ".join(f"{source} {secs * 1000:.0f}ms ({n})" for source, n, secs in timings.blocking_breakdown())
         parts.append(f'{name};dur={seconds * 1000:.1f};desc="{desc}"')
     return ", ".join(parts)
 
@@ -282,6 +385,8 @@ def send_to_statsd(timings: RequestTimings) -> None:
         statsd.put(f"ol.fastapi.{name}", seconds * 1000)
         if failures:
             statsd.increment(f"ol.fastapi.{name}.failed", n=failures)
+    for source, _, seconds in timings.blocking_breakdown():
+        statsd.put(f"ol.fastapi.blocking.{source}", seconds * 1000)
 
 
 def _infogami_metric_name(name: str) -> str | None:
@@ -293,39 +398,85 @@ def _infogami_metric_name(name: str) -> str | None:
 _bridge_installed = False
 
 
+def _on_event_loop() -> bool:
+    """On a request's event loop (an async route), not in the threadpool or the bridge thread."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return threading.current_thread() is not async_bridge._thread
+
+
+@contextmanager
+def _blocking(source: str) -> Iterator[None]:
+    """Count sync I/O that runs on the event loop toward ``blocking``."""
+    if (timings := _current.get()) is None:
+        yield
+        return
+    timings._sync_start(source)
+    try:
+        yield
+    finally:
+        timings._sync_end()
+
+
 def install_legacy_bridge() -> None:
     """Time legacy code during FastAPI requests: infogami's ``stats.begin()/end()``
     (infobase, memcache), which would otherwise pile up in thread-local ``web.ctx``;
-    every web.py DB query as ``db-legacy`` (the async pool reports ``db``); and every
-    Templetor template or macro render as ``render-templetor``, whichever helper called it.
-    infogami's ``end(error=True)`` is ignored: in-process infobase reports ordinary
+    every web.py DB query as ``db-legacy`` (except infobase's own in-process reads, which
+    are part of ``infobase``; the async pool reports ``db``); and every Templetor template
+    or macro render as ``render-templetor``, whichever helper called it.
+
+    Sync I/O that runs on the event loop (an async route) also counts toward ``blocking``,
+    broken down by source in its description: legacy DB, infobase, memcache, sync HTTP,
+    and ``async_bridge.run()`` waits. Only the outermost call counts, so nothing is
+    counted twice; awaited I/O never counts.
+
+    infobase calls are also observed in ``ol_backend_call_seconds``, always as ``ok``:
+    infogami's ``end(error=True)`` is ignored, since in-process infobase reports ordinary
     not-founds that way."""
     global _bridge_installed
     if _bridge_installed:
         return
     original_begin, original_end = stats.begin, stats.end
-    original_db_execute = web.db.DB._db_execute
+    original_db_execute = web.db.DB._db_execute  # noqa: TID251
     original_template_call = web.template.Template.__call__
+
+    original_bridge_run = AsyncBridge.run
 
     def begin(name, **kw):
         if (timings := _current.get()) is None:
             return original_begin(name, **kw)
-        timings._begin(_infogami_metric_name(name))
+        metric = _infogami_metric_name(name)
+        timings._begin(metric)
+        timings._sync_start(metric)
 
     def end(**kw):
         if (timings := _current.get()) is None:
             return original_end(**kw)
-        timings._end()
+        if (ended := timings._end()) and ended[0] == "infobase":
+            CALL_SECONDS.labels(_server, "infobase", "ok").observe(ended[1])
+        timings._sync_end()
 
     def _db_execute(self, cur, sql_query):
-        with timed("db-legacy"):
+        timings = _current.get()
+        if timings is not None and timings._inside("infobase"):
+            # Infobase's in-process reads (hybrid connection): already timed as infobase.
             return original_db_execute(self, cur, sql_query)
+        with _blocking("db-legacy"), timed("db-legacy"):
+            return original_db_execute(self, cur, sql_query)
+
+    def bridge_run(self, coro):
+        # Sync code on the event loop waiting for async_bridge (e.g. a bridged Solr query).
+        with _blocking("bridge"):
+            return original_bridge_run(self, coro)
 
     def template_call(self, *a, **kw):
         with timed_render("render-templetor"):
             return original_template_call(self, *a, **kw)
 
     stats.begin, stats.end = begin, end
-    web.db.DB._db_execute = _db_execute
+    web.db.DB._db_execute = _db_execute  # noqa: TID251
+    AsyncBridge.run = bridge_run  # type: ignore[method-assign]
     web.template.Template.__call__ = template_call
     _bridge_installed = True

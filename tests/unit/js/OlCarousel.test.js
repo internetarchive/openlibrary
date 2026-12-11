@@ -502,6 +502,23 @@ describe('near-end event', () => {
         expect(handler.mock.calls[1][0].detail.itemCount).toBe(22);
     });
 
+    it('resetNearEnd re-fires when replaced items leave the count unchanged', async () => {
+        const { el, scrollTo, settle } = await mountCarousel(18);
+        const handler = vi.fn();
+        el.addEventListener('ol-carousel-near-end', handler);
+
+        await scrollTo(el._pageOffsets[1]);
+        await settle();
+        expect(handler).toHaveBeenCalledTimes(1);
+
+        await settle(); // same count, so a plain settle stays quiet
+        expect(handler).toHaveBeenCalledTimes(1);
+
+        el.resetNearEnd();
+        expect(handler).toHaveBeenCalledTimes(2);
+        expect(handler.mock.calls[1][0].detail.itemCount).toBe(18);
+    });
+
     it('fires on first render when the rail is too short to fill the buffer', async () => {
         const handler = vi.fn();
         document.addEventListener('ol-carousel-near-end', handler);
@@ -980,6 +997,17 @@ describe('translatable labels', () => {
         const { el } = await mountCarousel(18, { showIndicators: true });
         expect(el.shadowRoot.querySelector('.indicators').getAttribute('aria-label')).toBe('Carousel pages');
         expect(el.shadowRoot.querySelectorAll('.indicator')[1].getAttribute('aria-label')).toBe('Go to page 2 of 3');
+    });
+
+    it('translates the defaults from the page catalog', async () => {
+        window.OL_I18N = { 'Carousel pages': 'Pages du carrousel', 'Go to page {page} of {total}': 'Aller à la page {page} sur {total}' };
+        try {
+            const { el } = await mountCarousel(18, { showIndicators: true });
+            expect(el.shadowRoot.querySelector('.indicators').getAttribute('aria-label')).toBe('Pages du carrousel');
+            expect(el.shadowRoot.querySelectorAll('.indicator')[1].getAttribute('aria-label')).toBe('Aller à la page 2 sur 3');
+        } finally {
+            delete window.OL_I18N;
+        }
     });
 
     it('takes translated labels from attributes', async () => {

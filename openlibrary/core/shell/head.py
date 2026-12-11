@@ -6,13 +6,15 @@ so it is grouped separately from the rest of ``LayoutContext``.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from openlibrary.core.shell._util import _safe
 
 if TYPE_CHECKING:
-    from openlibrary.core.models import User
+    from openlibrary.core.shell.request import PageMeta, ShellRequest
+    from openlibrary.core.shell.user import ShellUser
 
 
 @dataclass(frozen=True)
@@ -53,38 +55,45 @@ class HeadContext:
     links: list[str]
     metatags: list[str]
     icon_sprite_url: str
-    days_registered_json: str
+    # The Matomo "Days Since Registration" dimension, e.g. "visitor" or "d90+".
+    days_registered: str
     sentry: SentryContext | None
+    # The script with the page language's translations for ``i18n.js``; None in English.
+    javascript_catalog_url: str | None
 
     @classmethod
-    def build(cls, *, title: str, user: User | None) -> HeadContext:
-        """Read the per-page infogami ctx and assemble head data with safe fallbacks."""
-        from infogami.utils.context import context as _ctx
+    def build(cls, *, req: ShellRequest, page: PageMeta, user: ShellUser | None) -> HeadContext:
         from openlibrary.accounts import get_days_registered
-        from openlibrary.plugins.upstream.utils import Request, icon_sprite_url, json_encode
-
-        def ctx(key: str, default: Any) -> Any:
-            return _safe(lambda: _ctx.get(key, default), default)
-
-        def ctx_str_list(key: str) -> list[str]:
-            raw = ctx(key, [])
-            return [str(x) for x in raw] if isinstance(raw, (list, tuple)) else []
-
-        request = Request()
-        cssfile = ctx("cssfile", "user") or "user"
+        from openlibrary.plugins.upstream.utils import canonical_url, icon_sprite_url, json_encode
+        from openlibrary.utils.request_context import get_request_lang
 
         return cls(
-            title=title,
-            domain=_safe(lambda: request.domain or "", ""),
-            canonical_url=_safe(lambda: request.canonical_url or "", ""),
-            disable_analytics=bool(ctx("disable_analytics", False)),
-            page_css_path=f"build/css/page-{cssfile}.css",
-            experiments_json=_safe(lambda: json_encode(ctx("experiments", {}) or {}), "{}"),
-            robots=str(ctx("robots", "") or ""),
-            description=str(ctx("description", "") or ""),
-            links=ctx_str_list("links"),
-            metatags=ctx_str_list("metatags"),
+            title=page.title,
+            domain=req.host,
+            # The host comes from the client: a malformed one (``Host: [``) makes urlparse raise.
+            canonical_url=_safe(lambda: canonical_url(req.host, req.readable_path, f"?{req.query_string}" if req.query_string else ""), ""),
+            disable_analytics=page.disable_analytics,
+            page_css_path=f"build/css/page-{page.cssfile}.css",
+            experiments_json=_safe(lambda: json_encode(req.experiments), "{}"),
+            robots=page.robots,
+            description=page.description,
+            links=list(page.links),
+            metatags=list(page.metatags),
             icon_sprite_url=_safe(icon_sprite_url, "/static/icons/sprite.svg"),
-            days_registered_json=_safe(lambda: json_encode(get_days_registered(user)), '"visitor"'),
+            days_registered=_safe(lambda: get_days_registered(user), "visitor"),
             sentry=SentryContext.build(),
+            javascript_catalog_url=_safe(lambda: _javascript_catalog_url(get_request_lang()), None),
         )
+
+
+def _javascript_catalog_url(lang: str) -> str | None:
+    """The URL of ``static/build/i18n/<lang>.js`` (written by ``make i18n``), or None when there's none."""
+    from openlibrary.plugins.upstream.code import static_url
+
+    # The language comes from the client (``?lang=``), so it mustn't reach the filesystem as a path.
+    if lang == "en" or not re.fullmatch(r"[a-z]{2,3}", lang):
+        return None
+    try:
+        return static_url(f"build/i18n/{lang}.js")
+    except OSError:
+        return None

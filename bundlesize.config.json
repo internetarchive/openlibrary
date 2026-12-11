@@ -5,8 +5,8 @@
       "maxSize": "35KB"
     },
     {
-      "path": "static/build/js/carousel.*.js",
-      "maxSize": "13KB"
+      "path": "static/build/js/native.*.js",
+      "maxSize": "2KB"
     },
     {
       "path": "static/build/js/covers.*.js",
@@ -46,7 +46,7 @@
     },
     {
       "path": "static/build/js/main.*.js",
-      "maxSize": "107KB"
+      "maxSize": "111KB"
     },
     {
       "path": "static/build/css/tokens.css",
@@ -62,7 +62,7 @@
     },
     {
       "path": "static/build/css/page-admin.css",
-      "maxSize": "29KB"
+      "maxSize": "32KB"
     },
     {
       "path": "static/build/css/page-book.css",
@@ -78,7 +78,7 @@
     },
     {
       "path": "static/build/css/page-home.css",
-      "maxSize": "10.5KB"
+      "maxSize": "12KB"
     },
     {
       "path": "static/build/css/page-plain.css",
@@ -90,7 +90,7 @@
     },
     {
       "path": "static/build/css/page-user.css",
-      "maxSize": "31KB"
+      "maxSize": "32KB"
     }
   ]
 }

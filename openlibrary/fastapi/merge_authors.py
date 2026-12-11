@@ -8,10 +8,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from infogami.infobase.client import ClientException
-from openlibrary.fastapi.auth import LibrarianDep  # noqa: TC001
+from openlibrary.fastapi.auth import SuperLibrarianOrHigherDep  # noqa: TC001
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.plugins.upstream.edits import perform_merge_update
 from openlibrary.plugins.upstream.merge_authors import (
@@ -19,7 +20,6 @@ from openlibrary.plugins.upstream.merge_authors import (
     AuthorRedirectEngine,
 )
 from openlibrary.utils.request_context import web_ctx_ip
-from openlibrary.utils.retry import MaxRetriesExceeded
 
 router = APIRouter(tags=["merge-authors"])
 
@@ -27,29 +27,31 @@ router = APIRouter(tags=["merge-authors"])
 class MergeAuthorsBody(BaseModel):
     master: str
     duplicates: list[str]
-    mrid: str | None = None
+    mrid: int | None = None
     comment: str | None = None
     olids: str = ""
 
 
-@router.post("/authors/merge.json")
-def merge_authors_json(_: LibrarianDep, client_ip: ClientIpDep, data: MergeAuthorsBody) -> Any:
+def _merge(master: str, duplicates: list[str], client_ip: str) -> Any:
     with web_ctx_ip(client_ip):
-        try:
-            engine = AuthorMergeEngine(AuthorRedirectEngine())
-            merge_result = engine.merge(data.master, data.duplicates)
-        except ClientException as e:
-            raise HTTPException(
-                status_code=400,
-                detail=e.get_data() or str(e),
-            )
+        return AuthorMergeEngine(AuthorRedirectEngine()).merge(master, duplicates)
 
-        try:
-            perform_merge_update(mrid=data.mrid, olids=data.olids, comment=data.comment)
-        except MaxRetriesExceeded as e:
-            raise HTTPException(
-                status_code=400,
-                detail=str(e.last_exception),
-            )
+
+@router.post("/authors/merge.json")
+async def merge_authors_json(user: SuperLibrarianOrHigherDep, client_ip: ClientIpDep, data: MergeAuthorsBody) -> Any:
+    # Author merge *execution* is restricted to super-librarians/admins
+    # (``SuperLibrarianOrHigherDep``), mirroring the edition merge path. Plain
+    # librarians may only request merges for review, not execute them.
+    # GHSA-76ph-mjgc-3wrf / CWE-862 (missing authorization).
+    try:
+        # The Infobase merge is sync I/O, so keep it off the event loop.
+        merge_result = await run_in_threadpool(_merge, data.master, data.duplicates, client_ip)
+    except ClientException as e:
+        raise HTTPException(
+            status_code=400,
+            detail=e.get_data() or str(e),
+        )
+
+    await perform_merge_update(username=user.username, mrid=data.mrid, olids=data.olids, comment=data.comment)
 
     return merge_result

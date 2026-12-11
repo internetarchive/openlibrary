@@ -57,14 +57,14 @@ router = APIRouter()
 async def my_feature(): ...
 ```
 
-**Rule of thumb:** New public API, async, Pydantic models → FastAPI. Full HTML page using Infogami templates or touching Infogami object types directly → web.py for now.
+**Rule of thumb:** New public API, async, Pydantic models → FastAPI. Full HTML pages can move too: render a Jinja template inside the shared site shell. See [Serving HTML pages from FastAPI](fastapi-pages.md); `/advancedsearch` is the reference port. Pages that touch Infogami object types directly → web.py for now.
 
 ## Subcomponents and Architecture
 
 ### Infogami
 The foundational layer. Provides: versioned object storage, plugin loader, web.py routing, Templetor template engine, Infobase client API. Lives in `vendor/infogami/` as a git submodule. Effectively frozen — OL owns all maintenance. See [[infogami]].
 
-OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/core/schema.py` and `openlibrary/core/models.py`. See [[imports]] for the data model.
+OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/core/schema.py` and `openlibrary/core/models.py`. See [imports](../imports/README.md) for the data model.
 
 ### Plugin system
 
@@ -72,9 +72,9 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 |---|---|
 | `plugins/openlibrary/` | Public-facing pages, core site routes, JS source files (`js/`), ~71 route handler classes |
 | `plugins/upstream/` | All data mutations: account management, borrowing, add/edit book, merge authors |
-| `plugins/worksearch/` | Search routes, Solr integration, autocomplete — see [[search]] |
-| `plugins/importapi/` | Machine-readable book import API — see [[imports]] |
-| `plugins/books/` | Legacy book API (JSON/RDF), dynamic/read links — see [[public-apis]] |
+| `plugins/worksearch/` | Search routes, Solr integration, autocomplete — see [search](../search/README.md) |
+| `plugins/importapi/` | Machine-readable book import API — see [imports](../imports/README.md) |
+| `plugins/books/` | Legacy book API (JSON/RDF), dynamic/read links — see [public-apis](../public-apis/README.md) |
 | `plugins/admin/` | Admin dashboard, stats, monitoring |
 | `plugins/inside/` | IA PDF viewer integration |
 | `plugins/recaptcha/` | reCAPTCHA for form spam protection |
@@ -83,7 +83,7 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 `openlibrary/fastapi/` — 20 files, active migration. Covers: account, lists, books, search, importapi, checkins, reading goals, partials, merge_authors, internal APIs. Most traffic still flows through web.py.
 
 ### Background jobs
-No async job queue. All background work is cron scripts in `scripts/`, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic; a failed cron fails silently unless cron_wrapper catches it. See [[infrastructure]].
+No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and [[infrastructure]].
 
 ### Bots
 `internetarchive/openlibrary-bots` — separate repo of cleanup bots built on [[ol-client]].
@@ -107,14 +107,14 @@ No async job queue. All background work is cron scripts in `scripts/`, wrapped b
 
 **How the main app calls it:**
 ```python
-# vendors.py::get_amazon_metadata_from_affiliate_server()
+# vendors.py::get_amazon_metadata_async()
 r = requests.get(
-    f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
+    f"http://{affiliate_server}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
     timeout=timeout,
 )
 data = r.json().get("hit")  # returns cleaned Amazon metadata, or None
 ```
-`affiliate_server_url` comes from `config.get("affiliate_server")` in openlibrary.yml.
+`affiliate_server` comes from `get_settings().affiliate_server` (env var `OL_AFFILIATE_SERVER`, or `affiliate_server` in openlibrary.yml). When it is unset, the vendors functions return `None` without making a request.
 
 **Other endpoints:**
 - `GET /status` — JSON: thread alive?, queue size, queue contents
@@ -163,12 +163,12 @@ make test                # All tests
 
 ## Performance
 
-Infogami object reads go through `openlibrary/core/cache.py` (Memcache). FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [[search]] (Solr) and [[lending]] (IA availability checks).
+Infogami object reads go through `openlibrary/core/cache.py` (Memcache). FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
 
 ## Related Processes
 
-- Solr updater background service — see [[search]]
-- Batch import crons — see [[imports]] and [[infrastructure]]
+- Solr updater background service — see [search](../search/README.md)
+- Batch import crons — see [imports](../imports/README.md) and [[infrastructure]]
 - Deployment via olsystem — see [[infrastructure]]
 
 ## What's Broken / Fragile / Unimplemented
@@ -194,4 +194,4 @@ Docker Compose for development. Production via [[infrastructure]] (olsystem, sup
 
 ---
 
-*Sources: `raw/openlibrary-docs-ai/README.md` · See [[README]] · [[METHODOLOGY]]*
+*Sources: `raw/openlibrary-docs-ai/README.md` · See [README](../README.md) · [[METHODOLOGY]]*

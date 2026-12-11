@@ -1,4 +1,6 @@
 name: olbase
+# deploy.sh finds a running build of the commit it deploys by this title.
+run-name: olbase ${{ inputs.sha || github.sha }}
 
 on:
   schedule:
@@ -8,11 +10,54 @@ on:
       i18n_ref:
         description: "openlibrary-i18n branch, tag or full 40-character SHA to bake translations from"
         default: main
+      sha:
+        description: "Full 40-character openlibrary commit SHA to build; empty builds the head of the branch above"
+        default: ""
 
 permissions:
   contents: read
 
+concurrency:
+  group: olbase-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  # The image is tagged with the 12-character SHA of the commit it builds, which deploys
+  # pin, and with the branch's tag (latest for master) only when that commit is the
+  # branch's head, so a build of an older commit can't move the branch's tag backwards.
+  commit:
+    if: github.repository_owner == 'internetarchive'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      sha_tag: ${{ steps.resolve.outputs.sha_tag }}
+      branch_tag: ${{ steps.resolve.outputs.branch_tag }}
+    steps:
+      - id: resolve
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          sha=${INPUT_SHA:-$GITHUB_SHA}
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character lowercase commit SHA, not '$sha'"
+            exit 1
+          fi
+          branch_tag=
+          if [ "$sha" = "$GITHUB_SHA" ]; then
+            if [ "$GITHUB_REF" = "refs/heads/master" ]; then
+              branch_tag=latest
+            else
+              # Docker tags only allow [A-Za-z0-9_.-], so e.g. "7450/foo" becomes "7450-foo"
+              branch_tag=$(echo "$GITHUB_REF_NAME" | sed 's/[^A-Za-z0-9_.-]/-/g')
+            fi
+          fi
+          {
+            echo "sha=$sha"
+            echo "sha_tag=${sha::12}"
+            echo "branch_tag=$branch_tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "openlibrary: \`$sha\`; tags: \`${sha::12}\` ${branch_tag:+\`$branch_tag\`}" >> "$GITHUB_STEP_SUMMARY"
+
   # Resolve the openlibrary-i18n ref to a SHA once, so the amd64 and arm64 images
   # bake the same translations even if the branch moves between the two builds.
   i18n-ref:
@@ -32,125 +77,108 @@ jobs:
           echo "openlibrary-i18n: \`$I18N_REF\` → \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
 
   docker:
-    needs: i18n-ref
+    needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-latest
     outputs:
       digest: ${{ steps.build.outputs.digest }}
 
     # To test this GitHub action, you can create an upstream branch, and manually trigger
-    # it from GitHub. The tag name of the image will be your branch name, with any characters
-    # not allowed in docker tags (e.g. "/") replaced by "-". Note this will not work with a
-    # fork ; you need an upstream branch!
+    # it from GitHub. The image is tagged with the commit's 12-character SHA and with your
+    # branch name, with any characters not allowed in docker tags (e.g. "/") replaced by "-".
+    # Note this will not work with a fork ; you need an upstream branch!
     steps:
-      # Docker tags only allow [A-Za-z0-9_.-], so e.g. "7450/foo" becomes "7450-foo"
-      - name: Compute image tag
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
-            TAG_NAME=latest
-          else
-            TAG_NAME=$(echo "$GITHUB_REF_NAME" | sed 's/[^A-Za-z0-9_.-]/-/g')
-          fi
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.commit.outputs.sha }}
           submodules: true
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # The SHA tag goes on the amd64 image here, not only in combine-manifests, so a deploy
+      # can pull it without waiting for the arm64 build.
       - name: Build and push amd64
         id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: "."
           file: "./docker/Dockerfile.olbase"
           platforms: linux/amd64
-          tags: openlibrary/olbase:${{ env.TAG_NAME }}
+          tags: |
+            openlibrary/olbase:${{ needs.commit.outputs.sha_tag }}
+            ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
 
   docker-arm64:
-    needs: i18n-ref
+    needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-24.04-arm
 
     steps:
-      # Docker tags only allow [A-Za-z0-9_.-], so e.g. "7450/foo" becomes "7450-foo"
-      - name: Compute image tag
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
-            TAG_NAME=latest
-          else
-            TAG_NAME=$(echo "$GITHUB_REF_NAME" | sed 's/[^A-Za-z0-9_.-]/-/g')
-          fi
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.commit.outputs.sha }}
           submodules: true
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: "."
           file: "./docker/Dockerfile.olbase"
           platforms: linux/arm64
-          tags: openlibrary/olbase:${{ env.TAG_NAME }}-arm64
+          tags: |
+            openlibrary/olbase:${{ needs.commit.outputs.sha_tag }}-arm64
+            ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}-arm64', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
 
   combine-manifests:
-    needs: [docker, docker-arm64]
+    needs: [commit, docker, docker-arm64]
     runs-on: ubuntu-latest
     if: github.repository_owner == 'internetarchive'
     steps:
-      # Docker tags only allow [A-Za-z0-9_.-], so e.g. "7450/foo" becomes "7450-foo"
-      - name: Compute image tag
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/master" ]; then
-            TAG_NAME=latest
-          else
-            TAG_NAME=$(echo "$GITHUB_REF_NAME" | sed 's/[^A-Za-z0-9_.-]/-/g')
-          fi
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-
       - name: Login to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Combine the manifests of the amd and arm images in a manifest
+        env:
+          SHA_TAG: ${{ needs.commit.outputs.sha_tag }}
+          BRANCH_TAG: ${{ needs.commit.outputs.branch_tag }}
         run: |
           # Pull out the digests
-          AMD64_DIGEST=$(docker manifest inspect openlibrary/olbase:${TAG_NAME} | jq -r '.manifests[0].digest')
-          ARM64_DIGEST=$(docker manifest inspect openlibrary/olbase:${TAG_NAME}-arm64 | jq -r '.manifests[0].digest')
+          AMD64_DIGEST=$(docker manifest inspect openlibrary/olbase:${SHA_TAG} | jq -r '.manifests[0].digest')
+          ARM64_DIGEST=$(docker manifest inspect openlibrary/olbase:${SHA_TAG}-arm64 | jq -r '.manifests[0].digest')
 
-          docker manifest create openlibrary/olbase:${TAG_NAME} \
-            openlibrary/olbase@${AMD64_DIGEST} \
-            openlibrary/olbase@${ARM64_DIGEST}
-          docker manifest annotate openlibrary/olbase:${TAG_NAME} openlibrary/olbase@${AMD64_DIGEST}
-          docker manifest annotate openlibrary/olbase:${TAG_NAME} openlibrary/olbase@${ARM64_DIGEST}
-          docker manifest push openlibrary/olbase:${TAG_NAME}
+          for TAG in $SHA_TAG $BRANCH_TAG; do
+            docker manifest create openlibrary/olbase:${TAG} \
+              openlibrary/olbase@${AMD64_DIGEST} \
+              openlibrary/olbase@${ARM64_DIGEST}
+            docker manifest annotate openlibrary/olbase:${TAG} openlibrary/olbase@${AMD64_DIGEST}
+            docker manifest annotate openlibrary/olbase:${TAG} openlibrary/olbase@${ARM64_DIGEST}
+            docker manifest push openlibrary/olbase:${TAG}
+          done
 
   # Report which locales the image kept at their committed .po because the
   # openlibrary-i18n file was rejected. Reads the manifest from the pushed amd64

@@ -5,6 +5,7 @@ import web
 
 from openlibrary.core import models
 from openlibrary.mocks import mock_infobase
+from openlibrary.utils.request_context import Visitor, visitor
 from openlibrary.utils.request_context import site as site_var
 
 
@@ -90,6 +91,17 @@ class TestUserGroupMembership:
             PropertyMock(return_value=[]),
         )
         assert user.is_librarian_or_higher() is False
+
+    def test_is_librarian_or_higher_marks_the_visitor(self, monkeypatch):
+        monkeypatch.setattr(models.User, "usergroups", PropertyMock(return_value=[_FakeGroup("/usergroup/librarians")]))
+        token = visitor.set(me := Visitor(user_key="/people/test"))
+        try:
+            models.User(MockSite(), "/people/someone-else", data={}).is_librarian_or_higher()
+            assert me.is_librarian is False
+            models.User(MockSite(), "/people/test", data={}).is_librarian_or_higher()
+            assert me.is_librarian is True
+        finally:
+            visitor.reset(token)
 
     def test_is_super_librarian_or_higher(self, monkeypatch):
         user = models.User(MockSite(), "/people/test", data={})
@@ -320,3 +332,34 @@ class TestLoggedBooksDataLoadRatings:
 
         get_ratings.assert_called_once_with("alice", [3, 1, 2])
         assert data.ratings == [2, 5, 0]
+
+
+class TestDataEntryExpiry:
+    """The ("d" + key, sub) memoize sites share one cache entry, so each must write it with the same expiry."""
+
+    @pytest.fixture
+    def cache_set(self, monkeypatch):
+        fake = Mock()
+        fake.get.return_value = None
+        monkeypatch.setattr(models.cache, "memoize_cache", lambda *args, **kwargs: fake)
+        return fake.set
+
+    @pytest.fixture
+    def thing(self):
+        return Mock(key="/works/OL1W", revision=10, _get_versions=Mock(return_value=[]), _get_lists_uncached=Mock(return_value=[]))
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            pytest.param(models.Thing._get_history_preview, id="thing-history"),
+            pytest.param(models.Thing._get_lists_cached, id="thing-lists"),
+            pytest.param(models.Work.__dict__["edition_count"].func, id="work-edition-count"),
+            pytest.param(models.User._get_lists_cached, id="user-lists"),
+        ],
+    )
+    def test_site_writes_shared_expiry(self, cache_set, thing, method):
+        thing._site._request.return_value = 3
+        method(thing)
+        cache_set.assert_called_once()
+        assert cache_set.call_args.args[0] == "d/works/OL1W"
+        assert cache_set.call_args.kwargs["expires"] == models.DATA_ENTRY_EXPIRES == 3600

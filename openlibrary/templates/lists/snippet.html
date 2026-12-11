@@ -17,7 +17,7 @@ $def with (list)
         </span>
         <div class="detail">
             $if list.description:
-                $:sanitize(format(list.description))
+                $:format_user_text(list.description)
             $else:
                 <p>$_("No description.")</p>
         </div>

@@ -18,7 +18,7 @@ from scripts.monitoring.promotion import (
     safe_label,
     tally,
 )
-from scripts.monitoring.solr_updater_monitor import get_solr_updater_lag_event
+from scripts.monitoring.solr_updater_monitor import get_solr_updater_events
 from scripts.monitoring.utils import (
     GraphiteEvent,
     bash_run,
@@ -27,12 +27,12 @@ from scripts.monitoring.utils import (
 )
 from scripts.utils.scheduler import OlAsyncIOScheduler
 
-HOST = os.getenv("HOSTNAME")  # eg "ol-www0.us.archive.org"
+HOST = os.getenv("HOSTNAME")  # eg "ol-www1.us.archive.org"
 
 if not HOST:
     raise ValueError("HOSTNAME environment variable not set.")
 
-SERVER = HOST.split(".")[0]  # eg "ol-www0"
+SERVER = HOST.split(".")[0]  # eg "ol-www1"
 GRAPHITE_URL = "graphite.us.archive.org:2004"
 scheduler = OlAsyncIOScheduler("OL-MONITOR")
 
@@ -65,7 +65,7 @@ def submit_promoted_counts(
     GraphiteEvent.submit_many(events, GRAPHITE_URL)
 
 
-@limit_server(["ol-web*", "ol-covers0"], scheduler)
+@limit_server(["ol-web*", "ol-covers1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 def log_workers_cur_fn():
     """Logs the state of the gunicorn workers."""
@@ -79,14 +79,14 @@ def log_workers_cur_fn():
     )
 
 
-@limit_server(["ol-www0", "ol-covers0"], scheduler)
+@limit_server(["ol-www1", "ol-covers1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 def monitor_nginx_logs():
     """Logs recent bot traffic, HTTP statuses, and top IP counts."""
     match SERVER:
-        case "ol-www0":
+        case "ol-www1":
             bucket = "ol"
-        case "ol-covers0":
+        case "ol-covers1":
             bucket = "ol-covers"
         case _:
             raise ValueError(f"Unknown server: {SERVER}")
@@ -121,6 +121,21 @@ def monitor_nginx_logs():
         counts=tally(parse_uniq_c(unknown_bot_counts), key=safe_label),
         promoter=CRAWLER_PROMOTER,
         prefix=f"stats.{bucket}.bot_traffic",
+    )
+
+    if bucket == "ol":
+        # Only on www: crawl errors there are what affect indexing, and it keeps
+        # the number of series down. After the established metrics, so if it ever
+        # fails it can't stop them from being sent.
+        bash_run(
+            f"log_recent_bot_statuses stats.{bucket}.bot_status",
+            sources=["../obfi.sh", "utils.sh"],
+        )
+
+    # Last, for the same reason: it is the only job that reads error.log.
+    bash_run(
+        f"log_recent_nginx_accept_errors stats.{bucket}.nginx_errors",
+        sources=["../obfi.sh", "utils.sh"],
     )
 
 
@@ -263,7 +278,7 @@ def partner_label(user_agent: str) -> str:
 PINNED_PARTNER_NAMES = set(tally(parse_uniq_c(PINNED_PARTNER_UAS), key=partner_label))
 
 
-@limit_server(["ol-www0"], scheduler)
+@limit_server(["ol-www1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_partner_useragents():
     recent_uas = bash_run(
@@ -280,7 +295,7 @@ async def monitor_partner_useragents():
     )
 
 
-@limit_server(["ol-www0"], scheduler)
+@limit_server(["ol-www1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_empty_homepage():
     async with httpx.AsyncClient() as client:
@@ -294,7 +309,7 @@ async def monitor_empty_homepage():
         ).submit(GRAPHITE_URL)
 
 
-@limit_server(["ol-www0"], scheduler)
+@limit_server(["ol-www1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 def monitor_fail2ban():
     """Logs fail2ban jail stats (currently failed and banned counts) for every configured jail."""
@@ -323,8 +338,8 @@ def monitor_fail2ban():
 @limit_server(["ol-home0"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_solr_updater_lag():
-    (await get_solr_updater_lag_event(solr_next=False)).submit(GRAPHITE_URL)
-    (await get_solr_updater_lag_event(solr_next=True)).submit(GRAPHITE_URL)
+    GraphiteEvent.submit_many(await get_solr_updater_events(solr_next=False), GRAPHITE_URL)
+    GraphiteEvent.submit_many(await get_solr_updater_events(solr_next=True), GRAPHITE_URL)
 
 
 async def main():

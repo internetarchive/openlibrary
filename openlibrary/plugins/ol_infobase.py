@@ -16,7 +16,9 @@ import web
 
 from infogami.infobase import cache as _ib_cache
 from infogami.infobase import common, config, dbstore, server
+from openlibrary.core import infobase_cache
 from openlibrary.plugins.upstream.utils import strip_accents
+from openlibrary.settings import get_settings
 
 from ..utils.isbn import isbn_10_to_isbn_13, isbn_13_to_isbn_10, normalize_isbn
 
@@ -41,8 +43,9 @@ def init_plugin():
 
     ol = server.get_site("openlibrary.org")
     ib = server._infobase
+    in_process_writes = get_settings().in_process_writes
 
-    if config.get("writelog"):
+    if config.get("writelog") and not in_process_writes:
         ib.add_event_listener(infobase_logger.Logger(config.writelog))
 
     ib.add_event_listener(invalidate_most_recent_change)
@@ -53,7 +56,7 @@ def init_plugin():
         # XXX-Anand: this might create some trouble. Commenting out.
         # ol.store.indexer = Indexer()
 
-        if config.get("http_listeners"):
+        if config.get("http_listeners") and not in_process_writes:
             logger.info("setting up http listeners")
             ol.add_trigger(None, http_notify)
 
@@ -294,7 +297,7 @@ def save_error(dir, prefix):
     try:
         logger.error("Error", exc_info=True)
         error = web.djangoerror()
-        now = dt.datetime.utcnow()
+        now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
         path = "%s/%04d-%02d-%02d/%s-%02d%02d%02d.%06d.html" % (
             dir,
             now.year,
@@ -444,7 +447,7 @@ olmemcache = __import__("openlibrary.utils.olmemcache", None, None, ["x"])
 def MemcachedDict(servers=None):
     servers = servers or []
     """Cache implementation with OL customized memcache client."""
-    client = olmemcache.Client(servers)
+    client = infobase_cache.Client(olmemcache.Client(servers))
     return _ib_cache.MemcachedDict(memcache_client=client)
 
 

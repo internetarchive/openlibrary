@@ -15,7 +15,7 @@
  * The same rules cover the moment before the component upgrades, so the markup
  * already reads as a row of tabs over the panel the component will select: the
  * hash's (`:target`), else the one marked `data-selected`, else the first.
- * Panels are only collapsed early when JS is expected (`body.client-js`):
+ * Panels are only collapsed early when JS is expected (`.client-js` on <html>, set by js/client_js.js):
  * without JS every panel stays visible and the tabs work as in-page links. If
  * the component fails to load, the tabs still switch panels through `:target`.
  */
@@ -31,9 +31,16 @@ ol-tabs:not(:defined) {
   column-gap: var(--spacing-lg);
 }
 
+/* Height-locked to the medium control token, so a tab row lines up with the
+   select or segmented control it shares a toolbar with. The top padding
+   balances the underline's width, keeping the label centred in the box. */
 ol-tabs > a[slot="tab"] {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
-  padding: var(--spacing-sm) 0;
+  box-sizing: border-box;
+  height: var(--control-height-medium);
+  padding: var(--border-width-thick) 0 0;
   border-bottom: var(--border-width-thick) solid transparent;
   color: var(--color-text-secondary);
   font-family: var(--font-family-body);
