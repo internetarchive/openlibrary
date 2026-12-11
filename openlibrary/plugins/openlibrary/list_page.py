@@ -143,7 +143,11 @@ def _list_summary(book_keys: list[str]) -> dict[str, dict]:
     """
     if not book_keys:
         return {}
-    docs = get_solr().get_many(book_keys, fields=["key", "ebook_access"])
+    try:
+        docs = get_solr().get_many(book_keys, fields=["key", "ebook_access"])
+    except httpx.HTTPError:
+        logger.warning("List page: book summary unavailable", exc_info=True)
+        return {}
     return {doc["key"]: doc for doc in docs}
 
 
