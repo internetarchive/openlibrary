@@ -33,6 +33,7 @@ import json
 import logging
 import os
 import queue
+import sqlite3
 import sys
 import threading
 import time
@@ -46,7 +47,7 @@ import requests
 import web
 
 from infogami import config
-from openlibrary.core import cache, stats
+from openlibrary.core import stats
 from openlibrary.core.imports import Batch, ImportItem
 from openlibrary.core.vendors import (
     AmazonCreatorsAPI,
@@ -398,6 +399,62 @@ def get_pending_books(books):
     return pending_books
 
 
+PURGE_INTERVAL_SECS: Final = 3600
+
+
+class SqliteCache:
+    """
+    A small thread-safe key/value cache with expiry, stored as JSON in a SQLite file.
+    If the file can't be opened, it logs a warning and acts as an always-empty cache.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        self._local = threading.local()
+        self._last_purge = 0.0
+        try:
+            self._connection()
+        except OSError, sqlite3.Error:
+            logger.warning(f"Could not open the product cache at {path}; running without a cache", exc_info=True)
+            self.path = ""
+
+    def _connection(self) -> sqlite3.Connection:
+        if not (conn := getattr(self._local, "conn", None)):
+            conn = sqlite3.connect(self.path, timeout=30)
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires REAL NOT NULL)")
+            self._local.conn = conn
+        return conn
+
+    def get(self, key: str) -> Any | None:
+        if not self.path:
+            return None
+        try:
+            row = self._connection().execute("SELECT value FROM cache WHERE key = ? AND expires > ?", (key, time.time())).fetchone()
+        except sqlite3.Error:
+            logger.exception(f"product_cache.get({key})")
+            return None
+        return json.loads(row[0]) if row else None
+
+    def set(self, key: str, value: Any, expires: int) -> None:
+        if not self.path:
+            return
+        now = time.time()
+        try:
+            conn = self._connection()
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)", (key, json.dumps(value), now + expires))
+            if now - self._last_purge > PURGE_INTERVAL_SECS:
+                self._last_purge = now
+                with conn:
+                    conn.execute("DELETE FROM cache WHERE expires <= ?", (now,))
+        except sqlite3.Error:
+            logger.exception(f"product_cache.set({key})")
+
+
+product_cache = SqliteCache(os.environ.get("AFFILIATE_CACHE_PATH", "/var/lib/openlibrary/affiliate_cache.sqlite"))
+
+
 def make_cache_key(product: dict[str, Any]) -> str:
     """
     Takes a `product` returned from `vendor.get_products()` and returns a cache key to
@@ -419,7 +476,7 @@ def make_cache_key(product: dict[str, Any]) -> str:
 def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
     """
     Call the Amazon API to get the products for a list of isbn_10s/ASINs and store
-    each product in memcache using amazon_product_{isbn_13 or b_asin} as the cache key.
+    each product in the product cache using amazon_product_{isbn_13 or b_asin} as the cache key.
     """
     logger.info(f"process_amazon_batch(): {len(asins)} items")
     try:
@@ -437,9 +494,7 @@ def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
 
     for product in products:
         cache_key = make_cache_key(product)  # isbn_13 or non-ISBN-10 ASIN.
-        cache.memcache_cache.set(  # Add each product to memcache
-            f"amazon_product_{cache_key}", product, expires=WEEK_SECS
-        )
+        product_cache.set(f"amazon_product_{cache_key}", product, expires=WEEK_SECS)
 
     # Only proceed if config finds infobase db creds
     if not config.infobase.get("db_parameters"):  # type: ignore[attr-defined]
@@ -542,7 +597,7 @@ class Submit:
               high_priority=true must also be 'true', or this returns nothing and
               stages nothing (unless the result is cached).
 
-        If `identifier` is in memcache, then return the `hit` (which is marshalled
+        If `identifier` is in the product cache, then return the `hit` (which is marshalled
         into a format appropriate for import on Open Library if `?high_priority=true`).
 
         By default `stage_import=true`, and results will be staged for import if they have
@@ -580,7 +635,7 @@ class Submit:
 
         # Cache lookup by isbn_13 or b_asin. If there's a hit return the product to
         # the caller.
-        if product := cache.memcache_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
+        if product := product_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
             return json.dumps(
                 {
                     "status": "success",
@@ -606,7 +661,7 @@ class Submit:
         if priority == Priority.HIGH:
             for _ in range(RETRIES):
                 time.sleep(1)
-                if product := cache.memcache_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
+                if product := product_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
                     # If not importing, return whatever data AMZ returns, even if it's unimportable.
                     cleaned_metadata = clean_amazon_metadata_for_load(product)
                     if not stage_import:
