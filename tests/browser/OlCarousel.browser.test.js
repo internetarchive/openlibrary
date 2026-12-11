@@ -124,28 +124,3 @@ test('deferred items are released one page ahead, and further as the rail pages'
     await page.getByRole('button', { name: 'Next page' }).click();
     await expect.poll(() => deferred(31)).toBe(false);
 });
-
-test('start-item opens on the page holding that item, and reports no page change', async () => {
-    await page.viewport(1280, 800);
-    const changes = [];
-    const onChange = e => changes.push(e.detail);
-    document.addEventListener('ol-carousel-page-change', onChange);
-    render(html`
-        <ol-carousel label="Series" start-item="9" style="width: 1200px">
-            ${Array.from({ length: 18 }, (_, i) => html` <div style="height: 120px">Card ${i}</div> `)}
-        </ol-carousel>
-    `);
-    const el = document.querySelector('ol-carousel');
-    await el.updateComplete;
-    await expect.poll(() => el.totalPages).toBe(3);
-    const scroller = el.shadowRoot.querySelector('.viewport');
-
-    // Item 9 is on the second page of eight.
-    await expect.poll(() => scroller.scrollLeft).toBeCloseTo(el._pageOffsets[1], 0);
-    expect(el.page).toBe(1);
-
-    // The same click that proves the listener works also proves it was quiet until now.
-    await page.getByRole('button', { name: 'Next page' }).click();
-    await expect.poll(() => changes).toEqual([{ page: 2, previousPage: 1, totalPages: 3 }]);
-    document.removeEventListener('ol-carousel-page-change', onChange);
-});

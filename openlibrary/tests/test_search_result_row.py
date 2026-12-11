@@ -139,9 +139,27 @@ def test_the_series_chip_gets_its_total_from_the_page(render_row):
 
     assert " ".join(with_total.select_one(".series-chip").get_text().split()) == "#3 of 41 in Discworld"
     assert " ".join(without.select_one(".series-chip").get_text().split()) == "#3 in Discworld"
-    series = with_total.select_one(".bookseries")
+    series = with_total.select_one('.bookseries [itemprop="isPartOf"]')
     assert series.select_one('meta[itemprop="name"]')["content"] == "Discworld"
     assert series.select_one('link[itemprop="url"]')["href"] == "/series/OL1L/Discworld"
+
+
+def test_a_book_in_several_series_gets_a_chip_for_each(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L", "OL2L"],
+        series_name=["Land of Oz", "The Oz Famous Forty"],
+        series_position=["1", "1"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(render_row(doc, series_totals={"OL1L": 14}), "lxml")
+
+    chips = [" ".join(chip.get_text().split()) for chip in soup.select(".bookseries .series-chip")]
+    assert chips == ["#1 of 14 in Land of Oz", "#1 in The Oz Famous Forty"]
+    assert len(soup.select('.bookseries [itemprop="isPartOf"]')) == 2
 
 
 def test_a_call_block_adds_a_row_beneath_the_result(render_row):

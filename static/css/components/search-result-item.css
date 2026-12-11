@@ -106,7 +106,9 @@
 }
 
 .searchResultItem .bookseries {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
   margin-bottom: var(--spacing-stack-xs);
 }
 

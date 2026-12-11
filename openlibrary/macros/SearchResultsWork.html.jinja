@@ -71,14 +71,15 @@
             <div class="details">
                 <div class="resultTitle">
                     {% if row.series %}
-                        <span class="bookseries"
-                              itemprop="isPartOf"
-                              itemscope
-                              itemtype="https://schema.org/Series">
-                            <meta itemprop="name" content="{{ row.series.name }}" />
-                            <link itemprop="url" href="{{ row.series.url }}" />
-                            {{ series_chip(row.series) }}
-                        </span>
+                        <div class="bookseries">
+                            {% for series in row.series %}
+                                <span itemprop="isPartOf" itemscope itemtype="https://schema.org/Series">
+                                    <meta itemprop="name" content="{{ series.name }}" />
+                                    <link itemprop="url" href="{{ series.url }}" />
+                                    {{ series_chip(series) }}
+                                </span>
+                            {% endfor %}
+                        </div>
                     {% endif %}
                     <h3 itemprop="name" class="booktitle">
                         <a itemprop="url" href="{{ row.work_edition_url }}" class="results">{{ row.full_title }}</a>

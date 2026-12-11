@@ -19,7 +19,7 @@ from openlibrary.core.helpers import extract_year, sanitize, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
-from openlibrary.plugins.worksearch.series import SeriesEdge, primary_series, series_olid
+from openlibrary.plugins.worksearch.series import SeriesEdge, series_olid, solr_doc_series
 from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
@@ -108,7 +108,7 @@ class SearchResultRow:
     cover_w: int
     cover_h: int
     log: FeedEntry | None
-    series: SeriesEdge | None
+    series: list[SeriesEdge]
     author_data: list[dict] | None
     subjects: list[SubjectChip]
     chapters: list[Chapter]
@@ -159,18 +159,17 @@ def _trending_badge(doc: Any) -> TrendingBadge:
     return TrendingBadge(doc["trending_z_score"], [*reversed(daily), doc.get("trending_score_hourly_sum", 0)])
 
 
-def _series_edge(doc: Any, doc_type: str, totals: dict[str, int] | None) -> SeriesEdge | None:
-    series = None
+def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None) -> list[SeriesEdge]:
+    series: list[tuple[str, str | None, str | None]] = []
     if doc_type == "infogami_work":
-        if edge := doc.get_primary_series():
-            series = edge["series"]["key"], edge["series"].get("name"), edge.get("position")
+        series = [(edge["series"]["key"], edge["series"].get("name"), edge.get("position")) for edge in doc.get("series") or []]
     elif doc_type.startswith("solr_"):
-        series = primary_series(doc)
-    if not series:
-        return None
-    key, name, position = series
-    olid = series_olid(key)
-    return SeriesEdge(olid, name or olid, position, (totals or {}).get(olid))
+        series = solr_doc_series(doc)
+    edges = []
+    for key, name, position in series:
+        olid = series_olid(key)
+        edges.append(SeriesEdge(olid, name or olid, position, (totals or {}).get(olid)))
+    return edges
 
 
 def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | None:
@@ -357,7 +356,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         cover_w=cover_w,
         cover_h=cover_h,
         log=FeedEntry(log["username"], log["shelf"], log["updated"]) if (log := doc.get("log")) else None,
-        series=_series_edge(doc, doc_type, series_totals),
+        series=_series_edges(doc, doc_type, series_totals),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
             # Highlighted by Solr with hl.encoder=html, like the chapters.
