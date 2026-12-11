@@ -8,6 +8,7 @@ import pytest
 from markupsafe import Markup
 
 from infogami.utils.context import context as infogami_ctx
+from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.core.shell import (
     AnnouncementBanner,
     HeadContext,
@@ -44,7 +45,7 @@ LAYOUT_TEMPLATES = [
     TEMPLATES_DIR / "shell" / "head.html.jinja",
     TEMPLATES_DIR / "shell" / "footer.html.jinja",
     TEMPLATES_DIR / "shell" / "header.html.jinja",
-    TEMPLATES_DIR / "shell" / "browse_popover.html.jinja",
+    TEMPLATES_DIR / "shell" / "nav_popover.html.jinja",
     TEMPLATES_DIR / "shell" / "header_dropdown.html.jinja",
     TEMPLATES_DIR / "shell" / "language_list.html.jinja",
     TEMPLATES_DIR / "shell" / "stats.html.jinja",
@@ -118,6 +119,8 @@ def test_layout_context_is_frozen():
             my_books_props={},
             browse_links=[],
             browse_featured_count=4,
+            contribute_links=[],
+            contribute_featured_count=2,
         ),
         head=HeadContext(
             title="",
@@ -289,7 +292,7 @@ def test_load_shell_user_degrades_safely(monkeypatch):
 
 
 def test_layout_build_header_navigation(request_context_fixture):
-    """LayoutContext should build header navigation props and browse links."""
+    """LayoutContext should build header navigation props and the Browse and Contribute links."""
     request_context_fixture(lang="en")
     layout = _build()
     assert layout.header.my_books_props["name"] == "mybooks"
@@ -298,6 +301,8 @@ def test_layout_build_header_navigation(request_context_fixture):
     assert layout.header.my_books_props["links"][0]["track"] == "MyBooks"
     assert len(layout.header.browse_links) > 0
     assert layout.header.browse_featured_count == 4
+    assert layout.header.contribute_links[0].href == "/tasks"
+    assert layout.header.contribute_featured_count <= len(layout.header.contribute_links)
     assert layout.ol_env in ("production", "development", "testing")
 
 
@@ -401,3 +406,21 @@ def test_malformed_host_leaves_out_the_canonical_link(request_context_fixture, h
     """The Host header comes from the client: one urlparse rejects drops the canonical link, not the page."""
     request_context_fixture(lang="en")
     assert _build(_req(host=host)).head.canonical_url == ""
+
+
+def test_contribute_menu_and_footer_group_share_one_link_table(request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    env_globals = get_jinja_env().globals
+    # The icon macro is Templetor's, which these tests don't load.
+    monkeypatch.setitem(env_globals, "icon", lambda name, **kw: Markup(f'<svg data-icon="{name}"></svg>'))
+    monkeypatch.setitem(env_globals, "static_url", lambda path: f"/static/{path}")
+    layout = _build()
+    header = render_jinja_template("shell/header.html.jinja", layout=layout)
+    footer = render_jinja_template("shell/footer.html.jinja", layout=layout)
+
+    for rank, link in enumerate(layout.header.contribute_links, start=1):
+        assert f'data-ol-link-track="MainNav|{link.track}|{rank}"' in header
+        assert f'data-ol-link-track="MainNavMobile|{link.track}|{rank}"' in header
+        assert f'data-ol-link-track="Footer|{link.track}"' in footer
+    assert 'data-ol-open-track="MainNav|ContributeOpen"' in header
+    assert "Hamburger|Tasks" not in header

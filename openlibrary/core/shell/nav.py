@@ -1,25 +1,27 @@
-"""Shared navigation destinations for the site header.
+"""Shared navigation destinations for the site header and footer.
 
-Four surfaces render the same set of Browse destinations, each with its own
-markup: the desktop Browse popover, the mobile Browse tray (both
-``shell/browse_popover.html.jinja``), the hamburger drawer (``shell/header.html.jinja``)
-and the footer's Discover group (``shell/footer.html.jinja``).
+Two tables, each rendered by several surfaces with their own markup:
+
+- ``browse_links()``: the desktop Browse popover and the mobile Browse tray
+  (both ``shell/nav_popover.html.jinja``), the hamburger drawer
+  (``shell/header.html.jinja``) and the footer's Discover group
+  (``shell/footer.html.jinja``).
+- ``contribute_links()``: the Contribute popover and tray
+  (``shell/nav_popover.html.jinja``) and the footer's Contribute group.
 
 Only the destination *table* is shared — what exists, where it points, and its
 analytics slug. How a surface presents a destination stays in that surface's
-template: the popover promotes the first four to featured rows with an icon and
-a blurb, the drawer renders one flat list. Sharing the markup instead would push
-icons and layout into this file and buy nothing, since the surfaces genuinely
-differ.
+template: a popover promotes the first few to featured rows with an icon and
+a blurb, the drawer and footer render one flat list. Sharing the markup instead
+would push icons and layout into this file and buy nothing, since the surfaces
+genuinely differ.
 
 Adding a destination is one edit here — the surfaces pick it up on their own.
-Give it an icon in ``shell/browse_popover.html.jinja``'s ``navIcons`` too, or the popover
-falls back to a generic one. Before this table existed the list was duplicated
-across the templates and had already drifted — Advanced Search was missing from
-the Browse popover.
+Give it an icon in ``shell/nav_popover.html.jinja`` too, or the popover falls
+back to a generic one.
 
-Labels are translated per call rather than at import, so the list must be built
-inside the function: module-level ``_()`` would freeze one request's locale for
+Labels are translated per call rather than at import, so each list must be built
+inside its function: module-level ``_()`` would freeze one request's locale for
 the life of the process.
 """
 
@@ -64,3 +66,22 @@ def browse_links() -> list[NavLink]:
 #: How many leading ``browse_links()`` entries the Browse popover promotes to
 #: featured rows. The popover supplies an icon and blurb for exactly these.
 BROWSE_FEATURED_COUNT = 4
+
+
+def contribute_links() -> list[NavLink]:
+    """Contribute destinations, in the order surfaces should present them.
+
+    Order is meaningful in the same way as ``browse_links()``.
+    """
+    return [
+        NavLink("/tasks", _("Tasks"), "Tasks"),
+        NavLink("/books/add", _("Add a Book"), "AddBook"),
+        NavLink("/recentchanges", _("Recent Edits"), "RecentEdits"),
+        NavLink("/librarians", _("Librarians Portal"), "LibrariansPortal"),
+        NavLink("/volunteer", _("Volunteer"), "Volunteer"),
+    ]
+
+
+#: How many leading ``contribute_links()`` entries the Contribute popover
+#: promotes to featured rows.
+CONTRIBUTE_FEATURED_COUNT = 2
