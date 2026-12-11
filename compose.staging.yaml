@@ -18,6 +18,7 @@ services:
       - GUNICORN_OPTS= --workers 4 --timeout 180
       - OL_DEPLOYMENT_NAME=testing
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
+      - OL_ASYNC_CACHE_URL=redis://valkey:6379/
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -48,6 +49,7 @@ services:
       - GUNICORN_OPTS= --workers 2 --timeout 180 --max-requests 500
       - OL_DEPLOYMENT_NAME=testing
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
+      - OL_ASYNC_CACHE_URL=redis://valkey:6379/
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -61,8 +63,11 @@ services:
   memcached:
     restart: unless-stopped
 
+  valkey:
+    restart: unless-stopped
+
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     hostname: "$HOSTNAME"
     # Needed to see the host's network/PIDs instead of the container's

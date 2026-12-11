@@ -19,6 +19,7 @@ import sys
 import _init_path  # noqa: F401  Imported for its side effect of setting PYTHONPATH
 import web
 
+from openlibrary.settings import load_settings
 from openlibrary.utils.sentry import init_sentry
 from openlibrary.utils.shutdown import setup_graceful_shutdown
 
@@ -44,6 +45,8 @@ def main(args):
 def start(config_file, *args):
     from infogami.infobase import server
 
+    # From env vars and defaults alone: the infobase config isn't an openlibrary.yml.
+    load_settings(None)
     server.load_config(config_file)
 
     sentry = init_sentry(getattr(server.config, "sentry", {}))
@@ -95,6 +98,7 @@ def start_gunicorn_server():
         def load(self):
             from infogami.infobase import server
 
+            load_settings(None)
             server.load_config(configfile)
             return server.app.wsgifunc()
 

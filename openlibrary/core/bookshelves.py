@@ -26,6 +26,18 @@ logger = logging.getLogger(__name__)
 
 ReadingLogSort = Literal["created asc", "created desc", "title", "old", "rating", "want_to_read"]
 
+YEAR_SHELF_QUERIES: MappingProxyType[ReadingLogSort, str] = MappingProxyType(
+    {
+        sort: (
+            "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
+            "INNER JOIN bookshelves_events e ON b.work_id = e.work_id AND b.username = e.username "
+            "WHERE b.username = %(username)s AND e.event_date LIKE %(checkin_year)s "
+            f"ORDER BY b.created {direction}, b.work_id {direction}"
+        )
+        for sort, direction in cast(list[tuple[ReadingLogSort, str]], [("created asc", "ASC"), ("created desc", "DESC")])
+    }
+)
+
 RATING_SORTED_SHELF_QUERY = (
     "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
     "LEFT JOIN ratings r ON r.username = b.username AND r.work_id = b.work_id "
@@ -183,6 +195,7 @@ class Bookshelves(db.CommonExtras):
             {f"/works/OL{i['work_id']}W" for i in readinglog_items},
             fields,
             editions=True,
+            request_label="MOST_LOGGED_WORKS",
         )
 
         await add_availability_async([((w.get("editions") or {}).get("docs") or [None])[0] or w for w in work_index.values()])
@@ -317,6 +330,7 @@ class Bookshelves(db.CommonExtras):
             fields=list(WorkSearchScheme.default_fetched_fields | {"subject", "person", "place", "time", "edition_key"}),
             facet=False,
             extra_params=[("fq", fq)],
+            request_label="READING_LOG_REDIRECTS",
         )
 
         """
@@ -371,8 +385,9 @@ class Bookshelves(db.CommonExtras):
         change has committed, or a page built in between could cache the old shelf
         under the new version. Work merges (CommonExtras.update_work_id) don't call
         this; affected shelves catch up when their order expires (SHELF_ORDER_TTL).
+        Async code calls it through ``cache.in_shared_cache``.
         """
-        cache.get_memcache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
+        cache.shared_cache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
 
     @classmethod
     def reading_log_version(cls, username: str) -> str:
@@ -383,10 +398,10 @@ class Bookshelves(db.CommonExtras):
     def _reading_log_version(cls, username: str) -> str:
         """
         The version of `username`'s reading log that cached shelf orders are keyed
-        on. When memcache has none, a new random one is stored, so a version that
+        on. When the shared cache has none, a new random one is stored, so a version that
         was evicted never comes back and serves the orders cached under it.
         """
-        mc = cache.get_memcache()
+        mc = cache.shared_cache()
         key = cls._reading_log_version_key(username)
         if version := mc.get(key):
             return version
@@ -454,17 +469,17 @@ class Bookshelves(db.CommonExtras):
                 work_keys = sorted_keys + [key for key in work_keys if key not in in_sorted]
             return [work_ids[key] for key in work_keys]
 
-        version = cls._reading_log_version(username)
+        version = await cache.in_shared_cache(lambda: cls._reading_log_version(username))
         cache_key = "bookshelves.shelf_order." + hashlib.md5(json.dumps([username, bookshelf_id, sort, fq, version]).encode()).hexdigest()
-        mc = cache.get_memcache()
-        if (order := mc.get(cache_key)) is not None:
+        mc = cache.shared_cache()
+        if (order := await cache.in_shared_cache(lambda: mc.get(cache_key))) is not None:
             return order
         try:
             order = await build_order()
         except ShelfOrderError as e:
             logger.error(f"Reading log sort {sort!r} with filters {fq} failed: {e}")
             return None
-        mc.set(cache_key, order, expires=cls.SHELF_ORDER_TTL)
+        await cache.in_shared_cache(lambda: mc.set(cache_key, order, expires=cls.SHELF_ORDER_TTL))
         return order
 
     @classmethod
@@ -504,7 +519,7 @@ class Bookshelves(db.CommonExtras):
             "limit": limit,
             "offset": offset,
             "bookshelf_id": bookshelf_id,
-            "checkin_year": checkin_year,
+            "checkin_year": f"{checkin_year}%",
         }
 
         @dataclass
@@ -555,7 +570,11 @@ class Bookshelves(db.CommonExtras):
             # Filtering by query needs all of a user's added works from the reading
             # log DB, not just a page of them. The logged work IDs are used to query
             # Solr, which searches for matches related to those work IDs.
-            query = "SELECT work_id, created, edition_id FROM bookshelves_books WHERE bookshelf_id = %(bookshelf_id)s AND username = %(username)s"
+            query = (
+                YEAR_SHELF_QUERIES["created desc"]
+                if checkin_year
+                else "SELECT work_id, created, edition_id FROM bookshelves_books WHERE bookshelf_id = %(bookshelf_id)s AND username = %(username)s"
+            )
 
             reading_log_books = await fetch_all(query, query_params)
 
@@ -576,12 +595,14 @@ class Bookshelves(db.CommonExtras):
                     ("fq", filter_query),
                     *[("fq", f) for f in (fq or [])],
                 ],
+                request_label="READING_LOG_SEARCH",
             )
             total_results = solr_resp.num_found
             solr_docs = solr_resp.docs
             edition_data = await get_solr().get_many_async(
                 [work_to_edition_keys[work["key"]] for work in solr_resp.docs],
                 fields=WorkSearchScheme.default_fetched_fields | {"subject", "person", "place", "time", "edition_key"},
+                request_label="READING_LOG_EDITIONS",
             )
 
             solr_docs.extend(edition_data)
@@ -618,9 +639,9 @@ class Bookshelves(db.CommonExtras):
             """
             total_results = shelf_totals.get(bookshelf_id, 0)
             page_ids: list[int] | None = None
-            if checkin_year or (sort in cls.SOLR_SORT_FIELDS and not can_order_with_solr):
+            if (checkin_year and sort not in YEAR_SHELF_QUERIES) or (sort in cls.SOLR_SORT_FIELDS and not can_order_with_solr):
                 sort = "created desc"
-            elif fq or sort in cls.SOLR_SORT_FIELDS:
+            elif not checkin_year and (fq or sort in cls.SOLR_SORT_FIELDS):
                 if (order := await cls.get_shelf_order(username, bookshelf_id, sort, fq or [])) is not None:
                     page_ids = order[offset : offset + limit]
                     if fq:
@@ -631,15 +652,7 @@ class Bookshelves(db.CommonExtras):
                     sort = "created desc"
 
             if checkin_year:
-                query = """
-                SELECT b.work_id, b.created, b.edition_id
-                FROM bookshelves_books b
-                INNER JOIN bookshelves_events e
-                ON b.work_id = e.work_id AND b.username = e.username
-                WHERE b.username = %(username)s
-                AND e.event_date LIKE %(checkin_year)s
-                ORDER BY b.created DESC
-                """
+                query = YEAR_SHELF_QUERIES[sort]
             elif page_ids is not None:
                 query = (
                     "SELECT work_id, created, edition_id FROM bookshelves_books WHERE "
@@ -661,8 +674,6 @@ class Bookshelves(db.CommonExtras):
                 # XXX Removing limit, offset, etc from data looks like a bug
                 # unrelated / not fixing in this PR.
                 query_params = {"username": username}
-            elif checkin_year:
-                query_params["checkin_year"] = f"{checkin_year}%"
             reading_log_books = await fetch_all(query, query_params)
 
             if page_ids is not None:
@@ -677,6 +688,7 @@ class Bookshelves(db.CommonExtras):
             solr_docs = await get_solr().get_many_async(
                 [key for key in flatten(reading_log_keys) if key],
                 fields=WorkSearchScheme.default_fetched_fields | {"subject", "person", "place", "time", "edition_key"},
+                request_label="READING_LOG_DOCS",
             )
 
             await cls.add_storage_items_for_redirects(reading_log_keys, solr_docs)
@@ -697,7 +709,6 @@ class Bookshelves(db.CommonExtras):
             )
 
         if q or (fq and (checkin_year or not can_order_with_solr)):
-            # checkin_year ignored :(
             return await get_filtered_reading_log_books(
                 q=q,
                 query_params=query_params,
@@ -798,7 +809,7 @@ class Bookshelves(db.CommonExtras):
                     params,
                 )
                 rowcount = insert.rowcount
-        cls.reading_log_changed(username)
+        await cache.in_shared_cache(lambda: cls.reading_log_changed(username))
         return rowcount
 
     @classmethod
@@ -817,7 +828,7 @@ class Bookshelves(db.CommonExtras):
                 "DELETE FROM bookshelves_events WHERE username = %(username)s AND work_id = %(work_id)s",
                 {"username": username, "work_id": int(work_id)},
             )
-        cls.reading_log_changed(username)
+        await cache.in_shared_cache(lambda: cls.reading_log_changed(username))
         return deleted.rowcount or None
 
     @classmethod

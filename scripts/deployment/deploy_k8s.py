@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Point Kubernetes (us-west-1-p01) at one Open Library commit: deploy.sh's k8s step.
 
-    deploy_k8s.py <deploy dir> [full commit SHA]   # SHA defaults to <deploy dir>/openlibrary's HEAD
+    deploy_k8s.py <deploy dir> [full commit SHA]           # push, then watch the rollout
+    deploy_k8s.py <deploy dir> [full commit SHA] --push    # push only
+    deploy_k8s.py <deploy dir> [full commit SHA] --watch   # watch the rollout of an earlier push
+    # SHA defaults to <deploy dir>/openlibrary's HEAD
 
 Argo CD deploys whatever the ol-web chart's branch of application-manifests pins. Its bump script
 pins olbase:<sha12> by digest and copies that commit's FastAPI routes; this commits and pushes that.
@@ -24,8 +27,7 @@ REPO = os.environ.get("K8S_MANIFESTS_REPO", "git@git.archive.org:platform-engine
 BRANCH = os.environ.get("K8S_MANIFESTS_BRANCH", "drini-ol-web")
 STATUS_URL = os.environ.get("K8S_STATUS_URL", "https://openlibrary.org/status.json")
 WINDOW = 30  # the share of new-build answers is judged over this many of the latest requests
-# Continue once this share of the window comes from pods running the new build. The VMs also answer on openlibrary.org
-# and run the old build until they restart, so with Kubernetes taking about half the traffic this is about a third of its pods.
+# Continue once this share of the window comes from pods running the new build: enough to show new pods start and serve.
 CONTINUE_AT = 0.15
 POLL_SECONDS = 2
 # Network and HTTP errors are OSErrors; HTTPException covers a response cut off mid-body (a pod shutting down); ValueError
@@ -46,7 +48,13 @@ def fail(message: str) -> NoReturn:
 
 
 def ask(prompt: str, default: str) -> bool:
-    """Ask through bash's `read`, like every other prompt in deploy.sh; Python's input() hangs in some Git Bash terminals."""
+    """Ask through bash's `read`, like every other prompt in deploy.sh; Python's input() hangs in some Git Bash terminals.
+
+    With deploy.sh's AUTO set, take the default without asking.
+    """
+    if os.environ.get("AUTO"):
+        print(f"{color(BOLD, prompt)} {default} (auto)")
+        return default.lower() in ("y", "yes")
     answer = subprocess.run(
         ["bash", "-c", 'read -r -p "$1" a; echo "$a"', "ask", color(BOLD, prompt)], stdout=subprocess.PIPE, text=True, check=False
     ).stdout.strip()
@@ -116,25 +124,17 @@ def wait_for_rollout(sha: str) -> bool:
     return False
 
 
-def main(deploy_dir: Path, sha: str = "") -> None:
-    if not sha and (deploy_dir / "openlibrary/.git").is_dir():
-        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=deploy_dir / "openlibrary", check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
-    if not re.fullmatch(r"[0-9a-f]{40}", sha):
-        fail("Pass the full 40-character commit SHA to deploy, or run the openlibrary step first.")
+def push(deploy_dir: Path, sha: str) -> None:
     tag = sha[:12]
     print(color(BOLD, f"[Now] Deploying openlibrary {tag} to Kubernetes"))
 
-    # The VMs run olbase:latest; Kubernetes should run the same build.
-    if (digest := olbase_digest(tag)) != (latest := olbase_digest("latest")):
-        print(color(YELLOW, f"[Warning] olbase:{tag} ({digest}) is not olbase:latest ({latest}),"))
-        print(color(YELLOW, "          so Kubernetes would run a different build from the VMs."))
-        if not ask(f"Deploy olbase:{tag} to Kubernetes anyway? [y/N]...", "n"):
-            sys.exit(1)
+    # Fail before touching the manifests if olbase hasn't built this commit. The VMs pull the
+    # same olbase:<sha12> tag, so they run the same build.
+    olbase_digest(tag)
 
     manifests = deploy_dir / "application-manifests"
     shutil.rmtree(manifests, ignore_errors=True)
     run("git", "clone", "-q", "--depth=1", "--branch", BRANCH, REPO, str(manifests))
-    previous = re.search(r"^  tag: ([0-9a-f]{12})$", (manifests / "ol-web/values.yaml").read_text(), re.MULTILINE)
     run(sys.executable, str(manifests / "ol-web/scripts/bump-openlibrary.py"), sha)
     if run("git", "diff", "--quiet", cwd=manifests, check=False) == 0:
         print(f"[Info] Kubernetes already runs {tag}.")
@@ -147,19 +147,49 @@ def main(deploy_dir: Path, sha: str = "") -> None:
     print(color(GREEN, "✓ Pushed.") + f" Argo CD rolls {tag} out in a few minutes.")
     print("  Pods: https://argocd.p01.us-west-1.archive.org/applications/argocd/openlibrary?view=pods&podSortMode=parentResource")
     print("  Errors and latency: https://grafana.p01.us-west-1.archive.org/d/ra28gwx/k8s")
+
+
+def previous_tag(deploy_dir: Path) -> str | None:
+    """The olbase tag ol-web pinned before the push: the parent of the commit push() made in its shallow clone."""
+    manifests = deploy_dir / "application-manifests"
+    if not manifests.is_dir():
+        return None
+    values = subprocess.run(["git", "show", "HEAD~1:ol-web/values.yaml"], cwd=manifests, stdout=subprocess.PIPE, text=True, check=False).stdout
+    match = re.search(r"^  tag: ([0-9a-f]{12})$", values, re.MULTILINE)
+    return match[1] if match else None
+
+
+def watch(deploy_dir: Path, sha: str) -> None:
+    tag = sha[:12]
     if wait_for_rollout(sha):
         print(color(GREEN, f"✓ Pods are answering as {tag}."))
         return
     print("  Check the Pods link: it's done when App Health is Healthy and each Deployment is down to one")
     print("  Replica Set, with every pod ready.")
     if not ask(f"[Now] Are all Kubernetes pods on {tag} and healthy? [y/N]...", "n"):
-        rollback = f"./scripts/deployment/deploy.sh k8s $(git rev-parse {previous[1]})" if previous else "./scripts/deployment/deploy.sh k8s <previous sha>"
+        previous = previous_tag(deploy_dir)
+        rollback = f"./scripts/deployment/deploy.sh k8s $(git rev-parse {previous})" if previous else "./scripts/deployment/deploy.sh k8s <previous sha>"
         fail(f"Kubernetes isn't healthy on {tag}. To roll it back: {rollback}")
+
+
+def main(deploy_dir: Path, *args: str) -> None:
+    modes = {a for a in args if a.startswith("--")}
+    if not modes <= {"--push", "--watch"} or len(modes) > 1:
+        fail(f"Unknown or conflicting options: {' '.join(sorted(modes))}")
+    sha = next((a for a in args if not a.startswith("--")), "")
+    if not sha and (deploy_dir / "openlibrary/.git").is_dir():
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=deploy_dir / "openlibrary", check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        fail("Pass the full 40-character commit SHA to deploy, or run the openlibrary step first.")
+    if "--watch" not in modes:
+        push(deploy_dir, sha)
+    if "--push" not in modes:
+        watch(deploy_dir, sha)
 
 
 if __name__ == "__main__":
     try:
-        main(Path(sys.argv[1]), *sys.argv[2:3])
+        main(Path(sys.argv[1]), *sys.argv[2:])
     except subprocess.CalledProcessError as e:
         fail(f"{' '.join(e.cmd)} failed.")  # the command has already said why
     except KeyboardInterrupt:

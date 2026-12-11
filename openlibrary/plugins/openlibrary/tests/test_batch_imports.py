@@ -29,7 +29,7 @@ class TestBatchImportList:
         with (
             patch("web.input", side_effect=lambda **defaults: web.storage({**defaults, **params})),
             patch.object(code.Batch, "list_summaries", return_value=(25, [])) as list_summaries,
-            patch.object(code, "render_template") as render,
+            patch.object(code, "render_template", autospec=True) as render,
             patch.object(code, "_require_admin"),
         ):
             code.BatchImportList().GET()
@@ -37,13 +37,21 @@ class TestBatchImportList:
 
     def test_defaults_to_all_statuses_newest_first(self):
         query, rendered = self._get()
-        assert query == {"status": None, "sort": "added_time", "order": "desc", "limit": 10, "offset": 0}
+        assert query == {"status": None, "name": None, "sort": "added_time", "order": "desc", "limit": 10, "offset": 0}
         assert rendered["total_pages"] == 3
 
     def test_passes_valid_params(self):
         query, rendered = self._get(status="needs_review", sort="batch_id asc", page="2", limit="5")
-        assert query == {"status": "needs_review", "sort": "batch_id", "order": "asc", "limit": 5, "offset": 5}
+        assert query == {"status": "needs_review", "name": None, "sort": "batch_id", "order": "asc", "limit": 5, "offset": 5}
         assert rendered["total_pages"] == 5
+
+    def test_passes_stripped_name(self):
+        query, rendered = self._get(name="  new-scans-* ")
+        assert query["name"] == "new-scans-*"
+        assert rendered["name_query"] == "new-scans-*"
+
+    def test_blank_name_is_no_filter(self):
+        assert self._get(name="   ")[0]["name"] is None
 
     def test_clamps_limit(self):
         assert self._get(limit="-4")[0]["limit"] == 1
@@ -55,4 +63,4 @@ class TestBatchImportList:
     )
     def test_invalid_params_fall_back_to_defaults(self, params):
         query, _ = self._get(**params)
-        assert query == {"status": None, "sort": "added_time", "order": "desc", "limit": 10, "offset": 0}
+        assert query == {"status": None, "name": None, "sort": "added_time", "order": "desc", "limit": 10, "offset": 0}

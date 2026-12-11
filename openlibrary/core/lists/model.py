@@ -143,7 +143,7 @@ class List(Thing):
             is_owner=bool(owner and current_user_key and current_user_key == owner.key),
             item_count=len(self.seeds),
             modified=h.datestr(self.last_modified),
-            description_html=get_markdown(self.description).convert() if self.description else "",
+            description_html=get_markdown(self.description, macros=False).convert() if self.description else "",
         )
 
     def get_tags(self):
@@ -292,7 +292,7 @@ class List(Thing):
 
         facet_names = ["subject_facet", "place_facet", "person_facet", "time_facet"]
         try:
-            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1)
+            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1, request_label="LIST_SUBJECT_FACETS")
         except OSError:
             logger.error("Error in finding subjects of list %s", self.key, exc_info=True)
             return []
@@ -358,8 +358,9 @@ class List(Thing):
             seed = seed["key"]
         return seed in self._get_seed_strings()
 
-    # cache the default_cover_id for 60 seconds
-    @cache.memoize("memcache", key=lambda self: ("d" + self.key, "default-cover-id"), expires=60)
+    # Expires after 60 seconds rather than being cleared on edit. Not a ("d" + key, ...) tuple key: those share one entry,
+    # and so one expiry, with the page's history and lists, which use models.DATA_ENTRY_EXPIRES.
+    @cache.memoize("memcache", key=lambda self: "default-cover-id" + self.key, expires=60)
     def _get_default_cover_id(self):
         for s in self.get_seeds():
             cover = s.get_cover()
@@ -390,12 +391,10 @@ class List(Thing):
             else:
                 n_covers.append(False)
 
-        last_modified = self.last_update
         return {
             "title": title,
             "count": self.seed_count,
             "covers": n_covers,
-            "last_mod": (last_modified.isoformat(sep=" ", timespec="minutes") if self.seed_count != 0 else ""),
         }
 
 
@@ -539,7 +538,7 @@ class Seed:
     @cached_property
     def document(self) -> Subject | Thing:
         if isinstance(self.value, str):
-            return get_subject(self.get_subject_url(self.value))
+            return get_subject(self.get_subject_url(self.value), request_label="LIST_SEED_SUBJECT")
         else:
             return self.value
 
@@ -718,6 +717,12 @@ class Series(List):
             update_list_seed_metadata(seed_json, edge)
             seeds.append(Seed.from_json(self, seed_json))
         return seeds
+
+    def as_fake_solr_record(self):
+        return {
+            "key": self.key,
+            "name": self.name,
+        }
 
 
 def register_models():

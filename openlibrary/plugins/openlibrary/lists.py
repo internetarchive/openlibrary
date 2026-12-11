@@ -1,13 +1,13 @@
 """Lists implementation."""
 
 import json
-import random
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Literal, cast
 from urllib.parse import parse_qs
 
 import web
+from markupsafe import escape
 from pydantic import BaseModel
 from starlette.datastructures import URL
 
@@ -18,6 +18,7 @@ from infogami.utils.app import find_mode
 from infogami.utils.view import public, query_param, render_template, require_login, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache, formats
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import get_availabilities
 from openlibrary.core.lists.model import (
     AnnotatedSeedDict,
@@ -36,13 +37,14 @@ from openlibrary.core.models import (
 )
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary.lists_landing import landing_context
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
 from openlibrary.plugins.worksearch import subjects
 from openlibrary.plugins.worksearch.code import get_solr_works
 from openlibrary.utils import olid_to_key
-from openlibrary.utils.request_context import set_context_from_legacy_web_py, site
+from openlibrary.utils.request_context import site
 
 # One pattern for every seed type: delegate keys its `pages` registry by the raw
 # regex text, so both handlers below must register the identical string.
@@ -191,8 +193,11 @@ class lists_home(delegate.page):
     path = "/lists"
 
     def GET(self):
-        delegate.context.setdefault("cssfile", "lists")
-        return render_template("lists/home")
+        delegate.context.setdefault("cssfile", "lists-home")
+        delegate.context.setdefault("bodyclass", []).append("full-width")
+        body = render_jinja_template("lists/home.html.jinja", **landing_context(get_current_user()))
+        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+        return web.template.TemplateResult(__body__=body, title=escape(_("Lists")))
 
 
 SeedType = Literal["subject", "author", "work", "edition"]
@@ -251,7 +256,7 @@ def evict_user_lists(user_key: str) -> None:
 
     The infobase edit hook evicts the same entry, but not reliably in every environment.
     """
-    cache.memcache_cache.delete("d" + user_key)
+    cache.memoize_cache("memcache", tuple_key=True).delete("d" + user_key)
 
 
 @public
@@ -302,7 +307,7 @@ class lists(delegate.page):
 
     def get_doc(self, key):
         if key.startswith("/subjects/"):
-            s = subjects.get_subject(key)
+            s = subjects.get_subject(key, request_label="SUBJECT_LISTS")
             if s.work_count > 0:
                 return s
             else:
@@ -452,7 +457,13 @@ class lists_add(delegate.page):
                 f"Permission denied to edit {user_key}.",
             )
         list_record = ListRecord.from_input()
-        return render_template("type/list/edit", list_record, list_type=list_type, new=True)
+        return render_template(
+            "type/list/edit",
+            list_record,
+            list_type=list_type,
+            new=True,
+            community=list_type == "list" and not user_key,
+        )
 
     def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"]):  # type: ignore[override]
         return lists_edit().POST(user_key, list_type_plural, None)
@@ -469,7 +480,7 @@ class lists_delete:
     def process_delete(doc, key: str):
         # Deletes list preview from memcache, if it exists
         cache_key = "core.patron_lists.%s" % web.safestr(doc.key)
-        cache.memcache_cache.delete(cache_key)
+        cache.memoize_cache("memcache").delete(cache_key)
 
         delete_doc = {"key": key, "type": {"key": "/type/delete"}}
         site.get().save(delete_doc, action="delete-list", comment="Deleted list.")
@@ -524,7 +535,7 @@ class lists_json:
         query_path: str | None = None,
     ) -> dict | None:
         if path.startswith("/subjects/"):
-            doc = subjects.get_subject(path)
+            doc = subjects.get_subject(path, request_label="SUBJECT_LISTS")
         else:
             doc = site.get().get(path)
 
@@ -667,7 +678,7 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
     if not seeds:
         return []
 
-    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True)
+    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True, request_label="LIST_SEEDS")
     first_edition = {key: work_doc["editions"]["docs"][0] for key, work_doc in solr_works.items() if work_doc and work_doc.get("editions", {}).get("docs")}
 
     def doc_for(seed: ListSeed) -> dict | Thing | None:
@@ -1034,98 +1045,6 @@ class feeds(delegate.page):
 
 def setup():
     pass
-
-
-def _get_recently_modified_lists(limit, offset=0):
-    """Returns the most recently modified lists as list of dictionaries.
-
-    This function is memoized for better performance.
-    """
-    # this function is memozied with background=True option.
-    # web.ctx must be initialized as it won't be available to the background thread.
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
-
-    keys = site.get().things(
-        {
-            "type": "/type/list",
-            "sort": "-last_modified",
-            "limit": limit,
-            "offset": offset,
-        }
-    )
-    lists = site.get().get_many(keys)
-
-    return [lst.dict() for lst in lists]
-
-
-def get_cached_recently_modified_lists(limit, offset=0):
-    f = cache.memcache_memoize(
-        _get_recently_modified_lists,
-        key_prefix="lists.get_recently_modified_lists",
-        timeout=0,
-    )  # dateutil.HALF_HOUR_SECS)
-    return f(limit, offset=offset)
-
-
-def _preload_lists(lists):
-    """Preloads all referenced documents for each list.
-    List can be either a dict of a model object.
-    """
-    keys = set()
-
-    for xlist in lists:
-        if not isinstance(xlist, dict):
-            xlist = xlist.dict()
-
-        owner = xlist["key"].rsplit("/lists/", 1)[0]
-        if owner:
-            keys.add(owner)
-
-        for seed in xlist.get("seeds", []):
-            if isinstance(seed, dict) and "key" in seed:
-                keys.add(seed["key"])
-
-    site.get().get_many(list(keys))
-
-
-def _get_active_lists_in_random(limit=20, preload=True):
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
-
-    lists = []
-    offset = 0
-
-    while len(lists) < limit:
-        result = get_cached_recently_modified_lists(limit * 5, offset=offset)
-        if not result:
-            break
-
-        offset += len(result)
-        # ignore lists with 4 or less seeds
-        lists += [xlist for xlist in result if len(xlist.get("seeds", [])) > 4]
-
-    if len(lists) > limit:
-        lists = random.sample(lists, limit)
-
-    if preload:
-        _preload_lists(lists)
-
-    return lists
-
-
-@public
-def get_active_lists_in_random(limit=20, preload=True):
-    f = cache.memcache_memoize(
-        _get_active_lists_in_random,
-        key_prefix="lists.get_active_lists_in_random",
-        timeout=0,
-    )
-    lists = f(limit=limit, preload=preload)
-    # convert rawdata into models.
-    return [site.get().new(xlist["key"], xlist) for xlist in lists]
 
 
 async def get_lists_async(keys: list[str]):

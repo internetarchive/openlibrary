@@ -1,10 +1,22 @@
 """Tests for the FastAPI /borrow endpoint's outcome translation."""
 
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import unquote
 
+import pytest
+from fastapi.testclient import TestClient
+
+from openlibrary.fastapi.borrow import _resolve_ocaid_to_olid, pages, router
 from openlibrary.plugins.upstream.borrow import BorrowNotFound, BorrowRedirect
+from openlibrary.utils.request_context import site
+
+
+@pytest.fixture
+def fastapi_client(site_page_app) -> TestClient:
+    """The borrow routes, with the per-request context the site shell needs."""
+    return TestClient(site_page_app(pages, router))
 
 
 class TestBorrowRoute:
@@ -41,6 +53,17 @@ class TestBorrowRoute:
         assert response.status_code == 303
         set_cookie_headers = response.headers.get_list("set-cookie")
         assert any("session=" in h for h in set_cookie_headers)
+
+    def test_interstitial_is_served_in_the_site_shell(self, fastapi_client):
+        interstitial = '<div id="contentBody" class="interstitial" data-url="https://example.org/book" data-wait="5"></div>'
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=interstitial):
+            response = fastapi_client.get("/books/OL1M/x/borrow", follow_redirects=False)
+
+        assert response.status_code == 200
+        assert interstitial in response.text
+        # The shell loads the JS bundle, whose interstitial.js runs the countdown.
+        assert "<html" in response.text
+        assert "static/build/js/all.js" in response.text
 
     def test_slug_segment_is_ignored(self, fastapi_client):
         """The slug is required by the route (always present in real links --
@@ -101,6 +124,22 @@ class TestBorrowRoute:
             )
 
         assert mock_core.call_args.args[1].action == "return"
+
+    def test_get_tells_the_core_it_is_not_a_post(self, fastapi_client):
+        """The core gates its state-changing actions on is_post, so the route
+        must report the real HTTP method (GHSA-f6c7-fpxc-7r63)."""
+        outcome = BorrowRedirect("/some/target")
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=outcome) as mock_core:
+            fastapi_client.get("/books/OL1M/x/borrow", follow_redirects=False)
+
+        assert mock_core.call_args.kwargs["is_post"] is False
+
+    def test_post_tells_the_core_it_is_a_post(self, fastapi_client):
+        outcome = BorrowRedirect("/some/target")
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=outcome) as mock_core:
+            fastapi_client.post("/books/OL1M/x/borrow", data={"action": "return"}, follow_redirects=False)
+
+        assert mock_core.call_args.kwargs["is_post"] is True
 
 
 class TestCheckoutWithOcaidRoute:
@@ -163,3 +202,33 @@ class TestCheckoutWithOcaidRoute:
         params = mock_core.call_args.args[1]
         assert params.action == "return"
         assert params.redirect == "/books/OL1M/Some_Title"
+
+
+class TestResolveOcaidToOlid:
+    @pytest.fixture
+    def fake_site(self):
+        docs = {}
+
+        class FakeSite:
+            def get(self, key):
+                return docs.get(key)
+
+        token = site.set(FakeSite())
+        yield docs
+        site.reset(token)
+
+    def test_redirect_resolves_to_the_edition_olid(self, fake_site):
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location="/books/OL1M")
+        fake_site["/books/OL1M"] = SimpleNamespace(key="/books/OL1M")
+
+        assert _resolve_ocaid_to_olid("foo00bar") == "OL1M"
+
+    def test_unknown_item_is_none(self, fake_site):
+        assert _resolve_ocaid_to_olid("foo00bar") is None
+
+    def test_ia_item_without_an_ol_edition_is_none(self, fake_site):
+        """IAMiddleware answers /books/ia:<id> for an item with no OL edition with
+        a placeholder /type/edition, which has no location to follow."""
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location=None)
+
+        assert _resolve_ocaid_to_olid("foo00bar") is None

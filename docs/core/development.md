@@ -66,9 +66,11 @@ Shift the ports, not the dependency graph.
 
 **Cover images 404 locally?** Set `coverstore_public_url: https://covers.openlibrary.org/` in `conf/openlibrary.yml` to pull from production instead.
 
-**Cache not clearing?** `docker compose restart memcached`
+**Cache not clearing?** `docker compose restart memcached valkey` (the `valkey` service holds the async cache, `openlibrary/core/async_cache.py`; list its keys with `docker compose exec valkey valkey-cli keys '*'`)
 
 **Config file:** `conf/openlibrary.yml` — add to `.git/info/exclude` so local changes don't show as dirty.
+
+**Typed settings:** settings declared in `openlibrary/settings.py` (so far only `from_address`) have a default in code. A value in `openlibrary.yml` overrides the default, and an env var named `OL_` + the setting name in upper case (e.g. `OL_FROM_ADDRESS`) overrides both. The loaded values are copied onto infogami's `config`, so `config.from_address` still works.
 
 ---
 

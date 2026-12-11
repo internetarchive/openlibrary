@@ -3,7 +3,18 @@
 // rule is in decideStatus and in the comment above the job in code_review_action.yml.
 'use strict';
 
-const { headIsCurrent, verdictFindings, heldBackOpen, unresolvedThreadCount, supersededCommit, coversSha } = require('./shared.cjs');
+const {
+    headIsCurrent,
+    verdictFindings,
+    heldBackOpen,
+    heldBackCleared,
+    heldBackEver,
+    unresolvedThreadCount,
+    botReviews,
+    coversSha,
+    SECURITY_REVIEW_STATUS,
+    securityReviewStatus
+} = require('./shared.cjs');
 
 // The public findings count from `analyze`. null (blocks) unless it is a non-negative integer:
 // findings with no anchor in the diff have no thread, so the thread count alone can't catch them.
@@ -113,8 +124,8 @@ async function postStatus({ github, context, core, process }) {
         pull_number: pr,
         per_page: 100
     });
-    // The bot's reviews, without superseded ones, which are never a verdict (see shared.cjs).
-    const ours = reviews.filter(r => r.user && r.user.login === 'openlibrary-bot' && r.body && !supersededCommit(r.body));
+    // The same reviews range.cjs reads, so the two agree on which one is the verdict.
+    const ours = botReviews(reviews);
     if (repost) {
         const verdictSha = process.env.VERDICT_SHA || headSha;
         const onSha = ours.filter(r => coversSha(r, verdictSha));
@@ -122,7 +133,7 @@ async function postStatus({ github, context, core, process }) {
         // oxlint-disable-next-line eqeqeq -- loose on purpose: null or undefined
         postSucceeded = last != null;
         withheld = false;
-        findings = last ? verdictFindings(last) : null;
+        findings = last ? verdictFindings(last, verdictSha) : null;
     } else if (process.env.WITHHELD === 'true') {
         // Withheld in full (the review was malformed). Nothing was posted, so there is no review to
         // confirm. postSucceeded means `post` ran cleanly.
@@ -136,9 +147,11 @@ async function postStatus({ github, context, core, process }) {
         const posted = ours.some(r => coversSha(r, headSha));
         postSucceeded = process.env.POST_RESULT === 'success' && posted;
         findings = parseFindings(process.env.PUBLIC_FINDINGS_COUNT);
-        // Part of the review was held back: its one blocking bit counts as one more finding.
+        // Part of the review was held back: its one blocking bit counts as one more finding, unless a
+        // maintainer already cleared a held-back part on this PR (as `post` decided).
         if (process.env.HELD_BACK === 'true') {
-            const held = withheldFindings(process.env.WITHHELD_BLOCKING);
+            let held = withheldFindings(process.env.WITHHELD_BLOCKING);
+            if (held === 1 && heldBackCleared(ours)) held = 0;
             withheld = held === 1;
             findings = findings === null || held === null ? null : findings + held;
         } else {
@@ -147,6 +160,8 @@ async function postStatus({ github, context, core, process }) {
     }
 
     // A blocking part held back from any earlier review still blocks, until a maintainer dismisses it.
+    // This pass's own hold counts even if its review failed to post.
+    const holdOpen = heldBackOpen(ours) || (!repost && process.env.HELD_BACK === 'true' && process.env.WITHHELD_BLOCKING === 'true' && !heldBackCleared(ours));
     if (heldBackOpen(ours)) {
         withheld = true;
         if (findings === 0) findings = 1;
@@ -161,6 +176,19 @@ async function postStatus({ github, context, core, process }) {
         target_url: process.env.RUN_URL,
         description: d.description
     });
+    const security = securityReviewStatus(holdOpen, holdOpen || heldBackEver(ours));
+    if (security) {
+        await github.rest.repos.createCommitStatus({
+            owner,
+            repo,
+            sha: headSha,
+            context: SECURITY_REVIEW_STATUS,
+            state: security.state,
+            target_url: process.env.RUN_URL,
+            description: security.description
+        });
+    }
+    core.info(`${SECURITY_REVIEW_STATUS}=${security ? security.state : 'left to the security review'} on ${headSha.slice(0, 8)}.`);
     core.info(
         `code-review=${d.state} on ${headSha.slice(0, 8)} (repost=${repost}, post=${process.env.POST_RESULT}, withheld=${withheld}, findings=${findings}, unresolved=${unresolved}).`
     );
@@ -180,7 +208,8 @@ async function postStatus({ github, context, core, process }) {
         ],
         ['Findings', withheld ? '—' : (findings ?? 'unknown')],
         ['Unresolved threads', unresolved],
-        ['Status', `${d.state}: ${d.description}`]
+        ['Status', `${d.state}: ${d.description}`],
+        [SECURITY_REVIEW_STATUS, security ? `${security.state}: ${security.description}` : 'left to the security review']
     ]);
 }
 

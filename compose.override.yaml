@@ -27,6 +27,7 @@ services:
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      - OL_ASYNC_CACHE_URL=redis://valkey:6379/
     depends_on:
       db:
         condition: service_healthy
@@ -59,6 +60,7 @@ services:
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      - OL_ASYNC_CACHE_URL=redis://valkey:6379/
 
   solr:
     environment:
