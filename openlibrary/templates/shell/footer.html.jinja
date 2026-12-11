@@ -1,4 +1,4 @@
-{# Link groups follow the header's sections. Discover is the Browse menu's list (openlibrary/core/shell/nav.py). #}
+{# Link groups follow the header's sections. Discover and Contribute are the Browse and Contribute menus' lists (openlibrary/core/shell/nav.py). #}
 {% macro footer_link(href, text, track) %}
     <li>
         <a class="site-footer__link"
@@ -46,11 +46,9 @@
                 <div>
                     <h2 class="site-footer__heading">{{ _("Contribute") }}</h2>
                     <ul class="site-footer__list">
-                        {{ footer_link("/tasks", _("Tasks"), "Tasks") }}
-                        {{ footer_link("/books/add", _("Add a Book"), "AddBook") }}
-                        {{ footer_link("/recentchanges", _("Recent Edits"), "RecentEdits") }}
-                        {{ footer_link("/librarians", _("Librarians Portal"), "LibrariansPortal") }}
-                        {{ footer_link("/volunteer", _("Volunteer"), "Volunteer") }}
+                        {% for link in layout.header.contribute_links %}
+                            {{ footer_link(link.href, link.text, link.track) }}
+                        {% endfor %}
                     </ul>
                 </div>
                 <div>

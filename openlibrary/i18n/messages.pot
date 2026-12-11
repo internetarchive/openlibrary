@@ -3327,7 +3327,7 @@ msgstr ""
 msgid "Add another author?"
 msgstr ""
 
-#: books/check.html shell/footer.html.jinja shell/header.html.jinja
+#: books/check.html openlibrary/core/shell/nav.py
 msgid "Add a Book"
 msgstr ""
 
@@ -4150,7 +4150,7 @@ msgstr ""
 msgid "Getting the list ready…"
 msgstr ""
 
-#: contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/plugins/openlibrary/contribute.py shell/footer.html.jinja
+#: contribute/admin/index.html.jinja contribute/dashboard.html.jinja contribute/faq.html.jinja openlibrary/core/shell/nav.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Tasks"
 msgstr ""
 
@@ -6280,26 +6280,6 @@ msgstr ""
 msgid "It looks like you're offline."
 msgstr ""
 
-#: shell/browse_popover.html.jinja
-msgid "Browse books by topic"
-msgstr ""
-
-#: shell/browse_popover.html.jinja
-msgid "Most popular right now"
-msgstr ""
-
-#: shell/browse_popover.html.jinja
-msgid "Browse the virtual shelves"
-msgstr ""
-
-#: shell/browse_popover.html.jinja
-msgid "Reader-curated collections"
-msgstr ""
-
-#: contribute/parts.html.jinja databarWork.html shell/browse_popover.html.jinja shell/header.html.jinja
-msgid "Browse"
-msgstr ""
-
 #: shell/edit_saved.html.jinja
 msgid "Thank you for improving the Open Library catalog!"
 msgstr ""
@@ -6344,20 +6324,8 @@ msgstr ""
 msgid "Discover"
 msgstr ""
 
-#: shell/footer.html.jinja shell/header.html.jinja
+#: shell/footer.html.jinja shell/nav_popover.html.jinja
 msgid "Contribute"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Recent Edits"
-msgstr ""
-
-#: shell/footer.html.jinja shell/header.html.jinja
-msgid "Librarians Portal"
-msgstr ""
-
-#: shell/footer.html.jinja
-msgid "Volunteer"
 msgstr ""
 
 #: shell/footer.html.jinja
@@ -6473,12 +6441,8 @@ msgstr ""
 msgid "Log out"
 msgstr ""
 
-#: shell/header.html.jinja
-msgid "Improve the Catalog"
-msgstr ""
-
-#: shell/header.html.jinja
-msgid "Recent Community Edits"
+#: contribute/parts.html.jinja databarWork.html shell/header.html.jinja shell/nav_popover.html.jinja
+msgid "Browse"
 msgstr ""
 
 #: shell/header.html.jinja
@@ -6487,6 +6451,34 @@ msgstr ""
 
 #: shell/header.html.jinja
 msgid "Help & Support"
+msgstr ""
+
+#: openlibrary/core/shell/nav.py shell/header.html.jinja
+msgid "Librarians Portal"
+msgstr ""
+
+#: shell/nav_popover.html.jinja
+msgid "Browse books by topic"
+msgstr ""
+
+#: shell/nav_popover.html.jinja
+msgid "Most popular right now"
+msgstr ""
+
+#: shell/nav_popover.html.jinja
+msgid "Browse the virtual shelves"
+msgstr ""
+
+#: shell/nav_popover.html.jinja
+msgid "Reader-curated collections"
+msgstr ""
+
+#: shell/nav_popover.html.jinja
+msgid "Quick fixes on popular books"
+msgstr ""
+
+#: shell/nav_popover.html.jinja
+msgid "Add a title that is missing"
 msgstr ""
 
 #: shell/stats.html.jinja
@@ -11463,6 +11455,14 @@ msgstr ""
 
 #: openlibrary/core/shell/nav.py
 msgid "Random Book"
+msgstr ""
+
+#: openlibrary/core/shell/nav.py
+msgid "Recent Edits"
+msgstr ""
+
+#: openlibrary/core/shell/nav.py
+msgid "Volunteer"
 msgstr ""
 
 #: openlibrary/core/source_records.py
