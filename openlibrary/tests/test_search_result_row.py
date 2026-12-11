@@ -162,6 +162,23 @@ def test_a_book_in_several_series_gets_a_chip_for_each(render_row):
     assert len(soup.select('.bookseries [itemprop="isPartOf"]')) == 2
 
 
+def test_on_a_series_page_only_that_series_chip_drops_its_name(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L", "OL2L"],
+        series_name=["Land of Oz", "The Oz Famous Forty"],
+        series_position=["1", "1"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(render_row(doc, series_totals={"OL1L": 14}, page_series="OL1L"), "lxml")
+
+    chips = [" ".join(chip.get_text().split()) for chip in soup.select(".bookseries .series-chip")]
+    assert chips == ["#1 of 14", "#1 in The Oz Famous Forty"]
+
+
 def test_a_call_block_adds_a_row_beneath_the_result(render_row):
     doc = web.storage(key="/works/OL1W", title="A Book", editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]}, availability={})
     row = build_search_result_row(doc, user=None, cta=False)

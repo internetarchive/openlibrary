@@ -36,12 +36,14 @@ class SeriesEdge:
     :param name: the series' name, or its OLID when the record has none.
     :param position: as a librarian typed it: "3", "2.5", "1-7" or free text.
     :param total: `series_total()` of the series' positions, when they were looked up.
+    :param show_name: false on the series' own page, where the chip needn't repeat the name on every row.
     """
 
     key: str
     name: str
     position: str | None
     total: int | None = None
+    show_name: bool = True
 
     @property
     def url(self) -> str:

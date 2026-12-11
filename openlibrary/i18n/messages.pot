@@ -8026,6 +8026,11 @@ msgstr ""
 
 #: SeriesChip.html.jinja
 #, python-format
+msgid "#%(position)s of %(total)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
 msgid "#%(position)s of %(total)s in %(series)s"
 msgstr ""
 

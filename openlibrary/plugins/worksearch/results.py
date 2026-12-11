@@ -159,7 +159,7 @@ def _trending_badge(doc: Any) -> TrendingBadge:
     return TrendingBadge(doc["trending_z_score"], [*reversed(daily), doc.get("trending_score_hourly_sum", 0)])
 
 
-def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None) -> list[SeriesEdge]:
+def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None, page_series: str | None) -> list[SeriesEdge]:
     series: list[tuple[str, str | None, str | None]] = []
     if doc_type == "infogami_work":
         series = [
@@ -172,7 +172,7 @@ def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None) -> lis
     edges = []
     for key, name, position in series:
         olid = series_olid(key)
-        edges.append(SeriesEdge(olid, name or olid, position, (totals or {}).get(olid)))
+        edges.append(SeriesEdge(olid, name or olid, position, (totals or {}).get(olid), show_name=olid != page_series))
     return edges
 
 
@@ -243,6 +243,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     layout: str | None = None,
     debug: bool = False,
     series_totals: dict[str, int] | None = None,
+    page_series: str | None = None,
 ) -> SearchResultRow:
     """One search result row's data, with every lookup done.
 
@@ -260,6 +261,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     :param debug: keep how long the loan lookups took, to print.
     :param series_totals: `get_series_totals()` for the whole page, keyed by series OLID; left out, the series chip
         gives the book's place without the series' total.
+    :param page_series: the OLID of the series whose page lists the row; its chip leaves out the series' name.
     """
     doc_type = (
         "infogami_work"
@@ -360,7 +362,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         cover_w=cover_w,
         cover_h=cover_h,
         log=FeedEntry(log["username"], log["shelf"], log["updated"]) if (log := doc.get("log")) else None,
-        series=_series_edges(doc, doc_type, series_totals),
+        series=_series_edges(doc, doc_type, series_totals, page_series),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
             # Highlighted by Solr with hl.encoder=html, like the chapters.

@@ -62,6 +62,17 @@ def test_the_chip_says_where_a_book_is_in_its_series(english, position, total, l
     assert chip["href"] == "/series/OL1L/Harry_Potter"
 
 
+@pytest.mark.parametrize(
+    ("position", "total", "label"),
+    [("3", 7, "#3 of 7"), ("3", None, "#3"), ("1-7", 7, "#1-7"), ("Prequel", 7, "Prequel"), ("", 7, None), (None, None, None)],
+)
+def test_on_the_series_own_page_the_chip_gives_only_the_place(english, position, total, label):
+    edge = SeriesEdge("OL1L", "Harry Potter", position, total, show_name=False)
+    chip = BeautifulSoup(render_jinja_macro("SeriesChip.html.jinja", "series_chip", series=edge), "lxml").select_one("a.series-chip")
+
+    assert (" ".join(chip.get_text().split()) if chip else None) == label
+
+
 def test_a_series_has_a_total_when_its_books_run_unbroken_from_one():
     assert series_total(["1", "2", "3"]) == 3
     assert series_total(["1", "2.5", "Prequel", ""]) == 1
