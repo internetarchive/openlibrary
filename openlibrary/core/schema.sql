@@ -207,3 +207,52 @@ CREATE TABLE provider_tokens (
     updated timestamp without time zone default (current_timestamp at time zone 'utc'),
     UNIQUE (username, provider_name)
 );
+
+-- Weekly Prompt community feature (#14776, part of #12858). A staff-curated
+-- prompt and the books patrons nominate to it. In the OL db for v1, following
+-- the feed_registry / provider_tokens precedent; may move to a dedicated
+-- community db later.
+--
+-- The active prompt is the most recent one whose `created` has passed -- no
+-- "active" flag -- so staff schedule a prompt by inserting it with a future
+-- `created` and it goes live on its own.
+--
+-- This file is applied at database INIT only, and Open Library has no
+-- DDL-migration mechanism (everything under scripts/migrations/ migrates data).
+-- An existing database gets these tables when an operator runs the statements
+-- by hand. This file is the single source of truth for the DDL: the integration
+-- tests load it directly (openlibrary/tests/core/conftest.py), and the no-DB
+-- tests in openlibrary/tests/core/test_weekly_prompt.py assert that it declares
+-- both tables and the load-bearing UNIQUE/foreign-key constraints.
+CREATE TABLE weekly_prompt (
+    id serial primary key,
+    title text not null,
+    description text not null default '',
+    creator_username text not null,
+    created timestamp without time zone default (current_timestamp at time zone 'utc')
+);
+
+CREATE INDEX weekly_prompt_created ON weekly_prompt (created);
+
+-- A book nominated to a prompt. `work_key` is stored as nominated and resolved
+-- through its redirect chain on READ (see openlibrary/core/weekly_prompt.py),
+-- so a nomination survives a later work merge rather than orphaning on the dead
+-- key -- the gap called out for `likes` in openlibrary/core/likes.py. The
+-- title/cover_id/ebook_access columns cache display fields so the widget needs
+-- no per-book lookup. `UNIQUE (prompt_id, work_key, submitter_username)` is
+-- load-bearing: it is the ON CONFLICT target that makes a repeat nomination a
+-- no-op rather than a duplicate row.
+CREATE TABLE prompt_submission (
+    id serial primary key,
+    prompt_id integer not null references weekly_prompt (id),
+    work_key text not null,
+    edition_key text default null,
+    submitter_username text not null,
+    title text default null,
+    cover_id integer default null,
+    ebook_access text default null,
+    created timestamp without time zone default (current_timestamp at time zone 'utc'),
+    UNIQUE (prompt_id, work_key, submitter_username)
+);
+
+CREATE INDEX prompt_submission_prompt_id ON prompt_submission (prompt_id);
