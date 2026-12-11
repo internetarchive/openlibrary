@@ -15,6 +15,7 @@
 
 .work-title-and-author h1.work-title {
   font-family: var(--font-family-title);
+  line-height: var(--line-height-display);
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-headline-large);
@@ -31,15 +32,15 @@
 }
 
 .work-title-and-author h2.edition-byline {
-  font-size: var(--font-size-title-medium);
+  font-size: var(--font-size-title-small);
   font-weight: var(--font-weight-regular);
   color: var(--color-text);
-  margin: 10px 0 20px;
+  margin: var(--spacing-2xs) 0 20px;
   line-height: var(--line-height-meta);
 }
 
 .work-title-and-author .work-line {
-  margin-bottom: var(--spacing-stack-sm);
+  margin-bottom: var(--spacing-md);
   color: var(--color-text-secondary);
   font-size: var(--font-size-body-medium);
 }
@@ -57,7 +58,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-inline-sm);
-  margin-bottom: var(--spacing-3xs);
 }
 
 .work-title-and-author .first-published-date {
