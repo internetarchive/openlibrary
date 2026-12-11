@@ -14,8 +14,7 @@ on:
         description: "Full 40-character openlibrary commit SHA to build; empty builds the head of the branch above"
         default: ""
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: olbase-${{ github.ref }}
@@ -80,6 +79,8 @@ jobs:
     needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       digest: ${{ steps.build.outputs.digest }}
 
@@ -122,6 +123,8 @@ jobs:
     needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
