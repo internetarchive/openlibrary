@@ -5,6 +5,7 @@ import pytest
 from pymemcache.test.utils import MockMemcacheClient
 
 from openlibrary.core import async_cache, cache, infobase_cache
+from openlibrary.plugins.openlibrary import connection
 from openlibrary.plugins.openlibrary.connection import MemcacheMiddleware
 from openlibrary.settings import get_settings
 from openlibrary.utils.async_utils import async_bridge
@@ -121,6 +122,20 @@ class TestOn:
         assert in_valkey(path)
         middleware.store_delete("openlibrary.org", path, None)
         assert not in_valkey(path)
+
+    def test_middleware_without_memcached_servers_serves_from_valkey(self, monkeypatch):
+        monkeypatch.setattr(connection, "_memcache", None)
+        monkeypatch.setattr(connection.config, "memcache_servers", [], raising=False)
+        monkeypatch.setattr(connection, "_update_infobase_config", lambda: None)
+        monkeypatch.setattr(connection.client, "connect", lambda **kwargs: object())
+        monkeypatch.setattr(get_settings(), "in_process_writes", True)
+
+        conn = connection.OLConnection()
+        middleware = conn.conn.conn
+        assert isinstance(middleware, MemcacheMiddleware)
+        middleware.memcache.set("/works/OL1W", WORK)
+        assert middleware.memcache.get("/works/OL1W") == WORK
+        assert in_valkey("/works/OL1W")
 
     def test_type_documents_are_kept_in_the_process(self, client):
         client.set("/type/work", "{}")
