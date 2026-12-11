@@ -216,18 +216,9 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> LoanStatus:
+def _carousel_card_loan_status(book, *, work_key: str, user: User | None) -> LoanStatus:
     """A carousel card's read/borrow call to action."""
-    return LoanStatus.build(
-        book,
-        user=user,
-        work_key=work_key,
-        listen=False,
-        analytics_override="BookCarousel|{action}Click|%s" % key,
-        in_carousel=True,
-        # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
-        cta_size="small" if layout == "ol-carousel" else "medium",
-    )
+    return LoanStatus.build(book, user=user, work_key=work_key, listen=False, in_carousel=True)
 
 
 class CarouselCardData(TypedDict):
@@ -299,7 +290,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status": _carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
+        "loan_status": _carousel_card_loan_status(book, work_key=url, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),

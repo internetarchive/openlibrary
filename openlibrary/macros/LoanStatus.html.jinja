@@ -1,4 +1,5 @@
-{# A book's read/borrow call to action. `status` is a LoanStatus. #}
+{# A book's read/borrow call to action. `status` is a LoanStatus; `size` is the Learn More button's size; `track` is the
+   tracking name of a click, with `{action}` for the action; `redirect_to` is where a return form comes back to. #}
 {% from "PreviewSearchInside.html.jinja" import preview_search_inside %}
 {% from "ReadButton.html.jinja" import read_button %}
 {% from "ReturnForm.html.jinja" import return_form %}
@@ -6,18 +7,18 @@
 {% from "ReadingOptionsMenu.html.jinja" import reading_options_menu %}
 {% from "CheckWorldcat.html.jinja" import check_worldcat %}
 {% from "NotInLibrary.html.jinja" import not_in_library %}
-{% macro loan_status(status) %}
+{% macro loan_status(status, size="medium", track="CTAClick|{action}", redirect_to="") %}
     {% if status.show_preview %}
         {{ preview_search_inside(status.ocaid) }}
         {% include "BookPreviewFloater.html.jinja" %}
     {% endif %}
     {% if status.cta == 'ia_button' %}
-        {{ read_button(status.ia_button, status.edition_key, status.track_pattern) }}
+        {{ read_button(status.ia_button, status.edition_key, track) }}
         {% if status.show_return_form %}
-            {{ return_form(status.borrow_link, status.loan_expiry, status.redirect_to, "LoanStatus|ReturnClick") }}
+            {{ return_form(status.borrow_link, status.loan_expiry, redirect_to, "LoanStatus|ReturnClick") }}
         {% endif %}
     {% elif status.cta == 'partner' %}
-        {{ provider_read_button(status.provider_button, status.edition_key, status.track_pattern, status.locate_menu, status.redirect_to) }}
+        {{ provider_read_button(status.provider_button, status.edition_key, track, status.locate_menu, redirect_to) }}
     {% elif status.cta == 'waitlist' %}
         {% if status.waitlist_position %}
             {% if status.is_book_page %}
@@ -36,7 +37,7 @@
                 <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
                     <button type="submit"
                             class="cta-btn"
-                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
+                            data-ol-link-track="{{ track | replace('{action}', 'LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
                     {% if status.locate_menu %}{{ reading_options_menu(status.edition_key, primary=false) }}{% endif %}
                 </div>
             </form>
@@ -48,7 +49,7 @@
                 <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
                     <button type="submit"
                             class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
-                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'JoinWaitlist') }}"
+                            data-ol-link-track="{{ track | replace('{action}', 'JoinWaitlist') }}"
                             {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
                     {% if status.locate_menu %}{{ reading_options_menu(status.edition_key) }}{% endif %}
                 </div>
@@ -65,7 +66,7 @@
         {% endif %}
     {% elif status.cta == 'learn_more' %}
         <div class="cta-button-group">
-            <ol-button variant="secondary" size="{{ status.cta_size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LearnMore') }}">
+            <ol-button variant="secondary" size="{{ size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ track | replace('{action}', 'LearnMore') }}">
                 {{ _("Learn More") }}
             </ol-button>
         </div>

@@ -1,13 +1,18 @@
 """The search result row, rendered through its Templetor wrapper and Jinja template."""
 
+import httpx
 import pytest
+import requests
 import web
 from bs4 import BeautifulSoup
 from markupsafe import Markup
 
 from infogami.utils import macro
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core import lending
+from openlibrary.core.jinja import get_jinja_env, render_jinja_macro
+from openlibrary.plugins.upstream.models import Author, Edition, Work
 from openlibrary.plugins.worksearch.results import build_search_result_row
+from openlibrary.utils.request_context import site as request_site
 
 
 @pytest.fixture
@@ -178,3 +183,82 @@ def test_the_shelf_button_carries_the_readers_state(render_row, monkeypatch, lay
     assert (button.find_parent(class_="bookcover") is not None) is on_cover
     assert button["user-key"] == "/people/reader"
     assert (button["shelf"], button["rating"]) == ("2", "4")
+
+
+class _NoSite:
+    """A site that fails the test on any request: rows must be built from data already loaded."""
+
+    def __getattr__(self, name):
+        pytest.fail(f"a row used the site: {name}")
+
+    def _get_backreferences(self, thing):
+        # As on Open Library, where only works and authors have backreferences: reading a missing field
+        # of one queries them, while an edition's missing field costs nothing.
+        if thing.type.key in ("/type/work", "/type/author"):
+            pytest.fail(f"a row queried {thing.key}'s backreferences")
+        return {}
+
+
+class _Reader(web.storage):
+    def is_printdisabled(self):
+        return False
+
+
+@pytest.fixture
+def no_io(request_context_fixture, monkeypatch):
+    """Fail on the reader, site, availability or network lookups a row could make."""
+    request_context_fixture(lang="en")
+    macro.load_macros("openlibrary", lazy=True)
+    token = request_site.set(_NoSite())
+    monkeypatch.setattr(web.ctx, "site", _NoSite(), raising=False)
+    monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("a row looked the reader up"))
+    for name in ("get_availability", "get_availability_async", "add_availability", "add_availability_async"):
+        monkeypatch.setattr(lending, name, lambda *a, **k: pytest.fail("a row looked availability up"))
+    monkeypatch.setattr(requests.Session, "request", lambda *a, **k: pytest.fail("a row made an HTTP request"))
+    monkeypatch.setattr(httpx.Client, "send", lambda *a, **k: pytest.fail("a row made an HTTP request"))
+    monkeypatch.setattr(httpx.AsyncClient, "send", lambda *a, **k: pytest.fail("a row made an HTTP request"))
+    yield
+    request_site.reset(token)
+
+
+def _solr_work(i: int) -> web.storage:
+    return web.storage(
+        key=f"/works/OL{i}W",
+        title=f"Work {i}",
+        author_name=["Jane Doe"],
+        author_key=["OL1A"],
+        editions={"docs": [{"key": f"/books/OL{i}M", "title": f"Work {i}", "ia": [f"work{i}"]}]},
+        availability={"status": "borrow_available", "is_lendable": True, "available_to_borrow": True, "identifier": f"work{i}"},
+    )
+
+
+def _infogami_work(i: int) -> Work:
+    site = _NoSite()
+    author = Author(site, "/authors/OL1A", {"key": "/authors/OL1A", "type": web.storage(key="/type/author"), "name": "Jane Doe"})
+    data = {"key": f"/works/OL{i}W", "type": web.storage(key="/type/work"), "title": f"Work {i}", "authors": [web.storage(author=author)]}
+    return Work(site, f"/works/OL{i}W", data)
+
+
+def _infogami_edition(i: int) -> Edition:
+    """A full-text hit's edition, with its work and authors loaded as `preload_works_and_authors` leaves them."""
+    data = {
+        "key": f"/books/OL{i}M",
+        "type": web.storage(key="/type/edition"),
+        "title": f"Edition {i}",
+        "ocaid": f"edition{i}",
+        "works": [_infogami_work(i)],
+        "authors": [],
+    }
+    return Edition(_NoSite(), f"/books/OL{i}M", data)
+
+
+@pytest.mark.parametrize("make_doc", [_solr_work, _infogami_edition])
+@pytest.mark.parametrize("count", [1, 25])
+def test_rows_look_nothing_up_however_many_there_are(no_io, make_doc, count):
+    """The page does the lookups once; building and rendering its rows adds none, for 1 row or 25."""
+    reader = _Reader(key="/people/reader")
+    rows = [build_search_result_row(make_doc(i), user=reader, include_dropper=True, reading_states={}, seq_index=i, show_title_year=True) for i in range(count)]
+
+    html = "".join(render_jinja_macro("SearchResultsWork.html.jinja", "search_result", row=row) for row in rows)
+
+    assert html.count('<li class="searchResultItem') == count

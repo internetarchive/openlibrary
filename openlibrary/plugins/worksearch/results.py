@@ -159,7 +159,7 @@ def _html(value: CallerHtml) -> Markup | None:
     if not value:
         return None
     if isinstance(value, web.template.TemplateResult):
-        return Markup(str(value))
+        return Markup(str(value))  # trusted: Templetor escaped it when it rendered
     return escape(value)
 
 
@@ -201,6 +201,9 @@ def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | Non
             authors = [{"key": "/authors/" + key, "name": name} for key, name in zip(doc["author_key"], doc["author_name"])]
     if not authors:
         return None
+    if doc_type.startswith("infogami_"):
+        # Author objects: `get` of a field they lack, such as "url", queries their backreferences.
+        return [{"name": a.get("name"), "url": a.key} for a in authors]
     return [
         {
             "name": a.get("name") or a.get("author", {}).get("name"),
@@ -229,7 +232,7 @@ def _chapters(selected_ed: Any, highlighting: dict | None) -> list[Chapter]:
         before = parts[0]
         if before.strip() and not before.strip().endswith("."):
             before = before.strip() + ". "
-        # Solr's highlighter escapes the text (hl.encoder=html), so only its <em> tags are markup.
+        # trusted: Solr's highlighter escapes the text (hl.encoder=html), so only its <em> tags are markup.
         rows.append(Chapter(Markup(before), Markup(parts[1]), pagenum, f"https://archive.org/details/{ia_id}/page/{pagenum}" if is_link else None))
     return rows
 
@@ -309,7 +312,10 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     full_title = selected_ed.get("title", "") + (": " + selected_ed["subtitle"] if selected_ed.get("subtitle") else "")
     if doc_type == "infogami_edition" and edition_work:
-        full_work_title = edition_work.get("title", "") + (": " + edition_work["subtitle"] if edition_work.get("subtitle") else "")
+        # Most works have no subtitle, and Infogami's `get` looks a work's missing field up as a backreference query.
+        # `in` would iterate the Thing's data without loading it; `keys()` loads it.
+        work_subtitle = edition_work["subtitle"] if "subtitle" in edition_work.keys() else None  # noqa: SIM118
+        full_work_title = edition_work.get("title", "") + (": " + work_subtitle if work_subtitle else "")
     else:
         full_work_title = doc.get("title", "") + (": " + doc["subtitle"] if doc.get("subtitle") else "")
 
@@ -325,8 +331,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     shelf_button = None
     if include_dropper:
-        button = shelf_button_for(doc, variant=("icon" if layout == "grid" else "split"), reading_states=reading_states, user_key=user.key if user else "")
-        shelf_button = Markup(button) if button else None
+        button = shelf_button_for(doc, variant=("icon" if layout == "grid" else "split"), reading_states=reading_states, user=user, user_known=True)
+        shelf_button = Markup(button) if button else None  # trusted: rendered by its Jinja template
 
     cover_url = get_cover_url(selected_ed)
     cover = cover_url or "/static/images/icons/avatar_book-sm.png"
@@ -372,7 +378,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         series=_series_edge(doc, doc_type),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
-            # Highlighted by Solr with hl.encoder=html, like the chapters.
+            # trusted: highlighted by Solr with hl.encoder=html, like the chapters.
             SubjectChip(subject_name_to_key(entity_decode(subj.replace("<em>", "").replace("</em>", ""))), Markup(subj))
             for subj in (highlighting or {}).get("subject", [])
         ],
@@ -396,7 +402,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         extra=_html(extra),
         decorations=_html(decorations),
         rating=_html(rating),
-        footer=Markup(sanitize(str(footer))) if footer else None,
+        footer=Markup(sanitize(str(footer))) if footer else None,  # trusted: sanitized
     )
 
 
