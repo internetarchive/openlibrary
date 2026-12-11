@@ -85,6 +85,8 @@ SolrRequestLabel = Literal[
     "AUTOCOMPLETE",
     "AUTHOR_AUTOCOMPLETE",
     "SERIES_AUTOCOMPLETE",
+    # The books of the series on a page: the series chip's total and the book page's Series section
+    "SERIES_BOOKS",
     "SUBJECT_AUTOCOMPLETE",
     "AUTHOR_WORK_COUNT",
     "MERGE_AUTHORS_TOP_BOOKS",

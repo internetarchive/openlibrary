@@ -118,10 +118,11 @@ $def seed_attrs(seed):
             </p>
 
         $ reading_states = get_reading_states(ctx.user, [item.doc for item in items if item.seed.type in ['edition', 'work']])
+        $ series_totals = get_series_totals([item.doc for item in items if item.seed.type == 'work'])
         $for item in items:
             $ seed = item.seed
             $if seed.type in ['edition', 'work']:
-                $:macros.SearchResultsWork(item.doc, attrs=seed_attrs(seed), availability=item.availability, decorations=remove_item_link(), extra=seed_meta_line(seed), include_dropper=True, reading_states=reading_states, layout=layout, footer=seed.notes and format_user_text(seed.notes), seq_index=loop.index0)
+                $:macros.SearchResultsWork(item.doc, attrs=seed_attrs(seed), availability=item.availability, decorations=remove_item_link(), extra=seed_meta_line(seed), include_dropper=True, reading_states=reading_states, layout=layout, footer=seed.notes and format_user_text(seed.notes), seq_index=loop.index0, series_totals=series_totals)
             $else:
                 $ default_image = "https://openlibrary.org/static/images/icons/avatar_book-sm.png"
                 $ cover = seed.get_cover()

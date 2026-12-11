@@ -1,3 +1,5 @@
+@import "series-chip.css";
+
 /* mobile first */
 .work-title-and-author.desktop {
   display: none;
@@ -45,9 +47,11 @@
   color: var(--color-text-secondary);
 }
 
-.work-title-and-author .series-line a {
-  font-weight: var(--font-weight-bold);
-  text-decoration: none;
+.work-title-and-author .series-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  margin: var(--spacing-stack-xs) 0;
 }
 
 .work-title-and-author .first-published-date {

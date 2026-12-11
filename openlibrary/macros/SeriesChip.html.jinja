@@ -1,0 +1,14 @@
+{# A book's place in a series, as one link to the series. `series` is a SeriesEdge. #}
+{% macro series_chip(series) %}
+    <a class="series-chip" href="{{ series.url }}">
+        {%- if series.number and series.shown_total -%}
+            {{ _('#%(position)s of %(total)s in %(series)s', position=series.number, total=series.shown_total, series=series.name) }}
+        {%- elif series.number -%}
+            {{ _('#%(position)s in %(series)s', position=series.number, series=series.name) }}
+        {%- elif series.position -%}
+            {{ _('%(series)s: %(position)s', series=series.name, position=series.position) }}
+        {%- else -%}
+            {{ series.name }}
+        {%- endif -%}
+    </a>
+{% endmacro %}
