@@ -162,7 +162,11 @@ def _trending_badge(doc: Any) -> TrendingBadge:
 def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None) -> list[SeriesEdge]:
     series: list[tuple[str, str | None, str | None]] = []
     if doc_type == "infogami_work":
-        series = [(edge["series"]["key"], edge["series"].get("name"), edge.get("position")) for edge in doc.get("series") or []]
+        series = [
+            (edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
+            for edge in doc.get("series") or []
+            if edge.get("series") and edge["series"].get("key")
+        ]
     elif doc_type.startswith("solr_"):
         series = solr_doc_series(doc)
     edges = []
