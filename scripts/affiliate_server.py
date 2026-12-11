@@ -228,10 +228,17 @@ def fetch_google_book(isbn: str) -> dict | None:
     """
     url = f"https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}"
     headers = {"User-Agent": "Open Library BookWorm/1.0"}
+    # Sent as a header rather than a query param so the key stays out of URLs in exception and proxy logs.
+    if api_key := (config.get("google_books_api") or {}).get("key"):
+        headers["X-Goog-Api-Key"] = api_key
     try:
         r = requests.get(url, headers=headers)
         if r.status_code == 200:
             return r.json()
+
+        logger.warning(f"Google Books returned HTTP {r.status_code} for ISBN {isbn}")
+        stats.increment("ol.affiliate.google.total_fetch_errors")
+        stats.increment(f"ol.affiliate.google.fetch_errors.{r.status_code}")
 
     except Exception as e:
         logger.exception(f"Error processing ISBN {isbn} on Google Books: {e!s}")

@@ -19,6 +19,7 @@ from openlibrary.utils.async_utils import async_bridge
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
     Priority,
+    fetch_google_book,
     get_editions_for_books,
     get_isbns_from_book,
     get_isbns_from_books,
@@ -355,6 +356,43 @@ def test_process_google_book_multiple_items():
         ],
     }
     assert process_google_book(input_data) is None
+
+
+class TestFetchGoogleBook:
+    ISBN: ClassVar[str] = "9780140328721"
+
+    def _fetch(self, status_code: int, cfg: dict | None = None):
+        """Run fetch_google_book against a stubbed response; return (result, requests.get mock, stats mock)."""
+        response = MagicMock(status_code=status_code)
+        response.json.return_value = {"kind": "books#volumes", "totalItems": 0}
+        with (
+            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.stats") as mock_stats,
+            patch("scripts.affiliate_server.config", new=cfg or {}),
+        ):
+            return fetch_google_book(self.ISBN), mock_get, mock_stats
+
+    def test_200_returns_json(self):
+        result, _, mock_stats = self._fetch(200)
+        assert result == {"kind": "books#volumes", "totalItems": 0}
+        mock_stats.increment.assert_not_called()
+
+    def test_429_is_logged_and_counted(self, caplog):
+        with caplog.at_level("WARNING", logger="affiliate-server"):
+            result, _, mock_stats = self._fetch(429)
+        assert result is None
+        mock_stats.increment.assert_any_call("ol.affiliate.google.total_fetch_errors")
+        mock_stats.increment.assert_any_call("ol.affiliate.google.fetch_errors.429")
+        assert f"HTTP 429 for ISBN {self.ISBN}" in caplog.text
+
+    def test_api_key_sent_in_header_when_configured(self):
+        _, mock_get, _ = self._fetch(200, {"google_books_api": {"key": "secret-key"}})
+        assert mock_get.call_args.kwargs["headers"]["X-Goog-Api-Key"] == "secret-key"
+        assert "secret-key" not in mock_get.call_args.args[0]
+
+    def test_no_api_key_header_when_not_configured(self):
+        _, mock_get, _ = self._fetch(200)
+        assert "X-Goog-Api-Key" not in mock_get.call_args.kwargs["headers"]
 
 
 class TestLoadConfigRequiresCreatorsAPI:
