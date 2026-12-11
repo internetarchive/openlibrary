@@ -3,22 +3,22 @@
 """
 
 import json
-import sqlite3
 import sys
-import threading
+import time
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
 import web
+from cashews import Cache
 
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
 from openlibrary.mocks.mock_infobase import mock_site  # noqa: F401
+from openlibrary.utils.async_utils import async_bridge
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
     Priority,
-    SqliteCache,
     get_editions_for_books,
     get_isbns_from_book,
     get_isbns_from_books,
@@ -403,52 +403,13 @@ class TestLoadConfigRequiresCreatorsAPI:
             self._load({"key": "ck", "secret": None, "id": "ci"}, self.LEGACY)
 
 
-class TestSqliteCache:
-    def test_round_trip(self, tmp_path):
-        cache = SqliteCache(str(tmp_path / "c.sqlite"))
-        product = {"title": "A Book", "isbn_13": ["9780000000002"], "authors": ["Ünï"]}
-        cache.set("k", product, expires=60)
-        assert cache.get("k") == product
-        assert cache.get("missing") is None
-
-    def test_expired_is_ignored_and_purged(self, tmp_path):
-        path = str(tmp_path / "c.sqlite")
-        cache = SqliteCache(path)
-        cache.set("old", {"a": 1}, expires=-1)
-        assert cache.get("old") is None
-        cache.set("new", {"a": 2}, expires=60)
-        cache._last_purge = 0.0
-        cache.set("newer", {"a": 3}, expires=60)
-        keys = {row[0] for row in sqlite3.connect(path).execute("SELECT key FROM cache")}
-        assert keys == {"new", "newer"}
-
-    def test_persists_across_instances(self, tmp_path):
-        path = str(tmp_path / "c.sqlite")
-        SqliteCache(path).set("k", {"a": 1}, expires=60)
-        assert SqliteCache(path).get("k") == {"a": 1}
-
-    def test_threads(self, tmp_path):
-        cache = SqliteCache(str(tmp_path / "c.sqlite"))
-        errors: list[Exception] = []
-
-        def work(n: int) -> None:
-            try:
-                for i in range(50):
-                    cache.set(f"{n}-{i}", {"n": n, "i": i}, expires=60)
-                    assert cache.get(f"{n}-{i}") == {"n": n, "i": i}
-            except Exception as e:  # noqa: BLE001
-                errors.append(e)
-
-        threads = [threading.Thread(target=work, args=(n,)) for n in range(2)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        assert not errors
-        assert cache.get("0-49") == {"n": 0, "i": 49}
-        assert cache.get("1-49") == {"n": 1, "i": 49}
-
-    def test_unwritable_path_runs_without_cache(self, tmp_path):
-        cache = SqliteCache(str(tmp_path / "missing_dir" / "c.sqlite"))
-        cache.set("k", {"a": 1}, expires=60)
-        assert cache.get("k") is None
+def test_product_cache_round_trip_and_expiry(tmp_path):
+    cache = Cache()
+    cache.setup(f"disk://?directory={tmp_path}")
+    product = {"title": "A Book", "isbn_13": ["9780000000002"], "authors": ["Ünï"]}
+    async_bridge.run(cache.set("k", product, expire=60))
+    assert async_bridge.run(cache.get("k")) == product
+    assert async_bridge.run(cache.get("missing")) is None
+    async_bridge.run(cache.set("short", product, expire=0.1))
+    time.sleep(0.2)
+    assert async_bridge.run(cache.get("short")) is None
