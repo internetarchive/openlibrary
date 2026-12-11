@@ -1,10 +1,13 @@
 """Tests for the shared /borrow logic and its legacy web.py adapter."""
 
+import base64
+import hashlib
 from contextlib import ExitStack
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
+from cryptography.fernet import Fernet, InvalidToken
 from markupsafe import Markup
 
 from openlibrary.book_providers import Acquisition, AcquisitionAccessLiteral
@@ -464,3 +467,152 @@ class TestBorrowStatusCallback:
     def test_invalid_callback_is_rejected(self, monkeypatch):
         with pytest.raises(web.badrequest):
             self._get("alert(1)//", monkeypatch)
+
+
+class TestBearerModeBookReader:
+    """In bearer mode the loan is authorized with a scoped bearer token and the
+    BookReaderAuth link carries an encrypted ``iaBearer`` in place of the
+    ``iaAuthToken`` that mints a full Archive.org session (#15059)."""
+
+    def _borrow(self, *, bearer_enabled, access_token="atk-1", refresh_token="rt-1", action="borrow"):
+        user = MagicMock(key="/people/reader")
+        user.has_borrowed.return_value = False
+        account = MagicMock(itemname="ia_item")
+        edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
+        edition.url.return_value = "/books/OL1M/Some_Title"
+        edition.title = "Some Title"
+
+        with ExitStack() as stack:
+            p = stack.enter_context
+            mock_site = p(patch("openlibrary.plugins.upstream.borrow.site"))
+            mock_site.get.return_value.get.return_value = edition
+            p(patch("openlibrary.book_providers.get_book_provider", return_value=None))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_availability_async", return_value={}))
+            p(patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=user))
+            p(patch("openlibrary.plugins.upstream.borrow.OpenLibraryAccount.get_by_email", return_value=account))
+            p(patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"access": "a", "secret": "s"}))
+            p(patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_user_waiting_loans"))
+            p(patch("openlibrary.plugins.upstream.borrow.home_member"))
+            p(patch("openlibrary.plugins.upstream.borrow.stats"))
+            p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.config_scoped_bearer_enabled", bearer_enabled))
+            p(patch("openlibrary.plugins.upstream.borrow.parse_refresh_token_cookie", return_value=refresh_token))
+            p(patch("openlibrary.plugins.upstream.borrow.oauth2_client.access_token_from_refresh_async", new=AsyncMock(return_value=access_token)))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", return_value=[{"book": "/books/OL1M", "_key": "loan-1"}]))
+            p(patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "test-secret", create=True))
+            s3_loan_api = p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
+            result = borrow.handle_borrow(
+                "/books/OL1M",
+                borrow.BorrowParams(action=action),
+                s3_cookie="s3-token",
+                refresh_cookie="refresh-token",
+                is_post=True,
+            )
+        return result, s3_loan_api
+
+    def test_loan_api_called_with_bearer_token(self):
+        _result, s3_loan_api = self._borrow(bearer_enabled=True)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] == "atk-1"
+
+    @pytest.mark.parametrize("action", ["return", "join-waitinglist", "leave-waitinglist"])
+    def test_mutating_actions_also_carry_the_bearer_token(self, action):
+        # return_loan / join_waitlist / leave_waitlist each sit in their own elif
+        # branch; assert the bearer reaches every one, not just borrow.
+        _result, s3_loan_api = self._borrow(bearer_enabled=True, action=action)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] == "atk-1"
+
+    def test_redirects_to_auth_link_with_iabearer_not_iaauthtoken(self):
+        result, _ = self._borrow(bearer_enabled=True)
+        assert isinstance(result, borrow.BorrowRedirect)
+        assert "BookReaderAuth.php" in result.url
+        assert "iaBearer=" in result.url
+        assert "iaAuthToken=" not in result.url
+        # The access token is encrypted into iaBearer, never passed in the clear.
+        assert "atk-1" not in result.url
+        assert "id=ocaid123" in result.url
+
+    def test_flag_off_uses_iaauthtoken_and_no_bearer(self):
+        result, s3_loan_api = self._borrow(bearer_enabled=False)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] is None
+        assert "iaAuthToken=" in result.url
+        assert "iaBearer=" not in result.url
+
+    def test_token_exchange_returning_none_falls_back_to_s3_and_iaauthtoken(self):
+        # A rejected/unreachable token endpoint yields no bearer; the loan uses
+        # the s3 keys and the BookReader opens via the legacy iaAuthToken link.
+        result, s3_loan_api = self._borrow(bearer_enabled=True, access_token=None)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] is None
+        assert "iaAuthToken=" in result.url
+        assert "iaBearer=" not in result.url
+
+    def test_flag_on_but_no_refresh_cookie_uses_s3(self):
+        result, s3_loan_api = self._borrow(bearer_enabled=True, refresh_token=None)
+        assert s3_loan_api.call_args.kwargs["bearer_token"] is None
+        assert "iaAuthToken=" in result.url
+        assert "iaBearer=" not in result.url
+
+
+_IA_SECRET = patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "test-secret", create=True)
+
+
+def _derive_key(ia_userid: str, timestamp: str) -> bytes:
+    """Reproduce the _seal_bearer key the way Petabox would, from URL inputs."""
+    seed = borrow.ia_hash(f"bearer-{ia_userid}-{timestamp}").encode("utf-8")
+    return base64.urlsafe_b64encode(hashlib.sha256(seed).digest())
+
+
+class TestSealBearer:
+    """iaBearer is the bearer token encrypted under a key derived from the shared
+    ia_access_secret, so only OL and Petabox can recompute the key (#15059)."""
+
+    def test_sealed_bearer_round_trips(self):
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+        timestamp, ciphertext = sealed.split("-", 1)
+        with _IA_SECRET:
+            key = _derive_key("ia_item", timestamp)
+        assert Fernet(key).decrypt(ciphertext.encode("utf-8")).decode("utf-8") == "atk-secret"
+
+    def test_raw_bearer_not_in_sealed_output(self):
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+        assert "atk-secret" not in sealed
+
+    def test_wrong_secret_cannot_decrypt(self):
+        # The key derivation depends on ia_access_secret; a different secret yields
+        # a different key and Fernet refuses the ciphertext.
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+        timestamp, ciphertext = sealed.split("-", 1)
+        with patch("openlibrary.plugins.upstream.borrow.config.ia_access_secret", "other-secret", create=True):
+            key = _derive_key("ia_item", timestamp)
+        with pytest.raises(InvalidToken):
+            Fernet(key).decrypt(ciphertext.encode("utf-8"))
+
+    def test_key_not_derivable_from_cleartext_iaauthtoken_digest(self):
+        # make_ia_token publishes ia_hash("{ia_userid}-{timestamp}") in cleartext
+        # as iaAuthToken. The seal key is domain-separated ("bearer-" prefix), so
+        # that observable digest must NOT reconstruct the key.
+        with _IA_SECRET:
+            sealed = borrow._seal_bearer("atk-secret", "ia_item", 120)
+            timestamp, ciphertext = sealed.split("-", 1)
+            auth_digest = borrow.ia_hash(f"ia_item-{timestamp}")  # what an attacker sees in iaAuthToken
+        attacker_key = base64.urlsafe_b64encode(hashlib.sha256(auth_digest.encode("utf-8")).digest())
+        with pytest.raises(InvalidToken):
+            Fernet(attacker_key).decrypt(ciphertext.encode("utf-8"))
+
+
+class TestMakeBookreaderAuthLink:
+    def test_bearer_mode_emits_iabearer_not_iaauthtoken(self):
+        with _IA_SECRET:
+            url = borrow.make_bookreader_auth_link("loan-1", "ocaid123", "/stream/ocaid123", ia_userid="ia_item", bearer_token="atk-1")
+        assert "iaBearer=" in url
+        assert "iaAuthToken=" not in url
+        assert "atk-1" not in url
+
+    def test_s3_mode_emits_iaauthtoken_not_iabearer(self):
+        with _IA_SECRET:
+            url = borrow.make_bookreader_auth_link("loan-1", "ocaid123", "/stream/ocaid123", ia_userid="ia_item")
+        assert "iaAuthToken=" in url
+        assert "iaBearer=" not in url

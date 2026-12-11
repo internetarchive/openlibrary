@@ -66,6 +66,13 @@ ia_loan_api_url: http://mockservices:8090/services/loans/loan/
 ia_s3_loan_url: http://mockservices:8090/services/loans/loan/
 ia_xauth_api_url: http://mockservices:8090/services/xauthn/
 ia_s3_auth_url: http://mockservices:8090/services/s3auth/
+
+# Scoped OAuth2 bearer tokens for lending (#15059). Dormant until the backend
+# scoped-token support exists; when disabled, lending uses the S3-key path. The
+# refresh token is issued by xauthn at login; this endpoint only exchanges it
+# for short-lived access tokens via the refresh_token grant.
+ia_oauth2_token_url: http://mockservices:8090/services/oauth2/access_token.php
+use_scoped_bearer_loans: false
 otp_seed: dev-otp-seed-for-e2e-testing
 
 internal_tests_api_key: 8oPd1tx747YH374ohs48ZO5s2Nt1r9yD

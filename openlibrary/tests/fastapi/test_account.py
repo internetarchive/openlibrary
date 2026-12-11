@@ -446,6 +446,49 @@ def test_login_sets_s3_cookie_when_s3_keys_present(fastapi_client):
         assert any("s3=" in header for header in set_cookies)
 
 
+def test_login_sets_refresh_cookie_when_scoped_bearer_enabled(fastapi_client):
+    """With the scoped-bearer flag on, a FastAPI login stores the encrypted
+    refresh-token cookie (#15059). Without it the feature silently no-ops for
+    patrons who log in through this mounted FastAPI route.
+    """
+    with (
+        patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
+        patch("openlibrary.fastapi.account.generate_login_code_for_user", return_value="token"),
+        patch("openlibrary.fastapi.account.oauth2_client.config_scoped_bearer_enabled", True),
+        patch("openlibrary.fastapi.account.encrypt_token", return_value="encrypted_refresh") as mock_encrypt,
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email", return_value=None),
+    ):
+        mock_audit.return_value = {"ol_username": "testuser", "refresh_token": "the-refresh-token"}
+        response = fastapi_client.post(
+            "/account/login",
+            data={"username": "testuser", "password": "password"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        mock_encrypt.assert_called_once_with("the-refresh-token")
+        set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
+        assert any("ia_refresh=" in header for header in set_cookies)
+
+
+def test_login_omits_refresh_cookie_when_scoped_bearer_disabled(fastapi_client):
+    """Flag off (default): no refresh cookie even when audit returns a token."""
+    with (
+        patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
+        patch("openlibrary.fastapi.account.generate_login_code_for_user", return_value="token"),
+        patch("openlibrary.fastapi.account.oauth2_client.config_scoped_bearer_enabled", False),
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email", return_value=None),
+    ):
+        mock_audit.return_value = {"ol_username": "testuser", "refresh_token": "the-refresh-token"}
+        response = fastapi_client.post(
+            "/account/login",
+            data={"username": "testuser", "password": "password"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
+        assert not any("ia_refresh=" in header for header in set_cookies)
+
+
 def test_logout_deletes_s3_cookie(fastapi_client):
     response = fastapi_client.post("/account/logout", follow_redirects=False)
     assert response.status_code == 303

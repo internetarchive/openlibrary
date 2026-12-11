@@ -36,6 +36,22 @@ def test_parse_s3_cookie_returns_none_for_tampered_token(mock_secret_key):
     assert model.parse_s3_cookie("not-a-real-token") is None
 
 
+@mock.patch("openlibrary.accounts.model.get_secret_key", return_value="test-secret-key")
+def test_parse_refresh_token_cookie_roundtrips(mock_secret_key):
+    token = model.encrypt_token("rt-abc.def.ghi")
+    assert model.parse_refresh_token_cookie(token) == "rt-abc.def.ghi"
+
+
+def test_parse_refresh_token_cookie_returns_none_when_absent():
+    assert model.parse_refresh_token_cookie(None) is None
+    assert model.parse_refresh_token_cookie("") is None
+
+
+@mock.patch("openlibrary.accounts.model.get_secret_key", return_value="test-secret-key")
+def test_parse_refresh_token_cookie_returns_none_for_tampered_token(mock_secret_key):
+    assert model.parse_refresh_token_cookie("not-a-real-token") is None
+
+
 def test_xauth_http_error_without_json(monkeypatch):
     xauth = InternetArchiveAccount.xauth
     resp = Response()
@@ -281,6 +297,36 @@ def test_verify_xauth_sends_activate_op(mock_xauth):
     call_kwargs = mock_xauth.call_args.kwargs
     assert call_kwargs["op"] == "activate"
     assert call_kwargs["token"] == "mytoken"
+
+
+# --- InternetArchiveAccount.issue_key() / issue_s3_key() ---
+
+
+@mock.patch.object(InternetArchiveAccount, "xauth")
+def test_issue_key_returns_full_response_with_refresh_token(mock_xauth):
+    # xauthn's issue_key op returns the s3 keypair and a scope=openlibrary
+    # refresh token in one response (#15059); issue_key surfaces the whole thing.
+    mock_xauth.return_value = {"s3": {"access": "AK", "secret": "SEC"}, "refresh_token": "rt-xyz"}
+    response = InternetArchiveAccount.issue_key(email="Patron@Example.com", token="tok-1")
+    assert response["s3"] == {"access": "AK", "secret": "SEC"}
+    assert response["refresh_token"] == "rt-xyz"
+    call_kwargs = mock_xauth.call_args.kwargs
+    assert call_kwargs["op"] == "issue_key"
+    assert call_kwargs["key_type"] == "s3"
+    assert call_kwargs["issuer_token"] == "tok-1"
+    assert call_kwargs["email"] == "patron@example.com"
+
+
+@mock.patch.object(InternetArchiveAccount, "xauth")
+def test_issue_s3_key_extracts_only_the_s3_keypair(mock_xauth):
+    mock_xauth.return_value = {"s3": {"access": "AK", "secret": "SEC"}, "refresh_token": "rt-xyz"}
+    assert InternetArchiveAccount.issue_s3_key(email="patron@example.com", token="tok-1") == {"access": "AK", "secret": "SEC"}
+
+
+@mock.patch.object(InternetArchiveAccount, "xauth")
+def test_issue_s3_key_returns_none_when_absent(mock_xauth):
+    mock_xauth.return_value = {"refresh_token": "rt-xyz"}
+    assert InternetArchiveAccount.issue_s3_key(email="patron@example.com", token="tok-1") is None
 
 
 @pytest.mark.asyncio

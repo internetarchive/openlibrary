@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import oauth2_client
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
@@ -72,6 +73,7 @@ async def borrow(
         key,
         params,
         s3_cookie=request.cookies.get("s3"),
+        refresh_cookie=request.cookies.get(oauth2_client.REFRESH_TOKEN_COOKIE),
         is_post=request.method == "POST",
     )
 
