@@ -337,3 +337,20 @@ test('a removed editor hands the report back to the browser', async () => {
     expect(target.style.display).toBe('');
     expect(onInvalid).toHaveBeenCalledExactlyOnceWith(false);
 });
+
+test('the basic toolbar offers five buttons and keeps Markdown it has no button for', async () => {
+    const markdown = '## Reading order\n\nStart with [the first book](https://example.org).';
+    render(html`
+        <textarea id="about" name="about" .value=${markdown}></textarea>
+        <ol-markdown-editor target-id="about" toolbar="basic"></ol-markdown-editor>
+    `);
+    const el = document.querySelector('ol-markdown-editor');
+    await expect.poll(() => el.editor).toBeTruthy();
+    await el.updateComplete;
+
+    const titles = [...el.shadowRoot.querySelectorAll('.toolbar-btn')].map(button => button.title);
+    expect(titles).toEqual(['Bold', 'Italic', 'Bullet List', 'Blockquote', 'Divider']);
+
+    el.editor.chain().focus('end').insertContent(' More').run();
+    await expect.poll(() => document.getElementById('about').value).toBe(`${markdown} More`);
+});

@@ -670,22 +670,25 @@ class SeriesDict(ListDict):
     pass
 
 
-def get_work_sort_key(
-    tpl: tuple[Work, WorkSeriesEdgeDB],
-) -> tuple[str, int, float, str]:
-    work, edge = tpl
-    position = edge.get("position")
+def series_position_sort_key(position: str | None, work_key: str) -> tuple[str, int, float, str]:
     pos_str = str(position or "").strip()
 
     with contextlib.suppress(ValueError):
-        return ("A: Numeric", 1, float(pos_str), work.key)
+        return ("A: Numeric", 1, float(pos_str), work_key)
 
     if match := re.fullmatch(r"(\d+)\s*-\s*(\d+)", pos_str):
         lower = int(match.group(1))
         upper = int(match.group(2))
-        return ("C: Range", upper - lower, float(lower), work.key)
+        return ("C: Range", upper - lower, float(lower), work_key)
 
-    return ("B: Non-numeric", 0, 0.0, work.key)
+    return ("B: Non-numeric", 0, 0.0, work_key)
+
+
+def get_work_sort_key(
+    tpl: tuple[Work, WorkSeriesEdgeDB],
+) -> tuple[str, int, float, str]:
+    work, edge = tpl
+    return series_position_sort_key(edge.get("position"), work.key)
 
 
 class Series(List):

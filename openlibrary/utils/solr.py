@@ -85,6 +85,8 @@ SolrRequestLabel = Literal[
     "AUTOCOMPLETE",
     "AUTHOR_AUTOCOMPLETE",
     "SERIES_AUTOCOMPLETE",
+    # Series that may duplicate the one being created or edited
+    "SERIES_SIMILAR",
     "SUBJECT_AUTOCOMPLETE",
     "AUTHOR_WORK_COUNT",
     "MERGE_AUTHORS_TOP_BOOKS",

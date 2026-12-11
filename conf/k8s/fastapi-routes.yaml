@@ -154,6 +154,7 @@ fastapiRoutes:
     - GET POST /reading-goal.json
     - GET /search/authors.json
     - GET /search/subjects.json
+    - GET /series/similar.json
     - POST /verify_human
     - POST /works/OL{work_id}W/awards.json
     - GET /works/OL{work_id}W/bookshelves.json
