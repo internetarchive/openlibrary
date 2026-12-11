@@ -772,7 +772,8 @@ def get_sibling_editions(edition) -> list:
     work = edition.works[0] if edition.works else None
     if not work:
         return []
-    return [e for e in work.get_sorted_editions(keys=[edition.key]) if e.key != edition.key]
+    # Crowdsourcing sibling comparison reads DB-only fields (e.g. number_of_pages).
+    return [e for e in work.get_sorted_editions(keys=[edition.key], use_solr=False) if e.key != edition.key]
 
 
 def build_task_context(
