@@ -165,6 +165,7 @@ def get_ol_url():
 
 
 OL_CACHE_SECS: Final = 10 * 60
+# TODO: use Valkey instead once the cover store runs in Kubernetes, where pods don't share a disk.
 ol_cache = Cache()
 
 
