@@ -318,6 +318,9 @@ services:
       - ../olsystem:/olsystem
       - /opt/olsystem/etc/openlibrary.yml:/openlibrary.yml
       - /opt/olsystem/etc/infobase.yml:/infobase.yml
+      # The image's /var/lib/openlibrary is owned by the openlibrary user, which a
+      # new named volume copies on first use.
+      - affiliate-server-data:/var/lib/openlibrary
     networks:
       - webnet
     logging:
@@ -448,5 +451,6 @@ services:
         max-file: "4"
 
 volumes:
+    affiliate-server-data:
     archive-webserver-logs-data:
     letsencrypt-data:

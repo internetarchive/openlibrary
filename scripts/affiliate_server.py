@@ -44,9 +44,10 @@ from typing import Any, Final
 
 import requests
 import web
+from cashews import Cache
 
 from infogami import config
-from openlibrary.core import cache, stats
+from openlibrary.core import stats
 from openlibrary.core.imports import Batch, ImportItem
 from openlibrary.core.vendors import (
     AmazonCreatorsAPI,
@@ -54,6 +55,7 @@ from openlibrary.core.vendors import (
 )
 from openlibrary.plugins.upstream.utils import setup_requests
 from openlibrary.setup import setup_for_script
+from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import WEEK_SECS
 from openlibrary.utils.isbn import (
     isbn_10_to_isbn_13,
@@ -398,6 +400,15 @@ def get_pending_books(books):
     return pending_books
 
 
+PRODUCT_CACHE_PATH: Final = os.environ.get("AFFILIATE_CACHE_PATH", "/var/lib/openlibrary/affiliate_cache")
+product_cache = Cache()
+try:
+    product_cache.setup(f"disk://?directory={PRODUCT_CACHE_PATH}&size_limit={2 * 1024**3}")
+except Exception:
+    logger.warning(f"Could not open the product cache at {PRODUCT_CACHE_PATH}; using an in-memory cache", exc_info=True)
+    product_cache.setup("mem://?size=10000")
+
+
 def make_cache_key(product: dict[str, Any]) -> str:
     """
     Takes a `product` returned from `vendor.get_products()` and returns a cache key to
@@ -419,7 +430,7 @@ def make_cache_key(product: dict[str, Any]) -> str:
 def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
     """
     Call the Amazon API to get the products for a list of isbn_10s/ASINs and store
-    each product in memcache using amazon_product_{isbn_13 or b_asin} as the cache key.
+    each product in the product cache using amazon_product_{isbn_13 or b_asin} as the cache key.
     """
     logger.info(f"process_amazon_batch(): {len(asins)} items")
     try:
@@ -437,9 +448,7 @@ def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
 
     for product in products:
         cache_key = make_cache_key(product)  # isbn_13 or non-ISBN-10 ASIN.
-        cache.memcache_cache.set(  # Add each product to memcache
-            f"amazon_product_{cache_key}", product, expires=WEEK_SECS
-        )
+        async_bridge.run(product_cache.set(f"amazon_product_{cache_key}", product, expire=WEEK_SECS))
 
     # Only proceed if config finds infobase db creds
     if not config.infobase.get("db_parameters"):  # type: ignore[attr-defined]
@@ -542,7 +551,7 @@ class Submit:
               high_priority=true must also be 'true', or this returns nothing and
               stages nothing (unless the result is cached).
 
-        If `identifier` is in memcache, then return the `hit` (which is marshalled
+        If `identifier` is in the product cache, then return the `hit` (which is marshalled
         into a format appropriate for import on Open Library if `?high_priority=true`).
 
         By default `stage_import=true`, and results will be staged for import if they have
@@ -580,7 +589,7 @@ class Submit:
 
         # Cache lookup by isbn_13 or b_asin. If there's a hit return the product to
         # the caller.
-        if product := cache.memcache_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
+        if product := async_bridge.run(product_cache.get(f"amazon_product_{isbn_13 or b_asin}")):
             return json.dumps(
                 {
                     "status": "success",
@@ -606,7 +615,7 @@ class Submit:
         if priority == Priority.HIGH:
             for _ in range(RETRIES):
                 time.sleep(1)
-                if product := cache.memcache_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
+                if product := async_bridge.run(product_cache.get(f"amazon_product_{isbn_13 or b_asin}")):
                     # If not importing, return whatever data AMZ returns, even if it's unimportable.
                     cleaned_metadata = clean_amazon_metadata_for_load(product)
                     if not stage_import:
