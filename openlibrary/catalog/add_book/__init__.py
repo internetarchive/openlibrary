@@ -528,12 +528,54 @@ def resolve_edition_ref(ol_key: str) -> str | None:
     to a live edition returns None, so a caller can fall back to ordinary
     matching instead of saving against a key that is not there.
     """
+    return _resolve_ref(ol_key, "/type/edition")
+
+
+def _resolve_ref(ol_key: str, type_key: str) -> str | None:
+    """The live thing of type ``type_key`` that ``ol_key`` resolves to, or None.
+
+    Follows a single redirect hop; a chain or a cycle resolves to None.
+    """
     thing = site.get().get(ol_key)
     if is_redirect(thing) and (location := getattr(thing, "location", None)):
         thing = site.get().get(location)
-    if not thing or thing.type.key != "/type/edition":
+    if not thing or thing.type.key != type_key:
         return None
     return thing.key
+
+
+def find_ol_work_ref(rec: dict) -> str | None:
+    """The ``/works/OL...W`` key an import record names outright, if any.
+
+    Passed as ``openlibrary_work`` by importers that have already matched the
+    record to a work by other means.
+    """
+    if ol_id := rec.get("openlibrary_work"):
+        return f"/works/{ol_id}"
+    return None
+
+
+def resolve_work_ref(ol_key: str) -> str | None:
+    """The live work a ``/works/OL...W`` reference resolves to, or None.
+
+    As with :func:`resolve_edition_ref`, the id is supplied by a third party and
+    may be wrong, so an unresolvable one returns None and the caller falls back
+    to ordinary work matching.
+    """
+    return _resolve_ref(ol_key, "/type/work")
+
+
+def find_named_work(rec: dict) -> str | None:
+    """The live work an import record names via ``openlibrary_work``, or None."""
+    if not (ol_key := find_ol_work_ref(rec)):
+        return None
+    if verified := resolve_work_ref(ol_key):
+        return verified
+    # Logged against the source so a provider whose work ids are unreliable
+    # shows up when the lines are aggregated by source prefix.
+    source = (rec.get("source_records") or ["?"])[0]
+    logger.warning("import record %s names %s, which does not resolve to a work; matching normally", source, ol_key)
+    return None
 
 
 def build_pool(rec: dict) -> dict[str, list[str]]:
@@ -797,7 +839,7 @@ def load_data(  # noqa: PLR0912, PLR0915
         edition["authors"] = authors
         reply["authors"] = author_reply
 
-    work_key = safeget(lambda: edition["works"][0]["key"])
+    work_key = safeget(lambda: edition["works"][0]["key"]) or find_named_work(rec)
     work_state = "created"
     # Look for an existing work
     if not work_key and "authors" in edition:
