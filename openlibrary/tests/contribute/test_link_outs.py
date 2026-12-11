@@ -113,3 +113,10 @@ def test_contributors_show_with_their_roles():
     }
     assert contribute.format_contributors(edition) == "Ken Liu (Translator), Jane Doe, Stephan Martiniere (Cover artist)"
     assert contribute.format_contributors({}) == ""
+
+
+def test_goodreads_opens_on_the_isbn_or_else_on_the_title_and_author():
+    guide = get_field_guides()["goodreads"]
+    assert [link.url for link in build_link_outs(guide, ISBN)] == [f"https://www.goodreads.com/search?q={ISBN}"]
+    links = build_link_outs(guide, None, title="The Dispossessed", authors="Ursula K. Le Guin")
+    assert [link.url for link in links] == ["https://www.goodreads.com/search?q=The+Dispossessed+Ursula+K.+Le+Guin"]

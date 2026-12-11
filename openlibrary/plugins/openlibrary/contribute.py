@@ -70,6 +70,7 @@ def get_filters() -> dict[str, tuple[str, tuple[str, ...]]]:
         "publish_date": (_("Publish date"), ("publish_date",)),
         "isbn": (_("ISBN"), ("isbn",)),
         "identifiers": (_("Identifiers"), ("lccn", "oclc_numbers")),
+        "goodreads": (_("Goodreads ID"), ("goodreads",)),
         LITERARY_FORMS: (_("Fiction or nonfiction"), (LITERARY_FORMS,)),
         GENRES: (_("Genre"), (GENRES,)),
     }
@@ -85,6 +86,7 @@ def get_filter_headings() -> dict[str, str]:
         "publish_date": _("Books missing a publish date"),
         "isbn": _("Books missing an ISBN"),
         "identifiers": _("Books missing identifiers"),
+        "goodreads": _("Books missing a Goodreads ID"),
         LITERARY_FORMS: _("Books not marked fiction or nonfiction"),
         GENRES: _("Books missing a genre"),
     }
@@ -249,6 +251,7 @@ def build_edition_field_rows(edition, fld: str) -> list[dict]:
         ("isbn", _("ISBN")),
         ("lccn", _("LCCN")),
         ("oclc_numbers", _("OCLC")),
+        ("goodreads", _("Goodreads")),
         # Last, so the publisher, year and ISBN to check the images against are read first.
         ("covers", _("Cover")),
     ]

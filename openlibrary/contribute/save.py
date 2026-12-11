@@ -14,6 +14,7 @@ import web
 from isbnlib import canonical
 
 from openlibrary.contribute.field_guides import AMAZON_COVER
+from openlibrary.contribute.tasks import IDENTIFIER_FIELDS
 from openlibrary.core.tags import MANY, find_tag
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.covers import add_cover
@@ -45,8 +46,21 @@ def normalize_isbn_value(raw: str) -> str | None:
     return None
 
 
+def normalize_goodreads_value(raw: str) -> str | None:
+    """A Goodreads edition ID: the number alone, also when pasted as the book's web address."""
+    s = (raw or "").strip()
+    if m := re.search(r"goodreads\.com/book/show/(\d+)", s):
+        s = m.group(1)
+    return s if re.fullmatch(r"[1-9]\d*", s) else None
+
+
 # Identifier fields, and how to tidy a pasted value into the stored form.
-NORMALIZERS = {"lccn": normalize_lccn_value, "oclc_numbers": normalize_oclc, "isbn": normalize_isbn_value}
+NORMALIZERS = {
+    "lccn": normalize_lccn_value,
+    "oclc_numbers": normalize_oclc,
+    "isbn": normalize_isbn_value,
+    "goodreads": normalize_goodreads_value,
+}
 
 
 def normalized(fld: str, raw) -> list[str]:
@@ -154,9 +168,14 @@ def _publish_date(raw: str) -> str:
 
 
 def answer_changes(edition, fld: str, raw: str, shared_ok: str = "") -> dict:
-    """The keys ``raw`` sets on ``edition`` for ``fld``, or InvalidAnswer. Only an ISBN's key differs from its field's."""
+    """The keys ``raw`` sets on ``edition`` for ``fld``, or InvalidAnswer. An ISBN's key differs from its field's, and the
+    ``IDENTIFIER_FIELDS`` all set ``identifiers``."""
     if not raw.strip():
         raise InvalidAnswer(_("Fill in an answer, or choose “I couldn't find it”."))
+    if fld in IDENTIFIER_FIELDS:
+        # The whole dict, since the save replaces the edition's top-level keys: its other identifiers must stay.
+        identifiers = dict(edition.get("identifiers") or {})
+        return {"identifiers": identifiers | {fld: _identifier(fld, raw, identifiers.get(fld) or [])}}
     return _isbn(edition, raw, shared_ok) if fld == "isbn" else {fld: answer_value(edition, fld, raw)}
 
 
