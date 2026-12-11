@@ -17,6 +17,7 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  * @prop {String} targetId - The ID of the DOM element to sync the Markdown output with.
  * @prop {String} placeholder - Text to display when the editor is empty (default: 'Write something...').
  * @prop {String} height - Minimum height of the editor area, e.g. '100px' (default: '200px'). The editor grows beyond this as content is added.
+ * @prop {"basic"} toolbar - Cuts the toolbar down to bold, italic, bullet list, blockquote and divider, for a short field such as a description. It changes which buttons show, not what the field accepts: Markdown already in the value, typed or pasted is kept.
  *
  * @fires ol-markdown-editor-change - Dispatched whenever the editor content changes. `e.detail.value` contains the raw markdown string.
  *
@@ -64,6 +65,7 @@ export class OLMarkdownEditor extends LitElement {
         targetId: { type: String, attribute: 'target-id' },
         placeholder: { type: String },
         height: { type: String },
+        toolbar: { type: String },
         editor: { state: true },
         showLinkPopover: { state: true },
         linkInputValue: { state: true },
@@ -813,16 +815,21 @@ export class OLMarkdownEditor extends LitElement {
         `;
     }
 
-    render() {
-        if (this._errorMsg) {
-            return html`
-                <div class="error-state">
-                    <strong>Editor Initialization Failed:</strong> ${this._errorMsg}<br />
-                    <small>The standard text input has been kept active as a fallback.</small>
-                </div>
-            `;
-        }
+    _renderBasicToolbar() {
+        return html`
+            <div class="toolbar-formatting">
+                ${this._renderButton({ title: _('Bold'), icon: ICONS.bold, action: () => this.formatText('bold'), isActive: this._isActive('bold') })}
+                ${this._renderButton({ title: _('Italic'), icon: ICONS.italic, action: () => this.formatText('italic'), isActive: this._isActive('italic') })}
+                <div class="toolbar-divider"></div>
+                ${this._renderButton({ title: _('Bullet List'), icon: ICONS.ul, action: () => this.formatList('bullet'), isActive: this._isActive('bulletList') })}
+                <div class="toolbar-divider"></div>
+                ${this._renderButton({ title: _('Blockquote'), icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
+                ${this._renderButton({ title: _('Divider'), icon: ICONS.hr, action: this.insertRule.bind(this) })}
+            </div>
+        `;
+    }
 
+    _renderFullToolbar() {
         const secondaryButtons = html`
             ${this._renderButton({ title: _('Heading 1'), icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
             ${this._renderButton({ title: _('Heading 2'), icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
@@ -855,97 +862,108 @@ export class OLMarkdownEditor extends LitElement {
         `;
 
         return html`
+            <div class="toolbar-formatting" ?inert="${this.showSource}">
+                ${this._renderButton({ title: _('Undo'), icon: ICONS.undo, action: () => this.editor.chain().focus().undo().run(), isDisabled: !this.editor || !this.editor.can().undo() })}
+                ${this._renderButton({ title: _('Redo'), icon: ICONS.redo, action: () => this.editor.chain().focus().redo().run(), isDisabled: !this.editor || !this.editor.can().redo() })}
+                <div class="toolbar-divider overflow-secondary"></div>
+                <span class="overflow-secondary">
+                    ${this._renderButton({ title: _('Heading 1'), icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
+                    ${this._renderButton({ title: _('Heading 2'), icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
+                </span>
+                <div class="toolbar-divider"></div>
+                ${this._renderButton({ title: _('Bold'), icon: ICONS.bold, action: () => this.formatText('bold'), isActive: this._isActive('bold') })}
+                ${this._renderButton({ title: _('Italic'), icon: ICONS.italic, action: () => this.formatText('italic'), isActive: this._isActive('italic') })}
+                <div class="link-popover-wrapper">
+                    ${this._renderButton({ title: _('Link'), icon: ICONS.link, action: this.toggleLinkPopover.bind(this), isActive: this._isActive('link') || this.showLinkPopover, isPressed: this._isActive('link'), isExpanded: this.showLinkPopover })}
+                    ${
+                        this.showLinkPopover
+                            ? html`
+                                  <div class="link-popover" @mousedown="${e => e.stopPropagation()}">
+                                      <input
+                                          type="url"
+                                          class="link-input"
+                                          placeholder="https://..."
+                                          .value="${this.linkInputValue}"
+                                          @input="${this.handleLinkInput}"
+                                          @keydown="${this.handleLinkKeydown}"
+                                      />
+                                      ${this._renderButton({ title: _('Save Link'), icon: ICONS.save, action: this.applyLink.bind(this) })}
+                                      ${this._isActive('link') ? this._renderButton({ title: _('Remove Link'), icon: ICONS.remove, action: this.removeLink.bind(this), customColor: 'var(--color-destructive)' }) : ''}
+                                  </div>
+                              `
+                            : ''
+                    }
+                </div>
+                <div class="link-popover-wrapper">
+                    <span class="overflow-secondary">
+                        ${this._renderButton({ title: _('Image'), icon: ICONS.image, action: this.toggleImagePopover.bind(this), isActive: this.showImagePopover, isPressed: null, isExpanded: this.showImagePopover })}
+                    </span>
+                    ${
+                        this.showImagePopover
+                            ? html`
+                                  <div class="link-popover" @mousedown="${e => e.stopPropagation()}">
+                                      <input
+                                          type="url"
+                                          class="link-input image-input"
+                                          placeholder="https://..."
+                                          .value="${this.imageUrlValue}"
+                                          @input="${this.handleImageInput}"
+                                          @keydown="${this.handleImageKeydown}"
+                                      />
+                                      ${this._renderButton({ title: _('Insert Image'), icon: ICONS.save, action: this.applyImage.bind(this) })}
+                                  </div>
+                              `
+                            : ''
+                    }
+                </div>
+                <div class="toolbar-divider"></div>
+                ${this._renderButton({ title: _('Bullet List'), icon: ICONS.ul, action: () => this.formatList('bullet'), isActive: this._isActive('bulletList') })}
+                ${this._renderButton({ title: _('Numbered List'), icon: ICONS.ol, action: () => this.formatList('number'), isActive: this._isActive('orderedList') })}
+                <div class="toolbar-divider"></div>
+                <span class="overflow-secondary">
+                    ${this._renderButton({ title: _('Blockquote'), icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
+                    ${this._renderButton({ title: _('Divider'), icon: ICONS.hr, action: this.insertRule.bind(this) })}
+                    ${this.enableCode ? this._renderButton({ title: _('Inline Code'), icon: ICONS.codeInline, action: this.formatInlineCode.bind(this), isActive: this._isActive('code') }) : ''}
+                    ${this.enableCode ? this._renderButton({ title: _('Code Block'), icon: ICONS.codeBlock, action: this.formatCodeBlock.bind(this), isActive: this._isActive('codeBlock') }) : ''}
+                    ${this.enableHtmlBlock ? this._renderButton({ title: _('HTML Block'), icon: ICONS.code, action: this.insertHtmlBlock.bind(this) }) : ''}
+                </span>
+                <div class="overflow-menu-wrapper overflow-toggle" @keydown="${this._handleOverflowKeydown}">
+                    ${this._renderButton({
+                        title: _('More'),
+                        icon: ICONS.more,
+                        action: () => {
+                            this.showOverflowMenu = !this.showOverflowMenu;
+                            if (this.showOverflowMenu) this.showLinkPopover = false;
+                        },
+                        isActive: this.showOverflowMenu,
+                        isPressed: null,
+                        isExpanded: this.showOverflowMenu
+                    })}
+                    ${this.showOverflowMenu ? html` <div class="overflow-menu" @mousedown="${e => e.stopPropagation()}">${secondaryButtons}</div> ` : ''}
+                </div>
+            </div>
+            <span class="${this.showSource ? 'toolbar-right-slot' : 'overflow-secondary'}">
+                <div class="toolbar-spacer"></div>
+                <div class="toolbar-divider"></div>
+                ${this._renderButton({ title: this.showSource ? _('View formatted') : _('View source'), icon: ICONS.source, action: this._toggleSource.bind(this), isActive: this.showSource })}
+            </span>
+        `;
+    }
+
+    render() {
+        if (this._errorMsg) {
+            return html`
+                <div class="error-state">
+                    <strong>Editor Initialization Failed:</strong> ${this._errorMsg}<br />
+                    <small>The standard text input has been kept active as a fallback.</small>
+                </div>
+            `;
+        }
+
+        return html`
             <div class="editor-wrapper ${this._invalidMessage ? 'is-invalid' : ''}">
                 <div class="toolbar" @mousedown="${this._handleToolbarMouseDown}">
-                    <div class="toolbar-formatting" ?inert="${this.showSource}">
-                        ${this._renderButton({ title: _('Undo'), icon: ICONS.undo, action: () => this.editor.chain().focus().undo().run(), isDisabled: !this.editor || !this.editor.can().undo() })}
-                        ${this._renderButton({ title: _('Redo'), icon: ICONS.redo, action: () => this.editor.chain().focus().redo().run(), isDisabled: !this.editor || !this.editor.can().redo() })}
-                        <div class="toolbar-divider overflow-secondary"></div>
-                        <span class="overflow-secondary">
-                            ${this._renderButton({ title: _('Heading 1'), icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
-                            ${this._renderButton({ title: _('Heading 2'), icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
-                        </span>
-                        <div class="toolbar-divider"></div>
-                        ${this._renderButton({ title: _('Bold'), icon: ICONS.bold, action: () => this.formatText('bold'), isActive: this._isActive('bold') })}
-                        ${this._renderButton({ title: _('Italic'), icon: ICONS.italic, action: () => this.formatText('italic'), isActive: this._isActive('italic') })}
-                        <div class="link-popover-wrapper">
-                            ${this._renderButton({ title: _('Link'), icon: ICONS.link, action: this.toggleLinkPopover.bind(this), isActive: this._isActive('link') || this.showLinkPopover, isPressed: this._isActive('link'), isExpanded: this.showLinkPopover })}
-                            ${
-                                this.showLinkPopover
-                                    ? html`
-                                          <div class="link-popover" @mousedown="${e => e.stopPropagation()}">
-                                              <input
-                                                  type="url"
-                                                  class="link-input"
-                                                  placeholder="https://..."
-                                                  .value="${this.linkInputValue}"
-                                                  @input="${this.handleLinkInput}"
-                                                  @keydown="${this.handleLinkKeydown}"
-                                              />
-                                              ${this._renderButton({ title: _('Save Link'), icon: ICONS.save, action: this.applyLink.bind(this) })}
-                                              ${this._isActive('link') ? this._renderButton({ title: _('Remove Link'), icon: ICONS.remove, action: this.removeLink.bind(this), customColor: 'var(--color-destructive)' }) : ''}
-                                          </div>
-                                      `
-                                    : ''
-                            }
-                        </div>
-                        <div class="link-popover-wrapper">
-                            <span class="overflow-secondary">
-                                ${this._renderButton({ title: _('Image'), icon: ICONS.image, action: this.toggleImagePopover.bind(this), isActive: this.showImagePopover, isPressed: null, isExpanded: this.showImagePopover })}
-                            </span>
-                            ${
-                                this.showImagePopover
-                                    ? html`
-                                          <div class="link-popover" @mousedown="${e => e.stopPropagation()}">
-                                              <input
-                                                  type="url"
-                                                  class="link-input image-input"
-                                                  placeholder="https://..."
-                                                  .value="${this.imageUrlValue}"
-                                                  @input="${this.handleImageInput}"
-                                                  @keydown="${this.handleImageKeydown}"
-                                              />
-                                              ${this._renderButton({ title: _('Insert Image'), icon: ICONS.save, action: this.applyImage.bind(this) })}
-                                          </div>
-                                      `
-                                    : ''
-                            }
-                        </div>
-                        <div class="toolbar-divider"></div>
-                        ${this._renderButton({ title: _('Bullet List'), icon: ICONS.ul, action: () => this.formatList('bullet'), isActive: this._isActive('bulletList') })}
-                        ${this._renderButton({ title: _('Numbered List'), icon: ICONS.ol, action: () => this.formatList('number'), isActive: this._isActive('orderedList') })}
-                        <div class="toolbar-divider"></div>
-                        <span class="overflow-secondary">
-                            ${this._renderButton({ title: _('Blockquote'), icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
-                            ${this._renderButton({ title: _('Divider'), icon: ICONS.hr, action: this.insertRule.bind(this) })}
-                            ${this.enableCode ? this._renderButton({ title: _('Inline Code'), icon: ICONS.codeInline, action: this.formatInlineCode.bind(this), isActive: this._isActive('code') }) : ''}
-                            ${this.enableCode ? this._renderButton({ title: _('Code Block'), icon: ICONS.codeBlock, action: this.formatCodeBlock.bind(this), isActive: this._isActive('codeBlock') }) : ''}
-                            ${this.enableHtmlBlock ? this._renderButton({ title: _('HTML Block'), icon: ICONS.code, action: this.insertHtmlBlock.bind(this) }) : ''}
-                        </span>
-                        <div class="overflow-menu-wrapper overflow-toggle" @keydown="${this._handleOverflowKeydown}">
-                            ${this._renderButton({
-                                title: _('More'),
-                                icon: ICONS.more,
-                                action: () => {
-                                    this.showOverflowMenu = !this.showOverflowMenu;
-                                    if (this.showOverflowMenu) this.showLinkPopover = false;
-                                },
-                                isActive: this.showOverflowMenu,
-                                isPressed: null,
-                                isExpanded: this.showOverflowMenu
-                            })}
-                            ${
-                                this.showOverflowMenu
-                                    ? html` <div class="overflow-menu" @mousedown="${e => e.stopPropagation()}">${secondaryButtons}</div> `
-                                    : ''
-                            }
-                        </div>
-                    </div>
-                    <span class="${this.showSource ? 'toolbar-right-slot' : 'overflow-secondary'}">
-                        <div class="toolbar-spacer"></div>
-                        <div class="toolbar-divider"></div>
-                        ${this._renderButton({ title: this.showSource ? _('View formatted') : _('View source'), icon: ICONS.source, action: this._toggleSource.bind(this), isActive: this.showSource })}
-                    </span>
+                    ${this.toolbar === 'basic' ? this._renderBasicToolbar() : this._renderFullToolbar()}
                 </div>
 
                 <div

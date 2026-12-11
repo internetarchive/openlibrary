@@ -194,9 +194,12 @@ function initPage() {
     if (interestButtons.length) {
         import('./goodreads_import.js').then(module => module.initExpressInterest(interestButtons));
     }
-    const seriesEnumerateButton = document.querySelector('#list-edit .series-enumerate');
-    if (seriesEnumerateButton) {
-        import('./series-enumerate.js').then(module => module.initSeriesEnumerate(seriesEnumerateButton));
+    const seriesForm = document.querySelector('#list-edit.list-edit--series');
+    if (seriesForm) {
+        import('./series-duplicates.js').then(module => module.initSeriesDuplicates(seriesForm));
+        const seriesItems = seriesForm.querySelector('.list-edit__items');
+        const isNew = !seriesForm.querySelector('input[name="key"]');
+        if (seriesItems) import('./series-positions.js').then(module => module.initSeriesPositions(seriesItems, { isNew }));
     }
 
     const listResults = document.getElementById('listResults');

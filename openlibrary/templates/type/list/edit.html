@@ -15,19 +15,10 @@ $code:
 $var title: $title
 
 $putctx("robots", "noindex,nofollow")
+$ bodyclass = ctx.setdefault('bodyclass', [])
+$ bodyclass.append('full-width')
 
-$ can_save = True
-
-<div id="contentHead">
-    $if not new:
-        $:macros.databarEdit(lst)
-    <h1>
-        $if list_type == 'series':
-            $(_("Create a series") if new else _("Edit Series"))
-        $else:
-            $(title if new else _("Edit List"))
-    </h1>
-</div>
+$ is_series = list_type == 'series'
 
 $# Render the ith seed input field
 $jsdef render_seed_field(i, seed):
@@ -40,20 +31,17 @@ $jsdef render_seed_field(i, seed):
     $if seed['thing']:
         $ key = seed['thing']['key']
 
-    <li class="mia__input ac-input">
-        <div class="seed--controls">
-            $# detect-missing-i18n-skip-line
-            <div class="mia__reorder mia__index">≡ #$(i + 1)</div>
-            <button class="mia__move" type="button">$_("Move...")</button>
-            <button class="mia__remove" type="button">$_("Remove")</button>
-        </div>
-        <div class="mia__main">
+    <li class="mia__input ac-input list-edit__item">
+        $# detect-missing-i18n-skip-line
+        <div class="mia__reorder list-edit__handle" title="$_('Drag to reorder')"><ol-icon name="grip-vertical"></ol-icon> <span class="mia__index">#$(i + 1)</span></div>
+        <div class="mia__main list-edit__main">
             <input class="ac-input__value" name="seeds--$i--thing--key" type="hidden" value="$key" />
             $# Displayed
             <input
-                class="ac-input__visible"
+                class="ac-input__visible ol-input"
                 value="$key.split('/')[-1]"
                 placeholder="$_('Search for a book')"
+                aria-label="$_('Search for a book')"
                 $if key:
                     type="hidden"
             />
@@ -63,7 +51,7 @@ $jsdef render_seed_field(i, seed):
                 $if key:
                     $ prefix = key.split('/')[1]
                     $if prefix == 'works' or prefix == 'books':
-                        $:lazy_thing_preview(key, 'render_lazy_work_preview')
+                        $:lazy_thing_preview(key, 'render_seed_book')
                     $elif prefix == 'authors':
                         $:lazy_thing_preview(key, 'render_lazy_author_preview')
                     $else:
@@ -72,32 +60,65 @@ $jsdef render_seed_field(i, seed):
                     $key
             </div>
 
-            $# Position only renders for series; but this jsdef method doesn't know whether we're on
-            $# a series page or not, so, rather awkwardly, the rendering of this is controlled by the
-            $# CSS class.
-            <div class="floating-label le__position">
-                <span class="floating-label__text">$_('Position (optional), e.g. 1, 2, 1-7')</span>
+            $# Notes only render for lists, and the position below only for series; but this jsdef
+            $# method doesn't know which page it's on, so, rather awkwardly, CSS hides the other one.
+            <textarea
+                class="ol-input le__notes"
+                name="seeds--$i--notes"
+                rows="1"
+                placeholder="$_('Notes (optional)')"
+                aria-label="$_('Notes')"
+            >$(jsdef_get(seed, 'notes') or '')</textarea>
+        </div>
+        <div class="list-edit__row-actions">
+            <label class="list-edit__position le__position">
+                <span class="list-edit__position-label">$_('Position')</span>
                 <input
-                    class="floating-label__input"
+                    class="ol-input"
                     name="seeds--$i--position"
-                    placeholder="$_('Position (optional), e.g. 1, 2, 1-7')"
+                    placeholder="$_('1, 2, 1-7')"
                     value="$(jsdef_get(seed, 'position') or '')"
                 >
-            </div>
-
-            <div class="floating-label le__notes">
-                <span class="floating-label__text">$_('Notes (optional)')</span>
-                <textarea
-                    class="floating-label__input"
-                    name="seeds--$i--notes"
-                    placeholder="$_('Notes (optional)')"
-                >$(jsdef_get(seed, 'notes') or '')</textarea>
-            </div>
+            </label>
+            <ol-button class="mia__move" variant="ghost" size="small">$_("Move...")</ol-button>
+            <ol-button class="mia__remove" variant="ghost" shape="icon" size="small" aria-label="$_('Remove')">
+                <ol-icon name="x" size="sm"></ol-icon>
+            </ol-button>
         </div>
     </li>
 
-$# import the side-effect of the jsdef function
-$:render_template('jsdef/LazyWorkPreview', None)
+$# A book as a row of any book listing: its cover, its title, then who wrote it and when.
+$# As a suggestion the row is the thing to click, so the title is plain text, and it adds the
+$# edition count that tells two records of one book apart.
+$jsdef render_seed_book(work, suggestion):
+    <div class="list-edit__book">
+        <div class="ol-item__media">
+            $if work['cover_i']:
+                <ol-book-cover src="https://covers.openlibrary.org/b/id/$(work['cover_i'])-M.jpg" book-title="$work['full_title']" size="small" no-tip></ol-book-cover>
+            $else:
+                <ol-book-cover book-title="$work['full_title']" size="small" no-tip></ol-book-cover>
+        </div>
+        <div class="ol-item__text">
+            <div class="ol-item__title">
+                $if suggestion:
+                    $work['full_title']
+                $else:
+                    <a class="ol-item__link" href="$work['key']" target="_blank" rel="noopener">$work['full_title']</a>
+            </div>
+            <p class="ol-meta-line">
+                $if work['author_name']:
+                    <span>${', '.join(work['author_name'])}</span>
+                $if 'first_publish_year' in work:
+                    <span>$work['first_publish_year']</span>
+                $if suggestion:
+                    $if work['edition_count'] == 1:
+                        <span>$_("1 edition")</span>
+                    $else:
+                        <span>$work['edition_count'] $_("editions")</span>
+            </p>
+        </div>
+    </div>
+
 $:render_template('jsdef/LazyAuthorPreview', None)
 
 $jsdef lazy_thing_preview(key, render_fn_name):
@@ -114,7 +135,7 @@ $jsdef lazy_thing_preview(key, render_fn_name):
                         'edition_count': '_',
                         'cover_i': None,
                     }
-                $:render_template('jsdef/LazyWorkPreview', fake_book)
+                $:render_seed_book(fake_book, False)
             $elif prefix == 'authors':
                 $code:
                     fake_author = {
@@ -129,11 +150,29 @@ $jsdef lazy_thing_preview(key, render_fn_name):
                 $:render_template('jsdef/LazyAuthorPreview', fake_author)
     </div>
 
-<div id="contentBody">
+<div class="ol-page ol-page--medium">
+    <header class="ol-page-header">
+        $if not new:
+            <a class="ol-page-header__back" href="$lst.key">$:macros.icon("arrow-left", size="sm") $lst.name</a>
+        <div class="ol-page-header__row">
+            <div class="ol-page-header__text">
+                <h1 class="ol-page-header__title">
+                    $if is_series:
+                        $(_("Create a series") if new else _("Edit Series"))
+                    $else:
+                        $(title if new else _("Edit List"))
+                </h1>
+            </div>
+            $if not new:
+                <div class="ol-page-header__actions">
+                    <ol-button href="$lst.key?m=history">$_("History")</ol-button>
+                </div>
+        </div>
+    </header>
     <form
         method="post"
         id="list-edit"
-        class="olform list-edit--$list_type"
+        class="ol-form list-edit--$list_type"
         $:cond(action, 'action="%s"' % action)
     >
         $if not new:
@@ -144,54 +183,98 @@ $jsdef lazy_thing_preview(key, render_fn_name):
                 value="$lst.key"
             />
 
-        <div class="floating-label">
-            <span class="floating-label__text">$(_('List Name') if list_type == 'list' else _('Series Name'))</span>
-            <input
-                class="floating-label__input"
-                required
-                placeholder="$(_('List Name') if list_type == 'list' else _('Series Name'))"
-                name="name"
-                value="$lst.name"
-            />
-        </div>
-
-        <div>
-            <textarea
-                placeholder="$_('Description (optional)')"
-                name="description"
-                id="list-description"
-            >$lst.description</textarea>
-            <ol-markdown-editor target-id="list-description"></ol-markdown-editor>
-        </div>
-
-        <hr />
-
-        $if new and list_type == 'series':
-            <div>
-                <ol-button class="series-enumerate" variant="secondary" size="small">$_('Enumerate 1, 2, 3, ...')</ol-button>
+        <fieldset class="ol-form__group ol-form__group--split">
+            <legend class="ol-form__legend">$_("Details")</legend>
+            <div class="ol-field">
+                <label class="ol-field__label" for="list-name">$(_('Series name') if is_series else _('List name'))</label>
+                $if is_series:
+                    <p class="ol-field__help" id="list-name-help">$_("The name the books use, without the author or the word “series”.")</p>
+                <div class="ol-field__control">
+                    <div class="ol-combobox">
+                        <input
+                            class="ol-input"
+                            id="list-name"
+                            required
+                            name="name"
+                            value="$lst.name"
+                            autocomplete="off"
+                            $if is_series:
+                                aria-describedby="list-name-help"
+                        />
+                        $if is_series:
+                            $# Both filled in by series-duplicates.js: the series already named like this one,
+                            $# and a line that brings them back once the panel has closed.
+                            <div class="ol-combobox__panel series-similar" hidden></div>
+                    </div>
+                    $if is_series:
+                        <p class="ol-field__help series-similar-note" role="status" hidden></p>
+                </div>
             </div>
+            <div class="ol-field ol-field--wide">
+                <label class="ol-field__label" for="list-description">
+                    $_("Description") <span class="ol-field__optional">$_("Optional")</span>
+                </label>
+                <div class="ol-field__control">
+                    <textarea
+                        class="ol-input"
+                        name="description"
+                        id="list-description"
+                    >$lst.description</textarea>
+                    $if is_series:
+                        <ol-markdown-editor target-id="list-description" height="96px" toolbar="basic"></ol-markdown-editor>
+                    $else:
+                        <ol-markdown-editor target-id="list-description" height="96px"></ol-markdown-editor>
+                </div>
+            </div>
+        </fieldset>
 
-        <ol class="list-edit__items multi-input-autocomplete multi-input-autocomplete--seeds">
-            $if lst.seeds:
-                $for i, seed in enumerate(lst.seeds):
-                    $if isinstance(seed, str):
-                        $ seed = {'key': '/subjects/' + seed}
-                    $:render_seed_field(i, seed)
-            $else:
-                $:render_seed_field(0, {'key': ''})
-            <a href="javascript:;" class="mia__add">$_('Add another book')</a>
-        </ol>
+        <fieldset class="ol-form__group ol-form__group--split">
+            <legend class="ol-form__legend">$(_("Books") if is_series else _("Items"))</legend>
+            $if is_series:
+                $# Filled in by series-duplicates.js when the books here are already in another series.
+                <div class="ol-message ol-message--warning series-overlap" role="status" hidden></div>
+            <div class="list-edit__table">
+                $if is_series:
+                    $# Each position field names itself to a screen reader; this heads the column for everyone else.
+                    <div class="list-edit__columns" aria-hidden="true">
+                        <span class="ol-field__label">$_("Position") <span class="ol-field__optional">$_("Optional")</span></span>
+                    </div>
+                <ol class="list-edit__items multi-input-autocomplete multi-input-autocomplete--seeds">
+                    $if lst.seeds:
+                        $for i, seed in enumerate(lst.seeds):
+                            $if isinstance(seed, str):
+                                $ seed = {'key': '/subjects/' + seed}
+                            $:render_seed_field(i, seed)
+                    $else:
+                        $:render_seed_field(0, {'key': ''})
+                    <a href="javascript:;" class="mia__add">$_('Add another book')</a>
+                </ol>
+            </div>
+        </fieldset>
 
-        <hr />
+        $if not new:
+            <fieldset class="ol-form__group ol-form__group--split">
+                <legend class="ol-form__legend">$_("Edit note")</legend>
+                <div class="ol-field">
+                    <label class="ol-field__label" for="comment">
+                        $_("What did you change?") <span class="ol-field__optional">$_("Optional")</span>
+                    </label>
+                    <div class="ol-field__control">
+                        <input class="ol-input" type="text" name="_comment" id="comment" value="$(lst.comment_ or '')" />
+                    </div>
+                </div>
+            </fieldset>
 
-        <div class="formElement bottom">
-            $if new:
-                <button type="submit" class="larger" $cond(not can_save, 'disabled')>
-                    $(_('Create new series') if list_type == 'series' else _('Create new list'))
-                </button>
-                <a href="javascript:;" class="cancel go-back-link">$_("Cancel")</a>
-            $else:
-                $:macros.EditButtons(comment=lst.comment_)
+        <div class="ol-form__actions">
+            <ol-button type="submit" variant="primary" name="_save">
+                $if new:
+                    $(_('Create new series') if is_series else _('Create new list'))
+                $else:
+                    $_("Save")
+            </ol-button>
+            <ol-button class="go-back-link">$_("Cancel")</ol-button>
         </div>
+        $if not new:
+            <p class="list-edit__license">$:_('By saving a change to this wiki, you agree that your contribution is given freely to the world under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer" title="This link to Creative Commons will open in a new window">CC0</a>. Yippee!')</p>
     </form>
 </div>

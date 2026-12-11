@@ -78,16 +78,29 @@
   text-align: center;
 }
 
+/* The other rows slide aside as the grabbed one passes; it follows the pointer untimed,
+   then eases into its slot once dropped. */
+.olform .mia__sorting .mia__input {
+  transition: transform var(--duration-base) var(--ease-move);
+}
+
 .olform .mia__input.mia__dragging {
-  opacity: 0.55;
+  position: relative;
+  z-index: var(--z-index-level-1);
+  background: var(--color-surface);
+  box-shadow: var(--box-shadow-overlay);
+  transition: none;
 }
 
-.olform .mia__input.mia__drop-before {
-  box-shadow: 0 -2px var(--color-focus-ring);
+.olform .mia__input.mia__settling {
+  transition: transform var(--duration-base) var(--ease-move);
 }
 
-.olform .mia__input.mia__drop-after {
-  box-shadow: 0 2px var(--color-focus-ring);
+@media (prefers-reduced-motion: reduce) {
+  .olform .mia__sorting .mia__input,
+  .olform .mia__input.mia__settling {
+    transition: none;
+  }
 }
 
 .olform .links-form {

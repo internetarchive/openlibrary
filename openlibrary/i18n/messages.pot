@@ -926,7 +926,7 @@ msgstr ""
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js type/list/edit.html type/series/edit.html work_search.html.jinja
 msgid "Books"
 msgstr ""
 
@@ -1423,7 +1423,7 @@ msgstr ""
 msgid "Yes! Please!"
 msgstr ""
 
-#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/fill.html.jinja contribute/parts.html.jinja lit/OlCoverManager.js lit/OlShelfActions.js
+#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/fill.html.jinja contribute/parts.html.jinja lit/OlCoverManager.js lit/OlShelfActions.js type/list/edit.html type/series/edit.html
 msgid "Save"
 msgstr ""
 
@@ -2028,7 +2028,7 @@ msgstr ""
 msgid "Pending"
 msgstr ""
 
-#: admin/imports_by_date.html stats/lists.html.jinja
+#: admin/imports_by_date.html stats/lists.html.jinja type/list/edit.html type/series/edit.html
 msgid "Items"
 msgstr ""
 
@@ -3589,7 +3589,7 @@ msgstr ""
 msgid "Add a new series"
 msgstr ""
 
-#: books/series-autocomplete.html
+#: books/series-autocomplete.html type/list/edit.html type/series/edit.html
 msgid "Series name"
 msgstr ""
 
@@ -4542,7 +4542,7 @@ msgstr ""
 msgid "Nothing is public until the start date. Without one, the project is a draft you can check first."
 msgstr ""
 
-#: contribute/admin/new.html.jinja contribute/admin/project.html.jinja type/tag/view.html type/user/edit.html
+#: contribute/admin/new.html.jinja contribute/admin/project.html.jinja type/list/edit.html type/series/edit.html type/tag/view.html type/user/edit.html
 msgid "Description"
 msgstr ""
 
@@ -4854,7 +4854,7 @@ msgstr ""
 msgid "The project runs from the start of its start date through the end of its end date, UTC. A future start date schedules it; no start date makes it a draft. Either takes a live project off the Tasks page."
 msgstr ""
 
-#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py type/list/edit.html type/series/edit.html
 msgid "History"
 msgstr ""
 
@@ -5171,11 +5171,11 @@ msgstr ""
 msgid "Select this work"
 msgstr ""
 
-#: jsdef/LazyWorkPreview.html
+#: jsdef/LazyWorkPreview.html type/list/edit.html type/series/edit.html
 msgid "1 edition"
 msgstr ""
 
-#: jsdef/LazyWorkPreview.html
+#: jsdef/LazyWorkPreview.html type/list/edit.html type/series/edit.html
 msgid "editions"
 msgstr ""
 
@@ -6493,7 +6493,7 @@ msgstr ""
 msgid "Debug Stats"
 msgstr ""
 
-#: EditionNavBar.html lit/OlSearchStatus.js shell/stats.html.jinja
+#: EditionNavBar.html lit/OlSearchStatus.js shell/stats.html.jinja type/list/edit.html type/series/edit.html
 msgid "Details"
 msgstr ""
 
@@ -7043,7 +7043,7 @@ msgstr ""
 msgid "reviewing"
 msgstr ""
 
-#: NotesModalDialog.html type/edition/modal_links.html
+#: NotesModalDialog.html type/edition/modal_links.html type/list/edit.html type/series/edit.html
 msgid "Notes"
 msgstr ""
 
@@ -7246,11 +7246,23 @@ msgid "Create a list"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "Edit Series"
+msgid "Drag to reorder"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "Edit List"
+msgid "Search for a book"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "Notes (optional)"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "Position"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "1, 2, 1-7"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
@@ -7262,35 +7274,35 @@ msgid "Remove"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "Search for a book"
+msgid "Edit Series"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "Position (optional), e.g. 1, 2, 1-7"
+msgid "Edit List"
+msgstr ""
+
+#: lit/OlShelfActions.js type/list/edit.html type/series/edit.html
+msgid "List name"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "Notes (optional)"
+msgid "The name the books use, without the author or the word “series”."
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
-msgid "List Name"
-msgstr ""
-
-#: type/list/edit.html type/series/edit.html
-msgid "Series Name"
-msgstr ""
-
-#: type/list/edit.html type/series/edit.html
-msgid "Description (optional)"
-msgstr ""
-
-#: type/list/edit.html type/series/edit.html
-msgid "Enumerate 1, 2, 3, ..."
+msgid "Optional"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
 msgid "Add another book"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "Edit note"
+msgstr ""
+
+#: type/list/edit.html type/series/edit.html
+msgid "What did you change?"
 msgstr ""
 
 #: type/list/edit.html type/series/edit.html
@@ -7299,6 +7311,10 @@ msgstr ""
 
 #: type/list/edit.html type/series/edit.html
 msgid "Create new list"
+msgstr ""
+
+#: EditButtons.html.jinja type/list/edit.html type/series/edit.html type/tag/form.html.jinja
+msgid "By saving a change to this wiki, you agree that your contribution is given freely to the world under <a href=\"https://creativecommons.org/publicdomain/zero/1.0/\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"This link to Creative Commons will open in a new window\">CC0</a>. Yippee!"
 msgstr ""
 
 #: type/list/embed.html
@@ -7453,7 +7469,7 @@ msgstr ""
 msgid "Collection"
 msgstr ""
 
-#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#: contribute.js openlibrary/contribute/initiatives.py series-duplicates.js type/page/view.html
 #, python-format
 msgid "%(count)s book"
 msgid_plural "%(count)s books"
@@ -7490,10 +7506,6 @@ msgstr ""
 
 #: type/tag/form.html.jinja
 msgid "We require a minimum set of fields to create a new collection tag."
-msgstr ""
-
-#: EditButtons.html.jinja type/tag/form.html.jinja
-msgid "By saving a change to this wiki, you agree that your contribution is given freely to the world under <a href=\"https://creativecommons.org/publicdomain/zero/1.0/\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"This link to Creative Commons will open in a new window\">CC0</a>. Yippee!"
 msgstr ""
 
 #: type/tag/form.html.jinja
@@ -9182,6 +9194,26 @@ msgid "Write something..."
 msgstr ""
 
 #: lit/OLMarkdownEditor.js
+msgid "Bold"
+msgstr ""
+
+#: lit/OLMarkdownEditor.js
+msgid "Italic"
+msgstr ""
+
+#: lit/OLMarkdownEditor.js
+msgid "Bullet List"
+msgstr ""
+
+#: lit/OLMarkdownEditor.js
+msgid "Blockquote"
+msgstr ""
+
+#: lit/OLMarkdownEditor.js
+msgid "Divider"
+msgstr ""
+
+#: lit/OLMarkdownEditor.js
 msgid "Heading 1"
 msgstr ""
 
@@ -9191,14 +9223,6 @@ msgstr ""
 
 #: lit/OLMarkdownEditor.js
 msgid "Image"
-msgstr ""
-
-#: lit/OLMarkdownEditor.js
-msgid "Blockquote"
-msgstr ""
-
-#: lit/OLMarkdownEditor.js
-msgid "Divider"
 msgstr ""
 
 #: lit/OLMarkdownEditor.js
@@ -9222,14 +9246,6 @@ msgid "Redo"
 msgstr ""
 
 #: lit/OLMarkdownEditor.js
-msgid "Bold"
-msgstr ""
-
-#: lit/OLMarkdownEditor.js
-msgid "Italic"
-msgstr ""
-
-#: lit/OLMarkdownEditor.js
 msgid "Link"
 msgstr ""
 
@@ -9243,10 +9259,6 @@ msgstr ""
 
 #: lit/OLMarkdownEditor.js
 msgid "Insert Image"
-msgstr ""
-
-#: lit/OLMarkdownEditor.js
-msgid "Bullet List"
 msgstr ""
 
 #: lit/OLMarkdownEditor.js
@@ -9729,10 +9741,6 @@ msgid "Already on this list"
 msgstr ""
 
 #: lit/OlShelfActions.js
-msgid "List name"
-msgstr ""
-
-#: lit/OlShelfActions.js
 msgid "Create"
 msgstr ""
 
@@ -10155,10 +10163,59 @@ msgstr ""
 msgid "Published between %(first)s & %(last)s."
 msgstr ""
 
-#: series-enumerate.js
+#: series-duplicates.js
+msgid "No books yet"
+msgstr ""
+
+#: series-duplicates.js
 #, python-format
-msgid "This will replace %(count)s existing position. Continue?"
-msgid_plural "This will replace %(count)s existing positions. Continue?"
+msgid "Includes %(title)s"
+msgstr ""
+
+#: series-duplicates.js
+#, python-format
+msgid "Starts with %(title)s"
+msgstr ""
+
+#: series-duplicates.js
+msgid "Existing series"
+msgstr ""
+
+#: series-duplicates.js
+msgid "Opens in a new tab"
+msgstr ""
+
+#: series-duplicates.js
+#, python-format
+msgid "Keep “%(name)s” as a new series"
+msgstr ""
+
+#: series-duplicates.js
+#, python-format
+msgid "Keep the name “%(name)s”"
+msgstr ""
+
+#: series-duplicates.js
+#, python-format
+msgid "%(count)s existing series has a similar name"
+msgid_plural "%(count)s existing series have a similar name"
+msgstr[0] ""
+msgstr[1] ""
+
+#: series-duplicates.js
+#, python-format
+msgid "Already in %(series)s, position %(position)s"
+msgstr ""
+
+#: series-duplicates.js
+#, python-format
+msgid "Already in %(series)s"
+msgstr ""
+
+#: series-duplicates.js
+#, python-format
+msgid "%(count)s of these books is already in %(series)s."
+msgid_plural "%(count)s of these books are already in %(series)s."
 msgstr[0] ""
 msgstr[1] ""
 

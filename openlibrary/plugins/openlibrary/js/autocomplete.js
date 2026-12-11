@@ -203,7 +203,13 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             addChangedRowsToRecentValues(container, recentStore);
         });
     }
-    if (sortable) initEditorRowReorder(container, rows, updateIndices);
+    // Fired when the user moves a row, but not when one is added or removed.
+    function reordered() {
+        updateIndices();
+        container.dispatchEvent(new CustomEvent('mia-reorder'));
+    }
+
+    if (sortable) initEditorRowReorder(container, rows, reordered);
 
     container.addEventListener('click', event => {
         const action = event.target.closest('.mia__add, .mia__remove, .mia__move');
@@ -214,8 +220,10 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             template.innerHTML = renderInput(rows().length, { key: '', name: '' });
             const row = template.content.firstElementChild;
             action.before(row);
-            bindInput(row.querySelector('.ac-input__visible'));
+            const input = row.querySelector('.ac-input__visible');
+            bindInput(input);
             updateRemoveButtons();
+            input.focus();
             return;
         }
 
@@ -247,7 +255,7 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
         const target = allRows[position - 1];
         if (position < current) target.before(row);
         else target.after(row);
-        updateIndices();
+        reordered();
         action.focus();
     });
 }
