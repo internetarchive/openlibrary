@@ -5,7 +5,7 @@ As of 2022-12: Run on `ol-home0 cron container as
 ```
 $ ssh -A ol-home0
 $ docker exec -it -uopenlibrary openlibrary-cron-jobs-1 bash
-$ PYTHONPATH="/openlibrary" python3 /openlibrary/scripts/promise_batch_imports.py /olsystem/etc/openlibrary.yml
+$ PYTHONPATH="/openlibrary" python3 /openlibrary/scripts/promise_batch_imports.py [/olsystem/etc/openlibrary.yml [yyyy-mm-dd:*]]
 ```
 
 The imports can be monitored for their statuses and rolled up / counted using this query on `ol-db1`:
@@ -17,6 +17,7 @@ The imports can be monitored for their statuses and rolled up / counted using th
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import json
 import logging
@@ -34,7 +35,6 @@ from openlibrary.core.imports import Batch
 from openlibrary.core.vendors import stage_bookworm_metadata
 from openlibrary.plugins.upstream.utils import safeget
 from openlibrary.utils.isbn import to_isbn_13
-from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 
 logger = logging.getLogger("openlibrary.importer.promises")
 
@@ -194,13 +194,15 @@ def get_promise_items_url(start_date: str, end_date: str):
     )
 
 
-def main(ol_config: str, dates: str, dry_run: bool = False):
+def main(ol_config: str | None = None, dates: str | None = None, dry_run: bool = False):
     """
-    :param ol_config: Path to openlibrary.yml
+    :param ol_config: Path to openlibrary.yml; without it, settings come from OL_* env vars
     :param dates: Get all promise items for this date or date range.
         E.g. "yyyy-mm-dd:yyyy-mm-dd" or just "yyyy-mm-dd" for a single date.
-        "yyyy-mm-dd:*" for all dates after a certain date.
+        "yyyy-mm-dd:*" for all dates after a certain date. Defaults to the past week.
     """
+    if dates is None:
+        dates = f"{dt.date.today() - dt.timedelta(weeks=1)}:*"
     if ":" in dates:
         start_date, end_date = dates.split(":")
     else:
@@ -225,4 +227,13 @@ def main(ol_config: str, dates: str, dry_run: bool = False):
 
 
 if __name__ == "__main__":
-    FnToCLI(main).run()
+    parser = argparse.ArgumentParser(description="Adds BWB promise items (bwb_daily_pallets_* items on archive.org) to import batches.")
+    parser.add_argument("ol_config", nargs="?", help="Path to openlibrary.yml; without it, settings come from OL_* env vars")
+    parser.add_argument(
+        "dates",
+        nargs="?",
+        help='Date or range of the items: "yyyy-mm-dd", "yyyy-mm-dd:yyyy-mm-dd" or "yyyy-mm-dd:*". Defaults to the past week',
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Print the records instead of importing them")
+    args = parser.parse_args()
+    main(args.ol_config, args.dates, args.dry_run)
