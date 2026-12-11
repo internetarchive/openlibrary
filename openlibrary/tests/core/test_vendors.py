@@ -26,7 +26,8 @@ def affiliate_server(monkeypatch):
     monkeypatch.setattr("openlibrary.settings._settings", Settings(affiliate_server="affiliate.test"))
 
 
-def test_stage_bookworm_metadata_without_affiliate_server_makes_no_request():
+def test_stage_bookworm_metadata_without_affiliate_server_makes_no_request(monkeypatch):
+    monkeypatch.setattr("openlibrary.settings._settings", Settings())
     with patch("openlibrary.core.vendors.session") as session:
         assert stage_bookworm_metadata("059035342X") is None
     session.get.assert_not_called()
