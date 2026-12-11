@@ -32,11 +32,13 @@ import { focusRingLayered, raised } from './control-styles.js';
  *   switch, text, and (button variant) height to match other small controls.
  * @property {String} label - Primary label text.
  * @property {String} sublabel - Secondary greyed text shown after the label.
- * @property {String} accessibleLabel - Override aria-label on the switch.
- *   Needed when supplying label content via the default slot.
+ * @property {String} accessibleLabel - aria-label for a switch with no
+ *   visible text. It replaces the label, sublabel and slotted content as the
+ *   accessible name, so anything they say that it doesn't is never announced.
  *
  * @slot - Custom label content. Overrides the label/sublabel properties when
- *   provided (they render as the slot's fallback content).
+ *   provided (they render as the slot's fallback content). Its text is the
+ *   switch's accessible name.
  *
  * @fires ol-toggle-change - Fired on toggle. detail: { checked: Boolean }
  *
@@ -49,7 +51,7 @@ import { focusRingLayered, raised } from './control-styles.js';
  *
  * @example
  * <!-- Custom label content via the slot -->
- * <ol-toggle accessible-label="Dark mode">
+ * <ol-toggle>
  *   <strong>Dark mode</strong>
  * </ol-toggle>
  */
