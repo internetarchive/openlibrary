@@ -80,3 +80,22 @@ async def test_disabled_goes_straight_through(tmp_path, monkeypatch):
     assert len(calls) == 4
     assert not (tmp_path / "cache").exists()
     assert not utils._ol_cache_ready
+
+
+@pytest.mark.asyncio
+async def test_broken_cache_falls_through_to_lookup(monkeypatch):
+    class BrokenCache:
+        async def get(self, *args, **kwargs):
+            raise OSError("disk full")
+
+        async def set(self, *args, **kwargs):
+            raise OSError("disk full")
+
+    monkeypatch.setattr(utils, "get_ol_cache", BrokenCache)
+    monkeypatch.setattr(utils, "lookup_disk_cache_enabled", lambda: True)
+
+    async def fake_ol_get(olkey):
+        return {"key": olkey}
+
+    monkeypatch.setattr(utils, "_ol_get", fake_ol_get)
+    assert await utils.ol_get("/books/OL1M") == {"key": "/books/OL1M"}

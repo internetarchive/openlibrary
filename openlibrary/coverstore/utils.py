@@ -190,15 +190,30 @@ def lookup_disk_cache_enabled() -> bool:
     return bool(config.get("lookup_disk_cache"))
 
 
+# A broken cache must not break cover lookups: errors count as a miss, and the lookup goes to the database.
+async def _cache_get(cache_key: str):
+    try:
+        return await get_ol_cache().get(cache_key)
+    except Exception:
+        logger.warning(f"Lookup cache get failed for {cache_key}", exc_info=True)
+        return None
+
+
+async def _cache_set(cache_key: str, value) -> None:
+    try:
+        await get_ol_cache().set(cache_key, value, expire=OL_CACHE_SECS)
+    except Exception:
+        logger.warning(f"Lookup cache set failed for {cache_key}", exc_info=True)
+
+
 async def ol_things(key: str, value: str) -> list[str]:
     if not lookup_disk_cache_enabled():
         return await _ol_things(key, value)
     cache_key = f"ol_things:{key}:{value}"
-    cache = get_ol_cache()
-    if (cached := await cache.get(cache_key)) is not None:
+    if (cached := await _cache_get(cache_key)) is not None:
         return cached
     if things := await _ol_things(key, value):
-        await cache.set(cache_key, things, expire=OL_CACHE_SECS)
+        await _cache_set(cache_key, things)
     return things
 
 
@@ -231,11 +246,10 @@ async def ol_get(olkey: str) -> dict | None:
     if not lookup_disk_cache_enabled():
         return await _ol_get(olkey)
     cache_key = f"ol_get:{olkey}"
-    cache = get_ol_cache()
-    if (doc := await cache.get(cache_key)) is not None:
+    if (doc := await _cache_get(cache_key)) is not None:
         return doc
     if doc := await _ol_get(olkey):
-        await cache.set(cache_key, doc, expire=OL_CACHE_SECS)
+        await _cache_set(cache_key, doc)
     return doc
 
 
