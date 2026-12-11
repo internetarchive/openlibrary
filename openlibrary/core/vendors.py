@@ -22,6 +22,7 @@ from openlibrary import accounts
 from openlibrary.catalog.add_book import load
 from openlibrary.core import cache
 from openlibrary.core import helpers as h
+from openlibrary.settings import get_settings
 from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 from openlibrary.utils.isbn import (
@@ -35,15 +36,9 @@ session = requests.Session()
 get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("vendors"))
 
 BETTERWORLDBOOKS_API_URL = "https://products.bwbcontent.com/service.aspx?IncludeAmazon=True&ItemId="
-affiliate_server_url = None
 BWB_AFFILIATE_LINK = "http://www.anrdoezrs.net/links/{}/type/dlg/http://www.betterworldbooks.com/-id-%s".format(h.affiliate_id("betterworldbooks"))
 AMAZON_FULL_DATE_RE = re.compile(r"\d{4}-\d\d-\d\d")
 ISBD_UNIT_PUNCT = " : "  # ISBD cataloging title-unit separator punctuation
-
-
-def setup(config):
-    global affiliate_server_url
-    affiliate_server_url = config.get("affiliate_server")
 
 
 def get_lexile(isbn):
@@ -640,7 +635,7 @@ async def get_amazon_metadata_async(
            server call.
     :return: A single book item's metadata, or None.
     """
-    if not affiliate_server_url:
+    if not (affiliate_server := get_settings().affiliate_server):
         return None
 
     if id_type == "isbn":
@@ -658,7 +653,7 @@ async def get_amazon_metadata_async(
         priority = "true" if high_priority else "false"
         stage = "true" if stage_import else "false"
         r = await get_async_session().get(
-            f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
+            f"http://{affiliate_server}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
             timeout=timeout,
             extensions={"server_timing": "affiliate"},
         )
@@ -684,10 +679,10 @@ def stage_bookworm_metadata(identifier: str | None) -> dict | None:
 
     :param str identifier: ISBN 10, ISBN 13, or B*ASIN. Spaces, hyphens, etc. are fine.
     """
-    if not identifier:
+    if not identifier or not (affiliate_server := get_settings().affiliate_server):
         return None
     try:
-        r = session.get(f"http://{affiliate_server_url}/isbn/{identifier}?high_priority=true&stage_import=true")
+        r = session.get(f"http://{affiliate_server}/isbn/{identifier}?high_priority=true&stage_import=true")
         r.raise_for_status()
         if data := r.json().get("hit"):
             return data
