@@ -20,7 +20,7 @@ def add_new_scans(date: dt.date) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Adds the archive.org scans with MARC records finalized on one day to that month's new-scans import batch.")
-    parser.add_argument("openlibrary_config", help="Path to openlibrary.yml")
+    parser.add_argument("openlibrary_config", nargs="?", help="Path to openlibrary.yml; without it, settings come from OL_* env vars")
     yesterday = dt.date.today() - dt.timedelta(days=1)
     parser.add_argument("--date", type=dt.date.fromisoformat, default=yesterday, help="Day the scans were finalized (YYYY-MM-DD); default yesterday")
     args = parser.parse_args()
