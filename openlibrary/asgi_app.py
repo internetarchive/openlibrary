@@ -151,6 +151,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
     from openlibrary.fastapi.publishers import pages as publishers_pages
     from openlibrary.fastapi.publishers import router as publishers_router
+    from openlibrary.fastapi.readinglog_stats import pages as readinglog_stats_pages
+    from openlibrary.fastapi.readinglog_stats import router as readinglog_stats_router
     from openlibrary.fastapi.recentchanges import pages as recentchanges_pages
     from openlibrary.fastapi.search import pages as search_pages
     from openlibrary.fastapi.search import router as search_router
@@ -188,6 +190,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(partials_router)
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
+    app.include_router(readinglog_stats_router)
     app.include_router(search_router)
     app.include_router(snippets_router)
     app.include_router(stats_router)
@@ -209,6 +212,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(lists_pages)
     app.include_router(merge_stats_pages)
     app.include_router(publishers_pages)
+    app.include_router(readinglog_stats_pages)
     app.include_router(recentchanges_pages)
     app.include_router(search_pages)
     app.include_router(show_records_pages)
