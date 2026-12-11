@@ -1325,6 +1325,7 @@ recreate_services() {
 # Usage: deploy_k8s [full commit SHA] [--push|--watch]; the SHA defaults to DEPLOY_SHA, then
 # to the commit of the openlibrary step's clone. Before a push of a given SHA, it starts or
 # waits on the olbase build of that commit if Docker Hub doesn't have its image.
+# `deploy.sh k8s` with no SHA and no DEPLOY_SHA offers master's head instead.
 deploy_k8s() {
     if ! command -v python3 &>/dev/null; then
         echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\`.")"
@@ -1518,7 +1519,19 @@ elif [ "$1" == "warm" ]; then
 elif [ "$1" == "tag" ]; then
     tag_deploy
 elif [ "$1" == "k8s" ]; then
-    deploy_k8s "${@:2}"
+    if [ -z "$DEPLOY_SHA" ] && { [ -z "$2" ] || [[ "$2" == --* ]]; }; then
+        resolve_deploy_sha || exit 1
+        echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
+        echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
+        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            echo "Not deploying."
+            exit 1
+        fi
+        deploy_k8s "$DEPLOY_SHA" "${@:2}"
+    else
+        deploy_k8s "${@:2}"
+    fi
 elif [ "$1" == "review" ]; then
     check_servers_in_sync
 elif [ "$1" == "rebuild" ]; then
@@ -1536,7 +1549,7 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha> [--push|--watch]]"
+    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
