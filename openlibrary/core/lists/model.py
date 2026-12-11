@@ -391,12 +391,10 @@ class List(Thing):
             else:
                 n_covers.append(False)
 
-        last_modified = self.last_update
         return {
             "title": title,
             "count": self.seed_count,
             "covers": n_covers,
-            "last_mod": (last_modified.isoformat(sep=" ", timespec="minutes") if self.seed_count != 0 else ""),
         }
 
 
