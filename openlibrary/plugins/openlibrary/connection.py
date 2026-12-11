@@ -598,8 +598,8 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
             writer=create_remote_connection(),
         )
 
-    if config.get("memcache_servers"):
-        conn = MemcacheMiddleware(conn, config.get("memcache_servers"))
+    if (memcache_servers := config.get("memcache_servers")) or get_settings().infobase_cache_to_valkey:
+        conn = MemcacheMiddleware(conn, memcache_servers or [])
 
     conn = MigrationMiddleware(conn)
 
