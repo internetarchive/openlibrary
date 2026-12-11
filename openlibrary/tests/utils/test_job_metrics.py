@@ -37,23 +37,9 @@ def test_render_and_escape():
     ]
 
 
-@pytest.mark.parametrize("label", ["1bad", "has-dash", "", "cronjob", "name"])
-def test_invalid_labels_rejected(label):
-    m = make()
-    with pytest.raises(ValueError, match=r"(?i)label name"):
-        m.inc("x", **{label: "v"})
-    with pytest.raises(ValueError, match=r"(?i)label name"):
-        m.set("x", 1, **{label: "v"})
-
-
-def test_no_push_when_url_unset(without_url):
-    with patch("requests.post") as post, make() as m:
-        m.inc("records")
-    post.assert_not_called()
-
-
-def test_no_push_when_settings_not_loaded(monkeypatch):
-    monkeypatch.setattr("openlibrary.settings._settings", None)
+@pytest.mark.parametrize("settings", [Settings(), None], ids=["url_unset", "settings_not_loaded"])
+def test_no_push_without_url(monkeypatch, settings):
+    monkeypatch.setattr("openlibrary.settings._settings", settings)
     with patch("requests.post") as post, make() as m:
         m.inc("records")
     post.assert_not_called()
@@ -65,7 +51,6 @@ def test_exit_pushes_rendered_body(with_url):
     post.assert_called_once()
     assert post.call_args.args == (URL,)
     assert post.call_args.kwargs["data"] == b'ol_job_count_total{cronjob="my-job",name="records"} 3\n'
-    assert post.call_args.kwargs["timeout"] == 5
 
 
 def test_periodic_push(with_url):

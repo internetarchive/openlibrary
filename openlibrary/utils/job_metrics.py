@@ -11,8 +11,8 @@ Nothing is pushed unless `OL_JOB_METRICS_URL` is set.
 from __future__ import annotations
 
 import logging
-import re
 import signal
+import sys
 import threading
 from typing import Any, Self
 
@@ -22,9 +22,6 @@ from openlibrary.settings import get_settings
 
 logger = logging.getLogger("openlibrary.job_metrics")
 
-LABEL_NAME_RE = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
-RESERVED_LABELS = ("cronjob", "name")
-PUSH_TIMEOUT_SECONDS = 5
 SIGTERM_EXIT_CODE = 143
 
 Key = tuple[str, tuple[tuple[str, str], ...]]
@@ -35,11 +32,6 @@ def _escape(value: str) -> str:
 
 
 def _make_key(name: str, labels: dict[str, Any]) -> Key:
-    for label in labels:
-        if not LABEL_NAME_RE.fullmatch(label):
-            raise ValueError(f"Invalid label name: {label!r}")
-        if label in RESERVED_LABELS:
-            raise ValueError(f"Label name is reserved: {label!r}")
     return name, tuple(sorted((k, str(v)) for k, v in labels.items()))
 
 
@@ -52,10 +44,9 @@ class JobMetrics:
         self._extra_summary: dict[str, Any] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._thread = threading.Thread(target=self._push_loop, daemon=True)
         self._warned = False
         self._previous_sigterm: Any = None
-        self._sigterm_installed = False
 
     def inc(self, name: str, n: float = 1, /, **labels: Any) -> None:
         key = _make_key(name, labels)
@@ -76,9 +67,9 @@ class JobMetrics:
         with self._lock:
             counters = dict(self._counters)
             values = dict(self._values)
-        lines = [self._sample("ol_job_count_total", key, v) for key, v in counters.items()]
-        lines += [self._sample("ol_job_value", key, v) for key, v in values.items()]
-        return "\n".join(lines) + "\n" if lines else ""
+        samples = [self._sample("ol_job_count_total", key, v) for key, v in counters.items()]
+        samples += [self._sample("ol_job_value", key, v) for key, v in values.items()]
+        return "".join(f"{sample}\n" for sample in samples)
 
     def _sample(self, family: str, key: Key, value: float) -> str:
         name, labels = key
@@ -102,7 +93,7 @@ class JobMetrics:
         if not url or not (body := self.render()):
             return
         try:
-            requests.post(url, data=body.encode(), timeout=PUSH_TIMEOUT_SECONDS).raise_for_status()
+            requests.post(url, data=body.encode(), timeout=5).raise_for_status()
         except requests.RequestException as e:
             if not self._warned:
                 self._warned = True
@@ -112,22 +103,14 @@ class JobMetrics:
         while not self._stop.wait(self.push_interval):
             self.push()
 
-    def _on_sigterm(self, signum, frame) -> None:
-        raise SystemExit(SIGTERM_EXIT_CODE)
-
     def __enter__(self) -> Self:
-        if threading.current_thread() is threading.main_thread():
-            self._previous_sigterm = signal.signal(signal.SIGTERM, self._on_sigterm)
-            self._sigterm_installed = True
-        self._thread = threading.Thread(target=self._push_loop, daemon=True)
+        self._previous_sigterm = signal.signal(signal.SIGTERM, lambda *_: sys.exit(SIGTERM_EXIT_CODE))
         self._thread.start()
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self._stop.set()
-        if self._thread:
-            self._thread.join()
-        if self._sigterm_installed:
-            signal.signal(signal.SIGTERM, self._previous_sigterm)
+        self._thread.join()
+        signal.signal(signal.SIGTERM, self._previous_sigterm)
         self.push()
         print(self.summary_line(), flush=True)
