@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Command line for the BookWorm feed harvest (#12844).
 
-Three commands, all needing ``--ol-config`` because it supplies both the
-database connection and -- on hosts that egress through a proxy -- the settings
-without which no provider feed is reachable at all::
+Three commands. ``--ol-config`` supplies the database connection and -- on
+hosts that egress through a proxy -- the settings without which no provider
+feed is reachable at all. ``harvest`` can do without it, taking those settings
+from ``OL_*`` env vars instead (``openlibrary/settings.py``)::
 
     python -m openlibrary.bookworm.cli harvest  --ol-config /olsystem/etc/openlibrary.yml
     python -m openlibrary.bookworm.cli register --ol-config /olsystem/etc/openlibrary.yml --show
@@ -132,7 +133,7 @@ def _report(results: list[dict], dry_run: bool) -> bool:
 
 
 def harvest_command(
-    ol_config: str = "/openlibrary/conf/openlibrary.yml",
+    ol_config: str | None = None,
     provider: str | None = None,
     continuous: bool = False,
     interval: int = DEFAULT_INTERVAL_SECONDS,
@@ -143,7 +144,8 @@ def harvest_command(
 
     :param ol_config: path to ``openlibrary.yml``. Supplies the database
         connection and, on hosts that egress through a proxy, the proxy settings
-        the harvester needs to reach provider feeds at all.
+        the harvester needs to reach provider feeds at all. Without it, these
+        come from ``OL_*`` env vars.
     :param provider: harvest only this feed by ``provider_name``, resuming from
         its own cursor; default is every registered feed.
     :param continuous: keep harvesting every ``interval`` seconds instead of
