@@ -40,17 +40,23 @@
 }
 
 .work-title-and-author .work-line {
-  margin-bottom: var(--spacing-md);
+  margin-bottom: var(--spacing-sm);
   color: var(--color-text-secondary);
-  font-size: var(--font-size-body-medium);
+  font-size: var(--font-size-body-small);
 }
 
-.work-title-and-author .work-line a {
+/* Links in the title block are already blue, so they're only underlined on hover. */
+.work-line a {
   color: var(--color-link);
+}
+
+.work-line a,
+.edition-byline a {
   text-decoration: none;
 }
 
-.work-line a:hover {
+.work-line a:hover,
+.edition-byline a:hover {
   text-decoration: underline;
 }
 
@@ -103,10 +109,6 @@
     font-size: var(--font-size-title-small);
     margin-bottom: 10px;
     line-height: var(--line-height-meta);
-  }
-
-  .work-title-and-author h2.edition-byline > a {
-    text-decoration: none;
   }
 
   .work-title-and-author .share-modal-link {
