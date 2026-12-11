@@ -1,8 +1,9 @@
 """Tests for the shared /borrow logic and its legacy web.py adapter."""
 
 from contextlib import ExitStack
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 import web
 from markupsafe import Markup
@@ -195,6 +196,46 @@ class TestBorrowPostCore:
         assert result.url == "/books/OL1M"
         assert result.flash is not None
         assert result.flash[0] == "error"
+
+
+class TestGroundtruthBorrowFailures:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error_type", [httpx.ReadTimeout, TypeError])
+    async def test_other_errors_are_not_hidden(self, error_type):
+        error = error_type("Availability failure")
+        with patch.object(borrow.lending, "get_groundtruth_availability_async", side_effect=error), pytest.raises(error_type) as exc:
+            await borrow.user_can_borrow_edition_async(MagicMock(), _mock_edition(ocaid="ocaid123"))
+        assert exc.value is error
+
+    @pytest.mark.parametrize("action", ["borrow", "browse"])
+    @pytest.mark.parametrize("content", [b"<html>Unavailable</html>", b'{"lending_status": {"is_lendable": true}}'])
+    def test_http_failure_uses_unavailable_redirect(self, action, content):
+        user = MagicMock(key="/people/reader")
+        user.has_borrowed.return_value = False
+        edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
+        edition.url.return_value = "/books/OL1M/Some_Title"
+        response = httpx.Response(503, content=content, request=httpx.Request("POST", "https://archive.org/services/loans/loan/"))
+        post = AsyncMock(return_value=response)
+
+        with (
+            patch.object(borrow, "site") as mock_site,
+            patch("openlibrary.book_providers.get_book_provider", return_value=None),
+            patch.object(borrow.lending, "get_availability_async", return_value={}),
+            patch.object(borrow.accounts, "get_current_user", return_value=user),
+            patch.object(borrow.OpenLibraryAccount, "get_by_email", return_value=MagicMock(itemname="ia_item")),
+            patch.object(borrow, "parse_s3_cookie", return_value={"s3_key": "x"}),
+            patch.object(borrow.lending, "get_cached_loans_of_user"),
+            patch.object(borrow, "home_member"),
+            patch.object(borrow, "stats"),
+            patch.object(borrow.lending.ia, "get_async_session", return_value=MagicMock(post=post)),
+            patch.object(borrow.lending, "s3_loan_api_async") as loan_api,
+        ):
+            mock_site.get.return_value.get.return_value = edition
+            result = borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
+
+        assert result == borrow.BorrowRedirect(borrow.get_bookreader_stream_url("ocaid123") + "?ref=ol")
+        post.assert_awaited_once()
+        loan_api.assert_not_awaited()
 
 
 class TestProviderBorrow:
