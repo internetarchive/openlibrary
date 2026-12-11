@@ -9,10 +9,6 @@ import web
 from openlibrary.admin import numbers
 from openlibrary.utils.request_context import site as site_context
 
-TABLES = """
-    CREATE TABLE bookshelves_books (username text, work_id int, bookshelf_id int, created timestamp);
-    CREATE TABLE ratings (username text, work_id int, rating int, created timestamp);
-"""
 START, NOW = datetime(2026, 10, 15), datetime(2026, 10, 15, 12)
 TODAY, EARLIER = datetime(2026, 10, 15, 9), datetime(2026, 10, 1)
 
@@ -24,7 +20,6 @@ class TestReadingLogNumbersIntegration:
     def db(self, pg_db):
         db = web.database(**web.config.db_parameters)
         db.printing = False
-        db.query(TABLES)
         token = site_context.set(SimpleNamespace(store={}))
         yield db
         site_context.reset(token)
@@ -45,6 +40,7 @@ class TestReadingLogNumbersIntegration:
         self.shelve(db, "b", 3, 1, TODAY)
         self.shelve(db, "c", 4, 1, EARLIER)
         # A custom shelf isn't one of the reading log's.
+        db.insert("bookshelves", seqname=False, id=9, name="Custom")
         self.shelve(db, "d", 5, 9, TODAY)
         self.rate(db, "a", 2, 5, TODAY)
         self.rate(db, "e", 2, 3, TODAY)

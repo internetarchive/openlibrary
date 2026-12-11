@@ -212,7 +212,8 @@ export async function init(root) {
                     if (hidden.has(part.key)) hidden.delete(part.key);
                     // One part always shows, or the chart would be empty with nothing saying why.
                     else if (parts.filter(p => !hidden.has(p.key)).length > 1) hidden.add(part.key);
-                    drawLegend();
+                    // Updated in place so the focused toggle survives.
+                    toggle.setAttribute('aria-pressed', String(!hidden.has(part.key)));
                     drawMain();
                 });
                 return toggle;
