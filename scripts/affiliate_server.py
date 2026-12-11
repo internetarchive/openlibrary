@@ -400,6 +400,7 @@ def get_pending_books(books):
     return pending_books
 
 
+# TODO: use Valkey instead once the affiliate server runs in Kubernetes, where pods don't share a disk.
 PRODUCT_CACHE_PATH: Final = os.environ.get("AFFILIATE_CACHE_PATH", "/var/lib/openlibrary/affiliate_cache")
 product_cache = Cache()
 try:
