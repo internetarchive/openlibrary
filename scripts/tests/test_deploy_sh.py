@@ -256,11 +256,18 @@ def test_k8s_command_stops_unless_confirmed(run):
     assert not [c for c in calls if c.startswith("deploy_k8s")], calls
 
 
-@pytest.mark.parametrize("args", ["--watch", f"{SHA} --push"])
-def test_k8s_command_passes_through_without_asking(args, run):
-    rc, out, calls = run(K8S_COMMAND_STUBS + f"deploy_k8s_command {args} < /dev/null")
+def test_k8s_command_passes_a_sha_through_without_asking(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + f"deploy_k8s_command {SHA} --push < /dev/null")
     assert rc == 0, out
-    assert calls == [f"deploy_k8s {args}"], calls
+    assert calls == [f"deploy_k8s {SHA} --push"], calls
+
+
+@pytest.mark.parametrize("deploy_sha", ["", SHA])
+def test_k8s_command_watch_with_no_sha_argument(deploy_sha, run):
+    rc, out, calls = run(K8S_STUBS + f"DEPLOY_SHA={deploy_sha}; deploy_k8s_command --watch < /dev/null")
+    assert rc == 0, out
+    # python3 -u deploy_k8s.py <deploy dir> [sha] --watch
+    assert [c.split()[4:] for c in calls] == [[deploy_sha, "--watch"] if deploy_sha else ["--watch"]], calls
 
 
 def test_deploy_images_rewarms_when_the_digest_changed_after_the_early_warm(run):

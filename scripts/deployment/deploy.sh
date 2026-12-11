@@ -1357,6 +1357,8 @@ deploy_k8s_command() {
             return 0
         fi
         deploy_k8s "$DEPLOY_SHA" "$@"
+    elif [[ "$1" == --* ]]; then
+        deploy_k8s "" "$@"  # deploy_k8s takes its first argument as the SHA
     else
         deploy_k8s "$@"
     fi
