@@ -107,14 +107,14 @@ No async job queue. All background work is cron scripts in `scripts/`, wrapped b
 
 **How the main app calls it:**
 ```python
-# vendors.py::get_amazon_metadata_from_affiliate_server()
+# vendors.py::get_amazon_metadata_async()
 r = requests.get(
-    f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
+    f"http://{affiliate_server}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
     timeout=timeout,
 )
 data = r.json().get("hit")  # returns cleaned Amazon metadata, or None
 ```
-`affiliate_server_url` comes from `config.get("affiliate_server")` in openlibrary.yml.
+`affiliate_server` comes from `get_settings().affiliate_server` (env var `OL_AFFILIATE_SERVER`, or `affiliate_server` in openlibrary.yml). When it is unset, the vendors functions return `None` without making a request.
 
 **Other endpoints:**
 - `GET /status` — JSON: thread alive?, queue size, queue contents
