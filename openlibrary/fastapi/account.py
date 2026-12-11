@@ -17,7 +17,7 @@ import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from openlibrary import accounts
@@ -132,6 +132,11 @@ def followers(username: str, request: Request, page: Annotated[str, Query()] = "
 @pages.get("/people/{username}/following")
 def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
     return _follows_page(username, "following", page, request)
+
+
+@pages.get("/account/waitlist")
+async def account_waitlist() -> RedirectResponse:
+    return RedirectResponse("/account/loans", status_code=status.HTTP_303_SEE_OTHER)
 
 
 class AccountLoansResponse(BaseModel):

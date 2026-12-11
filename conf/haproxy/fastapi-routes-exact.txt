@@ -5,6 +5,7 @@ GET /about/team
 GET /account/email/forgot-ia
 GET /account/loan-history.json
 GET /account/loans.json
+GET /account/waitlist
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
