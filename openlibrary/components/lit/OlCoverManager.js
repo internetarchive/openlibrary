@@ -73,7 +73,19 @@ export const COVER_STRINGS = {
     smallImage: _('This image is small and may look blurry. Covers look best at least 500 px tall.'),
     statusNoCover: _('The book will have no cover.'),
     guidelines: _('Cover guidelines'),
-    saved: _('Cover updated')
+    saved: _('Cover updated'),
+    scope: _('For this edition only: %(edition)s'),
+    scopeBare: _('For this edition only'),
+    next: _('Next'),
+    back: _('Back'),
+    confirmHeading: _('Is this the cover of this edition?'),
+    confirmSave: _('Yes, save'),
+    factTitle: _('Title'),
+    factAuthors: count => ngettext('Author', 'Authors', count),
+    factPublisher: _('Publisher'),
+    factPublished: _('Published'),
+    factFormat: _('Format'),
+    factLanguage: _('Language')
 };
 
 export const PHOTO_STRINGS = {
@@ -136,8 +148,10 @@ function imageSize(url) {
  * Two slots sit side by side at the same size: the current image, and the one
  * Save will put in its place, beside a list of every image to pick from. Until
  * something is picked the New slot is the drop target. A record with no image
- * and nothing to suggest shows one wide drop zone instead. When a book's own cover is being replaced, the footer asks why,
- * beside Save; answering is not required. Adding a spare image or removing an
+ * and nothing to suggest shows one wide drop zone instead. On an edition, the line under the title names it, and
+ * making a new image its cover (an upload or a suggestion) leads to a second step (Next) that shows it beside the
+ * edition's details and asks whether it is this edition's cover. When a book's own cover is being replaced, the
+ * footer beside the final button asks why; answering is not required. Adding a spare image or removing an
  * old one never asks. New images are added by drop, paste, or
  * file picker; any attached image can be removed from the record, the current
  * one too, which leaves the record with no image. Nothing is saved, and no new
@@ -169,6 +183,7 @@ export class OlCoverManager extends LitElement {
         _hidden: { state: true },
         _checked: { state: true },
         _saving: { state: true },
+        _step: { state: true },
         _dragging: { state: true },
         _error: { state: true },
         _fileError: { state: true }
@@ -593,15 +608,22 @@ export class OlCoverManager extends LitElement {
             .reason select,
             .reason input {
                 min-width: 0;
-                min-height: var(--control-height-medium);
+                min-height: var(--control-height-small);
                 padding: 0 var(--spacing-sm);
-                border: var(--border-width-thin) solid var(--color-border);
+                border: var(--border-input);
+                border-color: var(--color-input-border);
                 border-radius: var(--border-radius-input);
                 background-color: var(--color-surface);
                 color: var(--color-text);
                 font: inherit;
-                font-size: var(--font-size-body-medium);
+                font-size: var(--font-size-body-small);
                 box-sizing: border-box;
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .reason :is(select, input):hover {
+                    border-color: var(--color-border);
+                }
             }
 
             .reason input {
@@ -614,8 +636,7 @@ export class OlCoverManager extends LitElement {
                 outline-offset: 0;
             }
 
-            /* On a phone the question takes its own lines above the buttons, each control full width,
-               at body-large (16px) so iOS doesn't zoom on focus. */
+            /* On a phone the question takes its own line above the buttons, at body-large (16px) so iOS doesn't zoom on focus. */
             @media (max-width: 767px) {
                 .reason label {
                     flex-basis: 100%;
@@ -623,8 +644,12 @@ export class OlCoverManager extends LitElement {
 
                 .reason select,
                 .reason input {
-                    flex: 1 1 100%;
+                    min-height: var(--control-height-medium);
                     font-size: var(--font-size-body-large);
+                }
+
+                .reason input {
+                    flex: 1 1 100%;
                 }
             }
 
@@ -660,6 +685,79 @@ export class OlCoverManager extends LitElement {
             .buttons {
                 display: flex;
                 gap: var(--spacing-sm);
+            }
+
+            .scope {
+                margin: calc(-1 * var(--spacing-sm)) 0 var(--spacing-xl);
+                color: var(--color-text-secondary);
+                font-size: var(--font-size-body-medium);
+                line-height: var(--line-height-body);
+            }
+
+            .confirm {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: var(--spacing-xl);
+            }
+
+            /* --width-breakpoint-tablet */
+            @media (min-width: 768px) {
+                .confirm {
+                    grid-template-columns: 240px minmax(0, 1fr);
+                    align-items: start;
+                }
+            }
+
+            .confirm-cover img {
+                display: block;
+                width: 100%;
+                max-width: 240px;
+                height: auto;
+                border-radius: var(--border-radius-thumbnail);
+                box-shadow: var(--box-shadow-cover);
+            }
+
+            @media (max-width: 767px) {
+                .confirm-cover img {
+                    max-width: 160px;
+                }
+            }
+
+            .confirm-heading {
+                margin: 0 0 var(--spacing-md);
+                color: var(--color-text-heading);
+                font-size: var(--font-size-title-medium);
+                font-weight: var(--font-weight-medium);
+                line-height: var(--line-height-title);
+                text-wrap: balance;
+            }
+
+            .confirm-heading:focus {
+                outline: none;
+            }
+
+            .facts {
+                margin: 0;
+                font-size: var(--font-size-body-medium);
+                line-height: var(--line-height-meta);
+            }
+
+            .fact {
+                display: grid;
+                grid-template-columns: 7em minmax(0, 1fr);
+                gap: var(--spacing-md);
+                padding-block: var(--spacing-sm);
+                border-top: var(--border-width-thin) solid var(--color-border-extra-subtle);
+            }
+
+            .fact dt {
+                color: var(--color-text-secondary);
+            }
+
+            .fact dd {
+                margin: 0;
+                font-weight: var(--font-weight-medium);
+                overflow-wrap: anywhere;
             }
 
             .skeleton {
@@ -808,6 +906,7 @@ export class OlCoverManager extends LitElement {
         this._hidden = new Set();
         this._checked = new Set();
         this._saving = false;
+        this._step = 'pick';
         this._dragging = false;
         this._error = '';
         this._fileError = '';
@@ -933,6 +1032,7 @@ export class OlCoverManager extends LitElement {
         if (this._loadState !== 'ready') return;
         let label = 'unsaved';
         if (!this._isDirty) label = 'untouched';
+        else if (this._step === 'confirm') label = 'confirm-pending';
         else if (this._needsReason && !this._reasonComplete) label = 'reason-pending';
         trackEvent(ANALYTICS, 'Close', label);
     }
@@ -950,6 +1050,7 @@ export class OlCoverManager extends LitElement {
         this._error = '';
         this._fileError = '';
         this._saving = false;
+        this._step = 'pick';
         this._dragging = false;
         this._dragDepth = 0;
     }
@@ -966,6 +1067,32 @@ export class OlCoverManager extends LitElement {
     /** Replacing a book's own cover asks why, as an optional question; adding a first cover or changing an author photo doesn't. */
     get _needsReason() {
         return this._hasOwnImage && !this._isAuthor && this._selected !== null && this._selected !== this._data.current;
+    }
+
+    /**
+     * Making a new image an edition's cover (an upload, or a suggestion not yet on the record) asks, on a second step,
+     * whether it is this edition's. Picking an image the record already has, or removing one, doesn't.
+     */
+    get _needsConfirm() {
+        if (!this._data?.edition || this._selected === null || this._selected === this._data.current) return false;
+        const picked = this._items.find(item => item.id === this._selected);
+        return Boolean(picked) && !picked.image_id;
+    }
+
+    async _toConfirm() {
+        if (!this._canSave) return;
+        this._error = '';
+        this._step = 'confirm';
+        await this.updateComplete;
+        this.shadowRoot.querySelector('.confirm-heading')?.focus();
+    }
+
+    async _backToPick() {
+        trackEvent(ANALYTICS, 'Back');
+        this._error = '';
+        this._step = 'pick';
+        await this.updateComplete;
+        this.shadowRoot.querySelector('.footer ol-button[variant="primary"]')?.focus();
     }
 
     get _reasonComplete() {
@@ -997,7 +1124,7 @@ export class OlCoverManager extends LitElement {
     }
 
     _accepting() {
-        return this._loadState === 'ready';
+        return this._loadState === 'ready' && this._step === 'pick';
     }
 
     async _setReason(value) {
@@ -1436,20 +1563,65 @@ export class OlCoverManager extends LitElement {
         let status;
         if (this._error) status = html`<p class="status error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._error}</p>`;
         else status = html`<p class="status" aria-live="polite">${empty ? nothing : this._renderStatus()}</p>`;
+        const confirming = this._step === 'confirm';
+        let primary = nothing;
+        if (confirming) {
+            primary = html`<ol-button variant="primary" ?loading=${this._saving} @click=${this._save}>${this._t('confirmSave')}</ol-button>`;
+        } else if (!empty && this._needsConfirm) {
+            primary = html`<ol-button variant="primary" @click=${this._toConfirm}>${this._t('next')}</ol-button>`;
+        } else if (!empty) {
+            primary = html`<ol-button variant="primary" ?disabled=${!this._canSave} ?loading=${this._saving} @click=${this._save}
+                >${this._t('save')}</ol-button
+            >`;
+        }
         return html`<div class="footer">
-            <div class="footer-start">${this._needsReason ? this._renderReason() : nothing} ${status}</div>
+            <div class="footer-start">${this._needsReason && (confirming || !this._needsConfirm) ? this._renderReason() : nothing} ${status}</div>
             <div class="actions">
                 <a href=${this.guidelinesUrl} target="_blank" rel="noopener">${this._t('guidelines')}</a>
                 <div class="buttons">
-                    <ol-button variant="secondary" @click=${this._cancel}>${this._t('cancel')}</ol-button>
                     ${
-                        empty
-                            ? nothing
-                            : html`<ol-button variant="primary" ?disabled=${!this._canSave} ?loading=${this._saving} @click=${this._save}
-                                  >${this._t('save')}</ol-button
-                              >`
+                        confirming
+                            ? html`<ol-button variant="secondary" @click=${this._backToPick}>${this._t('back')}</ol-button>`
+                            : html`<ol-button variant="secondary" @click=${this._cancel}>${this._t('cancel')}</ol-button>`
                     }
+                    ${primary}
                 </div>
+            </div>
+        </div>`;
+    }
+
+    /** Under the dialog's title: which edition the cover is for, by what tells it apart from the work's others. */
+    _renderScope() {
+        const edition = this._data?.edition;
+        if (!edition) return nothing;
+        const line = [edition.publishers.join(', '), edition.year, edition.format].filter(Boolean).join(' · ');
+        return html`<p class="scope">${line ? this._t('scope', { edition: line }) : this._t('scopeBare')}</p>`;
+    }
+
+    /** The second step for an edition: the picked cover, large, beside the edition it is for. */
+    _renderConfirm(picked) {
+        const edition = this._data.edition;
+        const facts = [
+            [this._t('factTitle'), edition.title],
+            [this._t('factAuthors', { count: edition.authors.length }), edition.authors.join(', ')],
+            [this._t('factPublisher'), edition.publishers.join(', ')],
+            [this._t('factPublished'), edition.year],
+            [this._t('factFormat'), edition.format],
+            [this._t('factLanguage'), edition.languages.join(', ')]
+        ].filter(([, value]) => value);
+        return html`<div class="confirm">
+            <div class="confirm-cover"><img src=${picked.preview ?? picked.thumb} alt="" /></div>
+            <div class="confirm-body">
+                <h3 class="confirm-heading" tabindex="-1">${this._t('confirmHeading')}</h3>
+                <dl class="facts">
+                    ${facts.map(
+                        ([label, value]) =>
+                            html`<div class="fact">
+                                <dt>${label}</dt>
+                                <dd>${value}</dd>
+                            </div>`
+                    )}
+                </dl>
             </div>
         </div>`;
     }
@@ -1513,12 +1685,14 @@ export class OlCoverManager extends LitElement {
             @change=${this._onFileInput}
         />`;
         const items = this._items;
-        if (!items.length) return html`${this._renderEmpty()} ${input} ${this._renderFooter(true)}`;
+        if (!items.length) return html`${this._renderScope()} ${this._renderEmpty()} ${input} ${this._renderFooter(true)}`;
 
         const shown = this._shown;
         const current = items.find(item => item.id === this._data.current);
         const picked = shown && shown !== current ? shown : null;
+        if (this._step === 'confirm' && picked) return html`${this._renderConfirm(picked)} ${this._renderFooter()}`;
         return html`
+            ${this._renderScope()}
             <div class="layout">${this._renderCompare(current, picked)} ${this._renderList()}</div>
             ${input} ${this._renderFooter()}
         `;

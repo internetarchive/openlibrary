@@ -670,6 +670,103 @@ describe('ol-cover-manager saving', () => {
     });
 });
 
+describe('ol-cover-manager confirming an edition’s cover', () => {
+    const EDITION = {
+        title: 'Fermat’s Last Theorem',
+        authors: ['Simon Singh'],
+        publishers: ['Pan'],
+        year: '1997',
+        format: 'Paperback',
+        languages: ['English']
+    };
+    const footerButtons = el => qa(el, '.footer ol-button').map(b => b.textContent.trim());
+
+    test('names the edition under the title, from the details it has', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        expect(q(el, '.scope').textContent).toBe('For this edition only: Pan · 1997 · Paperback');
+    });
+
+    test('an edition with none of those details still says the cover is for it alone', async () => {
+        const edition = { ...EDITION, publishers: [], year: null, format: null };
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition } } });
+        const el = await mount();
+        expect(q(el, '.scope').textContent).toBe('For this edition only');
+    });
+
+    test('a work names no edition and saves in one step', async () => {
+        stubFetch();
+        const el = await mount();
+        el._select(STATE.items[1]);
+        await el.updateComplete;
+        expect(q(el, '.scope')).toBeNull();
+        expect(footerButtons(el)).toEqual(['Cancel', 'Save']);
+    });
+
+    test('a new pick goes to Next, which shows the edition and asks why there', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        el._select(STATE.items[1]);
+        await el.updateComplete;
+        expect(footerButtons(el)).toEqual(['Cancel', 'Next']);
+        expect(q(el, '.reason')).toBeNull();
+
+        await el._toConfirm();
+        expect(q(el, '.confirm-heading').textContent).toBe('Is this the cover of this edition?');
+        expect(qa(el, '.fact dt').map(dt => dt.textContent)).toEqual(['Title', 'Author', 'Publisher', 'Published', 'Format', 'Language']);
+        expect(q(el, '.confirm img').getAttribute('src')).toBe('scan-title.jpg');
+        expect(q(el, '.footer .reason')).not.toBeNull();
+        expect(q(el, '.scope')).toBeNull();
+        expect(footerButtons(el)).toEqual(['Back', 'Yes, save']);
+    });
+
+    test('Back returns to the list with the pick kept', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        el._select(STATE.items[1]);
+        await el.updateComplete;
+        await el._toConfirm();
+        await el._backToPick();
+        expect(q(el, '.confirm')).toBeNull();
+        expect(el._selected).toBe('suggestion:archive-title');
+        expect(footerButtons(el)).toEqual(['Cancel', 'Next']);
+    });
+
+    test('switching to an image the edition already has saves in one step, asking why in the footer', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        el._select(STATE.items[3]);
+        await el.updateComplete;
+        expect(footerButtons(el)).toEqual(['Cancel', 'Save']);
+        expect(q(el, '.footer .reason')).not.toBeNull();
+    });
+
+    test('a new upload goes through the second step', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        el._addFiles([file('cover.jpg', 'image/jpeg')]);
+        await el.updateComplete;
+        expect(footerButtons(el)).toEqual(['Cancel', 'Next']);
+    });
+
+    test('removing a spare image saves without the second step', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        el._remove(STATE.items[3]);
+        await el.updateComplete;
+        expect(footerButtons(el)).toEqual(['Cancel', 'Save']);
+    });
+
+    test('a file dropped on the second step is not taken', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: { ...STATE, edition: EDITION } } });
+        const el = await mount();
+        el._select(STATE.items[1]);
+        await el.updateComplete;
+        await el._toConfirm();
+        expect(el._accepting()).toBe(false);
+    });
+});
+
 describe('ol-cover-manager analytics', () => {
     const events = () => window._paq.filter(e => e[1] === 'CoverManager').map(e => e.slice(2).join('|'));
 

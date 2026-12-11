@@ -16,10 +16,11 @@ from openlibrary.plugins.upstream.models import Image
 from openlibrary.plugins.upstream.utils import (
     get_coverstore_public_url,
     get_coverstore_url,
+    get_language_name,
     render_template,
 )
 from openlibrary.utils import server_timing
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import get_request_lang, site
 
 logger = getLogger("openlibrary.plugins.upstream.covers")
 
@@ -262,7 +263,28 @@ def cover_manager_state(doc) -> dict:
     suggested = f"suggestion:{kind.fallback}" if not images and kind.fallback else None
     if suggested not in ids:
         suggested = None
-    return {"key": doc.key, "current": current, "suggested": suggested, "items": items}
+    state = {"key": doc.key, "current": current, "suggested": suggested, "items": items}
+    if doc.type.key == "/type/edition":
+        state["edition"] = edition_summary(doc)
+    return state
+
+
+def edition_summary(edition) -> dict:
+    """What tells an edition apart from the work's others, for the dialog to name the one it is changing."""
+    year = edition.get_publish_year()
+    authors = []
+    for a in edition.get_authors():
+        if a and a.get("name") and a.name not in authors:
+            authors.append(a.name)
+    user_lang = get_request_lang()
+    return {
+        "title": edition.get_title(),
+        "authors": authors,
+        "publishers": list(edition.get("publishers") or []),
+        "year": str(year) if year else None,
+        "format": edition.get("physical_format") or None,
+        "languages": [name for lang in edition.get("languages") or [] if (name := get_language_name(lang, user_lang))],
+    }
 
 
 def check_selection(doc, *, image_id: int | None = None, suggestion: str | None = None) -> None:
