@@ -692,6 +692,16 @@ class TestSkipAfterFailure:
         assert "skipping it for 10s" in caplog.text
         assert self.vc.skip_until > clock[0]
 
+    @pytest.mark.asyncio
+    async def test_a_hung_valkey_is_skipped_on_the_serving_loop_too(self, monkeypatch, clock, caplog):
+        backend = FakeValkey()
+        backend.error = redis.exceptions.TimeoutError("Timeout reading")
+        monkeypatch.setitem(vars(self.vc), "serving_backend", backend)
+        assert await self.vc.get_multi_async(["k"]) == {}
+        assert "skipping it for 10s" in caplog.text
+        await self.vc.set_multi_async({"k": 1})
+        assert backend.calls == 1
+
     def test_a_real_unreachable_valkey_is_skipped(self, monkeypatch):
         backend = cashews.Cache()
         async_cache.setup(backend, "redis://127.0.0.1:1/", suppress=False)
