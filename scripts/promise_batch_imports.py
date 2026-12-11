@@ -131,13 +131,7 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
 
             identifier = amazon[0]
 
-        try:
-            data = stage_bookworm_metadata(identifier=identifier)
-
-        except requests.exceptions.ConnectionError:
-            logger.exception("Affiliate Server unreachable")
-            continue
-
+        data = stage_bookworm_metadata(identifier=identifier)
         metrics.inc("lookups", result="miss" if data is None else "hit")
 
     # Record promise item completeness rate over time.
