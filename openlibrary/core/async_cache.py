@@ -77,10 +77,7 @@ def configure(url: str) -> None:
     the first one; it connects lazily."""
     global _valkey_loop
     setup(cache, url)
-    try:
-        _valkey_loop = asyncio.get_running_loop() if is_redis_url(url) else None
-    except RuntimeError:
-        _valkey_loop = None
+    _valkey_loop = asyncio.get_running_loop() if is_redis_url(url) else None
 
 
 def is_valkey_here() -> bool:
@@ -89,7 +86,4 @@ def is_valkey_here() -> bool:
     A Redis client's connections belong to one event loop, so only the loop ``configure()`` ran on uses ``cache``'s
     Valkey; code on any other, e.g. ``async_bridge``'s, must reach Valkey some other way.
     """
-    try:
-        return _valkey_loop is not None and asyncio.get_running_loop() is _valkey_loop
-    except RuntimeError:
-        return False
+    return asyncio.get_running_loop() is _valkey_loop

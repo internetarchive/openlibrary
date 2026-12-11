@@ -531,7 +531,7 @@ async def shared_get_multi(keys: list[str]) -> dict[str, Any]:
     """``shared_cache().get_multi(keys)`` for async code. On the loop serving requests it awaits Valkey directly."""
     if not _valkey_on_this_loop():
         return await in_shared_cache(lambda: shared_cache().get_multi(keys))
-    if not keys or time.monotonic() < valkey_cache.skip_until:
+    if time.monotonic() < valkey_cache.skip_until:
         return {}
     values = await async_cache.cache.get_many(*keys)
     # JSON, as ValkeyCache stores it, so sync and async callers share entries.
@@ -543,8 +543,8 @@ async def shared_set_multi(mapping: dict[str, Any], expires: int) -> None:
     directly."""
     if not _valkey_on_this_loop():
         await in_shared_cache(lambda: shared_cache().set_multi(mapping, expires=expires))
-    elif mapping and time.monotonic() >= valkey_cache.skip_until:
-        await async_cache.cache.set_many({key: json.dumps(value) for key, value in mapping.items()}, expire=expires)
+    elif time.monotonic() >= valkey_cache.skip_until:
+        await async_cache.cache.set_many({key: json.dumps(value) for key, value in mapping.items()}, expire=expires or None)
 
 
 def memoize_cache(engine: Literal["memory", "memcache", "valkey"], *, tuple_key: bool = False) -> Cache:

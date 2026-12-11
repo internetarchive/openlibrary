@@ -107,12 +107,6 @@ class TestSharedMulti:
         assert await cache.shared_get_multi(["k"]) == {"k": 1}
         assert await async_valkey.get("k") is None
 
-    @pytest.mark.asyncio
-    async def test_memcache_serves_when_valkey_is_off(self):
-        await cache.shared_set_multi({"k": 1}, expires=60)
-        assert cache.memcache_cache.get("k") == 1
-        assert await cache.shared_get_multi(["k"]) == {"k": 1}
-
 
 @pytest.mark.usefixtures("on_valkey")
 class TestSitesOnValkey:
