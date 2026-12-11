@@ -113,10 +113,22 @@ async function showUnpickedMessage(input, message) {
 
 function setupAutocomplete(
     input,
-    { endpoint, formatItem, max, addNew, newName, recentStore, searchTerm = value => value.trim(), filterResults = results => results, select }
+    {
+        endpoint,
+        formatItem,
+        max,
+        addNew,
+        newName,
+        recentStore,
+        searchOnArrowDown,
+        searchTerm = value => value.trim(),
+        filterResults = results => results,
+        select
+    }
 ) {
     return initCatalogCombobox(input, {
         searchOnFocus: Boolean(recentStore),
+        searchOnArrowDown,
         async query(value, signal) {
             const term = searchTerm(value);
             if (recentStore && !term) {
@@ -203,7 +215,7 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             addChangedRowsToRecentValues(container, recentStore);
         });
     }
-    if (sortable) initEditorRowReorder(container, rows, updateIndices);
+    if (sortable) initEditorRowReorder(container, rows, updateIndices, options.rowDropPlaceholder);
 
     container.addEventListener('click', event => {
         const action = event.target.closest('.mia__add, .mia__remove, .mia__move');
