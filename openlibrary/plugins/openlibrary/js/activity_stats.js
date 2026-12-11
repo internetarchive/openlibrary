@@ -1,6 +1,6 @@
 // @ts-check
 import { Chart } from 'chart.js';
-import { _ } from './i18n.js';
+import { _, fmt } from './i18n.js';
 import { bucketize, pointRadii, ratio, resolveColor, withAlpha } from './tasks_stats.js';
 
 // Enough for a 12-month range; matches MAX_DAYS in openlibrary/fastapi/stats.py.
@@ -43,7 +43,23 @@ export function weeklyGrowth(series, key) {
 }
 
 /**
- * Draws the charts on /stats/lists and /stats/series.
+ * The average star rating given in each period, weighting each star by how many ratings it got.
+ * @param {Record<string, (number | null)[]>} series with `rated` and `rated_1` to `rated_5`
+ * @param {number} size days per period
+ * @returns {Bucket[]}
+ */
+export function averageRating(series, size) {
+    const stars = [1, 2, 3, 4, 5].map(star => bucketize(series[`rated_${star}`] || [], size));
+    const average = bucketize(series.rated || [], size);
+    average.forEach((b, i) => {
+        const points = stars.reduce((sum, buckets, star) => sum + (star + 1) * (buckets[i]?.value || 0), 0);
+        b.value = b.value ? points / b.value : null;
+    });
+    return average;
+}
+
+/**
+ * Draws the charts on /stats/lists, /stats/series and /stats/readinglog.
  * @param {HTMLElement} root the page's element, which names its data in `data-activity-url`
  */
 export async function init(root) {
@@ -80,6 +96,8 @@ export async function init(root) {
     const fullFormat = new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
     const numberFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     const percentFormat = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 });
+    const signedFormat = new Intl.NumberFormat(lang, { signDisplay: 'exceptZero' });
+    const averageFormat = new Intl.NumberFormat(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const dates = data.dates.map(d => new Date(`${d}T00:00:00Z`));
     const lastDay = dates.length - 1;
 
@@ -121,18 +139,20 @@ export async function init(root) {
      * @param {Partial<import('chart.js').TooltipCallbacks<any>>} tooltip
      * @param {{percent?: boolean}} [settings]
      */
-    const options = (tooltip, { percent = false } = {}) => ({
+    const options = (tooltip, { percent = false, stacked = false, y = {} } = {}) => ({
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode: /** @type {const} */ ('index'), intersect: false },
         scales: {
-            x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+            x: { stacked, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
             y: {
+                stacked,
                 beginAtZero: true,
                 suggestedMax: percent ? 10 : undefined,
                 border: { display: false },
                 grid: { color: colors.grid },
-                ticks: percent ? { callback: (/** @type {any} */ v) => percentFormat.format(v / 100) } : { precision: 0 }
+                ticks: percent ? { callback: (/** @type {any} */ v) => percentFormat.format(v / 100) } : { precision: 0 },
+                ...y
             }
         },
         plugins: {
@@ -155,8 +175,94 @@ export async function init(root) {
     const note = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__chart-note'));
     const cards = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll('.tasks-stats__card'));
     const units = { day: _('Per day'), week: _('Per week'), month: _('Per 4 weeks') };
+    const legend = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__parts'));
+    /** Parts of a stacked chart someone has hidden, by series key. */
+    const hidden = new Set();
+
+    /**
+     * The layers a card's chart is stacked from, bottom up.
+     * @param {Element} card
+     * @returns {{key: string, label: string, color: string}[]}
+     */
+    const cardParts = card =>
+        [...card.querySelectorAll('.tasks-stats__card-part')].map(part => ({
+            key: /** @type {HTMLElement} */ (part).dataset.key || '',
+            label: part.textContent || '',
+            color: resolveColor(root, /** @type {HTMLElement} */ (part).dataset.color || '')
+        }));
+    /** @type {{key: string, label: string, color: string}[]} */
+    let parts = [];
+
+    /**
+     * How many bars fit the chosen range, rounded down so a chart never reaches back further than it.
+     * @param {number} size days per bar
+     */
+    const barCount = size => Math.max(1, Math.floor(state.days / size));
+
+    function drawLegend() {
+        legend.replaceChildren(
+            ...parts.map(part => {
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.className = 'tasks-stats__part tasks-stats__part-toggle';
+                toggle.style.setProperty('--swatch', part.color);
+                toggle.textContent = part.label;
+                toggle.setAttribute('aria-pressed', String(!hidden.has(part.key)));
+                toggle.addEventListener('click', () => {
+                    if (hidden.has(part.key)) hidden.delete(part.key);
+                    // One part always shows, or the chart would be empty with nothing saying why.
+                    else if (parts.filter(p => !hidden.has(p.key)).length > 1) hidden.add(part.key);
+                    // Updated in place so the focused toggle survives.
+                    toggle.setAttribute('aria-pressed', String(!hidden.has(part.key)));
+                    drawMain();
+                });
+                return toggle;
+            })
+        );
+    }
+
+    function drawStacked() {
+        const size = BUCKET_DAYS[state.granularity];
+        const count = barCount(size);
+        const layers = parts.map(part => ({ ...part, buckets: bucketize(data.series[part.key] || [], size).slice(-count) }));
+        const buckets = layers[0].buckets;
+        const shown = layers.filter(layer => !hidden.has(layer.key));
+        draw('main', {
+            type: 'bar',
+            data: {
+                labels: buckets.map(b => label(b, dayFormat)),
+                datasets: layers.map(layer => ({
+                    label: layer.label,
+                    data: layer.buckets.map(b => b.value),
+                    hidden: hidden.has(layer.key),
+                    backgroundColor: layer.buckets.map(b => (b.end === lastDay ? withAlpha(layer.color, 0.45) : layer.color)),
+                    barPercentage: buckets.length > 120 ? 1 : 0.8,
+                    categoryPercentage: 0.9
+                }))
+            },
+            options: options(
+                {
+                    title: items => label(buckets[items[0].dataIndex], fullFormat),
+                    label: item => `${item.dataset.label}: ${numberFormat.format(item.raw)}`,
+                    footer: items => {
+                        const index = items[0].dataIndex;
+                        const lines = [];
+                        if (shown.length > 1) {
+                            const total = shown.reduce((sum, layer) => sum + (layer.buckets[index].value || 0), 0);
+                            lines.push(fmt(_('Total: %(count)s'), { count: numberFormat.format(total) }));
+                        }
+                        if (buckets[index].end === lastDay) lines.push(size === 1 ? _('Today so far, updated hourly') : _('Still in progress'));
+                        return lines;
+                    }
+                },
+                { stacked: true }
+            )
+        });
+        unit.textContent = units[state.granularity];
+    }
 
     function drawMain() {
+        if (parts.length) return drawStacked();
         const size = BUCKET_DAYS[state.granularity];
         // Rounded down, so the chart never reaches back further than the chosen range.
         const count = Math.max(1, Math.floor(state.days / size));
@@ -225,9 +331,89 @@ export async function init(root) {
         });
     }
 
+    /** Each shelf's net change, stacked so growth sits above the line and shrinking below. */
+    function drawNet() {
+        if (!root.querySelector('canvas[data-chart="net"]')) return;
+        const size = BUCKET_DAYS[state.granularity];
+        const count = barCount(size);
+        const shelves = cardParts(/** @type {Element} */ (root.querySelector('.tasks-stats__card[data-metric="shelved"]')));
+        const layers = shelves.map(shelf =>
+            Object.assign(shelf, { buckets: bucketize(data.series[shelf.key.replace('shelved_', 'net_')] || [], size).slice(-count) })
+        );
+        const buckets = layers[0].buckets;
+        draw('net', {
+            type: 'bar',
+            data: {
+                labels: buckets.map(b => label(b, dayFormat)),
+                datasets: layers.map(layer => ({
+                    label: layer.label,
+                    data: layer.buckets.map(b => b.value),
+                    backgroundColor: layer.color,
+                    barPercentage: buckets.length > 120 ? 1 : 0.8,
+                    categoryPercentage: 0.9
+                }))
+            },
+            options: options(
+                {
+                    title: items => label(buckets[items[0].dataIndex], fullFormat),
+                    label: item => `${item.dataset.label}: ${signedFormat.format(item.raw)}`
+                },
+                { stacked: true, y: { beginAtZero: false } }
+            )
+        });
+        const netLegend = root.querySelector('.tasks-stats__net-legend');
+        netLegend?.replaceChildren(
+            ...layers.map(layer => {
+                const item = document.createElement('span');
+                item.className = 'tasks-stats__part';
+                item.style.setProperty('--swatch', layer.color);
+                item.textContent = layer.label;
+                return item;
+            })
+        );
+    }
+
+    function drawAverage() {
+        if (!root.querySelector('canvas[data-chart="average"]')) return;
+        const size = BUCKET_DAYS[state.granularity];
+        const buckets = averageRating(data.series, size).slice(-barCount(size));
+        const values = buckets.map(b => b.value);
+        draw('average', {
+            type: 'line',
+            data: {
+                labels: buckets.map(b => label(b, dayFormat)),
+                datasets: [
+                    {
+                        data: values,
+                        borderColor: colors.accent,
+                        pointBackgroundColor: colors.accent,
+                        borderWidth: 2,
+                        pointRadius: pointRadii(values),
+                        tension: 0.25
+                    }
+                ]
+            },
+            options: options(
+                {
+                    title: items => label(buckets[items[0].dataIndex], fullFormat),
+                    label: item => fmt(_('%(average)s stars'), { average: averageFormat.format(item.raw) })
+                },
+                { y: { beginAtZero: false, suggestedMin: 3, max: 5, ticks: { precision: 1 } } }
+            )
+        });
+    }
+
+    function drawPanels() {
+        drawGrowth();
+        drawNet();
+        drawAverage();
+    }
+
     /** @param {HTMLButtonElement} card */
     function choose(card) {
         state.metric = card.dataset.metric || '';
+        parts = cardParts(card);
+        drawLegend();
         cards.forEach(other => other.setAttribute('aria-pressed', String(other === card)));
         title.textContent = card.querySelector('.tasks-stats__card-label')?.textContent || '';
         note.textContent = card.querySelector('.tasks-stats__card-note')?.textContent || '';
@@ -238,13 +424,15 @@ export async function init(root) {
     root.querySelector('.tasks-stats__range')?.addEventListener('ol-segmented-control-change', event => {
         state.days = Number(/** @type {CustomEvent} */ (event).detail.value);
         drawMain();
-        drawGrowth();
+        drawPanels();
     });
     root.querySelector('.tasks-stats__granularity')?.addEventListener('ol-segmented-control-change', event => {
         state.granularity = /** @type {CustomEvent} */ (event).detail.value;
         drawMain();
+        drawNet();
+        drawAverage();
     });
 
     choose(cards[0]);
-    drawGrowth();
+    drawPanels();
 }

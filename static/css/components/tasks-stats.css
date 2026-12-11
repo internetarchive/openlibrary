@@ -170,6 +170,29 @@
   background: var(--swatch);
 }
 
+.tasks-stats__part-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tasks-stats__part-toggle[aria-pressed="false"] {
+  color: var(--color-text-muted);
+}
+
+.tasks-stats__part-toggle[aria-pressed="false"]::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--swatch);
+}
+
+.tasks-stats__part-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 .tasks-stats__legend-tasks::before,
 .tasks-stats__legend-accent::before,
 .tasks-stats__legend-previous::before {
