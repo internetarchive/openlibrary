@@ -40,6 +40,7 @@ from openlibrary.catalog.add_book import load
 from openlibrary.config import load_config
 from openlibrary.plugins.upstream.utils import setup_requests
 from openlibrary.setup import setup_for_script
+from openlibrary.utils.job_metrics import JobMetrics
 from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 
 logger = logging.getLogger("openlibrary.bookworm.cli")
@@ -98,19 +99,28 @@ def _run_pass(provider: str | None, max_pages: int | None, dry_run: bool) -> lis
     return results
 
 
-def _report(results: list[dict], dry_run: bool) -> bool:
+def _report(results: list[dict], dry_run: bool, metrics: JobMetrics) -> bool:
     """Log one line per feed. Returns True if any feed errored.
 
     Per-feed rather than a single summary because the failure that matters here
     is one provider breaking while the others keep working — which a summary
     line, or an exit code alone, hides completely.
     """
+    metrics.set("feeds", len(results))
+    metrics.inc("records", 0)
+    metrics.inc("failed", 0)
     if not results:
         logger.warning("no feeds registered; nothing to harvest (see the register command)")
         return False
 
     failed = False
     for result in results:
+        feed = result.get("feed")
+        metrics.inc("records", result.get("records", 0))
+        metrics.inc("feed_records", result.get("records", 0), feed=feed)
+        if result.get("error"):
+            metrics.inc("failed")
+            metrics.inc("feed_failures", feed=feed)
         if result.get("truncated"):
             logger.warning(
                 "feed %s was TRUNCATED -- the cursor advanced past pages that were never fetched. Reset its last_updated to re-harvest them.",
@@ -126,10 +136,13 @@ def _report(results: list[dict], dry_run: bool) -> bool:
                 result.get("records", 0),
                 " (dry run, nothing written)" if dry_run else "",
             )
-    records = sum(result.get("records", 0) for result in results)
-    errors = sum(1 for result in results if result.get("error"))
-    logger.info(f"job_summary job=bookworm-harvest feeds={len(results)} records={records} failed={errors}")
     return failed
+
+
+def _harvest_pass(provider: str | None, max_pages: int | None, dry_run: bool) -> bool:
+    """One reported pass over the selected feeds. Returns True if any feed errored."""
+    with JobMetrics("bookworm-harvest") as metrics:
+        return _report(_run_pass(provider, max_pages, dry_run), dry_run, metrics)
 
 
 def harvest_command(
@@ -169,7 +182,7 @@ def harvest_command(
     _check_proxy_is_parsable()
 
     if not continuous:
-        failed = _report(_run_pass(provider, max_pages, dry_run), dry_run)
+        failed = _harvest_pass(provider, max_pages, dry_run)
         # Any feed failing is worth cron's attention: exiting non-zero only when
         # *every* feed errors makes a single broken provider silently invisible.
         # A dry run reports instead of failing -- it is a diagnostic, not a job.
@@ -183,7 +196,7 @@ def harvest_command(
     logger.info("bookworm harvest starting in continuous mode (every %ds)", interval)
     while True:
         try:
-            _report(_run_pass(provider, max_pages, dry_run), dry_run)
+            _harvest_pass(provider, max_pages, dry_run)
         except KeyboardInterrupt:
             logger.info("bookworm harvest stopped")
             return

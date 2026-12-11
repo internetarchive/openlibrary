@@ -9,12 +9,16 @@ import logging
 from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.core.models import Work
 from openlibrary.setup import setup_for_script
+from openlibrary.utils.job_metrics import JobMetrics
 
 
 def main(ol_config: str | None = None, days=1, skip=7):
     logging.basicConfig(level=logging.INFO)
     setup_for_script(ol_config)
-    Work.resolve_redirects_bulk(batch_size=1000, days=days, grace_period_days=skip, test=False)
+    with JobMetrics("resolve-redirects") as metrics:
+        processed, fixed = Work.resolve_redirects_bulk(batch_size=1000, days=days, grace_period_days=skip, test=False)
+        metrics.inc("processed", processed)
+        metrics.inc("fixed", fixed)
 
 
 if __name__ == "__main__":

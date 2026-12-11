@@ -9,8 +9,9 @@ import logging
 import web
 
 from openlibrary.admin import numbers
-from openlibrary.admin.vitals import gather_participation_scores, write_to_statsd
+from openlibrary.admin.vitals import gather_participation_scores, record_participation
 from openlibrary.setup import setup_for_script
+from openlibrary.utils.job_metrics import JobMetrics
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,13 @@ def setup_ol_config(openlibrary_config_file):
 
 
 def main(openlibrary_config, ndays=1):
+    cronjob = "store-counts-hourly" if int(ndays) == 1 else "store-counts-daily"
+    with JobMetrics(cronjob) as metrics:
+        store_counts(openlibrary_config, ndays, metrics)
+    return 0
+
+
+def store_counts(openlibrary_config, ndays, metrics: JobMetrics):
     logging.basicConfig(
         level=logging.DEBUG,
         format="%(levelname)-8s : %(filename)-12s:%(lineno)4d : %(message)s",
@@ -129,8 +137,7 @@ def main(openlibrary_config, ndays=1):
 
     # Gather participation scores for the previous hour
     if int(ndays) == 1:
-        pscores = gather_participation_scores()
-        write_to_statsd(pscores)
+        record_participation(gather_participation_scores(), metrics)
 
-    logger.info(f"job_summary job=store-counts days={ndays} stats={stored}")
-    return 0
+    metrics.inc("stats", stored)
+    metrics.summary(days=ndays)
