@@ -147,10 +147,6 @@ def _list_summary(book_keys: list[str]) -> dict[str, dict]:
     return {doc["key"]: doc for doc in docs}
 
 
-def _cover_url(cover_id: int | None, size: str = "M") -> str:
-    return f"{get_coverstore_public_url()}/b/id/{cover_id}-{size}.jpg" if cover_id and cover_id > 0 else ""
-
-
 def _full_title(doc: dict | Thing) -> str:
     title = doc.get("title") or ""
     return f"{title}: {doc['subtitle']}" if title and doc.get("subtitle") else title
@@ -258,7 +254,10 @@ def _book_row(item: ResolvedListItem, states: dict[str, ReadingState] | None, la
 
     # After availability is on the doc: a book with a scan but no uploaded cover shows the scan's.
     if isinstance(doc, dict) and isinstance(loan_doc, dict):
-        cover_url = _cover_url(doc.get("cover_i")) or get_cover_url(loan_doc) or ""
+        if (cover_id := doc.get("cover_i")) and cover_id > 0:
+            cover_url = f"{get_coverstore_public_url()}/b/id/{cover_id}-M.jpg"
+        else:
+            cover_url = get_cover_url(loan_doc) or ""
     else:
         cover = seed.get_cover()
         cover_url = cover.url("M") if cover else ""
@@ -319,11 +318,6 @@ def _author_rows(seeds: list[ListSeed]) -> list[ListRow]:
             )
         )
     return rows
-
-
-def _subject_row(seed: ListSeed) -> ListRow:
-    # A subject seed's key is its only name: "place:new_york" reads as "new york".
-    return ListRow(kind="subject", title=seed.key.split(":", 1)[-1].replace("_", " "), url=seed.url)
 
 
 def _readable_keys(summary: dict[str, dict]) -> set[str]:
@@ -414,7 +408,8 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
         page_sizes=PAGE_SIZES,
         rows=[_book_row(item, states, layout_) for item in items],
         authors=_author_rows([seed for seed in others if seed.type == "author"]),
-        subjects=[_subject_row(seed) for seed in others if seed.type != "author"],
+        # A subject seed's key is its only name: "place:new_york" reads as "new york".
+        subjects=[ListRow(kind="subject", title=seed.key.split(":", 1)[-1].replace("_", " "), url=seed.url) for seed in others if seed.type != "author"],
         sectioned=0 < len(book_seeds) < len(all_seeds),
         page=page + 1,
         total_pages=total_pages,
