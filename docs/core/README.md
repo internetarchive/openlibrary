@@ -83,7 +83,7 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 `openlibrary/fastapi/` — 20 files, active migration. Covers: account, lists, books, search, importapi, checkins, reading goals, partials, merge_authors, internal APIs. Most traffic still flows through web.py.
 
 ### Background jobs
-No async job queue. All background work is cron scripts in `scripts/`, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic; a failed cron fails silently unless cron_wrapper catches it. See [[infrastructure]].
+No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and [[infrastructure]].
 
 ### Bots
 `internetarchive/openlibrary-bots` — separate repo of cleanup bots built on [[ol-client]].
