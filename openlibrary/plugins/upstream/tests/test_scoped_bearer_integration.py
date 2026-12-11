@@ -17,8 +17,8 @@ you have credentials for and watch each piece pass independently:
     bookreader_link_uses_iabearer     IA_ACCESS_SECRET            (local, no net)
     refresh_exchange_returns_token    IA_OAUTH2_TOKEN_URL + IA_REFRESH_TOKEN  (net)
     issue_key_returns_refresh_token   IA_ISSUE_KEY_EMAIL + IA_ISSUE_KEY_TOKEN (net)
-    bookreader_auth_accepts_bearer    IA_BOOKREADER_AUTH_URL + IA_ACCESS_SECRET
-                                      + IA_USERID                             (net)
+    bookreader_auth_accepts_bearer    IA_BOOKREADER_AUTH_URL + IA_USERID +
+                                      IA_BEARER_TOKEN + IA_ACCESS_SECRET      (net)
 
 Run it:
 
@@ -192,23 +192,32 @@ def test_bookreader_auth_accepts_bearer():
     iaBearer (does not 403). This is the live Petabox handshake. Requires VPN,
     the testing BookReaderAuth URL, the shared secret, and a real iaUserId.
 
-    Supply a real, currently-valid bearer token via IA_BEARER_TOKEN if you want
-    a true accept; otherwise a placeholder still exercises decrypt/domain-sep and
-    you assert only that the failure is NOT a decryption/403-on-seal failure.
+    A real, currently-valid bearer token (IA_BEARER_TOKEN) is required: only an
+    *accepted* request proves the contract. A bogus/placeholder bearer can't,
+    because a failed decrypt and a decrypt-ok-but-token-rejected both surface as
+    the same 4xx on an auth endpoint -- the status alone can't tell them apart.
+    The seal/domain-separation contract itself is proven offline and
+    deterministically by test_seal_round_trips_with_petabox and
+    test_bookreader_link_uses_iabearer; this test adds only that the *deployed*
+    Petabox accepts a genuinely sealed, valid token.
     """
     auth_url = _env("IA_BOOKREADER_AUTH_URL")
     userid = _env("IA_USERID")
-    if not (auth_url and userid):
-        pytest.skip("set IA_BOOKREADER_AUTH_URL and IA_USERID to run the live Petabox accept check")
+    bearer = _env("IA_BEARER_TOKEN")
+    if not (auth_url and userid and bearer):
+        pytest.skip("set IA_BOOKREADER_AUTH_URL, IA_USERID and IA_BEARER_TOKEN (a real, valid token) to run the live Petabox accept check")
     secret = _secret()
-    bearer = _env("IA_BEARER_TOKEN") or "placeholder-bearer"
 
     with patch_secret(secret):
         ia_bearer = borrow._seal_bearer(bearer, userid, expiry_seconds=120)
 
-    response = requests.get(auth_url, params={"iaUserId": userid, "iaBearer": ia_bearer}, timeout=15)
+    # Don't follow the redirect into the reader; the accept/reject is the status here.
+    response = requests.get(auth_url, params={"iaUserId": userid, "iaBearer": ia_bearer}, timeout=15, allow_redirects=False)
     print(f"BookReaderAuth responded HTTP {response.status_code}")
-    assert response.status_code != 500, f"Petabox 500 on iaBearer -- likely a decrypt/parse error:\n{response.text[:500]}"
+    assert response.status_code < 400, (
+        f"Petabox did NOT accept a valid sealed bearer (HTTP {response.status_code}). A 4xx here means either the "
+        f"seal failed to decrypt or the token was rejected; a 5xx means a parse/server error:\n{response.text[:500]}"
+    )
 
 
 class patch_secret:
