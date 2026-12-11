@@ -114,6 +114,8 @@ services:
       - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
       - COVERSTORE_LOOKUP_DISK_CACHE=true
+      # No memcached: lookups that miss the disk cache read Postgres.
+      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
