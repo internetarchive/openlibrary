@@ -79,7 +79,12 @@ def _petabox_unseal(secret: str, ia_userid: str, ia_bearer: str) -> str:
     from cryptography.fernet import Fernet
 
     ts_str, token = ia_bearer.split("-", 1)  # first hyphen only; Fernet token contains "-"
-    seed = hmac.new(secret.encode(), ("bearer-%s-%s" % (ia_userid, ts_str)).encode(), hashlib.md5).hexdigest()
+    # HMAC-MD5 is the existing OL<->Petabox shared-secret scheme (see
+    # borrow.ia_hash). usedforsecurity=False is accurate: HMAC's security does
+    # not rest on MD5's collision resistance, and this derivation is not relied
+    # on as a general-purpose digest.
+    digest_md5 = lambda data=b"": hashlib.md5(data, usedforsecurity=False)  # noqa: E731
+    seed = hmac.new(secret.encode(), ("bearer-%s-%s" % (ia_userid, ts_str)).encode(), digest_md5).hexdigest()
     key = base64.urlsafe_b64encode(hashlib.sha256(seed.encode()).digest())
     return Fernet(key).decrypt(token.encode()).decode()
 
