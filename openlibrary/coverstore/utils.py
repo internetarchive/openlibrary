@@ -4,7 +4,6 @@ import contextlib
 import functools
 import ipaddress
 import json
-import logging
 import mimetypes
 import os
 import random
@@ -21,8 +20,6 @@ import httpx
 from cashews import Cache
 
 from openlibrary.utils.async_utils import cache_per_event_loop
-
-logger = logging.getLogger(__name__)
 
 COVERSTORE_USER_AGENT = "Mozilla/5.0 (Compatible; coverstore downloader http://covers.openlibrary.org)"
 # Note: These domains need to also be kept insync with the IA squid proxy
@@ -164,60 +161,34 @@ def get_ol_url():
     return config.ol_url.removesuffix("/")
 
 
-OL_CACHE_PATH: Final = os.environ.get("COVERSTORE_CACHE_PATH", "/var/lib/openlibrary/coverstore_cache")
 OL_CACHE_SECS: Final = 10 * 60
 ol_cache = Cache()
-_ol_cache_ready = False
 
 
-def get_ol_cache() -> Cache:
-    # cashews' disk backend opens its SQLite files in setup(), so this runs on first use, in each worker, never in the gunicorn master.
-    global _ol_cache_ready
-    if not _ol_cache_ready:
-        _ol_cache_ready = True
-        try:
-            ol_cache.setup(f"disk://?directory={OL_CACHE_PATH}&size_limit={1024**3}")
-        except Exception:
-            logger.warning(f"Could not open the cache at {OL_CACHE_PATH}; using an in-memory cache", exc_info=True)
-            ol_cache.setup("mem://?size=10000")
-    return ol_cache
+@functools.cache
+def setup_ol_cache() -> None:
+    # cashews' disk backend opens its SQLite files in setup(), so this runs on first use in each worker, never in the gunicorn master.
+    ol_cache.setup(f"disk://?directory=/var/lib/openlibrary/coverstore_cache&size_limit={1024**3}")
 
 
-def lookup_disk_cache_enabled() -> bool:
-    # Import here to avoid top-level import with side-effects (requires config being loaded)
-    from openlibrary.coverstore import config
+def lookup_disk_cached(func):
+    cached = ol_cache(ttl=OL_CACHE_SECS, condition=lambda result, args, kwargs, key=None: bool(result))(func)
 
-    return bool(config.get("lookup_disk_cache"))
+    @functools.wraps(func)
+    async def wrapper(*args):
+        # Import here to avoid top-level import with side-effects (requires config being loaded)
+        from openlibrary.coverstore import config
 
+        if not config.get("lookup_disk_cache"):
+            return await func(*args)
+        setup_ol_cache()
+        return await cached(*args)
 
-# A broken cache must not break cover lookups: errors count as a miss, and the lookup goes to the database.
-async def _cache_get(cache_key: str):
-    try:
-        return await get_ol_cache().get(cache_key)
-    except Exception:
-        logger.warning(f"Lookup cache get failed for {cache_key}", exc_info=True)
-        return None
-
-
-async def _cache_set(cache_key: str, value) -> None:
-    try:
-        await get_ol_cache().set(cache_key, value, expire=OL_CACHE_SECS)
-    except Exception:
-        logger.warning(f"Lookup cache set failed for {cache_key}", exc_info=True)
+    return wrapper
 
 
+@lookup_disk_cached
 async def ol_things(key: str, value: str) -> list[str]:
-    if not lookup_disk_cache_enabled():
-        return await _ol_things(key, value)
-    cache_key = f"ol_things:{key}:{value}"
-    if (cached := await _cache_get(cache_key)) is not None:
-        return cached
-    if things := await _ol_things(key, value):
-        await _cache_set(cache_key, things)
-    return things
-
-
-async def _ol_things(key: str, value: str) -> list[str]:
     # Import here to avoid top-level import with side-effects (requires config being loaded)
     from openlibrary.coverstore import oldb
 
@@ -242,18 +213,8 @@ async def _ol_things(key: str, value: str) -> list[str]:
         return []
 
 
+@lookup_disk_cached
 async def ol_get(olkey: str) -> dict | None:
-    if not lookup_disk_cache_enabled():
-        return await _ol_get(olkey)
-    cache_key = f"ol_get:{olkey}"
-    if (doc := await _cache_get(cache_key)) is not None:
-        return doc
-    if doc := await _ol_get(olkey):
-        await _cache_set(cache_key, doc)
-    return doc
-
-
-async def _ol_get(olkey: str) -> dict | None:
     # Import here to avoid top-level import with side-effects (requires config being loaded)
     from openlibrary.coverstore import oldb
 
