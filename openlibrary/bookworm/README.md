@@ -168,14 +168,15 @@ feed.
 
 ## Cron
 
-Production runs `python -m openlibrary.bookworm.cli harvest` every 6 hours as
-the `bookworm-harvest` CronJob in application-manifests'
-`openlibrary/charts/openlibrary-jobs`, with its settings in `OL_*` env vars
-and no config file. One pass per run, so a failure shows as a failed Job.
+Production runs `python -m openlibrary.bookworm.cli harvest` every 6 hours,
+one pass per run so a failure is visible. The `bookworm-harvest` CronJob in
+application-manifests' `openlibrary/charts/openlibrary-jobs` runs it with its
+settings in `OL_*` env vars and no config file.
 
-That CronJob can reach only the hosts of the feeds that are active. Before
-activating a feed on another host, add the host to its egress rule (see the
-chart's README), or every run fails on that feed.
+Production reaches the feeds through IA's HTTP proxy, which allows only the
+hosts in its `openlibrary_allowed_domain` ACL. Before activating a feed on
+another host, check that its host is in that ACL (see the chart's README), or
+every run fails on that feed.
 
 The runner exits non-zero if **any** feed errored, and logs one line per feed.
 Alerting should read those lines: a single provider failing while the others
@@ -560,8 +561,7 @@ SELECT data FROM acquisitions LIMIT 1;   -- {"acquisitions": [...]}
 
 ### 8. Hand it to the scheduled harvest
 
-If the feed is on a host the `bookworm-harvest` CronJob can't reach yet, add
-the host to its egress rule first (see [Cron](#cron)). Then:
+Check first that IA's proxy allows the feed's host (see [Cron](#cron)). Then:
 
 ```bash
 python -m openlibrary.bookworm.cli register --ol-config $CFG --provider lenny --activate
