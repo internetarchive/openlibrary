@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-PYTHONPATH=. python ./scripts/update_stale_work_references.py [--ol-config /olsystem/etc/openlibrary.yml]
+PYTHONPATH=. python ./scripts/update_stale_work_references.py [/olsystem/etc/openlibrary.yml]
 """
 
+import argparse
 import logging
 
 from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.core.models import Work
 from openlibrary.setup import setup_for_script
-from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 
 
 def main(ol_config: str | None = None, days=1, skip=7):
@@ -18,4 +18,9 @@ def main(ol_config: str | None = None, days=1, skip=7):
 
 
 if __name__ == "__main__":
-    FnToCLI(main).run()
+    parser = argparse.ArgumentParser(description="Re-points reading log, ratings, notes, observations and best-book rows at the work a merged work redirects to.")
+    parser.add_argument("ol_config", nargs="?", help="Path to openlibrary.yml; without it, settings come from OL_* env vars")
+    parser.add_argument("--days", type=int, default=1, help="Days of merges to cover, ending --skip days ago; 0 covers every merge since 2017")
+    parser.add_argument("--skip", type=int, default=7, help="Leave merges from the last this many days alone")
+    args = parser.parse_args()
+    main(args.ol_config, args.days, args.skip)
