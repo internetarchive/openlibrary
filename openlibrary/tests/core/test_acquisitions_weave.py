@@ -28,6 +28,7 @@ from openlibrary.core.acquisitions import (
     SOURCE_KEY,
     SOURCE_SYNTHESIZED,
     Acquisition,
+    _is_safe_url,
     _squash,
     opds_links_for_edition,
     provider_acquisition_as_opds,
@@ -1022,3 +1023,53 @@ class TestSourcePublicationAndFeedName:
         )
         (out,) = opds_links_for_edition(Acquisition.get_by_editions([36620178])[36620178])
         assert "source_url" not in out
+
+
+# ---------------------------------------------------------------------------
+# Embedded credentials are withheld on the way OUT too (#14974)
+# ---------------------------------------------------------------------------
+
+CRED_HREF: Final = "https://KEY:@standardebooks.org/ebooks/x.epub"
+
+
+class TestCredentialRejection:
+    @pytest.mark.parametrize(
+        ("href", "safe"),
+        [
+            ("https://host.test/path", True),
+            ("http://host.test/path", True),
+            # userinfo in the netloc -> rejected
+            ("https://KEY:@host.test/path", False),
+            ("https://user:pass@host.test/path", False),
+            ("https://TOKEN@host.test/path", False),
+            # still enforces the scheme allowlist
+            ("javascript:alert(1)", False),
+            ("ftp://host.test/x", False),
+            (None, False),
+            (123, False),
+        ],
+    )
+    def test_is_safe_url_rejects_userinfo(self, href, safe):
+        assert _is_safe_url(href) is safe
+
+    def test_a_pre_existing_credential_row_is_withheld_on_serve(self, acquisitions_db):
+        """A row harvested before the ingest guard existed must not leak its
+        embedded key out through opds_links_for_edition."""
+        link = {"rel": BORROW_REL, "href": CRED_HREF}
+        store(36620178, "standard_ebooks", "se-1", link)
+        assert opds_links_for_edition(Acquisition.get_by_editions([36620178])[36620178]) == []
+
+    def test_a_credentialed_source_url_is_withheld_but_the_link_survives(self, acquisitions_db):
+        link = {"rel": BORROW_REL, "href": "https://feed.test/borrow/1"}
+        store(
+            36620178,
+            "standard_ebooks",
+            "se-2",
+            link,
+            acquisitions=[{"access": "borrow", "url": link["href"], "source_url": CRED_HREF, "link": link}],
+        )
+        (out,) = opds_links_for_edition(Acquisition.get_by_editions([36620178])[36620178])
+        assert "source_url" not in out
+
+    def test_a_synthesized_credential_url_is_dropped(self):
+        assert provider_acquisition_as_opds(provider_acquisition(url=CRED_HREF)) is None
