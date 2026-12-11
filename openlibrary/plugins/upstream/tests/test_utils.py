@@ -460,6 +460,7 @@ def test_get_lang_tag(add_languages):  # noqa: F811
     assert utils.get_lang_tag(["eng", "fre"]) is None
     assert utils.get_lang_tag(["und"]) is None
     assert utils.get_lang_tag(["mul"]) is None
+    assert utils.get_lang_tag(['x" onmouseover="alert(1)']) is None
     # A romanized title in a non-Latin-script language keeps the page language
     assert utils.get_lang_tag(["yid"], "Faust: a ṭrageyde in tsṿey ṭeyl") is None
     assert utils.get_lang_tag(["yid"], "פאוסט") == "yid"

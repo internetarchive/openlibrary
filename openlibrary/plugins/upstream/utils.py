@@ -1170,6 +1170,9 @@ NON_LATIN_SCRIPT_LANGUAGES = frozenset(
 # Codes that say nothing about the text's language.
 _NO_LANGUAGE_CODES = frozenset({"mul", "und", "zxx"})
 
+# Editors can save any string as a language key, and templates print the tag unescaped.
+_LANG_TAG_RE = re.compile(r"[a-z]{2,3}")
+
 
 def _is_latin_script(text: str) -> bool:
     return all(unicodedata.name(c, "LATIN").startswith("LATIN") for c in text if c.isalpha())
@@ -1202,7 +1205,8 @@ def get_lang_tag(languages: Any, text: str | None = None) -> str | None:
     if text and code in NON_LATIN_SCRIPT_LANGUAGES and _is_latin_script(text):
         return None
     thing = get_language(key)
-    return (thing and safeget(lambda: thing["identifiers"]["iso_639_1"][0])) or code
+    tag = (thing and safeget(lambda: thing["identifiers"]["iso_639_1"][0])) or code
+    return tag if _LANG_TAG_RE.fullmatch(tag) else None
 
 
 @public
