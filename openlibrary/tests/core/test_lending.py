@@ -2,11 +2,12 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import cashews
 import pytest
 from bs4 import BeautifulSoup
 
 from infogami.utils import macro
-from openlibrary.core import cache, lending
+from openlibrary.core import async_cache, cache, lending
 from openlibrary.core.jinja import render_jinja_macro
 from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import RequestContextVars, req_context
@@ -125,6 +126,21 @@ class TestGetAvailability:
         availability_cache.set(key, {"status": "open", "identifier": "foo"})
         with patch("openlibrary.core.ia.get_async_session") as session:
             assert asyncio.run(lending.get_availability_async("identifier", ["foo"])) == {"foo": {"status": "open", "identifier": "foo"}}
+        session.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_the_serving_loop_reads_valkey_without_a_thread(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+        backend = cashews.Cache()
+        backend.setup("mem://", check_interval=0)
+        monkeypatch.setattr(async_cache, "cache", backend)
+        monkeypatch.setattr(async_cache, "_valkey_loop", asyncio.get_running_loop())
+        monkeypatch.setattr(asyncio, "to_thread", lambda *a, **kw: pytest.fail("used a worker thread"))
+        key = cache.build_memcache_key("lending.get_availability", "identifier", "foo")
+        await backend.set(key, '{"status": "open", "identifier": "foo"}')
+        with patch("openlibrary.core.ia.get_async_session") as session:
+            assert await lending.get_availability_async("identifier", ["foo"]) == {"foo": {"status": "open", "identifier": "foo"}}
         session.assert_not_called()
 
 

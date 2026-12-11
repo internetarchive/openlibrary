@@ -1,12 +1,14 @@
+import asyncio
 import threading
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import cashews
 import pytest
 
 from openlibrary.contribute import initiatives, pool
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.plugins.openlibrary import home_member
@@ -66,6 +68,50 @@ class TestInSharedCache:
 
         async_bridge.run(write())
         assert in_valkey("k") == 1
+
+
+class TestSharedMulti:
+    @pytest.fixture
+    def async_valkey(self, monkeypatch):
+        """A fresh in-process stand-in for ``async_cache.cache``'s Valkey."""
+        backend = cashews.Cache()
+        backend.setup("mem://", check_interval=0)
+        monkeypatch.setattr(async_cache, "cache", backend)
+        return backend
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("on_valkey")
+    async def test_the_serving_loop_awaits_valkey_without_a_thread(self, monkeypatch, async_valkey):
+        monkeypatch.setattr(async_cache, "_valkey_loop", asyncio.get_running_loop())
+        monkeypatch.setattr(asyncio, "to_thread", lambda *a, **kw: pytest.fail("used a worker thread"))
+        await cache.shared_set_multi({"k": {"status": "open"}}, expires=60)
+        assert await cache.shared_get_multi(["k", "missing"]) == {"k": {"status": "open"}}
+        # Stored as ValkeyCache stores it, so the sync callers' entries and these are the same.
+        assert await async_valkey.get("k") == '{"status": "open"}'
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("on_valkey")
+    async def test_a_skipped_valkey_reads_as_a_miss_and_drops_writes(self, monkeypatch, async_valkey):
+        monkeypatch.setattr(async_cache, "_valkey_loop", asyncio.get_running_loop())
+        await async_valkey.set("k", "1")
+        monkeypatch.setattr(cache.valkey_cache, "skip_until", float("inf"))
+        await cache.shared_set_multi({"j": 2}, expires=60)
+        assert await cache.shared_get_multi(["k"]) == {}
+        assert await async_valkey.get("j") is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("on_valkey")
+    async def test_another_loop_reaches_valkey_through_shared_cache(self, async_valkey):
+        await cache.shared_set_multi({"k": 1}, expires=60)
+        assert in_valkey("k") == 1
+        assert await cache.shared_get_multi(["k"]) == {"k": 1}
+        assert await async_valkey.get("k") is None
+
+    @pytest.mark.asyncio
+    async def test_memcache_serves_when_valkey_is_off(self):
+        await cache.shared_set_multi({"k": 1}, expires=60)
+        assert cache.memcache_cache.get("k") == 1
+        assert await cache.shared_get_multi(["k"]) == {"k": 1}
 
 
 @pytest.mark.usefixtures("on_valkey")
