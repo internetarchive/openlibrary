@@ -35,6 +35,7 @@ from openlibrary.core.imports import Batch
 from openlibrary.core.vendors import stage_bookworm_metadata
 from openlibrary.plugins.upstream.utils import safeget
 from openlibrary.utils.isbn import to_isbn_13
+from openlibrary.utils.job_metrics import JobMetrics
 
 logger = logging.getLogger("openlibrary.importer.promises")
 
@@ -93,7 +94,7 @@ def is_isbn_13(isbn: str):
     return isbn and isbn[0].isdigit()
 
 
-def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
+def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: JobMetrics) -> None:
     """
     For incomplete records, try to stage more complete records from BookWorm.
 
@@ -116,6 +117,7 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
             continue
 
         incomplete_records += 1
+        metrics.inc("incomplete")
 
         # Prefer ISBN 13 as an identifier.
         isbn_10 = safeget(lambda: book.get("isbn_10", [])[0])
@@ -130,18 +132,20 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
             identifier = amazon[0]
 
         try:
-            stage_bookworm_metadata(identifier=identifier)
+            data = stage_bookworm_metadata(identifier=identifier)
 
         except requests.exceptions.ConnectionError:
             logger.exception("Affiliate Server unreachable")
             continue
+
+        metrics.inc("lookups", result="miss" if data is None else "hit")
 
     # Record promise item completeness rate over time.
     stats.gauge(f"ol.imports.bwb.{timestamp}.total_records", total_records)
     stats.gauge(f"ol.imports.bwb.{timestamp}.incomplete_records", incomplete_records)
 
 
-def batch_import(promise_id, batch_size=1000, dry_run=False):
+def batch_import(promise_id, metrics: JobMetrics, batch_size=1000, dry_run=False):
     url = "https://archive.org/download/"
     date = promise_id.split("_")[-1]
     resp = requests.get(f"{url}{promise_id}/DailyPallets__{date}.json", stream=True)
@@ -157,7 +161,7 @@ def batch_import(promise_id, batch_size=1000, dry_run=False):
 
     # Stage incomplete records for import so as to supplement their metadata via
     # `load()`. See https://github.com/internetarchive/openlibrary/issues/9440.
-    stage_incomplete_records_for_import(olbooks)
+    stage_incomplete_records_for_import(olbooks, metrics)
 
     batch = Batch.find(promise_id) or Batch.new(promise_id)
     batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks]
@@ -208,22 +212,23 @@ def main(ol_config: str | None = None, dates: str | None = None, dry_run: bool =
     else:
         start_date = end_date = dates
 
-    url = get_promise_items_url(start_date, end_date)
-    r = requests.get(url)
-    identifiers = [d["identifier"] for d in r.json()["response"]["docs"]]
+    with JobMetrics("import-promise-items") as metrics:
+        url = get_promise_items_url(start_date, end_date)
+        r = requests.get(url)
+        identifiers = [d["identifier"] for d in r.json()["response"]["docs"]]
+        metrics.set("promise_items", len(identifiers))
 
-    if not identifiers:
-        logger.info("No promise items found for date(s) %s", dates)
+        if not identifiers:
+            logger.info("No promise items found for date(s) %s", dates)
 
-    if not dry_run:
-        load_config(ol_config)
+        if not dry_run:
+            load_config(ol_config)
 
-    records = 0
-    for promise_id in identifiers:
-        if dry_run:
-            print([promise_id, dry_run], flush=True)
-        records += batch_import(promise_id, dry_run=dry_run) or 0
-    print(f"job_summary job=import-promise-items promise_items={len(identifiers)} records={records}", flush=True)
+        for promise_id in identifiers:
+            if dry_run:
+                print([promise_id, dry_run], flush=True)
+            metrics.inc("records", batch_import(promise_id, metrics, dry_run=dry_run) or 0)
+            metrics.inc("pallets_done")
 
 
 if __name__ == "__main__":
