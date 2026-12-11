@@ -229,10 +229,8 @@ async def lifespan(app: FastAPI):
     from openlibrary.core.async_db import close_pool, init_pool
 
     await init_pool()
-    if "pytest" not in sys.modules:
-        # Here, not in create_app(): gunicorn calls the factory before the worker's loop runs, and Valkey's client
-        # must be configured on the loop that serves requests.
-        async_cache.configure(get_settings().async_cache_url)
+    # Here, not in create_app(): gunicorn calls the factory before the worker's loop runs.
+    async_cache.configure(get_settings().async_cache_url)
     try:
         async with saturation_metrics.sampling():
             yield
