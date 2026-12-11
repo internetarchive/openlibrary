@@ -113,9 +113,11 @@ services:
     environment:
       - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
+      - COVERSTORE_LOOKUP_DISK_CACHE=true
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
+      - coverstore-cache-data:/var/lib/openlibrary
     extra_hosts:
       # openlibrary.yml needs to reference the service name, to avoid some issues with how we
       # use hostname, and a cyclical networks request (or something)
@@ -453,4 +455,5 @@ services:
 volumes:
     affiliate-server-data:
     archive-webserver-logs-data:
+    coverstore-cache-data:
     letsencrypt-data:

@@ -4,6 +4,7 @@ import contextlib
 import functools
 import ipaddress
 import json
+import logging
 import mimetypes
 import os
 import random
@@ -17,8 +18,11 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit, ur
 from urllib.parse import urlencode as real_urlencode
 
 import httpx
+from cashews import Cache
 
 from openlibrary.utils.async_utils import cache_per_event_loop
+
+logger = logging.getLogger(__name__)
 
 COVERSTORE_USER_AGENT = "Mozilla/5.0 (Compatible; coverstore downloader http://covers.openlibrary.org)"
 # Note: These domains need to also be kept insync with the IA squid proxy
@@ -160,7 +164,45 @@ def get_ol_url():
     return config.ol_url.removesuffix("/")
 
 
+OL_CACHE_PATH: Final = os.environ.get("COVERSTORE_CACHE_PATH", "/var/lib/openlibrary/coverstore_cache")
+OL_CACHE_SECS: Final = 10 * 60
+ol_cache = Cache()
+_ol_cache_ready = False
+
+
+def get_ol_cache() -> Cache:
+    # cashews' disk backend opens its SQLite files in setup(), so this runs on first use, in each worker, never in the gunicorn master.
+    global _ol_cache_ready
+    if not _ol_cache_ready:
+        _ol_cache_ready = True
+        try:
+            ol_cache.setup(f"disk://?directory={OL_CACHE_PATH}&size_limit={1024**3}")
+        except Exception:
+            logger.warning(f"Could not open the cache at {OL_CACHE_PATH}; using an in-memory cache", exc_info=True)
+            ol_cache.setup("mem://?size=10000")
+    return ol_cache
+
+
+def lookup_disk_cache_enabled() -> bool:
+    # Import here to avoid top-level import with side-effects (requires config being loaded)
+    from openlibrary.coverstore import config
+
+    return bool(config.get("lookup_disk_cache"))
+
+
 async def ol_things(key: str, value: str) -> list[str]:
+    if not lookup_disk_cache_enabled():
+        return await _ol_things(key, value)
+    cache_key = f"ol_things:{key}:{value}"
+    cache = get_ol_cache()
+    if (cached := await cache.get(cache_key)) is not None:
+        return cached
+    if things := await _ol_things(key, value):
+        await cache.set(cache_key, things, expire=OL_CACHE_SECS)
+    return things
+
+
+async def _ol_things(key: str, value: str) -> list[str]:
     # Import here to avoid top-level import with side-effects (requires config being loaded)
     from openlibrary.coverstore import oldb
 
@@ -186,6 +228,18 @@ async def ol_things(key: str, value: str) -> list[str]:
 
 
 async def ol_get(olkey: str) -> dict | None:
+    if not lookup_disk_cache_enabled():
+        return await _ol_get(olkey)
+    cache_key = f"ol_get:{olkey}"
+    cache = get_ol_cache()
+    if (doc := await cache.get(cache_key)) is not None:
+        return doc
+    if doc := await _ol_get(olkey):
+        await cache.set(cache_key, doc, expire=OL_CACHE_SECS)
+    return doc
+
+
+async def _ol_get(olkey: str) -> dict | None:
     # Import here to avoid top-level import with side-effects (requires config being loaded)
     from openlibrary.coverstore import oldb
 
