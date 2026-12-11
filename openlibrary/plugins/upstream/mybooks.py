@@ -65,7 +65,8 @@ class avatar(delegate.page):
     path = "/people/([^/]+)/avatar"
 
     def GET(self, username: str):
-        url = User.get_avatar_url(username)
+        if not (url := User.get_avatar_url(username)):
+            raise web.notfound()
         raise web.seeother(url)
 
 
