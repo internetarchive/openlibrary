@@ -1,3 +1,4 @@
+import hashlib
 from unittest.mock import Mock, patch
 
 import pytest
@@ -143,6 +144,14 @@ class TestAccessTokenFromRefresh:
             post.return_value = _mock_response(status_code=200, json_body=body)
             assert oauth2_client.access_token_from_refresh("rtk-456") is None
 
+    @pytest.mark.parametrize("body", [[], "nope", 42])
+    def test_returns_none_on_400_with_non_dict_json_body(self, body):
+        # A 400 whose body is valid JSON but not an object must still yield the
+        # documented fall-back-to-s3 (None), not raise AttributeError past the guard.
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(status_code=400, json_body=body)
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+
     @pytest.mark.asyncio
     async def test_async_wrapper_returns_access_token(self):
         with patch("openlibrary.core.oauth2_client.requests.post") as post:
@@ -181,6 +190,17 @@ class TestAccessTokenCache:
             post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
             assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
             assert post.call_count == 2
+
+    def test_cache_is_bounded_and_evicts_the_oldest_entry(self, monkeypatch):
+        monkeypatch.setattr(oauth2_client, "_ACCESS_TOKEN_CACHE_MAX", 2)
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            for token in ("rtk-1", "rtk-2", "rtk-3"):
+                oauth2_client.access_token_from_refresh(token)
+        # Still-valid tokens, but the bound holds and the oldest ("rtk-1") is gone.
+        assert len(oauth2_client._access_token_cache) == 2
+        key1 = hashlib.sha256(b"rtk-1").hexdigest()
+        assert key1 not in oauth2_client._access_token_cache
 
 
 class TestTimeoutFloor:

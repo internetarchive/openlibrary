@@ -24,6 +24,7 @@ import asyncio
 import hashlib
 import logging
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 
 import requests
@@ -110,6 +111,11 @@ def _request_token(grant_type: str, **fields) -> TokenResponse:
             body = response.json()
         except ValueError:
             raise OAuth2TokenError("invalid_request", response.text)
+        # Valid JSON of the wrong shape (a list/string) would make .get() raise
+        # AttributeError, which is not in TOKEN_REQUEST_ERRORS and would escape
+        # the loan's fall-back-to-s3 guard; the 200 path guards the same shape.
+        if not isinstance(body, dict):
+            raise OAuth2TokenError("invalid_request", response.text)
         raise OAuth2TokenError(body.get("error", "invalid_request"), body.get("error_description", ""))
 
     response.raise_for_status()
@@ -140,13 +146,11 @@ def refresh_access_token(refresh_token: str) -> TokenResponse:
 # token (never the token itself). A patron opening a book hits /borrow on every
 # view (read/borrow/browse), so without this each one would re-exchange at the
 # token endpoint; instead the access token is reused until shortly before it
-# expires. Bounded so a long-lived worker can't grow it without limit.
-_access_token_cache: dict[str, TokenResponse] = {}
+# expires. An OrderedDict bounds it: the oldest entry is evicted once it is full,
+# so a long-lived worker under sustained distinct-patron traffic can't grow it
+# without limit even when every entry is still valid.
+_access_token_cache: OrderedDict[str, TokenResponse] = OrderedDict()
 _ACCESS_TOKEN_CACHE_MAX = 10_000
-
-
-def _access_token_cache_key(refresh_token: str) -> str:
-    return hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
 
 
 def access_token_from_refresh(refresh_token: str) -> str | None:
@@ -158,7 +162,7 @@ def access_token_from_refresh(refresh_token: str) -> str | None:
     HTTP error, or a malformed response -- so the caller falls back to the S3-key
     path instead of 500-ing the loan. Failures are not cached.
     """
-    key = _access_token_cache_key(refresh_token)
+    key = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
     if (cached := _access_token_cache.get(key)) is not None and not cached.is_expired():
         return cached.access_token
 
@@ -168,10 +172,10 @@ def access_token_from_refresh(refresh_token: str) -> str | None:
         logger.warning("refresh token exchange failed (%s); falling back to s3", getattr(e, "error", None) or type(e).__name__)
         return None
 
-    if len(_access_token_cache) >= _ACCESS_TOKEN_CACHE_MAX:
-        for stale_key in [k for k, v in _access_token_cache.items() if v.is_expired()]:
-            del _access_token_cache[stale_key]
     _access_token_cache[key] = response
+    _access_token_cache.move_to_end(key)
+    while len(_access_token_cache) > _ACCESS_TOKEN_CACHE_MAX:
+        _access_token_cache.popitem(last=False)
     return response.access_token
 
 
