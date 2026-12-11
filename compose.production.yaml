@@ -337,6 +337,10 @@ services:
       - OL_SOLR_NEXT=false
       - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
       - OSP_DUMP=1
+      # No memcached: with no servers, both document cache layers are off and documents come from Postgres.
+      # (infobase.yml's cache type must stay memcache: type none fails, because Infobase still passes it the servers.)
+      - OL_MEMCACHE_SERVERS=[]
+      - OL_INFOBASE__CACHE__SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
