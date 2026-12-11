@@ -1325,7 +1325,6 @@ recreate_services() {
 # Usage: deploy_k8s [full commit SHA] [--push|--watch]; the SHA defaults to DEPLOY_SHA, then
 # to the commit of the openlibrary step's clone. Before a push of a given SHA, it starts or
 # waits on the olbase build of that commit if Docker Hub doesn't have its image.
-# `deploy.sh k8s` with no SHA and no DEPLOY_SHA offers master's head instead.
 deploy_k8s() {
     if ! command -v python3 &>/dev/null; then
         echo "$(red "[Error] The Kubernetes step needs python3; install it (e.g. https://www.python.org/downloads/) and run \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\`.")"
@@ -1343,6 +1342,24 @@ deploy_k8s() {
     # `|| return` so a failure returns from here and deploy.sh's ERR trap cleans up.
     # -u keeps its output in order with git's when piped (e.g. into tee).
     python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} "${@:2}" || return
+}
+
+# `deploy.sh k8s [sha] [--push|--watch]`. With no SHA and no DEPLOY_SHA, a push offers
+# master's head. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
+deploy_k8s_command() {
+    if [ -z "$DEPLOY_SHA" ] && { [ -z "$1" ] || [ "$1" == "--push" ]; }; then
+        resolve_deploy_sha || return 1
+        echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
+        echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
+        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            echo "Not deploying."
+            return 0
+        fi
+        deploy_k8s "$DEPLOY_SHA" "$@"
+    else
+        deploy_k8s "$@"
+    fi
 }
 
 deploy_wizard() {
@@ -1519,19 +1536,7 @@ elif [ "$1" == "warm" ]; then
 elif [ "$1" == "tag" ]; then
     tag_deploy
 elif [ "$1" == "k8s" ]; then
-    if [ -z "$DEPLOY_SHA" ] && { [ -z "$2" ] || [[ "$2" == --* ]]; }; then
-        resolve_deploy_sha || exit 1
-        echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
-        echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
-        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
-        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-            echo "Not deploying."
-            exit 1
-        fi
-        deploy_k8s "$DEPLOY_SHA" "${@:2}"
-    else
-        deploy_k8s "${@:2}"
-    fi
+    deploy_k8s_command "${@:2}"
 elif [ "$1" == "review" ]; then
     check_servers_in_sync
 elif [ "$1" == "rebuild" ]; then
