@@ -18,6 +18,8 @@ def _mock_response(status_code=200, json_body=None, text=""):
 def _configure(monkeypatch):
     monkeypatch.setattr(oauth2_client, "config_oauth2_token_url", "https://archive.org/services/oauth2/access_token.php")
     monkeypatch.setattr(oauth2_client, "config_http_request_timeout", 10)
+    # Isolate the process-local access-token cache between tests.
+    oauth2_client._access_token_cache.clear()
 
 
 def _ok_token_body(**overrides):
@@ -146,6 +148,39 @@ class TestAccessTokenFromRefresh:
         with patch("openlibrary.core.oauth2_client.requests.post") as post:
             post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
             assert await oauth2_client.access_token_from_refresh_async("rtk-456") == "atk-123"
+
+
+class TestAccessTokenCache:
+    def test_second_call_reuses_cached_token_without_reexchanging(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
+            assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
+            post.assert_called_once()
+
+    def test_expired_cached_token_triggers_a_fresh_exchange(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(expires_in=0, refresh_token=None))
+            assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
+            # expires_in=0 is already past the safety margin, so the entry is
+            # expired on the next lookup and must not be reused.
+            assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
+            assert post.call_count == 2
+
+    def test_distinct_refresh_tokens_do_not_share_a_cache_entry(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            oauth2_client.access_token_from_refresh("rtk-aaa")
+            oauth2_client.access_token_from_refresh("rtk-bbb")
+            assert post.call_count == 2
+
+    def test_failed_exchange_is_not_cached(self):
+        with patch("openlibrary.core.oauth2_client.requests.post") as post:
+            post.return_value = _mock_response(status_code=400, json_body={"error": "invalid_grant"})
+            assert oauth2_client.access_token_from_refresh("rtk-456") is None
+            post.return_value = _mock_response(json_body=_ok_token_body(refresh_token=None))
+            assert oauth2_client.access_token_from_refresh("rtk-456") == "atk-123"
+            assert post.call_count == 2
 
 
 class TestTimeoutFloor:

@@ -21,6 +21,7 @@ otherwise.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import time
 from dataclasses import dataclass
@@ -135,18 +136,43 @@ def refresh_access_token(refresh_token: str) -> TokenResponse:
     return _request_token("refresh_token", refresh_token=refresh_token)
 
 
+# Process-local cache of exchanged access tokens, keyed by a hash of the refresh
+# token (never the token itself). A patron opening a book hits /borrow on every
+# view (read/borrow/browse), so without this each one would re-exchange at the
+# token endpoint; instead the access token is reused until shortly before it
+# expires. Bounded so a long-lived worker can't grow it without limit.
+_access_token_cache: dict[str, TokenResponse] = {}
+_ACCESS_TOKEN_CACHE_MAX = 10_000
+
+
+def _access_token_cache_key(refresh_token: str) -> str:
+    return hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
+
+
 def access_token_from_refresh(refresh_token: str) -> str | None:
     """Trade a stored refresh token for a fresh access token for a loan.
 
-    Returns None (rather than raising) on any token-request failure -- a rejected
-    token, a network error, a non-400 HTTP error, or a malformed response -- so
-    the caller falls back to the S3-key path instead of 500-ing the loan.
+    Reuses a cached access token while it is still valid; otherwise exchanges the
+    refresh token and caches the result. Returns None (rather than raising) on
+    any token-request failure -- a rejected token, a network error, a non-400
+    HTTP error, or a malformed response -- so the caller falls back to the S3-key
+    path instead of 500-ing the loan. Failures are not cached.
     """
+    key = _access_token_cache_key(refresh_token)
+    if (cached := _access_token_cache.get(key)) is not None and not cached.is_expired():
+        return cached.access_token
+
     try:
-        return refresh_access_token(refresh_token).access_token
+        response = refresh_access_token(refresh_token)
     except TOKEN_REQUEST_ERRORS as e:
         logger.warning("refresh token exchange failed (%s); falling back to s3", getattr(e, "error", None) or type(e).__name__)
         return None
+
+    if len(_access_token_cache) >= _ACCESS_TOKEN_CACHE_MAX:
+        for stale_key in [k for k, v in _access_token_cache.items() if v.is_expired()]:
+            del _access_token_cache[stale_key]
+    _access_token_cache[key] = response
+    return response.access_token
 
 
 async def access_token_from_refresh_async(refresh_token: str) -> str | None:
