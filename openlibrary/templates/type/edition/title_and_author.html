@@ -28,7 +28,7 @@ $ view_type = 'desktop' if for_desktop else 'mobile'
     $if work_series:
       <div class="series-line">
         $for series in work_series:
-          $:render_jinja_macro("SeriesChip.html.jinja", "series_chip", series=series)
+          $:render_jinja_macro("SeriesChip.html.jinja", "series_chip", series=series.edge)
       </div>
     $ book_title = edition.get('title', '') or (work.title if work else '')
     <h1 class="work-title" itemprop="name">$book_title</h1>

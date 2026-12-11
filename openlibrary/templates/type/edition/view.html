@@ -272,6 +272,9 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
       </div>
     </div>
 
+      $if work_series:
+        $:render_jinja_template("books/series.html.jinja", work_series=work_series)
+
       <a id="editions-list" name="editions-list" class="section-anchor"></a>
       <div class="tab-section">
         $ component_times['EditionsTable'] = time()
