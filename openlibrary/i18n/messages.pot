@@ -464,7 +464,7 @@ msgstr ""
 msgid "Access"
 msgstr ""
 
-#: import_preview.html openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
+#: import_preview.html lit/OlCoverManager.js openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
 msgid "Format"
 msgstr ""
 
@@ -687,7 +687,7 @@ msgstr ""
 msgid "LEADER:"
 msgstr ""
 
-#: showmarc.html.jinja type/tag/index.html.jinja
+#: lit/OlCoverManager.js showmarc.html.jinja type/tag/index.html.jinja
 msgid "Next"
 msgstr ""
 
@@ -872,7 +872,7 @@ msgstr ""
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
@@ -3206,7 +3206,7 @@ msgstr ""
 msgid "We require a minimum set of fields to create a new record. These are those fields."
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue books/add.html books/edit.html books/edit/edition.html contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/worksearch/sort_menu.py search/advancedsearch.html.jinja type/about/edit.html type/page/edit.html type/template/edit.html
+#: BulkSearch/components/MatchTable.vue books/add.html books/edit.html books/edit/edition.html contribute/admin/new.html.jinja contribute/admin/project.html.jinja lit/OlCoverManager.js openlibrary/plugins/worksearch/sort_menu.py search/advancedsearch.html.jinja type/about/edit.html type/page/edit.html type/template/edit.html
 msgid "Title"
 msgstr ""
 
@@ -3218,9 +3218,11 @@ msgstr ""
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html lit/OlCoverManager.js openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
 msgid "Author"
-msgstr ""
+msgid_plural "Authors"
+msgstr[0] ""
+msgstr[1] ""
 
 #: books/add.html
 msgid "Like, \"Agatha Christie\" or \"Jean-Paul Sartre.\" We'll also do a live check to see if we already know the author."
@@ -3396,7 +3398,7 @@ msgstr ""
 msgid "Return book"
 msgstr ""
 
-#: books/daisy.html lit/OlShelfActions.js
+#: books/daisy.html lit/OlCoverManager.js lit/OlShelfActions.js
 msgid "Back"
 msgstr ""
 
@@ -5848,7 +5850,7 @@ msgstr ""
 msgid "See more books by, and learn about, this author"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py publishers/view.html.jinja search/advancedsearch.html.jinja type/edition/view.html type/work/view.html
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py publishers/view.html.jinja search/advancedsearch.html.jinja type/edition/view.html type/work/view.html
 msgid "Publisher"
 msgstr ""
 
@@ -9490,6 +9492,27 @@ msgid "Cover updated"
 msgstr ""
 
 #: lit/OlCoverManager.js
+#, python-format
+msgid "For this edition only: %(edition)s"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "For this edition only"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Is this the cover of this edition?"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Yes, save"
+msgstr ""
+
+#: lit/OlCoverManager.js openlibrary/plugins/openlibrary/contribute.py
+msgid "Published"
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Current photo"
 msgstr ""
 
@@ -12303,10 +12326,6 @@ msgid "%(count)s task left"
 msgid_plural "%(count)s tasks left"
 msgstr[0] ""
 msgstr[1] ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
-msgid "Published"
-msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
 msgid "OCLC"

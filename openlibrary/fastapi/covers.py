@@ -65,11 +65,22 @@ class CoverItem(BaseModel):
     height: int | None = None
 
 
+class EditionSummary(BaseModel):
+    title: str | None = None
+    authors: list[str] = []
+    publishers: list[str] = []
+    year: str | None = None
+    format: str | None = None
+    languages: list[str] = []
+
+
 class CoverManagerState(BaseModel):
     key: str
     current: str | None
     suggested: str | None = None
     items: list[CoverItem]
+    # Only on an edition: what the dialog shows to say which edition the cover is for.
+    edition: EditionSummary | None = None
 
 
 Reason = Literal["wrong", "better", "not_front", "other"]
