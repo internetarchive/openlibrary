@@ -93,6 +93,15 @@ class TestProxySetup:
         assert runner["order"][:2] == ["load_config", "setup_requests"]
         assert runner["order"].index("setup_requests") < runner["order"].index("harvest_all")
 
+    def test_config_file_is_optional(self, runner):
+        cli.main(["harvest"])
+        assert runner["load_config"] is None
+        assert runner["harvest_all"] == 1
+
+    def test_config_file_flag(self, runner):
+        cli.main(["harvest", "--ol-config", "/olsystem/etc/openlibrary.yml"])
+        assert runner["load_config"] == "/olsystem/etc/openlibrary.yml"
+
 
 class TestFeedSelection:
     def test_default_harvests_every_feed(self, runner):
