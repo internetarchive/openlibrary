@@ -126,7 +126,12 @@
   isolation: isolate;
 }
 
+/* inline-block + overflow keep a cover that fails to load inside its own box,
+   instead of spilling its alt text across the row. */
 .search-result-item__preview-covers img {
+  display: inline-block;
+  overflow: hidden;
+  color: transparent; /* 35px is too narrow for readable alt text */
   border-radius: var(--border-radius-thumbnail);
   border: 2px solid var(--grey-fafafa);
   opacity: 1;
@@ -142,6 +147,7 @@
 
 .searchResultItem .bookcover {
   width: 100%;
+  min-width: 0; /* a broken cover must not hold the column wider than a loaded one */
   margin: var(--spacing-inline-sm) var(--spacing-inline-md) 0
     var(--spacing-inline-sm);
   text-align: center;
@@ -150,6 +156,8 @@
 /* height stays auto so the img's width/height attributes reserve space pre-load.
    Never declare aspect-ratio here — it overrides the real ratio and squashes covers. */
 .searchResultItem .bookcover img {
+  display: inline-block;
+  overflow: hidden;
   border-radius: var(--border-radius-thumbnail);
   max-width: 100%;
   max-height: 300px;
