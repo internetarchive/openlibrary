@@ -132,7 +132,7 @@ fastapiRoutes:
     - GET /tasks/feed.json
     - GET POST /tasks/fill/{olid}/{field}
     - POST /tasks/fill/{olid}/{field}/undo
-    - GET /tasks/rows
+    - GET /tasks/rows.json
     - GET /trending/{period}.json
     - POST /works/OL{work_id}W/bookshelves.json
     - GET /works/OL{work_id}W/editions.json
