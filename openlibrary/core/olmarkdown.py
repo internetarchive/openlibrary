@@ -115,10 +115,14 @@ def emphasis_re(delimiter, content, before=""):
     a stray marker stays as text, as on GitHub. The vendored patterns accepted
     all of those, so a lone `**` became an empty `<em/>`, which browsers leave
     open for the rest of the page, or paired with a marker further along.
+
+    The text also stops at the next `delimiter` that could open emphasis, so an
+    unclosed marker can't scan to the end of the text: with many of them,
+    matching would take time quadratic in the text's length.
     """
     delim = re.escape(delimiter)
     char = re.escape(delimiter[0])
-    return rf"{before}{delim}(?![\s{char}])({content}+)(?<![\s{char}]){delim}"
+    return rf"{before}{delim}(?![\s{char}])((?:(?!{delim}[^\s{char}]){content})+)(?<![\s{char}]){delim}"
 
 
 EMPHASIS_PATTERNS = {

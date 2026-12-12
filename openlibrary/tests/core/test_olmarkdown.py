@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from openlibrary.core.olmarkdown import FencedCodePreprocessor, OLMarkdown
@@ -55,6 +57,16 @@ def test_olmarkdown_unmatched_emphasis_markers_stay_text():
     assert md("___both___") == p("<strong><em>both</em></strong>")
     assert md("**a** and **b**") == p("<strong>a</strong> and <strong>b</strong>")
     assert md("**bold *it* bold**") == p("<strong>bold <em>it</em> bold</strong>")
+    assert md("**a ** b**") == p("<strong>a ** b</strong>")
+
+
+@pytest.mark.parametrize("marker", ["**", "***"])
+def test_olmarkdown_unclosed_emphasis_markers_stay_fast(marker):
+    """Each unclosed marker stops at the next one instead of scanning to the
+    end of the text, so text full of them converts in linear time."""
+    start = time.perf_counter()
+    OLMarkdown(f"{marker}a " * 20000).convert()
+    assert time.perf_counter() - start < 2
 
 
 def test_olmarkdown_no_br_leak_into_reference_block():
