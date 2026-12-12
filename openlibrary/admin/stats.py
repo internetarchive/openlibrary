@@ -94,6 +94,8 @@ def store_counts(openlibrary_config, ndays, metrics: JobMetrics):
         level=logging.DEBUG,
         format="%(levelname)-8s : %(filename)-12s:%(lineno)4d : %(message)s",
     )
+    # eventer's debug calls pass arguments without placeholders, which logging reports as a "Logging error" traceback.
+    logging.getLogger("eventer").setLevel(logging.INFO)
     logger.info("Parsing config file")
     setup_ol_config(openlibrary_config)
     infobase_db = connect_to_pg()
