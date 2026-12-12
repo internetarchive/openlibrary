@@ -177,6 +177,9 @@ services:
       - /1/var/lib/openlibrary/sitemaps:/sitemaps
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # Archive nginx logs regularly
@@ -269,6 +272,9 @@ services:
       - ../olsystem:/olsystem
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # sitemap generation (we also need olsystem/etc/cron.d + openlibrary/scripts)
@@ -459,3 +465,4 @@ volumes:
     archive-webserver-logs-data:
     coverstore-cache-data:
     letsencrypt-data:
+    logrotate-state:
