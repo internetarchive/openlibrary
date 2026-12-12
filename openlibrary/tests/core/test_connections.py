@@ -146,3 +146,16 @@ class TestOLConnection:
 
         assert [call["type"] for call in calls] == connection_types
         assert isinstance(conn.conn.conn, connections.HybridConnection) is not in_process_writes
+
+    @pytest.mark.parametrize(("memcache_servers", "infobase_cache_to_valkey"), [(["memcached:11211"], False), ([], True)])
+    def test_use_memcache_false_skips_the_document_cache(self, monkeypatch, memcache_servers, infobase_cache_to_valkey):
+        monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", infobase_cache_to_valkey)
+        monkeypatch.setattr(config, "memcache_servers", memcache_servers, raising=False)
+        monkeypatch.setattr(config, "infobase_server", "infobase:7000", raising=False)
+        monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
+        monkeypatch.setattr(connections, "_update_infobase_config", lambda: None)
+        monkeypatch.setattr(connections.client, "connect", lambda **kwargs: object())
+        monkeypatch.setattr(connections, "_memcache", object())
+
+        assert isinstance(connections.OLConnection().conn.conn, connections.MemcacheMiddleware)
+        assert not isinstance(connections.OLConnection(use_memcache=False).conn.conn, connections.MemcacheMiddleware)

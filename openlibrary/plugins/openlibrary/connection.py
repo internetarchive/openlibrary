@@ -573,7 +573,7 @@ def _update_infobase_config():
     server.update_config(config.infobase)
 
 
-def OLConnection() -> client.Connection | ConnectionMiddleware:
+def OLConnection(use_memcache: bool = True) -> client.Connection | ConnectionMiddleware:
     """Create a connection to Open Library Infobase, honoring the write-mode flag."""
 
     def create_local_connection():
@@ -598,7 +598,7 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
             writer=create_remote_connection(),
         )
 
-    if (memcache_servers := config.get("memcache_servers")) or get_settings().infobase_cache_to_valkey:
+    if use_memcache and ((memcache_servers := config.get("memcache_servers")) or get_settings().infobase_cache_to_valkey):
         conn = MemcacheMiddleware(conn, memcache_servers or [])
 
     conn = MigrationMiddleware(conn)
