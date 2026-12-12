@@ -18,6 +18,7 @@ from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, sanitize, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
+from openlibrary.plugins.upstream.table_of_contents import can_link_to_ia_page
 from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
 from openlibrary.utils.request_context import get_request_lang
 
@@ -225,7 +226,7 @@ def _chapters(selected_ed: Any, highlighting: dict | None) -> list[Chapter]:
         if parts[2].strip():
             pagenum = entity_decode(parts[2].replace("<em>", "").replace("</em>", "")).strip()
         ia_id = (selected_ed.get("ia") or [None])[0]
-        is_link = bool(pagenum and pagenum.isdigit() and ia_id)
+        is_link = bool(can_link_to_ia_page(pagenum) and ia_id)
         before = parts[0]
         if before.strip() and not before.strip().endswith("."):
             before = before.strip() + ". "
