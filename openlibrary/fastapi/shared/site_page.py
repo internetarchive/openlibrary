@@ -17,6 +17,7 @@ See ``docs/core/fastapi-pages.md``.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, Any
@@ -24,18 +25,38 @@ from urllib.parse import quote, unquote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
 from openlibrary.accounts.model import HUMAN_CHECK_EXEMPT_PATHS, check_human_cookies
+from openlibrary.core import stats
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
 from openlibrary.core.shell.user import ShellUser, load_shell_user
-from openlibrary.utils.request_context import req_context
+from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from fastapi.params import Depends as DependsParam
     from starlette.types import Receive, Scope, Send
+
+SOLR_UNAVAILABLE_HEADERS = {"Retry-After": "30", "Cache-Control": "no-store"}
+
+logger = logging.getLogger(__name__)
+
+
+def log_solr_unavailable(exc: SolrUnavailableError) -> None:
+    """Record the query that failed. WARNING with no traceback: a Solr outage is expected and high
+    volume, so it belongs in the log rather than as a Sentry issue (an ERROR record would become one)."""
+    logger.warning("Solr unavailable: %s (query: %s)", exc, exc.solr_select)
+
+
+async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
+    """503 for the JSON and partial routes, which have no page to render. Page routes answer in the site shell instead."""
+    if isinstance(exc, SolrUnavailableError):
+        log_solr_unavailable(exc)
+    return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
 def get_shell_user(request: Request) -> ShellUser | None:
@@ -94,6 +115,12 @@ def _human_check_response(request: Request) -> Response | None:
     nginx challenges suspicious requests only when they carry no cookies, and
     leaves checking the cookies to the app, so without this a bot skips the
     challenge by sending any ``vf`` cookie. A signature check, no I/O.
+
+    An unverifiable cookie fails open to the challenge rather than a hard 403: a
+    bad signature can't be told from a stale or mis-signed genuine one, so a 403
+    would lock the patron out permanently. Clearing the bad cookie (host-only, the
+    only scope the app sets it at) and re-challenging lets it degrade to
+    "re-verify" (recoverable), while still never serving it past the challenge.
     """
     if request.url.path in HUMAN_CHECK_EXEMPT_PATHS or req_context.get().is_recognized_bot:
         return None
@@ -101,13 +128,14 @@ def _human_check_response(request: Request) -> Response | None:
     check = check_human_cookies({name: unquote(value) for name, value in request.cookies.items()})
     if check.verified:
         return None
-    if check.spoofed:
-        response = PlainTextResponse("Forbidden", status_code=403, headers={"X-Abuse": "spoofed-cookie"})
-        response.delete_cookie(check.spoofed, secure=True, httponly=True)
-        return response
-    if request.headers.get("x-ol-verify-human") == "1":
+    if check.spoofed or request.headers.get("x-ol-verify-human") == "1":
         next_url = request.headers.get("x-request-uri") or request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        return RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
+        response = RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
+        if check.spoofed:
+            # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
+            stats.increment("ol.verify_human.spoofed_cookie")
+            response.delete_cookie(check.spoofed, secure=True, httponly=True)
+        return response
     return None
 
 
@@ -142,10 +170,11 @@ def _copy_headers(sub_response: Response, response: Response) -> None:
 class SitePageRoute(APIRoute):
     """Wraps a ``SitePage`` returned by the route in the site shell.
 
-    Before the route runs, it rejects forged ``vf`` and session cookies, as
-    web.py does for every page. After, it loads the user for the shell only if
-    the route returned a ``SitePage`` (a redirect or an error needs none),
-    reusing ``CurrentUserDep``'s if the route took it. Headers and cookies set on
+    Before the route runs, a forged ``vf`` or session cookie fails open: the
+    bad cookie is cleared and the request is 303-redirected to ``/verify_human``
+    rather than rejected, as web.py does for every page. After, it loads the user for the shell only if
+    the route returned a ``SitePage`` (a redirect or an error needs none) and
+    the request has a session, reusing ``CurrentUserDep``'s if the route took it. Headers and cookies set on
     FastAPI's injected ``Response`` are added to whatever the route returns (see
     ``_copy_headers``); its status code isn't. Every
     route answers HEAD as well as GET (as web.py does) and is left out of the
@@ -167,10 +196,18 @@ class SitePageRoute(APIRoute):
         async def site_page_handler(request: Request) -> Response:
             if (rejection := _human_check_response(request)) is not None:
                 return rejection
-            response = await handler(request)
+            try:
+                response = await handler(request)
+            except SolrUnavailableError as exc:
+                log_solr_unavailable(exc)
+                response = SitePage(render_jinja_template("solr_unavailable.html.jinja"), status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
             if isinstance(response, SitePage):
                 if hasattr(request.state, "current_user"):
                     user = request.state.current_user
+                elif site.get()._conn.get_auth_token() is None:
+                    # No session, so load_shell_user() would return None without I/O: skip the worker thread.
+                    # Keeps visitors' pages, /verify_human above all, from queueing for a thread when the pool is busy.
+                    user = None
                 else:
                     user = await run_in_threadpool(get_shell_user, request)
                 # The shell is built from values loaded already, so it does no I/O on the event loop.

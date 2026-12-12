@@ -58,7 +58,7 @@ from openlibrary.catalog.utils import (
 )
 from openlibrary.core import lending
 from openlibrary.plugins.upstream.utils import safeget, setup_requests, strip_accents
-from openlibrary.utils import dicthash, extract_numeric_id_from_olid, uniq
+from openlibrary.utils import dicthash, extract_numeric_id_from_olid, server_timing, uniq
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.oclc import normalize_oclc
@@ -90,6 +90,7 @@ SOURCE_RECORDS_REQUIRING_DATE_SCRUTINY: Final = ["amazon", "bwb", "promise"]
 # merge it into some other edition of the work, or miss and duplicate it.
 ID_MATCHED_SOURCES: Final = {
     "project_gutenberg": "project_gutenberg",
+    "standard_ebooks": "standard_ebooks",
     "wikisource": "wikisource",
 }
 ALLOWED_COVER_HOSTS: Final = (
@@ -393,7 +394,9 @@ def add_cover(cover_url, ekey, account_key=None):
     reply = None
     for _ in range(10):
         try:
-            response = requests.post(upload_url, data=params)
+            with server_timing.timed("coverstore-upload") as call:
+                response = requests.post(upload_url, data=params)
+                call.failed = response.status_code >= 500
         except requests.HTTPError:
             sleep(2)
             continue
@@ -415,14 +418,18 @@ def get_ia_item(ocaid):
     import internetarchive as ia
 
     cfg = {"general": {"secure": False}}
-    item = ia.get_item(ocaid, config=cfg)
+    with server_timing.timed("ia-item"):
+        item = ia.get_item(ocaid, config=cfg)
     return item
 
 
 def modify_ia_item(item, data):
     access_key = lending.config_ia_ol_metadata_write_s3 and lending.config_ia_ol_metadata_write_s3["s3_key"]
     secret_key = lending.config_ia_ol_metadata_write_s3 and lending.config_ia_ol_metadata_write_s3["s3_secret"]
-    return item.modify_metadata(data, access_key=access_key, secret_key=secret_key)
+    with server_timing.timed("ia-modify-metadata") as call:
+        response = item.modify_metadata(data, access_key=access_key, secret_key=secret_key)
+        call.failed = response.status_code >= 500
+    return response
 
 
 def update_ia_metadata_for_ol_edition(edition_id):

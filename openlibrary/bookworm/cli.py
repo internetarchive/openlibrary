@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Command line for the BookWorm feed harvest (#12844).
 
-Three commands, all needing ``--ol-config`` because it supplies both the
-database connection and -- on hosts that egress through a proxy -- the settings
-without which no provider feed is reachable at all::
+Three commands. ``--ol-config`` supplies the database connection and -- on
+hosts that egress through a proxy -- the settings without which no provider
+feed is reachable at all. ``harvest`` can do without it, taking those settings
+from ``OL_*`` env vars instead (``openlibrary/settings.py``)::
 
     python -m openlibrary.bookworm.cli harvest  --ol-config /olsystem/etc/openlibrary.yml
     python -m openlibrary.bookworm.cli register --ol-config /olsystem/etc/openlibrary.yml --show
@@ -29,7 +30,9 @@ from urllib.parse import urlparse
 from infogami import config
 from openlibrary.bookworm import harvest
 from openlibrary.bookworm.registry import (
+    CURSOR_CLIENT,
     CURSOR_MODIFIED_SINCE,
+    FEED_TYPE_OPDS,
     STATUS_ACTIVE,
     FeedRegistry,
 )
@@ -37,6 +40,7 @@ from openlibrary.catalog.add_book import load
 from openlibrary.config import load_config
 from openlibrary.plugins.upstream.utils import setup_requests
 from openlibrary.setup import setup_for_script
+from openlibrary.utils.job_metrics import JobMetrics
 from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 
 logger = logging.getLogger("openlibrary.bookworm.cli")
@@ -95,19 +99,28 @@ def _run_pass(provider: str | None, max_pages: int | None, dry_run: bool) -> lis
     return results
 
 
-def _report(results: list[dict], dry_run: bool) -> bool:
+def _report(results: list[dict], dry_run: bool, metrics: JobMetrics) -> bool:
     """Log one line per feed. Returns True if any feed errored.
 
     Per-feed rather than a single summary because the failure that matters here
     is one provider breaking while the others keep working — which a summary
     line, or an exit code alone, hides completely.
     """
+    metrics.set("feeds", len(results))
+    metrics.inc("records", 0)
+    metrics.inc("failed", 0)
     if not results:
         logger.warning("no feeds registered; nothing to harvest (see the register command)")
         return False
 
     failed = False
     for result in results:
+        feed = result.get("feed")
+        metrics.inc("records", result.get("records", 0))
+        metrics.inc("feed_records", result.get("records", 0), feed=feed)
+        if result.get("error"):
+            metrics.inc("failed")
+            metrics.inc("feed_failures", feed=feed)
         if result.get("truncated"):
             logger.warning(
                 "feed %s was TRUNCATED -- the cursor advanced past pages that were never fetched. Reset its last_updated to re-harvest them.",
@@ -126,8 +139,14 @@ def _report(results: list[dict], dry_run: bool) -> bool:
     return failed
 
 
+def _harvest_pass(provider: str | None, max_pages: int | None, dry_run: bool) -> bool:
+    """One reported pass over the selected feeds. Returns True if any feed errored."""
+    with JobMetrics("bookworm-harvest") as metrics:
+        return _report(_run_pass(provider, max_pages, dry_run), dry_run, metrics)
+
+
 def harvest_command(
-    ol_config: str = "/openlibrary/conf/openlibrary.yml",
+    ol_config: str | None = None,
     provider: str | None = None,
     continuous: bool = False,
     interval: int = DEFAULT_INTERVAL_SECONDS,
@@ -138,7 +157,8 @@ def harvest_command(
 
     :param ol_config: path to ``openlibrary.yml``. Supplies the database
         connection and, on hosts that egress through a proxy, the proxy settings
-        the harvester needs to reach provider feeds at all.
+        the harvester needs to reach provider feeds at all. Without it, these
+        come from ``OL_*`` env vars.
     :param provider: harvest only this feed by ``provider_name``, resuming from
         its own cursor; default is every registered feed.
     :param continuous: keep harvesting every ``interval`` seconds instead of
@@ -162,7 +182,7 @@ def harvest_command(
     _check_proxy_is_parsable()
 
     if not continuous:
-        failed = _report(_run_pass(provider, max_pages, dry_run), dry_run)
+        failed = _harvest_pass(provider, max_pages, dry_run)
         # Any feed failing is worth cron's attention: exiting non-zero only when
         # *every* feed errors makes a single broken provider silently invisible.
         # A dry run reports instead of failing -- it is a diagnostic, not a job.
@@ -176,7 +196,7 @@ def harvest_command(
     logger.info("bookworm harvest starting in continuous mode (every %ds)", interval)
     while True:
         try:
-            _report(_run_pass(provider, max_pages, dry_run), dry_run)
+            _harvest_pass(provider, max_pages, dry_run)
         except KeyboardInterrupt:
             logger.info("bookworm harvest stopped")
             return
@@ -223,11 +243,39 @@ FEEDS: dict[str, dict] = {
         "url": "https://www.betterworldbooks.com/opds",
         "id_strategy": "isbn",
         # No modified_since param, so this one is crawled in full each run.
+        "cursor_style": CURSOR_CLIENT,
+    },
+    "bookdash": {
+        # A non-OPDS source: the harvester dispatches on feed_type to the
+        # BookdashAdapter, which scrapes the HTML site behind this sitemap. See
+        # openlibrary/bookworm/adapters/bookdash.py and the README.
+        "url": "https://bookdash.org/books-sitemap.xml",
+        "feed_type": "bookdash",
+        # Unused by the scraper (id_strategy is an OPDS-parser concept); the
+        # BookdashAdapter derives its id from the page slug. Recorded for clarity.
+        "id_strategy": "slug",
+        # No modified_since param; full crawl of the sitemap each run, filtered on
+        # our side by each URL's <lastmod>.
+        "cursor_style": CURSOR_CLIENT,
+    },
+    "standard_ebooks": {
+        # OPDS 2.0 via content negotiation (the harvester sends
+        # Accept: application/opds+json). /all is the crawlable whole catalogue.
+        "url": "https://standardebooks.org/feeds/opds/all",
+        "id_strategy": "standard_ebooks",
+        # Standard Ebooks has no modified_since param, so crawl in full each run
+        # and filter client-side. The catalogue is small (~1k), so this is cheap.
         "cursor_style": "client",
+        # The Feed Registry's first AUTHENTICATED source. HTTP Basic, username =
+        # API key, blank password. The row stores only the NAME of the config
+        # key; the secret lives solely in olsystem's openlibrary.yml and is read
+        # by name at harvest time (see harvest._resolve_auth). Never committed,
+        # never stored here, never logged.
+        "auth": {"scheme": "http_basic", "username_from_config": "standard_ebooks_key"},
     },
 }
 
-DEFAULT_PROVIDERS = ("lenny", "project_gutenberg")
+DEFAULT_PROVIDERS = ("lenny", "project_gutenberg", "bookdash")
 """Registered by default.
 
 Better World Books is deliberately excluded. As of 2026-09-05 its feed returns
@@ -237,6 +285,10 @@ denying it -- the access log shows the CONNECT allowed and tunnelled
 Whether that is IP reputation or bot-signature is not established. Registering
 it would make every harvest pass report a failing feed; add it with
 ``--provider betterworldbooks`` once BWB allowlists us.
+
+Standard Ebooks is also excluded: it is authenticated, so it must not be
+activated until ``standard_ebooks_key`` is provisioned in ``olsystem`` and the
+feed has been dry-run. Register it with ``--provider standard_ebooks``.
 """
 
 
@@ -309,7 +361,7 @@ def register_command(
             )
 
         existing = FeedRegistry.find(name, spec["url"])
-        extra = {k: v for k, v in spec.items() if k not in ("url", "id_strategy", "cursor_style")}
+        extra = {k: v for k, v in spec.items() if k not in ("url", "id_strategy", "cursor_style", "feed_type")}
         if existing:
             # register() is idempotent and returns the existing row WITHOUT
             # touching its data blob, so connector config added to FEEDS after a
@@ -319,6 +371,12 @@ def register_command(
             drift = {
                 k: v for k, v in {"id_strategy": spec["id_strategy"], "cursor_style": spec["cursor_style"], **extra}.items() if (existing.data or {}).get(k) != v
             }
+            # feed_type is a column, not part of the data blob, so it misses the
+            # comparison above; without this a changed feed_type would silently
+            # keep dispatching the old adapter (see registry.FEED_TYPE_OPDS).
+            feed_type = spec.get("feed_type", FEED_TYPE_OPDS)
+            if existing.feed_type != feed_type:
+                drift["feed_type"] = feed_type
             if drift:
                 logger.warning(
                     "%s is registered with stale connector config; %s will NOT be applied. Delete the row and re-register to pick it up.",
@@ -328,6 +386,7 @@ def register_command(
         feed: FeedRegistry | None = FeedRegistry.register(
             name,
             spec["url"],
+            feed_type=spec.get("feed_type", FEED_TYPE_OPDS),
             id_strategy=spec["id_strategy"],
             cursor_style=spec["cursor_style"],
             data=extra or None,
@@ -446,7 +505,15 @@ def preview_command(
         raise SystemExit(1)
     feed = feeds[0]
 
-    session = harvest.build_session()
+    # preview pages the feed as OPDS 2.0 (edition-match diagnostics); a non-OPDS
+    # source has no comparable pass, so fail clearly rather than crash on JSON.
+    if (feed.feed_type or FEED_TYPE_OPDS) != FEED_TYPE_OPDS:
+        logger.error("preview only supports OPDS feeds; %r is feed_type=%r", provider, feed.feed_type)
+        raise SystemExit(1)
+
+    # Route through _session_for so preview authenticates the same way a harvest
+    # does -- otherwise previewing an authenticated feed (Standard Ebooks) 401s.
+    session = harvest._session_for(feed, None)
     parser_feed = feed.to_feed()
     records = []
     for page in harvest.iter_pages(feed.url, session):

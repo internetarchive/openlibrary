@@ -71,7 +71,10 @@ $def diff_display(name, value):
         $value
     $else:
         $if name == "links":
-            <a href="$value.url">$value.title</a>
+            $if is_http_url(value.url):
+                <a href="$value.url">$value.title</a>
+            $else:
+                $value.title
             <span style="display: block" class="link wrap">$value.url</span>
         $elif name == "excerpts":
             <span>$value.excerpt</span>

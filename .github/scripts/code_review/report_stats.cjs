@@ -3,6 +3,8 @@
 // writes stats.json for the `report` and `publish` jobs, and checks the alert thresholds.
 'use strict';
 
+const { rereviews } = require('./shared.cjs');
+
 const BOT = 'openlibrary-bot';
 const WORKFLOWS = ['code_review_action.yml', 'code_review_awaiting.yml'];
 // A merged PR that touched any of these could have fixed a review bot failure.
@@ -72,7 +74,8 @@ const failureCause = messages => {
 function summarizeRuns(runs, w) {
     const out = { total: 0, skipped: 0, success: 0, failure: 0, cancelled: 0, by_workflow: {}, jobs: {}, failures: [] };
     for (const r of runs) {
-        if (!inWindow(r.created_at, w)) continue;
+        // A run with no conclusion is still going.
+        if (!inWindow(r.created_at, w) || !r.conclusion) continue;
         out.total++;
         const wf = (out.by_workflow[r.workflow] ||= { total: 0, skipped: 0, success: 0, failure: 0 });
         wf.total++;
@@ -95,6 +98,10 @@ function summarizeRuns(runs, w) {
                 });
             }
             s.durations.push(seconds(j.started_at, j.completed_at));
+        }
+        // A run can fail with no failed job, e.g. startup_failure when GitHub never started it.
+        if (c === 'failure' && !(r.jobs || []).some(j => j.conclusion === 'failure')) {
+            out.failures.push({ workflow: r.workflow, job: '(none)', cause: r.conclusion, message: '', run_url: r.html_url, at: r.created_at });
         }
     }
     for (const s of Object.values(out.jobs)) {
@@ -158,9 +165,18 @@ function summarizeReviews(prs, w) {
             const c = t.comments.nodes[0];
             return c && c.author && c.author.login === BOT && inWindow(c.createdAt, w) && parseFindingHeader(c.body);
         });
-        if (!reviews.length && !threads.length) continue;
+        // Re-reviews with nothing new, added to the bot's latest review instead of posted (see post.cjs), by when they ran.
+        const added = (pr.reviews.nodes || [])
+            .filter(r => r.author && r.author.login === BOT)
+            .flatMap(r => rereviews(r.body))
+            .filter(r => inWindow(r.at, w)).length;
+        if (!reviews.length && !threads.length && !added) continue;
         out.prs_reviewed++;
-        const row = { number: pr.number, title: pr.title, url: pr.url, state: pr.merged ? 'MERGED' : pr.state, reviews: reviews.length, findings: [] };
+        if (added) {
+            out.reviews += added;
+            out.states.ADDED_TO_EARLIER_REVIEW = (out.states.ADDED_TO_EARLIER_REVIEW || 0) + added;
+        }
+        const row = { number: pr.number, title: pr.title, url: pr.url, state: pr.merged ? 'MERGED' : pr.state, reviews: reviews.length + added, findings: [] };
         for (const r of reviews) {
             out.reviews++;
             out.states[r.state] = (out.states[r.state] || 0) + 1;
@@ -213,7 +229,7 @@ function checkThresholds({ runs, reviews }, t = THRESHOLDS, fixed = new Set()) {
     return alerts;
 }
 
-// What a PR changed in the review bot's files, as one diff, cut to `max` characters. PR descriptions
+// What a PR changed in the review bot's files, as one diff, cut to `limit` characters. PR descriptions
 // often don't say which failures a change fixes; the diff does (a removed error message, a new catch).
 const MAX_CHANGES = 5000;
 const botDiff = files =>
@@ -221,9 +237,9 @@ const botDiff = files =>
         .filter(f => BOT_PATHS.some(p => f.filename === p || f.filename.startsWith(`${p}/`)))
         .map(f => `--- ${f.filename}\n${f.patch || '(no textual diff)'}`)
         .join('\n');
-const botChanges = (files, max = MAX_CHANGES) => {
+const botChanges = (files, limit = MAX_CHANGES) => {
     const diff = botDiff(files);
-    return diff.length > max ? `${diff.slice(0, max)}\n[cut at ${max} characters]` : diff;
+    return diff.length > limit ? `${diff.slice(0, limit)}\n[cut at ${limit} characters]` : diff;
 };
 
 // The start of an error message, as it would appear in the code that raised it, or null if too
@@ -265,7 +281,7 @@ async function collect({ github, context, core, require, process }) {
         const list = await github.paginate(github.rest.actions.listWorkflowRuns, { owner, repo, workflow_id: workflow, created: `>=${since}`, per_page: 100 });
         for (const r of list) {
             const run = { workflow, event: r.event, conclusion: r.conclusion, created_at: r.created_at, html_url: r.html_url, jobs: [] };
-            if (r.conclusion !== 'skipped') {
+            if (r.conclusion !== 'skipped' && r.conclusion !== 'startup_failure') {
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: r.id, per_page: 100 });
                 for (const j of jobs) {
                     let cause, message;
@@ -334,7 +350,7 @@ async function collect({ github, context, core, require, process }) {
         current,
         previous
     };
-    require('fs').writeFileSync('stats.json', JSON.stringify(stats, null, 2));
+    require('node:fs').writeFileSync('stats.json', JSON.stringify(stats, null, 2));
     core.info(`Collected ${current.runs.total} runs and ${current.reviews.reviews} reviews; ${stats.alerts.length} alert(s).`);
 }
 

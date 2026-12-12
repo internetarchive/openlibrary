@@ -151,3 +151,13 @@ def test_unexpected_error_is_recorded_as_internal_error(import_item, import_clie
 def test_import_request_rejects_zero_attempts(import_item):
     with pytest.raises(ValueError, match="at least 1"):
         manage_imports.ol_import_request(import_item, retries=0)
+
+
+def test_import_bot_identifies_itself(monkeypatch):
+    monkeypatch.setattr(manage_imports, "_session_cookie", "session=abc")
+    manage_imports.get_ol.cache_clear()
+    try:
+        ol = manage_imports.get_ol("https://openlibrary.org")
+    finally:
+        manage_imports.get_ol.cache_clear()
+    assert ol.user_agent.startswith("OpenLibraryImportBot ")

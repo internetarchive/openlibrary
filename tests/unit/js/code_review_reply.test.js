@@ -110,3 +110,13 @@ test('decline and skipped: fixed text with the PR PAT, no model, nothing else', 
         assert.equal(j.steps[0].with['sparse-checkout'], '/.github/scripts/\n/.pr_agent.toml\n', name);
     }
 });
+
+// ========================= stacked PRs =========================
+test('stacked: dispatches the review with only contents: read and actions: write, no PAT or model', () => {
+    const j = workflow.jobs.stacked;
+    assert.deepEqual(j.permissions, { contents: 'read', actions: 'write' });
+    const text = JSON.stringify(j);
+    assert.doesNotMatch(text, /claude-code-action/);
+    assert.equal(text.match(/secrets\.\w+/g), null);
+    assert.match(text, /dispatchStackedReview/);
+});

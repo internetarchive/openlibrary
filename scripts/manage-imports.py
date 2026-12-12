@@ -14,7 +14,6 @@ import requests
 from openlibrary.api import OLError, OpenLibrary
 from openlibrary.config import load_config
 from openlibrary.core.env import get_ol_env
-from openlibrary.core.ia import get_candidate_ocaids
 from openlibrary.core.imports import Batch, ImportItem
 from openlibrary.utils.retry import RetryStrategy
 
@@ -23,6 +22,7 @@ logger = logging.getLogger("openlibrary.importer")
 # Seconds to wait on one import request. Without it, requests never raises
 # Timeout and a stalled connection would block a worker forever.
 IMPORT_REQUEST_TIMEOUT = 120
+USER_AGENT = "OpenLibraryImportBot (+https://github.com/internetarchive/openlibrary/blob/master/scripts/manage-imports.py)"
 
 
 # Set in import-all pool workers, which reuse the parent's session rather than
@@ -32,7 +32,7 @@ _session_cookie: str | None = None
 
 @functools.cache
 def get_ol(servername: str) -> OpenLibrary:
-    ol = OpenLibrary(servername)
+    ol = OpenLibrary(servername, user_agent=USER_AGENT)
     if _session_cookie:
         ol.cookie = _session_cookie
     elif get_ol_env().LOCAL_DEV:
@@ -159,22 +159,6 @@ def import_ocaids(*ocaids, **kwargs):
             logger.error(f"{ocaid} is not found in the import queue")
 
 
-def add_new_scans(args):
-    """Adds new scans from yesterday."""
-    if args:
-        datestr = args[0]
-        yyyy, mm, dd = datestr.split("-")
-        date = dt.date(int(yyyy), int(mm), int(dd))
-    else:
-        # yesterday
-        date = dt.date.today() - dt.timedelta(days=1)
-
-    items = list(get_candidate_ocaids(date))
-    batch_name = f"new-scans-{date.year:04}{date.month:02}"
-    batch = Batch.find(batch_name) or Batch.new(batch_name)
-    batch.add_items(items)
-
-
 def import_batch(args, **kwargs):
     servername = kwargs.get("servername")
     require_marc = not kwargs.get("no_marc", False)
@@ -262,8 +246,6 @@ def main():
         return import_ocaids(*args, **flags)
     if cmd == "add-items":
         return add_items(*args)
-    elif cmd == "add-new-scans":
-        return add_new_scans(args)
     elif cmd == "import-batch":
         return import_batch(args, **flags)
     elif cmd == "import-all":

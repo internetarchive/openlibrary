@@ -4,12 +4,10 @@
     via get_carousel_card_data() (see partials.py) — like
     ReadingGoalProgressPartial — since Jinja has no `hasattr` and some checks
     (get_cover_url, get_waitinglist_size) can hit the DB.
-
-    LoanStatus is still Templetor (bridged) per issue #13570;
-    `loan_status_html` is pre-rendered in Python via render_macro("LoanStatus").
 #}
 {% from "TruncateString.html.jinja" import truncate_string %}
 {% from "FormatExpiry.html.jinja" import format_expiry %}
+{% from "LoanStatus.html.jinja" import loan_status as loan_status_cta %}
 {# In <ol-book-cover> the badge goes in the overlay slot, so it tracks the artwork. #}
 {% macro loan_badge(slot=none) %}
     {% if loan %}
@@ -88,13 +86,12 @@
         </div>
     {% endif %}
     <div class="ol-action-row">
-        <div class="ol-macro-wrapper">{{ loan_status_html }}</div>
+        <div class="ol-macro-wrapper">{{ loan_status_cta(loan_status) }}</div>
         {% if loan and loan.get('resource_type') == 'bookreader' %}
             <div class="ol-return-wrapper cta-button-group">
                 <form action="/borrow/ia/{{ loan.get('ocaid') }}"
                       method="post"
-                      class="return-form"
-                      data-i18n="{{ return_confirm_i18n }}">
+                      class="return-form">
                     <input type="hidden" name="action" value="return" />
                     <input type="hidden" name="redirect" value="{{ request_fullpath }}" />
                     <button type="submit"

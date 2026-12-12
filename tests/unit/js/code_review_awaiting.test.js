@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const load = createRequire(import.meta.url);
 const SCRIPTS = join(here, '..', '..', '..', '.github', 'scripts', 'code_review');
-const { markAwaiting, requestAfterQuiet } = load(join(SCRIPTS, 'awaiting.cjs'));
+const { markAwaiting, requestAfterQuiet, dispatchStackedReview } = load(join(SCRIPTS, 'awaiting.cjs'));
 const config = load(join(SCRIPTS, 'config.cjs'));
 
 const SHA = c => c.repeat(40);
@@ -69,7 +69,10 @@ test('a push to a reviewed PR says a review will start, and asks for one after t
     assert.equal(posted.length, 1);
     assert.equal(posted[0].state, 'pending');
     assert.equal(posted[0].sha, SHA('a'));
-    assert.match(posted[0].description, /A review starts after 10 minutes/);
+    assert.match(
+        posted[0].description,
+        /^\d\d:\d\d UTC: review starts if there are no more pushes\. To start it now, re-request review from openlibrary-bot\.$/
+    );
     assert.equal(minutes, '10');
 });
 test('push reviews off: a reviewed PR asks for a re-request instead', async () => {
@@ -110,6 +113,11 @@ test('push_trigger_ignore_bot_commits: a bot push is not reviewed', async () => 
         settings({ push_trigger_ignore_bot_commits: false })
     );
     assert.equal(minutes, '10');
+});
+test("push_trigger_ignore_bot_commits: pre-commit.ci's autofix push is reviewed like the author's", async () => {
+    const { posted, minutes } = await mark(mockGitHub({ reviews: reviewed }), context('synchronize', { login: 'pre-commit-ci[bot]', type: 'Bot' }));
+    assert.equal(minutes, '10');
+    assert.match(posted[0].description, /^\d\d:\d\d UTC: review starts /);
 });
 test('push_trigger_ignore_merge_commits: a push that only merges the base branch is not reviewed', async () => {
     const baseMerge = { reviews: reviewed, parents: [SHA('p'), SHA('m')], cmpStatus: 'ahead' };
@@ -160,8 +168,87 @@ test('requests nothing if a review was requested by hand while waiting', async (
         assert.equal(gh.calls.requested.length, 0, status.description);
     }
 });
-test('a PR with the no-automation label is not reviewed on push', async () => {
-    const { posted, minutes } = await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { labels: [{ name: 'no-automation' }] }));
+test('a PR with the Bot: No Automation label is not reviewed on push', async () => {
+    const { posted, minutes } = await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { labels: [{ name: 'Bot: No Automation' }] }));
     assert.equal(minutes, undefined);
     assert.match(posted[0].description, /Re-request review from openlibrary-bot/);
+});
+test('a PR with the Bot: Fast Review label is reviewed without waiting', async () => {
+    const { posted, minutes } = await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { labels: [{ name: 'Bot: Fast Review' }] }));
+    assert.equal(minutes, '0');
+    assert.match(posted[0].description, /^\d\d:\d\d UTC: review starts now/);
+    assert.ok(posted[0].description.length <= 140);
+});
+test('a PR linked to an issue with the Bot: Fast Review label is reviewed without waiting', async () => {
+    const gh = mockGitHub({ reviews: reviewed });
+    gh.github.rest.issues = { get: async ({ issue_number }) => ({ data: { labels: issue_number === 7 ? [{ name: 'Bot: Fast Review' }] : [] } }) };
+    const ctx = context('synchronize', undefined, { body: 'Closes #7', head: { sha: SHA('a'), ref: 'x' } });
+    const { minutes } = await mark(gh, ctx);
+    assert.equal(minutes, '0');
+});
+test('an unreadable linked issue is logged and the push waits as usual', async () => {
+    const gh = mockGitHub({ reviews: reviewed });
+    gh.github.rest.issues = {
+        get: async () => {
+            throw new Error('Not Found');
+        }
+    };
+    const logged = [];
+    const c = { ...core(), info: m => logged.push(m) };
+    const ctx = context('synchronize', undefined, { body: 'Part of #7', head: { sha: SHA('a'), ref: 'x' } });
+    await markAwaiting({ github: gh.github, context: ctx, core: c, settings: settings(), runUrl: 'u' });
+    assert.equal(c.out.review_after_minutes, '10');
+    assert.ok(logged.some(m => m.includes('#7') && m.includes('Not Found')));
+});
+test('the Bot: Fast Review label does not start a first review', async () => {
+    const { minutes } = await mark(mockGitHub({ reviews: [] }), context('synchronize', undefined, { labels: [{ name: 'Bot: Fast Review' }] }));
+    assert.equal(minutes, undefined);
+});
+
+test('a push to a reviewed PR stacked on another branch waits and re-requests like any other', async () => {
+    const ctx = context();
+    ctx.payload.repository = { default_branch: 'master' };
+    ctx.payload.pull_request.base = { ref: 'feature' };
+    assert.equal((await mark(mockGitHub({ reviews: reviewed }), ctx)).minutes, '10');
+});
+test('dispatchStackedReview: starts the review workflow on the default branch for this PR', async () => {
+    const calls = [];
+    const github = { rest: { actions: { createWorkflowDispatch: async a => calls.push(a) } } };
+    const ctx = {
+        repo: { owner: 'o', repo: 'r' },
+        payload: { repository: { default_branch: 'master' }, pull_request: { number: 7, base: { ref: 'feature' } } }
+    };
+    await dispatchStackedReview({ github, context: ctx, core: core() });
+    assert.deepEqual(calls, [{ owner: 'o', repo: 'r', workflow_id: 'code_review_action.yml', ref: 'master', inputs: { pr_number: '7' } }]);
+});
+
+test('the waiting status names the time the review starts, in UTC', async () => {
+    const gh = mockGitHub({ reviews: reviewed });
+    const c = core();
+    const now = Date.parse('2026-11-20T21:25:50Z');
+    await markAwaiting({ github: gh.github, context: context(), core: c, settings: settings(), runUrl: 'u', now });
+    assert.equal(
+        gh.calls.statuses[0].description,
+        '21:35 UTC: review starts if there are no more pushes. To start it now, re-request review from openlibrary-bot.'
+    );
+    assert.ok(gh.calls.statuses[0].description.length <= 140);
+});
+test('after the wait, the new waiting text is recognised too; a hand-started review is not followed by another', async () => {
+    const fresh = [
+        {
+            context: 'code-review',
+            state: 'pending',
+            description: '21:35 UTC: review starts if there are no more pushes. To start it now, re-request review from openlibrary-bot.'
+        }
+    ];
+    let gh = mockGitHub({ statuses: fresh });
+    await requestAfterQuiet({ github: gh.github, context: context(), core: core(), minutes: 10, sleep: async () => {} });
+    assert.equal(gh.calls.requested.length, 1);
+    const previous = [{ ...fresh[0], description: 'Waiting for pushes to stop. Review starts ~21:35 UTC, or comment @openlibrary-bot review to start now.' }];
+    gh = mockGitHub({ statuses: previous });
+    await requestAfterQuiet({ github: gh.github, context: context(), core: core(), minutes: 10, sleep: async () => {} });
+    assert.equal(gh.calls.requested.length, 1, 'the previous waiting text is still recognised');
+    gh = mockGitHub({ statuses: [{ context: 'code-review', state: 'pending', description: 'Review in progress.' }] });
+    await requestAfterQuiet({ github: gh.github, context: context(), core: core(), minutes: 10, sleep: async () => {} });
+    assert.equal(gh.calls.requested.length, 0, 'someone commented to start it already');
 });

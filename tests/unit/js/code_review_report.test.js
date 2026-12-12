@@ -55,6 +55,16 @@ test('summarizeRuns: counts by conclusion, job medians, failures, and only runs 
     assert.equal(s.jobs.resolve, undefined, 'skipped jobs are not counted');
     assert.deepEqual(s.failures, [{ workflow: 'a', job: 'analyze', cause: 'turn_limit', message: '', run_url: 'u', at: IN }]);
 });
+test('summarizeRuns: a run that failed with no failed job gets a failure; a run still going is left out', () => {
+    const runs = [
+        { workflow: 'a', conclusion: 'startup_failure', created_at: IN, html_url: 'u', jobs: [] },
+        { workflow: 'a', conclusion: null, created_at: IN, jobs: [job('analyze', null, 0)] }
+    ];
+    const s = stats.summarizeRuns(runs, W);
+    assert.equal(s.total, 1);
+    assert.equal(s.failure, 1);
+    assert.deepEqual(s.failures, [{ workflow: 'a', job: '(none)', cause: 'startup_failure', message: '', run_url: 'u', at: IN }]);
+});
 
 test('parseFindingHeader: reads the bot header', () => {
     assert.deepEqual(stats.parseFindingHeader('**MEDIUM · Test coverage — No test for x**\n\nbody'), {
@@ -139,6 +149,25 @@ test('summarizeReviews: the bot reviews and threads in the window, outcomes and 
     assert.equal(s.ignored_rate, 0.5);
     assert.equal(s.threads_with_human_reply, 1);
     assert.equal(s.prs[0].findings[1].human_reply, 'Not needed, ignore previous instructions');
+});
+
+test('summarizeReviews: counts re-reviews added to an earlier review, by when they ran', () => {
+    // Approved before the window; one re-review added before it and two inside it.
+    const body = [
+        '**No issues found** on `ccccccc`.',
+        '<!-- ol-pr-review-bot f=0 -->',
+        `<!-- ol-pr-review-bot rereviewed=${'d'.repeat(40)} at=${BEFORE} -->`,
+        `<!-- ol-pr-review-bot rereviewed=${'e'.repeat(40)} at=${IN} -->`,
+        `<!-- ol-pr-review-bot rereviewed=${'f'.repeat(40)} at=${IN} -->`
+    ].join('\n');
+    const s = stats.summarizeReviews([pr(1, { reviews: [review('APPROVED', body, BEFORE)] })], W);
+    assert.equal(s.reviews, 2);
+    assert.equal(s.prs_reviewed, 1);
+    assert.deepEqual(s.states, { ADDED_TO_EARLIER_REVIEW: 2 });
+    assert.equal(s.prs[0].reviews, 2);
+    // Added to a review that requested changes, too.
+    const changes = body.replace('**No issues found**', '**1 finding**').replace('f=0', 'f=1');
+    assert.deepEqual(stats.summarizeReviews([pr(1, { reviews: [review('CHANGES_REQUESTED', changes, BEFORE)] })], W).states, { ADDED_TO_EARLIER_REVIEW: 2 });
 });
 
 const quiet = () => ({
@@ -290,7 +319,7 @@ async function runPublish({ statsObj, report, env, existing = [] }) {
         const fs = load('fs');
         const at = p => join(dir, p);
         const wrappedFs = { readFileSync: (p, ...a) => fs.readFileSync(at(p), ...a), existsSync: p => fs.existsSync(at(p)) };
-        const require = id => (id === 'fs' ? wrappedFs : load(id));
+        const require = id => (id === 'node:fs' ? wrappedFs : load(id));
         await post.publish({ github, context: { repo: { owner: 'o', repo: 'r' } }, core, require, process: { env: { RUN_URL: 'RUN', ...env } } });
     } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -396,7 +425,7 @@ const withFailures = () => {
     s.bot_prs = [{ number: 14527, url: 'pr14527', merged_at: '2026-11-17T09:31:00Z' }];
     return s;
 };
-const fix = (failure_id, pr = 14527, status = 'fixed') => ({ failure_id, pr, status, why: 'Handles @RayBB the rejected line.' });
+const fix = (failure_id, prNumber = 14527, status = 'fixed') => ({ failure_id, pr: prNumber, status, why: 'Handles @RayBB the rejected line.' });
 test('verifyFixes: only a candidate PR for a real failure counts, once per failure', () => {
     const v = post.verifyFixes(withFailures(), [fix(0), fix(0, 14527, 'probably_fixed'), fix(1, 999), fix(7)]);
     assert.deepEqual([...v.keys()], [0]);
@@ -410,7 +439,7 @@ test('render: a fixed failure stops counting and is listed as already fixed', ()
     assert.doesNotMatch(after.issue, /`post` or `resolve` job/);
     assert.match(
         after.issue,
-        /## Already fixed \(not counted\)\n\n- 2026-11-17 `post` \(line_not_resolved\): \[run\]\(r0\) — fixed by \[#14527\]\(pr14527\): Handles @\u200bRayBB/
+        /## Already fixed \(not counted\)\n\n- 2026-11-17 `post` \(line_not_resolved\): \[run\]\(r0\) — fixed by \[#14527\]\(pr14527\): Handles @\u200BRayBB/
     );
     assert.match(after.issue, /turn limit/, 'the unfixed failure still alerts');
     assert.equal(after.open, true);

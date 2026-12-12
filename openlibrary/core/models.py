@@ -35,7 +35,7 @@ from openlibrary.core.ratings import Ratings
 from openlibrary.core.vendors import get_amazon_metadata
 from openlibrary.core.wikidata import WikidataEntity, get_wikidata_entity
 from openlibrary.plugins.upstream.utils import get_identifier_config
-from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name
+from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name, server_timing
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10, to_isbn_13
 from openlibrary.utils.request_context import get_print_disabled, site, visitor
 
@@ -51,6 +51,11 @@ if TYPE_CHECKING:
 SubjectType = Literal["subject", "place", "person", "time"]
 
 logger = logging.getLogger("openlibrary.core")
+
+# Every ("d" + key, sub) memoize shares one cache entry holding all its sub-keys, and each write stores the whole entry with
+# its own expiry. Sites must pass this same value so that no site's expiry replaces another's. Bounds how long a missed
+# invalidation can leave the entry stale.
+DATA_ENTRY_EXPIRES = 60 * 60
 
 
 def _get_ol_base_url() -> str:
@@ -68,12 +73,18 @@ class Image:
         self.category = category
         self.id = id
 
-    def info(self, fetch_author: bool = True) -> dict[str, Any] | None:
+    def info(self, fetch_author: bool = True, *, timeout: float = 1, strict: bool = False) -> dict[str, Any] | None:
+        """Coverstore metadata, or None for an unknown image; `strict` raises instead of returning None when the coverstore can't answer."""
         url = f"{get_coverstore_url()}/{self.category}/id/{self.id}.json"
         if url.startswith("//"):
             url = "http:" + url
         try:
-            d = requests.get(url, timeout=1).json()
+            with server_timing.timed("coverstore-info") as call:
+                response = requests.get(url, timeout=timeout)
+                call.failed = response.status_code >= 500
+            if response.status_code == 404:
+                return None
+            d = response.json()
             d["created"] = parse_datetime(d["created"])
             if fetch_author:
                 if d["author"] == "None":
@@ -83,6 +94,8 @@ class Image:
             return web.storage(d)
         except requests.exceptions.RequestException, OSError:
             # coverstore is down
+            if strict:
+                raise
             return None
 
     def get_aspect_ratio(self) -> float | None:
@@ -131,7 +144,7 @@ class Thing(client.Thing):
 
         return history
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "h"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
     def _get_history_preview(self) -> dict[str, list[dict]]:
         h = {}
         if self.revision < 5:
@@ -213,7 +226,7 @@ class Thing(client.Thing):
             lists = safesort(lists, reverse=True, key=lambda list: list.last_modified)
         return lists
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=50, offset=0)
 
@@ -532,7 +545,7 @@ class Work(Thing):
     __str__ = __repr__
 
     @functools.cached_property
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "e"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
     def edition_count(self):
         return self._site._request("/count_editions_by_work", data={"key": self.key})
 
@@ -774,8 +787,10 @@ class Work(Thing):
         grace_period_days: int = 7,
         cutoff_date: datetime = datetime(year=2017, month=1, day=1),
         test: bool = False,
-    ):
+    ) -> tuple[int, int]:
         """
+        Returns (redirects processed, redirects whose chain needed fixing).
+
         batch_size - how many records to fetch per batch
         start_offset - what offset to start from
         grace_period_days - ignore redirects created within period of days
@@ -807,7 +822,7 @@ class Work(Thing):
                 batch += 1
             current_date = current_date - timedelta(days=1)
 
-        logger.info(f"[update-redirects] Done, processed {total}, fixed {fixed}")
+        return total, fixed
 
 
 class AuthorRemoteIdConflictError(ValueError):
@@ -1039,7 +1054,7 @@ class User(Thing):
 
         return f"https://archive.org/services/img/{itemname}"
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"))
+    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=100, offset=0)
 
@@ -1361,5 +1376,3 @@ def register_types():
 
     types.register_type("^/usergroup/[^/]*$", "/type/usergroup")
     types.register_type("^/permission/[^/]*$", "/type/permission")
-
-    types.register_type("^/(css|js)/[^/]*$", "/type/rawtext")

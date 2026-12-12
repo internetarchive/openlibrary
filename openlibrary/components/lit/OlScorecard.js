@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import './OlIcon.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 let _idCounter = 0;
 
@@ -147,7 +148,7 @@ if (!customElements.get('ol-score-gauge')) {
  * @prop {String} labelExpand - Accessible label for the collapsed badge button, use `{name}`, `{percentage}` (default: "{name}: {percentage}%. Click to expand.")
  * @prop {String} labelCollapse - Accessible label for the header collapse button (default: "Collapse")
  * @prop {Boolean} outdated - Whether the solr record is stale relative to the database. Default `false`. Presence of the attribute shows a warning banner at the top of the expanded card; no banner is shown otherwise.
- * @prop {String} labelOutdated - Warning banner text shown when outdated (default: "This record has been edited and is not yet reflected in Solr. It should update in a minute or so.")
+ * @prop {String} labelOutdated - Warning banner text shown when outdated (default: "This record was recently edited and this scorecard is outdated. It should update in a minute or so.")
  *
  * @example
  * <ol-scorecard expanded results='{"name":"Edition Scorecard","score":40,"maxScore":100,"sections":[{"name":"Access","score":40,"maxScore":100,"checks":[{"description":"Has title","details":"...","score":40,"passing":true}]}]}'></ol-scorecard>
@@ -170,7 +171,7 @@ export class OlScorecard extends LitElement {
     static styles = css`
         :host {
             display: inline-block;
-            border: var(--border-card, 1px solid #ddd);
+            border: var(--border-card);
             border-radius: var(--border-radius-pill, 9999px);
             padding: 0;
         }
@@ -337,7 +338,7 @@ export class OlScorecard extends LitElement {
 
         .check {
             font-size: var(--font-size-body-medium, 14px);
-            border-bottom: var(--border-divider, 1px solid #ddd);
+            border-bottom: var(--border-divider);
         }
 
         .check:last-child {
@@ -345,14 +346,14 @@ export class OlScorecard extends LitElement {
         }
 
         .check[open] {
-            border: var(--border-card, 1px solid #ddd);
+            border: var(--border-card);
             border-radius: var(--border-radius-md, 6px);
             margin: var(--spacing-stack-xs, 4px) 0;
             padding: 0 var(--spacing-inset-sm, 8px);
         }
 
         .check[open] + .check {
-            border-top: var(--border-divider, 1px solid #ddd);
+            border-top: var(--border-divider);
         }
 
         .check summary {
@@ -414,14 +415,14 @@ export class OlScorecard extends LitElement {
         super();
         this.results = null;
         this.expanded = false;
-        this.labelTotal = 'Total';
-        this.labelFailingChecks = 'Failing Checks ({count})';
-        this.labelPassingChecks = 'Passing Checks ({count})';
-        this.labelPoints = '{score} points';
-        this.labelExpand = '{name}: {percentage}%. Click to expand.';
-        this.labelCollapse = 'Collapse';
+        this.labelTotal = _('Total');
+        this.labelFailingChecks = _('Failing Checks ({count})');
+        this.labelPassingChecks = _('Passing Checks ({count})');
+        this.labelPoints = _('{score} points');
+        this.labelExpand = _('{name}: {percentage}%. Click to expand.');
+        this.labelCollapse = _('Collapse');
         this.outdated = false;
-        this.labelOutdated = 'This record has been edited and is not yet reflected in Solr. It should update in a minute or so.';
+        this.labelOutdated = _('This record was recently edited and this scorecard is outdated. It should update in a minute or so.');
         this._activeSection = 0;
         this._panelIdPrefix = `ol-scorecard-${++_idCounter}`;
     }
@@ -432,7 +433,7 @@ export class OlScorecard extends LitElement {
      * @returns {String}
      */
     _interpolateLabel(template, values) {
-        return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
+        return template.replace(/\{(\w+)\}/g, (_match, key) => values[key] ?? '');
     }
 
     /**
