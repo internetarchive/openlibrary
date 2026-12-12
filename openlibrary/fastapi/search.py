@@ -19,6 +19,7 @@ from pydantic import (
     model_validator,
 )
 
+from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_acquisitions
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import fulltext_search_async, resolve_language
@@ -843,8 +844,17 @@ class SortLinks:
     def from_request(cls, request: Request, user: CurrentUserDep) -> Self:
         return cls(request.url.path, dict(request.query_params), req_context.get().is_bot, bool(user and user.is_librarian))
 
-    def menu(self, selected_sort: str | None, *, scheme: SortScheme) -> SortMenu:
-        return SortMenu.build(selected_sort, path=self.path, params=self.params, scheme=scheme, can_see_beta_sorts=self.is_librarian, is_bot=self.is_bot)
+    def menu(self, selected_sort: str | None, *, scheme: SortScheme, param: str = "sort", default_sort: str = "relevance") -> SortMenu:
+        return SortMenu.build(
+            selected_sort,
+            path=self.path,
+            params=self.params,
+            scheme=scheme,
+            param=param,
+            default_sort=default_sort,
+            can_see_beta_sorts=self.is_librarian,
+            is_bot=self.is_bot,
+        )
 
 
 SortLinksDep = Annotated[SortLinks, Depends(SortLinks.from_request)]
@@ -886,18 +896,27 @@ def lists_search_title(q: str) -> str:
 
 
 @pages.get("/search/lists")
-async def search_lists(nav: SearchNavDep, user: CurrentUserDep, q: str = "", page: int = 1) -> SitePage:
+async def search_lists(
+    nav: SearchNavDep,
+    sort_links: SortLinksDep,
+    user: CurrentUserDep,
+    q: str = "",
+    page: int = 1,
+    sort: ListSortOption = "",  # type: ignore[valid-type]
+    list_type: Annotated[Literal["all", "user_list", "community_list", "series"], Query(alias="type")] = "all",
+) -> SitePage:
     # TODO: Retire the web.py `list_search` handler (it still serves /search/lists
     # in production) once production routes /search/lists here.
     page = max(1, page)
     limit = 20  # Can't set fields or limit when rendering html
     response = await run_solr_query_async(
         ListSearchScheme(),
-        {"q": q},
+        # A type picked without a query browses every list of that type
+        {"q": q or ("*:*" if list_type != "all" else ""), "type": list_type},
         offset=(page - 1) * limit,
         rows=limit,
         fields="key",
-        sort="",
+        sort=sort,
         request_label="LIST_SEARCH",
     )
     lists = site.get().get_many([doc["key"] for doc in response.docs])
@@ -906,6 +925,8 @@ async def search_lists(nav: SearchNavDep, user: CurrentUserDep, q: str = "", pag
         "search/lists.html.jinja",
         nav=nav,
         q=q,
+        sort_menu=sort_links.menu(sort, scheme="lists"),
+        type_menu=sort_links.menu(list_type, scheme="list_types", param="type", default_sort="all"),
         search_response=response,
         previews=[lst.card(user.key if user else None) for lst in lists],
         commified_num_found=commify(response.num_found),
@@ -938,6 +959,7 @@ class InsideSearchParams(BaseModel):
     )
     readable: str = Field("", description="'true' keeps only hits on readable (public or borrowable) scans.")
     phrase: str = Field("true", description="'false' searches all the words instead of the exact phrase.")
+    debug: str = Field("", description="Any value shows how long each row's loan lookups took.")
 
 
 @dataclass(frozen=True)
@@ -999,6 +1021,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
     # get_reading_states() waits on async_bridge's loop thread, which stalls every
     # other request this worker is serving for the round trip.
     reading_states = await get_reading_states_async(user, hit_editions(data))
+    reader = get_current_user() if user else None
 
     body = render_inside_body(
         nav=nav,
@@ -1010,6 +1033,8 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
         phrase=phrase,
         data=data,
         reading_states=reading_states,
+        user=reader,
+        debug=bool(params.debug),
     )
     # The search pages size their covers and rows differently, so they set bodyclass just as the Templetor page did.
     return SitePage(body, page=PageMeta(title=inside_search_title(query), bodyclass=("search-page",)))
@@ -1073,6 +1098,7 @@ def publisher_search_query(q: str) -> dict[str, Any]:
         "facet_contains": q,
         "facet_contains_ignoreCase": "true",
         "rows": 0,
+        "request_label": "PUBLISHER_SEARCH",
     }
 
 

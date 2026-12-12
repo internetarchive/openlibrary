@@ -157,7 +157,7 @@ does not repair invalid or otherwise permanently failing records.
 
 ```bash
 COMPOSE_FILE="compose.yaml:compose.override.yaml:compose.near-prod.yaml" \
-  docker compose up -d web infobase db memcached home importbot
+  docker compose up -d web infobase db home importbot
 
 docker compose logs -f importbot
 ```

@@ -1,3 +1,4 @@
+from io import BytesIO
 from os.path import abspath, dirname, exists, join, pardir
 
 import pytest
@@ -52,6 +53,14 @@ def test_bad_image(image_dir):
 
     prefix = config.data_root + "/bad"
     assert coverlib.write_image(b"not an image", prefix) is None
+
+
+@pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
+def test_an_image_with_too_many_pixels_is_refused_and_removed(image_dir):
+    data = BytesIO()
+    Image.new("1", (12000, 12000)).save(data, "PNG")
+    assert coverlib.write_image(data.getvalue(), "bomb") is None
+    assert not exists(coverlib.find_image_path("bomb.jpg"))
 
 
 def test_resize_image_aspect_ratio():
@@ -241,3 +250,97 @@ def test_urldecode():
     assert utils.urldecode("http://google.com/") == ("http://google.com/", {})
     assert utils.urldecode("http://google.com/?") == ("http://google.com/", {})
     assert utils.urldecode("?q=bar") == ("", {"q": "bar"})
+
+
+# ---------------------------------------------------------------------------
+# Cover-upload URL restriction + redirect/address checks.
+# Defect 1: look-alike hosts pass the allow-list because of unescaped regex dots.
+# Defect 2: a once-validated URL follows redirects (and resolves) to internal
+# hosts with no per-hop / private-IP guard.
+# ---------------------------------------------------------------------------
+import socket as _socket
+
+import httpx
+
+
+def _fake_getaddrinfo(mapping):
+    """Deterministic, offline getaddrinfo stub: hostname -> IP via `mapping`;
+    IP literals pass straight through. Keeps these tests off the network."""
+
+    def _resolver(host, *args, **kwargs):
+        ip = mapping.get(host, host)
+        return [(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", (ip, 0))]
+
+    return _resolver
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # attacker-owned look-alike hosts (dash where the allow-list regex has an
+        # unescaped dot) — these are accepted on the unpatched tree (the bug).
+        "https://books-google.com/books?id=foo",
+        "https://m-media-amazon.com/images/I/51abc123.jpg",
+        "https://commons-wikimedia.org/wiki/File:Example.jpg",
+        "http://books-google.com/anything",
+    ],
+)
+def test_is_allowed_cover_url_rejects_lookalike_hosts(url):
+    # Defect 1: must be rejected once the regex dots are escaped.
+    assert utils.is_allowed_cover_url(url) is False
+
+
+@pytest.mark.asyncio
+async def test_download_external_image_blocks_redirect_to_internal(monkeypatch):
+    # Defect 2: an allow-listed URL that 302-redirects to an internal
+    # (cloud-metadata) host must NOT have the internal bytes fetched/returned.
+    def handler(request):
+        if request.url.host == "archive.org":
+            return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
+        return httpx.Response(200, content=b"INTERNAL-SECRET")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+        monkeypatch.setattr(utils, "get_async_session", lambda: client)
+        monkeypatch.setattr(_socket, "getaddrinfo", _fake_getaddrinfo({"archive.org": "142.250.1.1"}))
+        url = "https://archive.org/download/goody/page/cover.jpg"
+        with pytest.raises(utils.DisallowedCoverUrl):
+            await utils.download_external_image(url)
+
+
+@pytest.mark.asyncio
+async def test_download_external_image_blocks_allowed_host_resolving_to_private_ip(
+    monkeypatch,
+):
+    # Defect 2 (DNS-rebinding flavour): an allow-listed host that
+    # resolves to an RFC1918 address must be blocked before the connect.
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"INTERNAL-SECRET")),
+        follow_redirects=True,
+    ) as client:
+        monkeypatch.setattr(utils, "get_async_session", lambda: client)
+        monkeypatch.setattr(_socket, "getaddrinfo", _fake_getaddrinfo({"archive.org": "10.0.0.5"}))
+        url = "https://archive.org/download/goody/page/cover.jpg"
+        with pytest.raises(utils.DisallowedCoverUrl):
+            await utils.download_external_image(url)
+
+
+@pytest.mark.asyncio
+async def test_download_external_image_allows_legit_public_cover(monkeypatch):
+    # Regression guard: a genuine public cover host still downloads (no over-block,
+    # no double-check breakage). Passes on both trees.
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"\xff\xd8JPEGDATA")),
+        follow_redirects=True,
+    ) as client:
+        monkeypatch.setattr(utils, "get_async_session", lambda: client)
+        monkeypatch.setattr(
+            _socket,
+            "getaddrinfo",
+            _fake_getaddrinfo({"books.google.com": "142.250.1.1", "m.media-amazon.com": "143.204.1.1"}),
+        )
+        for url in (
+            "https://books.google.com/books/content?id=x&img=1",
+            "https://m.media-amazon.com/images/I/51abc123.jpg",
+        ):
+            body = await utils.download_external_image(url)
+            assert body == b"\xff\xd8JPEGDATA"

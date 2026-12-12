@@ -31,6 +31,7 @@ fi
 echo "Starting Solr updater"
 python scripts/solr_updater/solr_updater.py "$OL_CONFIG" \
     --state-file /solr-updater-data/$STATE_FILE \
+    --source "${SOLR_UPDATER_SOURCE:-database}" \
     --ol-url "$OL_URL" \
     "${OSP_ARGS[@]}" \
     --socket-timeout 1800 \

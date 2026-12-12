@@ -45,7 +45,7 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
-- **`fast_web` must be in your `up` list.** `docker compose up -d web infobase db memcached home
+- **`fast_web` must be in your `up` list.** `docker compose up -d web infobase db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
   at: http://0.0.0.0:8080` while `curl` returns `000`, because nothing is mapped. Check `docker ps`
@@ -66,9 +66,11 @@ Shift the ports, not the dependency graph.
 
 **Cover images 404 locally?** Set `coverstore_public_url: https://covers.openlibrary.org/` in `conf/openlibrary.yml` to pull from production instead.
 
-**Cache not clearing?** `docker compose restart memcached`
+**Cache not clearing?** `docker compose restart valkey` (the `valkey` service holds every cache, `openlibrary/core/async_cache.py`; list its keys with `docker compose exec valkey valkey-cli keys '*'`)
 
 **Config file:** `conf/openlibrary.yml` — add to `.git/info/exclude` so local changes don't show as dirty.
+
+**Typed settings:** settings declared in `openlibrary/settings.py` (so far only `from_address`) have a default in code. A value in `openlibrary.yml` overrides the default, and an env var named `OL_` + the setting name in upper case (e.g. `OL_FROM_ADDRESS`) overrides both. The loaded values are copied onto infogami's `config`, so `config.from_address` still works.
 
 ---
 

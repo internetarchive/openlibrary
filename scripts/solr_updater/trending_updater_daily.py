@@ -11,6 +11,7 @@ def fetch_works_trending_scores(current_day: int):
             "fl": "key,trending_score_hourly_sum",
             # /export needs a sort to work
             "sort": "key asc",
+            "ol.label": "TRENDING_UPDATER",
         },
         _timeout=None,  # No timeout for large datasets
     )

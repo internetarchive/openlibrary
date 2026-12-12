@@ -14,7 +14,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import spamcheck
 from openlibrary.plugins.upstream.addbook import safe_seeother, trim_doc
 from openlibrary.plugins.upstream.models import Tag
-from openlibrary.plugins.upstream.utils import render_template
+from openlibrary.plugins.upstream.utils import is_safe_redirect, render_template
 from openlibrary.utils.request_context import site
 
 
@@ -293,7 +293,7 @@ class tag_edit(delegate.page):
         try:
             tag.update(formdata)
             tag._save(comment=i._comment, action="edit-tag")
-            raise safe_seeother(i.redir or key)
+            raise safe_seeother(i.redir if is_safe_redirect(i.redir) else key)
         except (ClientException, ValidationException) as e:
             add_flash_message("error", str(e))
             return _render_tag_form(tag, is_editing=True, key=key, redirect=i.redir)

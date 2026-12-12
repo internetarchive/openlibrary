@@ -15,10 +15,11 @@ secret_key: xxx
 plugins:
     - openlibrary.olbase
 
+# No memcached: Open Library's own cache (infobase_cache_to_valkey) keeps documents in Valkey.
+# The type must stay memcache: type none fails, because Infobase still passes it the servers.
 cache:
     type: memcache
-    servers:
-        - "memcached:11211"
+    servers: []
 
 errorlog: /var/log/openlibrary/infobase/errorlog
 writelog: /var/lib/openlibrary/infobase/writelog

@@ -1,0 +1,29 @@
+{# The settings page, in the My Books layout. Takes the layout's values. #}
+{% extends "account/mybooks_layout.html.jinja" %}
+{% block mybooks_content %}
+    <p class="sansserif larger">
+        <a href="{{ mb.user.key }}">{{ _("View") }}</a> {{ _("or") }} <a href="{{ mb.user.key }}?m=edit">{{ _("Edit") }}</a> {{ _("Your Profile Page") }}
+    </p>
+    {% for url, label in [
+        ("/account/books", _("View or Edit your Reading Log")),
+        ("/account/lists", _("View or Edit your Lists")),
+        ("/account/import", _("Import your data")),
+        ("/account/export", _("Export your data")),
+        ("/account/privacy", _("Manage Privacy & Content Moderation Settings")),
+        ("/account/notifications", _("Manage Notifications Settings")),
+        ("//archive.org/account/index.php?settings=1", _("Manage Mailing List Subscriptions")),
+        ("//archive.org/account/index.php?settings=1", _("Change Password")),
+        ("//archive.org/account/index.php?settings=1", _("Update Email Address")),
+        ("//openlibrary.org/help/faq/troubleshooting#deleteaccount", _("Deactivate Account")),
+    ] %}
+        <p class="sansserif larger">
+            <a href="{{ url }}">{{ label }}</a>
+        </p>
+    {% endfor %}
+    <hr>
+    <p class="sansserif larger">
+        <a href="mailto:openlibrary@archive.org?subject=Support%20Case"
+           data-contact-link
+           data-contact-username="{{ mb.username }}">{{ _("Please contact us if you need help with anything else.") }}</a>
+    </p>
+{% endblock %}

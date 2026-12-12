@@ -369,6 +369,14 @@ COMPONENTS = (
         tag="ol-scorecard",
         avoid="Purpose-built for the book-quality score; don't repurpose it as a generic gauge.",
     ),
+    Component(
+        "search-status",
+        "Search Status",
+        "design/components/search-status.html.jinja",
+        group="Feedback",
+        tag="ol-search-status",
+        avoid="Only for how up to date search is. For any other notice use Banner or Message.",
+    ),
     # --- Content ---------------------------------------------------------
     Component(
         "carousel",
@@ -585,7 +593,7 @@ PAGE_RULES = (
     PageRule(
         "weight",
         "Two weights",
-        "Regular for copy, medium for titles and labels. Controls bring their own label weight. To stand out more, change ink or position first.",
+        "Regular for copy, medium for titles and labels, semibold for form labels. Controls bring their own. To stand out more, change ink or position first.",
     ),
     PageRule(
         "color",
@@ -610,7 +618,7 @@ PAGE_RULES = (
     PageRule(
         "density",
         "Dense, then calm",
-        "Controls are 32px and group headings take a left column. In a form, label and help sit above the input. Calm is alignment, not empty space.",
+        "Controls are 32px and group headings take a left column. In a form, label, help and control stack on one left edge. Calm is alignment, not empty space.",
     ),
     PageRule(
         "action",

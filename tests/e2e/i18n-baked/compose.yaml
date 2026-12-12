@@ -1,7 +1,7 @@
 ##
 ## E2E overlay: serve web and fast_web from an olbase image with NO code mounted, the way
 ## compose.production.yaml does, so pages render the translations baked into the image.
-## Backing services (db, infobase, memcached, mockservices, solr) come from the dev stack.
+## Backing services (db, infobase, mockservices, solr, valkey) come from the dev stack.
 ## Driven by tests/e2e/i18n-baked/run.sh; it is not meant to be used on its own:
 ##
 ## OLIMAGE=<olbase image> docker compose -p pr13070-e2e \
