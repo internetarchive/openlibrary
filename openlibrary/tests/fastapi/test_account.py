@@ -82,8 +82,15 @@ def _anonymize_post(
                 "ratings_count": 0,
                 "observations_count": 0,
                 "bookshelves_count": 0,
+                "bookshelves_events_count": 0,
                 "merge_request_count": 0,
+                "reviewer_count": 0,
+                "comment_count": 0,
                 "bestbooks_count": 0,
+                "follows_count": 0,
+                "likes_count": 0,
+                "waiting_loans_count": 0,
+                "yearly_reading_goals_count": 0,
             }
         )
         get_by_link_return = mock_account
