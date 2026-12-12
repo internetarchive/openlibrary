@@ -13,6 +13,8 @@ from openlibrary.api import OLError, OpenLibrary
 from openlibrary.config import load_config
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.imports import Batch, ImportItem
+from openlibrary.settings import get_settings
+from openlibrary.utils.job_metrics import JobMetrics
 from openlibrary.utils.retry import RetryStrategy
 
 logger = logging.getLogger("openlibrary.importer")
@@ -32,6 +34,8 @@ def get_ol(servername: str) -> OpenLibrary:
         ol.cookie = _session_cookie
     elif get_ol_env().LOCAL_DEV:
         ol.login("openlibrary@example.com", "admin123")
+    elif (settings := get_settings()).importbot_username and settings.importbot_password:
+        ol.login(settings.importbot_username.get_secret_value(), settings.importbot_password.get_secret_value())
     else:
         # Log in with RC file from OPENLIBRARY_RCFILE env var
         ol.autologin()
@@ -42,7 +46,7 @@ def get_ol(servername: str) -> OpenLibrary:
     return ol
 
 
-def init_import_worker(configfile: str, session_cookie: str) -> None:
+def init_import_worker(configfile: str | None, session_cookie: str) -> None:
     global _session_cookie
     load_config(configfile)
     _session_cookie = session_cookie
@@ -70,12 +74,14 @@ def ol_import_request(item, retries=5, servername=None, require_marc=True):
                 return e.text
 
 
-def do_import(item, servername=None, require_marc=True, only_pending=False):
+def do_import(item, servername=None, require_marc=True, only_pending=False) -> str:
+    """:return: the item's new status, e.g. "created" or "failed", or "skipped" if it was no longer pending"""
     logger.info(f"do_import START (pid:{os.getpid()})")
     # import-all fetches items in bulk before importing them, so their batch may have been paused since.
     if only_pending and not item.is_pending():
         logger.info(f"skipping item {item.id}: no longer pending")
-        return
+        return "skipped"
+    status = "failed"
     try:
         response = ol_import_request(item, servername=servername, require_marc=require_marc)
         if response and response.startswith("{"):
@@ -83,7 +89,8 @@ def do_import(item, servername=None, require_marc=True, only_pending=False):
             if d.get("success") and "edition" in d:
                 edition = d["edition"]
                 logger.info(f"success: {edition['status']} {edition['key']}")
-                item.set_status(edition["status"], ol_key=edition["key"])
+                status = edition["status"]
+                item.set_status(status, ol_key=edition["key"])
             else:
                 error_code = d.get("error_code", "unknown-error")
                 logger.error(f"failed with error code: {error_code}")
@@ -96,6 +103,7 @@ def do_import(item, servername=None, require_marc=True, only_pending=False):
         logger.exception(f"failed with unexpected error importing item {item.id}")
         item.set_status("failed", error="internal-error")
     logger.info(f"do_import END (pid:{os.getpid()})")
+    return status
 
 
 def add_items(batch_name, filename):
@@ -162,52 +170,61 @@ def import_item(args, **kwargs):
 
 
 def import_all(args, **kwargs):
+    """Import every pending item, then wait for more.
 
+    With --until-empty, return once none are pending, or once OL_IMPORT_ALL_MAX_SECONDS have passed: the rest
+    stay pending for the next run.
+    """
     servername = kwargs.get("servername")
     require_marc = False
     configfile = kwargs.get("configfile")
+    until_empty = kwargs.get("until_empty", False)
     sleep = int(os.getenv("OL_IMPORT_ALL_SLEEP", "60"))
     processes = int(os.getenv("OL_IMPORT_ALL_PROCESSES", "8"))
+    max_seconds = float(os.getenv("OL_IMPORT_ALL_MAX_SECONDS", "inf"))
+    started = time.monotonic()
 
     ol = RetryStrategy([RuntimeError, OSError], max_retries=5, delay=5)(lambda: get_ol(servername))
 
     # Use multiprocessing to call do_import on each item
-    with multiprocessing.Pool(
-        processes=processes,
-        initializer=init_import_worker,
-        initargs=(configfile, ol.cookie),
-    ) as pool:
+    with (
+        JobMetrics("importbot") as metrics,
+        multiprocessing.Pool(
+            processes=processes,
+            initializer=init_import_worker,
+            initargs=(configfile, ol.cookie),
+        ) as pool,
+    ):
         while True:
+            if until_empty and time.monotonic() - started > max_seconds:
+                logger.info(f"Stopping after {max_seconds:.0f} seconds; the rest stay pending.")
+                metrics.summary(stopped="max_seconds")
+                return
             logger.info("find_pending START")
             items = ImportItem.find_pending()
             logger.info("find_pending END")
 
             if not items:
+                if until_empty:
+                    logger.info("No pending items found. Done.")
+                    return
                 logger.info(f"No pending items found. sleeping for {sleep} seconds before next attempt.")
                 time.sleep(sleep)
                 continue
 
             logger.info("starmap START")
-            pool.starmap(do_import, ((item, servername, require_marc, True) for item in items))
+            for status in pool.starmap(do_import, ((item, servername, require_marc, True) for item in items)):
+                metrics.inc("items", status=status)
             logger.info("starmap END")
 
 
 def main():
+    # Without --config, the settings come from OL_* env vars and code defaults alone.
+    configfile = None
     if "--config" in sys.argv:
         index = sys.argv.index("--config")
         configfile = sys.argv[index + 1]
         del sys.argv[index : index + 2]
-    else:
-        configfile = os.path.abspath(
-            os.path.join(
-                os.path.dirname(__file__),
-                os.pardir,
-                os.pardir,
-                "openlibrary",
-                "conf",
-                "openlibrary.yml",
-            )
-        )
 
     load_config(configfile)
 
@@ -217,7 +234,7 @@ def main():
     args, flags = [], {"servername": config.get("servername", "https://openlibrary.org"), "configfile": configfile}
     for i in sys.argv[2:]:
         if i.startswith("--"):
-            flags[i[2:]] = True
+            flags[i[2:].replace("-", "_")] = True
         else:
             args.append(i)
 
