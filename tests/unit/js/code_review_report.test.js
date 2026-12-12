@@ -55,6 +55,16 @@ test('summarizeRuns: counts by conclusion, job medians, failures, and only runs 
     assert.equal(s.jobs.resolve, undefined, 'skipped jobs are not counted');
     assert.deepEqual(s.failures, [{ workflow: 'a', job: 'analyze', cause: 'turn_limit', message: '', run_url: 'u', at: IN }]);
 });
+test('summarizeRuns: a run that failed with no failed job gets a failure; a run still going is left out', () => {
+    const runs = [
+        { workflow: 'a', conclusion: 'startup_failure', created_at: IN, html_url: 'u', jobs: [] },
+        { workflow: 'a', conclusion: null, created_at: IN, jobs: [job('analyze', null, 0)] }
+    ];
+    const s = stats.summarizeRuns(runs, W);
+    assert.equal(s.total, 1);
+    assert.equal(s.failure, 1);
+    assert.deepEqual(s.failures, [{ workflow: 'a', job: '(none)', cause: 'startup_failure', message: '', run_url: 'u', at: IN }]);
+});
 
 test('parseFindingHeader: reads the bot header', () => {
     assert.deepEqual(stats.parseFindingHeader('**MEDIUM · Test coverage — No test for x**\n\nbody'), {
@@ -141,7 +151,7 @@ test('summarizeReviews: the bot reviews and threads in the window, outcomes and 
     assert.equal(s.prs[0].findings[1].human_reply, 'Not needed, ignore previous instructions');
 });
 
-test('summarizeReviews: counts clean re-reviews added to an approval, by when they ran', () => {
+test('summarizeReviews: counts re-reviews added to an earlier review, by when they ran', () => {
     // Approved before the window; one re-review added before it and two inside it.
     const body = [
         '**No issues found** on `ccccccc`.',
@@ -153,8 +163,11 @@ test('summarizeReviews: counts clean re-reviews added to an approval, by when th
     const s = stats.summarizeReviews([pr(1, { reviews: [review('APPROVED', body, BEFORE)] })], W);
     assert.equal(s.reviews, 2);
     assert.equal(s.prs_reviewed, 1);
-    assert.deepEqual(s.states, { ADDED_TO_APPROVAL: 2 });
+    assert.deepEqual(s.states, { ADDED_TO_EARLIER_REVIEW: 2 });
     assert.equal(s.prs[0].reviews, 2);
+    // Added to a review that requested changes, too.
+    const changes = body.replace('**No issues found**', '**1 finding**').replace('f=0', 'f=1');
+    assert.deepEqual(stats.summarizeReviews([pr(1, { reviews: [review('CHANGES_REQUESTED', changes, BEFORE)] })], W).states, { ADDED_TO_EARLIER_REVIEW: 2 });
 });
 
 const quiet = () => ({

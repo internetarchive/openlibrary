@@ -4,15 +4,18 @@
 
 import json
 import sys
+import time
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
 import web
+from cashews import Cache
 
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
 from openlibrary.mocks.mock_infobase import mock_site  # noqa: F401
+from openlibrary.utils.async_utils import async_bridge
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
     Priority,
@@ -398,3 +401,15 @@ class TestLoadConfigRequiresCreatorsAPI:
         """One missing key must fail loudly, not half-configure or revert to legacy."""
         with pytest.raises(RuntimeError, match="missing required amazon_creators_api"):
             self._load({"key": "ck", "secret": None, "id": "ci"}, self.LEGACY)
+
+
+def test_product_cache_round_trip_and_expiry(tmp_path):
+    cache = Cache()
+    cache.setup(f"disk://?directory={tmp_path}")
+    product = {"title": "A Book", "isbn_13": ["9780000000002"], "authors": ["Ünï"]}
+    async_bridge.run(cache.set("k", product, expire=60))
+    assert async_bridge.run(cache.get("k")) == product
+    assert async_bridge.run(cache.get("missing")) is None
+    async_bridge.run(cache.set("short", product, expire=0.1))
+    time.sleep(0.2)
+    assert async_bridge.run(cache.get("short")) is None

@@ -22,8 +22,6 @@ from babel.messages.mofile import write_mo
 from babel.messages.pofile import read_po, write_po
 from babel.support import Translations
 
-from openlibrary.utils.request_context import req_context
-
 from .validators import check_source_string, render_errors, validate
 
 root = os.path.dirname(__file__)
@@ -526,12 +524,19 @@ def _plural_forms(translations: Translations, singular: str) -> list[str]:
     return forms
 
 
+def _request_lang():
+    # Imported here, not at the top, so extracting strings (the generate-pot pre-commit hook) doesn't need the web app's dependencies.
+    from openlibrary.utils.request_context import req_context
+
+    return req_context.get().lang
+
+
 class GetText:
     def __call__(self, string, *args, **kwargs):
         """Translate a given string to the language of the current locale."""
         # Get the website locale from the global ctx.lang variable, set in i18n_loadhook
         try:
-            lang = req_context.get().lang
+            lang = _request_lang()
         except LookupError:
             lang = None
 
@@ -584,7 +589,7 @@ class LazyObject:
 
 def ungettext(s1, s2, _n, *a, **kw):
     # Get the website locale from the global ctx.lang variable, set in i18n_loadhook
-    translations = load_translations(req_context.get().lang)
+    translations = load_translations(_request_lang())
     value = translations and translations.ungettext(s1, s2, _n)
     if not value:
         # fallback when translation is not provided

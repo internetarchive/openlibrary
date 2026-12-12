@@ -36,7 +36,7 @@ test.describe('Login page @smoke', () => {
     });
 
     test('form login with valid credentials lands on My Books', async ({ page }) => {
-        // The form authenticates against IA by email, unlike login.json.
+        // The form authenticates against IA by email.
         test.skip(!E2E_EMAIL, 'No credentials for this environment — set OL_E2E_EMAIL / OL_E2E_PASSWORD');
         const errors = collectConsoleErrors(page);
         await page.goto('/account/login');

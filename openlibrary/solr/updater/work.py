@@ -320,6 +320,11 @@ class WorkSolrBuilder(AbstractSolrBuilder):
             for e in self._editions
         ]
 
+    @cached_property
+    def _doc_without_editions(self) -> SolrDocument:
+        # Don't include editions or we'll get an infinite loop! Built once, since every edition's scorecard reads it.
+        return self.build(exclude=["editions"])
+
     def build(self, exclude: list[str] | None = None) -> SolrDocument:
         exclude = exclude or []
 

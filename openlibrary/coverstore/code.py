@@ -32,6 +32,7 @@ from openlibrary.coverstore.utils import (
     safe_redirect_target,
     safeint,
 )
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.plugins.upstream.utils import setup_requests
 from openlibrary.utils.request_context import site
 
@@ -241,10 +242,17 @@ def get_details(coverid: int, size: CoverSizeLower = "") -> PartialCoverDetails 
     return db.details(coverid)
 
 
+# olcovers338-olcovers368 don't exist on archive.org (checked 2026-09-30, #13770), so the
+# covers they would hold (3,380,000-3,689,999) fall through to local lookup instead.
+MISSING_CLUSTER_ITEMS: Final = range(338, 369)
+
+
 def is_cover_in_cluster(coverid: int) -> bool:
     """Returns True if the cover is moved to archive.org cluster.
     It is found by looking at the config variable max_coveritem_index.
     """
+    if coverid // IMAGES_PER_ITEM in MISSING_CLUSTER_ITEMS:
+        return False
     try:
         return coverid < IMAGES_PER_ITEM * config.get("max_coveritem_index", 0)
     except TypeError, ValueError:
@@ -375,7 +383,7 @@ async def _serve_cover(request: Request, category: CoverCategory, key: str, valu
     try:
         from openlibrary.coverstore import archive
 
-        if d.id >= 8_000_000 and d.uploaded:
+        if d.id >= archive.MIN_ARCHIVABLE_ID and d.uploaded:
             url = archive.Cover.get_cover_url(d.id, size=size, protocol=request.url.scheme)
             # A 302 isn't cacheable unless it says so, and this one never changes.
             return RedirectResponse(url, status_code=302, headers=headers)
@@ -434,6 +442,8 @@ def query(
     details: Annotated[str, Query()] = "false",
     cmd: Annotated[str | None, Query()] = None,
 ) -> Response:
+    if callback and not JS_CALLBACK_RE.match(callback):
+        return Response(content="Invalid callback", status_code=400, media_type="text/plain")
     olids: str | list[str] | None = olid
     if olid and "," in olid:
         olids = olid.split(",")
@@ -461,7 +471,7 @@ def query(
 
     json_data = json.dumps(payload)
     content = f"{callback}({json_data});" if callback else json_data
-    return Response(content=content, media_type="text/javascript")
+    return Response(content=content, media_type="text/javascript", headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/{category}/touch", include_in_schema=False)
