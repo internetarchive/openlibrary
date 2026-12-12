@@ -141,7 +141,7 @@ curl -X POST "http://localhost:8080/api/import?preview=true" \
 
 ```bash
 COMPOSE_FILE="compose.yaml:compose.override.yaml:compose.near-prod.yaml" \
-  docker compose up -d web infobase db memcached home importbot
+  docker compose up -d web infobase db home importbot
 
 docker compose logs -f importbot
 ```

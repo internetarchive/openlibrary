@@ -51,21 +51,34 @@ class TestDockerCompose:
     def test_only_dev_and_testing_use_the_compose_valkey(self):
         """
         Compose merges `environment` entries by name, so OL_ASYNC_CACHE_URL set on web or fast_web in
-        compose.yaml would also reach the production VMs, which have no Valkey of their own.
+        compose.yaml would also reach the production VMs, which have no Valkey of their own. Dev gets it
+        from conf/openlibrary.yml, which production services must not load.
         """
         with open(p("..", "compose.yaml")) as f:
             root_dc: dict = yaml.safe_load(f)
         with open(p("..", "compose.production.yaml")) as f:
             prod_dc: dict = yaml.safe_load(f)
+        with open(p("..", "compose.staging.yaml")) as f:
+            staging_dc: dict = yaml.safe_load(f)
+        with open(p("..", "conf", "openlibrary.yml")) as f:
+            dev_config: dict = yaml.safe_load(f)
         assert prod_dc["services"]["valkey"]["profiles"] == ["ol-never"]
+        assert dev_config["async_cache_url"] == "redis://valkey:6379/"
 
         for service_name in ("web", "fast_web"):
             for dc in (root_dc, prod_dc):
                 assert not any(env.startswith("OL_ASYNC_CACHE_URL=") for env in dc["services"][service_name]["environment"])
-            for compose_file in ("compose.override.yaml", "compose.staging.yaml"):
-                with open(p("..", compose_file)) as f:
-                    env = yaml.safe_load(f)["services"][service_name]["environment"]
-                assert "OL_ASYNC_CACHE_URL=redis://valkey:6379/" in env, f"{compose_file} {service_name}"
+            assert "OL_ASYNC_CACHE_URL=redis://valkey:6379/" in staging_dc["services"][service_name]["environment"]
+
+        for service_name, opts in prod_dc["services"].items():
+            for env in opts.get("environment", []):
+                if env.startswith("OL_CONFIG="):
+                    assert env == "OL_CONFIG=/olsystem/etc/openlibrary.yml", service_name
+        for service_name, opts in root_dc["services"].items():
+            if any(env.startswith("OL_CONFIG=") for env in opts.get("environment", [])) and service_name in prod_dc["services"]:
+                prod_env = prod_dc["services"][service_name].get("environment", [])
+                profiles = prod_dc["services"][service_name]["profiles"]
+                assert profiles == ["ol-never"] or "OL_CONFIG=/olsystem/etc/openlibrary.yml" in prod_env, service_name
 
     def test_node_exporter_matches_across_environments(self):
         """
