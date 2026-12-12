@@ -93,7 +93,7 @@ class LayoutContext:
             is_bot=_safe(lambda: req_context.get().is_bot, False),
             total_time_ms=req.total_time_ms,
             supported_languages=list(get_supported_languages().values()),
-            git_rev_hash=_safe(get_git_revision_short_hash, ""),
+            git_rev_hash=_safe(get_git_revision_short_hash, "")[:7],
             lang=_safe(get_request_lang, "en"),
             stats_summary=req.stats_summary,
             stats_details=req.stats_details,

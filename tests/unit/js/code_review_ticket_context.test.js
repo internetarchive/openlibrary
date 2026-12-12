@@ -4,7 +4,7 @@
 //   3. post.cjs's renderTicketCompliance and the whole post step.
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -366,13 +366,24 @@ test('render: lists as bullets on one line each; skips empty entries and other r
     assert.equal(render([entry(2, [], [], [])], OWNER, REPO), '');
 });
 
-function postGitHub() {
+// An earlier review by the bot, so the pass is a re-review and gets a summary comment.
+const EARLIER = {
+    id: 998,
+    user: { login: 'openlibrary-bot' },
+    state: 'COMMENTED',
+    commit_id: SHA('c'),
+    submitted_at: '2026-12-01T10:00:00Z',
+    html_url: 'https://github.com/internetarchive/openlibrary/pull/1#pullrequestreview-998',
+    body: '**No issues found** on `ccccccc`.\n\n<!-- ol-pr-review-bot f=0 -->'
+};
+
+function postGitHub({ earlier = [EARLIER] } = {}) {
     const calls = { createReview: [] };
     const github = {
         rest: {
             pulls: {
                 get: async () => ({ data: { head: { sha: SHA('a') }, user: { login: 'contributor' } } }),
-                listReviews: async () => ({ data: [{ id: 999, user: { login: 'openlibrary-bot' }, commit_id: SHA('a') }] }),
+                listReviews: async () => ({ data: [...earlier, { id: 999, user: { login: 'openlibrary-bot' }, commit_id: SHA('a') }] }),
                 createReview: async p => {
                     calls.createReview.push(p);
                     return { data: { id: 999 } };
@@ -386,7 +397,7 @@ function postGitHub() {
     return { github, calls };
 }
 
-test('post: the compliance section is collapsed, sits before the footer and does not change the verdict', () =>
+test('post: the compliance section is collapsed in the summary comment, before the history, and does not change the verdict', () =>
     withDir(async d => {
         writeFileSync(join(d, 'review.json'), JSON.stringify(gate.check(reviewWith([ticket()])).clean));
         writeFileSync(join(d, 'review.diff'), '');
@@ -397,10 +408,27 @@ test('post: the compliance section is collapsed, sits before the footer and does
         assert.equal(calls.createReview.length, 1);
         const { body, event } = calls.createReview[0];
         assert.equal(event, 'APPROVE', 'a not-compliant requirement is information, not a blocking finding');
-        const at = body.indexOf('<details>\n<summary>🎫 Linked issues 🔶: #123 🔶</summary>');
-        assert.ok(at > 0 && at < body.indexOf('<sub>'), body);
-        assert.ok(body.includes(`**[#123](${URL(123)}) - Partially compliant**`));
+        assert.ok(!body.includes('Linked issues'), 'the review itself carries only findings');
         assert.ok(body.includes('<!-- ol-pr-review-bot f=0 -->'), 'the findings marker is unchanged');
+        const comment = JSON.parse(readFileSync(join(d, 'summary-comment.json'), 'utf8')).body;
+        const at = comment.indexOf('<details>\n<summary>🎫 Linked issues 🔶: #123 🔶</summary>');
+        assert.ok(at > 0 && at < comment.indexOf('<!-- ol-pr-review-bot history-slot -->'), comment);
+        assert.ok(comment.includes(`**[#123](${URL(123)}) - Partially compliant**`));
+    }));
+
+test("post: a PR's first review carries the compliance section, and there is no summary comment yet", () =>
+    withDir(async d => {
+        writeFileSync(join(d, 'review.json'), JSON.stringify(gate.check(reviewWith([ticket()])).clean));
+        writeFileSync(join(d, 'review.diff'), '');
+        const { github, calls } = postGitHub({ earlier: [] });
+        const env = { PR: '1', HEAD_SHA: SHA('a'), BASE_SHA: SHA('b'), INCREMENTAL: 'false', GITHUB_WORKSPACE: d };
+        const res = await runScript(POST, { github, env, cwd: d });
+        assert.equal(res.failed, null);
+        const { body, event } = calls.createReview[0];
+        assert.equal(event, 'APPROVE');
+        assert.ok(body.includes('<details>\n<summary>🎫 Linked issues 🔶: #123 🔶</summary>'), body);
+        assert.ok(body.indexOf('Linked issues') < body.indexOf('<sub>'), 'before the footer');
+        assert.ok(!existsSync(join(d, 'summary-comment.json')));
     }));
 
 test('post: a review without ticket_compliance renders no compliance section', () =>
@@ -411,4 +439,5 @@ test('post: a review without ticket_compliance renders no compliance section', (
         const env = { PR: '1', HEAD_SHA: SHA('a'), BASE_SHA: SHA('b'), INCREMENTAL: 'false', GITHUB_WORKSPACE: d };
         await runScript(POST, { github, env, cwd: d });
         assert.ok(!calls.createReview[0].body.includes('Linked issues'));
+        assert.ok(!readFileSync(join(d, 'summary-comment.json'), 'utf8').includes('Linked issues'));
     }));

@@ -83,7 +83,7 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 `openlibrary/fastapi/` — 20 files, active migration. Covers: account, lists, books, search, importapi, checkins, reading goals, partials, merge_authors, internal APIs. Most traffic still flows through web.py.
 
 ### Background jobs
-No async job queue. All background work is cron scripts in `scripts/`, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic; a failed cron fails silently unless cron_wrapper catches it. See [[infrastructure]].
+No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and [[infrastructure]].
 
 ### Bots
 `internetarchive/openlibrary-bots` — separate repo of cleanup bots built on [[ol-client]].
@@ -107,14 +107,14 @@ No async job queue. All background work is cron scripts in `scripts/`, wrapped b
 
 **How the main app calls it:**
 ```python
-# vendors.py::get_amazon_metadata_from_affiliate_server()
+# vendors.py::get_amazon_metadata_async()
 r = requests.get(
-    f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
+    f"http://{affiliate_server}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
     timeout=timeout,
 )
 data = r.json().get("hit")  # returns cleaned Amazon metadata, or None
 ```
-`affiliate_server_url` comes from `config.get("affiliate_server")` in openlibrary.yml.
+`affiliate_server` comes from `get_settings().affiliate_server` (env var `OL_AFFILIATE_SERVER`, or `affiliate_server` in openlibrary.yml). When it is unset, the vendors functions return `None` without making a request.
 
 **Other endpoints:**
 - `GET /status` — JSON: thread alive?, queue size, queue contents

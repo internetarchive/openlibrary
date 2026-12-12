@@ -1,0 +1,37 @@
+{# "by" and a book's authors. Each of `author_data` has name/url and optionally birth_date/death_date; `attrs` is trusted attribute markup. #}
+{% from "TruncateString.html.jinja" import truncate_string %}
+{% macro _author_link(author, attrs, show_years) -%}
+    {%- set name = author.get('name') -%}
+    {%- set rendered = truncate_string(name, 40) if name else _("Unknown author") -%}
+    {%- if show_years -%}
+        {%- set birth_year = (author.get('birth_date') or '') | extract_year(int_only=False) -%}
+        {%- set death_year = (author.get('death_date') or '') | extract_year(int_only=False) -%}
+        {%- if birth_year or death_year -%}
+            {%- set rendered = rendered ~ ' (' ~ birth_year ~ ' – ' ~ death_year ~ ')' -%}
+        {%- endif -%}
+    {%- endif -%}
+    {%- if author.get('url') -%}
+        <a href="{{ author['url'] }}" {{ attrs | safe }}>{{ rendered }}</a>
+    {%- else -%}
+        <span {{ attrs | safe }}>{{ rendered }}</span>
+    {%- endif -%}
+{%- endmacro %}
+{% macro book_byline(author_data, limit=none, overflow_url=none, attrs='', show_years=false) %}
+    {% set limit = author_data | length if limit is none else limit %}
+    {% set remaining = [author_data | length - limit, 0] | max %}
+    {% set ns = namespace(items=[]) %}
+    {% for author in author_data[:limit] %}
+        {% set ns.items = ns.items + [_author_link(author, attrs, show_years)] %}
+    {% endfor %}
+    {% if remaining > 0 %}
+        {% set overflow -%}
+            <small><em><a href="{{ overflow_url }}" {{ attrs | safe }}>{{ ngettext('%(n)s other', '%(n)s others', remaining, n=remaining) }}</a></em></small>
+        {%- endset %}
+        {% set ns.items = ns.items + [overflow] %}
+    {% endif %}
+    {% if ns.items %}
+        {{ _("by %(name)s", name=ns.items | commify_list) }}
+    {% else %}
+        {{ _("by an <em>unknown author</em>") }}
+    {% endif %}
+{% endmacro %}

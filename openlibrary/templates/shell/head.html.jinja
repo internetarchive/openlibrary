@@ -49,6 +49,7 @@
        client JS (<ol-icon>) reads the hashed URL from. Deliberately not a rel=preload:
        an as=image preload isn't credited against the <use> fetch, so it double-fetches. #}
     <meta name="ol-icon-sprite" content="{{ layout.head.icon_sprite_url }}">
+    <script src="{{ static_url('build/js/clientJs.js') }}"></script>
     {# Loaded separately from page-*.css so they cache once and serve every page from cache. #}
     <link href="{{ static_url('build/css/tokens.css') }}"
           rel="stylesheet"
@@ -78,47 +79,11 @@
     {% if layout.head.javascript_catalog_url %}
         <script src="{{ layout.head.javascript_catalog_url }}"></script>
     {% endif %}
-    <script>window.OL_EXPERIMENTS = {{ layout.head.experiments_json | safe }};</script>
-    <script>
- {% if not layout.is_bot and not layout.head.disable_analytics %}
-   // Dimension 1 (visit-scoped): "Days Since Registration" — ID must match Matomo admin config (issue #12144)
-   var _paq = window._paq = window._paq || [];
-   _paq.push(['setCustomDimension', 1, {{ layout.head.days_registered_json | safe }}]);
-   // One-shot ActivationSuccess: cookie set by /account/verify on successful email activation.
-   // Cleared immediately so it only fires once per activation.
-   if (document.cookie.match(/(?:^|;\s*)ol_activation=1/)) {
-     _paq.push(['trackEvent', 'Account', 'ActivationSuccess']);
-     document.cookie = 'ol_activation=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-   }
-
-   var _mtm = window._mtm = window._mtm || [];
-   _mtm.push({'mtm.startTime': (new Date().getTime()), 'event': 'mtm.Start'});
-   (function() {
-     var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
-     g.async=true; g.src='https://apollo.archive.org/js/container_7cLc1b4U.js'; s.parentNode.insertBefore(g,s);
-   })();
-
- {% endif %}
- /* @licstart  The following is the entire license notice for the
-  * JavaScript code in this page served from openlibrary.org.
-  *
-  * This program is free software: you can redistribute it and/or modify
-  * it under the terms of the GNU Affero General Public License as published by
-  * the Free Software Foundation, either version 3 of the License, or
-  * (at your option) any later version.
-  *
-  * This program is distributed in the hope that it will be useful,
-  * but WITHOUT ANY WARRANTY; without even the implied warranty of
-  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-  * GNU Affero General Public License for more details.
-  *
-  * You should have received a copy of the GNU Affero General Public License
-  * along with this program.  If not, see <http://www.gnu.org/licenses />.
-  *
-  * @licend  The above is the entire license notice
-  * for the JavaScript code in this page.
-  */
-    </script>
+    <script type="application/json" id="ol-experiments">{{ layout.head.experiments_json | safe }}</script>
+    {% if not layout.is_bot and not layout.head.disable_analytics %}
+        <script src="{{ static_url('build/js/matomoSetup.js') }}"
+                data-days-registered="{{ layout.head.days_registered }}"></script>
+    {% endif %}
     {% if layout.is_local_dev %}
         <link href="{{ static_url('build/css/page-dev.css') }}"
               rel="stylesheet"
@@ -153,6 +118,6 @@
         <meta name="sentry-trace" content="{{ layout.head.sentry.traceparent }}">
         <meta name="baggage" content="{{ layout.head.sentry.baggage }}">
         {# detect-missing-i18n-skip-line #}
-        <script>window.OL_SENTRY = {{ layout.head.sentry.frontend_config_json | safe }};</script>
+        <script type="application/json" id="ol-sentry-config">{{ layout.head.sentry.frontend_config_json | safe }}</script>
     {% endif %}
 </head>

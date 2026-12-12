@@ -431,27 +431,6 @@
   line-height: inherit;
 }
 
-/* The chips, in two groups when the subjects suggest some: the suggested row over the rest, each under an overline. */
-.contrib-chips {
-  justify-self: stretch;
-  display: grid;
-  gap: var(--spacing-stack-md);
-}
-
-.contrib-chips__group {
-  display: grid;
-  gap: var(--spacing-stack-sm);
-}
-
-.contrib-chips__group + .contrib-chips__group {
-  padding-block-start: var(--spacing-stack-md);
-  border-block-start: var(--border-width) solid var(--color-border-extra-subtle);
-}
-
-.contrib-chips .contrib-h {
-  margin: 0;
-}
-
 /* A subject behind a suggested genre, lit while its chip is hovered or focused: the chip's evidence, in the record. */
 .contrib-record__subject {
   border-radius: var(--border-radius-sm);
@@ -619,6 +598,18 @@
   color: var(--color-link);
 }
 
+/* Optional, so it reads as an aside rather than a link to follow. */
+.contrib-disclosure--quiet summary {
+  font-size: var(--font-size-body-small);
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .contrib-disclosure--quiet summary:hover {
+    color: var(--color-text);
+  }
+}
+
 .contrib-disclosure[open] summary {
   margin-block-end: var(--spacing-stack-sm);
 }
@@ -684,10 +675,11 @@ textarea.contrib-input {
   }
 }
 
+/* The ring hugs the border, as on the search box; an offset outline leaves a gap inside a text field. */
 .contrib-input:focus-visible {
   border: var(--border-input-focused);
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--box-shadow-focus);
 }
 
 /* iOS zooms in on focus when the field's font is < 16px. */
@@ -1307,8 +1299,18 @@ textarea.contrib-input {
   background: var(--color-control-selected-bg);
 }
 
+.contrib-projects__done {
+  margin-inline-end: var(--spacing-inline-md);
+  color: var(--color-icon-muted);
+  vertical-align: -0.15em;
+}
+
 .contrib-projects__item[aria-current]
-  :is(.contrib-projects__name, .contrib-projects__meta) {
+  :is(
+    .contrib-projects__name,
+    .contrib-projects__meta,
+    .contrib-projects__done
+  ) {
   color: var(--color-link);
 }
 
@@ -1357,6 +1359,12 @@ textarea.contrib-input {
   text-wrap: balance;
 }
 
+.contrib-project__done {
+  margin-inline-end: var(--spacing-inline-md);
+  color: var(--color-success-object);
+  vertical-align: -0.15em;
+}
+
 .contrib-project__description {
   color: var(--color-text-secondary);
   font-size: var(--font-size-body-large);
@@ -1390,17 +1398,6 @@ textarea.contrib-input {
   place-items: center;
   width: 84px;
   aspect-ratio: 1;
-}
-
-/* --width-breakpoint-tablet: a smaller ring on phones, so the title keeps its width. */
-@media (max-width: 767px) {
-  .contrib-ring {
-    width: 72px;
-  }
-
-  .contrib-ring__figure {
-    font-size: var(--font-size-title-medium);
-  }
 }
 
 .contrib-ring__svg {
@@ -1448,6 +1445,23 @@ textarea.contrib-input {
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+/* Three digits crowd the ring's inner edge. */
+.contrib-ring__figure.is-full {
+  font-size: calc(var(--font-size-title-large) - 2px);
+}
+
+/* --width-breakpoint-tablet: a smaller ring on phones, so the title keeps its width. */
+@media (max-width: 767px) {
+  .contrib-ring {
+    width: 72px;
+  }
+
+  .contrib-ring__figure,
+  .contrib-ring__figure.is-full {
+    font-size: var(--font-size-title-medium);
+  }
 }
 
 /* Filter chips: the whole project, then each kind of task, with open counts. One is always on, so the selected one

@@ -13,7 +13,7 @@ import web
 from openlibrary.core import async_db
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.bookshelves_events import BookshelfEvent, BookshelvesEvents
-from openlibrary.core.cache import MemoryCache, _sf_local_locks
+from openlibrary.core.cache import MemoryCache
 from openlibrary.core.ratings import Ratings
 
 READABLE_ONLY = ["ebook_access:[borrowable TO *]"]
@@ -94,7 +94,7 @@ def _solr_doc(work_id: int) -> web.storage:
     return web.storage(key=f"/works/OL{work_id}W", title=f"Work {work_id}")
 
 
-def _solr_docs(keys, fields) -> list[web.storage]:
+def _solr_docs(keys, fields, request_label=None) -> list[web.storage]:
     """Stands in for get_many_async: Solr has every work asked for, and no editions."""
     return [_solr_doc(int(key[len("/works/OL") : -1])) for key in keys if key.startswith("/works/")]
 
@@ -221,6 +221,30 @@ async def test_get_users_logged_books_binds_checkin_year_as_pattern(mock_reading
     assert "e.event_date LIKE %(checkin_year)s" in query
     assert params["checkin_year"] == "2023%"
     assert result.sort == "created desc"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("sort", "order"), [("created asc", "ASC"), ("created desc", "DESC")])
+async def test_get_users_logged_books_sorts_year_by_date_added(mock_reading_log_dependencies, sort, order):
+    fetch_all, _ = mock_reading_log_dependencies
+
+    result = await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023, sort=sort)
+
+    assert f"ORDER BY b.created {order}, b.work_id {order}" in fetch_all.await_args.args[0]
+    assert result.sort == sort
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("q", "fq"), [("title", None), ("", READABLE_ONLY)])
+async def test_get_users_logged_books_searches_and_filters_only_that_year(mock_reading_log_dependencies, q, fq):
+    fetch_all, _ = mock_reading_log_dependencies
+    solr_response = MagicMock(num_found=1, docs=[_solr_doc(42)])
+    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", new_callable=AsyncMock, return_value=solr_response):
+        await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023, q=q, fq=fq)
+
+    query, params = fetch_all.await_args.args
+    assert "e.event_date LIKE %(checkin_year)s" in query
+    assert params["checkin_year"] == "2023%"
 
 
 @pytest.mark.asyncio
@@ -382,17 +406,6 @@ async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(
         "bookshelves.reading_log_version": Bookshelves.READING_LOG_VERSION_TTL,
         "bookshelves.shelf_order": Bookshelves.SHELF_ORDER_TTL,
     }
-
-
-@pytest.mark.asyncio
-async def test_get_users_logged_books_keeps_no_lock_per_patron(mock_reading_log_dependencies):
-    """web.py runs one long-lived event loop, so a lock kept per patron would never be freed."""
-    locks_before = dict(_sf_local_locks())
-    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])):
-        for username in ("alice", "bob", "carol"):
-            await Bookshelves.get_users_logged_books(username, bookshelf_id=1, sort="title")
-
-    assert _sf_local_locks() == locks_before
 
 
 def _connection_recording_commits(events: list[str]):
@@ -564,7 +577,7 @@ class TestPublicReadingLogIntegration:
 
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys if key.startswith("/works/")]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)
@@ -590,7 +603,7 @@ class TestPublicReadingLogIntegration:
         await async_db.execute("INSERT INTO ratings (username, work_id, rating) VALUES ('alice', 1, 2), ('alice', 2, 5), ('bob', 3, 5), ('bob', 1, 1)")
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)

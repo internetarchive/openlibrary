@@ -124,15 +124,20 @@ test('decideStatus never leaks finding content -- description is counts and fixe
 });
 
 // ---- Context string: EXACTLY `code-review` (must match the ruleset's required-check string) ----
-test('the status job posts commit status context === "code-review" (ruleset-required string)', () => {
-    // A rename would make the required check unsatisfiable. Check every `context:` line in the
-    // workflow and the modules.
+test('the status job posts commit status contexts "code-review" (ruleset-required) and "security-review"', () => {
+    // A rename of code-review would make the required check unsatisfiable, and one of security-review
+    // would stop starting security reviews. Check every `context:` line in the workflow and the modules.
     const files = readdirSync(SCRIPTS).filter(f => f.endsWith('.cjs'));
     const contextLines = [workflowText, ...files.map(source)].flatMap(t => t.split('\n')).filter(l => /^\s*context:\s*/.test(l));
     assert.ok(contextLines.length >= 1, 'expected at least one `context:` line in the code review scripts');
     for (const line of contextLines) {
-        assert.match(line, /^\s*context:\s*'code-review',?\s*$/, `status context must be exactly 'code-review', got: ${line.trim()}`);
+        assert.match(
+            line,
+            /^\s*context:\s*('code-review'|SECURITY_REVIEW_STATUS),?\s*$/,
+            `status context must be 'code-review' or SECURITY_REVIEW_STATUS, got: ${line.trim()}`
+        );
     }
+    assert.equal(shared.SECURITY_REVIEW_STATUS, 'security-review');
 });
 
 test('pending fires on the same triggers as analyze, and status runs whenever pending posted', () => {

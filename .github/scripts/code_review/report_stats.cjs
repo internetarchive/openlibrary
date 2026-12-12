@@ -74,7 +74,8 @@ const failureCause = messages => {
 function summarizeRuns(runs, w) {
     const out = { total: 0, skipped: 0, success: 0, failure: 0, cancelled: 0, by_workflow: {}, jobs: {}, failures: [] };
     for (const r of runs) {
-        if (!inWindow(r.created_at, w)) continue;
+        // A run with no conclusion is still going.
+        if (!inWindow(r.created_at, w) || !r.conclusion) continue;
         out.total++;
         const wf = (out.by_workflow[r.workflow] ||= { total: 0, skipped: 0, success: 0, failure: 0 });
         wf.total++;
@@ -97,6 +98,10 @@ function summarizeRuns(runs, w) {
                 });
             }
             s.durations.push(seconds(j.started_at, j.completed_at));
+        }
+        // A run can fail with no failed job, e.g. startup_failure when GitHub never started it.
+        if (c === 'failure' && !(r.jobs || []).some(j => j.conclusion === 'failure')) {
+            out.failures.push({ workflow: r.workflow, job: '(none)', cause: r.conclusion, message: '', run_url: r.html_url, at: r.created_at });
         }
     }
     for (const s of Object.values(out.jobs)) {
@@ -160,16 +165,16 @@ function summarizeReviews(prs, w) {
             const c = t.comments.nodes[0];
             return c && c.author && c.author.login === BOT && inWindow(c.createdAt, w) && parseFindingHeader(c.body);
         });
-        // Clean re-reviews added to an earlier approval instead of posted (see post.cjs), by when they ran.
+        // Re-reviews with nothing new, added to the bot's latest review instead of posted (see post.cjs), by when they ran.
         const added = (pr.reviews.nodes || [])
-            .filter(r => r.author && r.author.login === BOT && r.state === 'APPROVED')
+            .filter(r => r.author && r.author.login === BOT)
             .flatMap(r => rereviews(r.body))
             .filter(r => inWindow(r.at, w)).length;
         if (!reviews.length && !threads.length && !added) continue;
         out.prs_reviewed++;
         if (added) {
             out.reviews += added;
-            out.states.ADDED_TO_APPROVAL = (out.states.ADDED_TO_APPROVAL || 0) + added;
+            out.states.ADDED_TO_EARLIER_REVIEW = (out.states.ADDED_TO_EARLIER_REVIEW || 0) + added;
         }
         const row = { number: pr.number, title: pr.title, url: pr.url, state: pr.merged ? 'MERGED' : pr.state, reviews: reviews.length + added, findings: [] };
         for (const r of reviews) {
@@ -276,7 +281,7 @@ async function collect({ github, context, core, require, process }) {
         const list = await github.paginate(github.rest.actions.listWorkflowRuns, { owner, repo, workflow_id: workflow, created: `>=${since}`, per_page: 100 });
         for (const r of list) {
             const run = { workflow, event: r.event, conclusion: r.conclusion, created_at: r.created_at, html_url: r.html_url, jobs: [] };
-            if (r.conclusion !== 'skipped') {
+            if (r.conclusion !== 'skipped' && r.conclusion !== 'startup_failure') {
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: r.id, per_page: 100 });
                 for (const j of jobs) {
                     let cause, message;

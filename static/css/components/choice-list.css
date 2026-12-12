@@ -21,6 +21,7 @@
   /* A row is a control: a quick second click must not select its text. */
   user-select: none;
   --_choice-title-color: var(--color-text);
+  --_choice-title-line-height: var(--line-height-control);
   --_choice-hover-bg: var(--color-control-hover);
   --_choice-hover-border: var(--color-border-muted);
 }
@@ -47,10 +48,56 @@
   outline-offset: 2px;
 }
 
+/* Drawn rather than native, so the radio has the weight and colours of the
+   other controls: an input's edge at rest, the primary fill and a white dot
+   when picked, as the switch's track and knob. */
 .ol-choice__input {
+  --_choice-radio-size: 16px;
+
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--_choice-radio-size);
+  height: var(--_choice-radio-size);
   /* Sits on the title's first line rather than the row's middle. */
-  margin: 3px 0 0;
-  accent-color: var(--color-primary);
+  margin: calc(
+      (
+          var(--font-size-body-medium) * var(--_choice-title-line-height) -
+            var(--_choice-radio-size)
+        ) /
+        2
+    )
+    0 0;
+  border: var(--border-width-control) solid var(--color-input-border);
+  border-radius: var(--border-radius-circle);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.ol-choice__input:checked {
+  border-color: var(--color-primary);
+  background: radial-gradient(
+    circle,
+    var(--color-on-primary) 3px,
+    var(--color-primary) 3.5px
+  );
+}
+
+.ol-choice__input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ol-choice:hover .ol-choice__input:where(:not(:checked, :disabled)) {
+    border-color: var(--color-border);
+  }
+}
+
+/* The system draws its own radio where author colours are dropped. */
+@media (forced-colors: active) {
+  .ol-choice__input {
+    appearance: auto;
+  }
 }
 
 .ol-choice__text {
@@ -61,7 +108,7 @@
 .ol-choice__title {
   font-size: var(--font-size-body-medium);
   font-weight: var(--font-weight-button);
-  line-height: var(--line-height-control);
+  line-height: var(--_choice-title-line-height);
   color: var(--_choice-title-color);
 }
 
@@ -104,6 +151,7 @@
   border-radius: var(--border-radius-sm);
   background: none;
   --_choice-title-color: var(--color-text);
+  --_choice-title-line-height: var(--line-height-snug);
   --_choice-hover-bg: transparent;
 }
 
@@ -113,10 +161,8 @@
 
 .ol-choice--plain .ol-choice__title {
   font-weight: var(--font-weight-regular);
-  line-height: var(--line-height-snug);
 }
 
 .ol-choice--plain .ol-choice__meta {
-  font-size: var(--font-size-body-medium);
   line-height: var(--line-height-meta);
 }

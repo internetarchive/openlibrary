@@ -1,6 +1,9 @@
+from unittest.mock import Mock
+
 import web
 
 import openlibrary.core.lists.model as list_model
+from openlibrary.core import cache
 from openlibrary.mocks.mock_infobase import MockSite
 from openlibrary.utils.request_context import site
 
@@ -30,6 +33,23 @@ class TestList:
         d = {"key": key, "type": {"key": type}}
         d.update(fields)
         site.save(d)
+
+
+class TestDefaultCoverCache:
+    def test_cover_is_cached_apart_from_the_page_data_entry(self, monkeypatch):
+        list_model.register_models()
+        site = MockSite()
+        site.save({"key": "/people/a/lists/OL1L", "type": {"key": "/type/list"}})
+        lst = site.get("/people/a/lists/OL1L")
+        seed = Mock()
+        seed.get_cover.return_value = Mock(id=7)
+        monkeypatch.setattr(list_model.List, "get_seeds", lambda self: [seed])
+        cache.memcache_cache.set("d/people/a/lists/OL1L", {"h": "history"})
+
+        assert lst._get_default_cover_id() == 7
+
+        assert cache.memcache_cache.get("default-cover-id/people/a/lists/OL1L") == 7
+        assert cache.memcache_cache.get("d/people/a/lists/OL1L") == {"h": "history"}
 
 
 class MockWork:
