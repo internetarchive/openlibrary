@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Final
 from openlibrary.core.async_db import connection, fetch_all, fetch_one, fetch_val
 from openlibrary.core.imports.policy import (
     KIND_CREATE,
-    KIND_CREATE_RAW,
+    KIND_CREATE_TYPED,
     KIND_DELETE,
     KIND_EDIT,
     KIND_MOVE,
@@ -36,7 +36,7 @@ REVIEW_STATUS = NEEDS_REVIEW
 
 __all__ = [
     "KIND_CREATE",
-    "KIND_CREATE_RAW",
+    "KIND_CREATE_TYPED",
     "KIND_DELETE",
     "KIND_EDIT",
     "KIND_MOVE",

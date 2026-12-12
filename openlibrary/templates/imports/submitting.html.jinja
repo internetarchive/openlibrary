@@ -142,23 +142,24 @@
             </table>
         </div>
         <p class="ds-section__blurb">
-            <strong>Alpha rollout.</strong> <code>create</code> is open to every authenticated account. The other write kinds
-            — <code>edit</code>, <code>delete</code> and <code>create-raw</code> — are limited to members of the
-            <code>{{ alpha_usergroup }}</code> group for a small set of use cases while they harden, and will be opened to
-            everyone incrementally. Access to the group is the gate on <em>calling</em> those kinds; it is not an auto-approve
-            grant — an alpha member's edit, delete or create-raw is still held for review.
+            <strong>Alpha rollout.</strong> The public Book Record <code>create</code> is open to every authenticated account.
+            The other write kinds — <code>edit</code>, <code>delete</code> and the typed <code>create</code> (a <code>create</code>
+            with a typed record tree) — are limited to members of the <code>{{ alpha_usergroup }}</code> group for a small set of
+            use cases while they harden, and will be opened to everyone incrementally. Access to the group is the gate on
+            <em>calling</em> those kinds; it is not an auto-approve grant — an alpha member's edit, delete or typed create is
+            still held for review.
         </p>
         <h4 class="ds-section__title imports-subhead">Am I in <code>{{ alpha_usergroup }}</code>, and can I be added?</h4>
         <p class="ds-section__blurb">
-            If a <code>create</code> Patch is accepted but an <code>edit</code>, <code>delete</code> or
-            <code>create-raw</code> comes back <code>403</code> (<em>limited to {{ alpha_usergroup }} members</em>), you are not
+            If a public <code>create</code> Patch is accepted but an <code>edit</code>, <code>delete</code> or
+            typed <code>create</code> comes back <code>403</code> (<em>limited to {{ alpha_usergroup }} members</em>), you are not
             in the group yet. It is granted by hand by Open Library staff during the alpha; ask the team through the community
             channels, describing the import use case you need it for.
         </p>
         <h4 class="ds-section__title imports-subhead">I submitted a Patch — why is it still in review?</h4>
         <p class="ds-section__blurb">
             Almost every Patch is held for a human by design, so there is nothing wrong: <code>edit</code>, <code>delete</code>
-            and <code>create-raw</code> are <strong>always</strong> reviewed, for everyone, and a <code>create</code> is reviewed
+            and the typed <code>create</code> are <strong>always</strong> reviewed, for everyone, and a public <code>create</code> is reviewed
             unless your account is import-exempt. Review is manual, so turnaround depends on staff availability; watch the Patch's
             status on its <a href="#monitoring">batch page</a> or via <code>GET /api/import/patches/{patch_id}</code>.
         </p>

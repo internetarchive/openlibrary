@@ -254,29 +254,33 @@ _AUTHOR_RECORD_EXAMPLE = {
     "death_date": "1932",
 }
 
-# create-raw envelopes: a direct, single-record create wrapped as {op, entity, record}.
-_CREATE_RAW_WORK_EXAMPLE = {
-    "op": "create-raw",
-    "entity": "work",
-    "record": {"title": "The Wind in the Willows", "subjects": ["Animals", "Friendship"]},
-}
-_CREATE_RAW_EDITION_EXAMPLE = {
-    "op": "create-raw",
-    "entity": "edition",
-    "record": {"works": [{"key": "/works/OL123W"}], "title": "The Wind in the Willows", "isbn_13": ["9781234567897"]},
-}
-_CREATE_RAW_AUTHOR_EXAMPLE = {
-    "op": "create-raw",
-    "entity": "author",
-    "record": {"name": "Kenneth Grahame", "birth_date": "1859", "death_date": "1932"},
+# Typed create: a typed OL record tree. The root `type` says what is created; nested
+# objects carry their own `type`; a node without a `key` is matched-or-created, one with
+# a `key` references an existing record. Submitted as op:create, like the Book Record.
+_TYPED_CREATE_EXAMPLE = {
+    "op": "create",
+    "type": {"key": "/type/work"},
+    "title": "The Wind in the Willows",
+    "subjects": ["Animals", "Friendship"],
+    "authors": [{"type": {"key": "/type/author"}, "name": "Kenneth Grahame", "birth_date": "1859"}],
+    "editions": [
+        {
+            "type": {"key": "/type/edition"},
+            "title": "The Wind in the Willows",
+            "publishers": ["Methuen"],
+            "publish_date": "1908",
+            "isbn_13": ["9781234567897"],
+            "source_records": ["bwb:9781234567897"],
+        }
+    ],
 }
 
 CREATE = Category(
     "create",
     "1",
     "Create records",
-    "Add new works, editions and authors to the Catalog. The Book Record is the hybrid entry point that most "
-    "importers use; the create-raw types below target one record type directly (alpha — limited to "
+    "Add new works, editions and authors to the Catalog. The Book Record is the hybrid entry point most "
+    "importers use; the typed create builds a typed record tree directly (alpha — limited to "
     f"{ALPHA_USERGROUP_NAME} members during rollout).",
     (
         Capability(
@@ -290,52 +294,34 @@ CREATE = Category(
             cases=(
                 "Create a new Work and Edition, matching or creating the author.",
                 "Update or augment an existing Edition.",
-                "Add an Edition to an existing Work (matched automatically from the data — to name a Work by key, use the Edition Record).",
+                "Add an Edition to an existing Work (matched automatically from the data — to name a Work by key, use the typed create).",
             ),
             record_type="import",
             example=_BOOK_RECORD_EXAMPLE,
             endpoint=IMPORT_ENDPOINT,
         ),
         Capability(
-            "edition-record",
+            "typed-record",
             "1.2",
-            "Edition (create-raw)",
+            "Typed create",
             SUPPORTED,
-            f"Create a standalone Edition directly, naming its parent Work by key. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
+            "Create a typed OL record tree in one Patch: the root `type` (`/type/work`, `/type/edition` or "
+            "`/type/author`) names what is created, nested objects carry their own `type`, and a node without a "
+            "`key` is matched-or-created while a node with a `key` references an existing record. It is the Book "
+            "Record flow generalized — the same matchers and builders, so a node matches an existing record rather "
+            "than duplicating it — submitted as `op:create` and told apart by its root `type`. Provenance is "
+            f"edition-anchored (`source_records` on editions, as today). Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
             schema_state=ALPHA,
-            nav_label="Edition",
-            cases=("Add an Edition under the Work named in `works`, without the Book Record matching path.",),
-            record_type="edition",
+            nav_label="Typed",
+            cases=(
+                "Create a Work with its new Authors (credited on the work) and new Editions (which reference it).",
+                "Create an Author together with the new Works they are credited on.",
+                "Create an Edition under a new or existing Work (named by `key`).",
+                "Reference an existing record by `key` so a new record links to it instead of duplicating it.",
+            ),
+            record_type="create-typed",
             review_required=True,
-            example=_CREATE_RAW_EDITION_EXAMPLE,
-            endpoint=IMPORT_API_PATCHES_URL,
-        ),
-        Capability(
-            "work-record",
-            "1.3",
-            "Work (create-raw)",
-            SUPPORTED,
-            f"Create a standalone Work directly. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
-            schema_state=ALPHA,
-            nav_label="Work",
-            cases=("Create a new Work with work-level data, without the Book Record matching path.",),
-            record_type="work",
-            review_required=True,
-            example=_CREATE_RAW_WORK_EXAMPLE,
-            endpoint=IMPORT_API_PATCHES_URL,
-        ),
-        Capability(
-            "author-record",
-            "1.4",
-            "Author (create-raw)",
-            SUPPORTED,
-            f"Create a standalone Author directly. Alpha — {ALPHA_USERGROUP_NAME} members only, always held for review.",
-            schema_state=ALPHA,
-            nav_label="Author",
-            cases=("Create a new Author record directly.",),
-            record_type="author",
-            review_required=True,
-            example=_CREATE_RAW_AUTHOR_EXAMPLE,
+            example=_TYPED_CREATE_EXAMPLE,
             endpoint=IMPORT_API_PATCHES_URL,
         ),
     ),
@@ -503,12 +489,12 @@ class PolicyRow:
 
 
 # The ratified matrix (see openlibrary/core/imports/policy.py). Create is open to
-# everyone; edit/delete/create-raw are limited to ImportsAPIalpha during rollout.
+# everyone; typed create/edit/delete are limited to ImportsAPIalpha during rollout.
 PATCH_POLICY = (
     PolicyRow("create", "Any authenticated account", "Held for review, unless your account is import-exempt", True),
+    PolicyRow("create (typed)", f"{ALPHA_USERGROUP_NAME} members", "Always held for review", True),
     PolicyRow("edit", f"{ALPHA_USERGROUP_NAME} members", "Always held for review", True),
     PolicyRow("delete", f"{ALPHA_USERGROUP_NAME} members", "Always held for review — no account is ever exempt", True),
-    PolicyRow("create-raw", f"{ALPHA_USERGROUP_NAME} members", "Always held for review", True),
     PolicyRow("move", "Reserved", "Not yet available (returns 501)", False),
 )
 
@@ -1030,9 +1016,7 @@ def load_schema(record_type: str) -> SchemaDoc | None:
 # Operation and envelope types validate their envelope shape rather than a record schema.
 _OP_MODES = {
     "delete-records": "delete",
-    "edition-record": "create-raw",
-    "work-record": "create-raw",
-    "author-record": "create-raw",
+    "typed-record": "create-typed",
     "move-editions": "move",
     "move-works": "move",
 }
@@ -1047,7 +1031,7 @@ def build_playground(cap: Capability) -> dict:
 
       * ``schema`` — required fields + field types (Book Record's published schema).
       * ``edit`` — the Edit IR envelope: a target key, ``based_on``, ≥1 verb.
-      * ``create-raw`` / ``delete`` / ``move`` — the operation envelope's shape.
+      * ``create-typed`` / ``delete`` / ``move`` — the operation envelope's shape.
 
     ``preview`` marks a not-yet-ratified contract so the result says it may still
     change. Returns ``{}`` when there's nothing to seed (no example).

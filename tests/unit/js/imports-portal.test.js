@@ -181,14 +181,38 @@ describe('validate (operation envelopes)', () => {
         expect(msgs.some(m => /a delete key must be a \/works\//.test(m))).toBe(true);
     });
 
-    test('a valid create-raw passes', () => {
-        expect(validate({ op: 'create-raw', entity: 'author', record: { name: 'Kenneth Grahame' } }, { mode: 'create-raw' })).toEqual([]);
+    test('a valid typed create passes', () => {
+        const patch = {
+            op: 'create',
+            type: { key: '/type/work' },
+            title: 'A Work',
+            authors: [{ type: { key: '/type/author' }, name: 'Jane Doe' }]
+        };
+        expect(validate(patch, { mode: 'create-typed' })).toEqual([]);
     });
 
-    test('a create-raw with an unknown entity is reported', () => {
-        expect(messages(validate({ op: 'create-raw', entity: 'subject', record: {} }, { mode: 'create-raw' }))).toContain(
-            'create-raw.entity must be one of: work, edition, author.'
-        );
+    test('a typed create with an unknown root type is reported', () => {
+        const msgs = messages(validate({ type: { key: '/type/tag' }, name: 'T' }, { mode: 'create-typed' }));
+        expect(msgs.some(m => /root "type" must be one of/.test(m))).toBe(true);
+    });
+
+    test('a typed create whose root carries a key is reported', () => {
+        const msgs = messages(validate({ type: { key: '/type/work' }, key: '/works/OL1W', title: 'T' }, { mode: 'create-typed' }));
+        expect(msgs.some(m => /the root carries no "key"/.test(m))).toBe(true);
+    });
+
+    test('an edition root without works is reported', () => {
+        const msgs = messages(validate({ type: { key: '/type/edition' }, title: 'T' }, { mode: 'create-typed' }));
+        expect(msgs.some(m => /name exactly one in "works"/.test(m))).toBe(true);
+    });
+
+    test('a referenced node carrying extra content is reported', () => {
+        const patch = {
+            type: { key: '/type/work' },
+            title: 'W',
+            authors: [{ type: { key: '/type/author' }, key: '/authors/OL1A', name: 'Extra' }]
+        };
+        expect(messages(validate(patch, { mode: 'create-typed' })).some(m => /referenced author carries only "key"/.test(m))).toBe(true);
     });
 
     test('a valid merge passes', () => {

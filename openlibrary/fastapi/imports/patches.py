@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.catalog import add_book
-from openlibrary.core.imports import deletions, edit_submissions, raw_creates
+from openlibrary.core.imports import deletions, edit_submissions, typed_creates
 from openlibrary.core.imports import patches as import_patches
 from openlibrary.core.imports import policy as import_policy
 from openlibrary.fastapi.imports.errors import _PROBLEM_RESPONSE, ImportsProblem, not_found, scope_all_forbidden
@@ -336,17 +336,17 @@ def _validate_delete(record: dict, uuid: str | None) -> None:
         raise ImportsProblem(422, "delete-invalid", "; ".join(errors), uuid=uuid)
 
 
-def _validate_create_raw(record: dict, uuid: str | None) -> None:
-    """Reject a malformed create-raw Patch with a 422 before any write."""
-    if errors := raw_creates.validate_create_raw(record):
-        raise ImportsProblem(422, "create-raw-invalid", "; ".join(errors), uuid=uuid)
+def _validate_create_typed(record: dict, uuid: str | None) -> None:
+    """Reject a malformed typed create Patch with a 422 before any write."""
+    if errors := typed_creates.validate_typed_create(record):
+        raise ImportsProblem(422, "create-typed-invalid", "; ".join(errors), uuid=uuid)
 
 
 #: Submit-time validator per kind. Move has none (it 501s before this map).
 _VALIDATORS = {
     import_patches.KIND_EDIT: _validate_edit,
     import_patches.KIND_DELETE: _validate_delete,
-    import_patches.KIND_CREATE_RAW: _validate_create_raw,
+    import_patches.KIND_CREATE_TYPED: _validate_create_typed,
     import_patches.KIND_CREATE: _validate_record,
 }
 
@@ -362,6 +362,8 @@ def _validate_submission(envelopes: list[dict], account: ImportAccount) -> list[
     for envelope in envelopes:
         record, uuid = _record_and_uuid(envelope)
         kind = import_patches.detect_patch_kind(record)
+        if kind is None:
+            raise ImportsProblem(422, "unknown-op", "This patch's `op` names no supported operation.", uuid=uuid)
         if kind == import_patches.KIND_MOVE:
             _reject_unimplemented_kind(kind, uuid)
         if not import_policy.may_submit(kind, account):
@@ -400,15 +402,24 @@ def _preview_delete(record: dict) -> dict:
     }
 
 
-def _preview_create_raw(record: dict) -> dict:
-    """Dry-run a create-raw: report the entity that would be created. Writes nothing."""
+def _preview_create_typed(record: dict) -> dict:
+    """Dry-run a typed create: the match-or-create plan (a per-node receipt). Writes nothing."""
+    result = typed_creates.apply_typed_create(record, save=False)
     return {
-        "op": import_patches.KIND_CREATE_RAW,
-        "entity": record.get("entity"),
+        "op": import_patches.KIND_CREATE,
         "status": "preview",
-        "outcome": "ready",
-        "message": f"would create a new {record.get('entity')}",
+        "outcome": "ready" if result.success else "invalid",
+        "message": result.message or "would create a typed record tree",
+        "receipt": result.receipt() if result.success else None,
     }
+
+
+#: Dry-run planner per kind. A kind absent here (``create``) previews via add_book.load.
+_PREVIEWERS = {
+    import_patches.KIND_EDIT: _preview_edit,
+    import_patches.KIND_DELETE: _preview_delete,
+    import_patches.KIND_CREATE_TYPED: _preview_create_typed,
+}
 
 
 def _preview(patches: list[tuple[dict, str | None, str]], bulk: bool) -> Response:
@@ -416,14 +427,8 @@ def _preview(patches: list[tuple[dict, str | None, str]], bulk: bool) -> Respons
     results = []
     for record, uuid, _status in patches:
         kind = import_patches.detect_patch_kind(record)
-        if kind == import_patches.KIND_EDIT:
-            results.append(_preview_edit(record))
-            continue
-        if kind == import_patches.KIND_DELETE:
-            results.append(_preview_delete(record))
-            continue
-        if kind == import_patches.KIND_CREATE_RAW:
-            results.append(_preview_create_raw(record))
+        if kind and (previewer := _PREVIEWERS.get(kind)):
+            results.append(previewer(record))
             continue
         try:
             results.append(add_book.load(dict(record), save=False))
