@@ -29,6 +29,7 @@ from openlibrary.config import load_config
 from openlibrary.solr import update
 from openlibrary.solr.utils import get_solr_next
 from openlibrary.utils.open_syllabus_project import set_osp_dump_location
+from openlibrary.utils.retry import MaxRetriesExceeded
 from openlibrary.utils.sentry import init_sentry
 from openlibrary.utils.shutdown import setup_graceful_shutdown
 from scripts.solr_updater.transaction_log import (
@@ -43,6 +44,9 @@ from scripts.solr_updater.transaction_log import (
 )
 
 logger = logging.getLogger("openlibrary.solr-updater")
+
+SOLR_RETRY_MAX_DELAY = 60
+
 # FIXME: Some kind of hack introduced to work around DB connectivity issue
 args: dict = {}
 setup_graceful_shutdown()
@@ -177,7 +181,7 @@ async def update_keys(keys: Iterable[str]):
     count = 0
     for chunk in itertools.batched(keys, 100, strict=False):
         count += len(chunk)
-        await update.update_keys(list(chunk), commit=False)
+        await update.update_keys(list(chunk), commit=False, raise_on_solr_failure=True)
 
         # Caches should not persist between different calls to update_keys!
         update.data_provider.clear_cache()
@@ -186,6 +190,20 @@ async def update_keys(keys: Iterable[str]):
         logger.info("updated %d documents", count)
 
     return count
+
+
+async def index_batch_with_retry(keys: Iterable[str]) -> int:
+    """Index ``keys``, waiting out a Solr outage, so the caller only saves its offset once Solr has them."""
+    keys = list(keys)
+    delay = 5
+    while True:
+        try:
+            return await update_keys(keys)
+        except MaxRetriesExceeded as e:
+            # Re-sending chunks Solr already accepted is harmless: indexing a document again gives the same result.
+            logger.warning("Solr won't accept updates (%s); trying the batch again in %ds", e.last_exception, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, SOLR_RETRY_MAX_DELAY)
 
 
 async def main(
@@ -338,7 +356,7 @@ async def run_from_transactions(state_file: str, initial_state: str | None, excl
     while True:
         forced = await force_updates.read()
         keys, count = await log.read()
-        await update_keys([*forced, *keys])
+        await index_batch_with_retry([*forced, *keys])
         latest_transaction = await get_latest_transaction_id()
         offset = TransactionsOffset(
             transaction=log.offset,
@@ -390,7 +408,7 @@ async def run_from_infobase_log(
     while True:
         records = logfile.read_records()
         keys = parse_log(records)
-        count = await update_keys(keys)
+        count = await index_batch_with_retry(keys)
 
         if logfile.tell() != offset:
             offset = logfile.tell()
