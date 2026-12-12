@@ -17,6 +17,7 @@ import web
 from infogami.infobase import cache as _ib_cache
 from infogami.infobase import common, config, dbstore, server
 from openlibrary.core import infobase_cache
+from openlibrary.core.legacy_docs import fix_table_of_contents, process_data
 from openlibrary.plugins.upstream.utils import strip_accents
 from openlibrary.settings import get_settings
 
@@ -454,82 +455,6 @@ def MemcachedDict(servers=None):
 _ib_cache.register_cache("memcache", MemcachedDict)
 
 
-def _process_key(key):
-    mapping = (
-        "/l/",
-        "/languages/",
-        "/a/",
-        "/authors/",
-        "/b/",
-        "/books/",
-        "/user/",
-        "/people/",
-    )
-    for old, new in web.group(mapping, 2):
-        if key.startswith(old):
-            return new + key[len(old) :]
-    return key
-
-
-def _process_data(data):
-    if isinstance(data, list):
-        return [_process_data(d) for d in data]
-    elif isinstance(data, dict):
-        if "key" in data:
-            data["key"] = _process_key(data["key"])
-        return {k: _process_data(v) for k, v in data.items()}
-    else:
-        return data
-
-
-def safeint(value, default=0):
-    """Convert the value to integer. Returns default, if the conversion fails."""
-    try:
-        return int(value)
-    except Exception:
-        return default
-
-
-def fix_table_of_contents(table_of_contents):
-    """Some books have bad table_of_contents. This function converts them in to correct format."""
-
-    core_fields = ("level", "label", "title", "pagenum")
-
-    def row(r):
-        extra_fields = {}
-        if isinstance(r, str):
-            level = 0
-            label = ""
-            title = str(r)
-            pagenum = ""
-        elif "value" in r:
-            level = 0
-            label = ""
-            title = str(r["value"])
-            pagenum = ""
-        elif isinstance(r, dict):
-            level = safeint(r.get("level", "0"), 0)
-            label = r.get("label", "")
-            title = r.get("title", "")
-            pagenum = r.get("pagenum", "")
-            # Only the core fields need coercing; anything else a toc_item
-            # carries (authors, subtitle, description, ...) passes through.
-            extra_fields = {k: v for k, v in r.items() if k not in core_fields}
-        else:
-            return {}
-
-        return {
-            "level": level,
-            "label": label,
-            "title": title,
-            "pagenum": pagenum,
-            **extra_fields,
-        }
-
-    d = [row(r) for r in table_of_contents]
-    return [row for row in d if any(row.get(k) for k in core_fields)]
-
-
 def process_json(key, json_str):
     if key is None or json_str is None:
         return None
@@ -544,7 +469,7 @@ def process_json(key, json_str):
         "permission",
     ]:
         data = json.loads(json_str)
-        data = _process_data(data)
+        data = process_data(data)
 
         if base == "books" and "table_of_contents" in data:
             data["table_of_contents"] = fix_table_of_contents(data["table_of_contents"])

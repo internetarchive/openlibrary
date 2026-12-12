@@ -1,7 +1,8 @@
 from unittest.mock import MagicMock
 
+from openlibrary.core.legacy_docs import fix_table_of_contents
 from openlibrary.plugins import ol_infobase
-from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
+from openlibrary.plugins.ol_infobase import OLIndexer
 from openlibrary.settings import get_settings
 
 
