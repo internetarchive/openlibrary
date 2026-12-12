@@ -70,8 +70,15 @@ class AnonymizeResponse(BaseModel):
     ratings_count: int = Field(description="Number of ratings anonymized")
     observations_count: int = Field(description="Number of observations anonymized")
     bookshelves_count: int = Field(description="Number of bookshelf entries anonymized")
+    bookshelves_events_count: int = Field(description="Number of reading-log events anonymized")
     merge_request_count: int = Field(description="Number of merge requests updated")
+    reviewer_count: int = Field(description="Number of merge requests whose reviewer was anonymized")
+    comment_count: int = Field(description="Number of merge requests whose comment authors were anonymized")
     bestbooks_count: int = Field(description="Number of bestbook entries anonymized")
+    follows_count: int = Field(description="Number of follow relationships anonymized")
+    likes_count: int = Field(description="Number of likes anonymized")
+    waiting_loans_count: int = Field(description="Number of lending-waitlist entries removed")
+    yearly_reading_goals_count: int = Field(description="Number of yearly reading goals anonymized")
 
 
 def _safe_redirect(url: str, default: str = "/") -> str:
