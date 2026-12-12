@@ -19,6 +19,10 @@ holds). Reading-log overlap only counts when at least three readers share the
 pair, so no recommendation rests on one or two people's reading logs. List
 overlap only counts when lists by at least two people share the pair, and each
 person counts once, through their smallest list that holds both works.
+
+A list's works are its work seeds, the works of its edition seeds, and the
+works its merged seeds now redirect to. Infobase indexes a seed that has a note
+or series position as ``seeds.thing`` rather than ``seeds``, so both are read.
 """
 
 from __future__ import annotations
@@ -144,7 +148,7 @@ class ReadersAlsoRead:
         " WITH seeds AS ("
         " SELECT list_thing.key AS list_key, seed.id AS seed_id, seed.key AS seed_key, seed.type AS seed_type"
         " FROM thing list_type"
-        " JOIN property ON property.type = list_type.id AND property.name = 'seeds'"
+        " JOIN property ON property.type = list_type.id AND property.name IN ('seeds', 'seeds.thing')"
         " JOIN datum_ref ON datum_ref.key_id = property.id"
         " JOIN thing list_thing ON list_thing.id = datum_ref.thing_id AND list_thing.type = list_type.id"
         " JOIN thing seed ON seed.id = datum_ref.value"

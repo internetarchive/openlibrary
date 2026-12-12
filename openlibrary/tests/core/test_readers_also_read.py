@@ -167,12 +167,17 @@ async def _index(conn, table: str, thing_id: int, type_key: str, name: str, valu
     )
 
 
-async def _save_list(key: str, *seeds: str) -> None:
-    """Save a list of ``seeds``. Seeds that don't exist yet are saved as works."""
+async def _save_list(key: str, *seeds: str, noted: tuple[str, ...] = ()) -> None:
+    """Save a list of ``seeds``, plus ``noted`` seeds that carry a note or series position.
+
+    Seeds that don't exist yet are saved as works. Infobase indexes a seed with a
+    note under ``seeds.thing`` instead of ``seeds``.
+    """
     async with async_db.connection() as conn:
         list_id = await _thing(conn, key, LIST_TYPE)
-        for seed in seeds:
-            await _index(conn, "datum_ref", list_id, LIST_TYPE, "seeds", await _thing(conn, seed, WORK_TYPE))
+        for name, keys in (("seeds", seeds), ("seeds.thing", noted)):
+            for seed in keys:
+                await _index(conn, "datum_ref", list_id, LIST_TYPE, name, await _thing(conn, seed, WORK_TYPE))
 
 
 async def _save_edition(key: str, work_id: int) -> None:
@@ -388,6 +393,15 @@ class TestListsIntegration:
             await _thing(conn, "/authors/OL1A", "/type/author")
         await _save_list(_list("x", 1), "/books/OL1M", _work(9), "/authors/OL1A")
         await _save_list(_list("y", 2), _work(A), "/books/OL1M", _work(B))
+
+        await ReadersAlsoRead.rebuild(EVERY_READER)
+
+        assert await _stored() == {A: [(B, 1.0)], B: [(A, 1.0)]}
+
+    @pytest.mark.asyncio
+    async def test_seeds_with_notes_count_like_plain_seeds(self, pg_db):
+        await _save_list(_list("x", 1), _work(A), _work(B))
+        await _save_list(_list("y", 2), _work(A), noted=(_work(B),))
 
         await ReadersAlsoRead.rebuild(EVERY_READER)
 
