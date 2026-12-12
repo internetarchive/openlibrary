@@ -715,6 +715,18 @@ class TestGatherReadersAlsoReadAsync:
 
         assert await _gather_readers_also_read("/works/OL1W", lang="en") is None
 
+    @pytest.mark.asyncio
+    async def test_failure_is_not_cached(self, related, solr):
+        await async_cache.cache.clear()
+        related.side_effect = [RuntimeError("db down"), [10]]
+        solr.return_value = _search_response([{"key": "/works/OL10W"}])
+
+        assert await gather_readers_also_read_async("/works/OL1W", lang="en") is None
+        assert await gather_readers_also_read_async("/works/OL1W", lang="en") == [{"key": "/works/OL10W"}]
+        assert await gather_readers_also_read_async("/works/OL1W", lang="en") == [{"key": "/works/OL10W"}]
+
+        assert related.await_count == 2
+
 
 class TestReadersAlsoReadParams:
     @pytest.mark.parametrize("work_key", ['/works/OL1W" OR key:"', "/books/OL1M", "/works/OL1W/Title", ""])
@@ -746,11 +758,12 @@ class TestReadersAlsoReadPartial:
     @pytest.mark.asyncio
     async def test_attaches_availability_to_the_edition_each_card_shows(self):
         docs = [_work_doc(n) for n in range(6)]
+        user = Mock()
         with (
             patch("openlibrary.plugins.openlibrary.partials.gather_readers_also_read_async", AsyncMock(return_value=docs)),
             patch("openlibrary.plugins.openlibrary.partials.add_availability_async", AsyncMock()) as add_availability,
-            patch("openlibrary.plugins.openlibrary.partials.get_book_carousel_data", return_value={}) as carousel_data,
-            patch("openlibrary.plugins.openlibrary.partials.get_current_user", return_value=None),
+            patch("openlibrary.plugins.openlibrary.partials.get_book_carousel_data", autospec=True, return_value={}) as carousel_data,
+            patch("openlibrary.plugins.openlibrary.partials.get_current_user", return_value=user),
             patch("openlibrary.plugins.openlibrary.partials.render_jinja_template", return_value="<div/>"),
         ):
             result = await ReadersAlsoReadPartial.generate_async(ReadersAlsoReadParams(work_key="/works/OL1W"))
@@ -759,6 +772,7 @@ class TestReadersAlsoReadPartial:
         add_availability.assert_awaited_once_with([doc["editions"]["docs"][0] for doc in docs])
         assert carousel_data.call_args.kwargs["key"] == "readers-also-read"
         assert carousel_data.call_args.kwargs["title"] == "Readers also read"
+        assert carousel_data.call_args.kwargs["user"] is user
 
 
 class TestCarouselCardPartialSearch:
