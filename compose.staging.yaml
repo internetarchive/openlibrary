@@ -19,6 +19,12 @@ services:
       - OL_DEPLOYMENT_NAME=testing
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
       - OL_ASYNC_CACHE_URL=redis://valkey:6379/
+      # No memcached, as in production. Production's edits can't clear this Valkey, so Infobase's
+      # document cache stays off (infobase_cache_to_valkey) and documents come from Postgres.
+      - OL_MEMCACHE_SERVERS=[]
+      - OL_INFOBASE__CACHE__SERVERS=[]
+      - OL_MEMOIZE_TO_VALKEY=true
+      - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -50,6 +56,12 @@ services:
       - OL_DEPLOYMENT_NAME=testing
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
       - OL_ASYNC_CACHE_URL=redis://valkey:6379/
+      # No memcached, as in production. Production's edits can't clear this Valkey, so Infobase's
+      # document cache stays off (infobase_cache_to_valkey) and documents come from Postgres.
+      - OL_MEMCACHE_SERVERS=[]
+      - OL_INFOBASE__CACHE__SERVERS=[]
+      - OL_MEMOIZE_TO_VALKEY=true
+      - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -59,9 +71,6 @@ services:
       - ol-build:/openlibrary/static/build
       - .:/openlibrary
 
-
-  memcached:
-    restart: unless-stopped
 
   valkey:
     restart: unless-stopped

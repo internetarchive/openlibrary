@@ -7,7 +7,7 @@ Playwright specs that drive a real browser against a running Open Library.
 Start the stack, install the browser once, then run:
 
 ```bash
-OL_MOUNT_DIR="$(pwd)" docker compose up -d web infobase db memcached home covers
+OL_MOUNT_DIR="$(pwd)" docker compose up -d web infobase db home covers
 npx playwright install chromium chromium-headless-shell
 npm run test:e2e
 ```
