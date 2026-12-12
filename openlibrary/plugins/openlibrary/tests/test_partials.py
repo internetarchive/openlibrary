@@ -678,6 +678,7 @@ class TestGatherReadersAlsoReadAsync:
         assert params == {"q": "*:*"}
         assert solr.await_args.kwargs["rows"] == 2
         assert solr.await_args.kwargs["extra_params"] == [("fq", "{!terms f=key}/works/OL10W,/works/OL20W"), ("fq", '-subject:"content_warning:cover"')]
+        assert solr.await_args.kwargs["request_label"] == "READERS_ALSO_READ"
 
     @pytest.mark.asyncio
     async def test_skips_works_solr_does_not_return(self, related, solr):
@@ -695,7 +696,7 @@ class TestGatherReadersAlsoReadAsync:
 
     @pytest.mark.asyncio
     async def test_returns_none_when_the_database_fails(self, related, solr):
-        """None (unlike []) is not memoized, so a blip isn't pinned for a day."""
+        """None (unlike []) is not cached, so the next request retries."""
         related.side_effect = RuntimeError("db down")
 
         assert await _gather_readers_also_read("/works/OL1W", lang="en") is None

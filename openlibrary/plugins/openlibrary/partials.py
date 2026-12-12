@@ -62,7 +62,7 @@ from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
     get_subject_async,
 )
-from openlibrary.utils import dateutil, extract_numeric_id_from_olid
+from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.request_context import get_request_lang
 from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
@@ -1512,13 +1512,12 @@ def build_readers_also_read_placeholder_config(work_key: str) -> CarouselPlaceho
     )
 
 
-@async_cache.cache(ttl=dateutil.DAY_SECS, condition=NOT_NONE)
+@async_cache.cache(ttl=300, condition=NOT_NONE)
 async def gather_readers_also_read_async(work_key: str, lang: str) -> list[dict] | None:
     """Solr docs for the works most read alongside ``work_key``, best match first.
 
-    The related works come from the nightly ``readers_also_read`` table, so caching
-    them for a day costs nothing. ``lang`` picks each work's edition. Returns None
-    (not cached) when the database or Solr fails.
+    ``lang`` picks each work's edition. Returns None (not cached) when the database
+    or Solr fails.
     """
     try:
         related_ids = await ReadersAlsoRead.get_related_work_ids(int(extract_numeric_id_from_olid(work_key)))
@@ -1537,7 +1536,7 @@ async def gather_readers_also_read_async(work_key: str, lang: str) -> list[dict]
             fields=_CAROUSEL_FIELDS,
             facet=False,
             extra_params=[("fq", "{!terms f=key}" + ",".join(keys)), ("fq", _SAFE_MODE_FILTER)],
-            request_label="BOOK_CAROUSEL",
+            request_label="READERS_ALSO_READ",
         )
     except Exception:
         logger.exception("gather_readers_also_read_async failed to fetch the related works of %r", work_key)
