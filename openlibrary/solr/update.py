@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 import aiofiles
-from httpx import HTTPStatusError, TransportError
 
 from openlibrary.solr.data_provider import (
     DataProvider,
@@ -26,7 +25,6 @@ from openlibrary.solr.utils import (
 )
 from openlibrary.utils import uniq
 from openlibrary.utils.open_syllabus_project import set_osp_dump_location
-from openlibrary.utils.retry import MaxRetriesExceeded
 
 if TYPE_CHECKING:
     from openlibrary.solr.updater.abstract import AbstractSolrUpdater
@@ -50,13 +48,6 @@ def get_solr_updaters() -> list[AbstractSolrUpdater]:
     ]
 
 
-def is_solr_unavailable(e: Exception) -> bool:
-    """Whether the error means Solr was down or failing, so retrying the same key later can succeed."""
-    if isinstance(e, HTTPStatusError):
-        return e.response.status_code >= 500
-    return isinstance(e, (TransportError, MaxRetriesExceeded))
-
-
 def can_update_key(key: str) -> bool:
     return any(updater.key_test(key) for updater in get_solr_updaters())
 
@@ -67,7 +58,7 @@ async def update_keys(
     output_file=None,
     skip_id_check=False,
     update: Literal["update", "print", "pprint", "quiet"] = "update",
-    raise_on_error: bool = False,
+    raise_on_solr_failure: bool = False,
 ) -> SolrUpdateRequest:
     """
     Insert/update the documents with the provided keys in Solr.
@@ -77,12 +68,13 @@ async def update_keys(
     :param str output_file: If specified, will save all update actions to output_file **instead** of sending to Solr.
         Each line will be JSON object.
         FIXME Updates to editions/subjects ignore output_file and will be sent (only) to Solr regardless.
+    :param bool raise_on_solr_failure: Raise ``MaxRetriesExceeded`` if Solr won't accept the update, instead of logging it and carrying on.
     """
     logger.debug("BEGIN update_keys")
 
     async def _solr_update(update_state: SolrUpdateRequest):
         if update == "update":
-            return await solr_update(update_state, skip_id_check, raise_on_failure=raise_on_error)
+            return await solr_update(update_state, skip_id_check, raise_on_failure=raise_on_solr_failure)
         elif update == "pprint":
             print(update_state.to_solr_requests_json(sep="\n", indent=4))
         elif update == "print":
@@ -132,9 +124,7 @@ async def update_keys(
                     new_update_state, new_keys = await updater.update_key(thing)
                     update_state += new_update_state
                     keys += new_keys
-            except Exception as e:
-                if raise_on_error and is_solr_unavailable(e):
-                    raise
+            except:  # noqa: E722
                 logger.error("Failed to update %r", key, exc_info=True)
 
         if update_state.has_changes():

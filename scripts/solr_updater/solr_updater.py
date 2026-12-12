@@ -22,7 +22,6 @@ from typing import Literal, TypedDict, cast
 
 import aiofiles
 import requests
-from httpx import HTTPStatusError, TransportError
 
 import infogami
 from infogami import config
@@ -46,6 +45,9 @@ from scripts.solr_updater.transaction_log import (
 )
 
 logger = logging.getLogger("openlibrary.solr-updater")
+
+SOLR_RETRY_MAX_DELAY = 60
+
 # FIXME: Some kind of hack introduced to work around DB connectivity issue
 args: dict = {}
 setup_graceful_shutdown()
@@ -184,7 +186,7 @@ async def update_keys(keys: Iterable[str]):
     count = 0
     for chunk in itertools.batched(keys, 100, strict=False):
         count += len(chunk)
-        await update.update_keys(list(chunk), commit=False, raise_on_error=True)
+        await update.update_keys(list(chunk), commit=False, raise_on_solr_failure=True)
 
         # Caches should not persist between different calls to update_keys!
         update.data_provider.clear_cache()
@@ -196,16 +198,17 @@ async def update_keys(keys: Iterable[str]):
 
 
 async def index_batch_with_retry(keys: Iterable[str]) -> int:
+    """Index ``keys``, waiting out a Solr outage, so the caller only saves its offset once Solr has them."""
     keys = list(keys)
+    delay = 5
     while True:
         try:
             return await update_keys(keys)
-        except (MaxRetriesExceeded, HTTPStatusError, TransportError) as e:
-            error = e.last_exception if isinstance(e, MaxRetriesExceeded) else e
-            if isinstance(error, HTTPStatusError) and error.response.status_code < 500:
-                raise
-            logger.warning("Solr update failed; retrying batch in 5 seconds: %s", error)
-            await asyncio.sleep(5)
+        except MaxRetriesExceeded as e:
+            # Re-sending chunks Solr already accepted is harmless: indexing a document again gives the same result.
+            logger.warning("Solr won't accept updates (%s); trying the batch again in %ds", e.last_exception, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, SOLR_RETRY_MAX_DELAY)
 
 
 async def main(

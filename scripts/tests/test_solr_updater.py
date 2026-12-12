@@ -5,7 +5,6 @@ import sys
 from unittest.mock import MagicMock
 
 import pytest
-from httpx import ConnectError
 
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
@@ -412,42 +411,25 @@ def test_backlog_trend_needs_five_minutes_and_forgets_after_fifteen():
     assert trend.add(start + dt.timedelta(minutes=18), 1740) == -1
 
 
-def test_index_batch_retries_same_keys(monkeypatch):
+def test_index_batch_retries_same_keys_with_backoff(monkeypatch):
     calls = []
+    sleeps = []
 
     async def fake_update_keys(keys):
         calls.append(keys)
-        if len(calls) == 1:
+        if len(calls) <= 5:
             raise MaxRetriesExceeded(Exception("Solr unavailable"))
         return len(keys)
 
-    async def no_sleep(delay):
-        pass
+    async def record_sleep(delay):
+        sleeps.append(delay)
 
     monkeypatch.setattr(solr_updater, "update_keys", fake_update_keys)
-    monkeypatch.setattr(solr_updater.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(solr_updater.asyncio, "sleep", record_sleep)
 
-    assert asyncio.run(solr_updater.index_batch_with_retry(["/works/OL1W", "/works/OL2W"])) == 2
-    assert calls == [["/works/OL1W", "/works/OL2W"], ["/works/OL1W", "/works/OL2W"]]
-
-
-def test_index_batch_retries_http_transport_errors(monkeypatch):
-    calls = []
-
-    async def fake_update_keys(keys):
-        calls.append(keys)
-        if len(calls) == 1:
-            raise ConnectError("Solr unavailable")
-        return len(keys)
-
-    async def no_sleep(delay):
-        pass
-
-    monkeypatch.setattr(solr_updater, "update_keys", fake_update_keys)
-    monkeypatch.setattr(solr_updater.asyncio, "sleep", no_sleep)
-
-    assert asyncio.run(solr_updater.index_batch_with_retry(["/works/OL1W"])) == 1
-    assert calls == [["/works/OL1W"], ["/works/OL1W"]]
+    assert asyncio.run(solr_updater.index_batch_with_retry(iter(["/works/OL1W", "/works/OL2W"]))) == 2
+    assert calls == [["/works/OL1W", "/works/OL2W"]] * 6
+    assert sleeps == [5, 10, 20, 40, 60]
 
 
 def test_update_keys_requests_solr_failures_to_raise(monkeypatch):
@@ -457,8 +439,8 @@ def test_update_keys_requests_solr_failures_to_raise(monkeypatch):
     monkeypatch.setattr(solr_updater.update, "can_update_key", lambda key: True)
     monkeypatch.setattr(solr_updater.update, "data_provider", MagicMock(clear_cache=MagicMock()))
 
-    async def fake_update_keys(keys, commit, raise_on_error):
-        calls.append((keys, commit, raise_on_error))
+    async def fake_update_keys(keys, commit, raise_on_solr_failure):
+        calls.append((keys, commit, raise_on_solr_failure))
 
     monkeypatch.setattr(solr_updater.update, "update_keys", fake_update_keys)
 

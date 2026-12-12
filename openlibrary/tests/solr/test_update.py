@@ -1,9 +1,7 @@
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-import httpx
 import pytest
-from httpx import ConnectError
 
 from openlibrary.solr import update
 from openlibrary.solr.data_provider import (
@@ -169,73 +167,3 @@ class Test_update_keys:
         update_state = await update.update_keys(["/books/OL23M"], update="quiet")
         assert update_state.deletes == ["/books/OL23M", "/books/OL24M"]
         assert update_state.adds == []
-
-    @pytest.mark.asyncio
-    async def test_raise_on_error_is_passed_to_solr_update(self, monkeypatch):
-        update.data_provider.add_docs([make_work(key="/works/OL25W")])
-        calls = []
-
-        async def fake_solr_update(update_request, skip_id_check, raise_on_failure=False):
-            calls.append(raise_on_failure)
-
-        monkeypatch.setattr(update, "solr_update", fake_solr_update)
-
-        await update.update_keys(["/works/OL25W"], raise_on_error=True)
-
-        assert calls == [True]
-
-    @pytest.mark.asyncio
-    async def test_raise_on_error_skips_non_solr_key_errors(self, monkeypatch):
-        update.data_provider.add_docs([make_work(key="/works/OL26W")])
-
-        class FailingUpdater:
-            def key_test(self, key):
-                return True
-
-            async def preload_keys(self, keys):
-                pass
-
-            async def update_key(self, thing):
-                raise ValueError("Malformed work data")
-
-        monkeypatch.setattr(update, "get_solr_updaters", lambda: [FailingUpdater()])
-
-        await update.update_keys(["/works/OL26W"], raise_on_error=True)
-
-    @pytest.mark.asyncio
-    async def test_raise_on_error_propagates_solr_transport_errors(self, monkeypatch):
-        update.data_provider.add_docs([make_work(key="/works/OL27W")])
-
-        class FailingUpdater:
-            def key_test(self, key):
-                return True
-
-            async def preload_keys(self, keys):
-                pass
-
-            async def update_key(self, thing):
-                raise ConnectError("Solr unavailable")
-
-        monkeypatch.setattr(update, "get_solr_updaters", lambda: [FailingUpdater()])
-
-        with pytest.raises(ConnectError, match="Solr unavailable"):
-            await update.update_keys(["/works/OL27W"], raise_on_error=True)
-
-    @pytest.mark.asyncio
-    async def test_raise_on_error_skips_solr_client_errors(self, monkeypatch):
-        update.data_provider.add_docs([make_work(key="/works/OL28W")])
-        request = httpx.Request("POST", "http://solr/query")
-
-        class FailingUpdater:
-            def key_test(self, key):
-                return True
-
-            async def preload_keys(self, keys):
-                pass
-
-            async def update_key(self, thing):
-                raise httpx.HTTPStatusError("Bad query", request=request, response=httpx.Response(400, request=request))
-
-        monkeypatch.setattr(update, "get_solr_updaters", lambda: [FailingUpdater()])
-
-        await update.update_keys(["/works/OL28W"], raise_on_error=True)

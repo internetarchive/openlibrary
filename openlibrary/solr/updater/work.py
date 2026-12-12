@@ -10,8 +10,6 @@ from math import ceil
 from statistics import median
 from typing import TYPE_CHECKING, TypedDict, cast
 
-from httpx import HTTPError
-
 import openlibrary.book_providers as bp
 from openlibrary.core import helpers as h
 from openlibrary.plugins.upstream.utils import safeget
@@ -24,7 +22,6 @@ from openlibrary.utils import normalize_subject_name, uniq
 from openlibrary.utils.ddc import choose_sorting_ddc, normalize_ddc
 from openlibrary.utils.lcc import choose_sorting_lcc, short_lcc_to_sortable_lcc
 from openlibrary.utils.open_syllabus_project import get_total_by_olid
-from openlibrary.utils.retry import MaxRetriesExceeded
 
 if TYPE_CHECKING:
     from openlibrary.core.lists.model import SeriesDict
@@ -98,21 +95,28 @@ class WorkSolrUpdater(AbstractSolrUpdater):
             return await self.update_key(fake_work)
         elif work["type"]["key"] == "/type/work":
             try:
+                # Fetch editions. The fake work for an orphaned edition already has them.
                 if "editions" in work:
                     editions = work["editions"]
                 else:
                     editions = self.data_provider.get_editions_of_work(work)
 
+                # Fetch authors
                 author_keys = [author["author"]["key"] for author in normalize_authors(work.get("authors", []))]
                 authors = [await self.data_provider.get_document(key) for key in author_keys]
                 if any(a["type"]["key"] != "/type/author" for a in authors):
+                    # we don't want to raise an exception but just write a warning on the log
                     logger.warning("Unexpected author type error: %s", work["key"])
                 authors = [a for a in authors if a["type"]["key"] == "/type/author"]
 
+                # Fetch tags across all SUPPORTED_WORK_TAG_FIELDS (genres,
+                # subgenres, audiences, content_warnings, content_formats,
+                # literary_forms)
                 tag_keys = [normalize_tag(t)["key"] for field in SUPPORTED_WORK_TAG_FIELDS for t in work.get(field, [])]
                 tags = [await self.data_provider.get_document(key) for key in tag_keys]
                 tags = [t for t in tags if t["type"]["key"] == "/type/tag"]
 
+                # Fetch series
                 series_edges = uniq(
                     [
                         cast("WorkSeriesEdge[ThingReferenceDict]", series)
@@ -133,6 +137,7 @@ class WorkSolrUpdater(AbstractSolrUpdater):
                     for edge in series_edges
                 ]
 
+                # Fetch ia_metadata
                 iaids = [e["ocaid"] for e in editions if "ocaid" in e]
                 ia_metadata = {iaid: get_ia_collection_and_box_id(iaid, self.data_provider) for iaid in iaids}
 
@@ -148,13 +153,11 @@ class WorkSolrUpdater(AbstractSolrUpdater):
                     trending_data,
                     tags,
                 ).build()
-
+            except:  # noqa: E722
+                logger.error("failed to update work %s", work["key"], exc_info=True)
+            else:
                 if solr_doc is not None:
                     update.adds.append(solr_doc)
-            except HTTPError, MaxRetriesExceeded:
-                raise
-            except Exception:
-                logger.error("failed to update work %s", work["key"], exc_info=True)
         else:
             logger.error("unrecognized type while updating work %s", wkey)
 

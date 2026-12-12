@@ -127,6 +127,7 @@ async def solr_update(
     solr_base_url: str | None = None,
     raise_on_failure: bool = False,
 ) -> None:
+    """:param raise_on_failure: Raise ``MaxRetriesExceeded`` when every retry fails, instead of only logging it."""
     content = update_request.to_solr_requests_json()
 
     solr_base_url = solr_base_url or get_solr_base_url()

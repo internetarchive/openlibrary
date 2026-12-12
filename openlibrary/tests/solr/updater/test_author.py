@@ -1,4 +1,3 @@
-import httpx
 import pytest
 
 from openlibrary.solr import utils as solr_utils
@@ -15,14 +14,17 @@ class MockResponse:
     def json(self):
         return self.json_data
 
-    def raise_for_status(self):
-        pass
-
 
 class TestAuthorUpdater:
     @pytest.mark.asyncio
     async def test_workless_author(self, monkeypatch):
         class MockAsyncClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc_val, exc_tb):
+                pass
+
             async def post(self, *a, **kw):
                 return MockResponse(
                     {
@@ -48,15 +50,3 @@ class TestAuthorUpdater:
         assert req.deletes == []
         assert len(req.adds) == 1
         assert req.adds[0]["key"] == "/authors/OL25A"
-
-    @pytest.mark.asyncio
-    async def test_solr_errors_propagate(self, monkeypatch):
-        class MockAsyncClient:
-            async def post(self, *args, **kwargs):
-                return httpx.Response(503, request=httpx.Request("POST", "http://solr/query"))
-
-        monkeypatch.setattr(author_updater, "get_httpx_client", MockAsyncClient)
-        monkeypatch.setattr(solr_utils, "solr_base_url", "http://solr:8983/solr/openlibrary")
-
-        with pytest.raises(httpx.HTTPStatusError):
-            await AuthorSolrUpdater(FakeDataProvider()).update_key(make_author(key="/authors/OL26A"))
