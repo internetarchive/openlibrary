@@ -1,178 +1,45 @@
 $def with (user, mybooks, key=None, owners_page=False, public=False, counts=None, lists=None, component_times={}, current_goal=None)
 
-$ username = user.key.split('/')[-1]
-
-$def year_span(year, use_local_year=False):
-  $if use_local_year:
-    <span class="use-local-year" data-server-year="$year">$year</span>
-  $else:
-    <span>$year</span>
-
-<div class="mybooks-details-specific">
-
-  $code:
-      def compact_carousel(data):
-          key, title, url = data
-          books = mybooks[key].docs
-          count = mybooks[key].total_results
-          return render_template("books/custom_carousel", **{
-              "books": books,
-              "title": title if key == "loans" else "%s (%d)" % (title, count),
-              "url": url,
-              "key": key,
-              "min_books": 1,
-              "load_more": None,
-              "compact_mode": True,
-              "test": False
-          }) if books else None
-
-  $def empty_carousel(data):
-    $ key, title, url = data
-    <div class="carousel-section-header">
-      <h2 class="home-h2"><a name="$key" href="$url">$title</a></h2>
-    </div>
-    <p>$_("No books are on this shelf")</p>
-
-  $# Data for carousels
-  $ readlog_url = "/people/%s/books/" % username
-  $ loans = ["loans", _('Loans & History'), "/account/loans"]
-  $ currently_reading = ["currently-reading", _('Currently Reading'), readlog_url + "currently-reading"]
-  $ want_to_read = ["want-to-read", _('Want to Read'), readlog_url + "want-to-read"]
-  $ already_read = ["already-read", _('Already Read'), readlog_url + "already-read"]
-  $ stopped_reading = ["stopped-reading", _('Stopped Reading'), readlog_url + "stopped-reading"]
-
-
-  $# Render carousels
-  $if owners_page:
-    $:(compact_carousel(loans) or empty_carousel(loans))
-  $if owners_page or public:
-    $:(compact_carousel(currently_reading) or empty_carousel(currently_reading))
-    $:(compact_carousel(want_to_read) or empty_carousel(want_to_read))
-    $:(compact_carousel(already_read) or empty_carousel(already_read))
-    $:(compact_carousel(stopped_reading) or empty_carousel(stopped_reading))
-    $:render_template("lists/showcase", lists, username)
-  $else:
-    <p>$_("This reader has chosen to make their Reading Log private.")</p>
-</div>
-
 $code:
-    def mobile_carousel(data):
-        key, title, url = data
-        books = mybooks[key].docs
-        count = mybooks[key].total_results
-        return render_template("books/mobile_carousel", **{
-            "books": books,
-            "title": title if key == "loans" else "%s (%d)" % (title, count),
-            "url": url,
-            "key": key,
-            "min_books": 1,
-            "load_more": None,
-            "compact_mode": True,
-            "test": False
-        }) if books else None
+  # Past this many shelved books, a patron has either imported or built their shelves here
+  IMPORT_CALLOUT_MAX_BOOKS = 25
+  username = user.key.split('/')[-1]
+  readlog_url = "/people/%s/books/" % username
+  readlog_shelves = [
+    ("currently-reading", _("Currently Reading")),
+    ("want-to-read", _("Want to Read")),
+    ("already-read", _("Already Read")),
+    ("stopped-reading", _("Stopped Reading")),
+  ]
+  SHELF_IDS = shelf_ids()
+  # The page's owner is `user`; the cards' Borrow buttons need whoever is reading.
+  reader = get_current_user()
 
-$def empty_mobile_carousel(data):
-    $ key, title, url = data
-    <div class="carousel-section-header">
-      <a class="li-title-desktop" name="$key" href="$url">$title (0)$:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")</a>
-    </div>
+  def shelf_data(key, title, url, show_count=True):
+    return {
+      "key": key,
+      "title": title,
+      "url": url,
+      "carousel": get_book_carousel_data(
+        books=mybooks[key].docs,
+        title=title,
+        count=mybooks[key].total_results if show_count else None,
+        shelf=SHELF_IDS.get(key),
+        url=url,
+        key=key,
+        full_path=request.fullpath,
+        user=reader,
+      ) if mybooks[key] else None,
+    }
 
-  $ component_times['Sidebar'] = time()
-  <div class="mybooks-menu-mobile">
-    <ul class="sidebar-section">
-    $if owners_page:
-        <li>
-          $# Render carousel
-          $:(mobile_carousel(loans) or empty_mobile_carousel(loans))
-        </li>
-        <li>
-          $ year = current_year()
-          <div class="yearly-goal-section carousel-section-header">
-            $# Hide "Set reading goal" call to action with hidden class if a goal has already been set:
-            <div class="">
-              <span class="">
-                $ year_markup = year_span(year)
-                $ goal_set = "goal-set" if current_goal else ""
-                <a class="set-reading-goal-link li-title-desktop  $goal_set" data-ol-link-track="MyBooksLandingPage|SetReadingGoal" href="javascript:;">
-                  $:_('%(year_span)s reading goal', year_span=year_markup)
-                  $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
-                </a>
-              </span>
-            </div>
-            $if current_goal:
-              <span id="reading-goal-container">
-                $:render_template('reading_goals/reading_goal_progress', [current_goal])
-              </span>
-          </div>
-        </li>
-    $if public or owners_page:
-        <li>
-          $# Render carousel
-          $:(mobile_carousel(currently_reading) or empty_mobile_carousel(currently_reading))
-        </li>
-        <li>
-          $# Render carousel
-          $:(mobile_carousel(want_to_read) or empty_mobile_carousel(want_to_read))
-        </li>
-        <li>
-          $# Render carousel
-          $:(mobile_carousel(already_read) or empty_mobile_carousel(already_read))
-        </li>
-        <li>
-          $# Render carousel
-          $:(mobile_carousel(stopped_reading) or empty_mobile_carousel(stopped_reading))
-        </li>
-        <li>
-          <div class="carousel-section-header">
-            <a data-ol-link-track="MyBooksSidebar|AllLists" href="/people/$username/lists">
-              $_('View All Lists')
-              $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
-            </a>
-          </div>
-        </li>
-      </ul>
+  shelves = []
+  if owners_page:
+    shelves.append(shelf_data("loans", _("Loans & History"), "/account/loans", show_count=False))
+  if owners_page or public:
+    shelves += [shelf_data(key, title, readlog_url + key) for key, title in readlog_shelves]
 
-    $if owners_page:
-      <div>
-        <h1 class="details-title">$_("My Stats")</h1>
-      </div>
-      <ul class="sidebar-section">
-        <li>
-          <div class="carousel-section-header">
-            <a data-ol-link-track="MyBooksSidebar|ReadingStats" href="/account/books/already-read/stats">
-              $_("My Reading Stats")
-              $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
-            </a>
-          </div>
-        </li>
+  shelved_count = sum((counts or {}).get(key, 0) for key, title in readlog_shelves)
+  show_import_callout = owners_page and shelved_count < IMPORT_CALLOUT_MAX_BOOKS and cookies().get('mb_import') != '1'
+  showcase = str(render_template("lists/showcase", lists, username)) if owners_page or public else ''
 
-        <li>
-          <div class="carousel-section-header">
-            <a data-ol-link-track="MyBooksSidebar|MyNotes" $('class=selected' if key=='notes' else '') href="/people/$username/books/notes">
-              $_("My Notes")
-              ($counts['notes'])
-              $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
-            </a>
-          </div>
-        </li>
-        <li>
-          <div class="carousel-section-header">
-            <a data-ol-link-track="MyBooksSidebar|MyReviews" $('class=selected' if key=='observations' else '') href="/people/$username/books/observations">
-              $_("My Reviews")
-              ($counts['observations'])
-              $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
-            </a>
-          </div>
-        </li>
-        <li>
-          <div class="carousel-section-header">
-            <a data-ol-link-track="MyBooksSidebar|ImportExport" href="/account/import" $('class=selected' if key=='imports' else '')>
-              $_("Import & Export Options")
-              $:macros.icon("chevron-right", size="sm", extra_class="icon-link__image li-count")
-            </a>
-          </div>
-        </li>
-      </ul>
-  </div>
-  <p></p>
-  $ component_times['Sidebar'] = time() - component_times['Sidebar']
+$:render_jinja_template("account/mybooks.html.jinja", owners_page=owners_page, public=public, show_import_callout=show_import_callout, shelves=shelves, showcase=showcase)

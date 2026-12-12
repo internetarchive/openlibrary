@@ -1,0 +1,1 @@
+{% macro truncate_string(s, n) %}{% if s %}{{ s[:n] }}{{ '...' if s[n:] else '' }}{% endif %}{% endmacro %}

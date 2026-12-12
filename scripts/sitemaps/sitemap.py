@@ -15,7 +15,7 @@ import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from time import perf_counter
 
 import web
@@ -93,7 +93,11 @@ def urlsafe(name: str) -> str:
     unsafe = reserved + delims + unwise + space
     pattern = f"[{''.join(re.escape(c) for c in unsafe)}]+"
     safepath_re = re.compile(pattern)
-    return safepath_re.sub("_", name).replace(" ", "-").strip("_")[:100]
+    safe = safepath_re.sub("_", name).replace(" ", "-").strip("_")[:100]
+    # "." and ".." are dot-segments that URL resolution collapses, so they can't be slugs.
+    if safe in (".", ".."):
+        return "_"
+    return safe
 
 
 @elapsed_time("process_dump")
@@ -161,7 +165,7 @@ def generate_siteindex() -> None:
     filenames = sorted(os.listdir("sitemaps"))
     if "siteindex.xml.gz" in filenames:
         filenames.remove("siteindex.xml.gz")
-    timestamp = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     index = siteindex(filenames, timestamp)
     write("sitemaps/siteindex.xml.gz", index)
 

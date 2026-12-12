@@ -9,14 +9,14 @@ logic; only the redirect/flash/cookie/404 handling differs per framework.
 
 from __future__ import annotations
 
-import json
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 
-from infogami import config
+from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
     BorrowNotFound,
     BorrowParams,
@@ -26,27 +26,35 @@ from openlibrary.plugins.upstream.borrow import (
 from openlibrary.utils.request_context import site
 
 router = APIRouter()
+# Routes that can return the interstitial page, which needs the site shell and its JS bundle.
+pages = APIRouter(route_class=SitePageRoute)
 
 
-def _borrow_params_from_request(request: Request) -> BorrowParams:
-    """FastAPI dependency: builds BorrowParams from the request's query
-    params, the same way openlibrary.fastapi.models.SolrInternalsParams is
-    built via its own from_request()."""
-    return BorrowParams.model_validate(request.query_params)
+async def _borrow_params_from_request(request: Request) -> BorrowParams:
+    """FastAPI dependency: builds BorrowParams from query params merged with
+    the POST form body (body wins), matching web.input() semantics in the
+    legacy web.py handler. Forms like ReturnForm post action/redirect in the
+    body, not the query string."""
+    data = dict(request.query_params)
+    if request.method == "POST":
+        form = await request.form()
+        data.update({k: v for k, v in form.multi_items() if isinstance(v, str)})
+    return BorrowParams.model_validate(data)
 
 
 def _resolve_ocaid_to_olid(ocaid: str) -> str | None:
     """Resolves an IA identifier to its canonical OL edition OLID, or None
     if there's no such edition."""
     ia_edition = site.get().get(f"/books/ia:{ocaid}")
-    if not ia_edition:
+    # An IA item with no OL edition comes back as a placeholder /type/edition, not a redirect, so it has no location.
+    if not ia_edition or not ia_edition.location:
         return None
     edition = site.get().get(ia_edition.location)
     return edition.key.removeprefix("/books/")
 
 
-@router.get("/books/{olid}/{slug}/borrow")
-@router.post("/books/{olid}/{slug}/borrow")
+@pages.get("/books/{olid}/{slug}/borrow")
+@pages.post("/books/{olid}/{slug}/borrow")
 async def borrow(
     request: Request,
     olid: str,
@@ -54,12 +62,18 @@ async def borrow(
     params: Annotated[BorrowParams, Depends(_borrow_params_from_request)],
 ) -> Response:
     """Called when the user wants to borrow the edition. Mirrors the legacy
-    web.py borrow.GET/POST handler, passing fastapi=True so the interstitial
-    render branch knows to render itself for a standalone page (no site
-    stylesheet/JS bundle loaded) rather than for the web.py request cycle.
+    web.py borrow.GET/POST handler.
     """
     key = f"/books/{olid}"
-    result = await handle_borrow_async(key, params, s3_cookie=request.cookies.get("s3"), fastapi=True)
+    # is_post gates the state-changing actions off GET (CSRF,
+    # GHSA-f6c7-fpxc-7r63); checkout_with_ocaid_post reaches here with a POST
+    # request, so its forwarded borrows are POSTs too.
+    result = await handle_borrow_async(
+        key,
+        params,
+        s3_cookie=request.cookies.get("s3"),
+        is_post=request.method == "POST",
+    )
 
     match result:
         case BorrowNotFound():
@@ -70,25 +84,13 @@ async def borrow(
                 status_code=301 if result.permanent else 303,
             )
             if result.clear_login_cookie:
-                response.delete_cookie(config.login_cookie_name)
+                response.delete_cookie(LOGIN_COOKIE_NAME)
             if result.flash:
-                flash_type, flash_message = result.flash
-                flash_json = json.dumps([{"type": flash_type, "message": flash_message}])
-                # web.py's flash cookie reader (infogami.utils.flash / web.cookies())
-                # unconditionally percent-decodes the raw cookie value, symmetric with
-                # web.setcookie()'s percent-encoding on write. Starlette's default
-                # cookie quoting instead backslash-escapes values containing commas
-                # (RFC 2109 style), which web.py's decoder can't reverse -- so the
-                # flash message would silently vanish unless we percent-encode it
-                # ourselves here to match web.py's wire format.
-                response.set_cookie("flash", quote(flash_json, safe=""))
+                set_flash_cookie(response, *result.flash)
             return response
         case _:
-            # The interstitial render_template() result, returned as-is --
-            # its own inline style/script (from fastapi=True above) is all
-            # the presentation it gets, since no site stylesheet/JS bundle
-            # is loaded here.
-            return HTMLResponse(str(result))
+            # The interstitial, in the site shell as on web.py; its countdown is interstitial.js in the bundle.
+            return SitePage(str(result))
 
 
 @router.get("/borrow/ia/{ocaid}")
@@ -109,7 +111,7 @@ async def checkout_with_ocaid_get(ocaid: str, request: Request) -> Response:
     return RedirectResponse(url=url, status_code=303)
 
 
-@router.post("/borrow/ia/{ocaid}")
+@pages.post("/borrow/ia/{ocaid}")
 async def checkout_with_ocaid_post(ocaid: str, request: Request) -> Response:
     """Forwards a borrow request to the canonical /borrow route above.
     Mirrors the legacy web.py checkout_with_ocaid.POST, which does the same
@@ -120,4 +122,4 @@ async def checkout_with_ocaid_post(ocaid: str, request: Request) -> Response:
     olid = _resolve_ocaid_to_olid(ocaid)
     if olid is None:
         raise HTTPException(status_code=404)
-    return await borrow(request, olid=olid, slug="x", params=_borrow_params_from_request(request))
+    return await borrow(request, olid=olid, slug="x", params=await _borrow_params_from_request(request))

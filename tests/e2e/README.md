@@ -7,7 +7,7 @@ Playwright specs that drive a real browser against a running Open Library.
 Start the stack, install the browser once, then run:
 
 ```bash
-OL_MOUNT_DIR="$(pwd)" docker compose up -d web infobase db memcached home covers
+OL_MOUNT_DIR="$(pwd)" docker compose up -d web infobase db home covers
 npx playwright install chromium chromium-headless-shell
 npm run test:e2e
 ```
@@ -16,6 +16,36 @@ Tests hit `http://localhost:8080` by default. Point them elsewhere with `OL_BASE
 
 Two projects are configured so nothing runs twice: `desktop` runs everything
 except `@mobile`, and `mobile` runs only `@mobile`.
+
+## Logged-in tests
+
+Most specs check pages anonymously, then again inside a
+`test.describe('when logged in')` block. `login(page)` in `helpers.ts` posts to the
+`/account/login` form endpoint, which drops the session cookie into the browser
+context, so the next `page.goto()` is already authenticated:
+
+```javascript
+import { collectConsoleErrors, login } from './helpers';
+
+test.describe('when logged in', () => {
+    test.beforeEach(({ page }) => login(page));
+
+    test('loads', async ({ page }) => { /* ... */ });
+});
+```
+
+Against the local stack it logs in as `openlibrary@example.com`, which the dev
+mock IA auth resolves to the seeded `openlibrary` patron. Against any other host set credentials, or logged-in tests skip:
+
+| Variable | Used for |
+|---|---|
+| `OL_E2E_EMAIL` / `OL_E2E_PASSWORD` | IA account email + password, for `login()` and tests that drive the login form |
+| `OL_E2E_S3_ACCESS` / `OL_E2E_S3_SECRET` | `login()` with IA S3 keys instead |
+
+The dev mock IA auth (`docker/mockservices/main.py`) accepts any email with any
+non-empty password, so it can't tell a wrong password from a right one — except
+the sentinel `bad_password`, which it rejects. Use that when a test needs the
+login-failure path.
 
 ### Watching them run
 

@@ -7,13 +7,14 @@ USAGE:
 
     $ PYTHONPATH=. scripts/openlibrary-server conf/openlibrary.yml $GUNICORN_OPTS --bind :8080
 
+* With "" for the config file, run without one, configured by env vars and code defaults alone.
+
 """
 
 import os
 import sys
 
 import web
-import yaml
 from gunicorn.app.base import Application
 
 
@@ -28,29 +29,15 @@ def setup_env():
 
 
 def load_infogami(config_file):
-    import infogami
     from infogami import config
     from infogami.utils import delegate  # noqa: F401 side effects may be needed
 
     config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
 
-    infogami.load_config(config_file)
-    setup_infobase_config(config_file)
+    from openlibrary.config import load_infogami_config
+
+    load_infogami_config(config_file or None)
     config.middleware.append(https_middleware)
-
-
-def setup_infobase_config(config_file):
-    """Reads the infoabse config file and assign it to config.infobase.
-    The config_file is used as base to resolve relative path, if specified in the config.
-    """
-    from infogami import config
-
-    if config.get("infobase_config_file"):
-        dir = os.path.dirname(config_file)
-        path = os.path.join(dir, config.infobase_config_file)
-        with open(path) as f:
-            config.infobase = yaml.safe_load(f)
 
 
 class OLWSGIServer(Application):
@@ -67,7 +54,10 @@ class OLWSGIServer(Application):
         import infogami
 
         infogami._setup()
-        wsgi_app = self.get_wsgi_app()
+        from infogami.utils import delegate
+        from openlibrary.utils.prometheus import instrument_webpy
+
+        wsgi_app = instrument_webpy(delegate.app, self.get_wsgi_app())
         # setup middleware for handling /static
         wsgi_app = web.httpserver.StaticMiddleware(wsgi_app)
         return wsgi_app

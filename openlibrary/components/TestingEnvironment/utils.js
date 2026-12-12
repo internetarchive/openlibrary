@@ -6,96 +6,139 @@
  * testable without mounting an SFC.
  */
 
+import { _, fmt, ngettext } from '../../plugins/openlibrary/js/i18n.js';
+
 export const REPO_URL = 'https://github.com/internetarchive/openlibrary';
 
 /**
- * English fallbacks for the translated strings passed in from the server.
- * Placeholder values are normalized to %s by the template.
+ * The panel's strings in the page language, with `%(name)s` placeholders that
+ * `panelString` fills. The plurals, `changes` and `behind`, are in `panelString`.
  */
-export const DEFAULT_STRINGS = {
-    loading: 'Loading testing environment…',
-    loadError: 'Could not load the testing environment.',
-    retry: 'Try again',
-    actionFailed: 'Could not complete that action.',
-    title: 'Testing Environment',
-    addPrs: 'Add PRs',
-    addPlaceholder: 'PR numbers or URLs, space or comma separated',
-    add: 'Add PRs',
-    addChange: 'Add',
-    pr: 'PR',
-    author: 'Author',
-    assignee: 'Assignee',
-    drift: 'Drift',
-    next: 'Next deploy',
-    liveNow: 'Live now',
-    notLive: 'Not yet deployed',
-    mergeConflict: 'Deploy failed (merge conflict)',
-    closed: 'This PR is already closed.',
-    actions: 'Actions',
-    ok: 'OK',
-    prOnTesting: 'PR #%s on testing',
-    changeOnDeploy: 'changes on deploy',
-    update: 'Update',
-    updatePin: 'Update pin',
-    enable: 'Enable',
-    disable: 'Disable',
-    remove: 'Remove',
-    restore: 'Restore',
-    refresh: 'Refresh from GitHub',
-    deploy: 'Deploy',
-    changeOne: '%s change will be applied',
-    changeMany: '%s changes will be applied',
-    nothingToDeploy: 'Nothing to deploy — testing matches the current set.',
-    mergedToMaster: 'merged to master',
-    closedWithoutMerging: 'closed without merging',
-    unknown: 'Drift unknown, pinned at %s',
-    currentCommit: 'Up-to-date, pinned at %s',
-    behindOne: '%s commit behind %s',
-    behindMany: '%s commits behind %s',
-    neverDeployed: 'Never deployed',
-    deployingStarted: 'Deploying, started %s',
-    deployingStage: 'Deploying, started %s — %s',
-    deploySucceeded: 'Deploy succeeded %s',
-    deployFailed: 'Deploy failed %s',
-    deployFailedTrigger: 'Could not start the deploy — Jenkins did not accept the build.',
-    deployUnconfigured: 'Deploy is not configured on this instance — nothing was deployed.',
-    lastDeploy: 'Last deploy %s',
-    viewJenkins: 'View Jenkins',
-    noPrs: 'No PRs in testing set.'
+export const STRINGS = {
+    loading: _('Loading testing environment…'),
+    loadError: _('Could not load the testing environment.'),
+    retry: _('Try again'),
+    actionFailed: _('Could not complete that action.'),
+    addFailedNotFound: _('PR %(num)s does not exist.'),
+    addFailedUnavailable: _('Could not check PR %(num)s — GitHub is unavailable.'),
+    addFailedTokenInvalid: _('Could not add PR %(num)s — GitHub API token is invalid or expired. Check `github_api_token` in config/openlibrary.yml.'),
+    addFailedOther: _('Could not add PR %(num)s.'),
+    title: _('Testing Environment'),
+    addPrs: _('Add PRs'),
+    addPlaceholder: _('PR numbers or URLs, space or comma separated'),
+    add: _('Add PRs'),
+    addChange: _('Add'),
+    pr: _('PR'),
+    draft: _('Draft'),
+    author: _('Author'),
+    assignee: _('Assignee'),
+    drift: _('Drift'),
+    next: _('Next deploy'),
+    liveNow: _('Live now'),
+    notLive: _('Not yet deployed'),
+    mergeConflict: _('Deploy failed (merge conflict)'),
+    closed: _('This PR is already closed.'),
+    actions: _('Actions'),
+    ok: _('OK'),
+    prOnTesting: _('PR %(num)s on testing'),
+    changeOnDeploy: _('changes on deploy'),
+    update: _('Update'),
+    updatePin: _('Update pin'),
+    enable: _('Enable'),
+    disable: _('Disable'),
+    remove: _('Remove'),
+    restore: _('Restore'),
+    refresh: _('Refresh from GitHub'),
+    deploy: _('Deploy'),
+    nothingToDeploy: _('Nothing to deploy — testing matches the current set.'),
+    mergedToMaster: _('merged to master'),
+    closedWithoutMerging: _('closed without merging'),
+    unknown: _('Drift unknown, pinned at %(sha)s'),
+    currentCommit: _('Up-to-date, pinned at %(sha)s'),
+    neverDeployed: _('Never deployed'),
+    deployingStarted: _('Deploying, started %(time)s'),
+    deployingStartedBy: _('Deploying, started %(time)s by %(user)s'),
+    deployingStage: _('Deploying, started %(time)s — %(stage)s'),
+    deployingStageBy: _('Deploying, started %(time)s — %(stage)s by %(user)s'),
+    deploySucceeded: _('Deploy succeeded %(time)s'),
+    deploySucceededBy: _('Deploy succeeded %(time)s by %(user)s'),
+    deployFailed: _('Deploy failed %(time)s'),
+    deployFailedBy: _('Deploy failed %(time)s by %(user)s'),
+    deployFailedTrigger: _('Could not start the deploy — Jenkins did not accept the build.'),
+    deployUnconfigured: _('Deploy is not configured on this instance — nothing was deployed.'),
+    lastDeploy: _('Last deploy %(time)s'),
+    lastDeployBy: _('Last deploy %(time)s by %(user)s'),
+    viewJenkins: _('View Jenkins'),
+    noPrs: _('No PRs in testing set.')
 };
 
 /**
- * Replace %s placeholders in order; %% is a literal percent.
+ * The panel string for `key`, with its `%(name)s` placeholders filled from
+ * `vars`. `changes` and `behind` pick their plural form by `vars.count`.
  */
-export function sprintf(fmt, ...args) {
-    return String(fmt).replace(/%s/g, () => (args.length ? args.shift() : '%s'));
+export function panelString(key, vars = {}) {
+    let template = STRINGS[key] ?? key;
+    if (key === 'changes') template = ngettext('%(num)s change will be applied', '%(num)s changes will be applied', vars.count);
+    if (key === 'behind') template = ngettext('%(num)s commit behind %(sha)s', '%(num)s commits behind %(sha)s', vars.count);
+    return fmt(template, vars);
 }
 
 /**
- * Decode a URL-encoded JSON attribute value (how render_component passes
- * dict/list attrs to Vue components).
+ * The action endpoints answer {"ok": false, "error": "<code>"} for business
+ * failures; each code maps to the string that explains it.
  */
-export function decodeAndParseJSON(str) {
-    return JSON.parse(decodeURIComponent(str));
+export const ACTION_ERRORS = {
+    add_failed: 'actionFailed',
+    deploy_failed: 'deployFailedTrigger',
+    deploy_unconfigured: 'deployUnconfigured'
+};
+
+export function parsePrNumbers(value) {
+    return String(value || '')
+        .trim()
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .flatMap(token => {
+            if (token.includes('/issues/')) return [];
+            const match = token.match(/\/pull\/(\d+)/);
+            const number = match ? Number(match[1]) : Number(token.replace(/^#/, ''));
+            return Number.isInteger(number) && number > 0 ? [number] : [];
+        });
 }
 
 /**
- * Return the same-origin JSON endpoint for the current deployment.
+ * The toast to show for a failed action.
  *
- * The testing site exposes FastAPI behind /_fast; local development proxies
- * the unprefixed path through web.py to the FastAPI container.
+ * An add that GitHub rejected carries `failed_prs` ({number: reason}), so it
+ * can name the numbers that didn't land and why. Every other code — and an
+ * add without that detail — falls back to its fixed string.
  */
-export function testingStatusUrl(location) {
-    return location.hostname === 'testing.openlibrary.org'
-        ? '/_fast/status/testing.json'
-        : '/status/testing.json';
+export function actionErrorMessage(result) {
+    const failed = result?.failed_prs;
+    if (result?.error === 'add_failed' && failed && Object.keys(failed).length) {
+        const reasons = {
+            not_found: 'addFailedNotFound',
+            unavailable: 'addFailedUnavailable',
+            token_invalid: 'addFailedTokenInvalid'
+        };
+        // Numeric order, not insertion order: JSON object keys that look like
+        // integers come back re-sorted ascending by the JS engine, so relying
+        // on the server's order would show them in an order nobody chose.
+        return Object.keys(failed)
+            .map(Number)
+            .sort((a, b) => a - b)
+            .map(prNumber => panelString(reasons[failed[prNumber]] || 'addFailedOther', { num: prNumber }))
+            .join(' ');
+    }
+    const key = ACTION_ERRORS[result?.error] || 'actionFailed';
+    return panelString(key);
 }
 
 /**
  * Fetch the testing-environment state.
  */
-export async function getTestingStatus(location = window.location) {
-    const response = await fetch(testingStatusUrl(location), {
+export async function getTestingStatus() {
+    const response = await fetch('/status/testing.json', {
         headers: { Accept: 'application/json' },
         credentials: 'same-origin'
     });
@@ -106,31 +149,22 @@ export async function getTestingStatus(location = window.location) {
 }
 
 /**
- * POST an action and resolve its JSON body. The status handlers answer
- * {"ok": true} or {"ok": false, "error": "<code>"} directly — no redirect to
- * re-fetch — so callers toast on ok=false and then reload the panel state
- * from /status/testing.json. Array values are repeated so
- * web.input(prs=[]) sees multiple checkboxes.
+ * Send a JSON action request and resolve its JSON body.
  */
-export async function postAction(action, fields = {}) {
-    const body = new URLSearchParams();
-    for (const [key, value] of Object.entries(fields)) {
-        if (Array.isArray(value)) {
-            value.forEach((item) => body.append(key, item));
-        } else {
-            body.append(key, value);
-        }
-    }
-
-    const response = await fetch(action, {
-        method: 'POST',
+export async function postAction(action, fields = {}, method = 'POST') {
+    const init = {
+        method,
         headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Type': 'application/json',
             Accept: 'application/json'
         },
-        credentials: 'same-origin',
-        body
-    });
+        credentials: 'same-origin'
+    };
+    // fetch() throws if a GET or HEAD request carries a body.
+    if (method !== 'GET' && method !== 'HEAD') {
+        init.body = JSON.stringify(fields);
+    }
+    const response = await fetch(action, init);
     if (!response.ok) {
         throw new Error(`${action} failed: ${response.status}`);
     }
@@ -174,7 +208,7 @@ const FAVICON_MAX_DURATION_MS = 20 * 60 * 1000;
  * poll that normally ends it can't run in a hidden tab.
  */
 export function applyDeployBadge(links) {
-    const frames = links.map((link) => ({
+    const frames = links.map(link => ({
         link,
         original: link.getAttribute('href'),
         image: new Image(),
@@ -236,7 +270,9 @@ export function applyDeployBadge(links) {
  * "2026-08-06T15:00:00+00:00" → "2026-08-06 15:00"
  */
 export function formatTime(value) {
-    return String(value || '').slice(0, 16).replace('T', ' ');
+    return String(value || '')
+        .slice(0, 16)
+        .replace('T', ' ');
 }
 
 /**
@@ -265,45 +301,46 @@ export function timeAgo(value, now = Date.now()) {
  * Clicking again after staging undoes the change.
  */
 export function effectiveActive(pr) {
-    return pr.pending_active === undefined || pr.pending_active === null
-        ? pr.active !== false
-        : pr.pending_active;
+    return pr.pending_active === undefined || pr.pending_active === null ? pr.active !== false : pr.pending_active;
 }
 
 /**
  * Whether pull-latest is offered: there is a newer commit to bring in and no
- * pull is already staged.
+ * pull is already staged. Drift is unknown when the pinned commit is no longer
+ * in the PR's history (e.g. after a force-push), so a known head that differs
+ * from the pin counts as newer.
  */
 export function canUpdate(pr) {
-    return Number(pr.drift) > 0 && !pr.pull_latest_sha;
+    if (pr.pull_latest_sha) return false;
+    const drift = Number(pr.drift);
+    if (drift > 0) return true;
+    const head = String(pr.head_sha || '');
+    const pinned = String(pr.commit || '');
+    return (drift < 0 || Number.isNaN(drift)) && head !== '' && !pinned.startsWith(head);
 }
 
 /**
- * Decide the drift verdict: label, optional href, and the hover title. `strings`
- * are the translated panel strings, with %s placeholders filled by sprintf.
+ * Decide the drift verdict: label, optional href, and the hover title.
  * Merged PRs are filtered out before a row is rendered, so they never reach
  * this.
  */
-export function driftPill(pr, strings) {
+export function driftPill(pr) {
     const pinned = String(pr.commit || '').slice(0, 7);
     const drift = Number(pr.drift);
-    const t = (key, ...args) => sprintf(strings[key] || key, ...args);
 
     if (drift === 0) {
-        return { label: strings.ok, href: '', title: t('currentCommit', pinned) };
+        return { label: STRINGS.ok, href: '', title: panelString('currentCommit', { sha: pinned }) };
     }
     if (drift < 0 || Number.isNaN(drift)) {
         return {
             label: '?',
             href: `${REPO_URL}/commit/${encodeURIComponent(pr.commit || '')}`,
-            title: t('unknown', pinned)
+            title: panelString('unknown', { sha: pinned })
         };
     }
     return {
         label: `-${drift}`,
-        href: pr.head_sha
-            ? `${REPO_URL}/compare/${encodeURIComponent(pr.commit || '')}...${encodeURIComponent(pr.head_sha)}`
-            : '',
-        title: drift === 1 ? t('behindOne', drift, pinned) : t('behindMany', drift, pinned)
+        href: pr.head_sha ? `${REPO_URL}/compare/${encodeURIComponent(pr.commit || '')}...${encodeURIComponent(pr.head_sha)}` : '',
+        title: panelString('behind', { count: drift, num: drift, sha: pinned })
     };
 }

@@ -15,9 +15,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ class AuthenticatedUser(BaseModel):
 # Define the session cookie as a FastAPI security scheme so it appears
 # in the auto-generated OpenAPI/Swagger documentation.
 session_cookie = APIKeyCookie(
-    name=config.get("login_cookie_name", "session"),
+    name=LOGIN_COOKIE_NAME,
     auto_error=False,
 )
 
@@ -139,6 +139,34 @@ async def require_authenticated_user(
     return user
 
 
+def _is_librarian_from_authenticated_user(user: AuthenticatedUser | None) -> bool:
+    """Return True if the authenticated user is a librarian.
+
+    AuthenticatedUser has no groups, so load the full User via site.
+    Return False for anon or on error.
+    """
+    if not user:
+        return False
+    from openlibrary.utils.request_context import site  # noqa: PLC0415
+
+    try:
+        user_obj = site.get().get(f"/people/{user.username}")
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(user_obj and user_obj.is_librarian_or_higher())
+
+
+def is_librarian(
+    user: Annotated[AuthenticatedUser | None, Depends(get_authenticated_user)] = None,
+) -> bool:
+    """Check if user is librarian, without requiring login.
+
+    Returns True for librarian/admin/super-librarian, False otherwise.
+    Use for flags like show_merge_authors.
+    """
+    return _is_librarian_from_authenticated_user(user)
+
+
 async def require_librarian(
     _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
 ) -> AuthenticatedUser:
@@ -165,6 +193,39 @@ async def require_librarian(
 
 
 LibrarianDep = Annotated[AuthenticatedUser, Depends(require_librarian)]
+
+
+def require_super_librarian_or_higher(
+    _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+) -> AuthenticatedUser:
+    """FastAPI dependency that requires super-librarian-level access.
+
+    A plain ``def``, so FastAPI runs it in the threadpool: ``get_current_user``
+    blocks on infobase.
+
+    Checks that the authenticated user is an admin or super-librarian
+    (``is_super_librarian_or_higher``). Returns 403 if the user lacks
+    sufficient permissions. Narrower than ``require_librarian``, which also
+    admits ordinary librarians.
+
+    Usage:
+        @router.delete("/protected")
+        async def protected_route(
+            _: Annotated[AuthenticatedUser, Depends(require_super_librarian_or_higher)],
+        ):
+            return {"message": "You have super-librarian access!"}
+    """
+    user = get_current_user()
+    if not (user and user.is_super_librarian_or_higher()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
+
+    return _
+
+
+SuperLibrarianOrHigherDep = Annotated[AuthenticatedUser, Depends(require_super_librarian_or_higher)]
 
 
 async def require_maintainer(

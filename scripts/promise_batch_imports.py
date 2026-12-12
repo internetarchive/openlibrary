@@ -5,7 +5,7 @@ As of 2022-12: Run on `ol-home0 cron container as
 ```
 $ ssh -A ol-home0
 $ docker exec -it -uopenlibrary openlibrary-cron-jobs-1 bash
-$ PYTHONPATH="/openlibrary" python3 /openlibrary/scripts/promise_batch_imports.py /olsystem/etc/openlibrary.yml
+$ PYTHONPATH="/openlibrary" python3 /openlibrary/scripts/promise_batch_imports.py [/olsystem/etc/openlibrary.yml [yyyy-mm-dd:*]]
 ```
 
 The imports can be monitored for their statuses and rolled up / counted using this query on `ol-db1`:
@@ -17,7 +17,8 @@ The imports can be monitored for their statuses and rolled up / counted using th
 
 from __future__ import annotations
 
-import datetime
+import argparse
+import datetime as dt
 import json
 import logging
 from typing import Any
@@ -34,7 +35,7 @@ from openlibrary.core.imports import Batch
 from openlibrary.core.vendors import stage_bookworm_metadata
 from openlibrary.plugins.upstream.utils import safeget
 from openlibrary.utils.isbn import to_isbn_13
-from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
+from openlibrary.utils.job_metrics import JobMetrics
 
 logger = logging.getLogger("openlibrary.importer.promises")
 
@@ -93,7 +94,7 @@ def is_isbn_13(isbn: str):
     return isbn and isbn[0].isdigit()
 
 
-def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
+def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: JobMetrics) -> None:
     """
     For incomplete records, try to stage more complete records from BookWorm.
 
@@ -107,7 +108,7 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
     """
     total_records = len(olbooks)
     incomplete_records = 0
-    timestamp = datetime.datetime.now(datetime.UTC)
+    timestamp = dt.datetime.now(dt.UTC)
 
     required_fields = ["title", "authors", "publish_date"]
     for book in olbooks:
@@ -116,6 +117,7 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
             continue
 
         incomplete_records += 1
+        metrics.inc("incomplete")
 
         # Prefer ISBN 13 as an identifier.
         isbn_10 = safeget(lambda: book.get("isbn_10", [])[0])
@@ -129,19 +131,15 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
 
             identifier = amazon[0]
 
-        try:
-            stage_bookworm_metadata(identifier=identifier)
-
-        except requests.exceptions.ConnectionError:
-            logger.exception("Affiliate Server unreachable")
-            continue
+        data = stage_bookworm_metadata(identifier=identifier)
+        metrics.inc("lookups", result="miss" if data is None else "hit")
 
     # Record promise item completeness rate over time.
     stats.gauge(f"ol.imports.bwb.{timestamp}.total_records", total_records)
     stats.gauge(f"ol.imports.bwb.{timestamp}.incomplete_records", incomplete_records)
 
 
-def batch_import(promise_id, batch_size=1000, dry_run=False):
+def batch_import(promise_id, metrics: JobMetrics, batch_size=1000, dry_run=False):
     url = "https://archive.org/download/"
     date = promise_id.split("_")[-1]
     resp = requests.get(f"{url}{promise_id}/DailyPallets__{date}.json", stream=True)
@@ -157,12 +155,13 @@ def batch_import(promise_id, batch_size=1000, dry_run=False):
 
     # Stage incomplete records for import so as to supplement their metadata via
     # `load()`. See https://github.com/internetarchive/openlibrary/issues/9440.
-    stage_incomplete_records_for_import(olbooks)
+    stage_incomplete_records_for_import(olbooks, metrics)
 
     batch = Batch.find(promise_id) or Batch.new(promise_id)
     batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks]
     for i in range(0, len(batch_items), batch_size):
         batch.add_items(batch_items[i : i + batch_size])
+    return len(batch_items)
 
 
 def get_promise_items_url(start_date: str, end_date: str):
@@ -193,34 +192,47 @@ def get_promise_items_url(start_date: str, end_date: str):
     )
 
 
-def main(ol_config: str, dates: str, dry_run: bool = False):
+def main(ol_config: str | None = None, dates: str | None = None, dry_run: bool = False):
     """
-    :param ol_config: Path to openlibrary.yml
+    :param ol_config: Path to openlibrary.yml; without it, settings come from OL_* env vars
     :param dates: Get all promise items for this date or date range.
         E.g. "yyyy-mm-dd:yyyy-mm-dd" or just "yyyy-mm-dd" for a single date.
-        "yyyy-mm-dd:*" for all dates after a certain date.
+        "yyyy-mm-dd:*" for all dates after a certain date. Defaults to the past week.
     """
+    if dates is None:
+        dates = f"{dt.date.today() - dt.timedelta(weeks=1)}:*"
     if ":" in dates:
         start_date, end_date = dates.split(":")
     else:
         start_date = end_date = dates
 
-    url = get_promise_items_url(start_date, end_date)
-    r = requests.get(url)
-    identifiers = [d["identifier"] for d in r.json()["response"]["docs"]]
+    with JobMetrics("import-promise-items") as metrics:
+        url = get_promise_items_url(start_date, end_date)
+        r = requests.get(url)
+        identifiers = [d["identifier"] for d in r.json()["response"]["docs"]]
+        metrics.set("promise_items", len(identifiers))
 
-    if not identifiers:
-        logger.info("No promise items found for date(s) %s", dates)
-        return
+        if not identifiers:
+            logger.info("No promise items found for date(s) %s", dates)
 
-    if not dry_run:
-        load_config(ol_config)
+        if not dry_run:
+            load_config(ol_config)
 
-    for promise_id in identifiers:
-        if dry_run:
-            print([promise_id, dry_run], flush=True)
-        batch_import(promise_id, dry_run=dry_run)
+        for promise_id in identifiers:
+            if dry_run:
+                print([promise_id, dry_run], flush=True)
+            metrics.inc("records", batch_import(promise_id, metrics, dry_run=dry_run) or 0)
+            metrics.inc("pallets_done")
 
 
 if __name__ == "__main__":
-    FnToCLI(main).run()
+    parser = argparse.ArgumentParser(description="Adds BWB promise items (bwb_daily_pallets_* items on archive.org) to import batches.")
+    parser.add_argument("ol_config", nargs="?", help="Path to openlibrary.yml; without it, settings come from OL_* env vars")
+    parser.add_argument(
+        "dates",
+        nargs="?",
+        help='Date or range of the items: "yyyy-mm-dd", "yyyy-mm-dd:yyyy-mm-dd" or "yyyy-mm-dd:*". Defaults to the past week',
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Print the records instead of importing them")
+    args = parser.parse_args()
+    main(args.ol_config, args.dates, args.dry_run)

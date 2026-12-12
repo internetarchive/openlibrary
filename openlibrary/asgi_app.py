@@ -7,7 +7,6 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -16,11 +15,18 @@ from sentry_sdk import set_tag
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import infogami
-from openlibrary.core.env import get_ol_env
+from openlibrary.core import async_cache
+from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
+from openlibrary.fastapi.middleware.server_timing import add_server_timing
+from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
+from openlibrary.settings import get_settings
+from openlibrary.utils import prometheus, prometheus_multiprocess, saturation_metrics, server_timing
+from openlibrary.utils.legacy_db import install_connection_recovery
 from openlibrary.utils.request_context import set_context_from_fastapi
 from openlibrary.utils.sentry import Sentry, init_sentry
+from openlibrary.utils.solr import SolrUnavailableError
 
 logger = logging.getLogger("openlibrary.asgi_app")
 STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
@@ -48,27 +54,16 @@ def _load_legacy_wsgi():
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    import infogami  # type: ignore
     from infogami import config  # type: ignore
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
-
-    ol_config_path = Path(__file__).parent / "conf" / "openlibrary.yml"
-    ol_config_file = os.environ.get("OL_CONFIG", str(ol_config_path))
+    from openlibrary.config import load_infogami_config
 
     config.plugin_path += ["openlibrary.plugins"]
-    config.site = "openlibrary.org"
 
-    infogami.load_config(ol_config_file)
-
-    # Configure infobase from YAML reference in openlibrary.yml
-    if config.get("infobase_config_file"):
-        base_dir = os.path.dirname(ol_config_file)
-        # TODO: fix the types here
-        path = os.path.join(base_dir, config.infobase_config_file)  # type: ignore[attr-defined]
-        with open(path) as f:
-            config.infobase = yaml.safe_load(f)  # type: ignore[attr-defined]
+    # Unset or empty, there is no config file: never fall back to conf/openlibrary.yml, which is for local dev.
+    load_infogami_config(os.environ.get("OL_CONFIG") or None)
 
     config.middleware.append(_https_middleware)
 
@@ -128,25 +123,53 @@ def setup_debugpy():
 sentry: Sentry | None = None
 
 
-def _include_routers(app: FastAPI) -> None:
+def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and one include per router
     """Include all FastAPI routers."""
+    from openlibrary.fastapi import languages
+    from openlibrary.fastapi.about import pages as about_pages
+    from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.account import router as account_router
+    from openlibrary.fastapi.authors import pages as authors_pages
+    from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
     from openlibrary.fastapi.books import router as books_router
+    from openlibrary.fastapi.borrow import pages as borrow_pages
     from openlibrary.fastapi.borrow import router as borrow_router
     from openlibrary.fastapi.cdn import router as cdn_router
     from openlibrary.fastapi.checkins import router as checkins_router
+    from openlibrary.fastapi.covers import router as covers_router
     from openlibrary.fastapi.importapi import router as importapi_router
     from openlibrary.fastapi.internal.api import router as internal_router
-    from openlibrary.fastapi.languages import router as languages_router
+    from openlibrary.fastapi.library_explorer import pages as library_explorer_pages
     from openlibrary.fastapi.link import router as link_router
+    from openlibrary.fastapi.list_stats import pages as list_stats_pages
+    from openlibrary.fastapi.list_stats import router as list_stats_router
+    from openlibrary.fastapi.lists import pages as lists_pages
     from openlibrary.fastapi.lists import router as lists_router
     from openlibrary.fastapi.merge_authors import router as merge_authors_router
+    from openlibrary.fastapi.merge_stats import pages as merge_stats_pages
     from openlibrary.fastapi.partials import router as partials_router
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
+    from openlibrary.fastapi.publishers import pages as publishers_pages
     from openlibrary.fastapi.publishers import router as publishers_router
+    from openlibrary.fastapi.readinglog_stats import pages as readinglog_stats_pages
+    from openlibrary.fastapi.readinglog_stats import router as readinglog_stats_router
+    from openlibrary.fastapi.recentchanges import pages as recentchanges_pages
+    from openlibrary.fastapi.search import pages as search_pages
     from openlibrary.fastapi.search import router as search_router
+    from openlibrary.fastapi.show_records import pages as show_records_pages
+    from openlibrary.fastapi.snippets import pages as snippets_pages
+    from openlibrary.fastapi.snippets import router as snippets_router
+    from openlibrary.fastapi.stats import router as stats_router
+    from openlibrary.fastapi.status import pages as status_pages
+    from openlibrary.fastapi.status import public_router as status_public_router
     from openlibrary.fastapi.status import router as status_router
     from openlibrary.fastapi.subjects import router as subjects_router
+    from openlibrary.fastapi.tags import pages as tags_pages
+    from openlibrary.fastapi.tasks import pages as tasks_pages
+    from openlibrary.fastapi.tasks import public_pages as tasks_public_pages
+    from openlibrary.fastapi.tasks import router as tasks_router
+    from openlibrary.fastapi.trending import pages as trending_pages
+    from openlibrary.fastapi.work_search import pages as work_search_pages
     from openlibrary.fastapi.yearly_reading_goals import (
         router as yearly_reading_goals_router,
     )
@@ -156,32 +179,71 @@ def _include_routers(app: FastAPI) -> None:
     app.include_router(borrow_router)
     app.include_router(cdn_router)
     app.include_router(checkins_router)
+    app.include_router(covers_router)
     app.include_router(importapi_router)
     app.include_router(internal_router)
-    app.include_router(languages_router)
+    app.include_router(languages.router)
     app.include_router(link_router)
+    app.include_router(list_stats_router)
     app.include_router(lists_router)
     app.include_router(merge_authors_router)
     app.include_router(partials_router)
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
+    app.include_router(readinglog_stats_router)
     app.include_router(search_router)
+    app.include_router(snippets_router)
+    app.include_router(stats_router)
+    app.include_router(status_public_router)
     app.include_router(status_router)
     app.include_router(subjects_router)
+    app.include_router(tasks_router)
     app.include_router(yearly_reading_goals_router)
+
+    # HTML pages, wrapped in the site shell (SitePageRoute).
+    app.include_router(about_pages)
+    app.include_router(account_pages)
+    app.include_router(authors_pages)
+    app.include_router(barcodescanner_pages)
+    app.include_router(borrow_pages)
+    app.include_router(languages.pages)
+    app.include_router(library_explorer_pages)
+    app.include_router(list_stats_pages)
+    app.include_router(lists_pages)
+    app.include_router(merge_stats_pages)
+    app.include_router(publishers_pages)
+    app.include_router(readinglog_stats_pages)
+    app.include_router(recentchanges_pages)
+    app.include_router(search_pages)
+    app.include_router(show_records_pages)
+    app.include_router(snippets_pages)
+    app.include_router(status_pages)
+    app.include_router(tags_pages)
+    app.include_router(tasks_pages)
+    app.include_router(tasks_public_pages)
+    app.include_router(trending_pages)
+    app.include_router(work_search_pages)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
-    # Startup
-    if os.environ.get("LOCAL_DEV", "false").lower() == "true":
+    if get_ol_env().LOCAL_DEV:
         setup_debugpy()
-    yield
-    # Shutdown (if needed in the future)
+    from openlibrary.core.async_db import close_pool, init_pool
+
+    await init_pool()
+    # Here, not in create_app(): gunicorn calls the factory before the worker's loop runs.
+    async_cache.configure(get_settings().async_cache_url)
+    try:
+        async with saturation_metrics.sampling():
+            yield
+    finally:
+        await close_pool()
 
 
 def create_app() -> FastAPI | None:
+    install_connection_recovery()
     if "pytest" not in sys.modules:
         _setup_env()
 
@@ -198,7 +260,10 @@ def create_app() -> FastAPI | None:
             if sentry is not None:
                 return None
             sentry = init_sentry(getattr(infogami.config, "sentry", {}))
+            # Temporary, to compare the frameworks during the migration. Once web.py is gone, drop the
+            # `fastapi` and `framework` tags here and webpy_framework_tag_processor in openlibrary/utils/sentry.py.
             set_tag("fastapi", True)
+            set_tag("framework", "fastapi")
 
         except Exception:
             logger.exception("Failed to initialize legacy WSGI app")
@@ -214,10 +279,12 @@ def create_app() -> FastAPI | None:
         version="1.0.0",
         contact={"name": "Open Library Team", "url": "https://openlibrary.org", "email": "openlibrary@archive.org"},
         license_info={"name": "AGPL-3.0", "url": "https://github.com/internetarchive/openlibrary/blob/master/LICENSE"},
-        debug=os.environ.get("LOCAL_DEV", "false").lower() == "true",
+        debug=get_ol_env().LOCAL_DEV,
         lifespan=lifespan,
         strict_content_type=False,  # A breaking change and not applicable to our app. See: https://fastapi.tiangolo.com/advanced/strict-content-type/
     )
+
+    app.add_exception_handler(SolrUnavailableError, solr_unavailable_handler)
 
     app.add_middleware(
         CORSMiddleware,
@@ -242,11 +309,13 @@ def create_app() -> FastAPI | None:
             response.headers["X-Served-By"] = "FastAPI"
         return response
 
-    # Add prometheus metrics
+    # Add prometheus metrics. web.py records the same ones; see openlibrary/utils/prometheus.py
     Instrumentator(
         should_group_status_codes=False,
-        excluded_handlers=["/health", "/metrics"],
-    ).instrument(app).expose(app, include_in_schema=False)
+        excluded_handlers=list(prometheus.EXCLUDED_HANDLERS),
+    ).add(prometheus.request_metrics("fastapi")).instrument(app)
+    prometheus_multiprocess.expose(app)
+    app.add_middleware(saturation_metrics.InFlightMiddleware)
 
     @app.middleware("http")
     async def set_context(request: Request, call_next):
@@ -258,31 +327,34 @@ def create_app() -> FastAPI | None:
     # because the handlers are called in reverse order
     setup_i18n(app)
 
+    # Outermost, so `total` covers the other middleware and crashes' 500 pages get the header. Off with `server_timing: false`.
+    if infogami.config.get("server_timing", True):
+        server_timing.install_legacy_bridge()
+        add_server_timing(app)
+
     # Serve static assets directly from the project static directory.
     # This mirrors legacy /static/* behavior while we migrate endpoints to FastAPI.
     app.mount("/static", StaticFiles(directory=STATIC_ROOT), name="static")
 
     # --- Fast routes (mounted within this app) ---
+    # async: a sync handler runs in the threadpool, so the readiness probe
+    # would queue behind slow sync handlers when the pool is busy.
     @app.get("/health")
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
         return {"status": "ok"}
 
     _include_routers(app)
 
-    # Only enable fallback proxy in LOCAL_DEV. The previous check
-    # `get_deployment_name() == "testing"` was evaluated at startup when
-    # `web.ctx.host` is empty, so it always returned "development" and
-    # never enabled the proxy on testing — and when it did run it wasn't
-    # per-request, so homepage returned 404. Reverted port swap
-    # (web:8080, fast_web:18080) until per-request detection is verified.
-    # TODO: re-enable for testing with per-request host check:
-    #   host = request.headers.get("host", "").split(":")[0]
-    #   if not get_ol_env().LOCAL_DEV and host != "testing.openlibrary.org":
-    #       raise HTTPException(404)
-    if get_ol_env().LOCAL_DEV:
+    # FastAPI is the front door for local dev and testing; proxy the rest to
+    # web.py (production keeps web.py on :8080, so the proxy stays off). Outside
+    # local dev, serve only the real testing and staging hosts.
+    if get_ol_env().LOCAL_DEV or get_deployment_name() == "testing":
 
         @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"])
         async def fallback(request: Request, path: str) -> Response:
+            host = request.headers.get("host", "").split(":")[0]
+            if not get_ol_env().LOCAL_DEV and host not in ("testing.openlibrary.org", "staging.openlibrary.org"):
+                raise HTTPException(status_code=404)
             if request.headers.get("X-Proxied-By") == "FastAPI":
                 raise HTTPException(status_code=404)
             return await proxy.proxy_to_webpy(request)

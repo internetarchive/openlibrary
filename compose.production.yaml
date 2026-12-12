@@ -14,7 +14,8 @@ services:
     ports:
       - ${WEB_PORT:-8080}:8080
     environment:
-      - GUNICORN_OPTS= --workers 25 --timeout 300 --max-requests 1500
+      - GUNICORN_OPTS= --workers 22 --timeout 300 --max-requests 1500
+      - OL_DEPLOYMENT_NAME=production
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
     volumes:
       - ../olsystem:/olsystem
@@ -32,7 +33,8 @@ services:
     ports:
       - ${FAST_WEB_PORT:-18080}:8080
     environment:
-      - GUNICORN_OPTS= --workers 7 --timeout 300 --max-requests 5000 --max-requests-jitter 500
+      - GUNICORN_OPTS= --workers 10 --timeout 300 --max-requests 5000 --max-requests-jitter 500
+      - OL_DEPLOYMENT_NAME=production
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
     volumes:
       - ../olsystem:/olsystem
@@ -104,27 +106,56 @@ services:
         max-file: "4"
 
   covers:
-    profiles: ["ol-covers0"]
+    profiles: ["ol-covers1"]
     image: "${OLIMAGE:-openlibrary/olbase:latest}"
     restart: unless-stopped
     hostname: "$HOSTNAME"
     environment:
-      - GUNICORN_OPTS= --workers 30 --max-requests 500
+      - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
+      - COVERSTORE_LOOKUP_DISK_CACHE=true
+      # No memcached: lookups that miss the disk cache read Postgres.
+      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
+      - coverstore-cache-data:/var/lib/openlibrary
     extra_hosts:
       # openlibrary.yml needs to reference the service name, to avoid some issues with how we
       # use hostname, and a cyclical networks request (or something)
       infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
-    deploy:
-      # Note: the replicas here must be kept in sync with the `upstream covers_backend`
-      # value in `docker/covers_nginx.conf`.
-      replicas: 2
+
+  # Runs the hourly cover-archival cron (#8278). A dedicated container keeps the
+  # privileged (root) batch off the public covers serving container; it mirrors
+  # covers' connectivity (same coverstore code, DB reach and cover files) but
+  # serves no traffic.
+  covers-cron:
+    profiles: ["ol-covers1"]
+    image: "${OLIMAGE:-openlibrary/olbase:latest}"
+    hostname: "$HOSTNAME"
+    user: root
+    command: docker/ol-cron-start.sh
+    restart: unless-stopped
+    environment:
+      - CRONTAB_FILE=/etc/cron.d/openlibrary.ol_covers1
+      - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
+    volumes:
+      # Cron file ships in this repo so a single #14990 merge is self-contained;
+      # the configs it references still come from the ../olsystem mount below.
+      - ./docker/cron/openlibrary.ol_covers1:/etc/cron.d/openlibrary.ol_covers1:ro
+      - ../olsystem:/olsystem
+      - /1:/1
+    # Mirror the covers service's networks (set in the base compose.yaml) so the
+    # batch has the same reach; the coverstore DB is an external IP, so this is
+    # belt-and-suspenders rather than load-bearing.
+    networks:
+      - webnet
+      - dbnet
+    extra_hosts:
+      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   covers_nginx:
-    profiles: ["ol-covers0"]
+    profiles: ["ol-covers1"]
     image: "${OLIMAGE:-openlibrary/olbase:latest}"
     user: root
     command: docker/ol-nginx-start.sh
@@ -146,6 +177,9 @@ services:
       - /1/var/lib/openlibrary/sitemaps:/sitemaps
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # Archive nginx logs regularly
@@ -161,8 +195,8 @@ services:
         max-size: "512m"
         max-file: "4"
 
-  memcached:
-    # The memcached cluster is currently managed manually on production
+  valkey:
+    # Production's Valkey runs in Kubernetes, where VMs can't reach it
     profiles: ["ol-never"]
 
   cron-jobs:
@@ -194,7 +228,7 @@ services:
       - ../olsystem:/olsystem
       - /1/var/lib/openlibrary/infobase:/var/lib/openlibrary/infobase
   web_haproxy:
-    profiles: ["ol-www0"]
+    profiles: ["ol-www1"]
     image: haproxy:2.9.15
     restart: unless-stopped
     hostname: "$HOSTNAME"
@@ -202,6 +236,8 @@ services:
       - webnet
     volumes:
       - ../olsystem/etc/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      # The routes to send to FastAPI, from scripts/generate_fastapi_routes.py
+      - ./conf/haproxy:/usr/local/etc/haproxy/openlibrary:ro
     expose:
       - 7072
     ports:
@@ -212,9 +248,9 @@ services:
         max-size: "512m"
         max-file: "4"
   web_nginx:
-    profiles: ["ol-www0"]
+    profiles: ["ol-www1"]
     restart: unless-stopped
-    hostname: "ol-www0" # always want this hostname (or nginx backups will be misnamed)
+    hostname: "ol-www1" # always want this hostname (or nginx backups will be misnamed)
     image: "${OLIMAGE:-openlibrary/olbase:latest}"
     user: root
     command: docker/ol-nginx-start.sh
@@ -232,6 +268,9 @@ services:
       - ../olsystem:/olsystem
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # sitemap generation (we also need olsystem/etc/cron.d + openlibrary/scripts)
@@ -285,6 +324,9 @@ services:
       - ../olsystem:/olsystem
       - /opt/olsystem/etc/openlibrary.yml:/openlibrary.yml
       - /opt/olsystem/etc/infobase.yml:/infobase.yml
+      # The image's /var/lib/openlibrary is owned by the openlibrary user, which a
+      # new named volume copies on first use.
+      - affiliate-server-data:/var/lib/openlibrary
     networks:
       - webnet
     logging:
@@ -302,10 +344,16 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
+      - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
+      - OSP_DUMP=1
+      # No memcached: with no servers, both document cache layers are off and documents come from Postgres.
+      # (infobase.yml's cache type must stay memcache: type none fails, because Infobase still passes it the servers.)
+      - OL_MEMCACHE_SERVERS=[]
+      - OL_INFOBASE__CACHE__SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
-      - /www0_1:/1
+      - /www1_1:/1
     logging:
       options:
         max-size: "512m"
@@ -325,14 +373,16 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr1:8983/solr/openlibrary
       - OL_SOLR_NEXT=true
+      - SOLR_UPDATER_SOURCE=${SOLR_NEXT_UPDATER_SOURCE:-database}
       - STATE_FILE=solr-next-update.offset
       - TRENDING_OFFSET_FILE=trending-next-update.offset
+      - OSP_DUMP=1
       - OL_SENTRY_ENVIRONMENT=testing
     volumes:
       - solr-updater-data:/solr-updater-data
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
-      - /www0_1:/1
+      - /www1_1:/1
     command: docker/ol-solr-updater-start.sh
     networks:
       - webnet
@@ -356,7 +406,7 @@ services:
   # This job runs various monitoring/grafana checks across the entire cluster.
   # It has access to the other nodes via the docker socket.
   monitoring:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers0", "ol-www0", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
+    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
     build:
       context: .
       dockerfile: scripts/monitoring/Dockerfile
@@ -384,6 +434,31 @@ services:
         max-size: "512m"
         max-file: "4"
 
+  node-exporter:
+    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    hostname: "$HOSTNAME"
+    # Needed to see the host's network/PIDs instead of the container's
+    network_mode: host
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host:ro
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|run)($$|/)
+    logging:
+      options:
+        max-size: "512m"
+        max-file: "4"
+
 volumes:
+    affiliate-server-data:
     archive-webserver-logs-data:
+    coverstore-cache-data:
     letsencrypt-data:
+    logrotate-state:

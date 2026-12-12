@@ -1,14 +1,16 @@
 import { LitElement, html, css } from 'lit';
 import './OlIcon.js';
 import { getNextKeyboardFocusIndex } from './utils/keyboard-nav.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 /**
  * A pagination component that displays page numbers with navigation controls.
  *
  * @element ol-pagination
  *
- * @prop {String} mode - Display mode: "full" (default) shows page numbers with arrows,
- *                       "arrows" shows only previous/next arrows (useful when total is unknown)
+ * @prop {"full" | "arrows"} mode - Display mode: "full" (default) shows page numbers
+ *                       with arrows, "arrows" shows only previous/next arrows (useful
+ *                       when total is unknown)
  * @prop {"small" | "medium"} size - Default: "medium". Heights track the shared
  *                                  control-height tokens, so a same-size button lines up.
  * @prop {Number} totalPages - Total number of pages (required for "full" mode)
@@ -89,7 +91,7 @@ export class OlPagination extends LitElement {
             --pagination-icon-size: 18px;
         }
 
-        :host([size="small"]) {
+        :host([size='small']) {
             --pagination-item-height: var(--control-height-small);
             --pagination-font-size: var(--font-size-label-medium);
             --pagination-icon-size: 16px;
@@ -98,6 +100,8 @@ export class OlPagination extends LitElement {
         .pagination {
             display: flex;
             font-size: var(--pagination-font-size);
+            /* Page numbers are control labels, like the buttons beside them. */
+            font-weight: var(--font-weight-button);
             gap: var(--spacing-inline-xs);
         }
 
@@ -113,7 +117,7 @@ export class OlPagination extends LitElement {
             padding: 0 var(--spacing-inset-xs);
             border-radius: var(--border-radius-button);
             background: transparent;
-            color: var(--darker-grey, #444);
+            color: var(--color-text);
             line-height: var(--line-height-control);
             cursor: pointer;
             text-decoration: none;
@@ -126,13 +130,13 @@ export class OlPagination extends LitElement {
         }
 
         @media (hover: hover) and (pointer: fine) {
-            .pagination-item:hover:not([aria-disabled="true"]):not([aria-current="page"]) {
+            .pagination-item:hover:not([aria-disabled='true']):not([aria-current='page']) {
                 background: var(--color-hover-overlay);
             }
         }
 
-        .pagination-item:active:not([aria-disabled="true"]):not([aria-current="page"]) {
-            transform: scale(0.92);
+        .pagination-item:active:not([aria-disabled='true']):not([aria-current='page']) {
+            transform: scale(var(--press-scale-compact));
         }
 
         .pagination-item:focus {
@@ -140,24 +144,31 @@ export class OlPagination extends LitElement {
         }
 
         .pagination-item:focus-visible {
-            outline: var(--focus-width) solid var(--color-focus-ring, #5B8DD9);
+            outline: var(--focus-width) solid var(--color-focus-ring);
             outline-offset: 2px;
         }
 
-        .pagination-item[aria-current="page"] {
-            background-color: var(--lightest-grey, #eee);
+        /* The system's one selected look — shared with ol-button[selected]. */
+        .pagination-item[aria-current='page'] {
+            background-color: var(--color-control-selected-bg);
+            color: var(--color-link);
             cursor: default;
             user-select: none;
         }
 
-        .pagination-item[aria-disabled="true"] {
-            color: var(--lighter-grey, #ddd);
+        .pagination-item[aria-disabled='true'] {
+            color: var(--color-disabled-fg);
             cursor: not-allowed;
         }
 
         /* No text to inset — min-width centers the icon. */
         .pagination-arrow {
             padding: 0;
+        }
+
+        /* Previous points toward the start edge, which is the right under RTL. */
+        :host(:dir(rtl)) .pagination-arrow ol-icon {
+            transform: scaleX(-1);
         }
 
         /* Height-matched to the items; natural width, since it's not a target. */
@@ -167,7 +178,7 @@ export class OlPagination extends LitElement {
             justify-content: center;
             height: var(--pagination-item-height);
             padding: 0 var(--spacing-inset-xs);
-            color: var(--mid-grey, #aaa);
+            color: var(--color-icon-muted);
             cursor: default;
             user-select: none;
         }
@@ -189,11 +200,11 @@ export class OlPagination extends LitElement {
         this._focusedIndex = -1;
 
         // Translatable label defaults (English)
-        this.labelPreviousPage = 'Go to previous page';
-        this.labelNextPage = 'Go to next page';
-        this.labelGoToPage = 'Go to page {page}';
-        this.labelCurrentPage = 'Page {page}, current page';
-        this.labelPagination = 'Pagination';
+        this.labelPreviousPage = _('Go to previous page');
+        this.labelNextPage = _('Go to next page');
+        this.labelGoToPage = _('Go to page {page}');
+        this.labelCurrentPage = _('Page {page}, current page');
+        this.labelPagination = _('Pagination');
     }
 
     /**
@@ -203,7 +214,7 @@ export class OlPagination extends LitElement {
      * @returns {String} The interpolated string
      */
     _interpolateLabel(template, values) {
-        return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
+        return template.replace(/\{(\w+)\}/g, (_match, key) => values[key] ?? '');
     }
 
     /**
@@ -240,7 +251,7 @@ export class OlPagination extends LitElement {
         const total = this.totalPages;
         const current = this.currentPage;
 
-        if (total <= 5) return [...Array(total)].map((_, i) => i + 1);
+        if (total <= 5) return [...Array(total)].map((_unused, i) => i + 1);
         if (current <= 3) return [1, 2, 3, 4, 'ellipsis-right', total];
         if (current >= total - 2) return [1, 'ellipsis-left', total - 3, total - 2, total - 1, total];
 
@@ -252,9 +263,7 @@ export class OlPagination extends LitElement {
      * @returns {Array} Array of focusable elements (buttons or anchors)
      */
     _getFocusableElements() {
-        return Array.from(
-            this.shadowRoot.querySelectorAll('.pagination-item:not([aria-disabled="true"])')
-        );
+        return Array.from(this.shadowRoot.querySelectorAll('.pagination-item:not([aria-disabled="true"])'));
     }
 
     /**
@@ -267,7 +276,7 @@ export class OlPagination extends LitElement {
             count: focusable.length,
             current: focusable.indexOf(this.shadowRoot.activeElement),
             orientation: 'horizontal',
-            wrap: false,
+            wrap: false
         });
         if (target === -1) return;
         e.preventDefault();
@@ -288,7 +297,7 @@ export class OlPagination extends LitElement {
             detail: { page },
             bubbles: true,
             composed: true,
-            cancelable: true,
+            cancelable: true
         });
         this.dispatchEvent(event);
         if (event.defaultPrevented) return;
@@ -308,7 +317,7 @@ export class OlPagination extends LitElement {
             detail: { page },
             bubbles: true,
             composed: true,
-            cancelable: true,
+            cancelable: true
         });
         this.dispatchEvent(event);
         if (event.defaultPrevented) {
@@ -338,18 +347,16 @@ export class OlPagination extends LitElement {
                     class="pagination-item ${className}"
                     aria-label=${label}
                     aria-current=${ariaCurrent}
-                    @click=${(e) => this._handlePageClick(e, page)}
-                >${content}</a>
+                    @click=${e => this._handlePageClick(e, page)}
+                    >${content}</a
+                >
             `;
         }
 
         return html`
-            <button
-                class="pagination-item ${className}"
-                aria-label=${label}
-                aria-current=${ariaCurrent}
-                @click=${() => this._goToPage(page)}
-            >${content}</button>
+            <button class="pagination-item ${className}" aria-label=${label} aria-current=${ariaCurrent} @click=${() => this._goToPage(page)}>
+                ${content}
+            </button>
         `;
     }
 
@@ -364,9 +371,7 @@ export class OlPagination extends LitElement {
         }
 
         const isCurrent = page === this.currentPage;
-        const label = isCurrent
-            ? this._interpolateLabel(this.labelCurrentPage, { page })
-            : this._interpolateLabel(this.labelGoToPage, { page });
+        const label = isCurrent ? this._interpolateLabel(this.labelCurrentPage, { page }) : this._interpolateLabel(this.labelGoToPage, { page });
 
         return this._renderPaginationItem({ page, label, content: page });
     }
@@ -378,22 +383,14 @@ export class OlPagination extends LitElement {
      */
     _renderNavArrow(direction) {
         const isPrev = direction === 'prev';
-        const isDisabled = isPrev
-            ? this.currentPage === 1
-            : this.mode === 'arrows' ? !this.hasNextPage : this.currentPage === this.totalPages;
+        const isDisabled = isPrev ? this.currentPage === 1 : this.mode === 'arrows' ? !this.hasNextPage : this.currentPage === this.totalPages;
 
         if (isDisabled && this.mode !== 'arrows') return html``;
 
         if (isDisabled) {
             const label = isPrev ? this.labelPreviousPage : this.labelNextPage;
             const icon = isPrev ? OlPagination._leftArrowIcon : OlPagination._rightArrowIcon;
-            return html`
-                <span
-                    class="pagination-item pagination-arrow"
-                    aria-disabled="true"
-                    aria-label=${label}
-                >${icon}</span>
-            `;
+            return html` <span class="pagination-item pagination-arrow" aria-disabled="true" aria-label=${label}>${icon}</span> `;
         }
 
         const page = isPrev ? this.currentPage - 1 : this.currentPage + 1;
@@ -413,15 +410,8 @@ export class OlPagination extends LitElement {
         const visiblePages = isArrows ? [] : this._getVisiblePages();
 
         return html`
-            <nav
-                class="pagination"
-                role="navigation"
-                aria-label=${this.labelPagination}
-                @keydown=${this._handleKeyDown}
-            >
-                ${this._renderNavArrow('prev')}
-                ${visiblePages.map(page => this._renderPageButton(page))}
-                ${this._renderNavArrow('next')}
+            <nav class="pagination" role="navigation" aria-label=${this.labelPagination} @keydown=${this._handleKeyDown}>
+                ${this._renderNavArrow('prev')} ${visiblePages.map(page => this._renderPageButton(page))} ${this._renderNavArrow('next')}
             </nav>
         `;
     }

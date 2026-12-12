@@ -1,6 +1,5 @@
 $def with (work, editions=None, edition=None, editions_limit=None, lending_state=None)
 
-$ book_keys = []
 $ edition_list_start = time()
 
 $if (editions_limit and len(editions) > editions_limit) or (len(editions) < work.edition_count):
@@ -10,26 +9,36 @@ $if (editions_limit and len(editions) > editions_limit) or (len(editions) < work
     <a href="?mode=all">$_("View all %(count)d editions?", count=work.edition_count)</a>
   </p>
 $if editions and len(editions):
+  $if len(editions) >= 4:
+    <div id="editions-controls" class="editions-table__controls" hidden>
+      <label>
+        <select>
+          $for length in (3, 10, 25, 50, 100):
+            <option value="$length">$length</option>
+          <option value="-1">$_("All")</option>
+        </select>
+      </label>
+      <label>$_("Search:") <input type="search"></label>
+    </div>
   <table id="editions" class="editions-table editions-table--progressively-enhanced">
       <thead>
       <tr>
-          <th class="title" title=""><a tabindex="-1" href="javascript:;">$_('Edition')<span class="sort-indicator">
+          <th class="title" scope="col"><button type="button" disabled>$_('Edition')<span class="sort-indicator">
             $:macros.icon("arrow-up-down", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--none")
             $:macros.icon("arrow-up-narrow-wide", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--asc")
             $:macros.icon("arrow-down-wide-narrow", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--desc")
-          </span></a></th>
-          <th class="read" title=""><a tabindex="-1" href="javascript:;">$_('Availability')<span class="sort-indicator">
+          </span></button></th>
+          <th class="read" scope="col"><button type="button" disabled>$_('Availability')<span class="sort-indicator">
             $:macros.icon("arrow-up-down", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--none")
             $:macros.icon("arrow-up-narrow-wide", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--asc")
             $:macros.icon("arrow-down-wide-narrow", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--desc")
-          </span></a></th>
+          </span></button></th>
       </tr>
       </thead>
       <tbody>
           $ editions = editions or work.get_sorted_editions()
           $ index_padding = len(str(len(editions)))
           $for book in editions:
-              $ book_keys.append(book['key'].replace('/books/', ''))
               $ edition_sort_key = str(loop.index0+1).zfill(index_padding)
               $if book.key == edition.key:
                 <tr class="highlight">
@@ -42,16 +51,12 @@ $if editions and len(editions):
                 </tr>
       </tbody>
   </table>
-  $# Driven by editions-table/index.js; DataTables' own pager is left out of its
-  $# `dom` string. Stays hidden until the table reports more than one page.
+  $if len(editions) >= 4:
+    <output id="editions-info" class="editions-table__info" hidden></output>
+  $# Hidden until there is more than one page of results.
   <div id="editions-pagination" class="ol-pagination-wrapper" hidden>
       <ol-pagination
           size="small"
-          label-previous-page="$_('Go to previous page')"
-          label-next-page="$_('Go to next page')"
-          label-go-to-page="$_('Go to page {page}')"
-          label-current-page="$_('Page {page}, current page')"
-          label-pagination="$_('Pagination')"
       ></ol-pagination>
   </div>
 $else:

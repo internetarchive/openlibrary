@@ -101,11 +101,12 @@ LCC_PARTS_RE = re.compile(
     ^
     # trailing dash only valid in "sortable" LCCs
     # Include W, even though technically part of NLM system
+    # Apostrophes as separators come from some MARC records, e.g. "TN'760'E98'2001"
     (?P<letters>[A-HJ-NP-VWZ][A-Z-]{0,2})
-    \s?
+    [\s']?
     (?P<number>\d{1,4}(\.\d+)?)?
-    (?P<cutter1>\s*\.\s*[^\d\s\[]{1,3}\d*\S*)?
-    (?P<rest>\s.*)?
+    (?P<cutter1>(\s*\.\s*|')[^\d\s\[]{1,3}\d*[^\s']*)?
+    (?P<rest>[\s'].*)?
     $
 """,
     re.IGNORECASE | re.VERBOSE,
@@ -124,8 +125,8 @@ def short_lcc_to_sortable_lcc(lcc: str) -> str | None:
     parts = m.groupdict()
     parts["letters"] = parts["letters"].upper().ljust(3, "-")
     parts["number"] = float(parts["number"] or 0)
-    parts["cutter1"] = "." + parts["cutter1"].lstrip(" .") if parts["cutter1"] else ""
-    parts["rest"] = " " + parts["rest"].strip() if parts["rest"] else ""
+    parts["cutter1"] = "." + parts["cutter1"].lstrip(" .'") if parts["cutter1"] else ""
+    parts["rest"] = " " + parts["rest"].lstrip(" '").strip() if parts["rest"] else ""
 
     # There will often be a CPB Box No (whatever that is) in the LCC field;
     # E.g. "CPB Box no. 1516 vol. 17"
@@ -134,7 +135,11 @@ def short_lcc_to_sortable_lcc(lcc: str) -> str | None:
     if parts["letters"] == "CPB":
         return None
 
-    return "%(letters)s%(number)013.8f%(cutter1)s%(rest)s" % parts
+    sortable_lcc = "%(letters)s%(number)013.8f%(cutter1)s%(rest)s" % parts
+    # Must stay parseable by sortable_lcc_to_short_lcc
+    if not LCC_PARTS_RE.match(sortable_lcc):
+        return None
+    return sortable_lcc
 
 
 def sortable_lcc_to_short_lcc(lcc: str) -> str:
@@ -157,6 +162,8 @@ def clean_raw_lcc(raw_lcc: str) -> str:
     Remove noise in lcc before matching to LCC_PARTS_RE
     """
     lcc = collapse_multiple_space(raw_lcc.replace("\\", " ").strip(" "))
+    # Repeated dots are typos, e.g. "PL2898..5.J86"
+    lcc = re.sub(r"\.(\s*\.)+", ".", lcc)
     if (lcc.startswith("[") and lcc.endswith("]")) or (lcc.startswith("(") and lcc.endswith(")")):
         lcc = lcc[1:-1]
     return lcc

@@ -3,12 +3,13 @@
 import logging
 import re
 from collections.abc import Callable, Iterable
-from typing import Literal, TypeVar
+from typing import Any, Literal, TypeVar
 from urllib.parse import urlencode, urlsplit
 
 import httpx
 import web
 
+from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.logger")
@@ -29,6 +30,7 @@ SolrRequestLabel = Literal[
     "BOOK_CAROUSEL",
     "AUTHOR_BOOKS_PAGE",
     "AUTHOR_BOOKS_READABLE_COUNT",
+    "AUTHOR_BOOKS_PAGE_COUNT",
     # /get endpoint
     "GET_WORK_SOLR_DATA",
     # Subject, publisher pages
@@ -46,11 +48,68 @@ SolrRequestLabel = Literal[
     "LIST_SEARCH",
     "LIST_SEARCH_API",
     "LIST_CAROUSEL",
+    "LIST_HOME",
     "SUBJECT_SEARCH",
     "SUBJECT_SEARCH_API",
     "AUTHOR_SEARCH",
     "AUTHOR_SEARCH_API",
+    "EDITION_SEARCH",
+    "EDITION_SEARCH_API",
+    # /works/_autocomplete (work pickers on edit pages)
+    "WORK_AUTOCOMPLETE",
+    # Picking the editions of a Tasks initiative, once per initiative
+    "CONTRIBUTE_INITIATIVE",
+    "READING_LOG_SORT",
+    "READING_LOG_SEARCH",
+    "READING_LOG_EDITIONS",
+    "READING_LOG_DOCS",
+    "READING_LOG_REDIRECTS",
+    # Works behind the most-logged books carousels
+    "MOST_LOGGED_WORKS",
+    # Book page "On the Same Shelf" carousel: the work's own ddc_sort, then its neighbours
+    "NEARBY_BOOKS_ANCHOR",
+    "NEARBY_BOOKS",
+    "CAROUSEL_LOAD_MORE",
+    "WORK_EDITION_KEYS",
+    "LIST_SEEDS",
+    "LIST_SUBJECT_FACETS",
+    "LIST_SEED_SUBJECT",
+    "SUBJECT_LISTS",
+    "FEATURED_SUBJECTS",
+    "RANDOM_BOOK",
+    "RANDOM_AUTHORS",
+    "HOME_MEMBER_EDITIONS",
+    "LANGUAGE_COUNTS",
+    "PUBLISHER_SEARCH",
+    "ADD_BOOK_MATCH",
+    "AUTOCOMPLETE",
+    "AUTHOR_AUTOCOMPLETE",
+    "SERIES_AUTOCOMPLETE",
+    "SUBJECT_AUTOCOMPLETE",
+    "AUTHOR_WORK_COUNT",
+    "MERGE_AUTHORS_TOP_BOOKS",
+    "LOAN_STATS",
+    # /api/books
+    "BOOKS_API",
+    # /api/volumes (the Read API)
+    "READ_API",
+    # /export calls from the trending score cron jobs
+    "TRENDING_UPDATER",
 ]
+
+
+class SolrUnavailableError(Exception):
+    """A Solr query failed (timeout, connection error or an error response), so there is no answer to render.
+
+    FastAPI answers these with a 503 rather than a page built from missing data.
+
+    ``solr_select`` is the URL and query Solr was asked, which the 503 handler logs:
+    that log line is the record of the failure, not a Sentry issue.
+    """
+
+    def __init__(self, message: str, *, solr_select: str | None = None) -> None:
+        super().__init__(message)
+        self.solr_select = solr_select
 
 
 class Solr:
@@ -60,7 +119,7 @@ class Solr:
         """
         self.base_url = base_url
         self.host = urlsplit(self.base_url)[1]
-        self.get_async_session = cache_per_event_loop(httpx.AsyncClient)
+        self.get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("solr")))
 
     @staticmethod
     def escape(query):
@@ -103,6 +162,7 @@ class Solr:
         keys: Iterable[str],
         fields: Iterable[str] | None = None,
         doc_wrapper: Callable[[dict], T] = web.storage,
+        request_label: SolrRequestLabel = "UNLABELLED",
     ) -> list[T]:
         ids = list(keys)
         if not ids:
@@ -114,6 +174,7 @@ class Solr:
                 data={
                     "ids": ",".join(ids),
                     **({"fl": ",".join(fields)} if fields else {}),
+                    "ol.label": request_label,
                 },
                 timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
             )
@@ -146,6 +207,7 @@ class Solr:
         facet_wrapper=None,
         _timeout=DEFAULT_SOLR_TIMEOUT_SECONDS,
         _pass_time_allowed=DEFAULT_PASS_TIME_ALLOWED,
+        request_label: SolrRequestLabel = "UNLABELLED",
         **kw,
     ):
         """Asynchronously execute a solr query.
@@ -153,7 +215,7 @@ class Solr:
         query can be a string or a dictionary. If query is a dictionary, query
         is constructed by concatenating all the key-value pairs with AND condition.
         """
-        params = {"wt": "json"}
+        params: dict[str, Any] = {"wt": "json", "ol.label": request_label}
 
         for k, v in kw.items():
             # convert keys like facet_field to facet.field
@@ -214,7 +276,7 @@ class Solr:
         """
         if path_or_url.startswith("http"):
             # TODO: Should this only take a path, not a full url? Would need to
-            # update worksearch.code.execute_solr_query accordingly.
+            # update worksearch.search.execute_solr_query accordingly.
             url = path_or_url
         else:
             url = f"{self.base_url}/{path_or_url.lstrip('/')}"
@@ -245,6 +307,7 @@ class Solr:
 
         d = web.storage()
         d.num_found = response["numFound"]
+        d.partial = bool(result.get("responseHeader", {}).get("partialResults"))
         d.docs = [doc_wrapper(doc) for doc in response["docs"]]
 
         if "facet_counts" in result:

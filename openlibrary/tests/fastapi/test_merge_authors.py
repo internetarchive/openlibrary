@@ -38,6 +38,8 @@ def mock_user_factory(monkeypatch):
     ):
         user = MagicMock()
         user.is_librarian_or_higher.return_value = is_admin or is_librarian or is_super_librarian
+        # Super-librarian gate (admins are super-librarian-or-higher too).
+        user.is_super_librarian_or_higher.return_value = is_admin or is_super_librarian
         monkeypatch.setattr(
             "openlibrary.fastapi.auth.get_current_user",
             lambda: user,
@@ -62,10 +64,10 @@ def mock_merge_engine():
 
 
 @pytest.fixture
-def mock_process_merge_request():
-    """Mock process_merge_request to avoid actual merge request creation."""
+def mock_merge_queue_update():
+    """Mock the async SQL-backed merge queue update."""
     with patch(
-        "openlibrary.plugins.upstream.edits.process_merge_request",
+        "openlibrary.fastapi.merge_authors.perform_merge_update",
         autospec=True,
     ) as mock:
         yield mock
@@ -78,7 +80,7 @@ class TestMergeAuthorsJson:
         mock_authenticated_user,
         mock_user_factory,
         mock_merge_engine,
-        mock_process_merge_request,
+        mock_merge_queue_update,
     ):
         """Admin user can merge authors successfully."""
         mock_user_factory(is_admin=True)
@@ -99,7 +101,7 @@ class TestMergeAuthorsJson:
             "/authors/OL1A",
             ["/authors/OL2A", "/authors/OL3A"],
         )
-        mock_process_merge_request.assert_called_once()
+        mock_merge_queue_update.assert_called_once()
 
     def test_merge_success_with_mrid(
         self,
@@ -107,7 +109,7 @@ class TestMergeAuthorsJson:
         mock_authenticated_user,
         mock_user_factory,
         mock_merge_engine,
-        mock_process_merge_request,
+        mock_merge_queue_update,
     ):
         """Admin user can merge authors with an existing merge request ID."""
         mock_user_factory(is_admin=True)
@@ -122,10 +124,26 @@ class TestMergeAuthorsJson:
             },
         )
         assert response.status_code == 200
-        mock_process_merge_request.assert_called_once_with(
-            "update-request",
-            {"action": "approve", "mrid": "123", "comment": "approving merge request"},
+        mock_merge_queue_update.assert_awaited_once_with(username="testuser", mrid=123, olids="", comment="approving merge request")
+
+    def test_merge_invalid_mrid_returns_422_before_merging(
+        self,
+        fastapi_client,
+        mock_authenticated_user,
+        mock_user_factory,
+        mock_merge_engine,
+        mock_merge_queue_update,
+    ):
+        """A non-numeric mrid is rejected before any authors are merged."""
+        mock_user_factory(is_admin=True)
+
+        response = fastapi_client.post(
+            "/authors/merge.json",
+            json={"master": "/authors/OL1A", "duplicates": ["/authors/OL2A"], "mrid": "abc"},
         )
+        assert response.status_code == 422
+        mock_merge_engine.merge.assert_not_called()
+        mock_merge_queue_update.assert_not_called()
 
     def test_merge_success_without_mrid_creates_request(
         self,
@@ -133,7 +151,7 @@ class TestMergeAuthorsJson:
         mock_authenticated_user,
         mock_user_factory,
         mock_merge_engine,
-        mock_process_merge_request,
+        mock_merge_queue_update,
     ):
         """When no mrid is provided, a new merge request record is created."""
         mock_user_factory(is_admin=True)
@@ -147,14 +165,7 @@ class TestMergeAuthorsJson:
             },
         )
         assert response.status_code == 200
-        mock_process_merge_request.assert_called_once_with(
-            "create-request",
-            {
-                "mr_type": 2,
-                "olids": "/authors/OL1A,/authors/OL2A",
-                "action": "create-merged",
-            },
-        )
+        mock_merge_queue_update.assert_awaited_once_with(username="testuser", mrid=None, olids="/authors/OL1A,/authors/OL2A", comment=None)
 
     def test_merge_unauthenticated(self, fastapi_client):
         """Unauthenticated request returns 401 (from require_authenticated_user)."""
@@ -189,15 +200,21 @@ class TestMergeAuthorsJson:
         )
         assert response.status_code == 403
 
-    def test_merge_allowed_for_librarian(
+    def test_merge_forbidden_for_plain_librarian(
         self,
         fastapi_client,
         mock_authenticated_user,
         mock_user_factory,
         mock_merge_engine,
-        mock_process_merge_request,
+        mock_merge_queue_update,
     ):
-        """Librarian (not admin) can merge authors."""
+        """A plain librarian (not super-librarian/admin) cannot execute author merges.
+
+        Regression test for GHSA-76ph-mjgc-3wrf (CWE-862): author merge execution
+        must be gated on super-librarian-or-higher, mirroring the edition merge
+        path. Plain librarians only *request* merges; they must not execute them.
+        The call is rejected with 403 before the merge engine runs.
+        """
         mock_user_factory(
             is_admin=False,
             is_librarian=True,
@@ -211,7 +228,9 @@ class TestMergeAuthorsJson:
                 "duplicates": ["/authors/OL2A"],
             },
         )
-        assert response.status_code == 200
+        assert response.status_code == 403
+        mock_merge_engine.merge.assert_not_called()
+        mock_merge_queue_update.assert_not_called()
 
     def test_merge_allowed_for_super_librarian(
         self,
@@ -219,7 +238,7 @@ class TestMergeAuthorsJson:
         mock_authenticated_user,
         mock_user_factory,
         mock_merge_engine,
-        mock_process_merge_request,
+        mock_merge_queue_update,
     ):
         """Super librarian can merge authors."""
         mock_user_factory(
@@ -243,7 +262,7 @@ class TestMergeAuthorsJson:
         mock_authenticated_user,
         mock_user_factory,
         mock_merge_engine,
-        mock_process_merge_request,
+        mock_merge_queue_update,
     ):
         """ClientException from AuthorMergeEngine returns 400 with parsed error body."""
         mock_user_factory(is_admin=True)
@@ -258,22 +277,3 @@ class TestMergeAuthorsJson:
         )
         assert response.status_code == 400
         assert response.json() == {"detail": {"error": "not_found", "message": "internal error"}}
-
-    def test_merge_raises_400_when_retries_exhausted(
-        self,
-        fastapi_client,
-        mock_authenticated_user,
-        mock_user_factory,
-        mock_merge_engine,
-        mock_process_merge_request,
-        monkeytime,
-    ):
-        """When process_merge_request keeps failing, retries are exhausted and 400 is returned."""
-        mock_user_factory(is_admin=True)
-        mock_process_merge_request.side_effect = ClientException("400 Bad Request", "retry error")
-        response = fastapi_client.post(
-            "/authors/merge.json",
-            json={"master": "/authors/OL1A", "duplicates": ["/authors/OL2A"]},
-        )
-        assert response.status_code == 400
-        assert "retry error" in response.json()["detail"]

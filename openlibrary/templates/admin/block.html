@@ -23,7 +23,7 @@ $var title: [Admin Center] Block IP
     $for d in ip_list:
         $d.ip
     $if query_param("ip") != None:
-        $:query_param("ip")
+        $query_param("ip")
     </textarea>
     </div>
     <input type="submit" name="_submit" value="$_('Save')"/>

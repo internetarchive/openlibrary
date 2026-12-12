@@ -5,6 +5,7 @@ import logging
 import re
 import typing
 from collections.abc import Iterable
+from dataclasses import dataclass
 from functools import cached_property
 from typing import NotRequired, TypedDict, cast
 
@@ -36,8 +37,10 @@ from openlibrary.plugins.upstream.models import (
     User,
     Work,
 )
+from openlibrary.plugins.upstream.utils import get_markdown
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.plugins.worksearch.subjects import get_subject
+from openlibrary.utils.request_context import site
 from openlibrary.utils.solr import Solr
 
 logger = logging.getLogger("openlibrary.lists.model")
@@ -78,6 +81,21 @@ class ListDict(TypedDict):
     seeds: NotRequired[list[ThingReferenceDict | SeedSubjectString | AnnotatedSeedDict]]
 
 
+@dataclass(frozen=True)
+class ListPreview:
+    """What a list's preview card (search results, a user's lists) shows, ready to render."""
+
+    key: str
+    name: str
+    cover_url: str
+    owner_key: str | None
+    owner_name: str  # truncated for the byline; empty if the owner has no name
+    is_owner: bool  # the viewer owns this list, so the byline says "You"
+    item_count: int
+    modified: str  # relative or localized date, as text
+    description_html: str  # rendered markdown, trusted HTML; empty without a description
+
+
 class List(Thing):
     """Class to represent /type/list objects in OL.
 
@@ -111,6 +129,22 @@ class List(Thing):
     def get_cover(self):
         """Returns a cover object."""
         return self.cover and Image(self._site, "b", self.cover)
+
+    def card(self, current_user_key: str | None = None) -> ListPreview:
+        """The values for this list's card (search results, a user's lists); ``current_user_key`` is the viewer's, if logged in."""
+        cover = self.get_cover() or self.get_default_cover()
+        owner = self.get_owner()
+        return ListPreview(
+            key=self.key,
+            name=self.name or "",
+            cover_url=(cover and cover.url("M")) or "/static/images/icons/avatar_book-sm.png",
+            owner_key=owner.key if owner else None,
+            owner_name=h.truncate(owner.name, 40) if owner else "",
+            is_owner=bool(owner and current_user_key and current_user_key == owner.key),
+            item_count=len(self.seeds),
+            modified=h.datestr(self.last_modified),
+            description_html=get_markdown(self.description, macros=False).convert() if self.description else "",
+        )
 
     def get_tags(self):
         """Returns tags as objects.
@@ -203,7 +237,7 @@ class List(Thing):
         # as you access their attributes.
         things = cast(
             list[Thing],
-            web.ctx.site.get_many([seed.key for seed in self.get_seeds() if seed._type != "subject"]),
+            site.get().get_many([seed.key for seed in self.get_seeds() if seed._type != "subject"]),
         )
 
         # Create the return dictionary
@@ -258,7 +292,7 @@ class List(Thing):
 
         facet_names = ["subject_facet", "place_facet", "person_facet", "time_facet"]
         try:
-            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1)
+            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1, request_label="LIST_SUBJECT_FACETS")
         except OSError:
             logger.error("Error in finding subjects of list %s", self.key, exc_info=True)
             return []
@@ -309,7 +343,7 @@ class List(Thing):
             seed = Seed.from_db(self, s)
             max_checks = 10
             while resolve_redirects and seed.type == "redirect" and max_checks:
-                resolved_document = web.ctx.site.get(seed.document.location)
+                resolved_document = site.get().get(seed.document.location)
                 seed = seed.copy_with(thing=resolved_document)
                 max_checks -= 1
             seeds.append(seed)
@@ -324,8 +358,9 @@ class List(Thing):
             seed = seed["key"]
         return seed in self._get_seed_strings()
 
-    # cache the default_cover_id for 60 seconds
-    @cache.memoize("memcache", key=lambda self: ("d" + self.key, "default-cover-id"), expires=60)
+    # Expires after 60 seconds rather than being cleared on edit. Not a ("d" + key, ...) tuple key: those share one entry,
+    # and so one expiry, with the page's history and lists, which use models.DATA_ENTRY_EXPIRES.
+    @cache.memoize("memcache", key=lambda self: "default-cover-id" + self.key, expires=60)
     def _get_default_cover_id(self):
         for s in self.get_seeds():
             cover = s.get_cover()
@@ -356,12 +391,10 @@ class List(Thing):
             else:
                 n_covers.append(False)
 
-        last_modified = self.last_update
         return {
             "title": title,
             "count": self.seed_count,
             "covers": n_covers,
-            "last_mod": (last_modified.isoformat(sep=" ", timespec="minutes") if self.seed_count != 0 else ""),
         }
 
 
@@ -505,7 +538,7 @@ class Seed:
     @cached_property
     def document(self) -> Subject | Thing:
         if isinstance(self.value, str):
-            return get_subject(self.get_subject_url(self.value))
+            return get_subject(self.get_subject_url(self.value), request_label="LIST_SEED_SUBJECT")
         else:
             return self.value
 
@@ -666,14 +699,14 @@ class Series(List):
     @typing.override
     def get_seeds(self, sort=False, resolve_redirects=False) -> list[Seed]:
         # Need to query for a series' seeds
-        work_keys = web.ctx.site.things(
+        work_keys = site.get().things(
             {
                 "type": "/type/work",
                 "series": {"series": {"key": self.key}},
                 "limit": self.SEED_LIMIT,
             },
         )
-        works = cast(list[Work], web.ctx.site.get_many(work_keys))
+        works = cast(list[Work], site.get().get_many(work_keys))
         series_edges = [(work, edge) for work in works if (edge := work.find_series_edge(self.key))]
 
         sorted_edges = sorted(series_edges, key=get_work_sort_key)
@@ -684,6 +717,12 @@ class Series(List):
             update_list_seed_metadata(seed_json, edge)
             seeds.append(Seed.from_json(self, seed_json))
         return seeds
+
+    def as_fake_solr_record(self):
+        return {
+            "key": self.key,
+            "name": self.name,
+        }
 
 
 def register_models():
