@@ -168,11 +168,15 @@ feed.
 
 ## Cron
 
-Single pass per tick, so cron can see the exit status:
+Production runs `python -m openlibrary.bookworm.cli harvest` every 6 hours,
+one pass per run so a failure is visible. The `bookworm-harvest` CronJob in
+application-manifests' `openlibrary/charts/openlibrary-jobs` runs it with its
+settings in `OL_*` env vars and no config file.
 
-```cron
-17 * * * * cd /openlibrary && python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml >> /var/log/bookworm-harvest.log 2>&1
-```
+Production reaches the feeds through IA's HTTP proxy, which allows only the
+hosts in its `openlibrary_allowed_domain` ACL. Before activating a feed on
+another host, check that its host is in that ACL (see the chart's README), or
+every run fails on that feed.
 
 The runner exits non-zero if **any** feed errored, and logs one line per feed.
 Alerting should read those lines: a single provider failing while the others
@@ -555,20 +559,16 @@ SELECT provider_name, count(*) FROM acquisitions GROUP BY provider_name;
 SELECT data FROM acquisitions LIMIT 1;   -- {"acquisitions": [...]}
 ```
 
-### 8. Hand it to cron
+### 8. Hand it to the scheduled harvest
+
+Check first that IA's proxy allows the feed's host (see [Cron](#cron)). Then:
 
 ```bash
 python -m openlibrary.bookworm.cli register --ol-config $CFG --provider lenny --activate
 ```
 
-Then the crontab entry on the cron container:
-
-```cron
-17 * * * * cd /openlibrary && python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml >> /var/log/bookworm-harvest.log 2>&1
-```
-
-Single pass per tick so cron sees the exit status. It exits non-zero if **any**
-feed errored, and logs one line per feed.
+Each run is a single pass. It exits non-zero if **any** feed errored, and logs
+one line per feed.
 
 ### 9. Confirm steady state after two ticks
 

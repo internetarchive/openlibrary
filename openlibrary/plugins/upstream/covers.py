@@ -9,6 +9,7 @@ import requests
 import web
 from PIL import Image as PILImage
 
+from infogami.infobase.client import ClientException
 from infogami.utils import delegate
 from openlibrary import accounts
 from openlibrary.plugins.upstream.models import Image
@@ -104,7 +105,7 @@ class RecordImages:
     """How one record type keeps its images: coverstore category, suggestions, and the edit a save writes."""
 
     category: str
-    # The suggestion a record with no image of its own shows instead.
+    # The suggestion a record with no image of its own shows instead, and the dialog picks for it.
     fallback: str | None = None
 
     def images(self, doc) -> list[Image]:
@@ -253,14 +254,15 @@ def cover_manager_state(doc) -> dict:
             items.append({"id": f"suggestion:{s.name}", "kind": s.kind, "suggestion": s.name, "thumb": s.thumb} | extra)
     items += [item(img) for img in images if img.id not in merged]
 
-    current: str | None = None
-    if images:
-        current = f"img:{images[0].id}"
-    elif kind.fallback:
-        current = f"suggestion:{kind.fallback}"
-    if current and not any(item["id"] == current for item in items):
+    ids = {item["id"] for item in items}
+    current = f"img:{images[0].id}" if images else None
+    if current not in ids:
         current = None
-    return {"key": doc.key, "current": current, "items": items}
+    # Not the current cover: until it's saved, the scan is only shown in place of one.
+    suggested = f"suggestion:{kind.fallback}" if not images and kind.fallback else None
+    if suggested not in ids:
+        suggested = None
+    return {"key": doc.key, "current": current, "suggested": suggested, "items": items}
 
 
 def check_selection(doc, *, image_id: int | None = None, suggestion: str | None = None) -> None:
@@ -333,6 +335,21 @@ def apply_cover_changes(
         replaced = current_ids[:1] != new_ids[:1]
         kind.save(doc, new_ids, new_id=new_id, url=imported_from, reason=reason_data if replaced else None)
     return new_ids[0] if new_ids else None
+
+
+def copy_scan_cover(edition, *, user) -> int | None:
+    """Copy an edition's Internet Archive scan cover onto it, if it has a scan and has never had a cover; returns the cover id.
+
+    An edition whose `covers` is present but empty had them removed on purpose, so it's left alone.
+    """
+    if edition.type.key != "/type/edition" or not edition.get("ocaid") or edition.get("covers") is not None:
+        return None
+    try:
+        return apply_cover_changes(edition, suggestion="archive-cover", added=[], removed=[], user=user, ip=web.ctx.get("ip", ""))
+    # A scan still being processed has no cover page yet, and the copy's own save can conflict; the book's edit is already saved.
+    except RuntimeError, ValueError, ClientException:
+        logger.warning("Couldn't copy the scan cover onto %s", edition.key, exc_info=True)
+        return None
 
 
 def _latest(doc):

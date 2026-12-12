@@ -34,6 +34,7 @@ fastapiRoutes:
     - GET /snippets
     - GET /stats/lists
     - GET /stats/merges
+    - GET /stats/readinglog
     - GET /stats/series
     - GET /status
     - GET /tag/add
@@ -117,13 +118,14 @@ fastapiRoutes:
     - GET /search/facets.json
     - GET /search/inside.json
     - GET /search/lists.json
-    - GET /search/status.json
+    - GET POST /search/status.json
     - GET /series/{list_id}.json
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
     - GET /stats/lists.json
+    - GET /stats/readinglog.json
     - GET /stats/series.json
     - GET /stats/tasks.json
     - GET /status.json

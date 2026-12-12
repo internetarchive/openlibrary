@@ -11,7 +11,7 @@ import web
 from infogami import config
 from infogami.infobase import client
 from infogami.utils import stats
-from openlibrary.core import ia
+from openlibrary.core import ia, infobase_cache
 from openlibrary.settings import get_settings
 
 logger = logging.getLogger("openlibrary")
@@ -288,7 +288,7 @@ class MemcacheMiddleware(ConnectionMiddleware):
         if _memcache is None:
             from openlibrary.utils import olmemcache
 
-            _memcache = olmemcache.Client(memcache_servers)
+            _memcache = infobase_cache.Client(olmemcache.Client(memcache_servers))
         return _memcache
 
     def get(self, sitename, data):
@@ -598,8 +598,8 @@ def OLConnection() -> client.Connection | ConnectionMiddleware:
             writer=create_remote_connection(),
         )
 
-    if config.get("memcache_servers"):
-        conn = MemcacheMiddleware(conn, config.get("memcache_servers"))
+    if (memcache_servers := config.get("memcache_servers")) or get_settings().infobase_cache_to_valkey:
+        conn = MemcacheMiddleware(conn, memcache_servers or [])
 
     conn = MigrationMiddleware(conn)
 

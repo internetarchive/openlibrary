@@ -91,6 +91,8 @@ def fresh_valkey_cache(monkeypatch):
     backend = cashews.Cache()
     backend.setup("mem://", check_interval=0)  # no expiry task left running on async_bridge's loop per test
     monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+    monkeypatch.setitem(vars(cache.valkey_cache), "serving_backend", backend)
+    monkeypatch.setattr(cache.valkey_cache, "skip_until", 0.0)
 
 
 def _global_config():

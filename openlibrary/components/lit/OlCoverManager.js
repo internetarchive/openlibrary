@@ -69,6 +69,7 @@ export const COVER_STRINGS = {
     sourceEdition: _('Cover of an edition'),
     emptyHeading: _('Drop a cover image here'),
     emptyHint: _('A photo or scan of the front cover.'),
+    scanNotSaved: _('The book page shows this scan, but it isn’t saved as the cover yet.'),
     smallImage: _('This image is small and may look blurry. Covers look best at least 500 px tall.'),
     statusNoCover: _('The book will have no cover.'),
     guidelines: _('Cover guidelines'),
@@ -873,7 +874,7 @@ export class OlCoverManager extends LitElement {
             if (!response.ok) throw new Error(response.statusText);
             const data = await response.json();
             this._data = data;
-            this._selected = data.current;
+            this._selected = data.current ?? data.suggested ?? null;
             if (this._dialog) this._dialog.label = this._t(data.current ? 'titleChange' : 'titleAdd');
             await this._checkSuggestions(data);
             if (this._data !== data) return;
@@ -953,13 +954,13 @@ export class OlCoverManager extends LitElement {
         this._dragDepth = 0;
     }
 
-    /** The record has an image of its own; a scan shown in its place is a suggestion, not a cover. */
     get _hasOwnImage() {
-        return Boolean(this._data?.current?.startsWith('img:'));
+        return Boolean(this._data?.current);
     }
 
+    /** The record has no image of its own, and the page shows a scan in its place. */
     get _isFallback() {
-        return Boolean(this._data?.current?.startsWith('suggestion:'));
+        return Boolean(this._data?.suggested);
     }
 
     /** Replacing a book's own cover asks why, as an optional question; adding a first cover or changing an author photo doesn't. */
@@ -1138,10 +1139,10 @@ export class OlCoverManager extends LitElement {
         if (this._selected === null) this._selected = this._fallbackSelection();
     }
 
-    /** After the picked image is removed: the current cover if it stays, else the first image left, else none (no cover). */
+    /** After the picked image is removed: the current cover (or the suggested scan) if it stays, else the first image left, else none (no cover). */
     _fallbackSelection() {
         const left = this._items.filter(item => !this._removed.has(item.id));
-        const current = left.find(item => item.id === this._data.current);
+        const current = left.find(item => item.id === (this._data.current ?? this._data.suggested));
         return (current ?? left.find(item => item.image_id || item.session))?.id ?? null;
     }
 
@@ -1311,15 +1312,17 @@ export class OlCoverManager extends LitElement {
                             ? html`<p class="small-image"><ol-icon name="triangle-alert" size="sm"></ol-icon><span>${this._t('smallImage')}</span></p>`
                             : nothing
                     }
-                    ${this._renderSlotNote()}
+                    ${this._renderSlotNote(picked)}
                 </div>
             </div>
         </section>`;
     }
 
-    /** Under the New slot: why the last file was turned away. The size and format limits show only then. */
-    _renderSlotNote() {
-        if (!this._fileError) return nothing;
+    /** Under the New slot: why the last file was turned away (the size and format limits show only then), or that the suggested scan isn't saved yet. */
+    _renderSlotNote(picked) {
+        if (!this._fileError) {
+            return picked && picked.id === this._data.suggested ? html`<p class="slot-note">${this._t('scanNotSaved')}</p>` : nothing;
+        }
         return html`<p class="slot-note error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._fileError}</p>`;
     }
 

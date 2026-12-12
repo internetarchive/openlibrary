@@ -310,14 +310,16 @@ preflight_checks() {
     start_storage_checks
     if [ -z "$KILL_CRON" ]; then
         # [o]ldump etc., so the pattern can't match this command's own command line.
-        queue_server_job ol-home0 crons "! ps -ef | grep -E '[o]ldump.sh|[p]rocess_partner_data.sh|[u]pdate_stale_work_references.py|[p]romise_batch_imports.py'"
+        queue_server_job ol-home0 crons "! ps -ef | grep -E '[o]ldump.sh|[p]rocess_partner_data.sh|[p]romise_batch_imports.py'"
+        # The hourly cover archival in the covers-cron container; recreating it mid-run leaves a truncated zip.
+        queue_server_job ol-covers1 crons "! ps -ef | grep -E '[c]overstore/archive.py'"
     fi
     run_server_jobs && return 0
     case "$FAILED_CHECKS" in *" access "*)
         echo "access: these checks can't answer prompts. If ssh wanted a password or to confirm a host key, ssh to that server once by hand." ;;
     esac
     case "$FAILED_CHECKS" in *" crons "*)
-        echo "crons: critical jobs are running on ol-home0 (listed above). Wait for them to finish, or set KILL_CRON=1 and run again to deploy anyway." ;;
+        echo "crons: critical jobs are running (listed above). Wait for them to finish, or set KILL_CRON=1 and run again to deploy anyway." ;;
     esac
     case "$FAILED_CHECKS" in *" storage "*)
         print_storage_advice ;;
@@ -1342,6 +1344,26 @@ deploy_k8s() {
     python3 -u "$SCRIPT_DIR/deploy_k8s.py" "$DEPLOY_DIR" ${sha:+"$sha"} "${@:2}" || return
 }
 
+# `deploy.sh k8s [sha] [--push|--watch]`. With no SHA and no DEPLOY_SHA, a push offers
+# master's head. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
+deploy_k8s_command() {
+    if [ -z "$DEPLOY_SHA" ] && { [ -z "$1" ] || [ "$1" == "--push" ]; }; then
+        resolve_deploy_sha || return 1
+        echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
+        echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
+        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            echo "Not deploying."
+            return 0
+        fi
+        deploy_k8s "$DEPLOY_SHA" "$@"
+    elif [[ "$1" == --* ]]; then
+        deploy_k8s "" "$@"  # deploy_k8s takes its first argument as the SHA
+    else
+        deploy_k8s "$@"
+    fi
+}
+
 deploy_wizard() {
     # Pull openlibrary before continuing so we have latest deploy.sh. bash read this
     # function before the pull, so if the pull changed deploy.sh, start it again to run
@@ -1516,7 +1538,7 @@ elif [ "$1" == "warm" ]; then
 elif [ "$1" == "tag" ]; then
     tag_deploy
 elif [ "$1" == "k8s" ]; then
-    deploy_k8s "${@:2}"
+    deploy_k8s_command "${@:2}"
 elif [ "$1" == "review" ]; then
     check_servers_in_sync
 elif [ "$1" == "rebuild" ]; then
@@ -1534,7 +1556,7 @@ elif [ "$1" == "reset" ]; then
 elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s <sha> [--push|--watch]]"
+    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"

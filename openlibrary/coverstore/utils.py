@@ -4,6 +4,7 @@ import contextlib
 import functools
 import ipaddress
 import json
+import logging
 import mimetypes
 import os
 import random
@@ -17,8 +18,11 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit, ur
 from urllib.parse import urlencode as real_urlencode
 
 import httpx
+from cashews import Cache
 
 from openlibrary.utils.async_utils import cache_per_event_loop
+
+logger = logging.getLogger(__name__)
 
 COVERSTORE_USER_AGENT = "Mozilla/5.0 (Compatible; coverstore downloader http://covers.openlibrary.org)"
 # Note: These domains need to also be kept insync with the IA squid proxy
@@ -160,6 +164,38 @@ def get_ol_url():
     return config.ol_url.removesuffix("/")
 
 
+OL_CACHE_SECS: Final = 10 * 60
+# TODO: use Valkey instead once the cover store runs in Kubernetes, where pods don't share a disk.
+ol_cache = Cache()
+
+
+@functools.cache
+def setup_ol_cache() -> None:
+    # cashews' disk backend opens its SQLite files in setup(), so this runs on first use in each worker, never in the gunicorn master.
+    try:
+        ol_cache.setup(f"disk://?directory=/var/lib/openlibrary/coverstore_cache&size_limit={1024**3}")
+    except Exception:
+        logger.warning("Could not open the disk cache; using an in-memory cache", exc_info=True)
+        ol_cache.setup("mem://?size=10000")
+
+
+def lookup_disk_cached(func):
+    cached = ol_cache(ttl=OL_CACHE_SECS, condition=lambda result, args, kwargs, key=None: bool(result))(func)
+
+    @functools.wraps(func)
+    async def wrapper(*args):
+        # Import here to avoid top-level import with side-effects (requires config being loaded)
+        from openlibrary.coverstore import config
+
+        if not config.get("lookup_disk_cache"):
+            return await func(*args)
+        setup_ol_cache()
+        return await cached(*args)
+
+    return wrapper
+
+
+@lookup_disk_cached
 async def ol_things(key: str, value: str) -> list[str]:
     # Import here to avoid top-level import with side-effects (requires config being loaded)
     from openlibrary.coverstore import oldb
@@ -185,6 +221,7 @@ async def ol_things(key: str, value: str) -> list[str]:
         return []
 
 
+@lookup_disk_cached
 async def ol_get(olkey: str) -> dict | None:
     # Import here to avoid top-level import with side-effects (requires config being loaded)
     from openlibrary.coverstore import oldb

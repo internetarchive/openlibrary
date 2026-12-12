@@ -26,6 +26,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 import httpx
+import redis.exceptions
 import requests
 import web
 from prometheus_client import Histogram
@@ -52,6 +53,9 @@ _server = "other"
 def set_server(server: str) -> None:
     global _server
     _server = server
+
+
+_TIMEOUTS = (httpx.TimeoutException, requests.Timeout, TimeoutError, redis.exceptions.TimeoutError)
 
 
 def _outcome(failed: bool, timed_out: bool) -> str:
@@ -159,7 +163,8 @@ def timed(name: str) -> Iterator[Call]:
         yield call
     except Exception as e:  # not BaseException: a cancelled request isn't a backend failure
         call.failed = True
-        call.timed_out = isinstance(e, (httpx.TimeoutException, requests.Timeout, TimeoutError))
+        # cashews wraps a Redis error in CacheBackendInteractionError.
+        call.timed_out = any(isinstance(err, _TIMEOUTS) for err in (e, e.__cause__))
         raise
     finally:
         seconds = time.perf_counter() - started

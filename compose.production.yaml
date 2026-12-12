@@ -113,9 +113,13 @@ services:
     environment:
       - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
+      - COVERSTORE_LOOKUP_DISK_CACHE=true
+      # No memcached: lookups that miss the disk cache read Postgres.
+      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
+      - coverstore-cache-data:/var/lib/openlibrary
     extra_hosts:
       # openlibrary.yml needs to reference the service name, to avoid some issues with how we
       # use hostname, and a cyclical networks request (or something)
@@ -173,6 +177,9 @@ services:
       - /1/var/lib/openlibrary/sitemaps:/sitemaps
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # Archive nginx logs regularly
@@ -265,6 +272,9 @@ services:
       - ../olsystem:/olsystem
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # sitemap generation (we also need olsystem/etc/cron.d + openlibrary/scripts)
@@ -318,6 +328,9 @@ services:
       - ../olsystem:/olsystem
       - /opt/olsystem/etc/openlibrary.yml:/openlibrary.yml
       - /opt/olsystem/etc/infobase.yml:/infobase.yml
+      # The image's /var/lib/openlibrary is owned by the openlibrary user, which a
+      # new named volume copies on first use.
+      - affiliate-server-data:/var/lib/openlibrary
     networks:
       - webnet
     logging:
@@ -337,6 +350,10 @@ services:
       - OL_SOLR_NEXT=false
       - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
       - OSP_DUMP=1
+      # No memcached: with no servers, both document cache layers are off and documents come from Postgres.
+      # (infobase.yml's cache type must stay memcache: type none fails, because Infobase still passes it the servers.)
+      - OL_MEMCACHE_SERVERS=[]
+      - OL_INFOBASE__CACHE__SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
@@ -444,5 +461,8 @@ services:
         max-file: "4"
 
 volumes:
+    affiliate-server-data:
     archive-webserver-logs-data:
+    coverstore-cache-data:
     letsencrypt-data:
+    logrotate-state:

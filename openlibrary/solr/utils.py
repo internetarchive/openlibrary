@@ -2,10 +2,12 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 import httpx
 from httpx import HTTPError, HTTPStatusError, TimeoutException
+from pydantic import BaseModel
 
 from openlibrary import config
 from openlibrary.utils.async_utils import cache_per_event_loop
@@ -22,7 +24,24 @@ solr_next: bool | None = None
 get_httpx_client = cache_per_event_loop(httpx.AsyncClient)
 
 SOLR_UPDATER_STATUS_KEY = "solr-updater-status"
-"""Memcache key the Solr updater (not solr-next's) saves its progress under after each batch, for ``/search/status.json``."""
+"""Redis key the Solr updater (not solr-next's) saves its progress under after each batch, for ``/search/status.json``."""
+
+
+class SolrUpdaterStatus(BaseModel):
+    """How far the Solr updater has indexed, as saved after each batch."""
+
+    transaction: int
+    """Infobase ``transaction.id`` every transaction at or below is indexed."""
+    force_update: int
+    """``seq`` of the last ``/admin/solr`` force-update request indexed."""
+    indexed_through: datetime | None = None
+    """Every edit made before this time (UTC) is indexed."""
+    latest_transaction: int
+    """The newest ``transaction.id`` when progress was saved; minus ``transaction``, the backlog."""
+    updated_at: datetime
+    """When the updater saved this progress."""
+    backlog_shrink_rate: float | None = None
+    """Transactions a second the backlog shrank (negative if it grew) over the updater's recent window."""
 
 
 def load_config(c_config="conf/openlibrary.yml"):

@@ -64,6 +64,8 @@ GET /snippets
 GET /stats/lists
 GET /stats/lists.json
 GET /stats/merges
+GET /stats/readinglog
+GET /stats/readinglog.json
 GET /stats/series
 GET /stats/series.json
 GET /stats/tasks.json
@@ -88,5 +90,6 @@ POST /availability/v2
 POST /hide_banner
 POST /import/preview.json
 POST /reading-goal.json
+POST /search/status.json
 POST /tasks/admin/new
 POST /verify_human

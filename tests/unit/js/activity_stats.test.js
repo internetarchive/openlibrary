@@ -1,4 +1,4 @@
-import { metricBuckets, weeklyGrowth } from '../../../openlibrary/plugins/openlibrary/js/activity_stats.js';
+import { averageRating, metricBuckets, weeklyGrowth } from '../../../openlibrary/plugins/openlibrary/js/activity_stats.js';
 
 const values = buckets => buckets.map(b => b.value);
 const week = value => Array(7).fill(value);
@@ -32,5 +32,13 @@ describe('weeklyGrowth', () => {
 
     test('a week with no new lists has no share', () => {
         expect(values(weeklyGrowth({ growth_created: week(0), growth_five: week(0) }, 'growth_five'))).toEqual([null]);
+    });
+});
+
+describe('averageRating', () => {
+    test('each star counts as many times as it was given', () => {
+        const series = { rated: [4, 0], rated_1: [1, 0], rated_2: [0, 0], rated_3: [0, 0], rated_4: [0, 0], rated_5: [3, 0] };
+        expect(values(averageRating(series, 1))).toEqual([4, null]);
+        expect(values(averageRating(series, 2))).toEqual([4]);
     });
 });

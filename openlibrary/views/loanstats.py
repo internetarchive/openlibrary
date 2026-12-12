@@ -8,7 +8,6 @@ from urllib.parse import urlencode
 import web
 
 from infogami.utils import delegate
-from openlibrary.utils.request_context import site
 
 from .. import app
 from ..contribute import initiatives
@@ -19,14 +18,12 @@ from ..core.booknotes import Booknotes
 from ..core.bookshelves import Bookshelves
 from ..core.follows import PubSub
 from ..core.helpers import commify
-from ..core.lending import get_availabilities
 from ..core.observations import Observations
 from ..core.ratings import Ratings
 from ..core.yearly_reading_goals import YearlyReadingGoals
 from ..i18n import gettext as _
 from ..i18n import ungettext
 from ..plugins.admin.code import get_counts
-from ..plugins.worksearch.code import get_solr_works
 from ..utils import dateutil
 from ..utils.request_context import set_context_from_legacy_web_py
 
@@ -142,39 +139,6 @@ def cached_get_most_logged_books(
     )
 
 
-def reading_log_leaderboard(limit: int):
-    # enable to work w/ cached
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
-
-    most_read = Bookshelves.most_logged_books(shelf_ids=[Bookshelves.PRESET_BOOKSHELVES["Already Read"]], limit=limit)
-    most_wanted_all = Bookshelves.most_logged_books(shelf_ids=[Bookshelves.PRESET_BOOKSHELVES["Want to Read"]], limit=limit)
-    most_wanted_month = Bookshelves.most_logged_books(
-        shelf_ids=[Bookshelves.PRESET_BOOKSHELVES["Want to Read"]],
-        limit=limit,
-        since=dateutil.DATE_ONE_MONTH_AGO,
-    )
-    return {
-        "leaderboard": {
-            "most_read": most_read,
-            "most_wanted_all": most_wanted_all,
-            "most_wanted_month": most_wanted_month,
-            "most_rated_all": Ratings.most_rated_books_sync(),
-        }
-    }
-
-
-def get_cached_reading_log_stats(limit: int):
-    @cache.memoize("memcache", "stats.readling_log_leaderboard", expires=dateutil.HOUR_SECS)
-    def cached_reading_log_leaderboard(limit: int):
-        return reading_log_leaderboard(limit)
-
-    stats = reading_log_summary()
-    stats.update(cached_reading_log_leaderboard(limit))
-    return stats
-
-
 class stats(app.view):
     path = "/stats"
 
@@ -207,44 +171,6 @@ class activity_stream(app.view):
         from openlibrary.fastapi.trending import render_trending  # noqa: PLC0415
 
         return web.template.TemplateResult(__body__=render_trending(mode, page, get_current_user()))
-
-
-class readinglog_stats(app.view):
-    path = "/stats/readinglog"
-
-    def GET(self):
-        MAX_LEADERBOARD_SIZE = 50
-        i = web.input(limit="10", mode="all")
-        limit = min(int(i.limit), MAX_LEADERBOARD_SIZE)
-
-        stats = get_cached_reading_log_stats(limit)
-
-        all_keys = {f"/works/OL{item['work_id']}W" for leaderboard in stats["leaderboard"].values() for item in leaderboard}
-        solr_docs = get_solr_works(all_keys, request_label="LOAN_STATS")
-
-        # Batch-fetch any works Solr missed in a single call instead of
-        # one site.get().get() per work (N+1).
-        miss_keys = [key for key in all_keys if key not in solr_docs]
-        db_works = {w.key: w for w in site.get().get_many(miss_keys)} if miss_keys else {}
-
-        # Fetch works from solr and inject into leaderboard
-        for leaderboard in stats["leaderboard"].values():
-            for item in leaderboard:
-                key = f"/works/OL{item['work_id']}W"
-                if key in solr_docs:
-                    item["work"] = solr_docs[key]
-                else:
-                    item["work"] = db_works.get(key)
-
-        works = [item["work"] for leaderboard in stats["leaderboard"].values() for item in leaderboard]
-
-        availabilities = get_availabilities(works)
-        for leaderboard in stats["leaderboard"].values():
-            for item in leaderboard:
-                if availabilities.get(item["work"]["key"]):
-                    item["availability"] = availabilities.get(item["work"]["key"])
-
-        return app.render_template("stats/readinglog", stats=stats)
 
 
 def format_count(value: int | None) -> str:

@@ -231,6 +231,45 @@ def test_k8s_watch_does_not_check_the_image(run):
     assert len(calls) == 1, calls
 
 
+# deploy_k8s_command with no SHA: git ls-remote finds master's head, and deploy_k8s is logged.
+K8S_COMMAND_STUBS = (
+    LS_REMOTE_GIT
+    + r"""
+LS_REMOTE=dddddddddddddddddddddddddddddddddddddddd
+deploy_k8s() { echo "deploy_k8s $*" >> "$SSH_LOG"; }
+"""
+)
+
+
+@pytest.mark.parametrize("args", ["", "--push"])
+def test_k8s_command_offers_masters_head(args, run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + f"echo y | deploy_k8s_command {args}", jq_answer="Add a thing (#1)")
+    assert rc == 0, out
+    assert "Add a thing (#1)" in out
+    assert calls[-1] == f"deploy_k8s {'d' * 40} {args}".rstrip(), calls
+
+
+def test_k8s_command_stops_unless_confirmed(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + "echo n | deploy_k8s_command")
+    assert rc == 0, out
+    assert "Not deploying." in out
+    assert not [c for c in calls if c.startswith("deploy_k8s")], calls
+
+
+def test_k8s_command_passes_a_sha_through_without_asking(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + f"deploy_k8s_command {SHA} --push < /dev/null")
+    assert rc == 0, out
+    assert calls == [f"deploy_k8s {SHA} --push"], calls
+
+
+@pytest.mark.parametrize("deploy_sha", ["", SHA])
+def test_k8s_command_watch_with_no_sha_argument(deploy_sha, run):
+    rc, out, calls = run(K8S_STUBS + f"DEPLOY_SHA={deploy_sha}; deploy_k8s_command --watch < /dev/null")
+    assert rc == 0, out
+    # python3 -u deploy_k8s.py <deploy dir> [sha] --watch
+    assert [c.split()[4:] for c in calls] == [[deploy_sha, "--watch"] if deploy_sha else ["--watch"]], calls
+
+
 def test_deploy_images_rewarms_when_the_digest_changed_after_the_early_warm(run):
     rc, out, ssh_calls = run(
         f"""
@@ -346,11 +385,33 @@ def test_the_cron_check_does_not_find_itself(run):
     assert "crons failed" not in out
 
 
+def test_cover_archival_on_ol_covers1_fails_the_cron_check(run):
+    # ps shows the cron's own command line, from docker/cron/openlibrary.ol_covers1.
+    _, out, _ = run(
+        """
+        ssh() {
+            while [ "${1#-}" != "$1" ]; do shift 2; done
+            case "$1:$2" in ol-covers1.test:*"ps -ef"*)
+                ps() {
+                    echo "root 9 1 0 01:00 ? su openlibrary -c PYTHONPATH=/openlibrary python /openlibrary/scripts/cron_wrapper.py" \\
+                        "cover-archival /openlibrary/openlibrary/coverstore/archive.py"
+                }
+                eval "$2";;
+            esac
+        }
+        SERVERS="h3" preflight_checks || echo "rc=$?"
+        """
+    )
+    assert "crons failed on ol-covers1.test:" in out
+    assert "crons failed on ol-home0.test" not in out
+    assert "rc=1" in out
+
+
 def test_preflight_checks_run_in_parallel(run):
     started = time.monotonic()
     rc, out, _ = run('ssh() { sleep 1; }; SERVERS="h1 h2 h3 h4" preflight_checks')
     assert rc == 0, out
-    assert time.monotonic() - started < 4, "the nine 1s checks ran one after another"
+    assert time.monotonic() - started < 4, "the ten 1s checks ran one after another"
 
 
 def test_at_most_six_ssh_connections_at_once(run, tmp_path):
@@ -368,7 +429,7 @@ def test_at_most_six_ssh_connections_at_once(run, tmp_path):
         """
     )
     assert rc == 0, out
-    assert len(ssh_calls) == 13, ssh_calls
+    assert len(ssh_calls) == 14, ssh_calls
     assert max(int(n) for n in ssh_calls) <= 6, ssh_calls
 
 

@@ -365,6 +365,10 @@ class Edition(models.Edition):
         w = self.weight
         return w and UnitParser(["value"]).parse(w)
 
+    def get_weight_display(self) -> str | None:
+        """The weight as stored, with its unit translated, e.g. "270 grams"."""
+        return translate_units(self.weight)
+
     def set_weight(self, w):
         if w:
             self.weight = UnitParser(["value"]).format(w)
@@ -375,6 +379,10 @@ class Edition(models.Edition):
     def get_physical_dimensions(self):
         d = self.physical_dimensions
         return d and UnitParser(["height", "width", "depth"]).parse(d)
+
+    def get_physical_dimensions_display(self) -> str | None:
+        """The dimensions as stored, with their unit translated, e.g. "21 x 14 x 2 centimeters"."""
+        return translate_units(self.physical_dimensions)
 
     def set_physical_dimensions(self, d):
         fields = ["height", "width", "depth"]
@@ -907,6 +915,24 @@ class UnitParser:
         rx = re.compile(pattern)
         m = rx.match(s)
         return m and web.storage(zip(self.fields + ["units"], m.groups()))
+
+
+def translate_units(value: str | None) -> str | None:
+    """A stored weight or dimensions value with its unit translated, e.g. "270 grams"."""
+    if not value:
+        return value
+    head, sep, unit = value.rpartition(" ")
+    labels = {
+        # NOTE: A dimensions unit, shown after the numbers, e.g. "21 x 14 x 2 centimeters".
+        "centimeters": _("centimeters"),
+        "inches": _("inches"),
+        # NOTE: A weight unit, shown after the number, e.g. "270 grams".
+        "grams": _("grams"),
+        "kilos": _("kilos"),
+        "ounces": _("ounces"),
+        "pounds": _("pounds"),
+    }
+    return head + sep + labels.get(unit, unit)
 
 
 class Changeset(client.Changeset):

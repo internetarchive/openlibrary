@@ -12,6 +12,7 @@ must name it, e.g. to delete it. Values in ``cache`` outlive a deploy, so change
 shape changes. Valkey evicts and restarts empty, so a cached function must be safe to recompute at any time.
 """
 
+import asyncio
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
@@ -56,12 +57,33 @@ async def _timed_command(call, cmd, backend, *args, **kwargs):
         return await call(*args, **kwargs)
 
 
-def setup(target: Cache, url: str) -> None:
-    """Point ``target`` at ``url`` with Open Library's Redis defaults and command timing. It connects lazily."""
-    middlewares = (_timed_command,) if is_redis_url(url) else ()
-    target.setup(url, middlewares=middlewares, **redis_options(url))
+def setup(target: Cache, url: str, *, suppress: bool = True) -> None:
+    """Point ``target`` at ``url`` with Open Library's Redis defaults and command timing. It connects lazily.
+
+    :param suppress: whether a failed Redis command reads as a miss; if not, it raises ``CacheBackendInteractionError``
+    """
+    if not is_redis_url(url):
+        target.setup(url)
+        return
+    target.setup(url, middlewares=(_timed_command,), suppress=suppress, **redis_options(url))
+
+
+# The loop configure() pointed ``cache`` at Valkey on.
+_valkey_loop: asyncio.AbstractEventLoop | None = None
 
 
 def configure(url: str) -> None:
-    """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it before the first request; it connects lazily."""
+    """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it on the loop that serves requests, before
+    the first one; it connects lazily."""
+    global _valkey_loop
     setup(cache, url)
+    _valkey_loop = asyncio.get_running_loop() if is_redis_url(url) else None
+
+
+def is_valkey_here() -> bool:
+    """Whether ``cache`` is Valkey and the running loop may use it.
+
+    A Redis client's connections belong to one event loop, so only the loop ``configure()`` ran on uses ``cache``'s
+    Valkey; code on any other, e.g. ``async_bridge``'s, must reach Valkey some other way.
+    """
+    return asyncio.get_running_loop() is _valkey_loop

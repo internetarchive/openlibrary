@@ -787,8 +787,10 @@ class Work(Thing):
         grace_period_days: int = 7,
         cutoff_date: datetime = datetime(year=2017, month=1, day=1),
         test: bool = False,
-    ):
+    ) -> tuple[int, int]:
         """
+        Returns (redirects processed, redirects whose chain needed fixing).
+
         batch_size - how many records to fetch per batch
         start_offset - what offset to start from
         grace_period_days - ignore redirects created within period of days
@@ -820,7 +822,7 @@ class Work(Thing):
                 batch += 1
             current_date = current_date - timedelta(days=1)
 
-        logger.info(f"[update-redirects] Done, processed {total}, fixed {fixed}")
+        return total, fixed
 
 
 class AuthorRemoteIdConflictError(ValueError):

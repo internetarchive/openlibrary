@@ -68,6 +68,7 @@ class CoverItem(BaseModel):
 class CoverManagerState(BaseModel):
     key: str
     current: str | None
+    suggested: str | None = None
     items: list[CoverItem]
 
 

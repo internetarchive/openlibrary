@@ -405,9 +405,7 @@ async def get_availability_async(
     def key_func(_id: str) -> str:
         return cache.build_memcache_key("lending.get_availability", id_type, _id)
 
-    mc = cache.get_memcache()
-
-    cached_values = cast(dict[str, AvailabilityStatusV2], mc.get_multi([key_func(_id) for _id in ids]))
+    cached_values = cast(dict[str, AvailabilityStatusV2], await cache.shared_get_multi([key_func(_id) for _id in ids]))
     availabilities = {_id: cached_values[key] for _id in ids if (key := key_func(_id)) in cached_values}
     ids_to_fetch = set(ids) - set(availabilities)
 
@@ -452,7 +450,7 @@ async def get_availability_async(
             for _id, availability in response["responses"].items()
         }
         availabilities |= uncached_values
-        mc.set_multi(
+        await cache.shared_set_multi(
             {key_func(_id): availability for _id, availability in uncached_values.items()},
             expires=5 * dateutil.MINUTE_SECS,
         )

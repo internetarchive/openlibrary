@@ -16,6 +16,7 @@ import web
 
 from infogami.infobase import cache as _ib_cache
 from infogami.infobase import common, config, dbstore, server
+from openlibrary.core import infobase_cache
 from openlibrary.plugins.upstream.utils import strip_accents
 from openlibrary.settings import get_settings
 
@@ -446,7 +447,7 @@ olmemcache = __import__("openlibrary.utils.olmemcache", None, None, ["x"])
 def MemcachedDict(servers=None):
     servers = servers or []
     """Cache implementation with OL customized memcache client."""
-    client = olmemcache.Client(servers)
+    client = infobase_cache.Client(olmemcache.Client(servers))
     return _ib_cache.MemcachedDict(memcache_client=client)
 
 
