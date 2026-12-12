@@ -135,7 +135,8 @@ export class OLChip extends FocusableHostMixin(LitElement) {
                rather than darkening its fill, so keep the border color put — the
                filter carries the whole pill, edge included. */
                 --_chip-border-hover: var(--_chip-border);
-                --_chip-count-fg: #c6e1f0;
+                /* Demo-only color; the chip palette is not final. */
+                --_chip-count-fg: #c6e1f0; /* stylelint-disable-line color-no-hex */
                 /* A white edge reads much louder on the dark fill than on a tint
                (same strength as primary buttons). */
                 --control-highlight-strength: var(--control-highlight-strength-filled);

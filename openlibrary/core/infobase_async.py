@@ -129,3 +129,17 @@ async def things(query: dict[str, Any]) -> list[str]:
 
     rows = await fetch_all(f"SELECT thing.key FROM {', '.join(tables)} WHERE {' AND '.join(wheres)} LIMIT %(limit)s", params)
     return [row["key"] for row in rows]
+
+
+async def latest_data_of_type(type_key: str, limit: int = 1000) -> list[dict[str, Any]]:
+    """The latest revision's data of up to ``limit`` things of one type, like ``site.get_many(site.things({"type": T}))``.
+
+    For small, rarely edited types such as ``/type/language``.
+    """
+    if (type_id := await _type_id(type_key)) is None:
+        return []
+    rows = await fetch_all(
+        "SELECT d.data FROM thing t JOIN data d ON d.thing_id = t.id AND d.revision = t.latest_revision WHERE t.type = %(type_id)s LIMIT %(limit)s",
+        {"type_id": type_id, "limit": limit},
+    )
+    return [json.loads(row["data"]) for row in rows]

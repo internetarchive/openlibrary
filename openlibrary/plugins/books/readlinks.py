@@ -29,7 +29,7 @@ async def get_solr_fields_for_works(
 ) -> dict[str, list[str]]:
     from openlibrary.plugins.worksearch.search import get_solr
 
-    docs = await get_solr().get_many_async(wkeys, fields=["key", field])
+    docs = await get_solr().get_many_async(wkeys, fields=["key", field], request_label="READ_API")
     return {doc["key"]: doc.get(field, [])[:clip_limit] for doc in docs}
 
 

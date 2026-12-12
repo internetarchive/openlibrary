@@ -1,216 +1,128 @@
-import $ from 'jquery';
+import { showToast } from '../../../components/lit/toast.js';
 import { debounce } from './nonjquery_utils.js';
 import { _ } from './i18n.js';
 
 export function initSignupForm() {
     const signupForm = document.querySelector('form[name=signup]');
-    const submitBtn = document.querySelector('button[name=signup]');
-    const rpdCheckbox = document.querySelector('#pd-request');
-    const pdaSelectorContainer = document.querySelector('#pda-selector');
-    const pdaSelector = document.querySelector('#pd_program');
-    const emailLoadingIcon = $('.ol-signup-form__input--emailAddr .ol-signup-form__icon--loading');
-    const usernameLoadingIcon = $('.ol-signup-form__input--username .ol-signup-form__icon--loading');
-    const emailSuccessIcon = $('.ol-signup-form__input--emailAddr .ol-signup-form__icon--success');
-    const usernameSuccessIcon = $('.ol-signup-form__input--username .ol-signup-form__icon--success');
+    const submitBtn = signupForm.querySelector('button[name=signup]');
+    const submitLabel = submitBtn.textContent;
+    const rpdCheckbox = signupForm.querySelector('#pd-request');
+    const pdaSelectorContainer = signupForm.querySelector('#pda-selector');
+    const pdaSelector = signupForm.querySelector('#pd_program');
+    const username = signupForm.querySelector('#username');
+    const email = signupForm.querySelector('#emailAddr');
+    const password = signupForm.querySelector('#password');
+    const userUrl = signupForm.querySelector('#userUrl');
 
-    // Keep the same with openlibrary/plugins/upstream/forms.py
-    const VALID_EMAIL_RE = /^.*@.*\..*$/;
-    const VALID_USERNAME_RE = /^[a-z0-9-_]{3,20}$/i;
-    const PASSWORD_MINLENGTH = 3;
-    const PASSWORD_MAXLENGTH = 20;
-    const USERNAME_MINLENGTH = 3;
-    const USERNAME_MAXLENGTH = 20;
-
-    // Callback that is called when grecaptcha.execute() is successful
-    function submitCreateAccountForm() {
-        signupForm.submit();
-    }
-    window.submitCreateAccountForm = submitCreateAccountForm;
-
-    // Checks whether reportValidity exists for cross-browser compatibility
-    // Includes invalid input count to account for checks not covered by reportValidity
-    $(signupForm).on('submit', function (e) {
-        e.preventDefault();
-        validatePDSelection();
-        const numInvalidInputs = signupForm.querySelectorAll('.invalid').length;
-        const isFormattingValid = !signupForm.reportValidity || signupForm.reportValidity();
-        if (numInvalidInputs === 0 && isFormattingValid && window.grecaptcha) {
-            $(submitBtn).prop('disabled', true).text(_('Loading...'));
-            window.grecaptcha.execute();
-        }
-    });
-
-    $('#username').on('keyup', function () {
-        const value = $(this).val();
-        $('#userUrl').addClass('darkgreen').text(value).css('font-weight', '700');
-    });
-
-    /**
-     * Renders an error message for a given input in a given error div.
-     *
-     * @param {string} inputId The ID (incl #) of the input the error relates to
-     * @param {string} errorDiv The ID (incl #) of the div where the error msg will be rendered
-     * @param {string} errorMsg The error message text
-     */
-    function renderError(inputId, errorDiv, errorMsg) {
-        $(inputId).addClass('invalid');
-        $(`label[for=${inputId.slice(1)}]`).addClass('invalid');
-        $(errorDiv).text(errorMsg);
-    }
-
-    /**
-     * Clears error styling and message for a given input and error div.
-     *
-     * @param {string} inputId The ID (incl #) of the input the error relates to
-     * @param {string} errorDiv The ID (incl #) of the div where the error msg is currently rendered
-     */
-    function clearError(inputId, errorDiv) {
-        $(inputId).removeClass('invalid');
-        $(`label[for=${inputId.slice(1)}]`).removeClass('invalid');
-        $(errorDiv).text('');
-    }
-
-    function validateUsername() {
-        const value_username = $('#username').val();
-
-        usernameSuccessIcon.hide();
-
-        if (value_username === '') {
-            clearError('#username', '#usernameMessage');
-            return;
-        }
-
-        if (value_username.length < USERNAME_MINLENGTH || value_username.length > USERNAME_MAXLENGTH) {
-            renderError('#username', '#usernameMessage', _('Must be between 3 and 20 characters'));
-            return;
-        }
-
-        if (!VALID_USERNAME_RE.test(value_username)) {
-            renderError('#username', '#usernameMessage', _('Username may only contain numbers, letters, - or _'));
-            return;
-        }
-
-        usernameLoadingIcon.show();
-
-        $.ajax({
-            url: '/account/validate',
-            data: { username: value_username },
-            type: 'GET',
-            success: function (errors) {
-                usernameLoadingIcon.hide();
-
-                if (errors.username) {
-                    renderError('#username', '#usernameMessage', errors.username);
-                } else {
-                    clearError('#username', '#usernameMessage');
-                    usernameSuccessIcon.show();
-                }
-            }
-        });
-    }
-
-    function validateEmail() {
-        const value_email = $('#emailAddr').val();
-
-        emailSuccessIcon.hide();
-
-        if (value_email === '') {
-            clearError('#emailAddr', '#emailAddrMessage');
-            return;
-        }
-
-        if (!VALID_EMAIL_RE.test(value_email)) {
-            renderError('#emailAddr', '#emailAddrMessage', _('Must be a valid email address'));
-            return;
-        }
-
-        emailLoadingIcon.show();
-
-        $.ajax({
-            url: '/account/validate',
-            data: { email: value_email },
-            type: 'GET',
-            success: function (errors) {
-                emailLoadingIcon.hide();
-
-                if (errors.email) {
-                    renderError('#emailAddr', '#emailAddrMessage', errors.email);
-                } else {
-                    clearError('#emailAddr', '#emailAddrMessage');
-                    emailSuccessIcon.show();
-                }
-            }
-        });
-    }
-
-    function validatePassword() {
-        const value_password = $('#password').val();
-
-        if (value_password === '') {
-            clearError('#password', '#passwordMessage');
-            return;
-        }
-
-        if (value_password.length < PASSWORD_MINLENGTH || value_password.length > PASSWORD_MAXLENGTH) {
-            renderError('#password', '#passwordMessage', _('Must be between 3 and 20 characters'));
-            return;
-        }
-
-        clearError('#password', '#passwordMessage');
+    function showError(field, error = '') {
+        field.classList.toggle('invalid', Boolean(error));
+        signupForm.querySelector(`label[for="${field.id}"]`)?.classList.toggle('invalid', Boolean(error));
+        signupForm.querySelector(`#${field.id}Message`).textContent = error;
     }
 
     function validatePDSelection() {
-        if (!rpdCheckbox.checked) {
-            clearError('#pd_program', '#pd_programMessage');
-            pdaSelector.setAttribute('aria-invalid', 'false');
-            return;
-        }
-        if (pdaSelector.value === '') {
-            renderError('#pd_program', '#pd_programMessage', _('A qualifying program must be selected'));
-            pdaSelector.setAttribute('aria-invalid', 'true');
-            return;
-        }
-
-        clearError('#pd_program', '#pd_programMessage');
-        pdaSelector.setAttribute('aria-invalid', 'false');
+        const invalid = rpdCheckbox.checked && !pdaSelector.value;
+        showError(pdaSelector, invalid ? _('A qualifying program must be selected') : '');
+        pdaSelector.setAttribute('aria-invalid', String(invalid));
     }
 
-    // Maps input ID attribute to corresponding validation function
-    function validateInput(input) {
-        const id = $(input).attr('id');
-        if (id === 'emailAddr') {
-            validateEmail();
-        } else if (id === 'username') {
-            validateUsername();
-        } else if (id === 'password') {
-            validatePassword();
-        } else {
-            throw new Error('Input validation function not found');
-        }
+    // Keep the same formats as openlibrary/plugins/upstream/forms.py.
+    const lengthError = () => _('Must be between 3 and 20 characters');
+    function validateUsername(value) {
+        if (value.length < 3 || value.length > 20) return lengthError();
+        if (!/^[a-z0-9-_]{3,20}$/i.test(value)) return _('Username may only contain numbers, letters, - or _');
+        return '';
     }
 
-    const $nonCheckboxInputs = $('form[name=signup] input:not([type="checkbox"])');
-
-    // Validates input fields already marked as invalid on value change
-    $nonCheckboxInputs.on(
-        'input',
-        debounce(function () {
-            if ($(this).hasClass('invalid')) {
-                validateInput(this);
+    function watchRemoteField(field, key, validateFormat) {
+        const wrapper = field.closest('.ol-signup-form__input');
+        const loader = wrapper?.querySelector('.ol-signup-form__icon--loading');
+        const success = wrapper?.querySelector('.ol-signup-form__icon--success');
+        let revision = 0;
+        function setVisibility(node, visible) {
+            if (node) node.style.display = visible ? '' : 'none';
+        }
+        async function validate() {
+            const value = field.value;
+            const request = ++revision;
+            const current = () => request === revision && value === field.value;
+            const formatError = value ? validateFormat(value) : '';
+            setVisibility(success, false);
+            if (!value || formatError) {
+                setVisibility(loader, false);
+                showError(field, formatError);
+                return;
             }
+            setVisibility(loader, true);
+            const query = new URLSearchParams({ [key]: value });
+            try {
+                const response = await fetch(`/account/validate?${query}`);
+                if (!response.ok) throw new Error('Signup validation failed');
+                const errors = await response.json();
+                if (!current()) return;
+                showError(field, errors[key]);
+                setVisibility(success, !errors[key]);
+            } catch {
+                if (current()) showError(field, _('Something went wrong. Please try again.'));
+            } finally {
+                if (current()) setVisibility(loader, false);
+            }
+        }
+        const revalidate = debounce(validate, 50);
+        field.addEventListener('input', () => {
+            revision++;
+            setVisibility(loader, false);
+            setVisibility(success, false);
+            if (field.classList.contains('invalid')) revalidate();
+        });
+        field.addEventListener('blur', () => {
+            if (!field.classList.contains('invalid')) validate();
+        });
+    }
+
+    watchRemoteField(username, 'username', validateUsername);
+    watchRemoteField(email, 'email', value => (/^.*@.*\..*$/.test(value) ? '' : _('Must be a valid email address')));
+    const validatePassword = () => {
+        const { value } = password;
+        showError(password, value && (value.length < 3 || value.length > 20) ? lengthError() : '');
+    };
+    password.addEventListener(
+        'input',
+        debounce(() => {
+            if (password.classList.contains('invalid')) validatePassword();
         }, 50)
     );
+    password.addEventListener('blur', validatePassword);
 
-    // Validates all other input fields (i.e. not already marked as invalid) on blur
-    $nonCheckboxInputs.on('blur', function () {
-        if (!$(this).hasClass('invalid')) {
-            validateInput(this);
-        }
+    username.addEventListener('input', () => {
+        if (!userUrl) return;
+        userUrl.classList.add('darkgreen');
+        userUrl.textContent = username.value;
+        userUrl.style.fontWeight = '700';
     });
+    pdaSelector.addEventListener('change', validatePDSelection);
 
-    // Validates the print-disability authority selection when the selection changes
-    $('form[name=signup] select').on('change', function () {
+    window.submitCreateAccountForm = () => signupForm.submit();
+    window.handleSignupCaptchaFailure = () => {
+        if (!submitBtn.disabled) return;
+        submitBtn.disabled = false;
+        submitBtn.textContent = submitLabel;
+        showToast(_('Something went wrong. Please try again.'), { type: 'error' });
+    };
+    signupForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submitBtn.disabled) return;
         validatePDSelection();
+        const formattingValid = !signupForm.reportValidity || signupForm.reportValidity();
+        if (!formattingValid || signupForm.querySelector('.invalid') || !window.grecaptcha) return;
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = _('Loading...');
+        try {
+            await window.grecaptcha.execute();
+        } catch {
+            window.handleSignupCaptchaFailure();
+        }
     });
 
     function updateSelectorVisibility() {
@@ -234,10 +146,11 @@ export function initSignupForm() {
     validatePDSelection();
 }
 
-export function initLoginForm() {
-    const loginForm = $('form[name=login]');
-
-    loginForm.on('submit', () => {
-        $('button[type=submit]').prop('disabled', true).text(_('Loading...'));
+export function initLoginForm(form) {
+    form.addEventListener('submit', () => {
+        for (const button of form.querySelectorAll('button[type="submit"]')) {
+            button.disabled = true;
+            button.textContent = _('Loading...');
+        }
     });
 }

@@ -14,7 +14,7 @@ $ id = '--mobile' if mobile else ''
 <ul class="readers-stats $review_count_class">
   $if ratings and ratings_average:
     <li class="avg-ratings" onclick="location.href='#starRatingSection';" data-ol-link-track="StarRating|StatsComponentClick">
-      $:macros.StarRatingsComponent(ratings_count, ratings_average, microdata=microdata)
+      $:render_jinja_macro("StarRatingsComponent.html.jinja", "star_ratings", ratings_count=ratings_count, ratings_average=ratings_average, microdata=microdata)
     </li>
   $if want_to_read_count:
     $code: pass  # NOTE: Short label displayed next to the count of readers who want to read this book, shown in the stats bar on a book page. Example: "2,389 Want to read".

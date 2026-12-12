@@ -1,19 +1,21 @@
-import re
-
+from markupsafe import Markup, escape
 from pymarc.record import Record
 
-trans = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\n": "<br>", "\x1b": "<b>[esc]</b>"}
-re_html_replace = re.compile("([&<>\n\x1b])")
+# Record content comes from archive.org files anyone can upload, so every piece is escaped.
+LINE_BREAK = Markup("<br>")
+ESC_CHAR = Markup("<b>[esc]</b>")
 
 
-def esc(s):
-    return re_html_replace.sub(lambda m: trans[m.group(1)], s)
+def esc(s: str) -> Markup:
+    return escape(s).replace("\n", LINE_BREAK).replace("\x1b", ESC_CHAR)
 
 
-def subfields(line):
+def subfields(line) -> Markup:
     if isinstance(line, str):
         return esc(line)
-    return f"{line['ind1']}{line['ind2']} " + "".join([f"<b>${k}</b>{esc(v)}" for s in line["subfields"] for k, v in s.items()])
+    return Markup("{}{} ").format(line["ind1"], line["ind2"]) + Markup("").join(
+        Markup("<b>${}</b>{}").format(k, esc(v)) for s in line["subfields"] for k, v in s.items()
+    )
 
 
 class html_record:
@@ -23,5 +25,7 @@ class html_record:
         self.record = Record(data)
         self.leader = self.record.leader
 
-    def html(self):
-        return "<br>\n".join([f"<b>{tag}</b> <code>{subfields(value)}</code>" for r in self.record.as_dict()["fields"] for tag, value in r.items()])
+    def html(self) -> Markup:
+        return Markup("<br>\n").join(
+            Markup("<b>{}</b> <code>{}</code>").format(tag, subfields(value)) for r in self.record.as_dict()["fields"] for tag, value in r.items()
+        )

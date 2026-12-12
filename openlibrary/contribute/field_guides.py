@@ -83,6 +83,7 @@ class FieldGuide:
     loc_record: bool = False  # the Library of Congress record, when the edition has an LCCN
     isfdb: bool = False  # ISFDB, when the work is science fiction or fantasy
     scan: str = ""  # what to look for in the Internet Archive scan, when the edition has one; %(link_start)s/%(link_end)s link it
+    in_hand: str = ""  # where the answer is printed in a physical copy, shown when there's no scan to point to
 
 
 def get_field_guides() -> dict[str, FieldGuide]:
@@ -125,6 +126,7 @@ def get_field_guides() -> dict[str, FieldGuide]:
             sources=[worldcat, google],
             loc_record=True,
             scan=_("%(link_start)sThe scan%(link_end)s shows the text itself, and a translation names its translator on the title page."),
+            in_hand=_("If you have the book, go by the language of the text. A translation names its translator on the title page."),
             show_siblings=True,
             suggest_from_siblings=True,
             sibling_hint=_("Editions of a work usually share a language, but a translation won't. Check this edition's own text."),
@@ -148,6 +150,7 @@ def get_field_guides() -> dict[str, FieldGuide]:
             sources=[google, worldcat, amazon],
             isfdb=True,
             scan=_("%(link_start)sThe scan%(link_end)s has every page. Go to the end of the main text and use the last numbered page."),
+            in_hand=_("If you have the book, go to the end of the main text and use the last numbered page."),
             notes=[
                 GuidelineNote(
                     _(
@@ -169,6 +172,7 @@ def get_field_guides() -> dict[str, FieldGuide]:
             how=_("Google Books lists Categories such as Fiction / Fantasy, and WorldCat lists Genre headings such as Fiction or Biography."),
             sources=[google, worldcat],
             scan=_("%(link_start)sThe scan%(link_end)s shows the back cover and any jacket flaps, which usually say what kind of book it is."),
+            in_hand=_("If you have the book, the back cover and any jacket flaps usually say what kind of book it is."),
             notes=[
                 GuidelineNote(_("Nonfiction can read like a story. A memoir that bends the truth is still nonfiction: it is presented as fact.")),
                 GuidelineNote(_("Anthologies and collections take the form of what's inside. A book of essays about novels is nonfiction.")),
@@ -190,6 +194,7 @@ def get_field_guides() -> dict[str, FieldGuide]:
             ),
             sources=[google, worldcat, LookupSource(_("Goodreads"), GOODREADS, GOODREADS_BY_TITLE)],
             scan=_("%(link_start)sThe scan%(link_end)s shows the back cover and any jacket flaps, which usually say what kind of book it is."),
+            in_hand=_("If you have the book, the back cover and any jacket flaps usually say what kind of book it is."),
             notes=[
                 GuidelineNote(
                     _(
@@ -215,13 +220,14 @@ def get_field_guides() -> dict[str, FieldGuide]:
             action=_("Fill in publisher"),
             question=_("Who published this edition?"),
             how=_(
-                "The imprint is printed on the title page and the spine. The Library of Congress copies it from the title page, and WorldCat "
-                "lists it under Publisher. Google Books often names the parent company instead."
+                "The Library of Congress copies the imprint from the title page, and WorldCat lists it under Publisher. "
+                "Google Books often names the parent company instead."
             ),
             sources=[loc, worldcat, google],
             loc_record=True,
             isfdb=True,
             scan=_("%(link_start)sThe scan%(link_end)s shows the title page. Copy the imprint as it's printed there."),
+            in_hand=_("If you have the book, copy the imprint as it's printed on the title page or the spine."),
             show_siblings=True,
             notes=[
                 GuidelineNote(
@@ -236,15 +242,12 @@ def get_field_guides() -> dict[str, FieldGuide]:
             label=_("Publish date"),
             action=_("Fill in publish date"),
             question=_("When was this edition published?"),
-            how=_(
-                "The copyright page gives the year, often next to the publisher. "
-                "Google Books lists it as Published, WorldCat as Date, "
-                "and the Library of Congress record as part of the Published line."
-            ),
+            how=_("Google Books lists the year as Published, WorldCat as Date, and the Library of Congress record as part of the Published line."),
             sources=[google, worldcat, loc],
             loc_record=True,
             isfdb=True,
             scan=_("%(link_start)sThe scan%(link_end)s shows the copyright page, which gives the year this edition came out."),
+            in_hand=_("If you have the book, the copyright page gives the year this edition came out, often next to the publisher."),
             notes=[
                 GuidelineNote(
                     _(
@@ -261,14 +264,14 @@ def get_field_guides() -> dict[str, FieldGuide]:
             action=_("Fill in ISBN"),
             question=_("What is this edition's ISBN?"),
             how=_(
-                "The ISBN is printed on the copyright page and on the back cover, above the barcode. "
-                "Without the book in hand, search WorldCat or Google Books by title and author, open the record whose publisher, year and "
-                "format match this one, and copy the ISBN it lists."
+                "Search WorldCat or Google Books by title and author, open the record whose publisher, year and format match this one, "
+                "and copy the ISBN it lists."
             ),
             sources=[worldcat, google, amazon],
             loc_record=True,
             isfdb=True,
             scan=_("%(link_start)sThe scan%(link_end)s shows the copyright page and the back cover, where the ISBN is printed."),
+            in_hand=_("If you have the book, the ISBN is printed on the copyright page and on the back cover, above the barcode."),
             notes=[
                 GuidelineNote(
                     _(
@@ -291,6 +294,7 @@ def get_field_guides() -> dict[str, FieldGuide]:
             how=_("Search the Library of Congress catalog for this ISBN, open the matching record and copy the number shown as LCCN."),
             sources=[loc],
             scan=_("%(link_start)sThe scan%(link_end)s shows the copyright page. Books from the 1970s on often print the LCCN there, in the cataloging data."),
+            in_hand=_("If you have the book, check the copyright page. Books from the 1970s on often print the LCCN there, in the cataloging data."),
             notes=[
                 GuidelineNote(
                     _("Hyphenated and padded forms are the same number: 75-425165 and 75425165. Paste either; Open Library stores the padded form."),
@@ -336,13 +340,33 @@ def is_speculative(labels: list[str]) -> bool:
     return False
 
 
-def scan_tip(field_guide: FieldGuide, scan_url: str) -> Markup:
-    """The field's pointer into the edition's scan, with the scan linked, or nothing when either is missing."""
-    if not (field_guide.scan and scan_url):
+def scan_access(edition) -> str:
+    """How far a reader can page through the edition's Internet Archive scan: "public", "borrow", or "" when at most a preview shows."""
+    if not edition.get("ocaid"):
+        return ""
+    if edition.in_borrowable_collection():
+        return "borrow"
+    if not edition.get_ia_collections() or edition.is_access_restricted() or edition.is_in_private_collection():
+        return ""
+    return "public"
+
+
+def scan_tip(field_guide: FieldGuide, scan_url: str, edition) -> Markup:
+    """The field's pointer into the edition's scan, with the scan linked, or nothing when the reader can't page through it."""
+    # The field check comes first: scan_access asks archive.org.
+    if not (field_guide.scan and scan_url and (access := scan_access(edition))):
         return Markup()
     link_start = Markup('<a href="{}" target="_blank" rel="noopener noreferrer" data-ol-link-track="TaskForm|ScanTip">').format(scan_url)
     # Escapes the translated text; only the link markup goes in as is.
-    return Markup.escape(field_guide.scan) % {"link_start": link_start, "link_end": Markup("</a>")}
+    tip = Markup.escape(field_guide.scan) % {"link_start": link_start, "link_end": Markup("</a>")}
+    if access == "borrow":
+        tip += Markup(" ") + _("You'll need to borrow it first.")
+    return tip
+
+
+def book_tip(field_guide: FieldGuide, scan_url: str, edition) -> Markup:
+    """Where the book itself answers the field: its scan when the reader can open one, otherwise a physical copy."""
+    return scan_tip(field_guide, scan_url, edition) or Markup.escape(field_guide.in_hand)
 
 
 def record_sources(field_guide: FieldGuide, lccn: str = "", speculative: bool = False) -> list[LookupSource]:

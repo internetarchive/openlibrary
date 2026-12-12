@@ -28,6 +28,8 @@ from openlibrary.api import OLError, OpenLibrary, marshal
 
 __version__ = "0.2"
 
+USER_AGENT = f"OpenLibraryCopydocs/{__version__} (+https://github.com/internetarchive/openlibrary/blob/master/scripts/copydocs.py)"
+
 
 def find(server, prefix):
     q = {"key~": prefix, "limit": 1000}
@@ -244,26 +246,30 @@ def copy(
     if editions:
         work_keys = [key for key in keys if key.startswith("/works/")]
 
-        assert isinstance(src, OpenLibrary), "fetching editions only works with OL src"
-        if work_keys:
-            # eg https://openlibrary.org/search.json?q=key:/works/OL102584W
+        assert isinstance(src, (OpenLibrary, scripts.tests.test_copydocs.FakeServer)), "fetching editions only works with OL src"
+        edition_keys = []
+        # Batched because all the keys go in the URL, and nginx rejects URLs over ~8 KB.
+        for chunk in web.group(work_keys, 100):
+            # eg https://openlibrary.org/search.json?q=key:("/works/OL1W" OR "/works/OL2W")
+            # Without the parentheses, only the first key is a key: search and the rest
+            # are slow full-text searches that can time out.
             resp = src.search(
-                "key:" + " OR ".join(work_keys),
-                limit=len(work_keys),
+                "key:(" + " OR ".join(f'"{key}"' for key in chunk) + ")",
+                limit=len(chunk),
                 fields=["edition_key"],
             )
-            edition_keys = [f"/books/{olid}" for doc in resp["docs"] for olid in doc["edition_key"] if f"/books/{olid}" not in seen]
-            if edition_keys:
-                print("copying edition keys")
-                copy(
-                    src,
-                    dest,
-                    edition_keys,
-                    comment,
-                    recursive=recursive,
-                    cache=cache,
-                    seen=seen,
-                )
+            edition_keys += [f"/books/{olid}" for doc in resp["docs"] for olid in doc.get("edition_key", []) if f"/books/{olid}" not in seen]
+        if edition_keys:
+            print("copying edition keys")
+            copy(
+                src,
+                dest,
+                edition_keys,
+                comment,
+                recursive=recursive,
+                cache=cache,
+                seen=seen,
+            )
 
     if recursive:
         refs = get_references(docs)
@@ -339,8 +345,8 @@ def main(
 
     # Mypy doesn't handle union-ing types across if statements -_-
     # https://github.com/python/mypy/issues/6233
-    src_ol: Disk | OpenLibrary = OpenLibrary(src) if src.startswith("http://") else Disk(src)
-    dest_ol: Disk | OpenLibrary = OpenLibrary(dest) if dest.startswith("http://") else Disk(dest)
+    src_ol: Disk | OpenLibrary = OpenLibrary(src, user_agent=USER_AGENT) if src.startswith("http://") else Disk(src)
+    dest_ol: Disk | OpenLibrary = OpenLibrary(dest, user_agent=USER_AGENT) if dest.startswith("http://") else Disk(dest)
 
     if search:
         assert isinstance(src_ol, OpenLibrary), "Search only works with OL src"

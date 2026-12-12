@@ -45,7 +45,7 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
-- **`fast_web` must be in your `up` list.** `docker compose up -d web infobase db memcached home
+- **`fast_web` must be in your `up` list.** `docker compose up -d web infobase db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
   at: http://0.0.0.0:8080` while `curl` returns `000`, because nothing is mapped. Check `docker ps`
@@ -66,9 +66,11 @@ Shift the ports, not the dependency graph.
 
 **Cover images 404 locally?** Set `coverstore_public_url: https://covers.openlibrary.org/` in `conf/openlibrary.yml` to pull from production instead.
 
-**Cache not clearing?** `docker compose restart memcached`
+**Cache not clearing?** `docker compose restart valkey` (the `valkey` service holds every cache, `openlibrary/core/async_cache.py`; list its keys with `docker compose exec valkey valkey-cli keys '*'`)
 
 **Config file:** `conf/openlibrary.yml` — add to `.git/info/exclude` so local changes don't show as dirty.
+
+**Typed settings:** settings declared in `openlibrary/settings.py` (so far only `from_address`) have a default in code. A value in `openlibrary.yml` overrides the default, and an env var named `OL_` + the setting name in upper case (e.g. `OL_FROM_ADDRESS`) overrides both. The loaded values are copied onto infogami's `config`, so `config.from_address` still works.
 
 ---
 
@@ -230,13 +232,12 @@ Bot accounts automate bulk metadata corrections and imports via HTTP POSTs to OL
 
 **Applying for a bot account:**
 1. Create a new OL account (separate from personal) with username ending in "Bot" (e.g. `WorkBot`)
-2. Open a GitHub issue requesting bot privileges + membership in the `API` usergroup; tag @mekarpeles or @hornc
+2. Open a GitHub issue requesting bot privileges + membership in the `API` usergroup; tag @mekarpeles
 
 **Bot rules (non-negotiable):**
-- Never run bulk changes (>100 records) until reviewed by @hornc (metadata lead)
 - All bot code must live in `github.com/internetarchive/openlibrary-bots` — create a directory per bot
 - Source data files that a bot reads from must also be committed to that repo
-- Open a PR with @hornc or @mekarpeles as reviewer; wait for approval before running
+- Open a PR with @mekarpeles as reviewer; wait for approval before running
 
 **The right library:** Use `openlibrary-client` (`github.com/internetarchive/openlibrary-client`). The old `openlibrary/api.py` is deprecated.
 

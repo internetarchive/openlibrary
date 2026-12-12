@@ -126,7 +126,12 @@
   isolation: isolate;
 }
 
+/* inline-block + overflow keep a cover that fails to load inside its own box,
+   instead of spilling its alt text across the row. */
 .search-result-item__preview-covers img {
+  display: inline-block;
+  overflow: hidden;
+  color: transparent; /* 35px is too narrow for readable alt text */
   border-radius: var(--border-radius-thumbnail);
   border: 2px solid var(--grey-fafafa);
   opacity: 1;
@@ -142,6 +147,7 @@
 
 .searchResultItem .bookcover {
   width: 100%;
+  min-width: 0; /* a broken cover must not hold the column wider than a loaded one */
   margin: var(--spacing-inline-sm) var(--spacing-inline-md) 0
     var(--spacing-inline-sm);
   text-align: center;
@@ -150,6 +156,8 @@
 /* height stays auto so the img's width/height attributes reserve space pre-load.
    Never declare aspect-ratio here — it overrides the real ratio and squashes covers. */
 .searchResultItem .bookcover img {
+  display: inline-block;
+  overflow: hidden;
   border-radius: var(--border-radius-thumbnail);
   max-width: 100%;
   max-height: 300px;
@@ -230,6 +238,8 @@
 }
 
 .srw__chapters {
+  --ol-readmore-gradient-color: var(--blue-100);
+
   background: rgba(0, 124, 255, 0.2);
   border-radius: 4px;
   color: var(--black);
@@ -250,6 +260,11 @@
   display: flex;
   gap: var(--spacing-inline-sm);
   line-height: 1.2em;
+}
+
+.srw__chapters .srw__chapter-leader {
+  flex: 1;
+  border-bottom: 1px dotted;
 }
 
 .srw__chapters .srw__chapter em {
@@ -368,6 +383,15 @@
     width: auto;
     max-width: 100%;
     max-height: 170px;
+  }
+
+  /* Expand the 84x115 placeholder to fill the 105px cover slot (~105x144) so it aligns
+     uniformly with real covers; :where() preserves (0, 3, 0) specificity for grid view. */
+  .search-results-container
+    .searchResultItem
+    .bookcover
+    :where(img[src$="avatar_book-sm.png"]) {
+    width: 105px;
   }
 
   /* Passages (.serp-extra) span a row under details/CTA. auto/1fr rows keep a

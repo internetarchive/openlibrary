@@ -7,6 +7,7 @@ import pytest
 import web
 
 from infogami import config
+from infogami.utils import macro, view
 from openlibrary.catalog.add_book.tests.conftest import add_languages  # noqa: F401
 
 from .. import utils
@@ -228,6 +229,44 @@ def test_markdown_excerpt():
     # Cuts at a word boundary, never mid-word, and drops a trailing comma
     assert f("one two, three four", max_length=12) == "one two…"
     assert f("one two three", max_length=13) == "one two three"
+    assert f("Intro.\n\n{{Unsafe()}}\n\nEnd.") == "Intro. {{Unsafe()}} End."
+
+
+class TestFormatUserText:
+    @pytest.fixture(autouse=True)
+    def unsafe_macro(self, monkeypatch):
+        monkeypatch.setitem(macro.codemacros, "Unsafe", lambda arg="": f"<img src=x onerror=alert(1)>{arg}")
+
+    def test_infogami_format_inserts_unsanitized_macro_output(self):
+        assert "onerror" in view.format("Intro.\n\n{{Unsafe()}}\n")
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Intro.\n\n{{Unsafe()}}\n",
+            'Intro.\n\n{{Unsafe("<b>x</b>")}}\n',
+            "Intro.\n\n{{Unsafe(<img src=x onerror=alert(1)>)}}\n",
+        ],
+    )
+    def test_macros_stay_plain_text(self, text):
+        html = utils.format_user_text(text)
+        assert "onerror" not in html
+        assert "{{Unsafe(" in html
+        assert "asdfghjjkl" not in html
+
+    def test_markdown_still_renders(self):
+        html = utils.format_user_text("A *desert* planet, see https://example.com.\n\nSecond line[^1].\n\n[^1]: A footnote.")
+        assert "<em>desert</em>" in html
+        assert '<a href="https://example.com"' in html
+        assert "A footnote." in html
+        assert "<p>Second line" in html
+
+    def test_raw_html_is_sanitized(self):
+        assert utils.format_user_text('<b>bold</b><img src="x" onerror="alert(1)">').strip() == '<p><b>bold</b><img src="x"/>\n</p>'
+
+    @pytest.mark.parametrize("text", [None, ""])
+    def test_empty(self, text):
+        assert utils.format_user_text(text) == ""
 
 
 def test_strip_accents():
@@ -501,3 +540,44 @@ def test_render_component_loads_each_component_script_once_per_request(fake_stat
 
     assert first == utils.vue_component_html("HelloWorld", attrs={"a": "1"})
     assert second == "<ol-hello-world></ol-hello-world>"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://example.com/", True),
+        ("http://example.com/page?q=1", True),
+        ("javascript:alert(1)", False),
+        ("JavaScript:alert(1)", False),
+        (" javascript:alert(1)", False),
+        ("java\tscript:alert(1)", False),
+        ("data:text/html,x", False),
+        ("//example.com/", False),
+        ("example.com", False),
+        ("https://", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_http_url(url, expected):
+    assert utils.is_http_url(url) is expected
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("javascript:alert(1)", True),
+        (" JavaScript:alert(1)", True),
+        ("java\nscript:alert(1)", True),
+        ("data:text/html,x", True),
+        ("vbscript:x", True),
+        ("https://example.com/", False),
+        ("http://example.com/", False),
+        ("example.com", False),
+        ("/books/OL1M", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_has_unsafe_url_scheme(url, expected):
+    assert utils.has_unsafe_url_scheme(url) is expected

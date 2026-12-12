@@ -9,6 +9,7 @@ from starlette.datastructures import URL
 
 from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary.lists import ListRecord
+from openlibrary.settings import get_settings
 
 
 class TestListRecord:
@@ -381,7 +382,7 @@ class TestResolveListViewItems:
         items = legacy_lists._resolve_list_view_items([seed])
 
         # get_solr_works is only ever queried with `work`-type seed keys
-        solr_mock.assert_called_once_with(set(), editions=True)
+        solr_mock.assert_called_once_with(set(), editions=True, request_label="LIST_SEEDS")
         assert items[0].doc == edition_doc
         assert items[0].availability == {"status": "available"}
 
@@ -674,6 +675,33 @@ class TestUserListsEviction:
         fake_site.save.assert_called_once()
         delete.assert_any_call("d/people/alice")
 
+    def test_process_delete_evicts_the_showcase_where_memoize_keeps_it(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+        doc = Mock(key="/people/alice/lists/OL1L")
+        token = legacy_lists.site.set(Mock())
+        try:
+            with (
+                patch.object(legacy_lists.cache.memcache_cache, "delete") as memcache_delete,
+                patch.object(legacy_lists.cache.valkey_cache, "delete") as valkey_delete,
+            ):
+                legacy_lists.lists_delete.process_delete(doc, doc.key)
+        finally:
+            legacy_lists.site.reset(token)
+        valkey_delete.assert_called_once_with("core.patron_lists./people/alice/lists/OL1L")
+        memcache_delete.assert_called_once_with("d/people/alice")
+
+    def test_evicts_the_users_lists_where_tuple_keys_live(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+        with (
+            patch.object(legacy_lists.cache.memcache_cache, "delete") as memcache_delete,
+            patch.object(legacy_lists.cache.valkey_cache, "delete") as valkey_delete,
+        ):
+            legacy_lists.evict_user_lists("/people/alice")
+        valkey_delete.assert_called_once_with("d/people/alice")
+        memcache_delete.assert_not_called()
+
 
 class TestConvertList:
     def test_convert_list_uses_contextvar_site(self, monkeypatch):
@@ -703,3 +731,25 @@ class TestConvertList:
             stale_web_ctx_site._load.assert_not_called()
         finally:
             legacy_lists.site.reset(token)
+
+
+class TestListsAddGet:
+    @pytest.mark.parametrize(
+        ("user_key", "list_type_plural", "community"),
+        [
+            (None, "lists", True),
+            ("/people/alice", "lists", False),
+            (None, "series", False),
+        ],
+    )
+    def test_marks_only_the_community_list_form(self, user_key, list_type_plural, community):
+        render_mock = Mock(return_value="rendered")
+        with (
+            patch("openlibrary.plugins.openlibrary.lists.site") as mock_site_context,
+            patch("openlibrary.plugins.openlibrary.lists.render_template", render_mock),
+            patch.object(ListRecord, "from_input", return_value="record"),
+        ):
+            mock_site_context.get.return_value.can_write.return_value = True
+            legacy_lists.lists_add().GET(user_key, list_type_plural)
+
+        assert render_mock.call_args.kwargs["community"] is community

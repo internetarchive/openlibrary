@@ -31,7 +31,7 @@ ImportBot (`scripts/manage-imports.py`) is now included in `compose.near-prod.ya
 ```bash
 # Start web stack plus importbot
 COMPOSE_FILE="compose.yaml:compose.override.yaml:compose.near-prod.yaml" \
-  docker compose up -d web infobase db memcached home importbot
+  docker compose up -d web infobase db home importbot
 
 # Windows: use semicolons in COMPOSE_FILE
 # COMPOSE_FILE="compose.yaml;compose.override.yaml;compose.near-prod.yaml"
