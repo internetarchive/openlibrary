@@ -2,8 +2,7 @@
 
 A nightly rebuild scores how strongly works share readers in the reading log
 and in lists, and keeps each work's best matches in the ``readers_also_read``
-table, so the book page needs one indexed lookup. Proposed in
-internetarchive/openlibrary#13825.
+table, so the book page needs one indexed lookup.
 
 Scoring is weighted Jaccard over contributors: readers, and lists, each of
 which counts like a reader whose books are the list's works. The shelf sets a
@@ -49,7 +48,7 @@ MIN_RELATED_TO_SHOW = 6
 
 @dataclass(frozen=True, slots=True)
 class RebuildConfig:
-    """Tuning for a rebuild. The defaults are the ones proposed in #13825."""
+    """Tuning for a rebuild."""
 
     already_read_weight: float = 1.0
     currently_reading_weight: float = 0.8
@@ -89,7 +88,8 @@ class RebuildConfig:
 
 @dataclass(frozen=True, slots=True)
 class RebuildSummary:
-    """What a rebuild stored, including the coverage numbers #13825 asks for."""
+    """What a rebuild stored, and how many works it covers: those eligible, those
+    with related works, and those with enough related works to show a carousel."""
 
     eligible_works: int
     works_with_related: int

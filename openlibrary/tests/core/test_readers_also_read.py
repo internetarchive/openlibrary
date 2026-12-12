@@ -30,7 +30,7 @@ EVERY_READER = RebuildConfig(include_private_reading_logs=True, min_weighted_ent
 
 
 class TestRebuildConfig:
-    def test_defaults_follow_the_proposal(self):
+    def test_defaults(self):
         config = RebuildConfig()
 
         assert config.shelf_weights == {ALREADY_READ: 1.0, CURRENTLY_READING: 0.8, WANT_TO_READ: 0.4}

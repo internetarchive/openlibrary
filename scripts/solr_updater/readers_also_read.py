@@ -1,4 +1,4 @@
-"""Rebuild the "Readers also read" table (#13825).
+"""Rebuild the "Readers also read" table.
 
 trending_updater.py runs this nightly. Run it by hand to rebuild now, or with
 --dry-run to print the coverage numbers without writing anything:
