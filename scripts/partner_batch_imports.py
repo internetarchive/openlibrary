@@ -372,6 +372,12 @@ def is_published_in_future_year(book_item: Mapping[str, str | list]) -> bool:
     return publish_year > this_year
 
 
+def queue_items(batch, book_items, metrics: JobMetrics) -> None:
+    queued = batch.add_items(book_items)
+    metrics.inc("queued", queued)
+    metrics.inc("skipped", len(book_items) - queued, reason="already_queued")
+
+
 def batch_import(path, batch, metrics: JobMetrics, batch_size=5000):
     logfile = os.path.join(path, "import.log")
     filenames, offset = load_state(path, logfile)
@@ -402,13 +408,13 @@ def batch_import(path, batch, metrics: JobMetrics, batch_size=5000):
 
                 # If we have enough items, submit a batch
                 if not ((line_num + 1) % batch_size):
-                    metrics.inc("queued", batch.add_items(book_items))
+                    queue_items(batch, book_items, metrics)
                     update_state(logfile, fname, line_num)
                     book_items = []  # clear added items
 
             # Add any remaining book_items to batch
             if book_items:
-                metrics.inc("queued", batch.add_items(book_items))
+                queue_items(batch, book_items, metrics)
             update_state(logfile, fname, line_num)
 
 
