@@ -16,9 +16,9 @@ from urllib.parse import unquote
 
 import web
 
-from infogami import config
 from infogami.utils import delegate
 from infogami.utils.delegate import create_site
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 if TYPE_CHECKING:
     from fastapi import Request
@@ -169,7 +169,7 @@ def set_context_from_legacy_web_py() -> None:
 
     site.set(web.ctx.site)
     rendered_keys.set(set())
-    visitor.set(_visitor(web.cookies().get(config.get("login_cookie_name", "session")), is_bot))
+    visitor.set(_visitor(web.cookies().get(LOGIN_COOKIE_NAME), is_bot))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=web.ctx.env.get("HTTP_X_FORWARDED_FOR"),
@@ -232,7 +232,7 @@ def set_context_from_fastapi(request: Request) -> None:
     )
 
     s = create_site()
-    cookie_name = config.get("login_cookie_name", "session")
+    cookie_name = LOGIN_COOKIE_NAME
     if cookie_value := request.cookies.get(cookie_name):
         s._conn.set_auth_token(unquote(cookie_value))
 

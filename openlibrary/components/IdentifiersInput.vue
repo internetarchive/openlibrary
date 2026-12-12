@@ -59,7 +59,7 @@
 
 <script>
 import { _, fmt } from '../plugins/openlibrary/js/i18n.js';
-import { errorDisplay, validateIdentifiers } from './IdentifiersInput/utils/utils.js';
+import { errorDisplay, setHiddenInputs, validateIdentifiers } from './IdentifiersInput/utils/utils.js';
 const identifierPatterns = {
     wikidata: /^Q[1-9]\d*$/i,
     isni: /^[0]{4} ?[0-9]{4} ?[0-9]{4} ?[0-9]{3}[0-9X]$/i,
@@ -253,23 +253,23 @@ export default {
              * This is because the vue component is in a shadow dom
              * So for now this just drops the hidden inputs into the the parent form anytime there is a change
              */
-            let html = '';
+            const fields = [];
             // should save a list of ids for work + edition identifiers
             if (this.saveIdentifiersAsList) {
                 let num = 0;
                 for (const [key, value] of Object.entries(this.assignedIdentifiers)) {
                     for (const idx in value) {
-                        html += `<input type="hidden" name="${this.inputPrefix}--${num}--name" value="${key}"/>`;
-                        html += `<input type="hidden" name="${this.inputPrefix}--${num}--value" value="${value[idx]}"/>`;
+                        fields.push([`${this.inputPrefix}--${num}--name`, key]);
+                        fields.push([`${this.inputPrefix}--${num}--value`, value[idx]]);
                         num += 1;
                     }
                 }
             } else {
-                html = Object.entries(this.assignedIdentifiers)
-                    .map(([name, value]) => `<input type="hidden" name="${this.inputPrefix}--${name}" value="${value}"/>`)
-                    .join('');
+                for (const [name, value] of Object.entries(this.assignedIdentifiers)) {
+                    fields.push([`${this.inputPrefix}--${name}`, value]);
+                }
             }
-            document.querySelector(this.outputSelector).innerHTML = html;
+            setHiddenInputs(document.querySelector(this.outputSelector), fields);
         },
         selectIdentifierByInputValue: function () {
             // Ignore for edition identifiers

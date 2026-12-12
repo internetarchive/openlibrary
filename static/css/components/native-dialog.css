@@ -6,17 +6,6 @@
   box-shadow: 1px 3px 5px var(--darker-grey);
 }
 
-.native-dialog--close {
-  color: var(--color-text);
-  font-size: 1.2em;
-}
-
-.native-dialog--close:visited,
-.native-dialog--close:link,
-.native-dialog--close:hover {
-  text-decoration: none;
-}
-
 .native-dialog::backdrop {
   opacity: 0.5;
   background-color: var(--black);
@@ -26,6 +15,7 @@
 /* stylelint-disable selector-max-specificity */
 div.floaterHead {
   display: flex;
+  align-items: center;
   padding: var(--spacing-inset-sm) var(--spacing-inset-xs);
 }
 

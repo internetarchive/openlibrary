@@ -25,7 +25,7 @@ from openlibrary.core import ia
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.ratings import Ratings, WorkRatingsSummary
-from openlibrary.solr.utils import get_solr_base_url
+from openlibrary.solr.utils import get_httpx_client, get_solr_base_url
 from openlibrary.utils import extract_numeric_id_from_olid, request_context
 
 if typing.TYPE_CHECKING:
@@ -136,22 +136,21 @@ class DataProvider:
             return []
 
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get(
-                    "https://archive.org/advancedsearch.php",
-                    timeout=30,  # The default is silly short
-                    headers={
-                        "x-application-id": "ol-solr",
-                    },
-                    params={
-                        "doc_ids": ",".join(ocaids),
-                        "rows": len(ocaids),
-                        "fl": ",".join(IA_METADATA_FIELDS),
-                        "output": "json",
-                        # This is only available from prod
-                        **({} if get_ol_env().LOCAL_DEV else {"service": "metadata__unlimited"}),
-                    },
-                )
+            r = await get_httpx_client().get(
+                "https://archive.org/advancedsearch.php",
+                timeout=30,  # The default is silly short
+                headers={
+                    "x-application-id": "ol-solr",
+                },
+                params={
+                    "doc_ids": ",".join(ocaids),
+                    "rows": len(ocaids),
+                    "fl": ",".join(IA_METADATA_FIELDS),
+                    "output": "json",
+                    # This is only available from prod
+                    **({} if get_ol_env().LOCAL_DEV else {"service": "metadata__unlimited"}),
+                },
+            )
             r.raise_for_status()
             return r.json()["response"]["docs"]
         except HTTPError:
@@ -167,11 +166,10 @@ class DataProvider:
     @staticmethod
     async def _get_lite_metadata_direct(ocaid: str):
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get(
-                    f"https://archive.org/metadata/{ocaid}/metadata",
-                    timeout=30,  # The default is silly short
-                )
+            r = await get_httpx_client().get(
+                f"https://archive.org/metadata/{ocaid}/metadata",
+                timeout=30,  # The default is silly short
+            )
             r.raise_for_status()
             response = r.json()
             if "error" not in response:
@@ -224,14 +222,16 @@ class DataProvider:
                 self.ia_cache[doc["identifier"]] = doc
 
         missing_ocaids = [ocaid for ocaid in valid_ocaids if ocaid not in self.ia_cache]
-        missing_ocaid_batches = list(itertools.batched(missing_ocaids, 6, strict=False))
-        for missing_batch in missing_ocaid_batches:
-            # Start them all async
-            tasks = [asyncio.create_task(self._get_lite_metadata_direct(ocaid)) for ocaid in missing_batch]
-            for task in tasks:
-                lite_metadata = await task
-                if lite_metadata:
-                    self.ia_cache[lite_metadata["identifier"]] = lite_metadata
+        # At most 6 requests at a time, starting the next as soon as one finishes, so a slow item doesn't hold up the others.
+        limit = asyncio.Semaphore(6)
+
+        async def fetch_direct(ocaid: str):
+            async with limit:
+                return await self._get_lite_metadata_direct(ocaid)
+
+        for lite_metadata in await asyncio.gather(*(fetch_direct(ocaid) for ocaid in missing_ocaids)):
+            if lite_metadata:
+                self.ia_cache[lite_metadata["identifier"]] = lite_metadata
 
     def preload_editions_of_works(self, work_keys: Iterable[str]):
         """
@@ -581,25 +581,24 @@ class DatabaseDataProvider(DataProvider):
 
     @typing.override
     async def get_trending_data(self, work_key: str) -> dict:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                get_solr_base_url() + "/get",
-                params={
-                    "id": work_key,
-                    "fl": ",".join(  # noqa: FLY002
-                        (
-                            "trending_score_hourly_sum",
-                            "trending_score_hourly_*",
-                            "trending_score_daily_*",
-                            "trending_z_score",
-                        )
-                    ),
-                },
-            )
-            response.raise_for_status()
-            solr_doc = response.json()["doc"] or {}
+        response = await get_httpx_client().get(
+            get_solr_base_url() + "/get",
+            params={
+                "id": work_key,
+                "fl": ",".join(  # noqa: FLY002
+                    (
+                        "trending_score_hourly_sum",
+                        "trending_score_hourly_*",
+                        "trending_score_daily_*",
+                        "trending_z_score",
+                    )
+                ),
+            },
+        )
+        response.raise_for_status()
+        solr_doc = response.json()["doc"] or {}
 
-            return {field: solr_doc.get(field, 0) for field in get_all_trending_fields()}
+        return {field: solr_doc.get(field, 0) for field in get_all_trending_fields()}
 
     def clear_cache(self):
         super().clear_cache()

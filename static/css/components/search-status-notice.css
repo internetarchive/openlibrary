@@ -1,0 +1,5 @@
+/* The "search is behind" notice above search results; openlibrary/templates/work_search.html.jinja.
+   On the tag, so the space goes when the notice hides itself. */
+ol-search-status[variant="notice"] {
+  margin-block: var(--spacing-stack-sm) var(--spacing-stack-md);
+}
