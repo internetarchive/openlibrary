@@ -4,6 +4,7 @@
 {% from "StarRatingsByline.html.jinja" import star_ratings_byline %}
 {% from "TrendingBadge.html.jinja" import trending_badge %}
 {% from "LoanStatus.html.jinja" import loan_status %}
+{% from "SeriesChip.html.jinja" import series_chip %}
 {% macro _chapter_inner(chapter) %}
     <span>{{ chapter.before }} {{ chapter.match }}</span>
     {% if chapter.pagenum %}
@@ -70,13 +71,15 @@
             <div class="details">
                 <div class="resultTitle">
                     {% if row.series %}
-                        <span class="bookseries"
-                              itemprop="isPartOf"
-                              itemscope
-                              itemtype="https://schema.org/Series">
-                            <a href="{{ row.series.url }}" itemprop="name url">{{ row.series.name }}</a>{% if row.series.position %}: {% endif %}
-                            {% if row.series.position %}<span class="bookseries__position">{{ _('Book %(position)s', position=row.series.position) }}</span>{% endif %}
-                        </span>
+                        <div class="bookseries">
+                            {% for series in row.series %}
+                                <span itemprop="isPartOf" itemscope itemtype="https://schema.org/Series">
+                                    <meta itemprop="name" content="{{ series.name }}" />
+                                    <link itemprop="url" href="{{ series.url }}" />
+                                    {{ series_chip(series) }}
+                                </span>
+                            {% endfor %}
+                        </div>
                     {% endif %}
                     <h3 itemprop="name" class="booktitle">
                         <a itemprop="url" href="{{ row.work_edition_url }}" class="results">{{ row.full_title }}</a>

@@ -2052,7 +2052,7 @@ msgstr ""
 msgid "Lists created and what's added to them"
 msgstr ""
 
-#: admin/index.html openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
+#: admin/index.html books/series.html.jinja openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
 msgid "Series"
 msgstr ""
 
@@ -3373,7 +3373,7 @@ msgstr ""
 msgid "See all %(title)s"
 msgstr ""
 
-#: CarouselSkeleton.html.jinja books/custom_carousel.html.jinja lists/carousel.html.jinja lists/home.html.jinja lists/showcase.html
+#: CarouselSkeleton.html.jinja books/custom_carousel.html.jinja books/series.html.jinja lists/carousel.html.jinja lists/home.html.jinja lists/showcase.html
 msgid "See all"
 msgstr ""
 
@@ -3603,6 +3603,18 @@ msgstr ""
 
 #: books/series-autocomplete.html
 msgid "Add another series?"
+msgstr ""
+
+#: books/series.html.jinja contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#, python-format
+msgid "%(count)s book"
+msgid_plural "%(count)s books"
+msgstr[0] ""
+msgstr[1] ""
+
+#: books/series.html.jinja
+#, python-format
+msgid "Books in %(series)s"
 msgstr ""
 
 #: books/edit/about.html
@@ -7092,11 +7104,6 @@ msgstr ""
 msgid "First published in %s"
 msgstr ""
 
-#: type/edition/title_and_author.html
-#, python-format
-msgid "Book %s"
-msgstr ""
-
 #: type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s by %(publishers)s"
@@ -7484,13 +7491,6 @@ msgstr ""
 #: type/page/view.html
 msgid "Collection"
 msgstr ""
-
-#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
-#, python-format
-msgid "%(count)s book"
-msgid_plural "%(count)s books"
-msgstr[0] ""
-msgstr[1] ""
 
 #: type/permission/edit.html type/usergroup/edit.html
 msgid "Description:"
@@ -8041,11 +8041,6 @@ msgid "added to"
 msgstr ""
 
 #: SearchResultsWork.html.jinja
-#, python-format
-msgid "Book %(position)s"
-msgstr ""
-
-#: SearchResultsWork.html.jinja
 msgid "Show more"
 msgstr ""
 
@@ -8064,6 +8059,26 @@ msgstr ""
 
 #: SearchResultsWork.html.jinja
 msgid "Work Title"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s of %(total)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s of %(total)s in %(series)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s in %(series)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "%(series)s: %(position)s"
 msgstr ""
 
 #: ShareModal.html

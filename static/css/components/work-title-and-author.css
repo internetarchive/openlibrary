@@ -1,3 +1,5 @@
+@import "series-chip.css";
+
 /* mobile first */
 .work-title-and-author.desktop {
   display: none;
@@ -13,6 +15,7 @@
 
 .work-title-and-author h1.work-title {
   font-family: var(--font-family-title);
+  line-height: var(--line-height-display);
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-headline-large);
@@ -29,30 +32,42 @@
 }
 
 .work-title-and-author h2.edition-byline {
-  font-size: var(--font-size-title-medium);
+  font-size: var(--font-size-title-small);
   font-weight: var(--font-weight-regular);
   color: var(--color-text);
-  margin: 10px 0 20px;
+  margin: var(--spacing-2xs) 0 20px;
   line-height: var(--line-height-meta);
 }
 
 .work-title-and-author .work-line {
-  font-style: oblique;
+  margin-bottom: var(--spacing-sm);
   color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
 }
 
-.work-title-and-author .work-line a {
-  color: var(--color-text-secondary);
+/* Links in the title block are already blue, so they're only underlined on hover. */
+.work-line a {
+  color: var(--color-link);
 }
 
-.work-title-and-author .series-line a {
-  font-weight: var(--font-weight-bold);
+.work-line a,
+.edition-byline a {
   text-decoration: none;
+}
+
+.work-line a:hover,
+.edition-byline a:hover {
+  text-decoration: underline;
+}
+
+.work-title-and-author .series-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
 }
 
 .work-title-and-author .first-published-date {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-label-medium);
 }
 
 /* desktop */
@@ -94,10 +109,6 @@
     font-size: var(--font-size-title-small);
     margin-bottom: 10px;
     line-height: var(--line-height-meta);
-  }
-
-  .work-title-and-author h2.edition-byline > a {
-    text-decoration: none;
   }
 
   .work-title-and-author .share-modal-link {
