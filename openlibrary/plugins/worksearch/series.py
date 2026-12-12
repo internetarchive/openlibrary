@@ -22,6 +22,8 @@ logger = logging.getLogger("openlibrary.worksearch")
 # Matches Series.SEED_LIMIT: the series page lists no more than this either.
 MAX_BOOKS_PER_SERIES = 100
 MAX_BOOKS_PER_QUERY = 1000
+# Positions are free text: a number past this is a typo or worse, and is left out of totals.
+MAX_SERIES_POSITION = 1000
 
 
 def series_olid(key: str) -> str:
@@ -75,8 +77,9 @@ def series_total(positions: Iterable[str]) -> int | None:
     covered: set[int] = set()
     for position in positions:
         if match := re.fullmatch(r"(?:(\d+)\s*-\s*)?(\d+)", position.strip()):
-            last = int(match.group(2))
-            covered.update(range(int(match.group(1) or last), last + 1))
+            first, last = int(match.group(1) or match.group(2)), int(match.group(2))
+            if last <= MAX_SERIES_POSITION:
+                covered.update(range(first, last + 1))
     highest = max(covered, default=0)
     return highest if highest and covered >= set(range(1, highest + 1)) else None
 

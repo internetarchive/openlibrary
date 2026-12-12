@@ -85,6 +85,11 @@ def test_a_series_has_a_total_when_its_books_run_unbroken_from_one():
     assert series_total(["", "Prequel"]) is None
 
 
+def test_a_huge_position_is_left_out_of_the_total():
+    assert series_total(["1", "2", "1-999999999999"]) == 2
+    assert series_total(["1", "999999999"]) == 1
+
+
 @pytest.mark.asyncio
 async def test_one_query_fetches_the_positions_in_every_series(solr):
     fake = solr(
