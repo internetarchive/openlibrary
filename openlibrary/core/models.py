@@ -657,10 +657,6 @@ class Work(Thing):
         else:
             return []
 
-    def get_primary_series(self) -> WorkSeriesEdgeDB | None:
-        series = self.series or []
-        return series[0] if series else None
-
     def find_series_edge(self, series_key: str) -> WorkSeriesEdgeDB | None:
         series = self.series or []
         for s in series:

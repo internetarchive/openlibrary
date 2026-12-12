@@ -19,6 +19,7 @@ from openlibrary.core.helpers import extract_year, sanitize, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
+from openlibrary.plugins.worksearch.series import SeriesEdge, series_olid, solr_doc_series
 from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
@@ -28,17 +29,6 @@ if TYPE_CHECKING:
 
 # HTML handed in by a caller: Markup, a rendered Templetor macro, or plain text.
 type CallerHtml = Markup | web.template.TemplateResult | str | None
-
-
-@dataclass(frozen=True)
-class SeriesEdge:
-    key: str
-    name: str | None
-    position: str | None
-
-    @property
-    def url(self) -> str:
-        return f"/series/{self.key}/{urlsafe(self.name or '')}"
 
 
 @dataclass(frozen=True)
@@ -118,7 +108,7 @@ class SearchResultRow:
     cover_w: int
     cover_h: int
     log: FeedEntry | None
-    series: SeriesEdge | None
+    series: list[SeriesEdge]
     author_data: list[dict] | None
     subjects: list[SubjectChip]
     chapters: list[Chapter]
@@ -169,23 +159,21 @@ def _trending_badge(doc: Any) -> TrendingBadge:
     return TrendingBadge(doc["trending_z_score"], [*reversed(daily), doc.get("trending_score_hourly_sum", 0)])
 
 
-def _series_edge(doc: Any, doc_type: str) -> SeriesEdge | None:
+def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None, page_series: str | None) -> list[SeriesEdge]:
+    series: list[tuple[str, str | None, str | None]] = []
     if doc_type == "infogami_work":
-        edge = doc.get_primary_series()
-        if not edge:
-            return None
-        return SeriesEdge(edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
-    if doc_type.startswith("solr_"):
-        if doc.get("series"):
-            edge = doc["series"][0]
-            return SeriesEdge(edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
-        if doc.get("series_key"):
-            return SeriesEdge(
-                doc["series_key"][0],
-                (doc.get("series_name") or [None])[0],
-                (doc.get("series_position") or [None])[0],
-            )
-    return None
+        series = [
+            (edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
+            for edge in doc.get("series") or []
+            if edge.get("series") and edge["series"].get("key")
+        ]
+    elif doc_type.startswith("solr_"):
+        series = solr_doc_series(doc)
+    edges = []
+    for key, name, position in series:
+        olid = series_olid(key)
+        edges.append(SeriesEdge(olid, name or olid, position, (totals or {}).get(olid), show_name=olid != page_series))
+    return edges
 
 
 def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | None:
@@ -254,6 +242,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     reading_states: dict | None = None,
     layout: str | None = None,
     debug: bool = False,
+    series_totals: dict[str, int] | None = None,
+    page_series: str | None = None,
 ) -> SearchResultRow:
     """One search result row's data, with every lookup done.
 
@@ -269,6 +259,9 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     :param seq_index: the row's place on the page; covers after the fourth load lazily.
     :param layout: "grid" puts the shelf button on the cover.
     :param debug: keep how long the loan lookups took, to print.
+    :param series_totals: `get_series_totals()` for the whole page, keyed by series OLID; left out, the series chip
+        gives the book's place without the series' total.
+    :param page_series: the OLID of the series whose page lists the row; its chip leaves out the series' name.
     """
     doc_type = (
         "infogami_work"
@@ -369,7 +362,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         cover_w=cover_w,
         cover_h=cover_h,
         log=FeedEntry(log["username"], log["shelf"], log["updated"]) if (log := doc.get("log")) else None,
-        series=_series_edge(doc, doc_type),
+        series=_series_edges(doc, doc_type, series_totals, page_series),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
             # Highlighted by Solr with hl.encoder=html, like the chapters.

@@ -114,14 +114,69 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
 
     item = soup.select_one("li.searchResultItem")
     assert item["data-seed"] == "OL1M"
-    series = item.select_one(".bookseries a")
+    series = item.select_one(".bookseries a.series-chip")
     assert series["href"] == "/series/OL1S/Discworld"
-    assert series.get_text() == "Discworld"
-    assert item.select_one(".bookseries__position") is None
+    assert series.get_text(strip=True) == "Discworld"
     assert item.select_one(".decorations button").get_text() == "Remove"
     assert item.select_one(".details .meta").get_text() == "Added"
     assert item.select_one(".stars").get_text() == "5"
     assert item.select_one(".list-books__note em").get_text() == "note"
+
+
+def test_the_series_chip_gets_its_total_from_the_page(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L"],
+        series_name=["Discworld"],
+        series_position=["3"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    with_total = BeautifulSoup(render_row(doc, series_totals={"OL1L": 41}), "lxml")
+    without = BeautifulSoup(render_row(doc), "lxml")
+
+    assert " ".join(with_total.select_one(".series-chip").get_text().split()) == "#3 of 41 in Discworld"
+    assert " ".join(without.select_one(".series-chip").get_text().split()) == "#3 in Discworld"
+    series = with_total.select_one('.bookseries [itemprop="isPartOf"]')
+    assert series.select_one('meta[itemprop="name"]')["content"] == "Discworld"
+    assert series.select_one('link[itemprop="url"]')["href"] == "/series/OL1L/Discworld"
+
+
+def test_a_book_in_several_series_gets_a_chip_for_each(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L", "OL2L"],
+        series_name=["Land of Oz", "The Oz Famous Forty"],
+        series_position=["1", "1"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(render_row(doc, series_totals={"OL1L": 14}), "lxml")
+
+    chips = [" ".join(chip.get_text().split()) for chip in soup.select(".bookseries .series-chip")]
+    assert chips == ["#1 of 14 in Land of Oz", "#1 in The Oz Famous Forty"]
+    assert len(soup.select('.bookseries [itemprop="isPartOf"]')) == 2
+
+
+def test_on_a_series_page_only_that_series_chip_drops_its_name(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L", "OL2L"],
+        series_name=["Land of Oz", "The Oz Famous Forty"],
+        series_position=["1", "1"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(render_row(doc, series_totals={"OL1L": 14}, page_series="OL1L"), "lxml")
+
+    chips = [" ".join(chip.get_text().split()) for chip in soup.select(".bookseries .series-chip")]
+    assert chips == ["#1 of 14", "#1 in The Oz Famous Forty"]
 
 
 def test_a_call_block_adds_a_row_beneath_the_result(render_row):

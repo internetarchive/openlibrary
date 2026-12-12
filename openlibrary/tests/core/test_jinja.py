@@ -32,6 +32,7 @@ from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.worksearch.results import FulltextHit, TrendingBadge, build_search_result_row
+from openlibrary.plugins.worksearch.series import SeriesEdge
 from openlibrary.utils.request_context import req_context
 
 MACROS_DIR = pathlib.Path(__file__).resolve().parents[3] / "openlibrary" / "macros"
@@ -528,6 +529,7 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
         "track_name": "LoanStatus|ReturnClick",
     },
     ("SearchResultsWork.html.jinja", "search_result"): _sample_search_row,
+    ("SeriesChip.html.jinja", "series_chip"): {"series": SeriesEdge("OL326110L", "Harry Potter", "3", 7)},
     ("StarRatingsByline.html.jinja", "star_ratings_byline"): {"ratings_count": 3, "ratings_average": 3.5, "want_to_read_count": 1200},
     ("StarRatingsComponent.html.jinja", "star_ratings"): {"ratings_count": 3, "ratings_average": 3.5},
     ("TrendingBadge.html.jinja", "trending_badge"): {"badge": TrendingBadge(1.5, [2, 0, 0, 0, 0, 0, 0, 4])},
