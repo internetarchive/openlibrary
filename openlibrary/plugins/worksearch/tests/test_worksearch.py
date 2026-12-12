@@ -1,6 +1,6 @@
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import web
@@ -218,34 +218,22 @@ def _with_req_context(fn):
         req_context.reset(token)
 
 
-def test_rewrite_list_query_for_missing_list():
-    mock_site = MagicMock()
-    mock_site.get.return_value = None
-    site_token = site_context.set(mock_site)
+@pytest.mark.parametrize(
+    ("work_keys", "fq"),
+    [
+        (["/works/OL1W", "/works/OL2W"], "{!terms f=key}/works/OL1W,/works/OL2W"),
+        ([], "-key:*"),
+    ],
+)
+def test_rewrite_list_query(monkeypatch, work_keys, fq):
+    async def get_work_keys_async(key, offset, limit):
+        assert (key, offset, limit) == ("/people/a/lists/OL1L", 20, 10)
+        return work_keys
 
-    try:
-        with (
-            patch("web.ctx") as mock_ctx,
-            patch(
-                "openlibrary.plugins.worksearch.code.cache.memcache_memoize",
-                side_effect=lambda func, *args, **kwargs: func,
-            ),
-        ):
-            mock_ctx.__contains__ = lambda self, key: key == "env"
-
-            params = {}
-            result = code.rewrite_list_query(
-                "/lists/OL999999999L",
-                page=1,
-                offset=0,
-                limit=100,
-                params=params,
-            )
-
-        assert result == ("*:*", 1, 0, 100)
-        assert params["fq"] == ["-key:*"]
-    finally:
-        site_context.reset(site_token)
+    monkeypatch.setattr("openlibrary.core.lists.model.get_work_keys_async", get_work_keys_async)
+    params = {"fq": "ebook_access:public"}
+    assert asyncio.run(code.rewrite_list_query("/people/a/lists/OL1L", page=3, offset=20, limit=10, params=params)) == ("*:*", 1, 0, 10)
+    assert params["fq"] == ["ebook_access:public", fq]
 
 
 class TestRunWorkSearch:

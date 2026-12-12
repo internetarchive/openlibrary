@@ -40,6 +40,15 @@ def to_valkey() -> bool:
     )
 
 
+async def get_multi_async(keys: list[str]) -> dict[str, str]:
+    """``Client.get_multi`` for async code: the documents' JSON found in Valkey, or nothing unless the running loop
+    can await Valkey directly (``async_cache.is_valkey_here()``)."""
+    if not (keys and to_valkey() and async_cache.is_valkey_here()):
+        return {}
+    values: tuple[Any, ...] = await valkey_cache._run_async(lambda c: c.get_many(*(KEY_PREFIX + k for k in keys)), ())
+    return {k: _compressor.decompress(v) for k, v in zip(keys, values) if isinstance(v, bytes)}
+
+
 def _key(key: str | bytes) -> str:
     return key.decode() if isinstance(key, bytes) else key
 

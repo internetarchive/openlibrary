@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import functools
-import itertools
 import logging
 import re
 import time
@@ -23,7 +22,6 @@ from infogami.utils import delegate
 from infogami.utils.context import context
 from infogami.utils.view import public, safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.core import cache
 from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
@@ -54,7 +52,7 @@ from openlibrary.settings import get_settings
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
-from openlibrary.utils.request_context import get_request_lang, req_context, set_context_from_legacy_web_py, site
+from openlibrary.utils.request_context import get_request_lang, req_context, site
 from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
@@ -1420,7 +1418,7 @@ async def random_author_search_async(limit=10) -> SearchResponse:
 random_author_search = async_bridge.wrap(random_author_search_async)
 
 
-def rewrite_list_query(q: str, page, offset, limit, params: dict):
+async def rewrite_list_query(q: str, page, offset, limit, params: dict):
     """Takes a solr query. If it doesn't contain a /lists/ key, then
     return the query, unchanged, exactly as it entered the
     function. If it does contain a lists key, then use the pagination
@@ -1435,26 +1433,11 @@ def rewrite_list_query(q: str, page, offset, limit, params: dict):
     text, which is expensive for long key lists and does not support
     `{!terms}` syntax.
     """
-    from openlibrary.core.lists.model import List
-
-    def cached_get_list_book_keys(key: str, offset: int | None, limit: int | None):
-        offset = offset or 0
-        limit = limit or 100
-
-        # make cacheable
-        if "env" not in web.ctx:
-            delegate.fakeload()
-            set_context_from_legacy_web_py()
-        list_doc = site.get().get(key)
-        if list_doc is None:
-            return []
-
-        lst = cast(List, list_doc)
-        return list(itertools.islice(lst.get_work_keys(), offset, offset + limit))
+    from openlibrary.core.lists.model import get_work_keys_async
 
     if list_key_match := re.match(r"^(/people/[^/]+)?/lists/OL\d+L", q):
         # we're making an assumption that q is just a list key
-        book_keys = cache.memcache_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
+        book_keys = await get_work_keys_async(list_key_match.group(0), offset or 0, limit or 100)
 
         # {!terms} avoids parsing every key as a BooleanQuery clause; an
         # empty list must match nothing. Append rather than overwrite so any
@@ -1506,7 +1489,7 @@ async def _process_solr_search_response(response: SearchResponse, fields: str) -
     return processed_response
 
 
-def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
+async def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
     """
     Prepares the query by making a deep copy and rewriting list queries,
     returning a structured dataclass.
@@ -1516,7 +1499,7 @@ def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) 
     prepared_query_dict["wt"] = "json"
 
     # Deal with special /lists/ key queries
-    q_val, new_page, new_offset, new_limit = rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
+    q_val, new_page, new_offset, new_limit = await rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
     prepared_query_dict["q"] = q_val
 
     return PreparedQuery(
@@ -1540,7 +1523,7 @@ async def work_search_async(
     lang: str | None = None,
     solr_internals_params: SolrInternalsParams | None = None,
 ) -> dict:
-    prepared = _prepare_work_search_query(query, page, offset, limit)
+    prepared = await _prepare_work_search_query(query, page, offset, limit)
     scheme = WorkSearchScheme(lang=lang, solr_editions=req_context.get().solr_editions)
     resp = await run_solr_query_async(
         scheme,
