@@ -760,6 +760,55 @@ def clean_amazon_metadata_for_load(metadata: dict) -> dict:
     return conforming_metadata
 
 
+AMAZON_PROVIDER_NAME = "amazon"
+"""The feed-registry provider name Amazon acquisitions are stored under.
+
+Amazon is not a crawlable feed; it is registered (status ``pending``, never
+activated) only so ``add_book._save_acquisitions`` and the import validator
+accept its acquisitions. See ``openlibrary/bookworm/cli.py``.
+"""
+
+OPDS_ACQUISITION_BUY_REL = "http://opds-spec.org/acquisition/buy"
+
+
+def amazon_acquisition(metadata: dict) -> dict | None:
+    """The acquisitions-table entry for a serialized Amazon product, or None.
+
+    Shaped like :func:`openlibrary.bookworm.opds.build_acquisitions` so the same
+    ``add_book._save_acquisitions`` path persists it: ``provider_name`` +
+    ``local_id`` + a ``data`` blob carrying the raw OPDS2 buy ``link`` (what the
+    acquisitions reader publishes) and a denormalized ``price``.
+
+    ``local_id`` keys the acquisitions row — the ISBN-13 when present, else the
+    ASIN — so a book keeps one row across price changes. Returns None when there
+    is no price to record or nothing to key on.
+
+    Price currency is USD: the affiliate server queries ``www.amazon.com`` only.
+    Other marketplaces are out of scope here (#10707).
+    """
+    price_amt = metadata.get("price_amt")
+    url = metadata.get("url")
+    if not url or price_amt is None:
+        return None
+    source_records = metadata.get("source_records") or []
+    asin = source_records[0].split(":", 1)[1] if source_records else None
+    local_id = (metadata.get("isbn_13") or [None])[0] or asin
+    if not local_id:
+        return None
+    link: dict[str, Any] = {"rel": OPDS_ACQUISITION_BUY_REL, "href": url, "properties": {}}
+    if price := metadata.get("price"):
+        link["properties"]["price_display"] = price
+    data: dict[str, Any] = {
+        "access": "buy",
+        "url": url,
+        "price": {"currency": "USD", "value": price_amt / 100},
+        "link": link,
+    }
+    if list_price := metadata.get("list_price"):
+        data["list_price"] = list_price
+    return {"provider_name": AMAZON_PROVIDER_NAME, "local_id": local_id, "data": data}
+
+
 def create_edition_from_amazon_metadata(id_: str, id_type: Literal["asin", "isbn"] = "isbn") -> str | None:
     """Fetches Amazon metadata by id from Amazon Product Advertising API, attempts to
     create OL edition from metadata, and returns the resulting edition key `/key/OL..M`

@@ -5,9 +5,11 @@ from unittest.mock import patch
 
 import pytest
 
+from openlibrary.bookworm.identity import content_addressed_ia_id
 from openlibrary.core.vendors import (
     AmazonAPI,
     AmazonCreatorsAPI,
+    amazon_acquisition,
     amazon_affiliate_url,
     betterworldbooks_fmt,
     clean_amazon_metadata_for_load,
@@ -967,3 +969,59 @@ def test_amazon_affiliate_url_prefers_identifiers_over_query() -> None:
     isbn_979_url = amazon_affiliate_url("9798776159572", None, "test-tag", query="Pickleball Soap Opera")
     assert isbn_979_url is not None
     assert "/s?k=9798776159572" in isbn_979_url
+
+
+AMAZON_SERIALIZED = {
+    "title": "Boundless",
+    "source_records": ["amazon:1628603976"],
+    "isbn_10": ["1628603976"],
+    "isbn_13": ["9781628603972"],
+    "price": "$54.06",
+    "price_amt": 5406,
+    "url": "https://www.amazon.com/dp/1628603976/?tag=internetarchi-20",
+}
+
+
+def test_amazon_acquisition_shape():
+    acquisition = amazon_acquisition(AMAZON_SERIALIZED)
+    assert acquisition == {
+        "provider_name": "amazon",
+        "local_id": "9781628603972",  # ISBN-13 preferred as the acquisitions-table key
+        "data": {
+            "access": "buy",
+            "url": "https://www.amazon.com/dp/1628603976/?tag=internetarchi-20",
+            "price": {"currency": "USD", "value": 54.06},
+            "link": {
+                "rel": "http://opds-spec.org/acquisition/buy",
+                "href": "https://www.amazon.com/dp/1628603976/?tag=internetarchi-20",
+                "properties": {"price_display": "$54.06"},
+            },
+        },
+    }
+
+
+def test_amazon_acquisition_keys_on_asin_without_isbn_13():
+    product = {**AMAZON_SERIALIZED, "isbn_13": [], "source_records": ["amazon:B000KRRIZI"]}
+    acquisition = amazon_acquisition(product)
+    assert acquisition["local_id"] == "B000KRRIZI"
+
+
+def test_amazon_acquisition_none_without_price():
+    assert amazon_acquisition({**AMAZON_SERIALIZED, "price_amt": None}) is None
+
+
+def test_amazon_price_change_changes_content_addressed_ia_id():
+    """A price change yields a new ia_id (re-import); an identical fetch keeps it (dedup)."""
+
+    def record(price_amt, price):
+        product = {**AMAZON_SERIALIZED, "price_amt": price_amt, "price": price}
+        rec = clean_amazon_metadata_for_load(product)
+        rec["acquisitions"] = [amazon_acquisition(product)]
+        return rec
+
+    id_a = content_addressed_ia_id(record(5406, "$54.06"))
+    id_b = content_addressed_ia_id(record(4999, "$49.99"))
+    id_a_again = content_addressed_ia_id(record(5406, "$54.06"))
+    assert id_a.startswith("amazon:1628603976:")
+    assert id_a != id_b
+    assert id_a == id_a_again

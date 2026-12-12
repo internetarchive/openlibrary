@@ -255,6 +255,19 @@ FEEDS: dict[str, dict] = {
         # never stored here, never logged.
         "auth": {"scheme": "http_basic", "username_from_config": "standard_ebooks_key"},
     },
+    "amazon": {
+        # Registration-ONLY, never harvested. Amazon is not a crawlable feed: the
+        # affiliate server fetches it on demand (patron book pages) and stages into
+        # import_item itself. The row exists so add_book._save_acquisitions and the
+        # import validator accept Amazon's price acquisitions (both gate on
+        # feed-registry membership). Keep it out of DEFAULT_PROVIDERS and never
+        # --activate it. feed_type has no adapter, so an accidental harvest fails
+        # fast instead of crawling the url below as if it were OPDS.
+        "url": "https://www.amazon.com/",
+        "feed_type": "amazon",
+        "id_strategy": "isbn",
+        "cursor_style": CURSOR_CLIENT,
+    },
 }
 
 DEFAULT_PROVIDERS = ("lenny", "project_gutenberg", "bookdash")

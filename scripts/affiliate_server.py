@@ -28,7 +28,6 @@ web.amazon_api.get_products(["195302114X", "0312368615"], serialize=True)
 ```
 """
 
-import itertools
 import json
 import logging
 import os
@@ -46,10 +45,12 @@ import requests
 import web
 
 from infogami import config
+from openlibrary.bookworm.identity import content_addressed_ia_id
 from openlibrary.core import cache, stats
 from openlibrary.core.imports import Batch, ImportItem
 from openlibrary.core.vendors import (
     AmazonCreatorsAPI,
+    amazon_acquisition,
     clean_amazon_metadata_for_load,
 )
 from openlibrary.plugins.upstream.utils import setup_requests
@@ -74,18 +75,12 @@ urls = (
 
 API_MAX_ITEMS_PER_CALL = 10
 API_MAX_WAIT_SECONDS = 0.9
-# TODO: make a map for Google Books.
-AZ_OL_MAP = {
-    "cover": "covers",
-    "title": "title",
-    "authors": "authors",
-    "publishers": "publishers",
-    "publish_date": "publish_date",
-    "number_of_pages": "number_of_pages",
-}
 RETRIES: Final = 5
 
-batch: Batch | None = None
+# Import batches, cached per name. Keyed by name because the amazon firehose and
+# the Google Books fallback stage into different batches, and amazon's name rolls
+# over monthly -- a single cached batch would cross those streams.
+_batches: dict[str, Batch] = {}
 
 web.amazon_queue = queue.PriorityQueue()  # a thread-safe multi-producer, multi-consumer queue
 web.amazon_lookup_thread = None
@@ -329,73 +324,22 @@ def stage_from_google_books(isbn: str) -> bool:
 
 
 def get_current_batch(name: str) -> Batch:
+    """Return the `name` import batch, creating it once and caching per name."""
+    if name not in _batches:
+        _batches[name] = Batch.find(name) or Batch.new(name)
+    return _batches[name]
+
+
+def amazon_batch_name(now: datetime | None = None) -> str:
+    """The current Amazon import batch name, rolled over monthly (``amazon-YYYY-MM``).
+
+    Monthly so a run can be asked what it brought in. Dedup is independent of the
+    batch: ``Batch.dedupe_items`` filters on ``ia_id`` across the whole
+    ``import_item`` table, and the content-addressed ia_id makes an unchanged
+    record keep its id across months -- so the rollover segments reporting without
+    re-importing last month's records.
     """
-    At startup, get the `name` (e.g. amz) openlibrary.core.imports.Batch() for global use.
-    """
-    global batch
-    if not batch:
-        batch = Batch.find(name) or Batch.new(name)
-    assert batch
-    return batch
-
-
-def get_isbns_from_book(book: dict) -> list[str]:  # Singular: book
-    return [str(isbn) for isbn in book.get("isbn_10", []) + book.get("isbn_13", [])]
-
-
-def get_isbns_from_books(books: list[dict]) -> list[str]:  # Plural: books
-    return sorted(set(itertools.chain(*[get_isbns_from_book(book) for book in books])))
-
-
-def is_book_needed(book: dict, edition: dict) -> list[str]:
-    """
-    Should an OL edition's metadata be updated with Amazon book data?
-
-    :param book: dict from openlibrary.core.vendors.clean_amazon_metadata_for_load()
-    :param edition: dict from site.get().get_many(edition_ids)
-    """
-    needed_book_fields = []  # book fields that should be copied to the edition
-    for book_field, edition_field in AZ_OL_MAP.items():
-        if book.get(book_field) and not edition.get(edition_field):
-            needed_book_fields.append(book_field)
-
-    if needed_book_fields == ["authors"]:  # noqa: SIM102
-        if work_key := edition.get("works") and edition["work"][0].get("key"):
-            work = site_context.get().get(work_key)
-            if work.get("authors"):
-                needed_book_fields = []
-
-    if needed_book_fields:  # Log book fields that should to be copied to the edition
-        fields = ", ".join(needed_book_fields)
-        logger.debug(f"{edition.get('key') or 'New Edition'} needs {fields}")
-    return needed_book_fields
-
-
-def get_editions_for_books(books: list[dict]) -> list[dict]:
-    """
-    Get the OL editions for a list of ISBNs.
-
-    :param isbns: list of book dicts
-    :return: list of OL editions dicts
-    """
-    isbns = get_isbns_from_books(books)
-    unique_edition_ids = set(site_context.get().things({"type": "/type/edition", "isbn_": isbns}))
-    return site_context.get().get_many(list(unique_edition_ids))
-
-
-def get_pending_books(books):
-    pending_books = []
-    editions = get_editions_for_books(books)  # Make expensive call just once
-    # For each amz book, check that we need its data
-    for book in books:
-        ed = next(
-            (ed for ed in editions if set(book.get("isbn_13")).intersection(set(ed.isbn_13)) or set(book.get("isbn_10")).intersection(set(ed.isbn_10))),
-            {},
-        )
-
-        if is_book_needed(book, ed):
-            pending_books.append(book)
-    return pending_books
+    return f"amazon-{(now or datetime.now()):%Y-%m}"
 
 
 def make_cache_key(product: dict[str, Any]) -> str:
@@ -449,14 +393,24 @@ def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
     # Skip staging no_import_identifiers for for import by checking AMZ source record.
     no_import_identifiers = {identifier.identifier for identifier in asins if not identifier.stage_import}
 
-    books = [clean_amazon_metadata_for_load(product) for product in products if product.get("source_records")[0].split(":")[1] not in no_import_identifiers]
+    books = []
+    for product in products:
+        if product.get("source_records")[0].split(":")[1] in no_import_identifiers:
+            continue
+        record = clean_amazon_metadata_for_load(product)
+        # Carry Amazon's price as an acquisition so it is persisted (not just shown
+        # live) and a price change re-imports: the acquisition is part of the
+        # record the content-addressed ia_id hashes. See vendors.amazon_acquisition.
+        if acquisition := amazon_acquisition(product):
+            record["acquisitions"] = [acquisition]
+        books.append(record)
 
     if books:
         stats.increment(
             "ol.affiliate.amazon.total_items_batched_for_import",
             n=len(books),
         )
-        get_current_batch(name="amz").add_items([{"ia_id": b["source_records"][0], "status": "staged", "data": b} for b in books])
+        get_current_batch(name=amazon_batch_name()).add_items([{"ia_id": content_addressed_ia_id(b), "status": "staged", "data": b} for b in books])
 
 
 def seconds_remaining(start_time: float) -> float:
