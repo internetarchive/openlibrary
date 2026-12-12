@@ -71,6 +71,32 @@ def _record_changed(stored: str | None, incoming: str | None) -> bool:
         return False
 
 
+def _escape_like(value: str) -> str:
+    """Escape a literal for use inside a SQL LIKE pattern (escape char ``\\``)."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def ia_id_match_predicate(ia_ids: list[str], query_vars: dict) -> str:
+    """A SQL predicate matching each ``ia_id`` exactly or content-addressed.
+
+    Content addressing (#14923) appends ``:{sha}`` to a record's ``ia_id``, so a
+    bare ``ia_id IN (...)`` misses the versioned rows an updated record produces.
+    This matches the legacy exact id (``{source}:{id}``) and every content-version
+    of it (``{source}:{id}:{sha}``). Mutates ``query_vars`` with the bound names
+    it references, and returns the parenthesized predicate to splice into a WHERE.
+
+    ``ESCAPE '\\'`` is given explicitly so SQLite (the test backend, which has no
+    default LIKE escape) and Postgres behave identically.
+    """
+    query_vars["_ia_ids"] = ia_ids
+    clauses = ["ia_id IN $_ia_ids"]
+    for index, ia_id in enumerate(ia_ids):
+        name = f"_ia_like_{index}"
+        query_vars[name] = f"{_escape_like(ia_id)}:%"
+        clauses.append(f"ia_id LIKE ${name} ESCAPE '\\'")
+    return "(" + " OR ".join(clauses) + ")"
+
+
 class Batch(web.storage):
     def __init__(self, mapping, *requires, **defaults):
         """
@@ -426,8 +452,10 @@ class ImportItem(web.storage):
         """
         ia_ids = [f"{source}:{identifier}" for identifier in identifiers for source in sources]
 
-        query = "SELECT * FROM import_item WHERE status IN ('staged', 'pending') AND ia_id IN $ia_ids"
-        return db.query(query, vars={"ia_ids": ia_ids})
+        query_vars: dict = {}
+        predicate = ia_id_match_predicate(ia_ids, query_vars)
+        query = f"SELECT * FROM import_item WHERE status IN ('staged', 'pending') AND {predicate}"
+        return db.query(query, vars=query_vars)
 
     @staticmethod
     def import_first_staged(identifiers: list[str], sources: Iterable[str] = STAGED_SOURCES) -> Edition | None:
@@ -439,23 +467,25 @@ class ImportItem(web.storage):
         """
         ia_ids = [f"{source}:{identifier}" for identifier in identifiers for source in sources]
 
-        query_start_processing = "UPDATE import_item SET status = 'processing' WHERE status = 'staged' AND ia_id IN $ia_ids RETURNING *"
+        query_vars: dict = {}
+        predicate = ia_id_match_predicate(ia_ids, query_vars)
+        query_start_processing = f"UPDATE import_item SET status = 'processing' WHERE status = 'staged' AND {predicate} RETURNING *"
 
         # TODO: Would this be better to update by the specific ID, given
         # we have the IDs? If this approach works generally, it could work for
         # both `staged` and `pending` by making a dictionary of the original
         # `status` values, and restoring all the original values, based on `id`,
         # save for the one upon which import was tested.
-        query_finish_processing = "UPDATE import_item SET status = 'staged' WHERE status = 'processing' AND ia_id IN $ia_ids"
+        query_finish_processing = f"UPDATE import_item SET status = 'staged' WHERE status = 'processing' AND {predicate}"
 
-        if in_process_items := db.query(query_start_processing, vars={"ia_ids": ia_ids}):
+        if in_process_items := db.query(query_start_processing, vars=query_vars):
             item: ImportItem = ImportItem(in_process_items[0])
             try:
                 return item.single_import()
             except Exception:  # noqa: BLE001
                 return None
             finally:
-                db.query(query_finish_processing, vars={"ia_ids": ia_ids})
+                db.query(query_finish_processing, vars=query_vars)
 
         return None
 

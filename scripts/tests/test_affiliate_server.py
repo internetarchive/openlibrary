@@ -4,6 +4,7 @@
 
 import json
 import sys
+from datetime import datetime
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
@@ -12,117 +13,15 @@ import web
 
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
-from openlibrary.mocks.mock_infobase import mock_site  # noqa: F401
+from scripts import affiliate_server
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
     Priority,
-    get_editions_for_books,
-    get_isbns_from_book,
-    get_isbns_from_books,
-    get_pending_books,
+    amazon_batch_name,
     load_config,
     make_cache_key,
     process_google_book,
 )
-
-ol_editions = {
-    f"123456789{i}": {
-        "type": "/type/edition",
-        "key": f"/books/OL{i}M",
-        "isbn_10": [f"123456789{i}"],
-        "isbn_13": [f"123456789012{i}"],
-        "covers": [int(f"1234567{i}")],
-        "title": f"Book {i}",
-        "authors": [{"key": f"/authors/OL{i}A"}],
-        "publishers": [f"Publisher {i}"],
-        "publish_date": f"Aug 0{i}, 2023",
-        "number_of_pages": int(f"{i}00"),
-    }
-    for i in range(8)
-}
-ol_editions["1234567891"].pop("covers")
-ol_editions["1234567892"].pop("title")
-ol_editions["1234567893"].pop("authors")
-ol_editions["1234567894"].pop("publishers")
-ol_editions["1234567895"].pop("publish_date")
-ol_editions["1234567896"].pop("number_of_pages")
-
-amz_books = {
-    f"123456789{i}": {
-        "isbn_10": [f"123456789{i}"],
-        "isbn_13": [f"12345678901{i}"],
-        "cover": [int(f"1234567{i}")],
-        "title": f"Book {i}",
-        "authors": [{"name": f"Last_{i}a, First"}, {"name": f"Last_{i}b, First"}],
-        "publishers": [f"Publisher {i}"],
-        "publish_date": f"Aug 0{i}, 2023",
-        "number_of_pages": int(f"{i}00"),
-    }
-    for i in range(8)
-}
-
-
-def test_ol_editions_and_amz_books():
-    assert len(ol_editions) == len(amz_books) == 8
-
-
-def test_get_editions_for_books(mock_site):  # noqa: F811
-    """
-    Attempting to save many ol editions and then get them back...
-    """
-    start = len(mock_site.docs)
-    mock_site.save_many(list(ol_editions.values()))
-    assert len(mock_site.docs) - start == len(ol_editions)
-    editions = get_editions_for_books(amz_books.values())
-    assert len(editions) == len(ol_editions)
-    assert sorted(edition.key for edition in editions) == [f"/books/OL{i}M" for i in range(8)]
-
-
-def test_get_pending_books(mock_site):  # noqa: F811
-    """
-    Testing get_pending_books() with no ol editions saved and then with ol editions.
-    """
-    # All books will be pending if they have no corresponding ol editions
-    assert len(get_pending_books(amz_books.values())) == len(amz_books)
-    # Save corresponding ol editions into the mock site
-    start = len(mock_site.docs)
-    mock_site.save_many(list(ol_editions.values()))  # Save the ol editions
-    assert len(mock_site.docs) - start == len(ol_editions)
-    books = get_pending_books(amz_books.values())
-    assert len(books) == 6  # Only 6 books are missing covers, titles, authors, etc.
-
-
-def test_get_isbns_from_book():
-    """
-    Testing get_isbns_from_book() with a book that has both isbn_10 and isbn_13.
-    """
-    book = {
-        "isbn_10": ["1234567890"],
-        "isbn_13": ["1234567890123"],
-    }
-    assert get_isbns_from_book(book) == ["1234567890", "1234567890123"]
-
-
-def test_get_isbns_from_books():
-    """
-    Testing get_isbns_from_books() with a list of books that have both isbn_10 and isbn_13.
-    """
-    books = [
-        {
-            "isbn_10": ["1234567890"],
-            "isbn_13": ["1234567890123"],
-        },
-        {
-            "isbn_10": ["1234567891"],
-            "isbn_13": ["1234567890124"],
-        },
-    ]
-    assert get_isbns_from_books(books) == [
-        "1234567890",
-        "1234567890123",
-        "1234567890124",
-        "1234567891",
-    ]
 
 
 def test_prioritized_identifier_equality_set_uniqueness() -> None:
@@ -398,3 +297,49 @@ class TestLoadConfigRequiresCreatorsAPI:
         """One missing key must fail loudly, not half-configure or revert to legacy."""
         with pytest.raises(RuntimeError, match="missing required amazon_creators_api"):
             self._load({"key": "ck", "secret": None, "id": "ci"}, self.LEGACY)
+
+
+def test_amazon_batch_name_is_monthly():
+    assert amazon_batch_name(datetime(2026, 12, 1)) == "amazon-2026-12"
+    assert amazon_batch_name(datetime(2027, 1, 31)) == "amazon-2027-01"
+
+
+AMAZON_PRODUCT = {
+    "title": "Boundless",
+    "source_records": ["amazon:1628603976"],
+    "isbn_10": ["1628603976"],
+    "isbn_13": ["9781628603972"],
+    "price": "$54.06",
+    "price_amt": 5406,
+    "url": "https://www.amazon.com/dp/1628603976/?tag=internetarchi-20",
+    "product_group": "Book",
+}
+
+
+def test_process_amazon_batch_stages_acquisitions_with_content_addressed_ia_id():
+    """The staged record carries the price as an acquisition and a content-addressed ia_id."""
+    amazon_api = MagicMock()
+    amazon_api.get_products.return_value = [dict(AMAZON_PRODUCT)]
+    batch = MagicMock()
+    with (
+        patch.object(web, "amazon_api", amazon_api, create=True),
+        patch.object(affiliate_server, "config", MagicMock()),
+        patch.object(affiliate_server, "stats"),
+        patch.object(affiliate_server, "cache"),
+        patch.object(affiliate_server, "get_current_batch", return_value=batch),
+    ):
+        affiliate_server.process_amazon_batch({PrioritizedIdentifier(identifier="1628603976")})
+
+    batch.add_items.assert_called_once()
+    items = batch.add_items.call_args[0][0]
+    assert len(items) == 1
+    item = items[0]
+    assert item["status"] == "staged"
+    # content-addressed: amazon:ASIN:sha -> two colons.
+    assert item["ia_id"].startswith("amazon:1628603976:")
+    assert item["ia_id"].count(":") == 2
+    acquisition = item["data"]["acquisitions"][0]
+    assert acquisition["provider_name"] == "amazon"
+    assert acquisition["local_id"] == "9781628603972"  # ISBN-13 preferred over ASIN
+    assert acquisition["data"]["price"] == {"currency": "USD", "value": 54.06}
+    assert acquisition["data"]["link"]["href"] == AMAZON_PRODUCT["url"]
