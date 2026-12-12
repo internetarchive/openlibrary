@@ -487,8 +487,6 @@ def main() -> None:
     parser.add_argument("--max-seconds", type=float, default=math.inf, help="stop claiming rows after this long")
     parser.add_argument("--poll-seconds", type=float, default=30, help="wait between looks at an empty queue (default 30)")
     args = parser.parse_args()
-    if args.concurrency < 1:
-        parser.error("--concurrency must be at least 1")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     load_config(args.config)

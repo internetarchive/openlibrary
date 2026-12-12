@@ -117,4 +117,4 @@ async def stats() -> QueueStats:
         """
     )
     assert row is not None
-    return QueueStats(pending=row["pending"], oldest_pending_seconds=max(float(row["oldest_pending_seconds"]), 0.0))
+    return QueueStats(pending=row["pending"], oldest_pending_seconds=float(row["oldest_pending_seconds"]))

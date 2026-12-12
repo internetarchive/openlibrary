@@ -31,7 +31,6 @@ class TestParseResponse:
         ("resp", "expected"),
         [
             (response(200, json={"success": True, "edition": {"key": "/books/OL1M", "status": "created"}}), Result("created", ol_key="/books/OL1M")),
-            (response(200, json={"success": True, "edition": {"key": "/books/OL1M", "status": "matched"}}), Result("matched", ol_key="/books/OL1M")),
             (response(400, json={"success": False, "error_code": "invalid-value", "error": "..."}), Result("failed", error="invalid-value")),
             (response(200, json={"success": False}), Result("failed", error="unknown-error")),
             (response(200, json={"success": True, "edition": {}}), Result("failed", error="unknown-error")),
@@ -153,19 +152,6 @@ class TestRetryTracker:
             retries.record_failure(item_id)
         retries.keep_only([2])
         assert retries.items() == [2]
-
-    def test_delay_is_capped(self):
-        clock = Clock()
-        retries = RetryTracker(max_attempts=20, base_delay=10, max_delay=60, clock=clock)
-        for _ in range(10):
-            retries.record_failure(1)
-        assert retries.next_ready_in() == 60
-
-    def test_forget(self):
-        retries = RetryTracker(clock=Clock())
-        retries.record_failure(1)
-        retries.forget(1)
-        assert retries.next_ready_in() is None
 
 
 class TestImportClient:

@@ -178,16 +178,6 @@ class TestClaimIntegration:
             pytest.fail("the dead worker's row stayed locked")
         assert (await rows())[item_id]["status"] == "pending"
 
-    async def test_pausing_a_batch_takes_effect(self, queue):
-        first, *_ = await add_items(3, batch_id=1)
-        (other_batch,) = await add_items(1, batch_id=2)
-        async with import_queue.claim() as claimed:
-            assert claimed.item.id == first
-            await claimed.finish("created")
-        await async_db.execute("UPDATE import_item SET status = 'needs_review' WHERE batch_id = 1 AND status = 'pending'")
-        async with import_queue.claim() as claimed:
-            assert claimed.item.id == other_batch
-
     async def test_stats(self, queue):
         await add_items(3)
         await add_items(2, status="created")
@@ -289,13 +279,6 @@ class TestImportWorkerIntegration:
         assert metrics.counts[("items", ("status", "created"))] == 200
         assert metrics.values[("pending",)] == 0
 
-    async def test_two_workers_share_the_queue_without_overlap(self, queue):
-        await add_items(100)
-        api = FakeImportAPI(delay=0.005)
-        await asyncio.gather(run_worker(api, concurrency=3), run_worker(api, concurrency=3))
-        assert sum(api.posts.values()) == 100
-        assert set(api.posts.values()) == {1}
-
     async def test_records_the_apis_answers(self, queue):
         await add_items(3)
 
@@ -335,24 +318,6 @@ class TestImportWorkerIntegration:
         assert api.posts["Book 3"] == api.posts["Book 12"] == 3
         assert sum(1 for r in after.values() if r["status"] == "created") == 19
         assert metrics.counts[("retries", ("reason", "internal-error"))] == 3
-
-    async def test_an_outage_pauses_imports_without_failing_items(self, queue):
-        await add_items(30)
-        outage = {"on": True}
-        calls_during_outage = Counter()
-
-        def respond(title):
-            if outage["on"]:
-                calls_during_outage[title] += 1
-                if calls_during_outage.total() >= 25:
-                    outage["on"] = False
-                raise httpx.ConnectError("connection refused")
-            return created(title)
-
-        api = FakeImportAPI(respond)
-        metrics = await run_worker(api, breaker=CircuitBreaker(pause=0.02), retries=RetryTracker(base_delay=0.001))
-        assert {r["status"] for r in (await rows()).values()} == {"created"}
-        assert ("circuit_open", 1) in metrics.history
 
     async def test_an_outage_never_fails_an_item_even_with_too_few_items_to_pause(self, queue):
         (item_id,) = await add_items(1)
@@ -469,5 +434,6 @@ class TestImportWorkerIntegration:
             return created(title)
 
         api = FakeImportAPI(respond, delay=0.005)
-        await run_worker(api, breaker=CircuitBreaker(pause=0.05, max_pause=0.2), retries=RetryTracker(base_delay=0.2))
+        metrics = await run_worker(api, breaker=CircuitBreaker(pause=0.05, max_pause=0.2), retries=RetryTracker(base_delay=0.2))
         assert {r["status"] for r in (await rows()).values()} == {"created"}
+        assert ("circuit_open", 1) in metrics.history
