@@ -7,7 +7,7 @@ Open Library JSON import API: https://openlibrary.org/api/import
 
 To Run:
 
-PYTHONPATH=. python ./scripts/partner_batch_imports.py /olsystem/etc/openlibrary.yml
+PYTHONPATH=. python ./scripts/partner_batch_imports.py <bibliographic-dir> [--ol-config /olsystem/etc/openlibrary.yml]
 """
 
 import datetime as dt
@@ -410,7 +410,11 @@ def batch_import(path, batch, batch_size=5000):
             update_state(logfile, fname, line_num)
 
 
-def main(ol_config: str, batch_path: str):
+def main(batch_path: str, ol_config: str | None = None):
+    """
+    :param batch_path: Folder of bettworldbks* files to queue
+    :param ol_config: Path to openlibrary.yml; without it, settings come from OL_* env vars
+    """
     global required_fields
 
     load_config(ol_config)
