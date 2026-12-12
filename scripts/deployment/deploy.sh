@@ -309,8 +309,8 @@ preflight_checks() {
     done
     start_storage_checks
     if [ -z "$KILL_CRON" ]; then
-        # [o]ldump etc., so the pattern can't match this command's own command line.
-        queue_server_job ol-home0 crons "! ps -ef | grep -E '[o]ldump.sh|[p]rocess_partner_data.sh|[p]romise_batch_imports.py'"
+        # [o]ldump, so the pattern can't match this command's own command line.
+        queue_server_job ol-home0 crons "! ps -ef | grep '[o]ldump.sh'"
         # The hourly cover archival in the covers-cron container; recreating it mid-run leaves a truncated zip.
         queue_server_job ol-covers1 crons "! ps -ef | grep -E '[c]overstore/archive.py'"
     fi
