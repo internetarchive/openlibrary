@@ -218,14 +218,14 @@ def test_db_parameters_stay_unset_without_a_database(copy_env_to_config, monkeyp
 
 def test_per_environment_env_vars(monkeypatch, copy_env_to_config):
     monkeypatch.setattr(config, "infobase", {"db_parameters": {"host": "from-yaml", "username": "ol"}}, raising=False)
-    monkeypatch.setenv("OL_MEMCACHE_SERVERS", '["mem0:11211", "mem1:11211"]')
+    monkeypatch.setenv("OL_ASYNC_CACHE_URL", "redis://valkey:6379/")
     monkeypatch.setenv("OL_DB_HOST", "db.example.org")
     monkeypatch.setenv("OL_DB_PORT", "6432")
     monkeypatch.setenv("OL_PLUGIN_WORKSEARCH__SOLR_BASE_URL", "http://solr:8983/solr/openlibrary")
 
     copy_env_to_config()
 
-    assert config.memcache_servers == ["mem0:11211", "mem1:11211"]
+    assert config.async_cache_url == "redis://valkey:6379/"
     assert config.infobase["db_parameters"] == {"host": "db.example.org", "port": 6432, "username": "ol"}
     assert config.plugin_worksearch.solr_base_url == "http://solr:8983/solr/openlibrary"
 

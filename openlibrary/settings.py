@@ -102,7 +102,6 @@ class Settings(YamlFileSettings):
     coverstore_public_url: str | None = None
     affiliate_server: str | None = None
     job_metrics_url: str | None = None
-    memcache_servers: list[str] | None = None
     no_proxy_addresses: list[str] | None = None
     lenny_redirect_uri: str | None = None
     graphite_base_url: str | None = None
