@@ -564,7 +564,7 @@ class memoize:
             return memoize_cache(self.engine).set(key, value, expires=self.expires)
 
     async def _in_cache_thread(self, call: Callable[..., Any], *args):
-        """Run ``call`` for an async function: on a worker thread when ``key``'s cache is Valkey, else inline.
+        """Run ``call`` for an async function: on a worker thread when the memoized cache is Valkey, else inline.
 
         ``ValkeyCache`` waits on ``async_bridge``, which blocks a loop that isn't the bridge's and reads as a miss on it.
         """
