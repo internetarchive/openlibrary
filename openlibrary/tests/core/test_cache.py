@@ -8,6 +8,7 @@ import pytest
 
 from openlibrary.core import cache
 from openlibrary.mocks import mock_memcache
+from openlibrary.settings import get_settings
 from openlibrary.utils import server_timing
 
 
@@ -457,6 +458,79 @@ class Test_memcache_memoize:
         res2 = await m.call_many_async([("item",)], fetch_empty)
         assert res2 == [{}]
         assert call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_call_many_async_uses_valkey_when_enabled(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+
+        sync_calls = 0
+
+        def square(x):
+            nonlocal sync_calls
+            sync_calls += 1
+            return x * x
+
+        async def async_square(x):
+            return x * x
+
+        m = cache.memcache_memoize(square, key_prefix="valkey-batch")
+        m._memcache = mock_memcache.Client([])
+
+        assert m(2) == 4
+        assert sync_calls == 1
+        assert await m.call_many_async([(2,), (3,)], async_square) == [4, 9]
+        assert m.stats.hits == 1
+        assert m(3) == 9
+        assert sync_calls == 1
+        assert m.memcache.get(m.compute_key((3,), {})) is None
+        assert cache.valkey_cache.get(m.compute_key((3,), {})) is not None
+
+    @pytest.mark.asyncio
+    async def test_call_many_async_valkey_stale_refresh_and_flag(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+
+        m = cache.memcache_memoize(lambda x: x * x, key_prefix="valkey-stale", timeout=60)
+        m.memcache_set((4,), {}, 15, 0.0)
+
+        async def async_square(x):
+            return x * x
+
+        assert await m.call_many_async([(4,)], async_square) == [15]
+        await cache.wait_for_background_tasks()
+
+        assert json.loads(cache.valkey_cache.get(m.compute_key((4,), {})))[0] == 16
+        assert cache.valkey_cache.get(m.compute_key((4,), {}) + "/flag") is None
+
+    @pytest.mark.asyncio
+    async def test_call_many_async_serving_loop_valkey_direct_async(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
+        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+        monkeypatch.setattr(cache.async_cache, "is_valkey_here", lambda: True)
+
+        to_thread_calls = 0
+        orig_to_thread = cache.asyncio.to_thread
+
+        async def spy_to_thread(*args, **kwargs):
+            nonlocal to_thread_calls
+            to_thread_calls += 1
+            return await orig_to_thread(*args, **kwargs)
+
+        monkeypatch.setattr(cache.asyncio, "to_thread", spy_to_thread)
+
+        calls = 0
+
+        async def async_square(x):
+            nonlocal calls
+            calls += 1
+            return x * x
+
+        m = cache.memcache_memoize(lambda x: x * x, key_prefix="valkey-direct")
+        assert await m.call_many_async([(5,)], async_square) == [25]
+        assert await m.call_many_async([(5,)], async_square) == [25]
+        assert calls == 1
+        assert to_thread_calls == 0
 
 
 def test_background_refresh_tasks_are_scoped_per_loop():

@@ -27,7 +27,7 @@ from openlibrary.core import async_cache
 from openlibrary.core.helpers import NothingEncoder
 from openlibrary.settings import Settings, get_settings
 from openlibrary.utils import olmemcache
-from openlibrary.utils.async_utils import async_bridge
+from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 from openlibrary.utils.dateutil import MINUTE_SECS
 
 __all__ = [
@@ -177,10 +177,10 @@ class memcache_memoize[**P, T]:
         """Like ``[self(*args) for args in args_list]``, without blocking the event loop.
 
         ``f_async`` must be an async version of ``self.f``: it is awaited for each cache miss,
-        at most ``max_concurrency`` at a time, and its results go into the same memcache keys
+        at most ``max_concurrency`` at a time, and its results go into the same cache entries
         that ``self(...)`` reads and writes, so sync and async callers share one cache.
-        Memcache is read and written with one multi-key call each, in a worker thread
-        (the memcache client is blocking). As with ``self(...)``, a value older than
+        Reads and writes are batched per call (offloaded to a worker thread unless Valkey
+        is already bound to this event loop). As with ``self(...)``, a value older than
         ``self.timeout`` is returned as-is and refreshed in the background.
         Unexpected computation failures propagate after unfinished siblings are
         cancelled and awaited; this generic helper does not cache error placeholders.
@@ -192,7 +192,7 @@ class memcache_memoize[**P, T]:
         if not args_list:
             return []
 
-        cached = await asyncio.to_thread(self._memcache_get_multi, args_list)
+        cached = await self._get_multi_async(args_list)
         semaphore = asyncio.Semaphore(max_concurrency)
 
         async def compute(args: tuple) -> tuple[tuple, T]:
@@ -218,7 +218,7 @@ class memcache_memoize[**P, T]:
                 raise
             computed = dict(computed_items)
             now = time.time()
-            await asyncio.to_thread(self._memcache_set_multi, {args: (val, now) for args, val in computed.items()})
+            await self._set_multi_async({args: (val, now) for args, val in computed.items()})
 
         stale = [args for args in dict.fromkeys(args_list) if args in cached and cached[args][1] + self.timeout < time.time()]
         if stale:
@@ -256,7 +256,7 @@ class memcache_memoize[**P, T]:
                         return
                     value = await f_async(*args)
                     now = time.time()
-                    set_task = asyncio.create_task(asyncio.to_thread(self._memcache_set_multi, {args: (value, now)}))
+                    set_task = asyncio.create_task(self._set_multi_async({args: (value, now)}))
                     try:
                         await asyncio.shield(set_task)
                     except asyncio.CancelledError:
@@ -275,30 +275,54 @@ class memcache_memoize[**P, T]:
 
     def _memcache_add_flag(self, flag: str) -> bool:
         try:
-            return bool(self.memcache.add(flag, "true"))
+            cache = self._cache
+            # Valkey keeps a flag until it expires: one left by a killed worker must not stop refreshes for good.
+            added = cache.add(flag, "true", REFRESH_FLAG_SECS) if cache is valkey_cache else cache.add(flag, "true")
+            return bool(added)
         except Exception:
-            logger.exception("memcache add failed for flag %s", flag)
+            logger.exception("cache add failed for flag %s", flag)
             return False
 
     def _memcache_delete_flag(self, flag: str) -> None:
         try:
-            self.memcache.delete(flag)
+            self._cache.delete(flag)
         except Exception:
-            logger.exception("memcache delete failed for flag %s", flag)
+            logger.exception("cache delete failed for flag %s", flag)
 
-    def _memcache_get_multi(self, args_list: list[tuple]) -> dict[tuple, tuple[T, float]]:
-        """The cached (value, time) for each of ``args_list`` found in memcache, in one round trip."""
-        keys = {self.compute_key(args, {}): args for args in args_list}
-        found = {}
-        stats.begin("memcache.get_multi")
-        try:
-            found = self.memcache.get_multi(list(keys))
-        except Exception:
-            logger.exception("memcache get_multi failed; treating all keys as misses")
-            return {}
-        finally:
-            stats.end(hit=bool(found))
+    async def _get_multi_async(self, args_list: list[tuple]) -> dict[tuple, tuple[T, float]]:
+        if self._cache is valkey_cache and async_cache.is_valkey_here():
+            keys = {self.compute_key(args, {}): args for args in args_list}
+            found = {}
+            stats.begin("memcache.get_multi")
+            try:
+                found = await valkey_cache.get_multi_async(list(keys))
+            except Exception:
+                logger.exception("cache get_multi_async failed; treating all keys as misses")
+                return {}
+            finally:
+                stats.end(hit=bool(found))
+            return self._decode_multi(keys, found)
+        return await asyncio.to_thread(self._memcache_get_multi, args_list)
 
+    async def _set_multi_async(self, values: dict[tuple, tuple[T, float]]) -> None:
+        if not values:
+            return
+        if self._cache is valkey_cache and async_cache.is_valkey_here():
+            mapping = self._encode_multi(values)
+            stats.begin("memcache.set_multi")
+            try:
+                await valkey_cache.set_multi_async(mapping)
+            except Exception:
+                logger.exception("cache set_multi_async failed; returning fetched data anyway")
+            finally:
+                stats.end()
+            return
+        await asyncio.to_thread(self._memcache_set_multi, values)
+
+    def _encode_multi(self, values: dict[tuple, tuple[T, float]]) -> dict[str, str]:
+        return {self.compute_key(args, {}): self.json_encode([value, t]) for args, (value, t) in values.items()}
+
+    def _decode_multi(self, keys: dict[str, tuple], found: dict[str, Any]) -> dict[tuple, tuple[T, float]]:
         result: dict[tuple, tuple[T, float]] = {}
         for key, raw in found.items():
             if not raw or key not in keys:
@@ -316,20 +340,31 @@ class memcache_memoize[**P, T]:
                 logger.warning("Failed to decode cached data for key %s; treating as miss", key, exc_info=True)
         return result
 
+    def _memcache_get_multi(self, args_list: list[tuple]) -> dict[tuple, tuple[T, float]]:
+        """The cached (value, time) for each of ``args_list`` found in ``self._cache``, in one round trip."""
+        keys = {self.compute_key(args, {}): args for args in args_list}
+        found = {}
+        stats.begin("memcache.get_multi")
+        try:
+            found = self._cache.get_multi(list(keys))
+        except Exception:
+            logger.exception("cache get_multi failed; treating all keys as misses")
+            return {}
+        finally:
+            stats.end(hit=bool(found))
+        return self._decode_multi(keys, found)
+
     def _memcache_set_multi(self, values: dict[tuple, tuple[T, float]]) -> None:
         if not values:
             return
-        mapping = {}
-        for args, (value, t) in values.items():
-            key = self.compute_key(args, {})
-            mapping[key] = self.json_encode([value, t])
+        mapping = self._encode_multi(values)
         stats.begin("memcache.set_multi")
         try:
-            failed_keys = self.memcache.set_multi(mapping)
+            failed_keys = self._cache.set_multi(mapping)
             if failed_keys:
-                logger.warning("memcache set_multi could not set keys: %s", failed_keys)
+                logger.warning("cache set_multi could not set keys: %s", failed_keys)
         except Exception:
-            logger.exception("memcache set_multi failed; returning fetched data anyway")
+            logger.exception("cache set_multi failed; returning fetched data anyway")
         finally:
             stats.end()
 
