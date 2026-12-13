@@ -305,6 +305,12 @@ class addbook(delegate.page):
             )
 
         i = utils.unflatten(i)
+        # create_authors_from_form_data zips these two lists, so they must be filtered together.
+        author_rows = [
+            (author, name) for author, name in zip(i.get("authors") or [], i.get("author_names") or []) if author.get("author", {}).get("key", "").strip()
+        ]
+        i.authors = [author for author, _ in author_rows]
+        i.author_names = [name for _, name in author_rows]
         saveutil = DocSaveHelper()
         created_author = saveutil.create_authors_from_form_data(i.authors, i.author_names, _test=i._test == "true")
         match = None if created_author else self.find_matches(i)
@@ -350,7 +356,7 @@ class addbook(delegate.page):
         """
 
         i.publish_year = i.publish_date and self.extract_year(i.publish_date)
-        author_key = i.authors and i.authors[0].author.key
+        author_key = i.authors[0].author.key if i.authors else ""
 
         # work is set from the templates/books/check.html page.
         work_key = i.get("work")
@@ -510,7 +516,10 @@ class addbook(delegate.page):
         """
         # Any new author has been created and added to
         # saveutil, and author_key added to i
-        work = new_doc("/type/work", title=i.title, authors=i.authors)
+        work_data = {"title": i.title}
+        if i.authors:
+            work_data["authors"] = i.authors
+        work = new_doc("/type/work", **work_data)
 
         edition = self._make_edition(work, i)
 
