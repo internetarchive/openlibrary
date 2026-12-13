@@ -28,8 +28,6 @@ ia_access_secret: foobar
 # No memcached, as in production: every cache is in the valkey service.
 memcache_servers: []
 async_cache_url: redis://valkey:6379/
-memoize_to_valkey: true
-memoize_tuple_keys_to_valkey: true
 infobase_cache_to_valkey: true
 
 plugin_worksearch:

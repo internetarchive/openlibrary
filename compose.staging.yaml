@@ -23,8 +23,6 @@ services:
       # document cache stays off (infobase_cache_to_valkey) and documents come from Postgres.
       - OL_MEMCACHE_SERVERS=[]
       - OL_INFOBASE__CACHE__SERVERS=[]
-      - OL_MEMOIZE_TO_VALKEY=true
-      - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -60,8 +58,6 @@ services:
       # document cache stays off (infobase_cache_to_valkey) and documents come from Postgres.
       - OL_MEMCACHE_SERVERS=[]
       - OL_INFOBASE__CACHE__SERVERS=[]
-      - OL_MEMOIZE_TO_VALKEY=true
-      - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local

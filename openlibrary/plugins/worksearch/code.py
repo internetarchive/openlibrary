@@ -1454,7 +1454,7 @@ def rewrite_list_query(q: str, page, offset, limit, params: dict):
 
     if list_key_match := re.match(r"^(/people/[^/]+)?/lists/OL\d+L", q):
         # we're making an assumption that q is just a list key
-        book_keys = cache.memcache_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
+        book_keys = cache.background_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
 
         # {!terms} avoids parsing every key as a BooleanQuery clause; an
         # empty list must match nothing. Append rather than overwrite so any

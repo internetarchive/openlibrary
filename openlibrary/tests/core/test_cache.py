@@ -4,12 +4,11 @@ import time
 import pytest
 
 from openlibrary.core import cache
-from openlibrary.mocks import mock_memcache
 
 
-class Test_memcache_memoize:
+class TestBackgroundMemoize:
     def test_encode_args(self):
-        m = cache.memcache_memoize(None, key_prefix="foo")
+        m = cache.background_memoize(None, key_prefix="foo")
 
         assert m.encode_args([]) == ""
         assert m.encode_args(["a"]) == '"a"'
@@ -22,11 +21,11 @@ class Test_memcache_memoize:
         def foo():
             pass
 
-        m = cache.memcache_memoize(foo)
+        m = cache.background_memoize(foo)
         assert m.key_prefix[:4] == "foo_"
 
     def test_random_string(self):
-        m = cache.memcache_memoize(None, "foo")
+        m = cache.background_memoize(None, "foo")
         assert m._random_string(0) == ""
 
         s1 = m._random_string(1)
@@ -41,8 +40,7 @@ class Test_memcache_memoize:
         def square(x):
             return x * x
 
-        m = cache.memcache_memoize(square, key_prefix="square")
-        m._memcache = mock_memcache.Client([])
+        m = cache.background_memoize(square, key_prefix="square")
         return m
 
     def test_call(self):
@@ -61,20 +59,20 @@ class Test_memcache_memoize:
         m.update_async(20)
         m.join_threads()
 
-        assert m.memcache_get([20], {})[0] == 400
+        assert m.cache_get([20], {})[0] == 400
         assert m.active_threads == {}
 
     def test_contended_refresh_removes_thread_without_deleting_flag(self):
         m = self.square_memoize()
         flag = m.compute_key((20,), {}) + "/flag"
-        m.memcache.add(flag, "another worker")
+        cache.valkey_cache.add(flag, "another worker")
 
         m.update_async(20)
         m.join_threads()
 
         assert m.active_threads == {}
-        assert m.memcache.get(flag) == "another worker"
-        assert m.memcache_get((20,), {}) is None
+        assert cache.valkey_cache.get(flag) == "another worker"
+        assert m.cache_get((20,), {}) is None
 
     def test_timeout(self, monkeytime):
         m = self.square_memoize()
@@ -99,7 +97,7 @@ class Test_memcache_memoize:
         assert m.stats.updates == 1
 
         # this should clear the cache and the next call should update the cache.
-        m.memcache_delete_by_args(10)
+        m.cache_delete_by_args(10)
         m(10)
 
         m(10)

@@ -10,7 +10,6 @@ from markupsafe import Markup
 from openlibrary.book_providers import Acquisition, AcquisitionAccessLiteral
 from openlibrary.core import cache
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.mocks import mock_memcache
 from openlibrary.plugins.upstream import borrow
 
 
@@ -108,10 +107,9 @@ class TestBorrowInvalidatesPatronCaches:
         user.has_borrowed.return_value = False
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M", title="Some Title")
         edition.url.return_value = "/books/OL1M/Some_Title"
-        memoized = cache.memcache_memoize(lambda user_key: [], key_prefix=f"test.{memoized_name}")
-        memoized._memcache = mock_memcache.Client([])
-        memoized.memcache_set((user.key,), {}, ["stale"], 0)
-        assert memoized.memcache_get((user.key,), {}) is not None
+        memoized = cache.background_memoize(lambda user_key: [], key_prefix=f"test.{memoized_name}")
+        memoized.cache_set((user.key,), {}, ["stale"], 0)
+        assert memoized.cache_get((user.key,), {}) is not None
 
         with ExitStack() as stack:
             p = stack.enter_context
@@ -128,7 +126,7 @@ class TestBorrowInvalidatesPatronCaches:
             p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
             borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
 
-        assert memoized.memcache_get((user.key,), {}) is None
+        assert memoized.cache_get((user.key,), {}) is None
 
 
 class TestBorrowPostCore:

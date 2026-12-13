@@ -133,7 +133,7 @@ def join_refreshes():
 
 def use_memory_cache(monkeypatch, site=None):
     mc = MemoryCache()
-    monkeypatch.setattr(pool.olcache, "get_memcache", lambda: mc)
+    monkeypatch.setattr(pool.olcache, "shared_cache", lambda: mc)
     monkeypatch.setattr(feed, "create_site", lambda: site)
     return mc
 
