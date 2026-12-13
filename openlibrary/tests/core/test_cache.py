@@ -87,6 +87,7 @@ class TestBackgroundMemoize:
 
         time.sleep(0.01)
         assert m(10) == 100
+        m.join_threads()
         assert [s.calls, s.hits, s.updates, s.async_updates] == [3, 2, 1, 1]
 
     def test_delete(self):
