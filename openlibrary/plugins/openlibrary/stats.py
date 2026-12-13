@@ -89,20 +89,6 @@ def stats_hook():
     # see any *.js requests? So not sure exactly when we're called here.
     graphite_stats.increment("ol.pageviews")
 
-    memcache_hits = 0
-    memcache_misses = 0
-    for s in web.ctx.get("stats", []):
-        if s.name == "memcache.get":
-            if s.data["hit"]:
-                memcache_hits += 1
-            else:
-                memcache_misses += 1
-
-    if memcache_hits:
-        graphite_stats.increment("ol.memcache.hits", memcache_hits, rate=0.025)
-    if memcache_misses:
-        graphite_stats.increment("ol.memcache.misses", memcache_misses, rate=0.025)
-
     for name, value in stats_summary.items():
         name = name.replace(".", "_")
         time = value.get("time", 0.0) * 1000
@@ -117,7 +103,6 @@ def format_stats(stats):
 
 labels = {
     "total": "TT",
-    "memcache": "MC",
     "infobase": "IB",
     "solr": "SR",
     "archive.org": "IA",
@@ -126,10 +111,7 @@ labels = {
 
 
 def process_stats(stats):
-    """Process stats and returns a list of (label, count, time) for each entry.
-
-    Entries like "memcache.get" and "memcache.set" will be collapsed into "memcache".
-    """
+    """Process stats and returns a list of (label, count, time) for each entry."""
     d = {}
     for name, value in stats.items():
         name = name.split(".")[0]

@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+from infogami.infobase import cache
+from openlibrary.core.infobase_cache import Client
 from openlibrary.plugins import ol_infobase
 from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
 from openlibrary.settings import get_settings
@@ -61,3 +63,8 @@ def test_in_process_writes_skip_legacy_write_listeners(monkeypatch):
 
     infobase.add_event_listener.assert_called_once_with(ol_infobase.invalidate_most_recent_change)
     site.add_trigger.assert_not_called()
+
+
+def test_legacy_document_cache_config_uses_the_valkey_adapter():
+    assert isinstance(cache.create_cache("valkey"), Client)
+    assert isinstance(cache.create_cache("memcache", servers=["unused:11211"]), Client)

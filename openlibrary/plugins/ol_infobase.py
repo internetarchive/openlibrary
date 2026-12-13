@@ -60,12 +60,6 @@ def init_plugin():
             logger.info("setting up http listeners")
             ol.add_trigger(None, http_notify)
 
-        # # memcache invalidator is not required now. It was added for future use.
-        # _cache = config.get("cache", {})
-        # if _cache.get("type") == "memcache":
-        #     logger.info("setting up memcache invalidater")
-        #     ol.add_trigger(None, MemcacheInvalidater())
-
     # hook to add count functionality
     server.app.add_mapping(r"/([^/]*)/count_editions_by_author", __name__ + ".count_editions_by_author")
     server.app.add_mapping(r"/([^/]*)/count_editions_by_work", __name__ + ".count_editions_by_work")
@@ -375,83 +369,13 @@ def http_notify(site, old, new):
             traceback.print_exc()
 
 
-class MemcacheInvalidater:
-    def __init__(self):
-        self.memcache = self.get_memcache_client()
-
-    def get_memcache_client(self):
-        _cache = config.get("cache", {})
-        if _cache.get("type") == "memcache" and "servers" in _cache:
-            return olmemcache.Client(_cache["servers"])
-
-    def to_dict(self, d):
-        if isinstance(d, dict):
-            return d
-        else:
-            # new is a thing. call format_data to get the actual data.
-            return d.format_data()
-
-    def __call__(self, site, old, new):
-        if not old:
-            return
-
-        old = self.to_dict(old)
-        new = self.to_dict(new)
-
-        type = old["type"]["key"]
-
-        if type == "/type/author":
-            keys = self.invalidate_author(site, old)
-        elif type == "/type/edition":
-            keys = self.invalidate_edition(site, old)
-        elif type == "/type/work":
-            keys = self.invalidate_work(site, old)
-        else:
-            keys = self.invalidate_default(site, old)
-
-        self.memcache.delete_multi(["details/" + k for k in keys])
-
-    def invalidate_author(self, site, old):
-        yield old.key
-
-    def invalidate_edition(self, site, old):
-        yield old.key
-
-        for w in old.get("works", []):
-            if "key" in w:
-                yield w["key"]
-
-    def invalidate_work(self, site, old):
-        yield old.key
-
-        # invalidate all work.editions
-        editions = site.things({"type": "/type/edition", "work": old.key})
-        for e in editions:
-            yield e["key"]
-
-        # invalidate old.authors
-        authors = old.get("authors", [])
-        for a in authors:
-            if "author" in a and "key" in a["author"]:
-                yield a["author"]["key"]
-
-    def invalidate_default(self, site, old):
-        yield old.key
+def document_cache(servers=None):
+    # An older deployment may still supply cache.type=memcache and a servers list.
+    return infobase_cache.Client()
 
 
-# openlibrary.utils can't be imported directly because
-# openlibrary.plugins.openlibrary masks openlibrary module
-olmemcache = __import__("openlibrary.utils.olmemcache", None, None, ["x"])
-
-
-def MemcachedDict(servers=None):
-    servers = servers or []
-    """Cache implementation with OL customized memcache client."""
-    client = infobase_cache.Client(olmemcache.Client(servers))
-    return _ib_cache.MemcachedDict(memcache_client=client)
-
-
-_ib_cache.register_cache("memcache", MemcachedDict)
+_ib_cache.register_cache("valkey", document_cache)
+_ib_cache.register_cache("memcache", document_cache)
 
 
 def _process_key(key):
