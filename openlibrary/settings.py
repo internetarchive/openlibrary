@@ -72,8 +72,7 @@ class Settings(YamlFileSettings):
     # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
     # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
     memoize_tuple_keys_to_valkey: bool = False
-    # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
-    # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
+    # Enable documents only when every writer can invalidate the same Valkey.
     infobase_cache_to_valkey: bool = False
 
     # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
@@ -99,7 +98,7 @@ class Settings(YamlFileSettings):
     infobase__user_root: str = "/people/"
     infobase__verify_user_email: bool = True
     infobase__plugins: list[str] = ["openlibrary.olbase"]
-    infobase__cache__type: str = "memcache"
+    infobase__cache__type: str = "valkey"
     infobase__use_transaction_details_table: bool = True
 
     # Different in each environment: where each service is, and whether this is production. No
@@ -129,7 +128,6 @@ class Settings(YamlFileSettings):
     # Production's database differs from the schema in Infobase, which these default to.
     infobase__use_bot_column: bool | None = None
     infobase__use_machine_comment: bool | None = None
-    infobase__cache__servers: list[str] | None = None
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
     sentry__traces_sample_rate: float | None = None
