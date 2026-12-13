@@ -27,8 +27,8 @@ def app():
         return {}
 
     @app.get("/sync")
-    def sync_endpoint():  # runs in the threadpool, like legacy infobase/valkey code
-        stats.begin("valkey.get")
+    def sync_endpoint():  # runs in the threadpool, like legacy infobase/memcache code
+        stats.begin("memcache.get")
         stats.end()
         return {}
 
@@ -66,7 +66,7 @@ def test_async_and_threadpool_endpoints(client):
     assert float(metrics["solr"]["dur"]) >= 10
     assert float(metrics["total"]["dur"]) >= float(metrics["solr"]["dur"])
     client.get("/sync")
-    assert parse(client.get("/sync").headers["Server-Timing"])["valkey"]["desc"] == '"1 call"'  # fresh per request
+    assert parse(client.get("/sync").headers["Server-Timing"])["memcache"]["desc"] == '"1 call"'  # fresh per request
 
 
 @pytest.mark.asyncio
@@ -106,7 +106,7 @@ def test_records_backend_times_in_prometheus(client):
     record.assert_called_once()
     server, timings = record.call_args.args
     assert server == "fastapi"
-    assert [(name, calls) for name, calls, _ in timings] == [("valkey", 1)]
+    assert [(name, calls) for name, calls, _ in timings] == [("memcache", 1)]
 
 
 def test_real_app_on_by_default_and_can_be_turned_off(fastapi_client):

@@ -151,11 +151,11 @@ class TestInfogamiBridge:
         web.ctx.pop("stats", None)
 
     def test_records_during_request_without_touching_web_ctx(self, timings):
-        stats.begin("valkey.get", key="k")
+        stats.begin("memcache.get", key="k")
         stats.end(error=True)  # infogami errors (e.g. not-founds) aren't failures
         stats.end()  # unbalanced; ignored
         web.database(dbn="sqlite", db=":memory:").query("SELECT 1")
-        assert {name: (count, failures) for name, (count, _, failures) in timings.snapshot().items()} == {"valkey": (1, 0), "db-legacy": (1, 0)}
+        assert {name: (count, failures) for name, (count, _, failures) in timings.snapshot().items()} == {"memcache": (1, 0), "db-legacy": (1, 0)}
         assert "stats" not in web.ctx
 
     def test_templetor_and_jinja_record_their_own_time(self, timings, monkeypatch):
@@ -188,7 +188,7 @@ def test_all_metric_names_are_valid():
     root = pathlib.Path(__file__).parents[2]
     named = re.compile(r'server_timing\.(?:timed|timed_render|timed_async_client|Timed\w*Transport)\("([^"]*)"|"server_timing": "([^"]*)"')
     names = {a or b for path in root.rglob("*.py") if "tests" not in path.parts for a, b in named.findall(path.read_text())}
-    names |= {"render-templetor", "db-legacy"} | {server_timing._infogami_metric_name(n) for n in ["infobase", "valkey.get"]}
+    names |= {"render-templetor", "db-legacy"} | {server_timing._infogami_metric_name(n) for n in ["infobase", "memcache.get"]}
     assert {
         "solr",
         "db",
@@ -197,7 +197,7 @@ def test_all_metric_names_are_valid():
         "render-jinja",
         "render-templetor",
         "webpy-proxy",
-        "valkey",
+        "memcache",
         "ia",
         "ia-loans",
         "ia-fts",
