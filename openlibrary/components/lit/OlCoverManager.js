@@ -158,8 +158,6 @@ export function saveErrorMessage({ status, fromApp, network }) {
     return { key, report: key === 'errorServer' || key === 'errorSave' };
 }
 
-const formatSize = bytes => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
-
 /**
  * What a user pastes into a bug report. Left in English: it is read by the people fixing the problem.
  * @param {{ status?: number, fromApp?: boolean, detail?: string, message?: string }} failure - No `status` for an error in the page itself.
@@ -172,9 +170,10 @@ export function saveErrorDetails(failure, url, uploads) {
     else if (saveErrorMessage(failure).key === 'errorBlocked') origin = 'blocked before reaching Open Library';
     // An unhandled exception in the app also answers in plain text, so this can't say which side sent it.
     else if (!failure.fromApp) origin = 'not a JSON reply';
-    const images = uploads.map(({ file, width, height }) =>
-        [file.type.split('/')[1]?.toUpperCase() ?? '?', formatSize(file.size), width ? `${width} × ${height} px` : ''].filter(Boolean).join(', ')
-    );
+    const images = uploads.map(({ file, width, height }) => {
+        const size = file.size >= 1024 * 1024 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : `${Math.round(file.size / 1024)} KB`;
+        return [file.type.split('/')[1]?.toUpperCase() ?? '?', size, width ? `${width} × ${height} px` : ''].filter(Boolean).join(', ');
+    });
     return [
         `Error ${failure.status ?? '(none)'} (${origin})`,
         `POST ${url}`,
