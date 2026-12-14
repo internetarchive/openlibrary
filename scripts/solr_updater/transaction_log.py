@@ -2,8 +2,8 @@
 
 Every Infobase save inserts one ``transaction`` row with the changed keys and
 their new revisions, and writes the saved documents to ``data`` in the same
-database transaction. Reading those rows gives the Solr updater the same keys
-the Infobase write log does, with no extra table or trigger.
+database transaction. Reading those rows gives the Solr updater every changed
+key, with no extra table or trigger.
 
 Transaction ids come from a sequence, so they are handed out before commit and
 can become visible out of order. The reader remembers ids below the highest one
@@ -83,8 +83,8 @@ class TransactionLog:
     which only reindexes those keys again.
 
     ``exclude`` skips every transaction whose author, IP, action, comment or saved
-    documents contain that text, like ``--exclude-edits-containing`` does for the
-    Infobase log, e.g. ``"/people/SomeBot"`` (quotes included) for one account's edits.
+    documents contain that text (``--exclude-edits-containing``), e.g.
+    ``"/people/SomeBot"`` (quotes included) for one account's edits.
     """
 
     def __init__(self, offset: int, batch_size: int = 100, exclude: str | None = None):

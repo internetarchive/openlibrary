@@ -27,11 +27,14 @@ EXTRA_ARGS=()
 if [ -n "$EXCLUDE_EDITS_CONTAINING" ]; then
     EXTRA_ARGS+=(--exclude-edits-containing "$EXCLUDE_EDITS_CONTAINING")
 fi
+# Only used when there's no saved offset: a UTC date or datetime, or an old Infobase log offset (YYYY-MM-DD:N).
+if [ -n "$INITIAL_STATE" ]; then
+    EXTRA_ARGS+=(--initial-state "$INITIAL_STATE")
+fi
 
 echo "Starting Solr updater"
 python scripts/solr_updater/solr_updater.py "$OL_CONFIG" \
     --state-file /solr-updater-data/$STATE_FILE \
-    --source "${SOLR_UPDATER_SOURCE:-database}" \
     --ol-url "$OL_URL" \
     "${OSP_ARGS[@]}" \
     --socket-timeout 1800 \
