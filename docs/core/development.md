@@ -57,8 +57,8 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - The same commit removed `openlibrary/plugins/openlibrary/deprecated_handler.py` and reworked
   `openlibrary/asgi_app.py`; the proxy's tests are in `openlibrary/tests/fastapi/test_proxy.py`.
 
-**Book/edition pages need solr *and* mockservices**, which arrive via the dependency graph (`web` →
-`db`, `valkey`, `mockservices`; `home` → `db`, `solr`). Trimming the stack with `--no-deps` to dodge
+**Book/edition pages need solr *and* mockservices.** `home` brings up solr (`home` → `db`, `solr`), but
+nothing depends on mockservices, so name it in your `up` list (`web` → `db`, `valkey` only). Trimming the stack with `--no-deps` to dodge
 port collisions makes missing containers masquerade as application bugs: an edition page 500s with
 `httpx.ConnectError` to `http://solr:8983/solr/openlibrary/get?id=...` without solr, and with an
 `UnboundLocalError` referencing `http://mockservices:8090/services/loans/loan/` without mockservices.

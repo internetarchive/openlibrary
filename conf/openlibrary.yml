@@ -17,7 +17,6 @@ coverstore_public_url: http://localhost:7075
 
 admin_password: admin123
 
-
 # contents of this file are assigned to config["infobase"]
 # Path can be relative to this file
 infobase_config_file: infobase.yml
