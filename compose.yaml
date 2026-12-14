@@ -70,8 +70,7 @@ services:
     environment:
       - OL_CONFIG=conf/openlibrary.yml
       - OL_URL=http://web:8080/
-      - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
-      - STATE_FILE=solr-update.offset
+      - STATE_FILE=solr-update.transactions-offset.json
       - TRENDING_OFFSET_FILE=trending-update.offset
     volumes:
       - solr-updater-data:/solr-updater-data
