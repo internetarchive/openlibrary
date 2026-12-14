@@ -20,10 +20,6 @@ services:
     volumes:
       - ../olsystem:/olsystem
       - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
-    extra_hosts:
-      # openlibrary.yml needs to reference the service name, to avoid some issues with how we
-      # use hostname, and a cyclical networks request (or something)
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   fast_web:
     profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3"]
@@ -39,10 +35,6 @@ services:
     volumes:
       - ../olsystem:/olsystem
       - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
-    extra_hosts:
-      # openlibrary.yml needs to reference the service name, to avoid some issues with how we
-      # use hostname, and a cyclical networks request (or something)
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   solr:
     # Disabled until next solr reindex due to solr version upgrade
@@ -120,10 +112,6 @@ services:
       - ../olsystem:/olsystem
       - /1:/1
       - coverstore-cache-data:/var/lib/openlibrary
-    extra_hosts:
-      # openlibrary.yml needs to reference the service name, to avoid some issues with how we
-      # use hostname, and a cyclical networks request (or something)
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   # Runs the hourly cover-archival cron (#8278). A dedicated container keeps the
   # privileged (root) batch off the public covers serving container; it mirrors
@@ -151,8 +139,6 @@ services:
     networks:
       - webnet
       - dbnet
-    extra_hosts:
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   covers_nginx:
     profiles: ["ol-covers1"]
@@ -216,17 +202,6 @@ services:
       - webnet
       - dbnet
 
-  infobase:
-    profiles: ["ol-home0"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    restart: unless-stopped
-    hostname: "$HOSTNAME"
-    environment:
-      - INFOBASE_OPTS=fastcgi
-      - INFOBASE_CONFIG=/olsystem/etc/infobase.yml
-    volumes:
-      - ../olsystem:/olsystem
-      - /1/var/lib/openlibrary/infobase:/var/lib/openlibrary/infobase
   web_haproxy:
     profiles: ["ol-www1"]
     image: haproxy:2.9.15
@@ -289,26 +264,6 @@ services:
       options:
         max-size: "512m"
         max-file: "4"
-
-  infobase_nginx:
-    profiles: ["ol-home0"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    user: root
-    command: docker/ol-nginx-start.sh
-    restart: unless-stopped
-    depends_on:
-      - infobase
-    volumes:
-      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./docker/infobase_nginx.conf:/etc/nginx/sites-enabled/infobase_nginx.conf:ro
-      # Needs olsystem for black-listed IPs
-      - ../olsystem:/olsystem
-      # Log rotation
-      - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
-    ports:
-      - 7000:7000
-    networks:
-      - webnet
 
   affiliate-server:
     profiles: ["ol-home0"]

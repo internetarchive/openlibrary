@@ -128,7 +128,6 @@ class TestOn:
         monkeypatch.setattr(connection.config, "memcache_servers", [], raising=False)
         monkeypatch.setattr(connection, "_update_infobase_config", lambda: None)
         monkeypatch.setattr(connection.client, "connect", lambda **kwargs: object())
-        monkeypatch.setattr(get_settings(), "in_process_writes", True)
 
         conn = connection.OLConnection()
         middleware = conn.conn.conn

@@ -45,7 +45,7 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
-- **`fast_web` must be in your `up` list.** `docker compose up -d web infobase db home
+- **`fast_web` must be in your `up` list.** `docker compose up -d web db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
   at: http://0.0.0.0:8080` while `curl` returns `000`, because nothing is mapped. Check `docker ps`
@@ -58,7 +58,7 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
   `openlibrary/asgi_app.py`; the proxy's tests are in `openlibrary/tests/fastapi/test_proxy.py`.
 
 **Book/edition pages need solr *and* mockservices**, which arrive via the dependency graph (`web` →
-`db`, `infobase`, `mockservices`; `home` → `db`, `solr`). Trimming the stack with `--no-deps` to dodge
+`db`, `valkey`, `mockservices`; `home` → `db`, `solr`). Trimming the stack with `--no-deps` to dodge
 port collisions makes missing containers masquerade as application bugs: an edition page 500s with
 `httpx.ConnectError` to `http://solr:8983/solr/openlibrary/get?id=...` without solr, and with an
 `UnboundLocalError` referencing `http://mockservices:8090/services/loans/loan/` without mockservices.

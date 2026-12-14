@@ -70,15 +70,11 @@ class Settings(YamlFileSettings):
     memoize_to_valkey: bool = False
     # The same for tuple keys, e.g. ("d" + work.key, "e"). The Infobase edit hook deletes them, and they expire after an hour. So turn
     # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
-    # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
+    # only once every Infobase write runs in a process that has it on.
     memoize_tuple_keys_to_valkey: bool = False
     # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
     # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
     infobase_cache_to_valkey: bool = False
-
-    # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
-    # stops the infobase service's write log and HTTP listeners; the Solr updater reads the transaction table.
-    in_process_writes: bool = True
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
@@ -106,7 +102,6 @@ class Settings(YamlFileSettings):
     # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
     # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
     servername: str | None = None
-    infobase_server: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
