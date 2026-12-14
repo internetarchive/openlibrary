@@ -408,6 +408,15 @@ def test_soft_hyphen_removed_from_real_title():
     assert "\u00ad" not in select_title(_record("48458"))[0]
 
 
+def test_pagination_and_licence_text_are_cleaned():
+    xml = (SAMPLES / "getrecord_84645.xml").read_bytes()  # synthetic edits to a real record
+    xml = xml.replace(b'<field name="value">475</field>', b'<field name="value">XII,&amp;nbsp;475\xc2\xad p.</field>')
+    xml = xml.replace(b'<field name="rights">CC-BY</field>', b'<field name="rights">CC&amp;#8209;BY\xe2\x80\x8b</field>')
+    record = parse_oai_page(xml).records[0]
+    assert parse_pages(record.pages) == (None, "XII, 475 p.")
+    assert doab.build_acquisition(record)["data"]["license"] == "CC\u2011BY"
+
+
 def test_title_skips_a_value_with_no_letters():
     # Seen in DOAB (20.500.12854/63019): the first dc.title value is a lone "«".
     record = dataclasses.replace(_record("62823"), titles=("«", "« Extrême » ?"), alternative_titles=())

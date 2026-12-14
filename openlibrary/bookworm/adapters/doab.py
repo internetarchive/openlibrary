@@ -254,7 +254,7 @@ def _thumbnail_bitstreams(md: ET._Element) -> tuple[Bitstream, ...]:
                             format=one(bitstream, "format"),
                             download_url=one(bitstream, "oapenidentifierdownloadUrl"),
                             isbn=one(bitstream, "oapenrelationisbn"),
-                            rights=one(bitstream, "rights"),
+                            rights=_text(one(bitstream, "rights") or "") or None,
                             rights_uri=one(bitstream, "rightsuri"),
                         )
                     )
@@ -290,7 +290,7 @@ def _parse_record(md: ET._Element, handle: str) -> DoabRecord:
         issued=_xoai_values(md, "dc", "date", "issued"),
         publishers=_texts(_publisher_names(md)),
         places=_texts(_xoai_values(md, "oapen", "place", "publication")),
-        pages=_xoai_values(md, "oapen", "pages"),
+        pages=_texts(_xoai_values(md, "oapen", "pages")),
         # Many records keep their only abstract, in the book's own language, under otherlanguage.
         abstracts=_texts(_xoai_values(md, "dc", "description", "abstract")) or _texts(_xoai_values(md, "oapen", "abstract", "otherlanguage")),
         classifications=_texts(_xoai_values(md, "dc", "subject", "classification")),
