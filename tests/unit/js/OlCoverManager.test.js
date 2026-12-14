@@ -649,6 +649,7 @@ describe('ol-cover-manager saving', () => {
         expect(details).toContain('JPEG, 1.5 MB');
         // Said on the link: a toast would sit under the modal dialog.
         await vi.waitFor(() => expect(q(el, '.footer .error .text-action').textContent.trim()).toBe('Details copied'));
+        expect(q(el, '.footer [role="status"]').textContent).toBe('Details copied');
         delete navigator.clipboard;
     });
 
@@ -671,6 +672,8 @@ describe('ol-cover-manager saving', () => {
         expect(q(el, '.error-details').textContent).toContain('Error 500 (from Open Library)');
         expect(q(el, '.error-details').textContent).toContain('Server said: Internal Server Error');
         expect(q(el, '.error-details').textContent).toContain('New images: none');
+        // Focus stays on the link, so a screen reader is told the block appeared.
+        expect(q(el, '.footer [role="status"]').textContent).toContain('shown below the message');
         delete navigator.clipboard;
     });
 

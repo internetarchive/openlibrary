@@ -9481,6 +9481,10 @@ msgid "Details copied"
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "The details are shown below the message. Select them to copy."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Current cover"
 msgstr ""
 

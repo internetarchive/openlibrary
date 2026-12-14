@@ -65,7 +65,8 @@ const SHARED_STRINGS = {
     errorNotAllowed: _('Your account can’t change images right now.'),
     errorBlocked: _('Our security filter blocked this save. Trying again won’t help, so please report it and include the details.'),
     copyDetails: _('Copy details'),
-    detailsCopied: _('Details copied')
+    detailsCopied: _('Details copied'),
+    detailsShown: _('The details are shown below the message. Select them to copy.')
 };
 
 /** The strings that name the image: a book has covers, an author has photos. */
@@ -1555,6 +1556,7 @@ export class OlCoverManager extends LitElement {
                         }</span
                     >
                 </p>
+                ${this._errorDetails ? html`<span class="visually-hidden" role="status">${this._detailsAnnouncement()}</span>` : nothing}
                 ${this._showErrorDetails ? html`<pre class="error-details">${this._errorDetails}</pre>` : nothing}`;
         } else status = html`<p class="status" aria-live="polite">${empty ? nothing : this._renderStatus()}</p>`;
         return html`<div class="footer">
@@ -1573,6 +1575,12 @@ export class OlCoverManager extends LitElement {
                 </div>
             </div>
         </div>`;
+    }
+
+    /** Read out by the status region: the link's new label and the details block appear without moving focus. */
+    _detailsAnnouncement() {
+        if (this._detailsCopied) return this._t('detailsCopied');
+        return this._showErrorDetails ? this._t('detailsShown') : '';
     }
 
     /**
