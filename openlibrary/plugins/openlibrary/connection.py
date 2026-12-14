@@ -530,34 +530,6 @@ class MigrationMiddleware(ConnectionMiddleware):
         return response
 
 
-class HybridConnection(client.Connection):
-    """Infobase connection made of both local and remote connections.
-
-    The local connection is used for reads and the remote connection is used for writes.
-
-    Used only when ``OL_IN_PROCESS_WRITES=false``, to send writes back to the
-    Infobase service; by default a local connection does both.
-    """
-
-    def __init__(self, reader: client.Connection, writer: client.Connection):
-        client.Connection.__init__(self)
-        self.reader = reader
-        self.writer = writer
-
-    def set_auth_token(self, token):
-        self.reader.set_auth_token(token)
-        self.writer.set_auth_token(token)
-
-    def get_auth_token(self):
-        return self.writer.get_auth_token()
-
-    def request(self, sitename, path, method="GET", data=None):
-        if method == "GET":
-            return self.reader.request(sitename, path, method, data=data)
-        else:
-            return self.writer.request(sitename, path, method, data=data)
-
-
 @functools.cache
 def _update_infobase_config():
     """Updates infobase config when this function is called for the first time.
@@ -574,29 +546,12 @@ def _update_infobase_config():
 
 
 def OLConnection() -> client.Connection | ConnectionMiddleware:
-    """Create a connection to Open Library Infobase, honoring the write-mode flag."""
-
-    def create_local_connection():
-        _update_infobase_config()
-        return cast(
-            client.LocalConnection,
-            client.connect(type="local", **web.config.db_parameters),
-        )
-
-    def create_remote_connection():
-        return cast(
-            client.RemoteConnection,
-            client.connect(type="remote", base_url=config.infobase_server),
-        )
-
-    conn: client.Connection | ConnectionMiddleware
-    if get_settings().in_process_writes:
-        conn = create_local_connection()
-    else:
-        conn = HybridConnection(
-            reader=create_local_connection(),
-            writer=create_remote_connection(),
-        )
+    """Create an in-process connection to Open Library's Infobase."""
+    _update_infobase_config()
+    conn: client.Connection | ConnectionMiddleware = cast(
+        client.LocalConnection,
+        client.connect(type="local", **web.config.db_parameters),
+    )
 
     if (memcache_servers := config.get("memcache_servers")) or get_settings().infobase_cache_to_valkey:
         conn = MemcacheMiddleware(conn, memcache_servers or [])
