@@ -203,6 +203,11 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
     # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
     if settings.smtp_server:
         web.config.smtp_server = settings.smtp_server
+    # web.py turns debug on in any process that isn't a web server, and a database opened while it's on
+    # prints every query. infogami.load_config() copies only a config file's debug here, so a script run
+    # without one needs OL_DEBUG copied too.
+    if settings.debug is not None:
+        web.config.debug = settings.debug
     # The debug feature is on for requests with ?debug=<DEBUG_FEATURE_TOKEN>. Without a token it stays
     # undefined: infogami's queryparam filter with no value would match every request without ?debug.
     if settings.features__debug__value:

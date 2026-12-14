@@ -17,6 +17,7 @@ def restore_config(monkeypatch):
         current = getattr(config, name, None)
         monkeypatch.setattr(config, name, copy.deepcopy(current), raising=False)
     monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
+    monkeypatch.setitem(web.config, "debug", web.config.get("debug"))
 
 
 @pytest.fixture(autouse=True)
@@ -86,6 +87,15 @@ def test_copy_settings_to_infogami_config(monkeypatch):
     copy_settings_to_infogami_config(Settings(from_address="Test <test@example.org>"))
 
     assert config.from_address == "Test <test@example.org>"
+
+
+@pytest.mark.parametrize(("debug", "expected"), [(False, False), (True, True), (None, True)])
+def test_debug_setting_sets_web_config_debug(monkeypatch, debug, expected):
+    monkeypatch.setitem(web.config, "debug", True)
+
+    copy_settings_to_infogami_config(Settings(debug=debug))
+
+    assert web.config.debug is expected
 
 
 @pytest.fixture
