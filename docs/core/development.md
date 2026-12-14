@@ -66,7 +66,7 @@ Shift the ports, not the dependency graph.
 
 **Cover images 404 locally?** Set `coverstore_public_url: https://covers.openlibrary.org/` in `conf/openlibrary.yml` to pull from production instead.
 
-**Cache not clearing?** `docker compose restart valkey` (the `valkey` service holds every cache, `openlibrary/core/async_cache.py`; list its keys with `docker compose exec valkey valkey-cli keys '*'`)
+**Cache not clearing?** See [Local Valkey cache](#local-valkey-cache).
 
 **Config file:** `conf/openlibrary.yml` — add to `.git/info/exclude` so local changes don't show as dirty.
 
@@ -209,19 +209,30 @@ psql -U openlibrary openlibrary < scripts/dev-instance/dev_db.pg_dump   # 2. res
 
 ---
 
-## Memcache
+## Local Valkey cache
 
-Infobase queries are cached in memcache. To inspect in local dev:
+Local Docker Compose stores Infobase documents in Valkey with an `ib:` key prefix.
+From the repository root with the dev stack running, request the example author
+to populate its cache entry, then list document keys and check the entry's TTL.
 
-```python
-docker compose run --rm home python
->>> import yaml
->>> from openlibrary.utils import olmemcache
->>> with open('/openlibrary/conf/openlibrary-docker.yml') as f:
-...     y = yaml.safe_load(f)
->>> mc = olmemcache.Client(y['memcache_servers'])
->>> mc.get('/authors/OL18319A')    # get cached value
->>> mc.delete('/authors/OL18319A') # bust cache entry
+```bash
+curl -fsS http://localhost:8080/authors/OL18319A.json >/dev/null
+docker compose exec -T valkey valkey-cli --scan --pattern 'ib:*'
+docker compose exec -T valkey valkey-cli TTL 'ib:/authors/OL18319A'
+```
+
+`TTL` returns the remaining seconds or `-2` when the key is missing. To evict the
+author's cached document, delete its Valkey key. The next request can repopulate it.
+
+```bash
+docker compose exec -T valkey valkey-cli DEL 'ib:/authors/OL18319A'
+```
+
+To clear the local Valkey cache, restart the service. The default Compose
+configuration disables Valkey persistence.
+
+```bash
+docker compose restart valkey
 ```
 
 ---

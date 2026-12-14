@@ -808,7 +808,7 @@ msgstr ""
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -1431,7 +1431,7 @@ msgstr ""
 msgid "Reviews"
 msgstr ""
 
-#: account/observations.html admin/inspect/memcache.html contribute/admin/project.html.jinja
+#: account/observations.html contribute/admin/project.html.jinja
 msgid "Delete"
 msgstr ""
 
@@ -2306,10 +2306,6 @@ msgstr ""
 msgid "Inspect store"
 msgstr ""
 
-#: admin/menu.html
-msgid "Inspect memcache"
-msgstr ""
-
 #: admin/new_accounts.html.jinja
 #, python-format
 msgid "Accounts under %(age)s old in the newest %(count)s edits, back to %(time)s. Blocked and trusted accounts move to Reviewed. Times are in UTC."
@@ -2648,38 +2644,6 @@ msgstr ""
 
 #: admin/spamwords.html
 msgid "Please enter domains to blacklist in the textarea below, one per line."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "[Admin Center] Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Add one memcache key per line in the text area. Each key must include a '-' as the last character."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "For example, <code>observations-</code> should be entered in the text area if the key is <code>observations</code>."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Keys:"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Result"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "No keys selected."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Not found."
 msgstr ""
 
 #: admin/inspect/store.html
