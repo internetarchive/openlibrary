@@ -46,7 +46,10 @@ function stubFetch(routes = {}) {
     global.fetch = vi.fn(async (url, init = {}) => {
         calls.push({ url, init });
         const reply = routes[`${init.method ?? 'GET'} ${url}`] ?? { body: STATE };
-        return { ok: reply.ok ?? true, status: reply.status ?? (reply.ok === false ? 400 : 200), statusText: '', json: async () => reply.body };
+        if (reply.network) throw new TypeError('Failed to fetch');
+        // `proxy`: an answer from nginx or the firewall, which isn't JSON.
+        const headers = new Headers({ 'content-type': reply.proxy ? 'text/html' : 'application/json' });
+        return { ok: reply.ok ?? true, status: reply.status ?? (reply.ok === false ? 400 : 200), statusText: '', headers, json: async () => reply.body };
     });
 }
 
@@ -605,6 +608,77 @@ describe('ol-cover-manager saving', () => {
         expect(q(el, '.footer .error').textContent).toContain('isn’t a JPG, GIF, PNG or WebP file');
     });
 
+    // Each failure says whether to fix the file, wait, reload, or report it; only the last offers details to copy.
+    test.each([
+        ['no response', { network: true }, 'connection dropped', false],
+        ['400, the record changed', { ok: false, status: 400, body: { detail: '/books/OL1M changed while saving' } }, 'Reload the page', false],
+        ['401', { ok: false, status: 401, body: { detail: 'Authentication required' } }, 'signed out', false],
+        ['403 from Open Library', { ok: false, status: 403, body: { detail: 'Permission denied' } }, 'account can’t change images', false],
+        ['403 from the firewall', { ok: false, status: 403, proxy: true }, 'security filter', true],
+        ['404', { ok: false, status: 404, body: { detail: 'Not found' } }, 'no longer exists', false],
+        ['429', { ok: false, status: 429, body: { status: 429 } }, 'Wait a minute', false],
+        ['460', { ok: false, status: 460, proxy: true }, 'security filter', true],
+        ['500', { ok: false, status: 500, proxy: true }, 'went wrong on our side', true],
+        ['502 from the coverstore', { ok: false, status: 502, body: { detail: 'Upload failed' } }, 'image server didn’t respond', false],
+        ['502 from the proxy', { ok: false, status: 502, proxy: true }, 'Open Library didn’t respond', false],
+        ['504', { ok: false, status: 504, proxy: true }, 'Open Library didn’t respond', false],
+        ['an unexpected status', { ok: false, status: 418, proxy: true }, 'couldn’t be saved', true]
+    ])('%s: says so', async (_name, reply, message, report) => {
+        stubFetch({ 'POST /books/OL1M/covers.json': reply });
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg')]);
+        await el._save();
+        await el.updateComplete;
+        expect(q(el, '.footer .error').textContent).toContain(message);
+        expect(Boolean(q(el, '.footer .error .text-action'))).toBe(report);
+    });
+
+    test('Copy details copies what a bug report needs', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { ok: false, status: 460, proxy: true } });
+        const writeText = vi.fn(async () => {});
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        const el = await mount();
+        el._addFiles([file('c.jpg', 'image/jpeg', 1536 * 1024)]);
+        await el._save();
+        await el.updateComplete;
+        q(el, '.footer .error .text-action').click();
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+        const details = writeText.mock.calls[0][0];
+        expect(details).toContain('Error 460 (blocked before reaching Open Library)');
+        expect(details).toContain('POST /books/OL1M/covers.json');
+        expect(details).toContain('JPEG, 1.5 MB');
+        // Said on the link: a toast would sit under the modal dialog.
+        await vi.waitFor(() => expect(q(el, '.footer .error .text-action').textContent.trim()).toBe('Details copied'));
+        expect(q(el, '.footer [role="status"]').textContent).toBe('Details copied');
+        // Outside the alert, so the new label doesn't read the error out again.
+        expect(q(el, '.footer [role="alert"]').contains(q(el, '.footer .error .text-action'))).toBe(false);
+        delete navigator.clipboard;
+    });
+
+    test('without clipboard access the details are shown to select', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { ok: false, status: 500, body: { detail: 'Internal Server Error' } } });
+        Object.defineProperty(navigator, 'clipboard', {
+            value: {
+                writeText: async () => {
+                    throw new Error('denied');
+                }
+            },
+            configurable: true
+        });
+        const el = await mount();
+        el._remove(STATE.items[3]);
+        await el._save();
+        await el.updateComplete;
+        q(el, '.footer .error .text-action').click();
+        await vi.waitFor(() => expect(q(el, '.error-details')).toBeTruthy());
+        expect(q(el, '.error-details').textContent).toContain('Error 500 (from Open Library)');
+        expect(q(el, '.error-details').textContent).toContain('Server said: Internal Server Error');
+        expect(q(el, '.error-details').textContent).toContain('New images: none');
+        // Focus stays on the link, so a screen reader is told the block appeared.
+        expect(q(el, '.footer [role="status"]').textContent).toContain('shown below the message');
+        delete navigator.clipboard;
+    });
+
     test('“Something else” sends its note', async () => {
         stubFetch({ 'POST /books/OL1M/covers.json': { body: { cover_id: 10 } } });
         const el = await mount();
@@ -664,7 +738,7 @@ describe('ol-cover-manager saving', () => {
         await el._save();
         await el.updateComplete;
         // In the footer, where the sticky footer can't cover it.
-        expect(q(el, '.footer .error').textContent).toContain('couldn’t be saved');
+        expect(q(el, '.footer .error').textContent).toContain('Reload the page');
         expect(el._selected).toBe('suggestion:archive-title');
         expect(el._reason).toBe('better');
     });
@@ -742,6 +816,14 @@ describe('ol-cover-manager analytics', () => {
         const el = await mount();
         el._remove(STATE.items[3]);
         await el._save();
-        expect(events()).toEqual(['Open|change', 'SaveError']);
+        expect(events()).toEqual(['Open|change', 'SaveError|400']);
+    });
+
+    test('a failed save names where it was stopped', async () => {
+        stubFetch({ 'POST /books/OL1M/covers.json': { ok: false, status: 460, proxy: true } });
+        const el = await mount();
+        el._remove(STATE.items[3]);
+        await el._save();
+        expect(events()).toEqual(['Open|change', 'SaveError|460-proxy']);
     });
 });

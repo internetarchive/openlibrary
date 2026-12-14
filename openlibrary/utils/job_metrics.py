@@ -16,7 +16,7 @@ import sys
 import threading
 from typing import Any, Self
 
-import requests
+import httpx
 
 from openlibrary.settings import get_settings
 
@@ -93,8 +93,9 @@ class JobMetrics:
         if not url or not (body := self.render()):
             return
         try:
-            requests.post(url, data=body.encode(), timeout=5).raise_for_status()
-        except requests.RequestException as e:
+            # The URL is inside the cluster; scripts that run setup_requests() export IA's proxy, which refuses it.
+            httpx.post(url, content=body.encode(), timeout=5, trust_env=False).raise_for_status()
+        except httpx.HTTPError as e:
             if not self._warned:
                 self._warned = True
                 logger.warning("Pushing job metrics failed: %s", e)
