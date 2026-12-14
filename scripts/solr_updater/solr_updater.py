@@ -273,8 +273,12 @@ def get_transactions_offset_file(log_offset_file: Path) -> Path:
     return log_offset_file.with_name(f"{log_offset_file.stem}.transactions-offset.json")
 
 
-def read_transactions_offset(path: Path) -> TransactionsOffset:
-    return TransactionsOffset.model_validate_json(path.read_text())
+def read_transactions_offset(path: Path) -> TransactionsOffset | dt.datetime:
+    """Read a saved offset; or, from a file with only ``indexed_through`` (e.g. written by hand to start after a dump), that time (UTC)."""
+    saved = json.loads(path.read_text())
+    if "transaction" not in saved:
+        return parse_start_time(saved["indexed_through"])
+    return TransactionsOffset.model_validate(saved)
 
 
 async def save_transactions_offset(path: Path, offset: TransactionsOffset) -> None:
@@ -286,17 +290,21 @@ def was_written_after(path: Path, other: Path) -> bool:
     return path.exists() and (not other.exists() or path.stat().st_mtime > other.stat().st_mtime)
 
 
-def parse_initial_state(initial_state: str) -> dt.datetime:
-    """Parse a point in time (UTC) from ``2026-11-03``, ``2026-11-03T10:00``, or an Infobase log offset ``2026-11-03:1234``."""
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}:\d+", initial_state):
-        initial_state = initial_state.split(":", maxsplit=1)[0]
-    return dt.datetime.fromisoformat(initial_state)
+def parse_start_time(value: str) -> dt.datetime:
+    """Parse a point in time from ``2026-11-03``, ``2026-11-03T10:00``, ``2026-11-03T10:00Z``, or an Infobase log offset ``2026-11-03:1234``.
+
+    Returns naive UTC, like the ``transaction.created`` and force-update times it's compared with.
+    """
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}:\d+", value):
+        value = value.split(":", maxsplit=1)[0]
+    parsed = dt.datetime.fromisoformat(value)
+    return parsed.astimezone(dt.UTC).replace(tzinfo=None) if parsed.tzinfo else parsed
 
 
 def find_transactions_start(transactions_offset_file: Path, log_offset_file: Path, initial_state: str | None) -> TransactionsOffset | dt.datetime:
     """Find where the transactions source starts: a saved offset, or a point in time (UTC) to look one up.
 
-    In order: its own saved offset, unless the Infobase log source ran after it;
+    In order: its own saved offset (or time), unless the Infobase log source ran after it;
     the beginning of the day the Infobase log source had reached (switching over);
     ``initial_state``; or the beginning of today.
     """
@@ -304,9 +312,9 @@ def find_transactions_start(transactions_offset_file: Path, log_offset_file: Pat
         return read_transactions_offset(transactions_offset_file)
     if log_offset_file.exists():
         logger.info("Switching from the Infobase log; replaying from the beginning of its offset's day")
-        return parse_initial_state(log_offset_file.read_text().strip())
+        return parse_start_time(log_offset_file.read_text().strip())
     if initial_state:
-        return parse_initial_state(initial_state)
+        return parse_start_time(initial_state)
     logger.error("State file %s is not found. Reading transactions from the beginning of today", transactions_offset_file)
     return dt.datetime.combine(dt.datetime.now(dt.UTC).date(), dt.time())
 
@@ -393,7 +401,8 @@ async def run_from_infobase_log(
     if was_written_after(transactions_offset_file, log_offset_file):
         # Switching back from the transactions source. The log can only be addressed by
         # day, so start from the beginning of the day that source had reached.
-        created_at = await get_transaction_created_at(read_transactions_offset(transactions_offset_file).transaction)
+        saved = read_transactions_offset(transactions_offset_file)
+        created_at = saved if isinstance(saved, dt.datetime) else await get_transaction_created_at(saved.transaction)
         day = (created_at or dt.datetime.now(dt.UTC)).date().isoformat()
         logger.info("Switching from the transactions source; replaying the Infobase log from %s", day)
         offset = f"{day}:0"

@@ -312,6 +312,14 @@ class TestFindTransactionsStart:
         self.write(tmp_path, "solr.transactions-offset.json", '{"transaction": 1234, "force_update": 7}')
         assert self.start(tmp_path) == TransactionsOffset(transaction=1234, force_update=7)
 
+    def test_starts_from_a_time_only_offset(self, tmp_path):
+        self.write(tmp_path, "solr.transactions-offset.json", '{"indexed_through": "2026-12-13T00:00:00Z"}')
+        assert self.start(tmp_path) == dt.datetime(2026, 12, 13)
+
+    def test_converts_offset_times_to_utc(self, tmp_path):
+        self.write(tmp_path, "solr.transactions-offset.json", '{"indexed_through": "2026-12-13T00:00:00-08:00"}')
+        assert self.start(tmp_path) == dt.datetime(2026, 12, 13, 8)
+
     def test_switching_from_infobase_replays_its_day(self, tmp_path):
         self.write(tmp_path, "solr.transactions-offset.json", '{"transaction": 1234, "force_update": 7}', old=True)
         self.write(tmp_path, "solr.offset", "2026-11-03:4284441")
