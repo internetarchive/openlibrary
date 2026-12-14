@@ -111,6 +111,30 @@ def test_language_missing_from_the_catalog_fails_the_whole_record(mock_site, doa
     assert "cat" in reply["error"]
 
 
+def test_doab_import_is_not_merged_into_an_edition_with_the_same_isbn_and_title(mock_site, doab_languages, ia_writeback, doab_registered, monkeypatch):
+    # DOAB imports match on their handle only, like other ID_MATCHED_SOURCES, so a print
+    # edition that shares the title, authors and ISBN stays a separate edition.
+    monkeypatch.setattr(add_book, "add_cover", lambda url, ekey, account_key=None: None)
+    rec = _import_record("129910")
+    other = {k: v for k, v in rec.items() if k != "acquisitions"} | {"source_records": ["test:print"], "identifiers": {}}
+    print_edition = load(other)
+    reply = load(rec)
+    assert reply["edition"]["status"] == "created"
+    assert reply["edition"]["key"] != print_edition["edition"]["key"]
+
+
+def test_reimport_matches_by_handle_even_with_changed_metadata(mock_site, doab_languages, ia_writeback, doab_registered, monkeypatch):
+    # A matched re-import attaches a missing cover via update_edition_with_rec_data, which
+    # skips the ALLOWED_COVER_HOSTS check that a first import gets; stub the upload.
+    monkeypatch.setattr(add_book, "add_cover", lambda url, ekey, account_key=None: None)
+    first = load(_import_record("62823"))
+    assert first["edition"]["status"] == "created"
+    retitled = _import_record("62823") | {"title": "A World of Nourishment, Revised"}
+    assert add_book.build_pool(retitled) == {"doab": [first["edition"]["key"]]}
+    second = load(retitled)
+    assert (second["edition"]["key"], second["work"]["key"]) == (first["edition"]["key"], first["work"]["key"])
+
+
 def test_forthcoming_record_imports_without_its_date(mock_site, doab_languages, ia_writeback, doab_registered):
     record = dataclasses.replace(_records()["20.500.12854/62823"], issued=(f"{dt.date.today().year + 1}-03-01",))
     rec = doab.to_import_record(record)
