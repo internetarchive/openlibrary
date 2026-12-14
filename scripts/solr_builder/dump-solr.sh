@@ -16,7 +16,7 @@ if [ "$SOLR_SERVER" == "ol-solr0" ]; then
 elif [ "$SOLR_SERVER" == "ol-solr1" ]; then
     solr_container="solr_builder-solr_prod-1"
     solr_updater_container="openlibrary-solr-next-updater-1"
-    offset_file="solr-next-update.transactions-offset.json"
+    offset_file="solr-next-update.offset"
 else
     echo "Invalid SOLR_SERVER: $SOLR_SERVER"
     exit 1

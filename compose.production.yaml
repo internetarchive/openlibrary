@@ -299,7 +299,6 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
-      - INITIAL_STATE=${SOLR_UPDATER_INITIAL_STATE:-}
       - OSP_DUMP=1
       # No memcached: with no servers, both document cache layers are off and documents come from Postgres.
       # (infobase.yml's cache type must stay memcache: type none fails, because Infobase still passes it the servers.)
@@ -328,7 +327,7 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr1:8983/solr/openlibrary
       - OL_SOLR_NEXT=true
-      - STATE_FILE=solr-next-update.transactions-offset.json
+      - STATE_FILE=solr-next-update.offset
       - TRENDING_OFFSET_FILE=trending-next-update.offset
       - OSP_DUMP=1
       - OL_SENTRY_ENVIRONMENT=testing

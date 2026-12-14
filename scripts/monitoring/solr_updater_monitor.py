@@ -13,13 +13,17 @@ async def get_solr_updater_events(solr_next=False) -> list[GraphiteEvent]:
 
     if solr_next:
         service = "solr-next-updater"
-        offset_file = "solr-next-update.transactions-offset.json"
+        offset_file = "solr-next-update.offset"
         prefix = "stats.ol.solr_next"
 
     solr_offset = bash_run(
         f"docker exec openlibrary-{service}-1 cat /solr-updater-data/{offset_file}",
         capture_output=True,
     ).stdout.strip()
+
+    # Not running, or not started yet: the file holds a start point written by hand.
+    if not solr_offset.startswith("{"):
+        return []
 
     now = int(time.time())
     offset = json.loads(solr_offset)

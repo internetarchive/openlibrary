@@ -50,3 +50,12 @@ async def test_get_solr_updater_events_without_indexed_through():
         pytest.raises(ValueError, match="indexed_through"),
     ):
         await get_solr_updater_events(solr_next=False)
+
+
+@pytest.mark.asyncio
+async def test_get_solr_updater_events_before_the_first_batch():
+    """A start point written by hand isn't an offset yet, so there's nothing to report."""
+    mock_bash_result = MagicMock()
+    mock_bash_result.stdout = "2026-12-01:0\n"
+    with patch("scripts.monitoring.solr_updater_monitor.bash_run", return_value=mock_bash_result):
+        assert await get_solr_updater_events(solr_next=True) == []

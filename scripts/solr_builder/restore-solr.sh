@@ -76,38 +76,28 @@ ssh -t $SOLR_HOST '
 # Wait a bit for it to warm up
 sleep 15
 
-# Download the offset file. Dumps made with the Infobase log source hold a log offset
-# (YYYY-MM-DD:N) instead of the transactions offset (JSON). For those, remove the saved
-# offset and start the updater from the beginning of that day.
-INITIAL_STATE=$(ssh $OL_HOME "
+# Download the offset file. It's the updater's offset (JSON), or for an older dump an
+# Infobase log offset (YYYY-MM-DD:N); the updater starts from that day.
+ssh $OL_HOME "
     set -e
     mkdir -p /tmp/solr
-    wget -q $SOLR_OFFSET_LINK -O /tmp/solr/${OFFSET_FILE}
-    if grep -q '^{' /tmp/solr/${OFFSET_FILE}; then
-        docker run --rm \
-            -v /tmp/solr:/tmp/solr \
-            --volumes-from openlibrary-solr-updater-1 \
-            ubuntu:bionic \
-            cp /tmp/solr/${OFFSET_FILE} /solr-updater-data/solr-update.transactions-offset.json
-    else
-        docker run --rm \
-            --volumes-from openlibrary-solr-updater-1 \
-            ubuntu:bionic \
-            rm -f /solr-updater-data/solr-update.transactions-offset.json
-        cat /tmp/solr/${OFFSET_FILE}
-    fi
-")
-echo "solr-updater initial state: ${INITIAL_STATE:-the transactions offset from the dump}"
+    wget $SOLR_OFFSET_LINK -O /tmp/solr/${OFFSET_FILE}
+    docker run --rm \
+        -v /tmp/solr:/tmp/solr \
+        --volumes-from openlibrary-solr-updater-1 \
+        ubuntu:bionic \
+        cp /tmp/solr/${OFFSET_FILE} /solr-updater-data/solr-update.transactions-offset.json
+"
 
 # Switch the compose.production.yaml file to replace --no-solr-next with --solr-next
 # This will make the solr-updater use the new solr logic
-ssh $OL_HOME "
+ssh $OL_HOME '
     set -e
     sed -i 's/--no-solr-next/--solr-next/' /opt/openlibrary/compose.production.yaml
 
     cd /opt/openlibrary
-    export COMPOSE_FILE='compose.yaml:compose.production.yaml'
-    SOLR_UPDATER_INITIAL_STATE='$INITIAL_STATE' HOSTNAME=\"\$HOSTNAME\" docker compose up -d --no-deps solr-updater
-"
+    export COMPOSE_FILE="compose.yaml:compose.production.yaml"
+    HOSTNAME="$HOSTNAME" docker compose up -d --no-deps solr-updater
+'
 
 echo "Solr restore complete!"

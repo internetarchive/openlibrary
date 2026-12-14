@@ -102,9 +102,9 @@ async def main(
     :param debugger: Wait for a debugger to attach before beginning
     :param exclude_edits_containing: Don't index edits whose record contains this text
     :param solr_url: If wanting to override what's in the config file
-    :param state_file: The JSON file the offset is saved in.
-    :param initial_state: Where to start if there's no saved offset: a UTC date or datetime, or a day as an old Infobase
-        log offset (``2026-11-03:1234``). Defaults to the beginning of today.
+    :param state_file: The file the offset is saved in, as JSON. To set where to start, write a UTC date or datetime,
+        or an old Infobase log offset (``2026-11-03:1234``) for its day, to it instead.
+    :param initial_state: Where to start if there's no state file, in the same formats. Defaults to the beginning of today.
     """
     FORMAT = "%(asctime)-15s %(levelname)s %(message)s"
     logging.basicConfig(level=logging.INFO, format=FORMAT)
@@ -140,10 +140,6 @@ async def write_state(path: str | Path, value: str) -> None:
         await f.write(value)
 
 
-def read_transactions_offset(path: Path) -> TransactionsOffset:
-    return TransactionsOffset.model_validate_json(path.read_text())
-
-
 async def save_transactions_offset(path: Path, offset: TransactionsOffset) -> None:
     await write_state(path, offset.model_dump_json())
 
@@ -158,10 +154,14 @@ def parse_initial_state(initial_state: str) -> dt.datetime:
 def find_transactions_start(transactions_offset_file: Path, initial_state: str | None) -> TransactionsOffset | dt.datetime:
     """Find where to start: the saved offset, or a point in time (UTC) to look one up.
 
-    In order: the saved offset; ``initial_state``; or the beginning of today.
+    In order: the saved offset, or a start point written to the offset file by hand (as the
+    Solr reindex and restore steps do); ``initial_state``; or the beginning of today.
     """
     if transactions_offset_file.exists():
-        return read_transactions_offset(transactions_offset_file)
+        if (saved := transactions_offset_file.read_text().strip()).startswith("{"):
+            return TransactionsOffset.model_validate_json(saved)
+        logger.info("Starting from %s, written to %s", saved, transactions_offset_file)
+        return parse_initial_state(saved)
     if initial_state:
         return parse_initial_state(initial_state)
     logger.error("State file %s is not found. Reading transactions from the beginning of today", transactions_offset_file)

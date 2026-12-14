@@ -30,7 +30,7 @@ openlibrary/solr/utils.py → solr_update()
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```
 
-**solr-updater state file**: the daemon saves its offset (last transaction id and admin force-update request) as JSON in `STATE_FILE`, e.g. `/solr-updater-data/solr-update.transactions-offset.json`, and resumes from it on startup. See [the solr-updater section of index.md](index.md#the-solr-updater-daemon).
+**solr-updater state file**: the daemon saves its offset (last transaction id and admin force-update request) as JSON in `STATE_FILE` (`solr-update.transactions-offset.json`; `solr-next-update.offset` for `solr-next-updater`) and resumes from it on startup. A date written there by hand sets where it starts. See [the solr-updater section of index.md](index.md#the-solr-updater-daemon).
 
 **End-to-end latency**: solr-updater polls with 0–5s latency; Solr's `autoSoftCommit.maxTime` is **60000ms in production**. Combined: **~60–65 seconds** from an OL edit to appearing in search in the happy path.
 
@@ -458,7 +458,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 
 - **`AVAILABILITY_TO_PARAMS` and `constants.js` must stay in sync** — both encode the mapping from UI filter names to Solr `fq` clauses. Editing one without the other causes availability filters to silently mismatch between front-end and back-end.
 
-- **solr-updater offset file loss** — if the offset file in `/solr-updater-data` is lost or corrupted, the updater restarts from the beginning of today, or from `--initial-state` (`SOLR_UPDATER_INITIAL_STATE` in production). This has happened during container restarts where the volume was not persisted.
+- **solr-updater offset file loss** — if the offset file in `/solr-updater-data` is lost or corrupted, the updater restarts from the beginning of today. To choose where it starts, write a date (`2026-11-03`) to the offset file before starting it. This has happened during container restarts where the volume was not persisted.
 
 - **Schema changes require a full reindex** — adding a new field to `managed-schema.xml` doesn't backfill existing documents. The new field only appears on newly indexed documents until a full reindex runs.
 

@@ -21,6 +21,15 @@ class TestFindTransactionsStart:
         (tmp_path / "solr.transactions-offset.json").write_text('{"transaction": 1234, "force_update": 7}')
         assert self.start(tmp_path, "2026-11-02") == TransactionsOffset(transaction=1234, force_update=7)
 
+    @pytest.mark.parametrize(
+        ("written", "expected"),
+        [("2026-11-03:0\n", dt.datetime(2026, 11, 3)), ("2026-11-03", dt.datetime(2026, 11, 3)), ("2026-11-03T10:00", dt.datetime(2026, 11, 3, 10))],
+    )
+    def test_starts_from_a_point_written_to_the_offset_file(self, tmp_path, written, expected):
+        # The Solr reindex steps write e.g. "2026-11-03:0" to solr-next-update.offset before starting solr-next-updater.
+        (tmp_path / "solr.transactions-offset.json").write_text(written)
+        assert self.start(tmp_path, "2026-11-01") == expected
+
     def test_initial_state_takes_an_old_infobase_log_offsets_day(self, tmp_path):
         assert self.start(tmp_path, "2026-11-03:4284441") == dt.datetime(2026, 11, 3)
 
