@@ -155,6 +155,17 @@ def test_dtd_is_rejected_and_entities_never_expand():
         parse_oai_page(payload)
 
 
+@pytest.mark.parametrize(
+    ("number", "start"),
+    [
+        ("101067", "La peur est indissociable"),  # no dc abstract, only the other-language one
+        ("84645", "How can access to machine-generated"),  # both: the dc abstract wins
+    ],
+)
+def test_description_falls_back_to_the_other_language_abstract(number, start):
+    assert to_import_record(_record(number))["description"].startswith(start)
+
+
 def test_title_does_not_pick_up_the_alternative_title():
     record = _record("101067")
     assert record.titles == ("La peur chez les Grecs",)
@@ -230,6 +241,8 @@ def test_editor_only_record_dropped_when_policy_off(monkeypatch):
     assert select_authors(_record("101067"), editors_as_authors=False) == []
     monkeypatch.setattr(doab, "EDITORS_AS_AUTHORS", False)
     assert to_import_record(_record("101067")) is None
+    # Editors marked in the author field are not governed by the policy.
+    assert to_import_record(_record("49594"))["authors"] == [{"name": "Charlene Elliott", "role": "Editor"}]
 
 
 def test_editors_are_not_added_when_there_are_authors():
@@ -237,8 +250,32 @@ def test_editors_are_not_added_when_there_are_authors():
     assert select_authors(record) == [{"name": "Cinzia Pieruccini"}, {"name": "Paola M. Rossi"}]
 
 
-def test_editor_marker_is_stripped_from_author_names():
-    assert [a["name"] for a in select_authors(_record("56611"))] == ["Ramon Arnabat Mata", "Montserrat Duch Plana"]  # codespell:ignore
+@pytest.mark.parametrize(
+    ("number", "expected"),
+    [
+        ("56611", ["Ramon Arnabat Mata", "Montserrat Duch Plana"]),  # codespell:ignore
+        ("49594", ["Charlene Elliott"]),
+        ("48458", ["Heck, Bernhard", "Mayer, Michael"]),
+    ],
+)
+def test_editor_marked_author_names_get_the_editor_role(number, expected):
+    assert select_authors(_record(number)) == [{"name": name, "role": "Editor"} for name in expected]
+
+
+@pytest.mark.parametrize(
+    ("authors", "expected"),
+    [
+        # Shaped like 46701: one plural marker on the last of several author fields.
+        (("Ijsewijn, Jozef", "Roegiers, Jan", "Tournoy, Gilbert (eds)"), [("Ijsewijn, Jozef", True), ("Roegiers, Jan", True), ("Tournoy, Gilbert", True)]),
+        (("Edited by Jane Doe, John Roe, Ann Poe",), [("Jane Doe", True), ("John Roe", True), ("Ann Poe", True)]),
+        (("Doe, Jane", "Roe, Rick (ed.)"), [("Doe, Jane", False), ("Roe, Rick", True)]),
+        (("Doe, Jane", "Roe, Rick (ed.)", "Poe, Ann (eds)"), [("Doe, Jane", False), ("Roe, Rick", True), ("Poe, Ann", True)]),
+        (("Doe, Jane", "Doe, Jane (ed.)", "doe, jane"), [("Doe, Jane", True)]),
+    ],
+)
+def test_editor_markers_across_author_fields(authors, expected):
+    record = dataclasses.replace(_record("62823"), authors=authors)  # synthetic
+    assert select_authors(record) == [{"name": n, "role": "Editor"} if ed else {"name": n} for n, ed in expected]
 
 
 @pytest.mark.parametrize(
@@ -276,18 +313,9 @@ def test_clean_contributor_name(raw, expected):
     assert clean_contributor_name(raw) == expected
 
 
-def test_authors_deduplicated_after_cleaning():
-    record = dataclasses.replace(_record("62823"), authors=("Doe, Jane", "Doe, Jane (ed.)", "doe, jane"))  # synthetic
-    assert select_authors(record) == [{"name": "Doe, Jane"}]
-
-
 def test_authors_that_clean_to_nothing_fall_back_to_editors():
     record = dataclasses.replace(_record("62823"), authors=("(ed.)",), editors=("Roe, Rick",))  # synthetic
     assert select_authors(record) == [{"name": "Roe, Rick", "role": "Editor"}]
-
-
-def test_edited_by_prefix_stripped_from_real_record():
-    assert to_import_record(_record("49594"))["authors"] == [{"name": "Charlene Elliott"}]
 
 
 def _authors(number):
@@ -300,10 +328,6 @@ def test_glued_name_pairs_are_split_in_real_record():
     assert len(names) == 11
     assert names[:3] == ["Breun, Patrick", "Comes, Tina", "Doll, Claus"]  # codespell:ignore
     assert names[-1] == "Unholzer, Matthias"
-
-
-def test_glued_pairs_with_editor_markers_are_split_in_real_record():
-    assert _authors("48458") == ["Heck, Bernhard", "Mayer, Michael"]
 
 
 def test_natural_order_list_is_split_in_real_record():

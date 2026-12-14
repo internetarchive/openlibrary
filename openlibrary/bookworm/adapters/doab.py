@@ -21,9 +21,12 @@ The record's id is its DOAB handle, and imports match on it alone (``doab`` in
 ``add_book.ID_MATCHED_SOURCES``). So the only ISBN emitted is the e-edition's,
 which DOAB marks on the cover bitstream: a print ISBN would be wrong on it.
 
-An edited volume with no ``author`` imports with its editors as authors, each
-carrying ``role: "Editor"`` (as MARC imports do); :data:`EDITORS_AS_AUTHORS`
-turns that off. About a third of DOAB books are editor-only.
+Editors are imported as authors carrying ``role: "Editor"`` (as MARC imports
+do). An edited volume with no ``author`` uses its ``editor`` field, which
+:data:`EDITORS_AS_AUTHORS` turns off; about a third of DOAB books are
+editor-only. Names in the ``author`` field always import, and an editor marker
+on them (``"(ed.)"``, ``"Edited by"``) only sets the role, so that policy never
+drops a book that has authors.
 
 Every DOAB book is open access, so any record with a download link gets an
 open-access acquisition, whatever licence text DOAB gives.
@@ -82,6 +85,8 @@ _ASCII_DIGITS_RE: Final = re.compile(r"[0-9]+")
 _CLASSIFICATION_CODE_RE: Final = re.compile(r"^[0-9A-Z][0-9A-Z.]*\s+")
 # English, German (Hrsg.), French (dir.), Spanish (coord.), Portuguese (org.) and Italian (a cura di) markers, all seen in DOAB.
 _EDITOR_SUFFIX_RE: Final = re.compile(r"\s*[(\[](?:eds?\.?(?: lit\.)?|editors?|hrsg\.?|dir\.?|coords?\.?|orgs?\.?|a cura di)[)\]]\s*$", re.IGNORECASE)
+# "Doe, J., Roe, R., Poe, P. (eds)": a plural marker on the last name alone names every person in the list.
+_PLURAL_EDITOR_SUFFIX_RE: Final = re.compile(r"[(\[](?:eds\.?|editors|coords\.?|orgs\.?)[)\]]\s*$", re.IGNORECASE)
 _EDITOR_PREFIX_RE: Final = re.compile(r"^\s*(?:edited by|ed\. by|hrsg\. von|herausgegeben von|sous la direction de|a cura di)(?:\s+|$)", re.IGNORECASE)
 _BARE_CODE_RE: Final = re.compile(r"[0-9A-Z.]+")
 
@@ -286,7 +291,8 @@ def _parse_record(md: ET._Element, handle: str) -> DoabRecord:
         publishers=_texts(_publisher_names(md)),
         places=_texts(_xoai_values(md, "oapen", "place", "publication")),
         pages=_xoai_values(md, "oapen", "pages"),
-        abstracts=_texts(_xoai_values(md, "dc", "description", "abstract")),
+        # Many records keep their only abstract, in the book's own language, under otherlanguage.
+        abstracts=_texts(_xoai_values(md, "dc", "description", "abstract")) or _texts(_xoai_values(md, "oapen", "abstract", "otherlanguage")),
         classifications=_texts(_xoai_values(md, "dc", "subject", "classification")),
         keywords=_texts(_xoai_values(md, "dc", "subject", "other")),
         series=_texts(_xoai_values(md, "dc", "relation", "ispartofseries")),
@@ -370,19 +376,41 @@ def select_title(record: DoabRecord) -> tuple[str | None, str | None]:
 
 
 def select_authors(record: DoabRecord, *, editors_as_authors: bool | None = None) -> list[dict[str, str]]:
-    """Authors, or (by policy) the editors of an edited volume with ``role: "Editor"``.
+    """Authors, or (by policy) the editors of an edited volume, editors with ``role: "Editor"``.
 
     Names otherwise pass through as DOAB gives them (add_book flips
-    ``"Last, First"``); only a trailing ``"(ed.)"``, which some records put on
-    the author field, is removed.
+    ``"Last, First"``); an editor marker on an author name is removed and sets
+    the role instead.
     """
     if editors_as_authors is None:
         editors_as_authors = EDITORS_AS_AUTHORS
-    if authors := _clean_names(record.authors):
-        return [{"name": name} for name in authors]
+    if authors := _author_names(record.authors):
+        return [{"name": name, "role": EDITOR_ROLE} if is_editor else {"name": name} for name, is_editor in authors]
     if editors_as_authors and (editors := _clean_names(record.editors)):
         return [{"name": name, "role": EDITOR_ROLE} for name in editors]
     return []
+
+
+def _is_editor_marked(name: str) -> bool:
+    return bool(_EDITOR_PREFIX_RE.search(name) or _EDITOR_SUFFIX_RE.search(name))
+
+
+def _author_names(fields: Iterable[str]) -> list[tuple[str, bool]]:
+    """``(name, is_editor)`` for each person in the author fields, de-duplicated like :func:`_clean_names`."""
+    people: list[tuple[str, str, bool]] = []  # (raw part, cleaned name, marked)
+    for raw in fields:
+        parts = split_packed_names(raw)
+        # A natural-order list is split after its marker is stripped, so "Edited by A, B, C" marks every part.
+        whole_field_marked = _is_editor_marked(raw) and not any(_is_editor_marked(p) for p in parts)
+        people.extend((p, name, whole_field_marked or _is_editor_marked(p)) for p in parts if (name := clean_contributor_name(p)))
+    if len(people) > 1 and _PLURAL_EDITOR_SUFFIX_RE.search(people[-1][0]) and not any(marked for _, _, marked in people[:-1]):
+        people = [(raw, name, True) for raw, name, _ in people]
+    merged: dict[str, tuple[str, bool]] = {}
+    for _, name, marked in people:
+        key = name.casefold()
+        first_name, was_marked = merged.get(key, (name, False))
+        merged[key] = (first_name, was_marked or marked)
+    return list(merged.values())
 
 
 def _clean_names(names: Iterable[str]) -> list[str]:
