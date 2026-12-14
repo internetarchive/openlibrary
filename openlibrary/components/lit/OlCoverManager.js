@@ -1542,11 +1542,11 @@ export class OlCoverManager extends LitElement {
     _renderFooter(empty = false) {
         let status;
         if (this._error) {
-            status = html`<p class="status error" role="alert">
+            // The alert holds only the message: inside it, the button's label change would re-read the whole error.
+            status = html`<p class="status error">
                     <ol-icon name="triangle-alert" size="sm"></ol-icon>
                     <span
-                        >${this._error}
-                        ${
+                        ><span role="alert">${this._error}</span> ${
                             this._errorDetails
                                 ? html`<button type="button" class="text-action" @click=${this._copyErrorDetails}>
                                       ${this._t(this._detailsCopied ? 'detailsCopied' : 'copyDetails')}

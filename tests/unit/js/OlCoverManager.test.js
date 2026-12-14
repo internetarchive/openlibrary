@@ -650,6 +650,8 @@ describe('ol-cover-manager saving', () => {
         // Said on the link: a toast would sit under the modal dialog.
         await vi.waitFor(() => expect(q(el, '.footer .error .text-action').textContent.trim()).toBe('Details copied'));
         expect(q(el, '.footer [role="status"]').textContent).toBe('Details copied');
+        // Outside the alert, so the new label doesn't read the error out again.
+        expect(q(el, '.footer [role="alert"]').contains(q(el, '.footer .error .text-action'))).toBe(false);
         delete navigator.clipboard;
     });
 
