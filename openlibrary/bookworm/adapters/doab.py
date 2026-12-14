@@ -560,13 +560,14 @@ def parse_pages(values: Iterable[str]) -> tuple[int | None, str | None]:
 
 def strip_classification_prefix(value: str) -> str | None:
     """The readable leaf of a Thema/BIC path: ``"thema EDItEUR::M ...::MJG Endocrinology"`` -> ``"Endocrinology"``."""
-    value = value.strip()
-    if "::" in value:
-        value = _CLASSIFICATION_CODE_RE.sub("", value.split("::")[-1].strip())
-    # A bare code ("LNB", or a code-only leaf) names nothing a reader can use.
-    if _BARE_CODE_RE.fullmatch(value):
+    leaf = value.rsplit("::", maxsplit=1)[-1].strip()
+    # A bare code ("LNB", or a code-only leaf) names nothing a reader can use. It is checked before the
+    # code prefix is stripped, so an all-caps label after a code ("MJCJ2 AIDS") is kept.
+    if _BARE_CODE_RE.fullmatch(leaf):
         return None
-    return value or None
+    if "::" in value:
+        leaf = _CLASSIFICATION_CODE_RE.sub("", leaf)
+    return leaf or None
 
 
 def subjects_from(record: DoabRecord) -> list[str]:

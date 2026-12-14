@@ -550,6 +550,7 @@ def test_parse_pages(values, expected):
         ),
         ("Economics", "Economics"),
         ("thema EDItEUR::M Medicine::MJG", None),  # a code-only leaf
+        ("thema EDItEUR::M Medicine::MJCJ2 AIDS", "AIDS"),  # synthetic: an all-caps label after the code
         ("LNB", None),  # bare Thema codes, seen in DOAB
         ("1.2", None),
         ("COVID-19", "COVID-19"),
