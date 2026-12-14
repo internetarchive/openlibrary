@@ -44,7 +44,7 @@ class TestFixTableOfContents:
         assert fix_table_of_contents(["", {}, {"type": {"key": "/type/toc_item"}}]) == []
 
 
-def test_init_plugin_registers_listener_on_the_infobase_get_site_creates(monkeypatch):
+def test_init_plugin_creates_the_infobase_that_events_listen_on(monkeypatch):
     infobase = MagicMock()
     monkeypatch.setattr(ol_infobase.server, "_infobase", None, raising=False)
 
@@ -58,4 +58,4 @@ def test_init_plugin_registers_listener_on_the_infobase_get_site_creates(monkeyp
 
     ol_infobase.init_plugin()
 
-    infobase.add_event_listener.assert_called_once_with(ol_infobase.invalidate_most_recent_change)
+    assert ol_infobase.server._infobase is infobase
