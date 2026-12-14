@@ -19,6 +19,7 @@ def infobase_configs(monkeypatch):
         monkeypatch.setattr(config, name, None, raising=False)
     monkeypatch.setattr(config, "infobase", {}, raising=False)
     monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
+    monkeypatch.setitem(web.config, "debug", web.config.get("debug"))
     monkeypatch.setattr("openlibrary.settings._settings", None)
     return infobase_configs
 
