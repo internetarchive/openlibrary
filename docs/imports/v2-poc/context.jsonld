@@ -1,0 +1,58 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@base": "https://openlibrary.org/",
+    "@vocab": "https://openlibrary.org/terms/",
+
+    "schema": "https://schema.org/",
+    "prov": "http://www.w3.org/ns/prov#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "ol": "https://openlibrary.org/terms/",
+
+    "key": "@id",
+    "type": { "@id": "rdf:type", "@type": "@id" },
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "op": "ol:op",
+    "conformsTo": { "@id": "dcterms:conformsTo", "@type": "@id" },
+
+    "source_records": { "@id": "prov:wasDerivedFrom", "@container": "@set" },
+
+    "title": "schema:name",
+    "subtitle": "schema:alternativeName",
+    "description": "schema:description",
+    "bio": "schema:description",
+    "name": "schema:name",
+    "alternate_names": { "@id": "schema:alternateName", "@container": "@set" },
+    "birth_date": "schema:birthDate",
+    "death_date": "schema:deathDate",
+
+    "authors": { "@id": "schema:author", "@container": "@set" },
+    "subjects": { "@id": "schema:about", "@container": "@set" },
+    "publishers": { "@id": "schema:publisher", "@container": "@set" },
+    "publish_date": "schema:datePublished",
+    "number_of_pages": "schema:numberOfPages",
+    "languages": { "@id": "schema:inLanguage", "@container": "@set" },
+    "covers": { "@id": "schema:image", "@container": "@set" },
+    "links": { "@id": "schema:sameAs", "@container": "@set" },
+    "isbn_10": "schema:isbn",
+    "isbn_13": "schema:isbn",
+
+    "role": "ol:role",
+    "as": "ol:as",
+    "entity_type": "ol:entity_type",
+    "genres": { "@id": "ol:genre", "@container": "@set" },
+    "first_publish_date": "ol:first_publish_date",
+    "publish_places": { "@id": "ol:publish_place", "@container": "@set" },
+    "pagination": "ol:pagination",
+    "physical_format": "ol:physical_format",
+    "series": { "@id": "ol:series", "@container": "@set" },
+    "by_statement": "ol:by_statement",
+    "lc_classifications": { "@id": "ol:lc_classification", "@container": "@set" },
+    "lccn": { "@id": "ol:lccn", "@container": "@set" },
+    "oclc_numbers": { "@id": "ol:oclc_number", "@container": "@set" },
+    "ocaid": "ol:ocaid",
+    "identifiers": "ol:identifiers",
+    "remote_ids": "ol:remote_ids",
+    "notes": "ol:notes"
+  }
+}

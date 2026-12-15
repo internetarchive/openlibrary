@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library v2 typed create (JSON-LD) — Work",
+  "description": "Create a new Work (op=create, type=/type/work) as a self-describing JSON-LD document. Additive to the v1 typed create (create.work.schema.json): adds the @context / conformsTo linked-data envelope and roots provenance at the Work. May nest new or existing Authors and Editions. Alpha; always needs_review.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "title"
+  ],
+  "properties": {
+    "@context": {
+      "description": "A JSON-LD context: the published context IRI, an inline context object, or an array mixing both.",
+      "type": ["string", "object", "array"]
+    },
+    "conformsTo": {
+      "description": "The IRI of the schema this Patch declares itself valid against (self-describing dispatch).",
+      "type": "string"
+    },
+    "op": {
+      "enum": [
+        "create"
+      ]
+    },
+    "type": {
+      "$ref": "create.definitions.json#/definitions/type_work"
+    },
+    "title": {
+      "$ref": "work.schema.json#/properties/title"
+    },
+    "subtitle": {
+      "$ref": "work.schema.json#/properties/subtitle"
+    },
+    "covers": {
+      "$ref": "work.schema.json#/properties/covers"
+    },
+    "links": {
+      "$ref": "work.schema.json#/properties/links"
+    },
+    "subjects": {
+      "$ref": "work.schema.json#/properties/subjects"
+    },
+    "genres": {
+      "$ref": "work.schema.json#/properties/genres"
+    },
+    "lc_classifications": {
+      "$ref": "work.schema.json#/properties/lc_classifications"
+    },
+    "first_publish_date": {
+      "$ref": "work.schema.json#/properties/first_publish_date"
+    },
+    "description": {
+      "$ref": "work.schema.json#/properties/description"
+    },
+    "notes": {
+      "$ref": "work.schema.json#/properties/notes"
+    },
+    "source_records": {
+      "$ref": "edition.schema.json#/properties/source_records"
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "$ref": "create.definitions.json#/definitions/author_node"
+      }
+    },
+    "editions": {
+      "type": "array",
+      "items": {
+        "$ref": "create.definitions.json#/definitions/edition_node"
+      }
+    }
+  }
+}
