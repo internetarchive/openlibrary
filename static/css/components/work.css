@@ -319,10 +319,11 @@ a.section-anchor--no-height {
   font-size: var(--font-size-body-medium);
   word-break: break-word;
   text-align: center;
+  text-wrap: balance;
   min-width: 100px;
 }
 
-.edition-omniline-item div {
+.edition-omniline-item .edition-omniline-item-label {
   margin-bottom: 4px;
   font-size: var(--font-size-label-medium);
   color: var(--color-text-secondary);
@@ -339,6 +340,12 @@ a.section-anchor--no-height {
 
 .edition-omniline h4:last-child {
   padding-right: 0;
+}
+
+.edition-omniline-item .edition-omniline-item-contents {
+  flex-grow: 1;
+  display: flex;
+  align-items: center;
 }
 
 @media only screen and (min-width: 768px) {
