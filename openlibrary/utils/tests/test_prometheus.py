@@ -267,6 +267,7 @@ def backend_sample(name, server, backend):
         ("infobase", "infobase"),
         ("memcache", "memcache"),
         ("memcache.set_multi", "memcache"),
+        ("valkey", "valkey"),
         ("db", "db"),
         ("db-legacy", "db"),
         ("db-checkout", None),

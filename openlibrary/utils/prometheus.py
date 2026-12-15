@@ -150,17 +150,17 @@ def response_type(status: str, content_type: str) -> Literal["redirect", "html",
 
 
 def backend(name: str) -> str | None:
-    """The backend service a timing is for: ``infobase``, ``memcache``, ``db``, ``solr`` or ``ia``; None if it isn't one.
+    """The backend service a timing is for: ``infobase``, ``memcache``, ``valkey``, ``db``, ``solr`` or ``ia``; None if it isn't one.
 
     ``name`` is a web.py infogami stat (``memcache.get``, ``infobase``, ``db``) or a Server-Timing metric
-    (``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
+    (``valkey``, ``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
     request as ``ia-metadata`` too. So is ``db-checkout``, waiting for a pool connection, which isn't a query.
 
     >>> backend("memcache.get_multi"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
     ('memcache', 'db', 'ia', None)
     """
     name = name.split(".", maxsplit=1)[0]
-    if name in ("infobase", "memcache", "solr", "db"):
+    if name in ("infobase", "memcache", "valkey", "solr", "db"):
         return name
     if name == "db-legacy":
         return "db"

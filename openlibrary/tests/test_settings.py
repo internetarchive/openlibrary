@@ -177,7 +177,7 @@ def test_nested_default_fills_a_gap(monkeypatch, copy_env_to_config):
         "user_root": "/people/",
         "verify_user_email": True,
         "plugins": ["openlibrary.olbase"],
-        "cache": {"type": "memcache"},
+        "cache": {"type": "valkey"},
         "use_transaction_details_table": True,
     }
 
