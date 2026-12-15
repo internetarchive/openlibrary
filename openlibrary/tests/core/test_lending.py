@@ -254,9 +254,9 @@ def test_get_loan_queries_ia_once(monkeypatch):
 @pytest.mark.usefixtures("request_context_fixture")
 class TestGetLoanHistoryData:
     """parse_s3_cookie() is annotated `dict | None` and legitimately returns
-    None for a patron with no `s3` cookie. s3_loan_api() then does
-    `s3_keys | kwargs`, which raises
-    TypeError: unsupported operand type(s) for |: 'NoneType' and 'dict'.
+    None for a patron with no `s3` cookie. s3_loan_api() raises on a call with
+    neither s3_keys nor a bearer_token rather than issue an unauthenticated
+    loan request.
 
     This matters because /account/loans calls get_loan_history_data() directly
     and is not wrapped in a try/except, so the whole page 500s -- a page that
@@ -283,7 +283,7 @@ class TestGetLoanHistoryData:
 
     def test_real_s3_loan_api_cannot_take_none_keys(self):
         """Documents why the guard above is needed, at the boundary itself."""
-        with pytest.raises(TypeError):
+        with pytest.raises(ValueError, match="s3_keys or a bearer_token"):
             lending.s3_loan_api(s3_keys=None, action="user_borrow_history", limit=1)
 
     def test_still_queries_ia_when_s3_keys_are_present(self):
@@ -413,3 +413,44 @@ class TestReadButtonMacro:
         html = render(listen=True, edition_key="OL1M", in_carousel=True)
         assert html.select_one("a.cta-btn")
         assert not html.select_one("ol-popover")
+
+
+class TestS3LoanApiBearer:
+    """s3_loan_api can authorize a loan with a scoped bearer token instead of
+    posting the patron's S3 access/secret keys (issue #15059)."""
+
+    def _patch_session(self):
+        mock_post = AsyncMock()
+        response = AsyncMock()
+        response.status_code = 200
+        response.raise_for_status = Mock()
+        mock_post.return_value = response
+        return patch("openlibrary.core.ia.get_async_session", return_value=SimpleNamespace(post=mock_post)), mock_post
+
+    @pytest.mark.asyncio
+    async def test_bearer_token_sent_as_authorization_header(self):
+        ctx, mock_post = self._patch_session()
+        with ctx:
+            await lending.s3_loan_api_async(ocaid="book1", action="browse_book", bearer_token="atk-123")
+        headers = mock_post.call_args.kwargs["headers"]
+        assert headers["authorization"] == "Bearer atk-123"
+
+    @pytest.mark.asyncio
+    async def test_bearer_path_does_not_post_s3_keys(self):
+        ctx, mock_post = self._patch_session()
+        with ctx:
+            await lending.s3_loan_api_async(ocaid="book1", action="browse_book", bearer_token="atk-123")
+        body = mock_post.call_args.kwargs["data"]
+        assert "access" not in body
+        assert "secret" not in body
+
+    @pytest.mark.asyncio
+    async def test_s3_fallback_still_posts_keys_when_no_bearer(self):
+        ctx, mock_post = self._patch_session()
+        with ctx:
+            await lending.s3_loan_api_async({"access": "a", "secret": "s"}, ocaid="book1", action="browse_book")
+        body = mock_post.call_args.kwargs["data"]
+        assert body["access"] == "a"
+        assert body["secret"] == "s"
+        # No bearer header on the S3 fallback path.
+        assert "authorization" not in {k.lower(): v for k, v in (mock_post.call_args.kwargs.get("headers") or {}).items()}

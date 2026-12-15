@@ -313,6 +313,48 @@ class TestAccountLoginSetCookies:
         mock_web.setcookie.assert_called_once_with("session", "abc123", expires="")
 
 
+class TestSetScopedRefreshCookie:
+    """Storing the scoped OAuth2 refresh token (issued by xauthn at login) (#15059)."""
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_flag_off_stores_nothing(self, mock_web):
+        with mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", False):
+            account._set_scoped_refresh_cookie("rt-1")
+        mock_web.setcookie.assert_not_called()
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_no_refresh_token_stores_nothing(self, mock_web):
+        # An S3-key login has no xauthn step and thus no refresh token; the loan
+        # path falls back to the s3 cookie.
+        with mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True):
+            account._set_scoped_refresh_cookie(None)
+        mock_web.setcookie.assert_not_called()
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_stores_encrypted_refresh_cookie(self, mock_web):
+        with (
+            mock.patch("openlibrary.plugins.upstream.account.encrypt_token", return_value="ENC") as enc,
+            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
+        ):
+            account._set_scoped_refresh_cookie("rt-1", remember=True)
+        enc.assert_called_once_with("rt-1")
+        name, value = mock_web.setcookie.call_args[0]
+        assert name == account.oauth2_client.REFRESH_TOKEN_COOKIE
+        assert value == "ENC"
+        assert mock_web.setcookie.call_args.kwargs["httponly"] is True
+        assert mock_web.setcookie.call_args.kwargs["secure"] is True
+        assert mock_web.setcookie.call_args.kwargs["expires"] == 3600 * 24 * 365
+
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_no_remember_uses_session_expiry(self, mock_web):
+        with (
+            mock.patch("openlibrary.plugins.upstream.account.encrypt_token", return_value="ENC"),
+            mock.patch.object(account.oauth2_client, "config_scoped_bearer_enabled", True),
+        ):
+            account._set_scoped_refresh_cookie("rt-1", remember=False)
+        assert mock_web.setcookie.call_args.kwargs["expires"] == ""
+
+
 class TestAccountLoginRedirect:
     def setup_method(self):
         self._req_context_token = req_context.set(

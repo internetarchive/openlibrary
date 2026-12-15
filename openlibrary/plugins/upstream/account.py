@@ -30,11 +30,12 @@ from openlibrary.accounts import (
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
+    encrypt_token,
     valid_email,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
-from openlibrary.core import lending, stats
+from openlibrary.core import lending, oauth2_client, stats
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
@@ -497,6 +498,28 @@ def _set_login_cookies(
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
 
 
+def _set_scoped_refresh_cookie(refresh_token: str | None, remember: bool = False) -> None:
+    """Store the scoped OAuth2 refresh token (issued by xauthn alongside the S3
+    keypair at login) encrypted in a cookie, so loans can be authorized with
+    short-lived bearer tokens instead of the patron's S3 keys (#15059).
+
+    Flag-gated: with the flag off, or with no refresh token (e.g. an S3-key
+    login, which has no xauthn step), nothing is stored and the loan path falls
+    back to the S3 cookie. Stored the same way as the "s3" cookie above.
+    """
+    if not (oauth2_client.config_scoped_bearer_enabled and refresh_token):
+        return
+    expires = 3600 * 24 * 365 if remember else ""
+    web.setcookie(
+        oauth2_client.REFRESH_TOKEN_COOKIE,
+        encrypt_token(refresh_token),
+        expires=expires,
+        secure=True,
+        httponly=True,
+        samesite="Lax",
+    )
+
+
 class account_login_otp_issue(delegate.page):
     path = "/account/login/otp/issue"
 
@@ -531,9 +554,11 @@ class account_login_otp_redeem(delegate.page):
         values = result.get("values", {})
         # Graceful migration: use S3 keys if redeem_otp returned them directly (current
         # xauthn behavior); fall through to issue_key once #12942 is deployed to prod.
+        refresh_token = values.get("refresh_token")
         if not (s3_keys := values.get("s3")):
-            token = values.get("token")
-            s3_keys = InternetArchiveAccount.issue_s3_key(email=i.email, token=token)
+            key_response = InternetArchiveAccount.issue_key(email=i.email, token=values.get("token"))
+            s3_keys = key_response.get("s3")
+            refresh_token = refresh_token or key_response.get("refresh_token")
         if not s3_keys:
             return delegate.RawText(json.dumps({"error": "otp_redeem_incomplete"}))
         access = s3_keys["access"]
@@ -549,6 +574,7 @@ class account_login_otp_redeem(delegate.page):
             return delegate.RawText(json.dumps({"error": error}))
         email = audit.get("ia_email") or audit.get("ol_email")
         _set_login_cookies(audit, OpenLibraryAccount.get_by_email(email))
+        _set_scoped_refresh_cookie(refresh_token)
         redirect = i.redirect
         # Reject non-path redirects (open redirect prevention) and login loops
         _blacklist = ["/account/login", "/account/create"]
@@ -670,6 +696,7 @@ class account_login(delegate.page):
 
         ol_account = OpenLibraryAccount.get_by_email(email)
         _set_login_cookies(audit, ol_account, remember=remember)
+        _set_scoped_refresh_cookie(audit.get("refresh_token"), remember=remember)
 
         if ol_account and web.cookies().get("pda"):
             add_flash_message(

@@ -1,5 +1,6 @@
 """Handlers for borrowing books"""
 
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -12,6 +13,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 import web
+from cryptography.fernet import Fernet
 from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
 
@@ -23,11 +25,12 @@ from infogami.utils.view import (
     public,
 )
 from openlibrary import accounts
-from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.accounts.model import OpenLibraryAccount, parse_refresh_token_cookie, parse_s3_cookie
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     lending,
     models,  # noqa: F401 side effects may be needed
+    oauth2_client,
     stats,
 )
 from openlibrary.core.jinja import render_jinja_template
@@ -153,7 +156,7 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, refresh_cookie: str | None = None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
     """Shared /borrow logic for both the web.py handler (via the
     handle_borrow sync bridge) and the FastAPI route (awaits directly).
 
@@ -165,6 +168,11 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
         background thread, where web.ctx isn't populated.
+    :param refresh_cookie: Optional OAuth2 refresh-token cookie, read by the
+        caller like s3_cookie. When the scoped-bearer feature is enabled and
+        this resolves to a token, the loan is authorized with a short-lived
+        bearer token and the BookReader is opened with that token in the URL,
+        in place of the S3 keys and the HMAC BookReaderAuth link.
     :param is_post: Whether the request was a POST. The state-changing
         actions run only on POST; see the guard below.
     """
@@ -266,9 +274,16 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             redirect_url += "&_autoReadAloud=" + i.auto_read_aloud
         return BorrowRedirect(redirect_url, clear_login_cookie=True)
 
+    # Logged in with credentials: resolve a scoped bearer token if enabled. Done
+    # after the guard so a throwaway login bounce never mints one; a failure
+    # leaves bearer_token None and the loan uses the S3 keys.
+    bearer_token = None
+    if oauth2_client.config_scoped_bearer_enabled and (refresh_token := parse_refresh_token_cookie(refresh_cookie)):
+        bearer_token = await oauth2_client.access_token_from_refresh_async(refresh_token)
+
     if action == "return":
         with contextlib.suppress(lending.PatronAccessException):
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan")
+            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan", bearer_token=bearer_token)
 
         title = edition.title or _("this book")
 
@@ -281,14 +296,14 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         return BorrowRedirect(edition_redirect, flash=flash)
     elif action == "join-waitinglist":
         lending.get_cached_user_waiting_loans.memcache_delete_by_args(user.key)  # invalidate cache for user waiting loans
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
+        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist", bearer_token=bearer_token)
         stats.increment("ol.loans.joinWaitlist")
         # 303, not 301: this is the result of a POST, so the redirect is
         # per-request and must not be cached against the borrow URL.
         return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
         lending.get_cached_user_waiting_loans.memcache_delete_by_args(user.key)  # invalidate cache for user waiting loans
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
+        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist", bearer_token=bearer_token)
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
 
@@ -300,7 +315,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             return BorrowRedirect(error_redirect)
 
         try:
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
+            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access, bearer_token=bearer_token)
             stats.increment("ol.loans.bookreader")
             stats.increment("ol.loans.%s" % borrow_access)
         except lending.PatronAccessException:
@@ -322,12 +337,16 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         loans = lending.get_loans_of_user(user.key)
         for loan in loans:
             if loan["book"] == edition.key:
+                # In bearer mode the link carries an encrypted iaBearer instead
+                # of iaAuthToken, so Petabox authorizes a book-scoped session
+                # rather than minting a full Archive.org one.
                 return BorrowRedirect(
                     make_bookreader_auth_link(
                         loan["_key"],
                         edition.ocaid,
                         bookPath,
                         ia_userid=ia_itemname,
+                        bearer_token=bearer_token,
                     )
                 )
 
@@ -364,7 +383,8 @@ class borrow(delegate.page):
         )
         params = BorrowParams.from_web_input(i)
         s3_cookie = web.cookies().get("s3")
-        result = handle_borrow(key, params, s3_cookie=s3_cookie, is_post=is_post)
+        refresh_cookie = web.cookies().get(oauth2_client.REFRESH_TOKEN_COOKIE)
+        result = handle_borrow(key, params, s3_cookie=s3_cookie, refresh_cookie=refresh_cookie, is_post=is_post)
 
         match result:
             case BorrowNotFound():
@@ -526,10 +546,35 @@ def make_ia_token(item_id: str, expiry_seconds: int) -> str:
     return token
 
 
-def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> str:
+def _seal_bearer(bearer_token: str, ia_userid: str, expiry_seconds: int) -> str:
+    """Encrypt a scoped bearer token for a single BookReaderAuth handoff.
+
+    The Fernet key is derived from the existing ``ia_hash`` HMAC -- keyed on the
+    ``ia_access_secret`` Open Library and Petabox already share, over
+    ``ia_userid`` and the same ``timestamp`` returned in the URL -- so Petabox
+    recomputes the identical key and decrypts. The bearer never travels in the
+    clear; the URL carries only the timestamp and ciphertext, and no new secret
+    is provisioned.
+    """
+    timestamp = int(time.time() + expiry_seconds)
+    # The "bearer-" prefix domain-separates this HMAC from make_ia_token's, whose
+    # digest over the same (ia_userid, timestamp) is published in cleartext as
+    # iaAuthToken; without the prefix, anyone who observed an iaAuthToken could
+    # recompute this Fernet key. Petabox must prepend the same prefix.
+    seed = ia_hash("bearer-%s-%d" % (ia_userid, timestamp)).encode("utf-8")
+    key = base64.urlsafe_b64encode(hashlib.sha256(seed).digest())
+    ciphertext = Fernet(key).encrypt(bearer_token.encode("utf-8")).decode("utf-8")
+    return "%d-%s" % (timestamp, ciphertext)
+
+
+def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None, bearer_token=None) -> str:
     """
     Generate a link to BookReaderAuth.php that starts the BookReader
-    with the information to initiate reading a borrowed book
+    with the information to initiate reading a borrowed book.
+
+    In bearer mode (``bearer_token`` set) the link carries ``iaBearer`` -- the
+    scoped bearer token, encrypted -- in place of ``iaAuthToken``, so Petabox
+    authorizes a book-scoped session instead of minting a full Archive.org one.
     """
     auth_link = "https://%s/bookreader/BookReaderAuth.php?" % bookreader_host
     params = {
@@ -538,9 +583,13 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
         "id": item_id,
         "bookPath": book_path,
         "iaUserId": ia_userid,
-        "iaAuthToken": make_ia_token(ia_userid, READER_AUTH_SECONDS),
     }
+    if bearer_token:
+        params["iaBearer"] = _seal_bearer(bearer_token, ia_userid, READER_AUTH_SECONDS)
+    else:
+        params["iaAuthToken"] = make_ia_token(ia_userid, READER_AUTH_SECONDS)
     return auth_link + urllib.parse.urlencode(params)
 
 
 lending.setup(config)
+oauth2_client.setup(config)

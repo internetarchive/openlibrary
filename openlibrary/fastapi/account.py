@@ -26,10 +26,11 @@ from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
     encrypt_s3_keys,
+    encrypt_token,
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import stats
+from openlibrary.core import oauth2_client, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
@@ -358,6 +359,20 @@ def _set_login_cookies_on_response(
         response.set_cookie(
             "s3",
             token,
+            max_age=expires,
+            httponly=True,
+            secure=_cookie_secure(),
+            samesite="lax",
+        )
+
+    # Encrypted scoped OAuth2 refresh-token cookie (#15059), mirroring web.py's
+    # _set_scoped_refresh_cookie: flag-gated, stored like the s3 cookie. Without
+    # this, a patron who logs in through this mounted FastAPI route never gets
+    # the cookie and lending silently stays on the S3-key path.
+    if oauth2_client.config_scoped_bearer_enabled and (refresh_token := audit.get("refresh_token")):
+        response.set_cookie(
+            oauth2_client.REFRESH_TOKEN_COOKIE,
+            encrypt_token(refresh_token),
             max_age=expires,
             httponly=True,
             secure=_cookie_secure(),

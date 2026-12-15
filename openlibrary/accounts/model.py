@@ -148,6 +148,22 @@ def parse_s3_cookie(s3_cookie: str | None) -> dict | None:
         return None
 
 
+def parse_refresh_token_cookie(cookie: str | None) -> str | None:
+    """Decrypt the OAuth2 refresh-token cookie into the refresh token.
+
+    Returns None if there's no cookie, or it's tampered/stale, mirroring
+    parse_s3_cookie.
+    """
+    if not cookie:
+        return None
+    try:
+        from cryptography.fernet import InvalidToken
+
+        return decrypt_token(cookie)
+    except InvalidToken:
+        return None
+
+
 def create_verification_cookie_value() -> str:
     """Create a signed verification cookie value.
 
@@ -1076,22 +1092,22 @@ class InternetArchiveAccount(web.storage):
         )
 
     @classmethod
-    def issue_s3_key(
+    def issue_key(
         cls,
         email: str | None = None,
         itemname: str | None = None,
         token: str | None = None,
-    ) -> dict | None:
-        """Fetch a new S3 keypair via the xauthn issue_key op.
+    ) -> dict:
+        """Call the xauthn issue_key op, returning its full response.
 
         xauthn's info/authenticate/activate/redeem_otp ops no longer return S3
         keys; callers must request them separately after a successful auth step.
+        The response carries the S3 keypair under ``s3`` and, for scoped lending
+        (#15059), a ``scope=openlibrary`` OAuth2 ``refresh_token``.
 
         token: the token returned by the preceding auth op (redeem_otp,
         authenticate, or activate). Required by xauthn once the breaking change
         from issue #12942 is fully deployed; pass None only in legacy contexts.
-
-        Returns {"access": ..., "secret": ...} on success, None on failure.
         """
         kwargs: dict = {"op": "issue_key", "key_type": "s3"}
         if email:
@@ -1100,8 +1116,20 @@ class InternetArchiveAccount(web.storage):
             kwargs["itemname"] = itemname
         if token:
             kwargs["issuer_token"] = token
-        response = cls.xauth(**kwargs)
-        return response.get("s3") or None
+        return cls.xauth(**kwargs)
+
+    @classmethod
+    def issue_s3_key(
+        cls,
+        email: str | None = None,
+        itemname: str | None = None,
+        token: str | None = None,
+    ) -> dict | None:
+        """Fetch a new S3 keypair via the xauthn issue_key op.
+
+        Returns {"access": ..., "secret": ...} on success, None on failure.
+        """
+        return cls.issue_key(email=email, itemname=itemname, token=token).get("s3") or None
 
     @classmethod
     def verify(cls, token, welcome_email=True, test=False):
@@ -1266,6 +1294,10 @@ def audit_accounts(  # noqa: PLR0912
         if ol_account and not ol_account.itemname:
             return {"error": "accounts_not_connected"}
 
+    # Scoped OAuth2 refresh token (#15059), issued alongside the S3 keypair by
+    # xauthn's issue_key op. None on the S3-key login path, which has no xauthn
+    # step; the loan path then falls back to the S3 keys.
+    refresh_token: str | None = None
     if s3_access_key and s3_secret_key:
         # S3-path login: keys were already validated by s3auth above.
         s3_keys: dict | None = {"access": s3_access_key, "secret": s3_secret_key}
@@ -1273,10 +1305,13 @@ def audit_accounts(  # noqa: PLR0912
         # Graceful migration: use S3 keys if authenticate returned them directly (current
         # xauthn behavior); fall through to issue_key once #12942 is deployed to prod.
         ia_values = ia_login.get("values", {})
+        refresh_token = ia_values.get("refresh_token")
         if (access := ia_values.get("access")) and (secret := ia_values.get("secret")):
             s3_keys = {"access": access, "secret": secret}
         else:
-            s3_keys = InternetArchiveAccount.issue_s3_key(email=email, token=ia_token)
+            key_response = InternetArchiveAccount.issue_key(email=email, token=ia_token)
+            s3_keys = key_response.get("s3") or None
+            refresh_token = refresh_token or key_response.get("refresh_token")
 
     # Handle Print Disability Processing
     has_special_access = getattr(ia_account, "has_disability_access", False)
@@ -1309,6 +1344,7 @@ def audit_accounts(  # noqa: PLR0912
         "ol_username": ol_account.username,
         "link": ol_account.itemname,
         "s3_keys": s3_keys,
+        "refresh_token": refresh_token,
     }
 
 
