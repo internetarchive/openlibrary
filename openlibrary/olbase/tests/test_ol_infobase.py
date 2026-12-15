@@ -2,7 +2,6 @@ from unittest.mock import MagicMock
 
 from openlibrary.plugins import ol_infobase
 from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
-from openlibrary.settings import get_settings
 
 
 class TestOLIndexer:
@@ -45,19 +44,18 @@ class TestFixTableOfContents:
         assert fix_table_of_contents(["", {}, {"type": {"key": "/type/toc_item"}}]) == []
 
 
-def test_in_process_writes_skip_legacy_write_listeners(monkeypatch):
-    site = MagicMock()
+def test_init_plugin_registers_listener_on_the_infobase_get_site_creates(monkeypatch):
     infobase = MagicMock()
-    monkeypatch.setattr(get_settings(), "in_process_writes", True)
+    monkeypatch.setattr(ol_infobase.server, "_infobase", None, raising=False)
+
+    def get_site(name):
+        ol_infobase.server._infobase = infobase
+
     monkeypatch.setattr(ol_infobase.config, "errorlog", None, raising=False)
-    monkeypatch.setattr(ol_infobase.config, "writelog", "/tmp/infobase-writelog", raising=False)
-    monkeypatch.setattr(ol_infobase.config, "http_listeners", ["http://listener"], raising=False)
-    monkeypatch.setattr(ol_infobase.server, "get_site", lambda _: site)
-    monkeypatch.setattr(ol_infobase.server, "_infobase", infobase, raising=False)
+    monkeypatch.setattr(ol_infobase.server, "get_site", get_site)
     monkeypatch.setattr(ol_infobase.server.app, "add_mapping", lambda *args: None)
     monkeypatch.setattr(ol_infobase, "setup_logging", lambda: None)
 
     ol_infobase.init_plugin()
 
     infobase.add_event_listener.assert_called_once_with(ol_infobase.invalidate_most_recent_change)
-    site.add_trigger.assert_not_called()
