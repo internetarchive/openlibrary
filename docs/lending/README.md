@@ -51,7 +51,7 @@ When a user clicks "Borrow" on an edition page:
 
 1. **`POST /books/{key}/borrow`** → `borrow.py::borrow.POST()`
 2. Checks if it's an open-access book → redirect to archive.org stream directly (no loan needed)
-3. Calls `lending.get_availability("identifier", [edition.ocaid])` → checks IA Availability API v2 (Memcached, 5 min TTL)
+3. Calls `lending.get_availability("identifier", [edition.ocaid])` → checks IA Availability API v2 (Valkey, 5 min TTL)
 4. Verifies user is logged in + has IA S3 credentials (from `openlibrary/accounts/model.py`)
 5. Checks `user_can_borrow_edition(user, edition)` → returns `"borrow"` or `"browse"` or `False`
 6. Calls `lending.s3_loan_api(s3_keys, ocaid=edition.ocaid, action="borrow_book")` → POSTs to `https://archive.org/services/loans/loan/`
@@ -120,12 +120,12 @@ Writes go through the new service; reads still go through the old shim.
 `lending.get_availability(id_type, ids)` — primary availability lookup:
 - Calls IA's Availability API v2 (`config_ia_availability_api_v2_url`)
 - `id_type`: `"identifier"` (ocaid), `"openlibrary_work"`, or `"openlibrary_edition"`
-- Cached in Memcached for 5 minutes
+- Cached in Valkey for 5 minutes
 - Returns `dict[str, AvailabilityStatusV2]`
 
 `get_groundtruth_availability(ocaid)` — "ground truth" check, bypasses some caching:
 - Hits `https://archive.org/services/loans/loan/?action=availability&identifier={ocaid}`
-- Result cached in Memcached for 5 minutes separately
+- Result cached in Valkey for 5 minutes separately
 
 `EBookRecord` — OL's local shadow of loan state:
 - Stored in OL store as `"ebooks/{ocaid}"`
@@ -356,7 +356,7 @@ An inventory of zero-caller symbols, with the era each belongs to, is in [histor
 ## Dependencies
 
 **Depends on:**
-- [[infrastructure]] — IA loan API, IA S3, `ia_access_secret` in olsystem; Memcached for availability cache
+- [[infrastructure]] — IA loan API, IA S3, `ia_access_secret` in olsystem; Valkey for availability cache
 - [auth](../core/auth.md) — user S3 keys come from OL account model; `ia_itemname` identifies patron to IA
 - [bookreader](../frontend/bookreader.md) — lending hands off to BookReader via HMAC auth link after loan is created
 

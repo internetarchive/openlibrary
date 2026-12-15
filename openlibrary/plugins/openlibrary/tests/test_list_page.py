@@ -71,6 +71,18 @@ def test_covers_show_a_hundred_to_a_page(page):
     assert view.total_pages == 2
 
 
+def test_macros_in_patron_text_stay_plain_text(page):
+    seed = _seed("/works/OL1W")
+    seed.notes = "{{NoSuchMacro('note')}}"
+    lst = _list([seed])
+    lst.description = "{{NoSuchMacro('description')}}"
+
+    view = page.build(lst, layout="details")
+
+    assert "{{NoSuchMacro('description')}}" in view.description_html
+    assert "{{NoSuchMacro('note')}}" in list_page._notes_html(seed)
+
+
 @pytest.mark.parametrize(
     ("chosen", "notes", "expected"),
     [

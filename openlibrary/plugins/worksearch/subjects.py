@@ -58,7 +58,7 @@ NOTABLE_AUTHORS_SORTS = ("readinglog", "osp_count desc")
 # Works with no signal at all can only be tie-broken arbitrarily. Excluding them
 # shrinks the scanned corpus 3-84x depending on the subject.
 NOTABLE_AUTHORS_CANDIDATE_FILTER = "osp_count:[1 TO *] OR readinglog_count:[5 TO *] OR edition_count:[5 TO *]"
-# Long TTL is safe: memcache_memoize is stale-while-revalidate.
+# Long TTL is safe: background_memoize is stale-while-revalidate.
 NOTABLE_AUTHORS_CACHE_TIMEOUT = 12 * 60 * 60  # 12h
 
 
@@ -131,7 +131,7 @@ class subjects(delegate.page):
         """
         Attaches the cached "Notable authors" list for the SubjectAuthors macro.
 
-        Cached authors come back as plain dicts (memcache round-trips through
+        Cached authors come back as plain dicts (Valkey round-trips through
         JSON), so they're rehydrated into web.storage for Templetor's dot access.
         """
         subject.notable_authors = []
@@ -142,7 +142,7 @@ class subjects(delegate.page):
         path = subject.key.removeprefix(engine.prefix)
         try:
             raw_authors = get_cached_notable_authors(subject.subject_type, path)
-            # Rehydration is inside the try as well: memcache entries are written
+            # Rehydration is inside the try as well: cache entries are written
             # without an expiry under a key_prefix that's stable across deploys,
             # so a payload in an older shape can outlive the deploy that changed
             # it, and reading a missing field here would 500 the page for as long
@@ -156,7 +156,7 @@ class subjects(delegate.page):
                 for raw in raw_authors
             ]
         except Exception:
-            # A cold miss touches solr, memcache and infobase; none of them
+            # A cold miss touches Solr, Valkey and Infobase; none of them
             # should be able to take down a page whose main content is ready.
             logger.exception("Failed to load notable authors for %s", subject.key)
 
@@ -232,7 +232,7 @@ def merge_notable_authors(samples: list[list[dict]]) -> list[web.storage]:
 
 def _compute_notable_authors(subject_type: str, path: str) -> list[dict]:
     """
-    Sync seam for memcache_memoize, which is sync-only and needs JSON-encodable
+    Sync seam for background_memoize, which is sync-only and needs JSON-encodable
     args (hence plain strings rather than a SubjectEngine).
     """
     if "site" not in web.ctx:
@@ -248,11 +248,11 @@ def _compute_notable_authors(subject_type: str, path: str) -> list[dict]:
     return [dict(author) for author in async_bridge.run(engine.get_notable_authors_async(path))]
 
 
-get_cached_notable_authors = cache.memcache_memoize(
+get_cached_notable_authors = cache.background_memoize(
     _compute_notable_authors,
     key_prefix="subjects.notable_authors",
     timeout=NOTABLE_AUTHORS_CACHE_TIMEOUT,
-    hash_args=True,  # long subject slugs would overflow memcache's 250-char key limit
+    hash_args=True,  # Keep keys stable and bound their length for long subject slugs.
 )
 
 

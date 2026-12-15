@@ -9,6 +9,9 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  * Syncs its output to a hidden target element (textarea or input) identified by `target-id`.
  * The target element must exist in the DOM before the editor connects.
  *
+ * Put constraints such as `required` on the target, not the editor. The browser can't
+ * show a message on a hidden control, so the editor shows it inline and takes focus.
+ *
  * @element ol-markdown-editor
  *
  * @prop {String} targetId - The ID of the DOM element to sync the Markdown output with.
@@ -67,6 +70,7 @@ export class OLMarkdownEditor extends LitElement {
         showImagePopover: { state: true },
         imageUrlValue: { state: true },
         _errorMsg: { state: true },
+        _invalidMessage: { state: true },
         showOverflowMenu: { state: true },
         showSource: { state: true },
         enableHtmlBlock: { type: Boolean, attribute: 'enable-html-block' },
@@ -365,6 +369,17 @@ export class OLMarkdownEditor extends LitElement {
             margin-bottom: var(--spacing-stack-sm);
         }
 
+        .editor-wrapper.is-invalid {
+            border-color: var(--color-border-error);
+        }
+
+        .validation-message {
+            margin: var(--spacing-stack-xs) 0 0;
+            color: var(--color-error-fg);
+            font-family: var(--font-family-body);
+            font-size: var(--font-size-body-medium);
+        }
+
         .overflow-secondary {
             display: contents;
         }
@@ -447,9 +462,11 @@ export class OLMarkdownEditor extends LitElement {
         this.showImagePopover = false;
         this.imageUrlValue = '';
         this._errorMsg = null;
+        this._invalidMessage = '';
         this.showOverflowMenu = false;
         this.showSource = false;
         this._handleDocumentClick = this._handleDocumentClick.bind(this);
+        this._handleTargetInvalid = this._handleTargetInvalid.bind(this);
     }
 
     connectedCallback() {
@@ -463,6 +480,7 @@ export class OLMarkdownEditor extends LitElement {
 
         if (this.targetElement) {
             this.targetElement.style.display = '';
+            this.targetElement.removeEventListener('invalid', this._handleTargetInvalid);
             if (this._associatedLabel && this._labelClickHandler) {
                 this._associatedLabel.removeEventListener('click', this._labelClickHandler);
             }
@@ -515,9 +533,7 @@ export class OLMarkdownEditor extends LitElement {
                     return `${newIndent}${marker} `;
                 });
 
-                if (this.targetElement) {
-                    this.targetElement.value = markdownOutput;
-                }
+                markdownOutput = this._setTargetValue(markdownOutput);
 
                 this.dispatchEvent(
                     new CustomEvent('ol-markdown-editor-change', {
@@ -533,6 +549,8 @@ export class OLMarkdownEditor extends LitElement {
         });
 
         this.targetElement.style.display = 'none';
+        this.targetElement.addEventListener('invalid', this._handleTargetInvalid);
+        if (this.targetElement.required) this.editor.view.dom.setAttribute('aria-required', 'true');
 
         const associatedLabel = document.querySelector(`label[for="${this.targetId}"]`);
         if (associatedLabel) {
@@ -567,6 +585,60 @@ export class OLMarkdownEditor extends LitElement {
         if (!this.editor) return;
         if (e && e.target.closest('.html-block')) return;
         if (!this.editor.isFocused) this.editor.commands.focus();
+    }
+
+    /**
+     * The target is hidden, so the browser can't focus it to report a failed
+     * constraint: Chrome logs "An invalid form control is not focusable" and shows
+     * nothing. Cancelling the event drops that report but still blocks submission;
+     * the editor shows the target's own message instead, on the surface in view.
+     */
+    _handleTargetInvalid(e) {
+        e.preventDefault();
+        this._invalidMessage = this.targetElement.validationMessage;
+        if (!this._isFirstInvalidControl()) return;
+        // Deferred past the browser's own report, which would move focus on to the next invalid control.
+        setTimeout(() => {
+            if (this.showSource) {
+                this.shadowRoot.querySelector('.source-textarea')?.focus();
+            } else {
+                this._focusEditor();
+            }
+            this.shadowRoot.getElementById('validation-message')?.scrollIntoView({ block: 'nearest' });
+        }, 0);
+    }
+
+    /** Whether the target is its form's first invalid control, the one a browser would focus. */
+    _isFirstInvalidControl() {
+        const form = this.targetElement.form;
+        if (!form) return true;
+        return Array.from(form.elements).find(el => el.willValidate && !el.validity.valid) === this.targetElement;
+    }
+
+    /**
+     * Whitespace alone is written as an empty value, so a `required` target rejects it.
+     * @returns {string} The value written.
+     */
+    _setTargetValue(markdown) {
+        const value = markdown.trim() ? markdown : '';
+        if (this.targetElement) this.targetElement.value = value;
+        if (this._invalidMessage && this.targetElement?.validity.valid) this._invalidMessage = '';
+        return value;
+    }
+
+    updated(changedProperties) {
+        super.updated?.(changedProperties);
+        // Tiptap owns the contenteditable, so it can't take these from the template.
+        if (changedProperties.has('_invalidMessage') && this.editor) {
+            const dom = this.editor.view.dom;
+            if (this._invalidMessage) {
+                dom.setAttribute('aria-invalid', 'true');
+                dom.setAttribute('aria-describedby', 'validation-message');
+            } else {
+                dom.removeAttribute('aria-invalid');
+                dom.removeAttribute('aria-describedby');
+            }
+        }
     }
 
     formatHeading(level) {
@@ -682,8 +754,7 @@ export class OLMarkdownEditor extends LitElement {
         if (this.showSource) {
             const textarea = this.shadowRoot.querySelector('.source-textarea');
             if (textarea) {
-                const newValue = textarea.value;
-                if (this.targetElement) this.targetElement.value = newValue;
+                const newValue = this._setTargetValue(textarea.value);
                 this.editor.commands.setContent(newValue, false);
             }
             this.showSource = false;
@@ -706,10 +777,10 @@ export class OLMarkdownEditor extends LitElement {
     }
 
     _handleSourceInput(e) {
-        if (this.targetElement) this.targetElement.value = e.target.value;
+        const value = this._setTargetValue(e.target.value);
         this.dispatchEvent(
             new CustomEvent('ol-markdown-editor-change', {
-                detail: { value: e.target.value },
+                detail: { value },
                 bubbles: true,
                 composed: true
             })
@@ -784,7 +855,7 @@ export class OLMarkdownEditor extends LitElement {
         `;
 
         return html`
-            <div class="editor-wrapper">
+            <div class="editor-wrapper ${this._invalidMessage ? 'is-invalid' : ''}">
                 <div class="toolbar" @mousedown="${this._handleToolbarMouseDown}">
                     <div class="toolbar-formatting" ?inert="${this.showSource}">
                         ${this._renderButton({ title: _('Undo'), icon: ICONS.undo, action: () => this.editor.chain().focus().undo().run(), isDisabled: !this.editor || !this.editor.can().undo() })}
@@ -892,6 +963,9 @@ export class OLMarkdownEditor extends LitElement {
                                   class="source-textarea"
                                   spellcheck="false"
                                   style="min-height:${this._sourceModeHeight || this.height || '200px'}"
+                                  aria-required="${ifDefined(this.targetElement?.required ? 'true' : undefined)}"
+                                  aria-invalid="${ifDefined(this._invalidMessage ? 'true' : undefined)}"
+                                  aria-describedby="${ifDefined(this._invalidMessage ? 'validation-message' : undefined)}"
                                   .value="${this.targetElement?.value || ''}"
                                   @input="${this._handleSourceInput}"
                               ></textarea>
@@ -899,6 +973,7 @@ export class OLMarkdownEditor extends LitElement {
                         : ''
                 }
             </div>
+            ${this._invalidMessage ? html`<p id="validation-message" class="validation-message">${this._invalidMessage}</p>` : ''}
         `;
     }
 }

@@ -28,6 +28,8 @@ import web
 
 logger = logging.getLogger("openlibrary.api")
 
+DEFAULT_USER_AGENT = f"OpenLibraryAPIClient/{__version__} (+https://github.com/internetarchive/openlibrary)"
+
 
 class OLError(Exception):
     def __init__(self, e):
@@ -38,8 +40,12 @@ class OLError(Exception):
 
 
 class OpenLibrary:
-    def __init__(self, base_url="https://openlibrary.org"):
+    def __init__(self, base_url="https://openlibrary.org", user_agent=DEFAULT_USER_AGENT):
+        """
+        :param user_agent: sent with every request, so the server's operators can tell which script made it
+        """
         self.base_url = base_url.rstrip("/") if base_url else "https://openlibrary.org"
+        self.user_agent = user_agent
         self.cookie = None
 
     def _request(
@@ -53,7 +59,7 @@ class OpenLibrary:
     ):
         logger.info("%s %s", method, path)
         url = self.base_url + path
-        headers = headers or {}
+        headers = {"User-Agent": self.user_agent, **(headers or {})}
         params = params or {}
         if self.cookie:
             headers["Cookie"] = self.cookie

@@ -14,6 +14,7 @@ import hashlib
 import io
 import os
 import re
+import shutil
 import struct
 import uuid
 import zipfile
@@ -593,3 +594,286 @@ def test_dry_run_changes_nothing(store):
     before = store.snapshot()
     archive.Batch.process_pending(upload=True, finalize=True, test=True)  # would finalize
     assert store.snapshot() == before
+
+
+# --- Auto-heal of an interrupted/corrupt batch (#14884 item 3) -----------------
+#
+# A killed archive() run leaves a batch's rows archived=true but its zip truncated
+# or gone. The pipeline wedges at that batch. These cover detecting the state from
+# the DB, rebuilding the batch from the still-present local originals without ever
+# touching archive.org or an original, and paging (non-zero exit) when it is not safe.
+
+CORRUPT = b"PK\x03\x04 truncated"  # a real zip magic followed by junk: unreadable
+
+
+def _truncate_all_zips(store, item_id="0014", batch_id="62"):
+    for size in SUFFIXES:
+        Path(archive.Batch.get_abspath(item_id, batch_id, ext="zip", size=size)).write_bytes(CORRUPT)
+
+
+def _no_load_config(monkeypatch):
+    monkeypatch.setattr("openlibrary.coverstore.server.load_config", lambda path: None)
+
+
+def test_main_auto_heals_an_interrupted_batch(store, monkeypatch):
+    """A batch whose zips were left unreadable by a killed run is rebuilt byte-complete."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()  # zips and archives batch 62
+    _truncate_all_zips(store)
+    full = archive.Batch.get_abspath("0014", "62", ext="zip")
+    assert not archive.ZipManager.is_readable(full)  # wedged
+
+    archive.main("openlibrary.yml", "coverstore.yml")  # detects, quarantines, rebuilds, uploads
+
+    # The rebuilt zip is a genuine, complete zip holding every cover.
+    assert archive.ZipManager.is_readable(full)
+    assert archive.ZipManager.names_in_zip(full) == {f"{cid:010}.jpg" for cid in ids}
+    # The corrupt zip was moved aside, never deleted.
+    assert list((store.root / "items" / ".quarantine").rglob("*.zip"))
+
+    archive.Batch.process_pending(upload=True, finalize=True, test=False)  # finalizes next pass
+    assert store.lost(ids) == []
+    assert store.uploaded(ids) == ids
+    assert all(store.on_archive_org(cid) for cid in ids)
+
+
+def test_classifier_detects_interrupted_from_db_when_the_zip_is_absent(store, monkeypatch):
+    """Mek's case: the zips are already gone but rows still say archived -> the DB
+    alone must conclude the batch is interrupted and heal it."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    for p in list((store.root / "items").rglob("*.zip")):
+        p.unlink()  # no zip on disk at all; rows remain archived=true
+
+    assert ("0014", "62") in archive.find_interrupted_batches()
+
+    archive.main("openlibrary.yml", "coverstore.yml")
+    archive.Batch.process_pending(upload=True, finalize=True, test=False)
+    assert store.lost(ids) == []
+    assert store.uploaded(ids) == ids
+
+
+def test_heal_does_not_re_heal_after_rows_are_reset(store, monkeypatch):
+    """Idempotency: once a batch is rebuilt it is no longer interrupted, so a later
+    run neither re-quarantines nor re-heals it."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    _truncate_all_zips(store)
+
+    archive.main("openlibrary.yml", "coverstore.yml")
+    quarantined = sorted(p.name for p in (store.root / "items" / ".quarantine").rglob("*.zip"))
+    assert quarantined
+
+    assert archive.find_interrupted_batches() == []  # rebuilt -> not interrupted
+    archive.main("openlibrary.yml", "coverstore.yml")
+    assert sorted(p.name for p in (store.root / "items" / ".quarantine").rglob("*.zip")) == quarantined
+
+
+def test_heal_resumes_when_interrupted_after_quarantine_before_reset(store, monkeypatch):
+    """A heal killed after moving the zips out but before resetting the rows: the DB
+    still says archived, the zips are gone, and the next run completes the heal."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    qdir = store.root / "items" / ".quarantine" / "covers_0014_62_partial"
+    qdir.mkdir(parents=True)
+    for p in list((store.root / "items").rglob("*.zip")):
+        shutil.move(str(p), str(qdir / p.name))  # quarantined, but rows NOT yet reset
+
+    assert ("0014", "62") in archive.find_interrupted_batches()
+
+    archive.main("openlibrary.yml", "coverstore.yml")
+    archive.Batch.process_pending(upload=True, finalize=True, test=False)
+    assert store.lost(ids) == []
+    assert store.uploaded(ids) == ids
+
+
+def test_main_pages_and_exits_nonzero_when_an_original_is_missing(store, monkeypatch):
+    """If an archived cover's local original is gone, the corrupt zip may be its only
+    copy: the heal must not reset/rebuild. It pages and the run exits non-zero."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    _truncate_all_zips(store)
+    for p in (store.root / "localdisk").rglob(f"{BATCH}*.jpg"):
+        p.unlink()  # one archived cover's only safe source is now the corrupt zip
+
+    with pytest.raises(SystemExit) as excinfo:
+        archive.main("openlibrary.yml", "coverstore.yml")
+    assert excinfo.value.code != 0
+    assert not (store.root / "items" / ".quarantine").exists()  # nothing moved
+    assert store.db.select("cover", where="id=$id AND archived", vars={"id": BATCH + 1}).list()  # not reset
+    assert store.remote.files == {}
+
+
+def test_main_pages_when_archive_org_already_holds_the_batch(store, monkeypatch):
+    """A batch archive.org already holds is #9836 territory: never auto-rebuild from a
+    corrupt local copy over it. Page, leave the remote copy untouched."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    for size in SUFFIXES:
+        item, _ = store._zip(BATCH, size)
+        store.remote.upload(item, archive.Batch.get_abspath("0014", "62", ext="zip", size=size))
+    remote = dict(store.remote.files)
+    _truncate_all_zips(store)
+
+    with pytest.raises(SystemExit) as excinfo:
+        archive.main("openlibrary.yml", "coverstore.yml")
+    assert excinfo.value.code != 0
+    assert store.remote.files == remote
+    assert not (store.root / "items" / ".quarantine").exists()
+
+
+def test_main_pages_when_a_cover_in_the_batch_failed(store, monkeypatch):
+    """A failed row in the batch needs a human (the existing manual path), so the heal
+    declines rather than guessing."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    _truncate_all_zips(store)
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 1}, failed=True)
+
+    with pytest.raises(SystemExit) as excinfo:
+        archive.main("openlibrary.yml", "coverstore.yml")
+    assert excinfo.value.code != 0
+    assert not (store.root / "items" / ".quarantine").exists()
+
+
+def test_dry_run_heal_changes_nothing_but_flags_stuck(store, monkeypatch):
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    archive.archive()
+    _truncate_all_zips(store)
+    before = store.snapshot()
+
+    with pytest.raises(SystemExit) as excinfo:
+        archive.main("openlibrary.yml", "coverstore.yml", dry_run=True)
+    assert excinfo.value.code != 0  # a stuck batch is reported loudly
+    assert store.snapshot() == before  # but nothing is moved, reset or rebuilt
+
+
+def test_main_pages_and_exits_nonzero_on_a_readable_but_incomplete_zip(store, monkeypatch):
+    """A zip that is readable yet missing a cover its rows say is archived (clean central
+    dir, name/count mismatch vs the DB) never finalizes, so the run must not exit 0 while
+    wedged. Here the missing cover's original is gone too, so the heal can only page."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    zip_covers(store, [BATCH, BATCH + 1])  # a genuine, readable zip of only two covers
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 2}, archived=True)  # rows claim a third
+    for p in (store.root / "localdisk").rglob(f"{BATCH + 2}*.jpg"):
+        p.unlink()  # its original is gone, so the heal cannot rebuild it
+
+    assert archive.ZipManager.is_readable(archive.Batch.get_abspath("0014", "62", ext="zip"))  # readable...
+    assert ("0014", "62") in archive.find_interrupted_batches()  # ...yet detected as stuck
+
+    with pytest.raises(SystemExit) as excinfo:
+        archive.main("openlibrary.yml", "coverstore.yml")
+    assert excinfo.value.code != 0
+    assert not (store.root / "items" / ".quarantine").exists()  # paged, nothing moved
+    assert store.remote.files == {}
+    assert store.db.select("cover", where="id=$id AND archived", vars={"id": BATCH}).list()  # rows not reset
+
+
+def test_readable_but_incomplete_zip_is_auto_healed_when_safe(store, monkeypatch):
+    """The same readable-but-incomplete zip, but every original is still on disk and
+    archive.org holds nothing: the heal rebuilds a complete zip rather than paging."""
+    _no_load_config(monkeypatch)
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    zip_covers(store, [BATCH, BATCH + 1])  # readable zip of two
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 2}, archived=True)  # rows say three
+
+    assert ("0014", "62") in archive.find_interrupted_batches()
+
+    archive.main("openlibrary.yml", "coverstore.yml")  # heals: quarantines, rebuilds complete
+    full = archive.Batch.get_abspath("0014", "62", ext="zip")
+    assert archive.ZipManager.names_in_zip(full) == {f"{cid:010}.jpg" for cid in ids}
+
+    archive.Batch.process_pending(upload=True, finalize=True, test=False)  # finalizes next pass
+    assert store.lost(ids) == []
+    assert store.uploaded(ids) == ids
+    assert all(store.on_archive_org(cid) for cid in ids)
+
+
+def test_finalize_can_keep_originals_when_asked(store):
+    """Item 2 seam: finalize(delete_originals=False) repoints rows and removes the
+    reproducible zips but keeps the irreplaceable local originals. Default stays as is."""
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids, NEXT_BATCH)
+    run_recipe()  # uploads
+
+    assert archive.Batch.finalize("0014", "62", test=False, delete_originals=False) is True
+    assert store.uploaded(ids) == ids
+    assert all(store.on_local_disk(cid) for cid in ids)  # originals kept
+    assert list((store.root / "items").rglob("*.zip")) == []  # zips removed
+
+
+# --- Concurrency: one lock around the heal, DB-conditional reset, open batch safety ---
+
+
+def test_open_batch_is_never_healed(store):
+    """Covers still land in the open batch, so the heal must never touch it even if its
+    rows say archived and its zip is corrupt."""
+    ids = [BATCH, BATCH + 1]
+    store.add_covers(*ids)  # no later batch: batch 62 stays open
+    zip_covers(store, ids)  # mark archived and make a zip, bypassing archive()'s guards
+    _truncate_all_zips(store)
+    assert ("0014", "62") not in archive.find_interrupted_batches()
+
+
+def test_reset_for_rebuild_leaves_live_writer_changes_alone(store):
+    """The reset is a conditional update, so a row a live writer finalized or failed
+    between classify and reset is never clobbered or resurrected."""
+    ids = [BATCH, BATCH + 1, BATCH + 2]
+    store.add_covers(*ids, NEXT_BATCH)
+    store.db.update("cover", where="id IN $ids", vars={"ids": ids}, archived=True)
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 1}, uploaded=True, filename="covers_0014/covers_0014_62.zip")
+    store.db.update("cover", where="id=$id", vars={"id": BATCH + 2}, failed=True)
+
+    assert archive.CoverDB().reset_archived_for_rebuild(BATCH) == 1  # only the untouched row
+    assert store.db.select("cover", where="id=$id AND archived=false", vars={"id": BATCH}).list()
+    assert store.db.select("cover", where="id=$id AND uploaded=true AND archived=true", vars={"id": BATCH + 1}).list()
+    assert store.db.select("cover", where="id=$id AND failed=true AND archived=true", vars={"id": BATCH + 2}).list()
+
+
+def test_a_dead_holders_lock_is_reclaimed(store):
+    """flock is released by the kernel when the holder dies, so a killed run never wedges
+    the next one behind a stale lock."""
+    import fcntl
+
+    path = os.path.join(config.data_root, "items", ".archive.lock")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.close(fd)  # the holder dies; the kernel drops its flock
+
+    with archive.archival_lock():  # reclaimed, no wedge
+        pass
+
+
+def test_a_live_run_holding_the_lock_is_never_stolen(store):
+    """A live holder (a long heal) is never stolen: a second acquirer fails fast."""
+    with archive.archival_lock(), pytest.raises(RuntimeError, match="Another archival run"), archive.archival_lock():
+        pass
+
+
+def test_main_fails_fast_while_a_run_holds_the_lock(store, monkeypatch):
+    """The heal is inside the archival lock: while a run holds it, a second main() fails
+    fast instead of running the heal concurrently."""
+    _no_load_config(monkeypatch)
+    store.add_covers(BATCH, NEXT_BATCH)
+    with archive.archival_lock(), pytest.raises(RuntimeError, match="Another archival run"):
+        archive.main("openlibrary.yml", "coverstore.yml")

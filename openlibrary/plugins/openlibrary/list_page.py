@@ -17,7 +17,6 @@ import httpx
 import web
 
 import openlibrary.core.helpers as h
-from infogami.utils.view import format as format_markdown
 from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_cover_url
 from openlibrary.core.bookshelves import Bookshelves
@@ -28,7 +27,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.openlibrary.lists_landing import build_cards
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, get_coverstore_public_url, get_language_name, strip_accents
+from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, format_user_text, get_coverstore_public_url, get_language_name, strip_accents
 from openlibrary.plugins.worksearch.code import sort_menu
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.plugins.worksearch.search import get_solr
@@ -211,7 +210,7 @@ def _updated(last_modified: datetime | None) -> str:
 
 
 def _notes_html(seed: ListSeed) -> str:
-    return h.sanitize(str(format_markdown(seed.notes))) if seed.notes else ""
+    return format_user_text(seed.notes)
 
 
 def _book_row(item: ResolvedListItem, states: dict[str, ReadingState] | None, layout: Layout) -> ListRow:
@@ -395,7 +394,7 @@ def build_list_page(lst: List, sort: str | None, page: int, layout: str | None, 
     return ListPage(
         key=lst.key,
         name=lst.name or _("Untitled list"),
-        description_html=h.sanitize(str(format_markdown(lst.description))) if lst.description else "",
+        description_html=format_user_text(lst.description),
         owner_name=(owner and (owner.displayname or owner.key.split("/")[-1])) or "",
         owner_url=owner.key if owner else "",
         is_owner=bool(user and owner and user.key == owner.key),

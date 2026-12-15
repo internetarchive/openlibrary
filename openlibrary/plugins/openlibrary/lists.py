@@ -260,7 +260,7 @@ def evict_user_lists(user_key: str) -> None:
 
     The infobase edit hook evicts the same entry, but not reliably in every environment.
     """
-    cache.memcache_cache.delete("d" + user_key)
+    cache.memoize_cache("valkey").delete("d" + user_key)
 
 
 @public
@@ -268,7 +268,7 @@ def get_user_lists(seed_info):
     user = get_current_user()
     if not user:
         return []
-    # The default limit is the memcached path; the list write paths below evict it.
+    # The default limit is the cached path; the list write paths below evict it.
     user_lists = user.get_lists(sort=True)
     seed = seed_info["seed"] if seed_info else None
     return [get_list_data(user_list, seed, include_cover_url=False) for user_list in user_lists]
@@ -488,9 +488,9 @@ class lists_delete:
 
     @staticmethod
     def process_delete(doc, key: str):
-        # Deletes list preview from memcache, if it exists
+        # Deletes list preview from Valkey, if it exists
         cache_key = "core.patron_lists.%s" % web.safestr(doc.key)
-        cache.memcache_cache.delete(cache_key)
+        cache.memoize_cache("valkey").delete(cache_key)
 
         delete_doc = {"key": key, "type": {"key": "/type/delete"}}
         site.get().save(delete_doc, action="delete-list", comment="Deleted list.")
