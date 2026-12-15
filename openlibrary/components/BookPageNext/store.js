@@ -1,0 +1,85 @@
+/**
+ * The state every section of the page shares: which book is showing, the
+ * reader's language, the edition they picked, and the open tab.
+ */
+import { computed, reactive } from 'vue';
+
+import { isReadable, marcLanguage, pickBestEdition } from './book.js';
+import { demoForWork, DEMOS } from './fixtures.js';
+import { loadLiveBook } from './live.js';
+
+export function createStore({ workKey, editionKey, uiLang, demo }) {
+    const store = reactive({
+        workKey,
+        uiLang: uiLang || 'en',
+        // Which demo fixture is showing; null shows the page's own book from the live catalog.
+        demoId: DEMOS[demo] ? demo : demoForWork(workKey),
+        liveBook: null,
+        loading: false,
+        failed: false,
+        // The ribbon's reader-language switch: 'en' or 'es'.
+        lang: (uiLang || 'en').startsWith('es') ? 'es' : 'en',
+        tab: 'inside',
+        // Per-book choices, keyed by book id so switching demos keeps them apart.
+        myEdition: {},
+        owned: {},
+        shelved: {},
+        notified: {},
+        library: 0,
+        filter: { lang: 'all', trait: 'all', decade: null, selected: null, view: 'timeline' }
+    });
+
+    store.book = computed(() => (store.demoId ? DEMOS[store.demoId] : store.liveBook));
+    store.editions = computed(() => store.book?.editions.list || []);
+    store.readerMarc = computed(() => (store.lang === 'es' ? 'spa' : marcLanguage(store.uiLang.startsWith('es') ? 'en' : store.uiLang)));
+
+    /** A readable edition in the reader's language, when the default edition is in another one. */
+    store.routedEdition = computed(() => {
+        const inLanguage = store.editions.filter(e => e.lang === store.readerMarc && isReadable(e));
+        const best = store.editions[store.book?.best];
+        if (!inLanguage.length || best?.lang === store.readerMarc) return null;
+        return pickBestEdition(inLanguage, store.readerMarc);
+    });
+
+    store.pickedEdition = computed(() => store.myEdition[store.book?.id] ?? null);
+
+    /** The edition the "ways to get this book" panel offers. */
+    store.edition = computed(() => {
+        if (!store.book) return null;
+        const idx = store.pickedEdition ?? store.routedEdition ?? store.book.best;
+        return idx === null ? null : store.editions[idx] || null;
+    });
+
+    store.resetFilter = (changes = {}) => {
+        Object.assign(store.filter, { lang: 'all', trait: 'all', decade: null, selected: null }, changes);
+    };
+
+    store.showEditions = (changes = null) => {
+        if (changes) store.resetFilter(changes);
+        store.tab = 'editions';
+    };
+
+    store.toggle = (map, id) => {
+        store[map][id] = !store[map][id];
+    };
+
+    store.showDemo = async id => {
+        store.demoId = id;
+        store.resetFilter();
+        if (id === null && !store.liveBook && !store.loading) await store.loadLive();
+    };
+
+    store.loadLive = async () => {
+        store.loading = true;
+        store.failed = false;
+        try {
+            store.liveBook = await loadLiveBook({ workKey, editionKey, uiLang: store.uiLang });
+        } catch {
+            store.failed = true;
+        } finally {
+            store.loading = false;
+        }
+    };
+
+    return store;
+}

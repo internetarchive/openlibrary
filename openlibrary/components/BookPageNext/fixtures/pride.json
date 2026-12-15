@@ -1,0 +1,1683 @@
+{
+    "id": "pride",
+    "demo": true,
+    "workKey": "/works/OL66554W",
+    "title": "Pride and Prejudice",
+    "author": "Jane Austen",
+    "authorYears": "1775–1817",
+    "year": 1813,
+    "kindLine": "Novel · Romance · Comedy of manners",
+    "cover": 14348537,
+    "rating": {
+        "avg": 4.22,
+        "count": 434,
+        "dist": {
+            "1": 18,
+            "2": 19,
+            "3": 48,
+            "4": 114,
+            "5": 235
+        }
+    },
+    "counts": {
+        "want": 7240,
+        "reading": 685,
+        "read": 638
+    },
+    "summary": {
+        "text": "Elizabeth Bennet, the sharpest of five sisters in a family with no fortune to settle on them, takes an instant dislike to the wealthy and reserved Mr. Darcy. Over a year of balls, visits, letters and one disastrous proposal, each discovers how badly they misjudged the other. A comedy about money, manners and learning to change your mind.",
+        "tag": "sample"
+    },
+    "tagGroups": [
+        {
+            "label": "Mood",
+            "items": ["Witty", "Romantic", "Hopeful"]
+        },
+        {
+            "label": "Pace",
+            "items": ["Medium, driven by conversation"]
+        },
+        {
+            "label": "Tropes",
+            "items": ["Enemies to lovers", "Marriage plot", "Class divide", "Meddling relatives"]
+        }
+    ],
+    "tagsTag": "sample",
+    "badges": ["No. 2 in the BBC's Big Read, 2003"],
+    "pages": 351,
+    "level": {
+        "lexile": 870,
+        "fk": "8.6",
+        "fkTag": "text",
+        "band": "Sentence measure typical of grades 4 to 6; the 1813 vocabulary and irony make it read harder.",
+        "time": "About 8 hours",
+        "timeNote": "122,195 words at 250 words a minute",
+        "timeTag": "text",
+        "meters": [
+            {
+                "k": "Sentence length",
+                "n": 4,
+                "note": "17.4 words on average",
+                "tag": "text"
+            },
+            {
+                "k": "Vocabulary",
+                "n": 3,
+                "note": "Period English: felicity, entail, chaise",
+                "tag": "sample"
+            },
+            {
+                "k": "Structure",
+                "n": 1,
+                "note": "Linear, one heroine's point of view",
+                "tag": "sample"
+            },
+            {
+                "k": "Background needed",
+                "n": 2,
+                "note": "Inheritance law and Regency manners help",
+                "tag": "sample"
+            }
+        ]
+    },
+    "fit": {
+        "yes": ["You like dry humour and sharp dialogue. 45% of the text is speech.", "You want a love story with real obstacles and a satisfying end."],
+        "ready": ["Long sentences and 1813 social rules.", "Very little physical action."]
+    },
+    "pulse": {
+        "line": "M0.0 43.9L10.3 41.8L20.6 45.3L31.0 39.7L41.3 34.2L51.6 25.8L61.9 31.4L72.3 28.6L82.6 32.8L92.9 35.6L103.2 38.3L113.5 34.2L123.9 36.9L134.2 38.3L144.5 39.7L154.8 35.6L165.2 38.3L175.5 36.9L185.8 39.0L196.1 34.2L206.5 36.2L216.8 34.9L227.1 37.6L237.4 31.4L247.7 34.2L258.1 32.8L268.4 35.6L278.7 30.0L289.0 31.4L299.4 30.0L309.7 27.2L320.0 13.3",
+        "area": "M0.0 43.9L10.3 41.8L20.6 45.3L31.0 39.7L41.3 34.2L51.6 25.8L61.9 31.4L72.3 28.6L82.6 32.8L92.9 35.6L103.2 38.3L113.5 34.2L123.9 36.9L134.2 38.3L144.5 39.7L154.8 35.6L165.2 38.3L175.5 36.9L185.8 39.0L196.1 34.2L206.5 36.2L216.8 34.9L227.1 37.6L237.4 31.4L247.7 34.2L258.1 32.8L268.4 35.6L278.7 30.0L289.0 31.4L299.4 30.0L309.7 27.2L320.0 13.3L320 84L0 84Z",
+        "notes": [
+            {
+                "n": 1,
+                "left": 16.13,
+                "top": 30.75,
+                "label": "Spring 2020: lockdown reading"
+            },
+            {
+                "n": 2,
+                "left": 87.1,
+                "top": 35.71,
+                "label": "Late 2025: 250 years since Austen's birth"
+            }
+        ],
+        "trend": "Steady for years, with a lift around the anniversary."
+    },
+    "best": 3,
+    "bestWhy": "Complete text in English, public domain, and the scan reads cleanly.",
+    "route": {
+        "spa": {
+            "ed": 10,
+            "banner": "Tu navegador está en español. Hay 95 ediciones en español y 2 se pueden leer aquí.",
+            "cta": "Usar la edición en español",
+            "alt": "Or read the English original free"
+        }
+    },
+    "listen": {
+        "title": "Listen free",
+        "detail": "LibriVox volunteer recording, about 11½ hours. Or let the reader read it aloud.",
+        "action": "Play",
+        "tag": "sample"
+    },
+    "libs": [
+        {
+            "name": "Oakland Public Library",
+            "detail": "6 copies on the shelf at 4 branches. Ebook in Libby: available now."
+        },
+        {
+            "name": "San Francisco Public Library",
+            "detail": "14 copies available. Ebook in Libby: available now."
+        },
+        {
+            "name": "Berkeley Public Library",
+            "detail": "3 copies available. Audiobook: 2-week wait."
+        }
+    ],
+    "langs": [
+        {
+            "code": "spa",
+            "name": "Español",
+            "count": 95
+        },
+        {
+            "code": "fre",
+            "name": "Français",
+            "count": 56
+        },
+        {
+            "code": "ger",
+            "name": "Deutsch",
+            "count": 36
+        },
+        {
+            "code": "ita",
+            "name": "Italiano",
+            "count": 22
+        }
+    ],
+    "moreLangs": 22,
+    "taste": {
+        "mode": "full",
+        "first": "It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife.",
+        "rest": [
+            "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters.",
+            "“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”",
+            "Mr. Bennet replied that he had not.",
+            "“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”",
+            "Mr. Bennet made no answer.",
+            "“Do not you want to know who has taken it?” cried his wife, impatiently."
+        ],
+        "epigraph": "",
+        "source": "Chapter 1, from the public-domain text",
+        "cta": "Keep reading",
+        "tag": "text"
+    },
+    "contents": {
+        "groups": [
+            {
+                "label": "Volume I",
+                "rows": [
+                    {
+                        "idx": 0,
+                        "n": "1",
+                        "title": "",
+                        "sum": "Mrs. Bennet brings news that Netherfield Park is let to a rich young man, Mr. Bingley.",
+                        "mins": 3,
+                        "share": 16.4
+                    },
+                    {
+                        "idx": 1,
+                        "n": "2",
+                        "title": "",
+                        "sum": "Mr. Bennet reveals he has already called on Bingley, to his family's delight.",
+                        "mins": 3,
+                        "share": 15.4
+                    },
+                    {
+                        "idx": 2,
+                        "n": "3",
+                        "title": "",
+                        "sum": "At the Meryton assembly Bingley dances twice with Jane; Darcy slights Elizabeth.",
+                        "mins": 7,
+                        "share": 32.8
+                    },
+                    {
+                        "idx": 3,
+                        "n": "4",
+                        "title": "",
+                        "sum": "Jane and Elizabeth compare notes on Bingley, his sisters and his friend.",
+                        "mins": 4,
+                        "share": 20.5
+                    },
+                    {
+                        "idx": 4,
+                        "n": "5",
+                        "title": "",
+                        "sum": "The Lucases visit; Charlotte and Elizabeth dissect Darcy's pride.",
+                        "mins": 4,
+                        "share": 18.6
+                    },
+                    {
+                        "idx": 5,
+                        "n": "6",
+                        "title": "",
+                        "sum": "Darcy begins to notice Elizabeth; she refuses to dance with him at Lucas Lodge.",
+                        "mins": 9,
+                        "share": 45.4
+                    },
+                    {
+                        "idx": 6,
+                        "n": "7",
+                        "title": "",
+                        "sum": "Jane rides to Netherfield in the rain and falls ill; Elizabeth walks three miles to nurse her.",
+                        "mins": 8,
+                        "share": 38.6
+                    },
+                    {
+                        "idx": 7,
+                        "n": "8",
+                        "title": "",
+                        "sum": "An evening at Netherfield: the Bingley sisters sneer, and talk turns to accomplished women.",
+                        "mins": 8,
+                        "share": 37.3
+                    },
+                    {
+                        "idx": 8,
+                        "n": "9",
+                        "title": "",
+                        "sum": "Mrs. Bennet and her younger daughters visit Netherfield and embarrass Elizabeth.",
+                        "mins": 7,
+                        "share": 33.5
+                    },
+                    {
+                        "idx": 9,
+                        "n": "10",
+                        "title": "",
+                        "sum": "Darcy writes a letter while Miss Bingley flatters him; he and Elizabeth spar.",
+                        "mins": 9,
+                        "share": 42.8
+                    },
+                    {
+                        "idx": 10,
+                        "n": "11",
+                        "title": "",
+                        "sum": "Jane recovers; Elizabeth and Darcy debate vanity and pride.",
+                        "mins": 6,
+                        "share": 31.0
+                    },
+                    {
+                        "idx": 11,
+                        "n": "12",
+                        "title": "",
+                        "sum": "The sisters leave Netherfield; Darcy resolves to hide his admiration.",
+                        "mins": 3,
+                        "share": 13.0
+                    },
+                    {
+                        "idx": 12,
+                        "n": "13",
+                        "title": "",
+                        "sum": "A letter announces Mr. Collins, the cousin who will inherit Longbourn.",
+                        "mins": 7,
+                        "share": 32.9
+                    },
+                    {
+                        "idx": 13,
+                        "n": "14",
+                        "title": "",
+                        "sum": "At dinner Mr. Collins praises his patroness, Lady Catherine de Bourgh.",
+                        "mins": 4,
+                        "share": 21.6
+                    },
+                    {
+                        "idx": 14,
+                        "n": "15",
+                        "title": "",
+                        "sum": "Collins means to marry a Bennet daughter; in Meryton they meet Wickham, who greets Darcy coldly.",
+                        "mins": 7,
+                        "share": 32.9
+                    },
+                    {
+                        "idx": 15,
+                        "n": "16",
+                        "title": "",
+                        "sum": "At Mrs. Philips's, Wickham tells Elizabeth how Darcy wronged him.",
+                        "mins": 14,
+                        "share": 65.3
+                    },
+                    {
+                        "idx": 16,
+                        "n": "17",
+                        "title": "",
+                        "sum": "Jane doubts the tale; Bingley invites everyone to a ball at Netherfield.",
+                        "mins": 5,
+                        "share": 24.7
+                    },
+                    {
+                        "idx": 17,
+                        "n": "18",
+                        "title": "",
+                        "sum": "The Netherfield ball: Wickham stays away, Elizabeth dances with Darcy, and her family mortifies her.",
+                        "mins": 21,
+                        "share": 100.0
+                    },
+                    {
+                        "idx": 18,
+                        "n": "19",
+                        "title": "",
+                        "sum": "Mr. Collins proposes to Elizabeth, and she refuses him.",
+                        "mins": 8,
+                        "share": 37.0
+                    },
+                    {
+                        "idx": 19,
+                        "n": "20",
+                        "title": "",
+                        "sum": "Mrs. Bennet demands the match; Mr. Bennet sides with Elizabeth.",
+                        "mins": 7,
+                        "share": 31.8
+                    },
+                    {
+                        "idx": 20,
+                        "n": "21",
+                        "title": "",
+                        "sum": "The Bingleys leave suddenly for London; Caroline's letter hints they will not return.",
+                        "mins": 8,
+                        "share": 38.7
+                    },
+                    {
+                        "idx": 21,
+                        "n": "22",
+                        "title": "",
+                        "sum": "Charlotte Lucas accepts Mr. Collins, to Elizabeth's dismay.",
+                        "mins": 7,
+                        "share": 33.4
+                    },
+                    {
+                        "idx": 22,
+                        "n": "23",
+                        "title": "",
+                        "sum": "The engagement is announced; Mrs. Bennet is inconsolable, and Bingley stays away.",
+                        "mins": 6,
+                        "share": 31.2
+                    }
+                ]
+            },
+            {
+                "label": "Volume II",
+                "rows": [
+                    {
+                        "idx": 23,
+                        "n": "24",
+                        "title": "",
+                        "sum": "A second letter ends Jane's hopes; Elizabeth blames Bingley's sisters and Darcy.",
+                        "mins": 8,
+                        "share": 37.2
+                    },
+                    {
+                        "idx": 24,
+                        "n": "25",
+                        "title": "",
+                        "sum": "The Gardiners come for Christmas and take Jane back to London.",
+                        "mins": 6,
+                        "share": 29.3
+                    },
+                    {
+                        "idx": 25,
+                        "n": "26",
+                        "title": "",
+                        "sum": "Mrs. Gardiner warns Elizabeth about Wickham; Jane is snubbed by Caroline in town.",
+                        "mins": 9,
+                        "share": 45.1
+                    },
+                    {
+                        "idx": 26,
+                        "n": "27",
+                        "title": "",
+                        "sum": "Elizabeth travels to Hunsford by way of London, and is invited on a summer tour.",
+                        "mins": 5,
+                        "share": 24.4
+                    },
+                    {
+                        "idx": 27,
+                        "n": "28",
+                        "title": "",
+                        "sum": "Arrival at the parsonage, and a first glimpse of Miss de Bourgh.",
+                        "mins": 6,
+                        "share": 28.0
+                    },
+                    {
+                        "idx": 28,
+                        "n": "29",
+                        "title": "",
+                        "sum": "Dinner at Rosings, where Lady Catherine interrogates Elizabeth.",
+                        "mins": 10,
+                        "share": 46.1
+                    },
+                    {
+                        "idx": 29,
+                        "n": "30",
+                        "title": "",
+                        "sum": "Sir William leaves; Darcy and Colonel Fitzwilliam arrive at Rosings.",
+                        "mins": 5,
+                        "share": 23.7
+                    },
+                    {
+                        "idx": 30,
+                        "n": "31",
+                        "title": "",
+                        "sum": "Elizabeth plays the piano and teases Darcy about his behaviour in Hertfordshire.",
+                        "mins": 6,
+                        "share": 30.1
+                    },
+                    {
+                        "idx": 31,
+                        "n": "32",
+                        "title": "",
+                        "sum": "Darcy calls at the parsonage alone, and keeps calling.",
+                        "mins": 6,
+                        "share": 28.9
+                    },
+                    {
+                        "idx": 32,
+                        "n": "33",
+                        "title": "",
+                        "sum": "Colonel Fitzwilliam lets slip that Darcy separated Bingley from Jane.",
+                        "mins": 7,
+                        "share": 36.0
+                    },
+                    {
+                        "idx": 33,
+                        "n": "34",
+                        "title": "",
+                        "sum": "Darcy proposes; Elizabeth angrily refuses him.",
+                        "mins": 8,
+                        "share": 40.6
+                    },
+                    {
+                        "idx": 34,
+                        "n": "35",
+                        "title": "",
+                        "sum": "Darcy's letter explains his part with Bingley and the truth about Wickham.",
+                        "mins": 12,
+                        "share": 57.8
+                    },
+                    {
+                        "idx": 35,
+                        "n": "36",
+                        "title": "",
+                        "sum": "Elizabeth rereads the letter and sees how blind she has been.",
+                        "mins": 8,
+                        "share": 38.8
+                    },
+                    {
+                        "idx": 36,
+                        "n": "37",
+                        "title": "",
+                        "sum": "Darcy and Fitzwilliam depart; Elizabeth's stay at Hunsford winds down.",
+                        "mins": 6,
+                        "share": 26.5
+                    },
+                    {
+                        "idx": 37,
+                        "n": "38",
+                        "title": "",
+                        "sum": "Elizabeth leaves Hunsford and joins Jane in London.",
+                        "mins": 4,
+                        "share": 20.0
+                    },
+                    {
+                        "idx": 38,
+                        "n": "39",
+                        "title": "",
+                        "sum": "Home to Longbourn; Lydia chatters about the regiment moving to Brighton.",
+                        "mins": 7,
+                        "share": 31.6
+                    },
+                    {
+                        "idx": 39,
+                        "n": "40",
+                        "title": "",
+                        "sum": "Elizabeth tells Jane about the proposal and Wickham; they agree to keep his character quiet.",
+                        "mins": 7,
+                        "share": 32.4
+                    },
+                    {
+                        "idx": 40,
+                        "n": "41",
+                        "title": "",
+                        "sum": "Lydia is invited to Brighton; Elizabeth warns her father in vain.",
+                        "mins": 9,
+                        "share": 43.9
+                    },
+                    {
+                        "idx": 41,
+                        "n": "42",
+                        "title": "",
+                        "sum": "The northern tour is cut short to Derbyshire; the Gardiners propose visiting Pemberley.",
+                        "mins": 7,
+                        "share": 35.4
+                    }
+                ]
+            },
+            {
+                "label": "Volume III",
+                "rows": [
+                    {
+                        "idx": 42,
+                        "n": "43",
+                        "title": "",
+                        "sum": "At Pemberley the housekeeper praises Darcy, and he appears unexpectedly, all civility.",
+                        "mins": 20,
+                        "share": 94.1
+                    },
+                    {
+                        "idx": 43,
+                        "n": "44",
+                        "title": "",
+                        "sum": "Darcy brings his sister and Bingley to call on Elizabeth at Lambton.",
+                        "mins": 9,
+                        "share": 45.2
+                    },
+                    {
+                        "idx": 44,
+                        "n": "45",
+                        "title": "",
+                        "sum": "A visit to Pemberley; Miss Bingley's jealous remarks backfire.",
+                        "mins": 7,
+                        "share": 33.4
+                    },
+                    {
+                        "idx": 45,
+                        "n": "46",
+                        "title": "",
+                        "sum": "Jane's letters arrive: Lydia has run off with Wickham. Darcy finds Elizabeth in tears.",
+                        "mins": 12,
+                        "share": 58.4
+                    },
+                    {
+                        "idx": 46,
+                        "n": "47",
+                        "title": "",
+                        "sum": "Elizabeth and the Gardiners hurry home; Jane recounts the elopement.",
+                        "mins": 16,
+                        "share": 79.0
+                    },
+                    {
+                        "idx": 47,
+                        "n": "48",
+                        "title": "",
+                        "sum": "Mr. Gardiner searches London; Mr. Collins sends his condolences; Mr. Bennet returns.",
+                        "mins": 9,
+                        "share": 43.5
+                    },
+                    {
+                        "idx": 48,
+                        "n": "49",
+                        "title": "",
+                        "sum": "Word comes that Wickham will marry Lydia, on suspiciously easy terms.",
+                        "mins": 9,
+                        "share": 43.3
+                    },
+                    {
+                        "idx": 49,
+                        "n": "50",
+                        "title": "",
+                        "sum": "Mr. Bennet reflects on the debt; Elizabeth regrets confiding in Darcy.",
+                        "mins": 9,
+                        "share": 42.5
+                    },
+                    {
+                        "idx": 50,
+                        "n": "51",
+                        "title": "",
+                        "sum": "The newlyweds visit Longbourn; Lydia lets slip that Darcy was at the wedding.",
+                        "mins": 8,
+                        "share": 40.0
+                    },
+                    {
+                        "idx": 51,
+                        "n": "52",
+                        "title": "",
+                        "sum": "Mrs. Gardiner's letter reveals that Darcy arranged and paid for the marriage.",
+                        "mins": 12,
+                        "share": 58.5
+                    },
+                    {
+                        "idx": 52,
+                        "n": "53",
+                        "title": "",
+                        "sum": "Bingley returns to Netherfield and calls at Longbourn with Darcy.",
+                        "mins": 12,
+                        "share": 56.8
+                    },
+                    {
+                        "idx": 53,
+                        "n": "54",
+                        "title": "",
+                        "sum": "A dinner at Longbourn; Bingley's attention to Jane revives.",
+                        "mins": 6,
+                        "share": 30.8
+                    },
+                    {
+                        "idx": 54,
+                        "n": "55",
+                        "title": "",
+                        "sum": "Bingley proposes to Jane.",
+                        "mins": 9,
+                        "share": 45.0
+                    },
+                    {
+                        "idx": 55,
+                        "n": "56",
+                        "title": "",
+                        "sum": "Lady Catherine arrives to demand that Elizabeth never marry Darcy; Elizabeth refuses to promise.",
+                        "mins": 11,
+                        "share": 52.9
+                    },
+                    {
+                        "idx": 56,
+                        "n": "57",
+                        "title": "",
+                        "sum": "A letter from Mr. Collins reports the rumour, to Mr. Bennet's amusement.",
+                        "mins": 7,
+                        "share": 32.0
+                    },
+                    {
+                        "idx": 57,
+                        "n": "58",
+                        "title": "",
+                        "sum": "Darcy proposes again, and Elizabeth accepts.",
+                        "mins": 10,
+                        "share": 47.0
+                    },
+                    {
+                        "idx": 58,
+                        "n": "59",
+                        "title": "",
+                        "sum": "Elizabeth convinces her astonished family that she loves him.",
+                        "mins": 10,
+                        "share": 47.9
+                    },
+                    {
+                        "idx": 59,
+                        "n": "60",
+                        "title": "",
+                        "sum": "Darcy and Elizabeth trace how he fell in love; letters announce the engagement.",
+                        "mins": 6,
+                        "share": 30.6
+                    },
+                    {
+                        "idx": 60,
+                        "n": "61",
+                        "title": "",
+                        "sum": "The marriages, and what became of everyone.",
+                        "mins": 5,
+                        "share": 23.9
+                    }
+                ]
+            }
+        ],
+        "place": 12,
+        "tag": "text",
+        "note": "Chapter lengths and reading times are computed from the text. The one-line summaries are generated and need checking."
+    },
+    "search": {
+        "chips": ["Pemberley", "ten thousand a year", "pride", "dance", "letter"],
+        "default": "Pemberley"
+    },
+    "cast": {
+        "tabLabel": "Characters and places",
+        "h": "Characters",
+        "sub": "Where each person is mentioned, chapter by chapter",
+        "tag": "text",
+        "placesH": "Places",
+        "placesSub": "Where the story's settings come up",
+        "rows": [
+            {
+                "id": "Elizabeth",
+                "name": "Elizabeth",
+                "role": "Second Bennet daughter; quick, funny and sure of her own judgement.",
+                "total": "752",
+                "vals": [
+                    3, 3, 6, 4, 7, 16, 15, 15, 10, 16, 14, 7, 2, 1, 6, 18, 10, 29, 14, 19, 9, 11, 12, 12, 9, 21, 10, 14, 14, 10, 10, 12, 4, 9, 2, 2, 4, 10, 11,
+                    10, 12, 10, 42, 14, 20, 17, 19, 11, 14, 3, 16, 9, 16, 14, 23, 21, 17, 14, 30, 7, 12
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "752"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 1"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 43"
+                    }
+                ],
+                "withLine": "Darcy (140), Jane (122), Bingley (78)"
+            },
+            {
+                "id": "Darcy",
+                "name": "Darcy",
+                "role": "Wealthy master of Pemberley; proud, reserved, and more generous than he appears.",
+                "total": "377",
+                "vals": [
+                    0, 0, 7, 7, 3, 14, 1, 9, 8, 20, 14, 1, 0, 0, 3, 19, 4, 41, 0, 0, 4, 0, 0, 4, 6, 3, 0, 0, 1, 4, 14, 8, 16, 11, 4, 13, 4, 1, 0, 10, 4, 1, 10,
+                    11, 11, 8, 2, 1, 0, 2, 3, 9, 7, 5, 1, 6, 4, 8, 15, 6, 9
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "377"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 3"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 18"
+                    }
+                ],
+                "withLine": "Elizabeth (140), Bingley (54), Jane (48)"
+            },
+            {
+                "id": "Jane",
+                "name": "Jane",
+                "role": "The eldest Bennet sister; gentle and unwilling to think ill of anyone.",
+                "total": "292",
+                "vals": [
+                    1, 0, 5, 1, 3, 9, 12, 5, 8, 2, 1, 7, 3, 0, 6, 0, 6, 12, 0, 4, 13, 0, 8, 13, 9, 7, 4, 0, 0, 1, 0, 2, 5, 3, 0, 6, 4, 3, 5, 9, 2, 2, 0, 2, 0,
+                    7, 16, 3, 11, 2, 7, 3, 12, 5, 19, 1, 1, 3, 11, 5, 3
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "292"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 1"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 55"
+                    }
+                ],
+                "withLine": "Elizabeth (122), Bingley (53), Darcy (48)"
+            },
+            {
+                "id": "Bingley",
+                "name": "Bingley",
+                "role": "Darcy's easy-going friend, who rents Netherfield.",
+                "total": "219",
+                "vals": [
+                    4, 7, 14, 9, 1, 4, 3, 10, 14, 9, 1, 2, 3, 0, 3, 3, 6, 20, 0, 0, 5, 0, 4, 4, 5, 1, 0, 0, 0, 0, 0, 3, 7, 0, 4, 3, 1, 1, 0, 2, 0, 0, 2, 6, 1,
+                    0, 0, 0, 0, 0, 0, 0, 15, 4, 13, 2, 2, 7, 9, 2, 3
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "219"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 1"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 18"
+                    }
+                ],
+                "withLine": "Elizabeth (78), Darcy (54), Jane (53)"
+            },
+            {
+                "id": "Wickham",
+                "name": "Wickham",
+                "role": "A charming militia officer with a grievance against Darcy.",
+                "total": "194",
+                "vals": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 19, 8, 17, 0, 0, 3, 0, 0, 2, 4, 4, 2, 0, 1, 0, 0, 1, 0, 2, 12, 9, 1, 0, 6, 7, 4, 2, 7, 1, 2, 6,
+                    11, 4, 8, 8, 12, 16, 3, 0, 1, 0, 1, 0, 1, 0, 4
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "194"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 15"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 16"
+                    }
+                ],
+                "withLine": "Elizabeth (53), Lydia (36), Darcy (34)"
+            },
+            {
+                "id": "Lydia",
+                "name": "Lydia",
+                "role": "The youngest Bennet; fifteen, loud and reckless.",
+                "total": "170",
+                "vals": [
+                    1, 2, 1, 0, 0, 0, 6, 0, 2, 0, 0, 1, 2, 4, 5, 4, 2, 3, 0, 2, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 11, 0, 21, 1, 0, 0, 0, 16,
+                    16, 5, 8, 10, 16, 8, 4, 0, 2, 0, 1, 1, 2, 1, 6
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "170"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 1"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 41"
+                    }
+                ],
+                "withLine": "Elizabeth (52), Wickham (36), Jane (30)"
+            },
+            {
+                "id": "Mrs. Bennet",
+                "name": "Mrs. Bennet",
+                "role": "Their mother, whose one aim is to see five daughters married.",
+                "total": "154",
+                "vals": [
+                    0, 3, 7, 0, 3, 0, 5, 0, 9, 1, 0, 3, 7, 3, 4, 1, 3, 7, 3, 10, 2, 2, 9, 3, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 1, 3, 1, 0, 0, 0, 0,
+                    2, 3, 2, 8, 2, 1, 9, 4, 9, 5, 1, 2, 6, 0, 2
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "154"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 2"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 20"
+                    }
+                ],
+                "withLine": "Elizabeth (53), Bingley (34), Jane (31)"
+            },
+            {
+                "id": "Mr. Collins",
+                "name": "Mr. Collins",
+                "role": "The pompous clergyman cousin who will inherit Longbourn.",
+                "total": "149",
+                "vals": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 4, 9, 9, 4, 12, 11, 16, 2, 15, 9, 2, 2, 2, 1, 9, 10, 7, 0, 3, 1, 0, 0, 0, 2, 3, 1, 0, 0, 0, 0, 0, 0,
+                    0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 1, 2, 0
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "149"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 13"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 20"
+                    }
+                ],
+                "withLine": "Elizabeth (61), Charlotte (43), Lady Catherine (26)"
+            },
+            {
+                "id": "Charlotte",
+                "name": "Charlotte",
+                "role": "Charlotte Lucas, Elizabeth's practical friend.",
+                "total": "139",
+                "vals": [
+                    0, 0, 1, 0, 5, 8, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0, 6, 0, 6, 1, 17, 10, 4, 1, 6, 3, 15, 10, 9, 2, 8, 2, 1, 0, 1, 4, 5, 0, 1, 0, 0, 0, 0, 0,
+                    0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 2, 2, 0, 0, 1, 0
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "139"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 3"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 22"
+                    }
+                ],
+                "withLine": "Elizabeth (63), Mr. Collins (43), Lady Catherine (23)"
+            },
+            {
+                "id": "Lady Catherine",
+                "name": "Lady Catherine",
+                "role": "Darcy's aunt and Mr. Collins's overbearing patroness.",
+                "total": "116",
+                "vals": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 6, 2, 7, 1, 5, 3, 0, 0, 1, 1, 0, 0, 2, 1, 5, 20, 4, 8, 3, 1, 1, 0, 0, 7, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 2, 0, 0, 0, 0, 0, 0, 0, 14, 7, 2, 0, 6, 1
+                ],
+                "stats": [
+                    {
+                        "k": "Mentions",
+                        "v": "116"
+                    },
+                    {
+                        "k": "First appears",
+                        "v": "Chapter 13"
+                    },
+                    {
+                        "k": "Most present in",
+                        "v": "Chapter 29"
+                    }
+                ],
+                "withLine": "Elizabeth (38), Mr. Collins (26), Charlotte (23)"
+            }
+        ],
+        "graph": {
+            "nodes": [
+                {
+                    "id": "Elizabeth",
+                    "left": 192.0,
+                    "top": 139.0,
+                    "size": 56.0
+                },
+                {
+                    "id": "Darcy",
+                    "left": 197.5,
+                    "top": 22.5,
+                    "size": 44.9
+                },
+                {
+                    "id": "Jane",
+                    "left": 364.6,
+                    "top": 125.0,
+                    "size": 41.7
+                },
+                {
+                    "id": "Bingley",
+                    "left": 308.7,
+                    "top": 54.3,
+                    "size": 38.5
+                },
+                {
+                    "id": "Wickham",
+                    "left": 143.9,
+                    "top": 263.0,
+                    "size": 37.3
+                },
+                {
+                    "id": "Lydia",
+                    "left": 259.4,
+                    "top": 263.6,
+                    "size": 36.1
+                },
+                {
+                    "id": "Mrs. Bennet",
+                    "left": 347.9,
+                    "top": 210.4,
+                    "size": 35.2
+                },
+                {
+                    "id": "Mr. Collins",
+                    "left": 37.1,
+                    "top": 128.4,
+                    "size": 34.9
+                },
+                {
+                    "id": "Charlotte",
+                    "left": 94.8,
+                    "top": 56.4,
+                    "size": 34.3
+                },
+                {
+                    "id": "Lady Catherine",
+                    "left": 58.0,
+                    "top": 211.5,
+                    "size": 32.9
+                }
+            ],
+            "edges": [
+                {
+                    "a": "Elizabeth",
+                    "b": "Darcy",
+                    "d": "M220.0 167.0L220.0 45.0"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Jane",
+                    "d": "M220.0 167.0L385.4 145.8"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Bingley",
+                    "d": "M220.0 167.0L328.0 73.5"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Charlotte",
+                    "d": "M220.0 167.0L112.0 73.5"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Mr. Collins",
+                    "d": "M220.0 167.0L54.6 145.8"
+                },
+                {
+                    "a": "Darcy",
+                    "b": "Bingley",
+                    "d": "M220.0 45.0L328.0 73.5"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Mrs. Bennet",
+                    "d": "M220.0 167.0L365.5 228.0"
+                },
+                {
+                    "a": "Jane",
+                    "b": "Bingley",
+                    "d": "M385.4 145.8L328.0 73.5"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Wickham",
+                    "d": "M220.0 167.0L162.5 281.6"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Lydia",
+                    "d": "M220.0 167.0L277.5 281.6"
+                },
+                {
+                    "a": "Darcy",
+                    "b": "Jane",
+                    "d": "M220.0 45.0L385.4 145.8"
+                },
+                {
+                    "a": "Mr. Collins",
+                    "b": "Charlotte",
+                    "d": "M54.6 145.8L112.0 73.5"
+                },
+                {
+                    "a": "Elizabeth",
+                    "b": "Lady Catherine",
+                    "d": "M220.0 167.0L74.5 228.0"
+                },
+                {
+                    "a": "Wickham",
+                    "b": "Lydia",
+                    "d": "M162.5 281.6L277.5 281.6"
+                },
+                {
+                    "a": "Bingley",
+                    "b": "Mrs. Bennet",
+                    "d": "M328.0 73.5L365.5 228.0"
+                },
+                {
+                    "a": "Darcy",
+                    "b": "Wickham",
+                    "d": "M220.0 45.0L162.5 281.6"
+                },
+                {
+                    "a": "Jane",
+                    "b": "Mrs. Bennet",
+                    "d": "M385.4 145.8L365.5 228.0"
+                },
+                {
+                    "a": "Jane",
+                    "b": "Lydia",
+                    "d": "M385.4 145.8L277.5 281.6"
+                },
+                {
+                    "a": "Mr. Collins",
+                    "b": "Lady Catherine",
+                    "d": "M54.6 145.8L74.5 228.0"
+                },
+                {
+                    "a": "Jane",
+                    "b": "Wickham",
+                    "d": "M385.4 145.8L162.5 281.6"
+                },
+                {
+                    "a": "Charlotte",
+                    "b": "Lady Catherine",
+                    "d": "M112.0 73.5L74.5 228.0"
+                },
+                {
+                    "a": "Darcy",
+                    "b": "Lady Catherine",
+                    "d": "M220.0 45.0L74.5 228.0"
+                },
+                {
+                    "a": "Darcy",
+                    "b": "Charlotte",
+                    "d": "M220.0 45.0L112.0 73.5"
+                },
+                {
+                    "a": "Darcy",
+                    "b": "Lydia",
+                    "d": "M220.0 45.0L277.5 281.6"
+                },
+                {
+                    "a": "Mrs. Bennet",
+                    "b": "Lydia",
+                    "d": "M365.5 228.0L277.5 281.6"
+                },
+                {
+                    "a": "Mrs. Bennet",
+                    "b": "Mr. Collins",
+                    "d": "M365.5 228.0L54.6 145.8"
+                }
+            ],
+            "p1": "M54.6 145.8L74.5 228.0M385.4 145.8L162.5 281.6M112.0 73.5L74.5 228.0M220.0 45.0L74.5 228.0M220.0 45.0L112.0 73.5M220.0 45.0L277.5 281.6M365.5 228.0L277.5 281.6M365.5 228.0L54.6 145.8",
+            "p2": "M220.0 45.0L328.0 73.5M220.0 167.0L365.5 228.0M385.4 145.8L328.0 73.5M220.0 167.0L162.5 281.6M220.0 167.0L277.5 281.6M220.0 45.0L385.4 145.8M54.6 145.8L112.0 73.5M220.0 167.0L74.5 228.0M162.5 281.6L277.5 281.6M328.0 73.5L365.5 228.0M220.0 45.0L162.5 281.6M385.4 145.8L365.5 228.0M385.4 145.8L277.5 281.6",
+            "p3": "M220.0 167.0L220.0 45.0M220.0 167.0L385.4 145.8M220.0 167.0L328.0 73.5M220.0 167.0L112.0 73.5M220.0 167.0L54.6 145.8"
+        },
+        "graphNote": "Line weight shows how often two people are mentioned in the same paragraph.",
+        "places": [
+            {
+                "name": "Longbourn",
+                "role": "The Bennet family home in Hertfordshire.",
+                "total": "88",
+                "vals": [
+                    0, 0, 1, 0, 2, 1, 2, 0, 2, 0, 0, 1, 2, 0, 4, 1, 0, 2, 3, 0, 2, 4, 6, 1, 5, 1, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 3, 1, 1, 3, 3, 1, 1, 0, 3, 5,
+                    5, 1, 4, 0, 2, 2, 1, 2, 1, 1, 2, 0, 2, 0
+                ]
+            },
+            {
+                "name": "Netherfield",
+                "role": "The neighbouring estate Bingley rents.",
+                "total": "73",
+                "vals": [
+                    2, 0, 4, 2, 1, 1, 3, 0, 5, 1, 1, 4, 0, 0, 1, 4, 4, 3, 0, 0, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 4, 0, 0, 2, 4, 0, 0, 0, 2, 0, 0, 0, 3, 1, 0, 0,
+                    0, 0, 0, 0, 0, 5, 2, 1, 0, 1, 0, 0, 2, 1
+                ]
+            },
+            {
+                "name": "Meryton",
+                "role": "The market town where the militia is quartered.",
+                "total": "57",
+                "vals": [
+                    0, 0, 0, 1, 3, 3, 7, 1, 1, 0, 0, 0, 0, 1, 2, 4, 1, 2, 0, 0, 1, 0, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 1, 3, 2, 0, 0, 1, 0, 4,
+                    1, 2, 2, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1
+                ]
+            },
+            {
+                "name": "Rosings & Hunsford",
+                "role": "Lady Catherine's estate in Kent and the parsonage beside it.",
+                "total": "74",
+                "vals": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 2, 2, 2, 1, 2, 0, 0, 0, 1, 0, 0, 4, 1, 6, 4, 7, 3, 4, 3, 1, 1, 1, 7, 7, 0, 0, 3, 0, 3, 3, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0
+                ]
+            },
+            {
+                "name": "London",
+                "role": "Where the Gardiners live, in Gracechurch Street.",
+                "total": "66",
+                "vals": [
+                    0, 0, 2, 0, 0, 1, 2, 2, 1, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0, 2, 0, 2, 1, 2, 2, 3, 1, 1, 0, 1, 1, 1, 0, 3, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 5, 5,
+                    7, 2, 0, 2, 4, 0, 0, 1, 0, 0, 2, 0, 0, 1
+                ]
+            },
+            {
+                "name": "Pemberley & Lambton",
+                "role": "Darcy's estate in Derbyshire and the village nearby.",
+                "total": "63",
+                "vals": [
+                    0, 0, 0, 0, 0, 1, 0, 5, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 0, 0, 0, 0, 7, 8, 9, 1, 4, 1,
+                    1, 0, 0, 0, 3, 1, 1, 0, 1, 0, 1, 3, 2, 5
+                ]
+            },
+            {
+                "name": "Brighton",
+                "role": "The seaside camp Lydia follows the regiment to.",
+                "total": "24",
+                "vals": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 8, 0, 0, 0, 0, 4, 4,
+                    3, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+                ]
+            }
+        ],
+        "mode": "counts",
+        "breaks": [23, 42],
+        "labels": null,
+        "unitNote": "61 chapters, left to right. Gaps mark the three volumes."
+    },
+    "editions": {
+        "total": 4042,
+        "nlang": 27,
+        "scanned": 172,
+        "since": 1813,
+        "decades": [
+            [1810, 21],
+            [1820, 2],
+            [1830, 1],
+            [1840, 2],
+            [1850, 1],
+            [1860, 1],
+            [1870, 2],
+            [1890, 9],
+            [1900, 8],
+            [1910, 7],
+            [1920, 3],
+            [1930, 14],
+            [1940, 34],
+            [1950, 28],
+            [1960, 75],
+            [1970, 29],
+            [1980, 58],
+            [1990, 122],
+            [2000, 280],
+            [2010, 1198],
+            [2020, 1070]
+        ],
+        "list": [
+            {
+                "idx": 0,
+                "key": "OL18776010M",
+                "year": 1813,
+                "title": "Pride and prejudice",
+                "publisher": "Printed for T. Egerton",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": null,
+                "editionName": "Second edition.",
+                "traits": ["Second edition", "Three volumes"],
+                "ocaid": "prideprejudiceno00aust_1",
+                "cover": 14405788,
+                "isbn": null,
+                "avail": "read"
+            },
+            {
+                "idx": 1,
+                "key": "OL37025312M",
+                "year": 1817,
+                "title": "Pride and Prejudice",
+                "publisher": "T. EGERTON",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": null,
+                "editionName": "Third edition",
+                "traits": ["Third edition"],
+                "ocaid": "prideprejudiceno121aust",
+                "cover": 12604617,
+                "isbn": null,
+                "avail": "read"
+            },
+            {
+                "idx": 2,
+                "key": "OL37264687M",
+                "year": 1898,
+                "title": "Pride and Prejudice",
+                "publisher": "Gresham Publishing Co.",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Hardcover",
+                "pages": 392,
+                "editionName": "",
+                "traits": [],
+                "ocaid": "prideprejudice0000unse_d2r0",
+                "cover": 12648764,
+                "isbn": null,
+                "avail": "read"
+            },
+            {
+                "idx": 3,
+                "key": "OL48117190M",
+                "year": 1922,
+                "title": "Pride and Prejudice",
+                "publisher": "J.M. Dent & Sons Ltd.",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Hardcover",
+                "pages": 336,
+                "editionName": "reprint",
+                "traits": [],
+                "ocaid": "prideprejudiceth0000jane",
+                "cover": 14347993,
+                "isbn": null,
+                "avail": "read"
+            },
+            {
+                "idx": 4,
+                "key": "OL37257185M",
+                "year": 1937,
+                "title": "Pride and Prejudice",
+                "publisher": "Oxford University Press",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Hardcover",
+                "pages": 376,
+                "editionName": "Reprint",
+                "traits": [],
+                "ocaid": "prideprejudice0000unse_b6l5",
+                "cover": 12648729,
+                "isbn": null,
+                "avail": "pd"
+            },
+            {
+                "idx": 5,
+                "key": "OL37264943M",
+                "year": 1940,
+                "title": "Pride and Prejudice",
+                "publisher": "Pocket Books",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Hardcover",
+                "pages": 435,
+                "editionName": "Collector's edition",
+                "traits": ["Pocket size"],
+                "ocaid": "prideprejudice0000unse_w7z9",
+                "cover": 12648765,
+                "isbn": null,
+                "avail": "borrow"
+            },
+            {
+                "idx": 6,
+                "key": "OL50521355M",
+                "year": 1945,
+                "title": "Pride and Prejudice (Great Illustrated Classics)",
+                "publisher": "Dodd, Mead & Company",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 318,
+                "editionName": "",
+                "traits": ["Illustrated"],
+                "ocaid": "prideprejudicegr0000jane",
+                "cover": 15043395,
+                "isbn": null,
+                "avail": "borrow"
+            },
+            {
+                "idx": 7,
+                "key": "OL43168754M",
+                "year": 1961,
+                "title": "Pride and Prejudice",
+                "publisher": "New American Library",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Mass market paperback",
+                "pages": 334,
+                "editionName": "Fifth printing",
+                "traits": [],
+                "ocaid": "prideprejudice0000jane_b8n2",
+                "cover": 14618418,
+                "isbn": null,
+                "avail": "borrow"
+            },
+            {
+                "idx": 8,
+                "key": "OL48118453M",
+                "year": 1977,
+                "title": "Pride and Prejudice",
+                "publisher": "Easton Press",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Leather",
+                "pages": 411,
+                "editionName": "Collector's Edition",
+                "traits": ["Leather bound"],
+                "ocaid": "prideprejudice0000jane_z0i5",
+                "cover": 14348546,
+                "isbn": null,
+                "avail": "borrow"
+            },
+            {
+                "idx": 9,
+                "key": "OL28309627M",
+                "year": 1996,
+                "title": "傲慢与偏見",
+                "publisher": "Ren min wen xue chu ban she",
+                "lang": "chi",
+                "langName": "中文",
+                "format": "Paperback",
+                "pages": 354,
+                "editionName": "Di 1 ban",
+                "traits": [],
+                "ocaid": "aomanyupianjian0000aust_f1z1",
+                "cover": 12643504,
+                "isbn": "9787020016334",
+                "avail": "borrow"
+            },
+            {
+                "idx": 10,
+                "key": "OL9112068M",
+                "year": 1998,
+                "title": "Orgullo y Prejuicio",
+                "publisher": "Plaza & Janés",
+                "lang": "spa",
+                "langName": "Español",
+                "format": "Paperback",
+                "pages": 440,
+                "editionName": "Tercera edicion",
+                "traits": [],
+                "ocaid": "orgulloyprejuici00jane_0",
+                "cover": 12604738,
+                "isbn": "9788401461507",
+                "avail": "borrow"
+            },
+            {
+                "idx": 11,
+                "key": "OL37035807M",
+                "year": 2002,
+                "title": "Stolz und Vorurteil",
+                "publisher": "Wilhelm Heyne Verlag",
+                "lang": "ger",
+                "langName": "Deutsch",
+                "format": "",
+                "pages": null,
+                "editionName": "8. Auflage",
+                "traits": [],
+                "ocaid": "stolzundvorurtei0000unse",
+                "cover": 14346722,
+                "isbn": "9783453123243",
+                "avail": "borrow"
+            },
+            {
+                "idx": 12,
+                "key": "OL48117216M",
+                "year": 2004,
+                "title": "Pride and Prejudice",
+                "publisher": "Oxford University Press",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Paperback",
+                "pages": 333,
+                "editionName": "printing (6)",
+                "traits": [],
+                "ocaid": "isbn_9780199209217",
+                "cover": 14348046,
+                "isbn": "9780192802385",
+                "avail": "borrow"
+            },
+            {
+                "idx": 13,
+                "key": "OL25372313M",
+                "year": 2012,
+                "title": "The Annotated Pride and Prejudice",
+                "publisher": "Anchor Books",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Paperback",
+                "pages": 780,
+                "editionName": "Rev. and expanded ed. (8)",
+                "traits": ["Annotated"],
+                "ocaid": "annotatedpridepr0000aust_z5a2",
+                "cover": 12856327,
+                "isbn": "9780307950901",
+                "avail": "pd"
+            },
+            {
+                "idx": 14,
+                "key": "OL30518691M",
+                "year": 2013,
+                "title": "Orgueil et préjugés",
+                "publisher": "Archipoche",
+                "lang": "fre",
+                "langName": "Français",
+                "format": "Paperback",
+                "pages": 477,
+                "editionName": "",
+                "traits": [],
+                "ocaid": "isbn_9782352875109",
+                "cover": 14534647,
+                "isbn": "9782352875109",
+                "avail": "borrow"
+            },
+            {
+                "idx": 15,
+                "key": "OL46971688M",
+                "year": 2017,
+                "title": "Pride and Prejudice",
+                "publisher": "Cactus Classics",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Paperback",
+                "pages": 608,
+                "editionName": "Large print edition",
+                "traits": ["Large print"],
+                "ocaid": "prideprejudicecr0000jane",
+                "cover": 14347952,
+                "isbn": "9781979338899",
+                "avail": "borrow"
+            }
+        ],
+        "handPicked": true,
+        "note": "Decade counts come from the first 3,000 of 4,042 catalog records."
+    },
+    "honours": [
+        {
+            "year": "1813",
+            "type": "Milestone",
+            "text": "Published anonymously in three volumes, as “by the Author of Sense and Sensibility”. A second edition followed the same year."
+        },
+        {
+            "year": "2003",
+            "type": "List",
+            "text": "Voted No. 2 in the BBC's Big Read poll of Britain's best-loved novels."
+        },
+        {
+            "year": "2019",
+            "type": "List",
+            "text": "Named among the BBC's 100 Novels That Shaped Our World."
+        },
+        {
+            "year": "2010s",
+            "type": "Bestseller",
+            "text": "More catalogued editions appeared in this decade than in the previous two centuries combined (see Editions)."
+        }
+    ],
+    "reviews": [
+        {
+            "who": "Sir Walter Scott",
+            "where": "Journal, 1826",
+            "quote": "The exquisite touch, which renders ordinary commonplace things and characters interesting, from the truth of the description and the sentiment, is denied to me.",
+            "stance": "Praise"
+        },
+        {
+            "who": "Charlotte Brontë",
+            "where": "Letter to G. H. Lewes, 1848",
+            "quote": "A carefully fenced, highly cultivated garden, with neat borders and delicate flowers; but no glance of a bright, vivid physiognomy.",
+            "stance": "Critical"
+        },
+        {
+            "who": "Jane Austen",
+            "where": "Letter to her sister, 1813",
+            "quote": "The work is rather too light, and bright, and sparkling; it wants shade.",
+            "stance": "The author"
+        }
+    ],
+    "quotes": {
+        "items": [
+            {
+                "q": "It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife.",
+                "loc": "Chapter 1"
+            },
+            {
+                "q": "You must allow me to tell you how ardently I admire and love you.",
+                "loc": "Chapter 34"
+            },
+            {
+                "q": "I could easily forgive his pride, if he had not mortified mine.",
+                "loc": "Chapter 5"
+            },
+            {
+                "q": "Till this moment I never knew myself.",
+                "loc": "Chapter 36"
+            },
+            {
+                "q": "I declare after all there is no enjoyment like reading!",
+                "loc": "Chapter 11"
+            },
+            {
+                "q": "For what do we live, but to make sport for our neighbours, and laugh at them in our turn?",
+                "loc": "Chapter 57"
+            },
+            {
+                "q": "I was in the middle before I knew that I had begun.",
+                "loc": "Chapter 60"
+            }
+        ],
+        "tag": "text",
+        "note": "Passages and chapter numbers are checked against the full text. The ranking is a sample."
+    },
+    "recs": {
+        "tag": "sample",
+        "items": [
+            {
+                "key": "/works/OL66513W",
+                "title": "Emma",
+                "author": "Jane Austen",
+                "year": 1815,
+                "cover": 9278312,
+                "rating": 4.0,
+                "access": "public",
+                "why": "The same author and wit, with a heroine who is wrong about nearly everything."
+            },
+            {
+                "key": "/works/OL66544W",
+                "title": "Persuasion",
+                "author": "Jane Austen",
+                "year": 1817,
+                "cover": 12824691,
+                "rating": 4.1,
+                "access": "public",
+                "why": "Austen's last novel: a second chance at a love given up years before."
+            },
+            {
+                "key": "/works/OL1103203W",
+                "title": "North and South",
+                "author": "Elizabeth Cleghorn Gaskell",
+                "year": 1855,
+                "cover": 8242253,
+                "rating": 3.9,
+                "access": "public",
+                "why": "Pride, class and a slow-burning romance, set among the mills of the industrial north."
+            },
+            {
+                "key": "/works/OL2252006W",
+                "title": "Evelina",
+                "author": "Fanny Burney",
+                "year": 1778,
+                "cover": 103219,
+                "rating": 2.3,
+                "access": "public",
+                "why": "The comic novel of manners Austen grew up reading."
+            }
+        ]
+    },
+    "series": null,
+    "adaptations": [
+        {
+            "year": "1940",
+            "type": "Film",
+            "title": "Pride and Prejudice",
+            "note": "Greer Garson and Laurence Olivier"
+        },
+        {
+            "year": "1995",
+            "type": "TV",
+            "title": "Pride and Prejudice",
+            "note": "BBC serial with Jennifer Ehle and Colin Firth"
+        },
+        {
+            "year": "2001",
+            "type": "Film",
+            "title": "Bridget Jones's Diary",
+            "note": "A loose modern retelling, from Helen Fielding's novel"
+        },
+        {
+            "year": "2004",
+            "type": "Film",
+            "title": "Bride and Prejudice",
+            "note": "Gurinder Chadha's Bollywood-style musical"
+        },
+        {
+            "year": "2005",
+            "type": "Film",
+            "title": "Pride & Prejudice",
+            "note": "Keira Knightley and Matthew Macfadyen, directed by Joe Wright"
+        },
+        {
+            "year": "2012",
+            "type": "Web",
+            "title": "The Lizzie Bennet Diaries",
+            "note": "The story retold as a video diary"
+        }
+    ]
+}

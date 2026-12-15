@@ -1,6 +1,6 @@
 import pytest
 
-from openlibrary.core.experiments import ACTIVE_EXPERIMENTS, Audience, get_user_experiments, get_variant
+from openlibrary.core.experiments import ACTIVE_EXPERIMENTS, BOOK_PAGE_NEXT, Audience, get_user_experiments, get_variant
 
 
 @pytest.fixture(autouse=True)
@@ -140,3 +140,11 @@ def test_get_user_experiments_audience():
     # If logged in, should evaluate variant
     experiments_logged_in = get_user_experiments("user_456", is_logged_in=True)
     assert experiments_logged_in["Test_User_Exp_Audience"] in ["control", "treatment"]
+
+
+def test_book_page_next_is_reached_only_by_override():
+    assigned = {get_user_experiments(f"user_{i}", is_logged_in=bool(i % 2))[BOOK_PAGE_NEXT] for i in range(200)}
+    assert assigned == {"control"}
+
+    overridden = get_user_experiments("user_1", overrides={f"experiment_{BOOK_PAGE_NEXT}": "treatment"})
+    assert overridden[BOOK_PAGE_NEXT] == "treatment"

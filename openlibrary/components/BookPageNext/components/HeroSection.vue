@@ -1,0 +1,281 @@
+<script setup>
+import { computed, inject } from 'vue';
+
+import { coverUrl, formatNumber } from '../book.js';
+import { F, S } from '../strings.js';
+import ProvTag from './ProvTag.vue';
+
+const store = inject('bookPage');
+const book = computed(() => store.book);
+const num = n => formatNumber(n, store.uiLang);
+
+const authorHref = computed(() =>
+    book.value.authorKey ? `/authors/${book.value.authorKey}` : `/search?q=${encodeURIComponent(`author:"${book.value.author}"`)}`
+);
+
+const counts = computed(() => {
+    const c = book.value.counts;
+    if (!c) return [];
+    return [
+        { ...F.wantCount(c.want), value: num(c.want) },
+        { ...F.readingCount(c.reading), value: num(c.reading) },
+        { ...F.readCount(c.read), value: num(c.read) }
+    ];
+});
+
+const facts = computed(() => {
+    const b = book.value;
+    const facts = [];
+    if (b.level?.lexile) facts.push({ k: S.factLevel, v: `${b.level.lexile}L`, sub: S.factLexile });
+    if (b.level?.time) facts.push({ k: S.factTime, v: b.level.time, sub: b.level.timeNote });
+    if (b.pages) facts.push({ k: S.factLength, v: F.pages(b.pages, num(b.pages)), sub: S.factMedian });
+    if (b.editions.total) facts.push({ k: S.factEditions, v: num(b.editions.total), sub: F.inLanguages(b.editions.nlang, num(b.editions.nlang)) });
+    return facts;
+});
+
+const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().replace(/[\s,/]+/g, '_'))}`;
+</script>
+
+<template>
+    <div class="bpn-hero__aside">
+        <img v-if="book.cover" class="bpn-cover bpn-hero__cover" :src="coverUrl(book.cover, 'L')" :alt="F.coverAlt(book.title)" />
+        <ol-toggle
+            variant="button"
+            :label="store.shelved[book.id] ? S.onShelf : S.wantToRead"
+            :checked="store.shelved[book.id] || null"
+            @ol-toggle-change="store.shelved[book.id] = $event.detail.checked"
+        />
+        <ol-toggle
+            variant="button"
+            :label="store.owned[book.id] ? S.youOwn : S.iOwn"
+            :checked="store.owned[book.id] || null"
+            @ol-toggle-change="store.owned[book.id] = $event.detail.checked"
+        />
+        <p v-if="store.owned[book.id]" class="bpn-sub">{{ S.ownNote }}</p>
+    </div>
+
+    <div class="bpn-hero">
+        <div v-if="book.kindLine || book.series" class="bpn-hero__kind">
+            <span v-if="book.kindLine" class="bpn-overline">{{ book.kindLine }}</span>
+            <button v-if="book.series" class="bpn-link bpn-badge bpn-badge--info" @click="store.tab = 'more'">
+                {{ F.seriesPosition(book.series.pos, book.series.total) }} · {{ book.series.name }}
+            </button>
+        </div>
+
+        <div>
+            <h1 class="bpn-hero__title">{{ book.title }}</h1>
+            <p v-if="book.author" class="bpn-hero__byline">
+                {{ F.byAuthor.before }}<a :href="authorHref">{{ book.author }}</a>{{ F.byAuthor.after }}
+                <span class="bpn-hero__dates">
+                    <template v-if="book.authorYears">({{ book.authorYears }})</template>
+                    <template v-if="book.year"> · {{ F.firstPublished(book.year) }}</template>
+                </span>
+            </p>
+        </div>
+
+        <div v-if="book.rating || counts.length" class="bpn-hero__social">
+            <span v-if="book.rating" class="bpn-hero__rating">
+                <span class="bpn-stars" role="img" :aria-label="F.rated(book.rating.avg)">
+                    <span class="bpn-stars__row">
+                        <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
+                    </span>
+                    <span class="bpn-stars__row bpn-stars__row--on" :style="{ width: `${(book.rating.avg / 5) * 100}%` }">
+                        <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
+                    </span>
+                </span>
+                <strong>{{ book.rating.avg.toFixed(2) }}</strong>
+                <span class="bpn-hero__muted">{{ F.fromRatings(book.rating.count, num(book.rating.count)) }}</span>
+            </span>
+            <span v-for="(c, i) in counts" :key="i" class="bpn-hero__muted"> {{ c.before }}<strong>{{ c.value }}</strong>{{ c.after }} </span>
+            <ProvTag kind="catalog" />
+        </div>
+
+        <div v-if="book.summary" class="bpn-hero__summary">
+            <ol-read-more v-if="book.summary.text.length > 700" :more-text="S.showMore" :less-text="S.showLess">
+                <p class="bpn-hero__lede">{{ book.summary.text }}</p>
+            </ol-read-more>
+            <p v-else class="bpn-hero__lede">{{ book.summary.text }}</p>
+            <div class="bpn-hero__note">
+                <ProvTag :kind="book.summary.tag" />
+                <span class="bpn-sub">{{ book.summary.tag === 'sample' ? S.summarySample : S.summaryCatalog }}</span>
+            </div>
+        </div>
+
+        <div v-if="book.tagGroups.length" class="bpn-hero__tags">
+            <div v-for="group in book.tagGroups" :key="group.label" class="bpn-hero__taggroup">
+                <span class="bpn-hero__taglabel">{{ group.label }}</span>
+                <ol-chip-group>
+                    <ol-chip
+                        v-for="item in group.items"
+                        :key="item"
+                        size="small"
+                        variant="neutral"
+                        :href="book.tagsTag === 'catalog' ? subjectHref(item) : null"
+                        >{{ item }}</ol-chip
+                    >
+                </ol-chip-group>
+            </div>
+            <div class="bpn-hero__note">
+                <ProvTag :kind="book.tagsTag" />
+                <span v-if="book.tagsTag === 'sample'" class="bpn-sub">{{ S.tagsSample }}</span>
+            </div>
+        </div>
+
+        <dl v-if="facts.length" class="bpn-facts">
+            <div v-for="fact in facts" :key="fact.k" class="bpn-facts__item">
+                <dt class="bpn-overline">{{ fact.k }}</dt>
+                <dd class="bpn-figure">{{ fact.v }}</dd>
+                <dd class="bpn-sub">{{ fact.sub }}</dd>
+            </div>
+        </dl>
+
+        <div v-if="book.badges.length" class="bpn-filters">
+            <span v-for="badge in book.badges" :key="badge" class="bpn-badge bpn-badge--warn"><ol-icon name="star" size="sm" />{{ badge }}</span>
+        </div>
+    </div>
+</template>
+
+<style>
+.bpn-hero__aside {
+    display: flex;
+    flex: 0 0 180px;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+}
+
+.bpn-hero__cover {
+    width: 180px;
+    height: auto;
+    min-height: 120px;
+    margin-block-end: var(--spacing-xs);
+}
+
+.bpn-hero {
+    display: flex;
+    flex: 999 1 320px;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    min-width: 0;
+}
+
+.bpn-hero__kind {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm) var(--spacing-md);
+}
+
+.bpn .bpn-hero__title {
+    font-family: var(--font-family-title);
+    font-size: var(--font-size-display-medium);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-display);
+    color: var(--color-text-heading);
+    text-wrap: balance;
+}
+
+.bpn-hero__byline {
+    margin-block-start: var(--spacing-sm);
+    font-size: var(--font-size-body-xlarge);
+}
+
+.bpn-hero__dates,
+.bpn-hero__muted {
+    color: var(--color-text-secondary);
+}
+
+.bpn-hero__social {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs) var(--spacing-xl);
+}
+
+.bpn-hero__social strong {
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-heading);
+    font-variant-numeric: tabular-nums;
+}
+
+.bpn-hero__rating {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.bpn-stars {
+    position: relative;
+    display: inline-flex;
+    color: var(--color-neutral-object);
+}
+
+.bpn-stars__row {
+    display: inline-flex;
+}
+
+.bpn-stars__row--on {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    overflow: hidden;
+    color: var(--color-warning-object);
+}
+
+.bpn-hero__summary,
+.bpn-hero__tags {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+}
+
+.bpn-hero__lede {
+    max-width: 64ch;
+    font-size: var(--font-size-body-large);
+    line-height: var(--line-height-relaxed);
+    white-space: pre-line;
+}
+
+.bpn-hero__note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.bpn-hero__taggroup {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing-sm);
+}
+
+.bpn-hero__taglabel {
+    flex: 0 0 64px;
+    font-size: var(--font-size-body-small);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
+}
+
+.bpn .bpn-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-md) 0;
+    margin: 0;
+    padding-block: var(--spacing-md);
+    border-block: var(--border-divider);
+}
+
+.bpn-facts__item {
+    display: flex;
+    flex: 1 1 120px;
+    flex-direction: column;
+    padding-inline-end: var(--spacing-md);
+}
+
+.bpn-facts__item dd {
+    margin: 0;
+}
+
+.bpn-badge ol-icon {
+    margin-inline-end: var(--spacing-2xs);
+}
+</style>

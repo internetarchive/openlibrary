@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 import web
+from markupsafe import Markup
 
 from infogami.utils import delegate, macro
 from infogami.utils.app import modes
@@ -389,6 +390,50 @@ class TestViewModeRoutingIsolation:
         assert mock_prepare.call_args[0][0] is page
         assert mock_prepare.call_args[0][2] is fake_user
         mock_render.assert_called_once_with(page, fake_context)
+
+    @pytest.mark.parametrize(
+        ("path", "page", "expected"),
+        [
+            ("/works/OL1W", web.storage(key="/works/OL1W", type=web.storage(key="/type/work"), title="A <Work>"), {"work-key": "/works/OL1W", "edition-key": ""}),
+            (
+                "/books/OL1M",
+                web.storage(key="/books/OL1M", type=web.storage(key="/type/edition"), title="An Edition", works=[web.storage(key="/works/OL1W")]),
+                {"work-key": "/works/OL1W", "edition-key": "/books/OL1M"},
+            ),
+        ],
+    )
+    def test_book_page_next_treatment_renders_the_prototype(self, path, page, expected, monkeypatch):
+        monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "demo": "dune"}))
+        monkeypatch.setattr(web.ctx, "experiments", {"Book_Page_Next": "treatment"}, raising=False)
+        monkeypatch.setattr(web.ctx, "lang", "es", raising=False)
+        monkeypatch.delitem(code.context, "robots", raising=False)
+        mock_component = Mock(return_value=Markup("<ol-book-page-next></ol-book-page-next>"))
+        with (
+            patch.object(code.core.db, "get_version", return_value=page),
+            patch.object(code, "prepare_book_page") as mock_prepare,
+            patch.object(code, "vue_component_html", mock_component),
+        ):
+            result = code.view().GET(path)
+
+        mock_prepare.assert_not_called()
+        mock_component.assert_called_once_with("BookPageNext", {**expected, "lang": "es", "demo": "dune"})
+        assert "<ol-book-page-next>" in str(result)
+        assert result.title == str(code.escape(page.title))
+        assert code.context["robots"] == "noindex,nofollow"
+
+    def test_book_page_next_treatment_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
+        self._mock_web_input(monkeypatch)
+        monkeypatch.setattr(web.ctx, "experiments", {"Book_Page_Next": "treatment"}, raising=False)
+        page = web.storage(key="/books/OL1M", type=web.storage(key="/type/edition"), title="Orphan", works=[])
+        mock_render = Mock(return_value="rendered")
+        monkeypatch.setattr(code.render, "viewpage", mock_render, raising=False)
+        with (
+            patch.object(code.core.db, "get_version", return_value=page),
+            patch.object(code, "prepare_book_page", return_value="book-page-context"),
+        ):
+            assert code.view().GET("/books/OL1M") == "rendered"
+
+        mock_render.assert_called_once_with(page, "book-page-context")
 
     def test_json_view_never_calls_prepare_book_page(self, monkeypatch):
         from infogami.plugins.api import code as api_code

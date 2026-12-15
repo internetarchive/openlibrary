@@ -17,11 +17,16 @@ class ExperimentConfig(TypedDict, total=False):
     audience: Literal["all", "logged_in", "logged_out"]
 
 
-# Register real experiments here. Empty by default so no assignments
-# are emitted to clients until an experiment is explicitly configured.
+BOOK_PAGE_NEXT: Final = "Book_Page_Next"
+
+# Register real experiments here. Every entry's assignment is emitted to clients.
 # Example entry:
 #   "My_Experiment": {"variants": {"control": 50, "treatment": 50}, "audience": Audience.ALL}
-ACTIVE_EXPERIMENTS: dict[str, ExperimentConfig] = {}
+ACTIVE_EXPERIMENTS: dict[str, ExperimentConfig] = {
+    # A prototype book page. Nobody is assigned to it: the zero weight leaves
+    # ?experiment_Book_Page_Next=treatment as the only way in.
+    BOOK_PAGE_NEXT: {"variants": {"control": 100, "treatment": 0}, "audience": Audience.ALL},
+}
 
 
 def get_variant(experiment_name: str, user_identifier: str | None, is_logged_in: bool = False) -> str:

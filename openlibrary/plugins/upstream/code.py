@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import web
+from markupsafe import escape
 
 from infogami import config
 from infogami.core import code as core
@@ -28,6 +29,8 @@ from openlibrary import accounts  # noqa: F401 side effects may be needed
 from openlibrary.contribute import book_page
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import lending
+from openlibrary.core.experiments import BOOK_PAGE_NEXT
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.upstream import (
     addbook,
     addtag,
@@ -148,6 +151,9 @@ class view(core.view):
         p = core.db.get_version(path, i.v)
         if p is None or p.type.key not in ("/type/work", "/type/edition"):
             return core.view.GET(self, path)
+
+        if web.ctx.get("experiments", {}).get(BOOK_PAGE_NEXT) == "treatment" and (next_page := render_book_page_next(p)):
+            return next_page
 
         # context.user avoids a second, non-memoized get_user() round-trip.
         try:
@@ -361,6 +367,31 @@ def _attach_availability(edition, availabilities):
             # saferender()), an uncaught exception here would 500 the whole
             # page. Keep the bulk ("error") availability instead.
             logger.exception("get_cached_groundtruth_availability(%r) failed; keeping bulk availability", ocaid)
+
+
+def render_book_page_next(page) -> web.template.TemplateResult | None:
+    """The prototype book page for a work or edition, or None for an edition that has no work.
+
+    The component loads the book's data itself, so nothing is looked up here.
+    """
+    if page.type.key == "/type/work":
+        work_key, edition_key = page.key, ""
+    elif page.works:
+        work_key, edition_key = page.works[0].key, page.key
+    else:
+        return None
+
+    context["robots"] = "noindex,nofollow"
+    attrs = {
+        "work-key": work_key,
+        "edition-key": edition_key,
+        "lang": web.ctx.get("lang") or "en",
+        # Shows one of the bundled demo books in place of this one.
+        "demo": web.input(demo="").demo,
+    }
+    body = render_jinja_template("books/book_page_next.html.jinja", vue_component_html=vue_component_html, attrs=attrs)
+    # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
+    return web.template.TemplateResult(__body__=body, title=escape(page.title or ""))
 
 
 def prepare_book_page(page, query_params, user=None) -> BookPageContext:
