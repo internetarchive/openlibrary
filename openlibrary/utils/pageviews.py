@@ -1,25 +1,18 @@
-"""Page view counts in Valkey, which a scheduled job drains into the page view store.
+"""Page view counts in Valkey, for a scheduled job to drain into the page view store.
 
-A page view is a GET of an HTML page that answered 200, other than a prefetch, a fetch from a page's script or a
-file under ``/static/``. Each adds one to a field of the
-hash for its 5-minute window, ``pv:5m:YYYYMMDDHHMM`` (the window's start, in UTC). A field is
+A page view is a GET of an HTML page that answered 200, other than a prefetch, a script's fetch or a file under
+``/static/``. Each adds one to a field of the hash for its 5-minute window, ``pv:5m:YYYYMMDDHHMM`` (UTC). The field is
 ``page_type|page_key|work_key|edition_key|agent|logged_in|js|referer``:
 
 * ``page_type``: ``work``, ``edition``, ``author``, ``list``, ``subject``, ``home``, ``search`` or ``other``.
-* ``page_key``: the page's id, e.g. ``OL1W``, ``OL1L`` or ``place:paris``; for ``search`` the kind of search
-  (``authors``, ``inside``) but never the query; for ``other`` the route's path template, e.g. ``/trending/{key}``.
-* ``work_key``, ``edition_key``: a work page's own key and the edition its ``?edition=`` names, if it names one by
-  key; an edition page's own key. An edition page's work is left to the job.
-* ``agent``: ``u`` (user), ``a`` (automated: the crawler-trap flag, or HTTP/1) or ``s`` (spider: a known crawler's
-  user agent, or none). Wikimedia's ``agent_type``.
-* ``logged_in``, ``js``: ``1`` or ``0``. ``js`` is the ``ol_js`` cookie, which the site's JavaScript sets.
-* ``referer``: ``n`` (none), ``i`` (internal), ``s`` (a search engine), ``e`` (other external) or ``x`` (unreadable).
+* ``page_key``: percent-encoded, e.g. ``OL1W`` or ``place:paris``; the kind of search for ``search`` (never the
+  query); the route template for ``other``.
+* ``work_key``, ``edition_key``: the page's own key, and on a work page the edition ``?edition=`` names.
+* ``agent``: ``u`` (user), ``a`` (automated: crawler trap or HTTP/1) or ``s`` (spider), as Wikimedia's ``agent_type``.
+* ``logged_in``, ``js``: ``1`` or ``0``; ``js`` is the ``ol_js`` cookie the site's JavaScript sets.
+* ``referer``: ``n`` (none), ``i`` (internal), ``s`` (search engine), ``e`` (external) or ``x`` (unreadable).
 
-Keys are percent-encoded, so a field always has 8 parts.
-
-Requests only add to a counter in their own process; a thread in each process sends the counts to Valkey every
-``FLUSH_SECS``. A process that is killed loses its last few seconds of counts, and counts that fail to send are
-dropped (``ol_page_views_dropped_total``).
+Each process counts in memory and sends the counts every ``FLUSH_SECS``; counts that fail to send are dropped.
 """
 
 from __future__ import annotations
@@ -49,7 +42,7 @@ logger = logging.getLogger("openlibrary.pageviews")
 
 KEY_PREFIX = "pv:5m:"
 WINDOW_MINUTES = 5
-# Long enough for the job to drain a window after an outage of a day or so; Valkey isn't the store.
+# Long enough for the drain job to catch up after an outage
 TTL_SECS = 2 * 24 * 3600
 FLUSH_SECS = 10
 
@@ -62,7 +55,7 @@ _PAGES = (
     ("list", re.compile(r"(?:/people/[^/]+)?/lists/(OL\d+L)(?:/[^/]*)?")),
     ("subject", re.compile(r"/subjects/([^/]+)")),
 )
-# A readable URL's last part is the title, except for these, which are other pages of the same record.
+# Path parts after a key that are other pages, not a title
 _NOT_TITLES = {"edit", "borrow", "daisy", "lists", "editions", "widget", "history", "observations", "notes"}
 _EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d+M)")
 _SEARCH_ENGINES = re.compile(
@@ -70,15 +63,13 @@ _SEARCH_ENGINES = re.compile(
     r"|qwant\.com|search\.brave\.com|startpage\.com|naver\.com|seznam\.cz|yahoo\.co\.jp)$"
 )
 _FRAMES = {"iframe", "frame", "embed", "object"}
-# Only page keys are encoded: OLIDs never need it, subject and route keys might.
 _SAFE = ":/{}"
 
 
 def is_page_view(method: str, status: str, content_type: str, path: str, headers: Mapping[str, str]) -> bool:
     if method != "GET" or status != "200" or not content_type.lower().startswith("text/html") or path.startswith("/static/"):
         return False
-    # Browsers mark a page someone opens "navigate" (a script's fetch is "cors" or the like), even when the service
-    # worker fetches it; its destination is then "empty" rather than "document", so only frames are told apart by it.
+    # Pages fetched by the service worker arrive with Sec-Fetch-Dest "empty", so go by the mode
     if headers.get("sec-fetch-mode", "navigate") != "navigate" or headers.get("sec-fetch-dest") in _FRAMES:
         return False
     purpose = f"{headers.get('sec-purpose', '')} {headers.get('purpose', '')}".lower()
@@ -86,7 +77,7 @@ def is_page_view(method: str, status: str, content_type: str, path: str, headers
 
 
 def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
-    """``(page_type, page_key, work_key, edition_key)`` for a page at ``path`` served by the route ``handler``."""
+    """``(page_type, page_key, work_key, edition_key)``."""
     if path == "/":
         return "home", "", "", ""
     if path == "/search" or path.startswith("/search/"):
@@ -104,7 +95,7 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
 
 
 def agent(user_agent: str | None, hhcl: str | None, protocol: str | None) -> str:
-    """``u``, ``a`` or ``s``. ``protocol`` is the client's, e.g. ``HTTP/2.0``, which only a proxy in front can tell."""
+    """``protocol`` is the client's HTTP version from nginx, e.g. ``HTTP/2.0``."""
     if not user_agent or _compute_is_recognized_bot(user_agent):
         return "s"
     if hhcl == "1" or (protocol and protocol.startswith("HTTP/1")):
@@ -132,7 +123,7 @@ def window_key(now: datetime) -> str:
 
 
 def field(path: str, query: str, handler: str, headers: Mapping[str, str], cookies: Mapping[str, str], logged_in: bool) -> str:
-    """The hash field for a page view; ``headers`` keys are lower case."""
+    """``headers`` keys are lower case."""
     host = headers.get("host", "").split(":")[0].lower()
     parts = (
         *page(path, query, handler),
@@ -145,7 +136,7 @@ def field(path: str, query: str, handler: str, headers: Mapping[str, str], cooki
 
 
 class _Buffer:
-    """This process's counts not yet sent to Valkey, and the thread that sends them."""
+    """Counts not yet sent to Valkey."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -155,7 +146,7 @@ class _Buffer:
 
     def add(self, key: str, field: str, url: str) -> None:
         with self.lock:
-            if self.pid != os.getpid():  # a forked worker inherits no thread, nor its parent's client
+            if self.pid != os.getpid():  # a forked worker has no flush thread
                 self._start(url)
             self.counts[key, field] += 1
 
@@ -194,11 +185,10 @@ _buffer = _Buffer()
 
 
 def valkey_url() -> str | None:
-    """The ``async_cache_url`` setting when it's a Valkey server, which every process can share; else None, and
-    page views aren't counted."""
+    """``async_cache_url`` if it's a Valkey server, else None."""
     try:
         url = get_settings().async_cache_url
-    except RuntimeError:  # a script that never loaded the settings
+    except RuntimeError:  # e.g. a script
         return None
     return url if async_cache.is_redis_url(url) else None
 
@@ -215,7 +205,7 @@ def count(
     cookies: Mapping[str, str],
     logged_in: bool,
 ) -> None:
-    """Count the request if it's a page view; ``headers`` keys are lower case."""
+    """``headers`` keys are lower case."""
     if not is_page_view(method, status, content_type, path, headers) or not (url := valkey_url()):
         return
     _buffer.add(window_key(datetime.now(UTC)), field(path, query, handler, headers, cookies, logged_in), url)

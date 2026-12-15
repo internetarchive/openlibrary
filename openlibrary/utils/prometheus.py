@@ -60,7 +60,7 @@ LATENCY_BUCKETS = (0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5, 5, 10, 30, 60
 LATENCY_HIGHR_BUCKETS = (0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 7.5, 10, 30, 60)
 # Regexes, searched for in the handler name, as the instrumentator does
 EXCLUDED_HANDLERS = ("/health", "/metrics")
-# FastAPI's catch-all route that proxies to web.py in local dev and on testing
+# FastAPI's route that proxies to web.py in local dev and on testing
 WEBPY_PROXY_HANDLER = "/{path:path}"
 
 # A request's total time in one backend, from a single cache hit up to many slow queries
@@ -131,7 +131,7 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
         out_size.labels(handler, server).observe(int(info.response.headers.get("Content-Length", 0)) if info.response else 0)
         latency_highr.observe(info.modified_duration)
         latency.labels(info.method, handler, server, label, kind).observe(info.modified_duration)
-        if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages it serves through FastAPI
+        if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages FastAPI proxies to it
             try:
                 pageviews.count(
                     method=info.method,
@@ -445,7 +445,7 @@ class WebPyPrometheusProcessor:
 
     def __call__(self, handler):
         requested_path = web.ctx.path  # before e.g. ReadableUrlProcessor rewrites it
-        # Before the handler too: rendering a page can replace web.ctx.env
+        # Before the handler: rendering a page can replace web.ctx.env
         request = _request_scope(requested_path)
         visitor.set(None)  # so a request that ends before setup_contextvars, like a redirect, doesn't reuse the previous request's
         # Collects the timings of the code that records Server-Timing in FastAPI, e.g. Solr calls
