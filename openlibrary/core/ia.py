@@ -95,7 +95,7 @@ def get_metadata_direct(itemid: str, only_metadata: bool = True, cache: bool = T
     return extract_item_metadata(full_json) if only_metadata else full_json
 
 
-get_metadata: Callable[[str], dict] = cache.memcache_memoize(get_metadata_direct, key_prefix="ia.get_metadata", timeout=5 * cache.MINUTE_SECS)
+get_metadata: Callable[[str], dict] = cache.background_memoize(get_metadata_direct, key_prefix="ia.get_metadata", timeout=5 * cache.MINUTE_SECS)
 
 
 def extract_item_metadata(item_json: dict) -> dict:

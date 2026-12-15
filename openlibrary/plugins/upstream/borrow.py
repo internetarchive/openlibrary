@@ -26,10 +26,10 @@ from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
+    cache,
     lending,
     models,  # noqa: F401 side effects may be needed
     stats,
-    vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.models import JS_CALLBACK_RE
@@ -258,8 +258,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
-        lending.get_cached_loans_of_user.memcache_delete(user.key, {})  # invalidate cache for user loans
-        home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
+        await cache.in_shared_cache(lambda: lending.get_cached_loans_of_user.cache_delete_by_args(user.key))
+        await cache.in_shared_cache(lambda: home_member.invalidate_cache(user.key.split("/")[-1]))  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
         return_path = f"{edition_redirect}/borrow?action={action}"
         redirect_url = f"/account/login?redirect={urllib.parse.quote(return_path, safe='')}"
@@ -281,14 +281,14 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             flash = ("success", _("%s has been returned.") % title)
         return BorrowRedirect(edition_redirect, flash=flash)
     elif action == "join-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
         stats.increment("ol.loans.joinWaitlist")
         # 303, not 301: this is the result of a POST, so the redirect is
         # per-request and must not be cached against the borrow URL.
         return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
@@ -545,4 +545,3 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
 
 
 lending.setup(config)
-vendors.setup(config)

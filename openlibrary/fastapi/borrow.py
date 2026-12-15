@@ -46,7 +46,8 @@ def _resolve_ocaid_to_olid(ocaid: str) -> str | None:
     """Resolves an IA identifier to its canonical OL edition OLID, or None
     if there's no such edition."""
     ia_edition = site.get().get(f"/books/ia:{ocaid}")
-    if not ia_edition:
+    # An IA item with no OL edition comes back as a placeholder /type/edition, not a redirect, so it has no location.
+    if not ia_edition or not ia_edition.location:
         return None
     edition = site.get().get(ia_edition.location)
     return edition.key.removeprefix("/books/")

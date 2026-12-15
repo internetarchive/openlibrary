@@ -2,8 +2,8 @@
 
 Every Infobase save inserts one ``transaction`` row with the changed keys and
 their new revisions, and writes the saved documents to ``data`` in the same
-database transaction. Reading those rows gives the Solr updater the same keys
-the Infobase write log does, with no extra table or trigger.
+database transaction. Reading those rows gives the Solr updater every changed
+key, with no extra table or trigger.
 
 Transaction ids come from a sequence, so they are handed out before commit and
 can become visible out of order. The reader remembers ids below the highest one
@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from openlibrary.core import async_db
 
 FORCE_UPDATE_KEY = "solr-force-update"
+OUT_OF_ORDER_SAVES = 10_000
+"""How many of the earliest-created transactions since a point in time to take the lowest id from."""
 
 
 def find_keys(d: dict | list) -> Iterator[str]:
@@ -52,6 +54,16 @@ def find_keys(d: dict | list) -> Iterator[str]:
             yield from find_keys(val)
 
 
+def find_removed_keys(before: dict, after: dict) -> set[str]:
+    """Keys the old revision referenced but the new one doesn't, e.g. the work an edition moved away from.
+
+    None for a list: a seed's search document doesn't record the lists it's on, and a list can have thousands.
+    """
+    if before["type"]["key"] == "/type/list":
+        return set()
+    return set(find_keys(before)) - set(find_keys(after))
+
+
 class TransactionsOffset(BaseModel):
     """How far the transactions source has indexed, saved after every batch."""
 
@@ -59,6 +71,10 @@ class TransactionsOffset(BaseModel):
     """Infobase ``transaction.id``. Every transaction at or below it is indexed (or was rolled back)."""
     force_update: int
     """``seq`` of the last ``/admin/solr`` force-update request indexed."""
+    indexed_through: dt.datetime | None = None
+    """Every edit made before this time (UTC) is indexed. Only the lag monitor reads it."""
+    latest_transaction: int | None = None
+    """The newest ``transaction.id`` when this was saved; minus ``transaction``, the backlog. Only the lag monitor reads it."""
 
 
 class TransactionLog:
@@ -69,8 +85,8 @@ class TransactionLog:
     which only reindexes those keys again.
 
     ``exclude`` skips every transaction whose author, IP, action, comment or saved
-    documents contain that text, like ``--exclude-edits-containing`` does for the
-    Infobase log, e.g. ``"/people/SomeBot"`` (quotes included) for one account's edits.
+    documents contain that text (``--exclude-edits-containing``), e.g.
+    ``"/people/SomeBot"`` (quotes included) for one account's edits.
     """
 
     def __init__(self, offset: int, batch_size: int = 100, exclude: str | None = None):
@@ -84,6 +100,8 @@ class TransactionLog:
         self.missing_ids: dict[int, int] = {}
         # When the newest transaction read was created, to log how far behind we are.
         self.last_created_at: dt.datetime | None = None
+        # When the last read started, if it found every transaction committed by then.
+        self.caught_up_at: dt.datetime | None = None
 
     @property
     def offset(self) -> int:
@@ -91,6 +109,7 @@ class TransactionLog:
 
     async def read(self) -> tuple[list[str], int]:
         """Read the next batch: the keys to reindex, and how many transactions were read."""
+        started_at = dt.datetime.now(dt.UTC)
         rows = await async_db.fetch_all(
             """
             WITH snap AS (
@@ -98,10 +117,22 @@ class TransactionLog:
                     txid_snapshot_xmin(txid_current_snapshot()) AS xmin,
                     txid_snapshot_xmax(txid_current_snapshot()) AS xmax
             ),
+            -- Two lookups rather than one ``OR``, which makes Postgres walk the primary key from the
+            -- first transaction, filtering out every one before the offset; then the first ``limit`` of both.
             tx AS (
-                SELECT id, created, changes, action, author_id, ip, comment
-                FROM transaction
-                WHERE id > %(highest_seen_id)s OR id = ANY(%(missing_ids)s)
+                (
+                    SELECT id, created, changes, action, author_id, ip, comment
+                    FROM transaction
+                    WHERE id > %(highest_seen_id)s
+                    ORDER BY id
+                    LIMIT %(limit)s
+                )
+                UNION ALL
+                (
+                    SELECT id, created, changes, action, author_id, ip, comment
+                    FROM transaction
+                    WHERE id = ANY(%(missing_ids)s)
+                )
                 ORDER BY id
                 LIMIT %(limit)s
             )
@@ -144,6 +175,7 @@ class TransactionLog:
                 self.highest_seen_id = tx_id
         # Every transaction that could have held these ids has finished, so they were rolled back.
         self.missing_ids = {tx_id: xmax_when_missed for tx_id, xmax_when_missed in self.missing_ids.items() if xmin < xmax_when_missed}
+        self.caught_up_at = started_at if len(read_ids) < self.batch_size and not self.missing_ids else None
 
         excluded_ids = self._find_excluded_ids(rows)
         keys = []
@@ -153,11 +185,15 @@ class TransactionLog:
             self.last_created_at = row["created"]
             keys.append(row["changed_key"])
             if row["previous_data"] and row["current_data"]:
-                # Keys the old revision referenced but the new one doesn't, e.g. the
-                # work an edition moved away from.
-                before = set(find_keys(json.loads(row["previous_data"])))
-                keys.extend(before - set(find_keys(json.loads(row["current_data"]))))
+                keys.extend(find_removed_keys(json.loads(row["previous_data"]), json.loads(row["current_data"])))
         return list(dict.fromkeys(keys)), len(read_ids)
+
+    async def find_read_through(self) -> dt.datetime | None:
+        """Find the time (UTC) every edit made before it has been read."""
+        if self.caught_up_at:
+            return self.caught_up_at
+        created = await get_transaction_created_at(self.offset)
+        return created.replace(tzinfo=dt.UTC) if created else None
 
     def _find_excluded_ids(self, rows: list[dict]) -> set[int]:
         if not self.exclude:
@@ -172,10 +208,20 @@ class TransactionLog:
 
 async def find_transaction_id_at(when: dt.datetime) -> int:
     """Find the offset to start from to read every transaction created at or after ``when`` (UTC)."""
-    first = await async_db.fetch_val("SELECT min(id) FROM transaction WHERE created >= %(when)s", {"when": when})
+    # A plain ``min(id) WHERE created >= when`` reads every row since ``when`` (or every row before it), which takes
+    # minutes on production; the earliest-created rows are enough. Not just the first: ``created`` is when a save
+    # began and its id is taken later, so a save that began just after another can hold a lower id.
+    first = await async_db.fetch_val(
+        "SELECT min(id) FROM (SELECT id FROM transaction WHERE created >= %(when)s ORDER BY created LIMIT %(limit)s) AS earliest",
+        {"when": when, "limit": OUT_OF_ORDER_SAVES},
+    )
     if first is None:
-        return await async_db.fetch_val("SELECT coalesce(max(id), 0) FROM transaction")
+        return await get_latest_transaction_id()
     return first - 1
+
+
+async def get_latest_transaction_id() -> int:
+    return await async_db.fetch_val("SELECT coalesce(max(id), 0) FROM transaction")
 
 
 async def get_transaction_created_at(offset: int) -> dt.datetime | None:

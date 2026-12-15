@@ -139,7 +139,7 @@ Both endpoints read `service_ip` from `X-Forwarded-For`. Return JSON.
 - **Class**: `openlibrary/core/auth.py::TimedOneTimePassword` — generate, validate, rate-limit
 - **Routes**: `openlibrary/plugins/upstream/account.py::otp_service_issue` + `otp_service_redeem`
 - **Valid window**: `VALID_MINUTES = 10` (rolling 1-minute windows)
-- **Rate limiting**: Memcache-backed, applied per client and per email/ip
+- **Rate limiting**: Valkey-backed, applied per client and per email/ip
 - **`service_ip` must match** between issue and redeem requests
 
 ### Local testing
@@ -198,7 +198,7 @@ curl -s -X POST http://localhost:8080/account/otp/redeem \
 
 **Depends on:**
 - [[core-operations]] — web.py routing; Infobase session/auth token
-- [[infrastructure]] — Memcache for rate limiting; olsystem for production secrets (xauthn URL, service S3 keys)
+- [[infrastructure]] — Valkey for rate limiting; olsystem for production secrets (xauthn URL, service S3 keys)
 - [lending](../lending/README.md) — S3 keys from auth flow are consumed by the lending borrow flow; HMAC for BookReader login also uses IA credentials
 
 **Depended on by:**

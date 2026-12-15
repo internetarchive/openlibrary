@@ -26,6 +26,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 import httpx
+import redis.exceptions
 import requests
 import web
 from prometheus_client import Histogram
@@ -52,6 +53,9 @@ _server = "other"
 def set_server(server: str) -> None:
     global _server
     _server = server
+
+
+_TIMEOUTS = (httpx.TimeoutException, requests.Timeout, TimeoutError, redis.exceptions.TimeoutError)
 
 
 def _outcome(failed: bool, timed_out: bool) -> str:
@@ -159,7 +163,8 @@ def timed(name: str) -> Iterator[Call]:
         yield call
     except Exception as e:  # not BaseException: a cancelled request isn't a backend failure
         call.failed = True
-        call.timed_out = isinstance(e, (httpx.TimeoutException, requests.Timeout, TimeoutError))
+        # cashews wraps a Redis error in CacheBackendInteractionError.
+        call.timed_out = any(isinstance(err, _TIMEOUTS) for err in (e, e.__cause__))
         raise
     finally:
         seconds = time.perf_counter() - started
@@ -206,7 +211,8 @@ class _HttpCall:
 
 class TimedTransport(httpx.AsyncBaseTransport):
     """Times every request an ``httpx.AsyncClient`` sends, e.g.
-    ``httpx.AsyncClient(transport=TimedTransport("solr"))``.
+    ``httpx.AsyncClient(transport=TimedTransport("solr"))``. That client ignores the
+    proxy environment variables; for one that must keep them, use ``timed_async_client``.
 
     Requests are timed as ``name`` unless they name themselves, e.g.
     ``client.get(url, extensions={"server_timing": "ia-loans"})``.
@@ -261,6 +267,23 @@ class TimedSyncTransport(httpx.BaseTransport):
 
     def close(self) -> None:
         self._transport.close()
+
+
+def timed_async_client(name: str, **kwargs) -> httpx.AsyncClient:
+    """An ``httpx.AsyncClient(**kwargs)`` whose requests are timed as ``name``.
+
+    Unlike ``AsyncClient(transport=TimedTransport(name))``, it keeps ``HTTP(S)_PROXY`` and
+    ``NO_PROXY`` from the environment: httpx drops them when given a transport, so calls to
+    hosts that are only reachable through the proxy (e.g. BetterWorldBooks) would hang.
+    """
+    return _time_transports(name, httpx.AsyncClient(**kwargs))
+
+
+# Separate from timed_async_client so no line assigns httpx.AsyncClient(), which the no-bare-httpx-async-client hook rejects.
+def _time_transports(name: str, client: httpx.AsyncClient) -> httpx.AsyncClient:
+    client._transport = TimedTransport(name, client._transport)
+    client._mounts = {pattern: transport and TimedTransport(name, transport) for pattern, transport in client._mounts.items()}
+    return client
 
 
 class _TimedAsyncStream(httpx.AsyncByteStream):

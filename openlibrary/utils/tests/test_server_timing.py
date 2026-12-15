@@ -2,6 +2,7 @@ import asyncio
 import pathlib
 import re
 
+import httpcore
 import httpx
 import pytest
 import requests
@@ -185,7 +186,7 @@ class TestInfogamiBridge:
 
 def test_all_metric_names_are_valid():
     root = pathlib.Path(__file__).parents[2]
-    named = re.compile(r'server_timing\.(?:timed|timed_render|Timed\w*Transport)\("([^"]*)"|"server_timing": "([^"]*)"')
+    named = re.compile(r'server_timing\.(?:timed|timed_render|timed_async_client|Timed\w*Transport)\("([^"]*)"|"server_timing": "([^"]*)"')
     names = {a or b for path in root.rglob("*.py") if "tests" not in path.parts for a, b in named.findall(path.read_text())}
     names |= {"render-templetor", "db-legacy"} | {server_timing._infogami_metric_name(n) for n in ["infobase", "memcache.get"]}
     assert {
@@ -263,3 +264,15 @@ async def test_per_event_loop_clients_name_their_calls(timings, httpx_mock):
     await lenny.fetch_node_loans("http://lenny", "token", 1)
     await vendors._get_betterworldbooks_metadata("9780140328721")
     assert {name: (count, failures) for name, (count, _, failures) in timings.snapshot().items()} == {"lenny-loans": (1, 0), "bwb": (1, 1)}
+
+
+def test_timed_async_client_keeps_the_environment_proxy(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("NO_PROXY", "internal.example")
+    client = server_timing.timed_async_client("svc")
+    external = client._transport_for_url(httpx.URL("https://bwb.example/"))
+    internal = client._transport_for_url(httpx.URL("https://internal.example/"))
+    assert isinstance(external, server_timing.TimedTransport)
+    assert isinstance(external._transport._pool, httpcore.AsyncHTTPProxy)
+    assert isinstance(internal, server_timing.TimedTransport)
+    assert not isinstance(internal._transport._pool, httpcore.AsyncHTTPProxy)

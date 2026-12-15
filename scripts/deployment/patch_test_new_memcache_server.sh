@@ -32,7 +32,6 @@ done
 ssh ol-web2 "docker restart openlibraryweb1"
 # Adjust for covers deploy replicas
 ssh ol-covers1 "docker restart openlibrarycovers1 openlibrarycovers2 openlibrarycoversnginx1"
-ssh ol-home0 "docker restart openlibraryinfobase1 openlibraryinfobasenginx1"
 
 exit
 

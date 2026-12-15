@@ -434,7 +434,7 @@ def _get_changes_v2_raw(query: dict[str, str | int], revision: int | None = None
 
 
 # XXX-Anand: disabled temporarily to avoid too much memcache usage.
-# _get_changes_v2_raw = cache.memcache_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
+# _get_changes_v2_raw = cache.background_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
 
 
 def get_changes_v2(query: dict[str, str | int], revision: int | None = None) -> list[Changeset]:
@@ -1412,7 +1412,7 @@ def _get_blog_feeds():
     return [parse_item(item) for item in tree.findall(".//item")]
 
 
-_get_blog_feeds = cache.memcache_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
+_get_blog_feeds = cache.background_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
 
 
 @public

@@ -240,7 +240,7 @@ def discover(issuer: str, timeout: int = HTTP_TIMEOUT_SECONDS) -> dict[str, Any]
     than a patron-facing request does.
     """
     key = f"lenny-oauth-metadata/{issuer}"
-    if metadata := cache.get_memcache().get(key):
+    if metadata := cache.shared_cache().get(key):
         return metadata
 
     with server_timing.timed("lenny-discover") as call:
@@ -258,7 +258,7 @@ def discover(issuer: str, timeout: int = HTTP_TIMEOUT_SECONDS) -> dict[str, Any]
         if not metadata.get(required):
             raise ValueError(f"{issuer} discovery document has no {required}")
 
-    cache.get_memcache().set(key, metadata, expires=DISCOVERY_TTL_SECONDS)
+    cache.shared_cache().set(key, metadata, expires=DISCOVERY_TTL_SECONDS)
     return metadata
 
 
@@ -352,11 +352,11 @@ def take_state(state: str) -> dict[str, Any] | None:
     Deleted on read, so a replayed callback finds nothing. The PKCE verifier
     lives here, server-side, rather than in a cookie.
     """
-    memcache = cache.get_memcache()
+    shared = cache.shared_cache()
     key = _state_key(state)
-    if not (pending := memcache.get(key)):
+    if not (pending := shared.get(key)):
         return None
-    memcache.delete(key)
+    shared.delete(key)
     return pending
 
 
@@ -478,7 +478,7 @@ def access_token_for(username: str, provider_name: str) -> str | None:
     return grant.access_token if grant else None
 
 
-_loans_client = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("lenny-loans")))
+_loans_client = cache_per_event_loop(lambda: server_timing.timed_async_client("lenny-loans"))
 """One client per event loop, never one per process.
 
 ``async_bridge`` runs its own loop on its own thread, so a process-wide
@@ -1056,7 +1056,7 @@ class lenny_borrow(delegate.page):
 
         verifier, challenge = pkce_pair()
         state = secrets.token_urlsafe(32)
-        cache.get_memcache().set(
+        cache.shared_cache().set(
             _state_key(state),
             {
                 "issuer": node["issuer"],

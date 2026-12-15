@@ -48,7 +48,13 @@ def fail(message: str) -> NoReturn:
 
 
 def ask(prompt: str, default: str) -> bool:
-    """Ask through bash's `read`, like every other prompt in deploy.sh; Python's input() hangs in some Git Bash terminals."""
+    """Ask through bash's `read`, like every other prompt in deploy.sh; Python's input() hangs in some Git Bash terminals.
+
+    With deploy.sh's AUTO set, take the default without asking.
+    """
+    if os.environ.get("AUTO"):
+        print(f"{color(BOLD, prompt)} {default} (auto)")
+        return default.lower() in ("y", "yes")
     answer = subprocess.run(
         ["bash", "-c", 'read -r -p "$1" a; echo "$a"', "ask", color(BOLD, prompt)], stdout=subprocess.PIPE, text=True, check=False
     ).stdout.strip()

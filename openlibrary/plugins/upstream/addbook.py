@@ -22,6 +22,7 @@ from openlibrary.core.tags import GENRES, get_tags_of_type, work_tag_keys
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import spamcheck, utils
+from openlibrary.plugins.upstream.covers import copy_scan_cover
 from openlibrary.plugins.upstream.table_of_contents import TocParseError
 from openlibrary.plugins.upstream.utils import fuzzy_find, is_http_url, render_template
 from openlibrary.plugins.worksearch.search import get_solr
@@ -489,6 +490,7 @@ class addbook(delegate.page):
         saveutil.save(edition)
         comment = utils.get_message("comment_add_book")
         saveutil.commit(comment=comment, action="add-book")
+        copy_scan_cover(edition, user=accounts.get_current_user())
 
         raise safe_seeother(edition.url("/edit?mode=add-book"))
 
@@ -517,6 +519,7 @@ class addbook(delegate.page):
 
         comment = utils.get_message("comment_add_book")
         saveutil.commit(action="add-book", comment=comment)
+        copy_scan_cover(edition, user=accounts.get_current_user())
 
         raise safe_seeother(edition.url("/edit?mode=add-work"))
 
@@ -629,6 +632,7 @@ class SaveBookHelper:
         work_data, edition_data = self.process_input(formdata)
 
         saveutil = DocSaveHelper()
+        had_ocaid = bool(self.edition and self.edition.get("ocaid"))
 
         if delete:
             if self.edition:
@@ -722,6 +726,8 @@ class SaveBookHelper:
             saveutil.save(self.edition)
 
         saveutil.commit(comment=comment, action="edit-book")
+        if self.edition and edition_data and not had_ocaid:
+            copy_scan_cover(self.edition, user=user)
 
     @staticmethod
     def new_work(edition: Edition) -> Work:

@@ -5,6 +5,8 @@ the YAML config file, which beats the field's default. A field with a ``validati
 is read only from the env var of that name.
 """
 
+from typing import Self
+
 import web
 from pydantic import Field, Json, SecretStr
 from pydantic_settings import (
@@ -17,8 +19,35 @@ from pydantic_settings import (
 from infogami import config
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OL_", env_nested_delimiter="__", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
+class YamlFileSettings(BaseSettings):
+    """Settings read from env vars, then the YAML file named by model_config's yaml_file, then the field defaults."""
+
+    model_config = SettingsConfigDict(env_nested_delimiter="__", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
+
+    @classmethod
+    def from_yaml_file(cls, config_file: str | None) -> Self:
+        """Load the settings with config_file, if any, as the YAML source."""
+
+        # yaml_file can only be set on the class, so each call makes a subclass with it.
+        class _FromFile(cls):  # type: ignore[valid-type,misc]
+            model_config = SettingsConfigDict(yaml_file=config_file, title=cls.__name__)
+
+        return _FromFile()
+
+
+class Settings(YamlFileSettings):
+    model_config = SettingsConfigDict(env_prefix="OL_")
 
     from_address: str = "Open Library <noreply@archive.org>"
     # Seconds to wait on archive.org's loan and search APIs
@@ -31,6 +60,13 @@ class Settings(BaseSettings):
     ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
+
+    # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
+    # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
+    async_cache_url: str = "mem://"
+    # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
+    # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
+    infobase_cache_to_valkey: bool = False
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
@@ -58,11 +94,11 @@ class Settings(BaseSettings):
     # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
     # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
     servername: str | None = None
-    infobase_server: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
     affiliate_server: str | None = None
+    job_metrics_url: str | None = None
     memcache_servers: list[str] | None = None
     no_proxy_addresses: list[str] | None = None
     lenny_redirect_uri: str | None = None
@@ -75,6 +111,11 @@ class Settings(BaseSettings):
     infobase__db_parameters__host: str | None = Field(None, validation_alias="OL_DB_HOST")
     infobase__db_parameters__port: int | None = Field(None, validation_alias="OL_DB_PORT")
     infobase__db_parameters__database: str | None = Field(None, validation_alias="OL_DB_NAME")
+    # Not a default: a non-empty db_parameters means a database is configured.
+    infobase__db_parameters__maxcached: int | None = Field(None, validation_alias="OL_DB_MAXCACHED")
+    # Production's database differs from the schema in Infobase, which these default to.
+    infobase__use_bot_column: bool | None = None
+    infobase__use_machine_comment: bool | None = None
     infobase__cache__servers: list[str] | None = None
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
@@ -90,7 +131,6 @@ class Settings(BaseSettings):
     # Shared with archive.org
     ia_access_secret: SecretStr | None = Field(None, validation_alias="IA_ACCESS_SECRET")
     ia_ol_shared_key: SecretStr | None = Field(None, validation_alias="IA_OL_SHARED_KEY")
-    ia_loan_api_developer_key: SecretStr | None = Field(None, validation_alias="IA_LOAN_API_DEVELOPER_KEY")
     ia_sync_secret: SecretStr | None = Field(None, validation_alias="IA_SYNC_SECRET")
     fts_context: SecretStr | None = Field(None, validation_alias="FTS_CONTEXT")
     # IA S3 key pairs
@@ -104,6 +144,9 @@ class Settings(BaseSettings):
     admin_password: SecretStr | None = Field(None, validation_alias="OL_ADMIN_PASSWORD")
     otp_seed: SecretStr | None = Field(None, validation_alias="OTP_SEED")
     internal_tests_api_key: SecretStr | None = Field(None, validation_alias="INTERNAL_TESTS_API_KEY")
+    # The Solr updater runs outside the cluster, where it can't reach Valkey, so it POSTs its
+    # progress to /search/status.json with this shared secret. Unset, that endpoint stays closed.
+    solr_updater_status_secret: SecretStr | None = Field(None, validation_alias="SOLR_UPDATER_STATUS_SECRET")
     # Infobase, as a library: database reads, password hashing and token encryption. Only the
     # database/username/password form of infobase.yml's db_parameters reads these two.
     infobase__db_parameters__username: SecretStr | None = Field(None, validation_alias="OL_DB_USERNAME")
@@ -120,29 +163,15 @@ class Settings(BaseSettings):
     standard_ebooks_key: SecretStr | None = Field(None, validation_alias="STANDARD_EBOOKS_KEY")
     lenny_nodes: Json[dict[str, dict[str, SecretStr]]] | None = Field(None, validation_alias="LENNY_NODES_JSON")
 
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return init_settings, env_settings, YamlConfigSettingsSource(settings_cls)
-
 
 _settings: Settings | None = None
 
 
-def load_settings(config_file: str) -> Settings:
-    """Load the settings, reading the same YAML file passed to infogami.load_config()."""
-
-    class _SettingsFromFile(Settings):
-        model_config = SettingsConfigDict(yaml_file=config_file, title="Settings")
+def load_settings(config_file: str | None) -> Settings:
+    """Load the settings, reading the same YAML file passed to infogami.load_config(), if any."""
 
     global _settings
-    _settings = _SettingsFromFile()
+    _settings = Settings.from_yaml_file(config_file)
     return _settings
 
 
@@ -155,21 +184,40 @@ def get_settings() -> Settings:
 def copy_settings_to_infogami_config(settings: Settings) -> None:
     """Set each setting that isn't None on infogami's config, where Open Library and infogami code still read it.
 
-    Each replaces the config's value, except a nested field's default, which only fills a gap: Settings
-    reads only top-level YAML keys, so a nested YAML value such as plugin_worksearch.spellcheck_count, or
-    one from infobase.yml, is already in the config and must win over the default. (A top-level default
-    does replace the config's, which may be infogami's own default, e.g. from_address.)
+    See copy_settings; a nested value already in the config can come from infobase.yml too.
+    """
+    copy_settings(settings, vars(config))
+    # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
+    if settings.smtp_server:
+        web.config.smtp_server = settings.smtp_server
+    # web.py turns debug on in any process that isn't a web server, and a database opened while it's on
+    # prints every query. infogami.load_config() copies only a config file's debug here, so a script run
+    # without one needs OL_DEBUG copied too.
+    if settings.debug is not None:
+        web.config.debug = settings.debug
+    # The debug feature is on for requests with ?debug=<DEBUG_FEATURE_TOKEN>. Without a token it stays
+    # undefined: infogami's queryparam filter with no value would match every request without ?debug.
+    if settings.features__debug__value:
+        debug_feature = vars(config)["features"]["debug"]
+        debug_feature.setdefault("filter", "queryparam")
+        debug_feature.setdefault("name", "debug")
+
+
+def copy_settings(settings: BaseSettings, root: dict) -> None:
+    """Set each setting that isn't None in root, a config loaded from the same YAML file.
+
+    Each replaces the config's value, except a nested field's default, which only fills a gap: the
+    settings read only top-level YAML keys, so a nested YAML value such as plugin_worksearch.spellcheck_count
+    is already in the config and must win over the default. (A top-level default does replace the
+    config's, which may be the config's own default, e.g. infogami's from_address.)
     """
     for name in type(settings).model_fields:
         if (value := getattr(settings, name)) is None:
             continue
-        if isinstance(value, SecretStr):
-            value = value.get_secret_value()
-        elif name == "lenny_nodes":
-            value = {node: {k: v.get_secret_value() for k, v in fields.items()} for node, fields in value.items()}
+        value = _reveal_secrets(value)
         *parents, leaf = name.split("__")
         only_fills_gap = bool(parents) and name not in settings.model_fields_set
-        node = vars(config)
+        node = root
         for key in parents:
             if not isinstance(node.get(key), dict):
                 if only_fills_gap and node.get(key) is not None:
@@ -179,6 +227,11 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
         else:
             if not (only_fills_gap and leaf in node):
                 node[leaf] = value
-    # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
-    if settings.smtp_server:
-        web.config.smtp_server = settings.smtp_server
+
+
+def _reveal_secrets(value):
+    if isinstance(value, SecretStr):
+        return value.get_secret_value()
+    if isinstance(value, dict):
+        return {k: _reveal_secrets(v) for k, v in value.items()}
+    return value

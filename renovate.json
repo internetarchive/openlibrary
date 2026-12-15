@@ -159,7 +159,6 @@
         "chartjs-plugin-*",
         "diff",
         "isbn3",
-        "jquery",
         "lit",
         "lucene-query-parser",
         "prismjs",

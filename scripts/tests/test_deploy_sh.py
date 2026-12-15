@@ -73,8 +73,10 @@ def run(request, deploy_funcs: Path, tmp_path: Path):
             capture_output=True,
             text=True,
             check=False,
+            # So a test that should stop the script fails instead of waiting on a prompt forever.
+            timeout=60,
             env={
-                **os.environ,
+                **{k: v for k, v in os.environ.items() if k != "AUTO"},
                 "DEPLOY_FUNCS": str(deploy_funcs),
                 "SSH_LOG": str(ssh_log),
                 "CURL_ANSWER": curl_answer,
@@ -164,13 +166,108 @@ def test_check_olbase_image_built_fails_without_one(run):
 def test_start_olbase_build_builds_the_deploy_commit(run):
     rc, out, _ = run(
         """
-        gh() { echo "gh $*" >&2; echo "https://github.com/internetarchive/openlibrary/actions/runs/42"; }
+        gh() { echo "gh $*" >&2; [ "$1" = workflow ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/42"; }
         start_olbase_build && echo "run=$OLBASE_RUN_ID"
         """
     )
     assert rc == 0, out
     assert f"gh workflow run olbase.yaml --repo internetarchive/openlibrary --ref master -f sha={SHA}" in out
     assert "run=42" in out
+
+
+def test_start_olbase_build_waits_on_a_running_build_of_the_deploy_commit(run):
+    rc, out, calls = run(
+        """
+        gh() {
+            echo "gh $*" >> "$SSH_LOG"
+            [ "$1" = run ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/7"
+        }
+        start_olbase_build && echo "run=$OLBASE_RUN_ID"
+        """
+    )
+    assert rc == 0, out
+    assert len(calls) == 1, calls
+    assert f'.displayTitle == "olbase {SHA}"' in calls[0]
+    assert "already running" in out
+    assert "run=7" in out
+
+
+# For tests of deploy_k8s: Docker Hub has the image once `gh run watch` has run, and gh and
+# python3 calls are logged. The run list finds no build already running.
+K8S_STUBS = r"""
+DEPLOY_SHA=""
+built() { [ -f "$SSH_LOG.built" ] && echo "$JQ_ANSWER"; }
+jq() { cat > /dev/null; built; }
+gh() {
+    echo "gh $*" >> "$SSH_LOG"
+    [ "$1 $2" = "run watch" ] && touch "$SSH_LOG.built"
+    [ "$1" = workflow ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/42"
+    return 0
+}
+python3() { echo "python3 $*" >> "$SSH_LOG"; }
+"""
+
+
+def test_k8s_builds_a_missing_image_before_pushing(run):
+    rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA} --push")
+    assert rc == 0, out
+    assert [c.split(" --")[0] for c in calls[:3]] == ["gh run list", "gh workflow run olbase.yaml", "gh run watch 42"], calls
+    assert calls[3].startswith("python3 "), calls
+    assert calls[3].endswith(f"{SHA} --push"), calls
+
+
+def test_k8s_skips_the_build_when_the_image_is_there(run, tmp_path):
+    (tmp_path / "ssh.log.built").touch()
+    rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA}")
+    assert rc == 0, out
+    assert len(calls) == 1, calls
+    assert calls[0].startswith("python3 "), calls
+
+
+def test_k8s_watch_does_not_check_the_image(run):
+    rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA} --watch")
+    assert rc == 0, out
+    assert "Docker Hub" not in out
+    assert len(calls) == 1, calls
+
+
+# deploy_k8s_command with no SHA: git ls-remote finds master's head, and deploy_k8s is logged.
+K8S_COMMAND_STUBS = (
+    LS_REMOTE_GIT
+    + r"""
+LS_REMOTE=dddddddddddddddddddddddddddddddddddddddd
+deploy_k8s() { echo "deploy_k8s $*" >> "$SSH_LOG"; }
+"""
+)
+
+
+@pytest.mark.parametrize("args", ["", "--push"])
+def test_k8s_command_offers_masters_head(args, run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + f"echo y | deploy_k8s_command {args}", jq_answer="Add a thing (#1)")
+    assert rc == 0, out
+    assert "Add a thing (#1)" in out
+    assert calls[-1] == f"deploy_k8s {'d' * 40} {args}".rstrip(), calls
+
+
+def test_k8s_command_stops_unless_confirmed(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + "echo n | deploy_k8s_command")
+    assert rc == 0, out
+    assert "Not deploying." in out
+    assert not [c for c in calls if c.startswith("deploy_k8s")], calls
+
+
+def test_k8s_command_passes_a_sha_through_without_asking(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + f"deploy_k8s_command {SHA} --push < /dev/null")
+    assert rc == 0, out
+    assert calls == [f"deploy_k8s {SHA} --push"], calls
+
+
+@pytest.mark.parametrize("deploy_sha", ["", SHA])
+def test_k8s_command_watch_with_no_sha_argument(deploy_sha, run):
+    rc, out, calls = run(K8S_STUBS + f"DEPLOY_SHA={deploy_sha}; deploy_k8s_command --watch < /dev/null")
+    assert rc == 0, out
+    # python3 -u deploy_k8s.py <deploy dir> [sha] --watch
+    assert [c.split()[4:] for c in calls] == [[deploy_sha, "--watch"] if deploy_sha else ["--watch"]], calls
 
 
 def test_deploy_images_rewarms_when_the_digest_changed_after_the_early_warm(run):
@@ -288,11 +385,33 @@ def test_the_cron_check_does_not_find_itself(run):
     assert "crons failed" not in out
 
 
+def test_cover_archival_on_ol_covers1_fails_the_cron_check(run):
+    # ps shows the cron's own command line, from docker/cron/openlibrary.ol_covers1.
+    _, out, _ = run(
+        """
+        ssh() {
+            while [ "${1#-}" != "$1" ]; do shift 2; done
+            case "$1:$2" in ol-covers1.test:*"ps -ef"*)
+                ps() {
+                    echo "root 9 1 0 01:00 ? su openlibrary -c PYTHONPATH=/openlibrary python /openlibrary/scripts/cron_wrapper.py" \\
+                        "cover-archival /openlibrary/openlibrary/coverstore/archive.py"
+                }
+                eval "$2";;
+            esac
+        }
+        SERVERS="h3" preflight_checks || echo "rc=$?"
+        """
+    )
+    assert "crons failed on ol-covers1.test:" in out
+    assert "crons failed on ol-home0.test" not in out
+    assert "rc=1" in out
+
+
 def test_preflight_checks_run_in_parallel(run):
     started = time.monotonic()
     rc, out, _ = run('ssh() { sleep 1; }; SERVERS="h1 h2 h3 h4" preflight_checks')
     assert rc == 0, out
-    assert time.monotonic() - started < 4, "the nine 1s checks ran one after another"
+    assert time.monotonic() - started < 4, "the ten 1s checks ran one after another"
 
 
 def test_at_most_six_ssh_connections_at_once(run, tmp_path):
@@ -310,7 +429,7 @@ def test_at_most_six_ssh_connections_at_once(run, tmp_path):
         """
     )
     assert rc == 0, out
-    assert len(ssh_calls) == 13, ssh_calls
+    assert len(ssh_calls) == 14, ssh_calls
     assert max(int(n) for n in ssh_calls) <= 6, ssh_calls
 
 
@@ -428,7 +547,7 @@ def test_nginx_check_tells_a_missing_certificate_from_a_bad_rule(run):
         cd() { :; }
         docker() {
             case "$HOST" in
-                ol-home0.test) echo 'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/x/fullchain.pem": BIO_new_file() failed'; return 1;;
+                ol-covers1.test) echo 'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/x/fullchain.pem": BIO_new_file() failed'; return 1;;
                 ol-www1.test) echo 'nginx: [emerg] unknown directive "modsecurity_rulez"'; return 1;;
             esac
             echo "nginx: configuration file /etc/nginx/nginx.conf test is successful"
@@ -439,8 +558,9 @@ def test_nginx_check_tells_a_missing_certificate_from_a_bad_rule(run):
     )
     assert rc == 1, out
     assert 'nginx failed on ol-www1.test:\n      nginx: [emerg] unknown directive "modsecurity_rulez"' in out
-    assert "nginx failed on ol-home0.test:" in out
-    assert "nginx failed on ol-covers1.test" not in out
+    assert "nginx failed on ol-covers1.test:" in out
+    # ol-home0 runs no nginx, so it isn't checked.
+    assert "ol-home0" not in out
     assert "nginx config test FAILED on one or more hosts" in out
     assert "nginx could not load a TLS certificate" in out
 
@@ -496,3 +616,115 @@ def test_the_wizard_skips_the_pull(setup, run, tmp_path):
     assert rc == 0, out
     assert calls == []
     assert "went on" in out
+
+
+def test_the_auto_command_sets_auto_for_the_restart_and_deploy_k8s(run):
+    rc, out, _ = run('set -- auto; source "$DEPLOY_FUNCS"; bash -c \'echo "child AUTO=$AUTO"\'')
+    assert rc == 0, out
+    assert "child AUTO=1" in out
+
+
+# For the unattended wizard: every step is a stub that logs its name, and stdin answers
+# "n" to anything the wizard still reads, so an ask that isn't skipped shows up.
+WIZARD_STEPS = r"""
+SCRIPT_DIR=$(mktemp -d)
+echo "deploy.sh" > "$SCRIPT_DIR/deploy.sh"
+step() { echo "$*" >> "$SSH_LOG"; }
+git() { step "git $1"; }
+check_olbase_image_built() { return 0; }
+start_nexus_warm_early() { :; }
+preflight_checks() { return 0; }
+deploy_olsystem() { step olsystem; }
+wait_for_olbase_image() { :; }
+deploy_openlibrary() { step "openlibrary TAG_DEPLOY=$TAG_DEPLOY"; }
+check_servers_in_sync() { step in-sync; }
+deploy_k8s() { step "k8s $2"; }
+recreate_services() { step restart; }
+tag_release() { step release; }
+"""
+
+
+def test_auto_runs_every_default_step_without_announcing(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "yes n | deploy_wizard")
+    assert rc == 0, out
+    assert calls == [
+        "git checkout",
+        "git pull",
+        "olsystem",
+        "openlibrary TAG_DEPLOY=1",
+        "in-sync",
+        "k8s --push",
+        "restart",
+        "k8s --watch",
+    ]
+    assert "Not announcing (auto): Announce deploy to" in out
+    assert "Press c" not in out
+    assert "[Now] Create and announce release? [N/y]... N (auto)" in out
+
+
+def test_auto_stops_on_a_failed_preflight_check(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "preflight_checks() { return 1; }; yes | deploy_wizard")
+    assert rc == 1, out
+    assert "Stopping the unattended deploy" in out
+    assert "olsystem" not in calls
+
+
+def test_auto_does_not_overwrite_changes_on_the_servers(run):
+    rc, out, _ = run(
+        r"""
+        AUTO=1
+        ssh() { while [ "${1#-}" != "$1" ]; do shift 2; done; [ "$1" = beta.test ] && { echo " M nginx.conf"; return 1; }; return 0; }
+        yes | check_for_local_changes /opt/olsystem
+        echo "went on"
+        """
+    )
+    assert rc == 1, out
+    assert "Continue anyway? n (auto)" in out
+    assert "Stopping the unattended deploy" in out
+    assert "went on" not in out
+
+
+def test_auto_gives_up_on_image_pulls_after_three_tries(run):
+    rc, out, calls = run(
+        """
+        AUTO=1
+        deploy_images() { echo pull >> "$SSH_LOG"; return 1; }
+        SKIP_OL_TRANSFER_IMAGES=0
+        # Just deploy_openlibrary's image pull loop, as a function so its `local` works.
+        eval "pull_loop() { $(declare -f deploy_openlibrary | sed -n '/local pull_attempts/,/^        done/p') }"
+        pull_loop
+        """
+    )
+    assert rc == 1, out
+    assert calls == ["pull"] * 3
+    assert "Aborting deployment." in out
+
+
+@pytest.mark.parametrize("failing", ["--push", "--watch"])
+def test_auto_fails_when_kubernetes_does(failing, run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + f'deploy_k8s() {{ step "k8s $2"; [ "$2" != {failing} ]; }}; yes n | deploy_wizard')
+    assert rc == 1, out
+    assert "didn't finish on Kubernetes" in out
+    assert ("restart" in calls) == (failing == "--watch")
+
+
+# For tests of wait_for_olbase_image: Docker Hub has the image after $BUILT_AFTER sleeps.
+OLBASE_WAIT = r"""
+OLBASE_RUN_ID=42
+sleep() { echo sleep >> "$SSH_LOG"; }
+jq() { cat > /dev/null; [ "$(grep -c sleep "$SSH_LOG")" -ge "$BUILT_AFTER" ] && echo "$JQ_ANSWER"; }
+"""
+
+
+def test_auto_waits_a_little_for_docker_hub_after_the_build(run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=2" + OLBASE_WAIT + 'gh() { return 0; }; wait_for_olbase_image; echo "went on"')
+    assert rc == 0, out
+    assert calls == ["sleep", "sleep"]
+    assert "went on" in out
+
+
+def test_auto_stops_at_once_when_the_olbase_build_fails(run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=99" + OLBASE_WAIT + 'gh() { return 1; }; wait_for_olbase_image; echo "went on"')
+    assert rc == 1, out
+    assert calls == []
+    assert "Stopping the unattended deploy" in out

@@ -6,9 +6,8 @@ $if not ctx.user:
 
 
 $ is_author = doc.type.key == '/type/author'
-$# An image of the record's own, or an edition's scan shown in its place (get_cover's fallback): either reads as its cover.
+$# A scan shown in place of a cover (get_cover_url's fallback) isn't saved on the record, so it gets the Add wording.
 $ has_own_image = any(i and i > 0 for i in (doc.get('photos' if is_author else 'covers') or []))
-$ shows_cover = has_own_image or (doc.type.key == '/type/edition' and doc.get('ocaid'))
 
 $if is_author:
     $if has_own_image:
@@ -20,7 +19,7 @@ $if is_author:
         $ change = _('Add Author Photo')
         $ size = "smallest"
 $else:
-    $if shows_cover:
+    $if has_own_image:
         $ title = _('Change the cover')
         $ change = _('Manage Covers')
         $ size = "smaller"

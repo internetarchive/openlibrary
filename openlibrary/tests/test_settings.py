@@ -17,6 +17,7 @@ def restore_config(monkeypatch):
         current = getattr(config, name, None)
         monkeypatch.setattr(config, name, copy.deepcopy(current), raising=False)
     monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
+    monkeypatch.setitem(web.config, "debug", web.config.get("debug"))
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +54,13 @@ def test_empty_env_var_is_ignored(monkeypatch, config_file):
     assert load_settings(config_file('from_address: "Test <test@example.org>"\n')).from_address == "Test <test@example.org>"
 
 
+def test_no_config_file_reads_env_vars_and_defaults(monkeypatch):
+    monkeypatch.setenv("OL_SERVERNAME", "env.example.org")
+    loaded = load_settings(None)
+    assert loaded.servername == "env.example.org"
+    assert loaded.from_address == DEFAULT_FROM_ADDRESS
+
+
 def test_get_settings_returns_loaded_settings(config_file):
     loaded = load_settings(config_file("{}\n"))
     assert get_settings() is loaded
@@ -69,6 +77,15 @@ def test_copy_settings_to_infogami_config(monkeypatch):
     copy_settings_to_infogami_config(Settings(from_address="Test <test@example.org>"))
 
     assert config.from_address == "Test <test@example.org>"
+
+
+@pytest.mark.parametrize(("debug", "expected"), [(False, False), (True, True), (None, True)])
+def test_debug_setting_sets_web_config_debug(monkeypatch, debug, expected):
+    monkeypatch.setitem(web.config, "debug", True)
+
+    copy_settings_to_infogami_config(Settings(debug=debug))
+
+    assert web.config.debug is expected
 
 
 @pytest.fixture
@@ -220,3 +237,37 @@ def test_smtp_server_env_var_reaches_web_config(monkeypatch, copy_env_to_config)
     copy_env_to_config()
 
     assert config.smtp_server == web.config.smtp_server == "mail.example.org"
+
+
+def test_debug_feature_defined_only_with_a_token(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "features", None, raising=False)
+    monkeypatch.delenv("DEBUG_FEATURE_TOKEN", raising=False)
+
+    copy_env_to_config()
+    assert config.features is None
+
+    monkeypatch.setenv("DEBUG_FEATURE_TOKEN", "tok")
+    copy_env_to_config()
+    assert config.features.debug == {"value": "tok", "filter": "queryparam", "name": "debug"}
+
+
+def test_debug_feature_keeps_yaml_filter(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "features", web.storage(debug=web.storage(filter="usergroup", usergroup="/usergroup/admin")), raising=False)
+    monkeypatch.setenv("DEBUG_FEATURE_TOKEN", "tok")
+
+    copy_env_to_config()
+
+    assert config.features.debug.filter == "usergroup"
+
+
+def test_infobase_flags_and_pool_size_from_env(monkeypatch, copy_env_to_config):
+    monkeypatch.setattr(config, "infobase", {"db_parameters": {"host": "db"}}, raising=False)
+    monkeypatch.setenv("OL_DB_MAXCACHED", "15")
+    monkeypatch.setenv("OL_INFOBASE__USE_BOT_COLUMN", "false")
+    monkeypatch.setenv("OL_INFOBASE__USE_MACHINE_COMMENT", "true")
+
+    copy_env_to_config()
+
+    assert config.infobase["db_parameters"] == {"host": "db", "maxcached": 15}
+    assert config.infobase["use_bot_column"] is False
+    assert config.infobase["use_machine_comment"] is True

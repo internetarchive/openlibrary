@@ -1,10 +1,18 @@
-"""Tests for the /cdn/archive.org JS proxy endpoint (FastAPI)."""
+"""Tests for the /cdn proxy endpoints (FastAPI)."""
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+
+from openlibrary.core import async_cache
+
+
+@pytest.fixture(autouse=True)
+def empty_async_cache():
+    """The cached fetches below would otherwise carry results from one test to the next."""
+    asyncio.run(async_cache.cache.clear())
 
 
 @pytest.fixture
@@ -154,7 +162,6 @@ def snippet_image_upstream():
     client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     with (
         patch("openlibrary.fastapi.cdn.snippets.list_snippets", new=upstream.list_snippets),
-        patch("openlibrary.fastapi.cdn.cache.singleflight_cache", new=lambda key, compute, ttl: compute()),
         patch("openlibrary.fastapi.cdn.get_async_session", return_value=client),
     ):
         yield upstream
@@ -220,3 +227,26 @@ class TestSnippetImage:
     def test_list_upstream_error_returns_502(self, fastapi_client, snippet_image_upstream):
         snippet_image_upstream.list_snippets.return_value = None
         assert fastapi_client.get("/cdn/snippets/1").status_code == 502
+
+
+class TestGraphiteGraph:
+    """Tests for GET /cdn/graphite/{name}."""
+
+    def test_chart_is_fetched_once_and_cached(self, fastapi_client, mock_upstream):
+        mock_client, mock_response = mock_upstream
+        mock_response.content = b"PNG"
+
+        for _ in range(2):
+            response = fastapi_client.get("/cdn/graphite/unique-visitors")
+            assert response.status_code == 200
+            assert response.content == b"PNG"
+            assert response.headers["content-type"] == "image/png"
+
+        assert mock_client.get.await_count == 1
+
+    def test_upstream_failure_is_cached_as_502(self, fastapi_client, mock_upstream):
+        mock_client, _ = mock_upstream
+        mock_client.get.side_effect = httpx.ConnectError("down")
+
+        assert [fastapi_client.get("/cdn/graphite/unique-visitors").status_code for _ in range(2)] == [502, 502]
+        assert mock_client.get.await_count == 1

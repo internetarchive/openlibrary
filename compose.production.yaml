@@ -20,10 +20,6 @@ services:
     volumes:
       - ../olsystem:/olsystem
       - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
-    extra_hosts:
-      # openlibrary.yml needs to reference the service name, to avoid some issues with how we
-      # use hostname, and a cyclical networks request (or something)
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   fast_web:
     profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3"]
@@ -39,10 +35,6 @@ services:
     volumes:
       - ../olsystem:/olsystem
       - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
-    extra_hosts:
-      # openlibrary.yml needs to reference the service name, to avoid some issues with how we
-      # use hostname, and a cyclical networks request (or something)
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   solr:
     # Disabled until next solr reindex due to solr version upgrade
@@ -113,13 +105,13 @@ services:
     environment:
       - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
+      - COVERSTORE_LOOKUP_DISK_CACHE=true
+      # No memcached: lookups that miss the disk cache read Postgres.
+      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
-    extra_hosts:
-      # openlibrary.yml needs to reference the service name, to avoid some issues with how we
-      # use hostname, and a cyclical networks request (or something)
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
+      - coverstore-cache-data:/var/lib/openlibrary
 
   # Runs the hourly cover-archival cron (#8278). A dedicated container keeps the
   # privileged (root) batch off the public covers serving container; it mirrors
@@ -147,8 +139,6 @@ services:
     networks:
       - webnet
       - dbnet
-    extra_hosts:
-      infobase_nginx: 207.241.234.145  # ol-home0.us.archive.org
 
   covers_nginx:
     profiles: ["ol-covers1"]
@@ -173,6 +163,9 @@ services:
       - /1/var/lib/openlibrary/sitemaps:/sitemaps
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # Archive nginx logs regularly
@@ -188,8 +181,8 @@ services:
         max-size: "512m"
         max-file: "4"
 
-  memcached:
-    # The memcached cluster is currently managed manually on production
+  valkey:
+    # Production's Valkey runs in Kubernetes, where VMs can't reach it
     profiles: ["ol-never"]
 
   cron-jobs:
@@ -209,17 +202,6 @@ services:
       - webnet
       - dbnet
 
-  infobase:
-    profiles: ["ol-home0"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    restart: unless-stopped
-    hostname: "$HOSTNAME"
-    environment:
-      - INFOBASE_OPTS=fastcgi
-      - INFOBASE_CONFIG=/olsystem/etc/infobase.yml
-    volumes:
-      - ../olsystem:/olsystem
-      - /1/var/lib/openlibrary/infobase:/var/lib/openlibrary/infobase
   web_haproxy:
     profiles: ["ol-www1"]
     image: haproxy:2.9.15
@@ -261,6 +243,9 @@ services:
       - ../olsystem:/olsystem
       # web log rotation
       - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
+      # logrotate treats a log missing from its state file as just rotated, so a
+      # fresh state on every recreate skips that day's rotation.
+      - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
       # sitemap generation (we also need olsystem/etc/cron.d + openlibrary/scripts)
@@ -280,26 +265,6 @@ services:
         max-size: "512m"
         max-file: "4"
 
-  infobase_nginx:
-    profiles: ["ol-home0"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    user: root
-    command: docker/ol-nginx-start.sh
-    restart: unless-stopped
-    depends_on:
-      - infobase
-    volumes:
-      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./docker/infobase_nginx.conf:/etc/nginx/sites-enabled/infobase_nginx.conf:ro
-      # Needs olsystem for black-listed IPs
-      - ../olsystem:/olsystem
-      # Log rotation
-      - ../olsystem/etc/logrotate.d/nginx:/etc/logrotate.d/nginx
-    ports:
-      - 7000:7000
-    networks:
-      - webnet
-
   affiliate-server:
     profiles: ["ol-home0"]
     image: "${OLIMAGE:-openlibrary/olbase:latest}"
@@ -314,6 +279,9 @@ services:
       - ../olsystem:/olsystem
       - /opt/olsystem/etc/openlibrary.yml:/openlibrary.yml
       - /opt/olsystem/etc/infobase.yml:/infobase.yml
+      # The image's /var/lib/openlibrary is owned by the openlibrary user, which a
+      # new named volume copies on first use.
+      - affiliate-server-data:/var/lib/openlibrary
     networks:
       - webnet
     logging:
@@ -331,8 +299,11 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
-      - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-infobase}
       - OSP_DUMP=1
+      # No memcached: with no servers, both document cache layers are off and documents come from Postgres.
+      # (infobase.yml's cache type must stay memcache: type none fails, because Infobase still passes it the servers.)
+      - OL_MEMCACHE_SERVERS=[]
+      - OL_INFOBASE__CACHE__SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
@@ -356,7 +327,6 @@ services:
       - OL_URL=https://openlibrary.org/
       - OL_SOLR_BASE_URL=http://ol-solr1:8983/solr/openlibrary
       - OL_SOLR_NEXT=true
-      - SOLR_UPDATER_SOURCE=${SOLR_NEXT_UPDATER_SOURCE:-infobase}
       - STATE_FILE=solr-next-update.offset
       - TRENDING_OFFSET_FILE=trending-next-update.offset
       - OSP_DUMP=1
@@ -440,5 +410,8 @@ services:
         max-file: "4"
 
 volumes:
+    affiliate-server-data:
     archive-webserver-logs-data:
+    coverstore-cache-data:
     letsencrypt-data:
+    logrotate-state:
