@@ -1,62 +1,40 @@
-{# The My Books page layout: sidebar, header, follow button, counters and top
-   menu around a page's own `mybooks_content` block. A narrowed port of the
-   Templetor account/view.html, which still serves the other My Books pages:
-   change both until those pages extend this layout and view.html is deleted.
-   Takes `mb` (the MyBooksTemplate), `header_title`, `request_path` (path plus
-   query string), `shelf_ids`, `year`, and `pending_action_msg`. #}
-{% set css = 'no-padding' if mb.key == 'mybooks' else '' %}
+{# The My Books page layout: goal dialog, sidebar and page header around a page's own
+   `mybooks_content` block. Pages can also fill `header_menu` (beside the title) and
+   `header_actions` (at the end of the header).
+   Takes `mb` (the MyBooksTemplate), `header_title`, `request_path` (path plus query string),
+   `shelf_ids`, `year`, and `pending_action_msg`. #}
 {% set path = request_path.split('?', 1)[0] %}
 <div class="mybooks">
     {% if mb.is_my_page %}
-        {% with year=year %}
+        {% with year=year, goal=(mb.current_goal.goal if mb.current_goal else none) %}
             {% include "reading_goals/yearly_goal_dialog.html.jinja" %}
         {% endwith %}
     {% endif %}
     {% with username=mb.username, key=mb.key, owners_page=mb.is_my_page, public=mb.is_public, counts=mb.counts, lists=mb.lists, current_goal=mb.current_goal, path=path, shelf_ids=shelf_ids, year=year %}
         {% include "account/sidebar.html.jinja" %}
     {% endwith %}
-    <div class="mybooks-details {{ css }}">
+    <div class="mybooks-details">
         {% if mb.me and pending_action_msg %}
             <ol-banner dismissible id="pending-action-container" class="pending-action-container">
                 <span>{{ pending_action_msg|safe }}</span>
             </ol-banner>
         {% endif %}
-        <header>
-            <div class="breadcrumb-wrapper">
-                <div class="account-breadcrumb">
-                    <a href="{{ mb.user.key }}" class="username-avatar">
-                        <img src="{{ mb.user.key }}/avatar"
-                             class="account-avatar"
-                             alt="{{ mb.username }}">
-                    </a>
-                    <h2 class="account-username"><a href="{{ mb.user.key }}">{{ mb.username }}</a> ›</h2>
-                </div>
-                <div class="sansserif grey account-settings-menu navigation-breadcrumbs">
-                    {% with mb=mb, selected=header_title, shelf_ids=shelf_ids %}
-                        {% include "books/mybooks_breadcrumb_select.html.jinja" %}
+        <header class="details-header">
+            {% block header_heading %}
+                <h1 class="details-header__title">{{ header_title }}</h1>
+            {% endblock %}
+            {% block header_menu %}{% endblock %}
+            <div class="details-header__actions">
+                {% block header_actions %}{% endblock %}
+                {% if not mb.is_my_page and mb.is_subscribed != -1 %}
+                    {% with publisher=mb.username, following=mb.is_subscribed, link_track='MyBooksPageHeader|Follow', request_path=request_path, current_user_key=(mb.me.key if mb.me else None) %}
+                        {% include "follow/follow.html.jinja" %}
                     {% endwith %}
-                </div>
+                {% endif %}
+                {% block header_tools %}{% endblock %}
             </div>
-            {% if not mb.is_my_page and mb.is_subscribed != -1 %}
-                {% with publisher=mb.username, following=mb.is_subscribed, link_track='MyBooksPageHeader|Follow', request_path=request_path, current_user_key=(mb.me.key if mb.me else None) %}
-                    {% include "follow/follow.html.jinja" %}
-                {% endwith %}
-            {% endif %}
-            {% if 'followers' in mb.counts %}
-                <div class="social-wrapper">
-                    <a class="ol-button-static ol-button-static--ghost"
-                       href="{{ mb.user.key }}/following"><strong>{{ mb.counts['following'] }}</strong> {{ _("Following") }}</a>
-                    <a class="ol-button-static ol-button-static--ghost"
-                       href="{{ mb.user.key }}/followers"><strong>{{ mb.counts['followers'] }}</strong> {{ _("Followers") }}</a>
-                </div>
-            {% endif %}
         </header>
         <div class="details-content">
-            {% if mb.is_my_page %}
-                {% with mb=mb %}
-                    {% include "account/topmenu.html.jinja" %}
-                {% endwith %}
-            {% endif %}
             {% block mybooks_content %}{% endblock %}
         </div>
     </div>

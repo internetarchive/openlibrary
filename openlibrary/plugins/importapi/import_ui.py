@@ -1,10 +1,15 @@
+import ipaddress
 import json
 import re
+import socket
 from dataclasses import dataclass
-from typing import Literal, cast, override
+from typing import Final, Literal, cast, override
+from urllib.parse import urljoin, urlsplit
 
 import requests
 import web
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 from infogami.utils import delegate
 from infogami.utils.flash import add_flash_message
@@ -152,6 +157,109 @@ class IaMetadataProvider(AbstractMetadataProvider):
         )
 
 
+# Raw MARC import fetches a caller-supplied URL server-side, so the whole URL
+# (scheme + host) is caller-controlled. Restrict it to the Internet Archive
+# download host it is meant for, re-validate every redirect hop, and refuse any
+# URL that resolves to a non-public address (loopback / link-local / private /
+# cloud-metadata ranges).
+ALLOWED_MARC_HOSTS: Final = frozenset({"archive.org"})
+MARC_FETCH_TIMEOUT: Final = 30
+MARC_MAX_REDIRECTS: Final = 5
+
+# A backslash, whitespace, or control character in the URL is the classic trigger
+# for a validator/HTTP-client *parser differential*: ``urllib.parse`` (the guard)
+# and ``urllib3`` (what ``requests`` dials) disagree on where the authority ends,
+# so the host we check is not the host dialed. We reject these outright and then
+# assert the two parsers agree on the host before trusting the allowlist, so the
+# host validated below is byte-for-byte the host ``requests`` will connect to.
+_MARC_URL_DISALLOWED_CHARS: Final = re.compile(r"[\\\s\x00-\x1f\x7f]")
+
+
+def _marc_host_is_allowed(host: str | None) -> bool:
+    """True only for an exact allowed host or a subdomain of one (host-anchored,
+    never a substring): archive.org and its ``*.archive.org`` datanodes, but not
+    ``archive.org.evil.com`` nor ``evil.com/?x=archive.org``."""
+    if not host:
+        return False
+    host = host.lower()
+    return any(host == h or host.endswith("." + h) for h in ALLOWED_MARC_HOSTS)
+
+
+def _resolves_to_public_host(host: str | None) -> bool:
+    """True only if ``host`` resolves and every resolved address is a globally
+    routable public IP. Blocks DNS-rebinding and an allowlisted host that points
+    at an internal address (``is_global`` is False for loopback, link-local,
+    private and reserved ranges, including 169.254.169.254)."""
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for info in infos:
+        try:
+            if not ipaddress.ip_address(info[4][0]).is_global:
+                return False
+        except ValueError:
+            return False
+    return bool(infos)
+
+
+def _marc_host_parsers_agree(url: str) -> bool:
+    """True only if the validator's URL parser (``urllib.parse.urlsplit``) and the
+    HTTP client's parser (``urllib3.util.parse_url``, what ``requests`` actually
+    dials) extract the *same* host. A disagreement means the allowlist below would
+    be checked against one host while a different host is connected to, which would
+    let the allowlist be satisfied for one host while ``requests`` dials another."""
+    try:
+        client_host = parse_url(url).host
+    except LocationParseError:
+        return False
+    validator_host = urlsplit(url).hostname
+    if validator_host is None or client_host is None:
+        return False
+    return validator_host.lower() == client_host.lower()
+
+
+def _validate_marc_url(url: str) -> None:
+    # Close the validator/HTTP-client parser differential first: reject URLs
+    # carrying a backslash/whitespace/control char, and require the two parsers to
+    # agree on the host, so the host validated below is the host requests dials.
+    # Without this, the allowlist/public-IP checks can be satisfied for archive.org
+    # while requests connects to an attacker host.
+    if _MARC_URL_DISALLOWED_CHARS.search(url) or not _marc_host_parsers_agree(url):
+        raise ValueError("Unsupported MARC record URL")
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not _marc_host_is_allowed(parts.hostname):
+        raise ValueError("Unsupported MARC record URL")
+    if not _resolves_to_public_host(parts.hostname):
+        raise ValueError("Unsupported MARC record URL")
+
+
+def _fetch_marc(url: str, headers: dict[str, str]) -> requests.Response:
+    """Restricted GET for Raw MARC import: allowlisted public host only, with a
+    timeout and no automatic redirects — each redirect hop is re-validated against
+    the same allowlist before it is followed."""
+    for _ in range(MARC_MAX_REDIRECTS + 1):
+        _validate_marc_url(url)
+        response = requests.get(
+            url,
+            headers=headers,
+            stream=True,
+            timeout=MARC_FETCH_TIMEOUT,
+            allow_redirects=False,
+        )
+        if response.is_redirect:
+            location = response.headers.get("Location")
+            response.close()
+            if not location:
+                raise ValueError("Failed to fetch MARC record")
+            url = urljoin(url, location)
+            continue
+        return response
+    raise ValueError("Failed to fetch MARC record")
+
+
 class RawMarcMetadataProvider(AbstractMetadataProvider):
     full_name = "Raw MARC"
     id_name = "marc"
@@ -163,9 +271,11 @@ class RawMarcMetadataProvider(AbstractMetadataProvider):
         url, offset = identifier.rsplit(":", 1)
 
         headers = {"Range": f"bytes={offset}-"}
-        response = requests.get(url, headers=headers, stream=True)
+        response = _fetch_marc(url, headers)
         if response.status_code != 206:
-            raise ValueError(f"Failed to fetch MARC record from {url}: {response.status_code}")
+            # Generic on purpose: echoing the upstream status back to the caller
+            # turns this into an oracle that probes which internal hosts respond.
+            raise ValueError("Failed to fetch MARC record")
 
         # The first 5 bytes are the length of the MARC record.
         marc_data = response.raw.read(5)

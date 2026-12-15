@@ -656,7 +656,7 @@ class TestUserListsEviction:
         site = Mock()
         with (
             patch.object(legacy_lists.spamcheck, "is_spam", return_value=False),
-            patch.object(legacy_lists.cache.memcache_cache, "delete") as delete,
+            patch.object(legacy_lists.cache.valkey_cache, "delete") as delete,
         ):
             legacy_lists.lists_json.process_new_list(user, {"name": "x", "seeds": []}, site)
         site.save.assert_called_once()
@@ -667,12 +667,22 @@ class TestUserListsEviction:
         fake_site = Mock()
         token = legacy_lists.site.set(fake_site)
         try:
-            with patch.object(legacy_lists.cache.memcache_cache, "delete") as delete:
+            with patch.object(legacy_lists.cache.valkey_cache, "delete") as delete:
                 legacy_lists.lists_delete.process_delete(doc, doc.key)
         finally:
             legacy_lists.site.reset(token)
         fake_site.save.assert_called_once()
         delete.assert_any_call("d/people/alice")
+
+    def test_process_delete_evicts_the_showcase(self):
+        doc = Mock(key="/people/alice/lists/OL1L")
+        token = legacy_lists.site.set(Mock())
+        try:
+            with patch.object(legacy_lists.cache.valkey_cache, "delete") as delete:
+                legacy_lists.lists_delete.process_delete(doc, doc.key)
+        finally:
+            legacy_lists.site.reset(token)
+        delete.assert_any_call("core.patron_lists./people/alice/lists/OL1L")
 
 
 class TestConvertList:

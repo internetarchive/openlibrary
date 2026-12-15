@@ -5,11 +5,10 @@ import logging
 import re
 import sys
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import web
 
-from infogami import config
 from infogami.plugins.api.code import jsonapi  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from infogami.utils.context import context
@@ -17,11 +16,11 @@ from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
 from openlibrary.accounts.model import Account, OpenLibraryAccount, clear_cookies
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     admin as admin_stats,
 )
 from openlibrary.core import (
-    cache,
     imports,
 )
 from openlibrary.core.env import get_ol_env
@@ -327,7 +326,7 @@ class people_view:
         # SameSite=Lax must match the login path (_set_login_cookies): without
         # it the impersonated session is set without the CSRF protection the
         # rest of the auth flow relies on. See GHSA-wq89-ph2h-pp44.
-        web.setcookie(config.login_cookie_name, code, expires="", samesite="Lax")
+        web.setcookie(LOGIN_COOKIE_NAME, code, expires="", samesite="Lax")
 
         return web.seeother("/")
 
@@ -506,16 +505,8 @@ def get_counts():
 from openlibrary.plugins.upstream import borrow  # noqa: F401 side effects may be needed
 
 
-class inspect:
-    def GET(self, section):
-        if section == "/store":
-            return self.GET_store()
-        elif section == "/memcache":
-            return self.GET_memcache()
-        else:
-            raise web.notfound()
-
-    def GET_store(self):
+class inspect_store:
+    def GET(self):
         i = web.input(key=None, type=None, name=None, value=None)
 
         if i.key:
@@ -533,21 +524,6 @@ class inspect:
             )
 
         return render_template("admin/inspect/store", docs, input=i)
-
-    def GET_memcache(self):
-        i = web.input(action="read")
-        i.setdefault("keys", "")
-
-        mc = cache.get_memcache().memcache
-
-        keys = [k.strip() for k in i["keys"].split() if k.strip()]
-        if i.action == "delete":
-            mc.delete_multi(keys)
-            add_flash_message("info", "Deleted %s keys from memcache" % len(keys))
-            return render_template("admin/inspect/memcache", [], {})
-        else:
-            mapping = keys and mc.get_multi(keys)
-            return render_template("admin/inspect/memcache", keys, mapping)
 
 
 class spamwords:
@@ -639,6 +615,30 @@ class attach_debugger:
         return self.GET()
 
 
+SOLR_FORCE_UPDATE_KEY = "solr-force-update"
+# How many recent requests the solr-force-update document keeps for the solr-updater.
+SOLR_FORCE_UPDATE_HISTORY = 100
+
+
+def add_solr_force_update(store, keys: list[str]) -> None:
+    """Ask the solr-updater to reindex ``keys``.
+
+    ``keys`` is the latest request, which the Infobase write-log source reads from
+    the log. ``requests`` keeps recent requests with an increasing ``seq`` for the
+    database source, so one that a later request overwrote isn't missed. ``_rev``
+    makes a simultaneous request fail with a conflict instead of dropping one.
+    """
+    doc = store.get(SOLR_FORCE_UPDATE_KEY) or {}
+    recent = doc.get("requests", [])
+    request = {"seq": recent[-1]["seq"] + 1 if recent else 1, "time": datetime.now(UTC).replace(tzinfo=None).isoformat(), "keys": keys}
+    store[SOLR_FORCE_UPDATE_KEY] = {
+        "type": SOLR_FORCE_UPDATE_KEY,
+        "keys": keys,
+        "requests": [*recent, request][-SOLR_FORCE_UPDATE_HISTORY:],
+        "_rev": doc.get("_rev"),
+    }
+
+
 class solr:
     def GET(self):
         return render_template("admin/solr")
@@ -646,11 +646,7 @@ class solr:
     def POST(self):
         i = web.input(keys="")
         keys = i["keys"].strip().split()
-        site.get().store["solr-force-update"] = {
-            "type": "solr-force-update",
-            "keys": keys,
-            "_rev": None,
-        }
+        add_solr_force_update(site.get().store, keys)
         add_flash_message("info", "Added the specified keys to solr update queue.!")
         return self.GET()
 
@@ -705,7 +701,7 @@ def setup():
     register_admin_page(r"/admin/stats/(\d\d\d\d-\d\d-\d\d)", stats, label="Stats JSON")
     register_admin_page("/admin/block", block, label="")
     register_admin_page("/admin/attach_debugger", attach_debugger, label="Attach Debugger")
-    register_admin_page("/admin/inspect(?:(/.+))?", inspect, label="")
+    register_admin_page("/admin/inspect/store", inspect_store, label="")
     register_admin_page("/admin/graphs", _graphs, label="")
     register_admin_page("/admin/permissions", permissions, label="")
     register_admin_page("/admin/solr", solr, label="", librarians=True)

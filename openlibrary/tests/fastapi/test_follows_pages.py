@@ -113,8 +113,8 @@ def test_followers_page_lists_who_follows_the_member(follows_page):
     assert 'src="/people/alice/avatar"' in rows(html)[0]
     # The My Books shell around the list
     assert 'class="mybooks-menu"' in html
-    assert "<strong>1</strong> Followers" in html
-    assert "<strong>1</strong> Following" in html
+    assert "1 Follower</a>" in html
+    assert "1 Following</a>" in html
 
 
 def test_following_page_lists_who_the_member_follows(follows_page):

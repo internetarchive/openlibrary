@@ -1,125 +1,175 @@
-{# Takes `username`, `key`, `owners_page`, `public`, `counts`, `lists`,
+{# Takes `username`, `key`, `owners_page`, `public`, `counts`, `lists` (most recently modified first),
    `current_goal`, `path` (the request path), `shelf_ids`, and `year`. #}
-{% macro year_span(year, use_local_year=False) %}
-    {% if use_local_year %}<span class="use-local-year" data-server-year="{{ year }}">{{ year }}</span>{% else %}<span>{{ year }}</span>{% endif %}
-{% endmacro %}
 {% set counts = counts or {} %}
 {% set lists = lists or [] %}
 {% set shelf_ids = shelf_ids or {} %}
-<div class="mybooks-menu">
-    {% if owners_page %}
-        <ul class="sidebar-section">
-            <li class="section-header">{{ username }}</li>
-            <li>
-                <a class="li-title-desktop{% if key == 'loans' %} selected{% endif %}"
-                   href="/account/loans"
-                   data-ol-link-track="MyBooksSidebar|Loans">{{ _("Loans & History") }}</a>
-            </li>
-            <li><a data-ol-link-track="MyBooksSidebar|MyFeed"
-   {% if key == 'feed' %}class="selected"{% endif %}
-   href="/people/{{ username }}/books/feed">{{ _("My Feed") }}</a></li>
-        </ul>
-    {% endif %}
-    {% if owners_page %}
-        {% set hidden = 'hidden' if current_goal else '' %}
-        <ul class="sidebar-section">
-            <li class="section-header">{{ _("%(year)d Reading Goal", year=year) }}</li>
-            <li>
-                <div class="yearly-goal-section">
-                    <div class="chip-group {{ hidden }}">
-                        <span>
-                            {% set year_markup = year_span(year) %}
-                            <a class="set-reading-goal-link"
-                               data-ol-link-track="MyBooksLandingPage|SetReadingGoal"
-                               href="javascript:;">{{ _('Set %(year_span)s reading goal', year_span=year_markup) }}</a>
-                        </span>
-                    </div>
-                    {% if current_goal %}
-                        <span id="reading-goal-container">
-                            {% with entries=[current_goal] %}
-                                {% include "reading_goals/reading_goal_progress.html.jinja" %}
-                            {% endwith %}
-                        </span>
+{# One row shape shared by every menu in the sidebar: muted icon, label, optional count. #}
+{% macro nav_row(href, track, icon_name, label, current=False, count=None, count_for=None) %}
+    <li>
+        <a href="{{ href }}"
+           class="sb-row"
+           data-ol-link-track="MyBooksSidebar|{{ track }}"
+           {% if current %}aria-current="page"{% endif %}>
+            {{ icon(icon_name, size="sm", extra_class="sb-row-icon") }}
+            <span class="sb-row-label">{{ label }}</span>
+            {% if count is not none %}
+                <span class="sb-row-count"
+                      {% if count_for %}data-shelf-count-for="{{ count_for }}"{% endif %}>{{ count }}</span>
+            {% endif %}
+        </a>
+    </li>
+{% endmacro %}
+{% set user_url = "/people/" ~ username %}
+{# Shown in the desktop sidebar and again in the mobile menu. #}
+{% set content %}
+    <div class="mybooks-menu-content">
+        <div class="sb-section sb-profile">
+            <div class="sb-profile-header">
+                <a href="{{ user_url }}/books" class="sb-avatar-link">
+                    <img src="{{ user_url }}/avatar" class="sb-avatar" alt="{{ username }}">
+                </a>
+                <div class="sb-profile-info">
+                    <h3 class="sb-welcome">
+                        {% if owners_page %}
+                            {{ _("Hi, <span>%(name)s</span>!", name=username) }}
+                        {% else %}
+                            {{ username }}
+                        {% endif %}
+                    </h3>
+                    {% if owners_page %}
+                        <a href="/account/privacy"
+                           class="sb-privacy-link"
+                           data-ol-link-track="MyBooksSidebar|ProfilePrivacy">{{ _("Public profile") if public else _("Private profile") }}</a>
+                    {% endif %}
+                    {% if 'followers' in counts %}
+                        <div class="sb-social-info">
+                            <a href="{{ user_url }}/following" class="sb-social-link">{{ ngettext("%(count)d Following", "%(count)d Following", counts['following'], count=counts['following']) }}</a>
+                            <span class="sb-social-separator" aria-hidden="true">·</span>
+                            <a href="{{ user_url }}/followers" class="sb-social-link">{{ ngettext("%(count)d Follower", "%(count)d Followers", counts['followers'], count=counts['followers']) }}</a>
+                        </div>
                     {% endif %}
                 </div>
-            </li>
-        </ul>
-    {% endif %}
-    {% if public or owners_page %}
-        <ul class="sidebar-section">
-            <li class="section-header">{{ _("Reading Log") }}</li>
-            <li>
-                <a class="li-title-desktop{% if key == 'currently-reading' %} selected{% endif %}"
-                   href="/people/{{ username }}/books/currently-reading"
-                   data-ol-link-track="MyBooksSidebar|CurrentlyReading"><span class="li-count"
-      data-shelf-count-for="{{ shelf_ids.get('currently-reading', '') }}">{{ counts['currently-reading'] }}</span>{{ _("Currently Reading") }}</a>
-            </li>
-            <li>
-                <a class="li-title-desktop{% if key == 'want-to-read' %} selected{% endif %}"
-                   href="/people/{{ username }}/books/want-to-read"
-                   data-ol-link-track="MyBooksSidebar|WantToRead"><span class="li-count"
-      data-shelf-count-for="{{ shelf_ids.get('want-to-read', '') }}">{{ counts['want-to-read'] }}</span>{{ _("Want to Read") }}</a>
-            </li>
-            <li>
-                <a class="li-title-desktop{% if key == 'already-read' %} selected{% endif %}"
-                   href="/people/{{ username }}/books/already-read"
-                   data-ol-link-track="MyBooksSidebar|AlreadyRead"><span class="li-count"
-      data-shelf-count-for="{{ shelf_ids.get('already-read', '') }}">{{ counts['already-read'] }}</span>{{ _("Already Read") }}</a>
-            </li>
-            <li>
-                <a class="li-title-desktop{% if key == 'stopped-reading' %} selected{% endif %}"
-                   href="/people/{{ username }}/books/stopped-reading"
-                   data-ol-link-track="MyBooksSidebar|StoppedReading"><span class="li-count"
-      data-shelf-count-for="{{ shelf_ids.get('stopped-reading', '') }}">{{ counts['stopped-reading'] }}</span>{{ _("Stopped Reading") }}</a>
-            </li>
+                {% if owners_page %}
+                    <div class="sb-profile-tools">
+                        <ol-tooltip content="{{ _('Settings & Privacy') }}">
+                            <ol-button variant="ghost" shape="icon" href="/account" aria-label="{{ _('Settings & Privacy') }}">
+                                {{ icon("settings", size="sm", slot="icon-start") }}
+                            </ol-button>
+                        </ol-tooltip>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        <ul class="sb-section">
+            {{ nav_row(user_url ~ "/books", "MyBooks", "book", _("My Books") if owners_page else _("Books"), key == "mybooks") }}
             {% if owners_page %}
-                <hr>
-                <li><a data-ol-link-track="MyBooksSidebar|MyNotes"
-   {% if key == 'notes' %}class="selected"{% endif %}
-   href="/people/{{ username }}/books/notes"><span class="li-count">{{ counts['notes'] }}</span>{{ _("My Notes") }}</a></li>
-                <li><a data-ol-link-track="MyBooksSidebar|MyReviews"
-   {% if key == 'observations' %}class="selected"{% endif %}
-   href="/people/{{ username }}/books/observations"><span class="li-count">{{ counts['observations'] }}</span>{{ _("My Reviews") }}</a></li>
-                <hr>
-                <li><a data-ol-link-track="MyBooksSidebar|ReadingStats"
-   href="/account/books/already-read/stats">{{ _("My Reading Stats") }}</a></li>
-                <li><a data-ol-link-track="MyBooksSidebar|Import"
-   href="/account/import"
-   {% if key == 'imports' %}class="selected"{% endif %}>{{ _("Import your data") }}</a></li>
+                {{ nav_row("/account/loans", "Loans", "clock", _("Loans & History"), key == "loans") }}
             {% endif %}
         </ul>
-    {% endif %}
-    <ul class="sidebar-section">
-        <li class="section-header section-header-split">
-            <span>{{ _("My lists") if owners_page else _('Lists') }}</span>
-            <a href="/people/{{ username }}/lists"
-               data-ol-link-track="MyBooksSidebar|AllLists"
-               class="li-count chevron">{{ _("See All") }}</a>
-        </li>
-        {% if owners_page %}
-            <li class="create-new-list">
-                <a href="/people/{{ username }}/lists/add">{{ _("Create a list") }}</a>
-            </li>
+        {% if public or owners_page %}
+            <div class="sb-section">
+                <div class="sb-heading">
+                    <h3>{{ _("Bookshelves") }}</h3>
+                </div>
+                <ul>
+                    {% for shelf, track, icon_name, label in [
+                        ("currently-reading", "CurrentlyReading", "book-open", _("Currently Reading")),
+                        ("want-to-read", "WantToRead", "bookmark", _("Want to Read")),
+                        ("already-read", "AlreadyRead", "circle-check", _("Already Read")),
+                        ("stopped-reading", "StoppedReading", "circle-pause", _("Stopped Reading")),
+                    ] %}
+                        {{ nav_row(user_url ~ "/books/" ~ shelf, track, icon_name, label, key == shelf, counts[shelf], shelf_ids.get(shelf)) }}
+                    {% endfor %}
+                </ul>
+            </div>
         {% endif %}
-        <div class="list-overflow">
-            {% set placeholder_name = _('Untitled list') %}
-            {% for lst in lists %}
-                {# e.g. OL1L from /people/mekBot/lists/OL1L #}
-                {% set list_id = lst.key.split('/')[-1] %}
-                {% set class_list = "" %}
-                {% if key == 'list' %}
-                    {# e.g. /people/openlibrary/lists/OL1L/MyList #}
-                    {% set path_id = path.split('/')[4] %}
-                    {% if list_id == path_id %}
-                        {% set class_list = class_list + 'selected' %}
+        {% if owners_page %}
+            <div class="sb-section sb-goal-card">
+                <div class="sb-heading">
+                    <h3>{{ _("%(year)d Reading Goal", year=year) }}</h3>
+                    {% if current_goal and current_goal.goal %}
+                        <ol-tooltip class="sb-heading-action" content="{{ _('Update your reading goal') }}">
+                            <ol-button variant="ghost" shape="icon" aria-label="{{ _('Update your reading goal') }}" data-ol-link-track="MyBooksSidebar|EditReadingGoal" data-dialog-trigger="#yearly-goal-modal">
+                                {{ icon("pencil", size="sm", slot="icon-start") }}
+                            </ol-button>
+                        </ol-tooltip>
                     {% endif %}
+                </div>
+                {% if current_goal and current_goal.goal %}
+                    {% set read = current_goal.books_read or 0 %}
+                    {% set target = current_goal.goal %}
+                    {% set progress_label = _("%(read)d of %(goal)d books read", read=read, goal=target) %}
+                    <div class="sb-goal-progress">
+                        <div class="sb-goal-bar"
+                             role="progressbar"
+                             aria-valuemin="0"
+                             aria-valuemax="{{ target }}"
+                             aria-valuenow="{{ read }}"
+                             aria-label="{{ progress_label }}">
+                            <span class="sb-goal-bar-fill{{ ' is-reached' if read >= target else '' }}"
+                                  style="--progress-width: {{ [100 * read // target, 100]|min }}%"></span>
+                        </div>
+                        <a class="sb-goal-sub"
+                           href="{{ user_url }}/books/already-read/year/{{ year }}"
+                           data-ol-link-track="ReadingGoalProgress|AnnualSummaryLink">{{ progress_label }}</a>
+                    </div>
+                {% else %}
+                    <ol-button variant="secondary" full-width data-ol-link-track="MyBooksLandingPage|SetReadingGoal" data-dialog-trigger="#yearly-goal-modal">
+                        {{ _("Set goal for %(year)d", year=year) }}
+                    </ol-button>
                 {% endif %}
-                <li>
-                    <a class="{{ class_list }}"
-                       data-ol-link-track="MyBooksSidebar|PatronList"
-                       href="/people/{{ username }}/lists/{{ list_id }}"><span class="li-count">{{ lst.seeds|length }}</span>{{ lst['name'] if lst['name'] else '[%s]' % placeholder_name }}</a>
-                </li>
-            {% endfor %}
+            </div>
+            <ul class="sb-section">
+                {{ nav_row(user_url ~ "/books/notes", "MyNotes", "sticky-note", _("My Notes"), key == "notes", counts["notes"]) }}
+                {{ nav_row(user_url ~ "/books/observations", "MyReviews", "message-square-text", _("My Reviews"), key == "observations", counts["observations"]) }}
+            </ul>
+        {% endif %}
+        {# Lists are public even when the reading log is private. #}
+        <div class="sb-section">
+            <div class="sb-heading">
+                <h3>{{ _("My lists") if owners_page else _("Lists") }}</h3>
+                {% if owners_page %}
+                    <ol-tooltip class="sb-heading-action" content="{{ _('Create a new list') }}">
+                        <ol-button variant="ghost" shape="icon" href="{{ user_url }}/lists/add" aria-label="{{ _('Create a new list') }}" data-ol-link-track="MyBooksSidebar|CreateList">
+                            {{ icon("plus", size="sm", slot="icon-start") }}
+                        </ol-button>
+                    </ol-tooltip>
+                {% endif %}
+            </div>
+            <ul>
+                {% set placeholder_name = _("Untitled list") %}
+                {% for lst in lists[:5] %}
+                    {% set list_id = lst.key.split("/")[-1] %}
+                    {{ nav_row(user_url ~ "/lists/" ~ list_id, "PatronList", "list", lst["name"] or "[%s]" % placeholder_name, key == "list" and list_id == path.split("/")[4], lst.seeds|length) }}
+                {% endfor %}
+                {% set total = lists|length %}
+                {% set all_lists_label = ngettext("All %(count)d list", "All %(count)d lists", total, count=total) if total > 1 else _("All lists") %}
+                {{ nav_row(user_url ~ "/lists", "AllLists", "library-big", all_lists_label, key == "lists") }}
+            </ul>
         </div>
-    </ul>
+        {% if owners_page %}
+            <ul class="sb-section">
+                {{ nav_row(user_url ~ "/books/feed", "MyFeed", "rss", _("My Feed"), key == "feed") }}
+                {{ nav_row("/account/books/already-read/stats", "ReadingStats", "chart-column", _("My Reading Stats"), key == "stats") }}
+                {{ nav_row("/account/import", "Import", "download", _("Import your data"), key == "imports") }}
+                {{ nav_row("/account/export", "Export", "upload", _("Export your data"), key == "exports") }}
+            </ul>
+        {% endif %}
+    </div>
+{% endset %}
+<div class="mybooks-menu">{{ content }}</div>
+{# Replaces the sidebar below 960px: a strip naming whose books these are, which opens the menu. #}
+<div class="mybooks-menu-mobile">
+    <ol-popover aria-label="{{ _('My Books Menu') if owners_page else _('Books menu') }}" placement="bottom-start" class="mobile-sidebar-popover">
+        <button type="button" slot="trigger" class="mobile-sidebar-trigger">
+            <img src="{{ user_url }}/avatar" class="mobile-avatar" alt="">
+            <span class="mobile-trigger-label">{{ username }}</span>
+            <span class="mobile-trigger-action">
+                {{ _("Menu") }}
+                <ol-icon name="chevron-down" size="sm" class="mobile-popover-chevron">
+                </ol-icon>
+            </span>
+        </button>
+        <div class="mobile-sidebar-panel">{{ content }}</div>
+    </ol-popover>
 </div>

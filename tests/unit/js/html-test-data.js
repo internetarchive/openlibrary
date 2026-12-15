@@ -1,73 +1,47 @@
-export const editionIdentifiersSample = `
-<fieldset id="identifiers">
-<div id="id-errors" class="note" style="display: none"></div>
-<table class="identifiers">
-    <tbody><tr id="identifiers-form">
-        <td align="right">
-            <input type="hidden" name="select-id-json" class="repeat-ignore" value="[]"><select name="name" id="select-id">
-                <option value="">Select one of many...</option>
-                <option value="google">Google</option>
-                <option value="goodreads">Goodreads</option>
-                <option value="isbn_10">ISBN 10</option>
-                <option value="isbn_13">ISBN 13</option>
-                <option value="lccn">LC Control Number</option>
-            </select>
-        </td>
-        <td>
-            <input type="text" name="value" id="id-value">
-        </td>
-        <td>
-            <button type="button" name="add" class="repeat-add larger">Add</button>
-        </td>
-    </tr>
-    </tbody><tbody id="identifiers-display">
-        <tr id="identifiers-template" style="display: none;" class="repeat-item">
-            <td align="right"><strong>{{$("#select-id").find("option[value='" + name + "']").html()}}</strong></td>
-            <td>{{value}}
-                <input type="hidden" name="{{prefix}}identifiers--{{index}}--name" value="{{name}}">
-                <input type="hidden" name="{{prefix}}identifiers--{{index}}--value" value="{{value}}" class="{{name}}">
-            </td>
-            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this identifier">[x]</a></td>
-        </tr>
-        <tr>
-            <td align="right">Open Library</td>
-            <td>OL23278082M</td>
-            <td></td>
-        </tr>
-        <tr id="identifiers--0" class="repeat-item">
-            <td align="right"><strong>Internet Archive</strong></td>
-            <td>harrypottersorce00rowl
-                <input type="hidden" name="edition--identifiers--0--name" value="ocaid">
-                <input type="hidden" name="edition--identifiers--0--value" value="harrypottersorce00rowl" class="ocaid">
-            </td>
-            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this identifier">[x]</a></td>
-        </tr>
-        <tr id="identifiers--1" class="repeat-item">
-            <td align="right"><strong>ISBN 10</strong></td>
-            <td>059035342X
-                <input type="hidden" name="edition--identifiers--1--name" value="isbn_10">
-                <input type="hidden" name="edition--identifiers--1--value" value="059035342X" class="isbn_10">
-            </td>
-            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this identifier">[x]</a></td>
-        </tr>
-        <tr id="identifiers--2" class="repeat-item">
-            <td align="right"><strong>ISBN 13</strong></td>
-            <td>9780590353427
-                <input type="hidden" name="edition--identifiers--2--name" value="isbn_13">
-                <input type="hidden" name="edition--identifiers--2--value" value="9780590353427" class="isbn_13">
-            </td>
-            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this identifier">[x]</a></td>
-        </tr>
-        <tr id="identifiers--3" class="repeat-item">
-            <td align="right"><strong>Goodreads</strong></td>
-            <td>44415839
-                <input type="hidden" name="edition--identifiers--3--name" value="goodreads">
-                <input type="hidden" name="edition--identifiers--3--value" value="44415839" class="goodreads">
-            </td>
-            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this identifier">[x]</a></td>
-        </tr></tbody>
-</table>
-</fieldset>`;
+export const contributorsSample = `
+    <div id="roles">
+        <div id="role-errors" hidden></div>
+        <table>
+            <tbody>
+                <tr id="roles-form">
+                    <td>
+                        <select id="select-role" name="role">
+                            <option value="">Select role</option>
+                            <option>Editor</option>
+                        </select>
+                    </td>
+                    <td><input id="role-name" name="name"></td>
+                    <td><button type="button" class="repeat-add">Add</button></td>
+                </tr>
+            </tbody>
+        </table>
+        <table>
+            <tbody id="roles-display">
+                <template id="roles-template">
+                    <tr class="repeat-item">
+                        <td><strong data-repeat-text="role"></strong></td>
+                        <td>
+                            <span data-repeat-text="name"></span>
+                            <input type="hidden" name="role">
+                            <input type="hidden" name="name">
+                        </td>
+                        <td><a href="#" class="repeat-remove">[x]</a></td>
+                    </tr>
+                </template>
+                <tr class="repeat-item"><td>Author</td><td>Existing Author</td></tr>
+                <tr id="roles--3" class="repeat-item">
+                    <td>Editor</td>
+                    <td>
+                        Existing Editor
+                        <input type="hidden" name="edition--contributors--3--role" value="Editor">
+                        <input type="hidden" name="edition--contributors--3--name" value="Existing Editor">
+                    </td>
+                    <td><a href="#" class="repeat-remove">[x]</a></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+`;
 
 export const clamperSample = `
       <span class='clamp' data-before='▾  ' style='display: unset;'>
@@ -95,94 +69,95 @@ export const clamperSample = `
       </span>`;
 
 export const readClassification = `
-<fieldset class="major" id="classifications">
-    <legend>Classifications</legend>
-    <div class="formBack">
-
-        <div id="classification-errors" class="note" style="display: none"></div>
-        <div class="formElement">
-            <div class="label">
-                <label for="select-classification">Do you know any classifications of this edition?</label>
-                <span class="tip">Like, Dewey Decimal?</span>
-            </div>
-            <div class="input">
-                <table class="classifications identifiers">
-                    <tr id="classifications-form">
-                        <td align="right">
-                            <select name="name" id="select-classification">
-                                <option value="">Select one of many...</option>
-                                <option value="dewey_decimal_class">Dewey Decimal Class</option>
-
-                                <option value="lc_classifications">Library of Congress</option>
-
-                                <option value="library_and_archives_canada_cataloguing_in_publication">Library and Archives Canada Cataloguing in Publication</option>
-
-                                <option value="library_bibliographical_classification">Library-Bibliographical Classification</option>
-
-                                <option value="rvk">Regensburger Verbundklassifikation</option>
-
-                                <option value="finnish_public_libraries_classification_system">Finnish Public Libraries</option>
-
-                                <option value="udc">Universal Decimal Classification</option>
-
-                                <option value="ulrls_classmark">ULRLS Classmark</option>
-
-                                <option value="goethe_university_library,_frankfurt">Goethe University Library, Frankfurt</option>
-
-                                <option value="siso">SISO</option>
-
-                                <option value="nur">NUR</option>
-
-                                <option value="identificativo_sbn">Identificativo SBN</option>
-
-                                <option>---</option>
-                                <!-- <option value="__add__">Add a new classification type</option> -->
-                            </select>
-                        </td>
+    <fieldset id="classifications">
+        <div id="classification-errors" hidden></div>
+        <table>
+            <tbody>
+                <tr id="classifications-form">
+                    <td>
+                        <select name="name" id="select-classification">
+                            <option value="">Select one of many...</option>
+                            <option value="dewey_decimal_class" data-full-label="Dewey Decimal Class">Dewey Decimal Class</option>
+                            <option value="lc_classifications" data-full-label="Library of Congress Classification">Library of Congress</option>
+                            <option>---</option>
+                        </select>
+                    </td>
+                    <td><input type="text" name="value" id="classification-value"></td>
+                    <td><button type="button" class="repeat-add">Add</button></td>
+                </tr>
+            </tbody>
+            <tbody id="classifications-display">
+                <template id="classifications-template">
+                    <tr class="repeat-item">
+                        <td><strong data-repeat-text="label"></strong></td>
                         <td>
-                            <input type="text" name="value" id="classification-value" size="20"/>
+                            <span data-repeat-text="value"></span>
+                            <input type="hidden" name="name">
+                            <input type="hidden" name="value">
                         </td>
-                        <td >
-                            <button type="button" name="add" class="repeat-add larger">Add</button>
-                        </td>
+                        <td><a href="#" class="repeat-remove">[x]</a></td>
                     </tr>
-                    <tbody id="classifications-display">
-                        <tr id="classifications-template" style="display: none;" class="repeat-item">
-                            <td align="right"><strong>{{$("#select-classification").find("option[value='" + name + "']").html()}}</strong></td>
-                            <td>{{value}}
-                                <input type="hidden" name="{{prefix}}classifications--{{index}}--name" value="{{name}}"/>
-                                <input type="hidden" name="{{prefix}}classifications--{{index}}--value" value="{{value}}"/>
-                            </td>
-                            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this classification">[x]</a></td>
-                        </tr>
-                        <tr id="classifications--0" class="repeat-item">
-                            <td align="right"><strong>Dewey Decimal Class</strong></td>
-                            <td>530.1/1
-                                <input type="hidden" name="edition--classifications--0--name" value="dewey_decimal_class"/>
-                                <input type="hidden" name="edition--classifications--0--value" value="530.1/1"/>
-                            </td>
-                            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this classification">[x]</a></td>
-                        </tr>
-                        <tr id="classifications--1" class="repeat-item">
-                            <td align="right"><strong>Library of Congress</strong></td>
-                            <td>QA699 .A13 1991
-                                <input type="hidden" name="edition--classifications--1--name" value="lc_classifications"/>
-                                <input type="hidden" name="edition--classifications--1--value" value="QA699 .A13 1991"/>
-                            </td>
-                            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this classification">[x]</a></td>
-                        </tr>
-                        <tr id="classifications--2" class="repeat-item">
-                            <td align="right"><strong>Library of Congress</strong></td>
-                            <td>QA699.A13 1991
-                                <input type="hidden" name="edition--classifications--2--name" value="lc_classifications"/>
-                                <input type="hidden" name="edition--classifications--2--value" value="QA699.A13 1991"/>
-                            </td>
-                            <td><a href="javascript:;" class="repeat-remove red plain" title="Remove this classification">[x]</a></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                </template>
+                <tr id="classifications--0" class="repeat-item">
+                    <td>Dewey Decimal Class</td>
+                    <td>
+                        530.1/1
+                        <input type="hidden" name="edition--classifications--0--name" value="dewey_decimal_class">
+                        <input type="hidden" name="edition--classifications--0--value" value="530.1/1">
+                    </td>
+                    <td><a href="#" class="repeat-remove">[x]</a></td>
+                </tr>
+            </tbody>
+        </table>
+    </fieldset>
+`;
+
+export const excerptsSample = `
+    <div id="excerpts">
+        <div id="excerpts-errors" hidden></div>
+        <div id="excerpts-form">
+            <input id="excerpts-pages" name="pages">
+            <textarea id="excerpts-excerpt" name="excerpt"></textarea>
+            <textarea id="excerpts-comment" name="comment"></textarea>
+            <span id="excerpts-excerpt-len"></span>
+            <input type="button" class="repeat-add" id="repeat-exc">
+        </div>
+        <h3 id="excerpts-so-far">Excerpts so far...</h3>
+        <div id="excerpts-display">
+            <template id="excerpts-template">
+                <div class="repeat-item">
+                    <input type="hidden" name="pages">
+                    <input type="hidden" name="excerpt">
+                    <input type="hidden" name="comment">
+                    <input type="hidden" name="author--key" value="/people/editor">
+                    <span data-repeat-text="excerpt"></span>
+                    <span data-excerpt-page hidden></span>
+                    <span data-repeat-text="comment"></span>
+                    <a href="#" class="repeat-remove">[x]</a>
+                </div>
+            </template>
         </div>
     </div>
-</fieldset>
+`;
+
+export const linksSample = prefix => `
+    <div id="link-errors" hidden></div>
+    <fieldset id="links" data-prefix="${prefix}--">
+        <div id="links-form">
+            <input id="link-label" name="title">
+            <input type="url" id="link-url" name="url">
+            <button type="button" class="repeat-add">Add Link</button>
+        </div>
+        <ul id="links-display">
+            <template id="links-template">
+                <li class="repeat-item">
+                    <a data-repeat-text="title"></a>
+                    <span data-repeat-text="url"></span>
+                    <input type="hidden" name="title">
+                    <input type="hidden" name="url">
+                    <a href="#" class="repeat-remove">[x]</a>
+                </li>
+            </template>
+        </ul>
+    </fieldset>
 `;

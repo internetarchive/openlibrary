@@ -24,11 +24,6 @@ body[data-user-key] .home-welcome {
   display: block;
 }
 
-.home-now__sk-title {
-  width: 11em;
-  height: calc(var(--font-size-title-large) * var(--line-height-heading));
-}
-
 /* A bar the height of the text it stands for, a little short of the line. */
 .home-now__sk-line {
   width: var(--sk-width);

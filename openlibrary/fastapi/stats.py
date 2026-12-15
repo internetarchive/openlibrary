@@ -34,6 +34,18 @@ SERIES_KEYS = (
     "tasks_editors_1d",
     "tasks_editors_7d",
     "tasks_editors_28d",
+    # The same by door: the book page's drawer, and Tasks pages. A Tasks page's saves are the `tasks_` count less the book page's.
+    "book_page_saves_1d",
+    "book_page_saves_28d",
+    "book_page_saves_undone_28d",
+    "book_page_editors_1d",
+    "book_page_editors_7d",
+    "book_page_editors_28d",
+    "tasks_page_editors_1d",
+    "tasks_page_editors_7d",
+    "tasks_page_editors_28d",
+    "book_page_not_found_1d",
+    "tasks_page_not_found_1d",
 )
 
 
@@ -49,7 +61,7 @@ class TasksSeries(BaseModel):
 
 
 # Plain def: the store reads are blocking I/O, so the route runs in the threadpool.
-@cache.memoize(engine="memcache", key="stats.tasks_count_docs", expires=15 * MINUTE_SECS)
+@cache.memoize(engine="valkey", key="stats.tasks_count_docs", expires=15 * MINUTE_SECS)
 def _count_docs_by_day() -> dict[str, dict]:
     """The last `MAX_DAYS` count docs, by date. Gathered hourly, so a quarter hour of staleness is within noise."""
     return {doc["_key"].removeprefix("counts-"): doc for doc in admin.read_count_docs(site.get(), MAX_DAYS)}

@@ -19,6 +19,7 @@ from pydantic import (
     model_validator,
 )
 
+from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_acquisitions
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import fulltext_search_async, resolve_language
@@ -958,6 +959,7 @@ class InsideSearchParams(BaseModel):
     )
     readable: str = Field("", description="'true' keeps only hits on readable (public or borrowable) scans.")
     phrase: str = Field("true", description="'false' searches all the words instead of the exact phrase.")
+    debug: str = Field("", description="Any value shows how long each row's loan lookups took.")
 
 
 @dataclass(frozen=True)
@@ -1019,6 +1021,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
     # get_reading_states() waits on async_bridge's loop thread, which stalls every
     # other request this worker is serving for the round trip.
     reading_states = await get_reading_states_async(user, hit_editions(data))
+    reader = get_current_user() if user else None
 
     body = render_inside_body(
         nav=nav,
@@ -1030,6 +1033,8 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
         phrase=phrase,
         data=data,
         reading_states=reading_states,
+        user=reader,
+        debug=bool(params.debug),
     )
     # The search pages size their covers and rows differently, so they set bodyclass just as the Templetor page did.
     return SitePage(body, page=PageMeta(title=inside_search_title(query), bodyclass=("search-page",)))

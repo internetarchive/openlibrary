@@ -58,6 +58,8 @@ jobs:
         env:
           DAYS: ${{ inputs.days }}
         with:
+          # One run makes hundreds of API calls; without retries a single 502 fails the whole report.
+          retries: 3
           script: |
             const { collect } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/report_stats.cjs`);
             await collect({ github, context, core, require, process });
@@ -96,7 +98,7 @@ jobs:
             Write `report.json` from `stats.json`.
           # No shell or web. Spell the write scope `Edit(...)`: see code_review_action.yml.
           claude_args: >-
-            --max-turns 15
+            --max-turns 40
             --allowedTools "Edit(./report.json) Read(./**)"
             --disallowedTools "Bash WebFetch WebSearch"
           claude_code_oauth_token: ${{ secrets.OL_BOT_CLAUDE_OAUTH_TOKEN }}
