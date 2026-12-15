@@ -9,11 +9,13 @@ from fastapi import Request
 
 from openlibrary.accounts.model import generate_hash
 from openlibrary.utils.request_context import (
+    AI_AGENT_KINDS,
     USER_AGENT_BOTS,
     Visitor,
     _parse_solr_editions_from_fastapi,
     _parse_solr_editions_from_web,
     _visitor,
+    ai_agent,
 )
 
 
@@ -174,3 +176,35 @@ def test_user_agent_bots_format():
     # name as a regex with only dots escaped.
     assert sorted(set(USER_AGENT_BOTS)) == USER_AGENT_BOTS
     assert all(re.fullmatch(r"[a-z0-9./-]+", bot) for bot in USER_AGENT_BOTS)
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "agent"),
+    [
+        ("Mozilla/5.0 AppleWebKit/537.36; compatible; ChatGPT-User/1.0; +https://openai.com/bot", "chatgpt-user"),
+        ("Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)", "claude-user"),
+        ("Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)", "perplexitybot"),
+        ("Mozilla/5.0 (compatible; Perplexity-User/1.0)", "perplexity-user"),
+        ("Mozilla/5.0 AppleWebKit/537.36; compatible; OAI-SearchBot/1.0", "oai-searchbot"),
+        ("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)", "gptbot"),
+        ("Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", "claudebot"),
+        ("Mozilla/5.0 (Macintosh) Version/17.0 Safari/605.1.15 (Applebot/0.1)", "applebot"),
+        ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/120.0", None),
+        ("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_ai_agent(user_agent, agent):
+    assert ai_agent(user_agent) == agent
+
+
+def test_ai_agent_names_are_lowercase_with_a_kind():
+    assert all(name == name.lower() for name in AI_AGENT_KINDS)
+    assert set(AI_AGENT_KINDS.values()) == {"user", "search", "training"}
+
+
+def test_visitor_records_the_ai_agent(monkeypatch):
+    monkeypatch.setattr("openlibrary.fastapi.auth.authenticate_user_from_cookie", lambda cookie: None)
+    assert _visitor(None, is_bot=True, user_agent="Mozilla/5.0 (compatible; GPTBot/1.2)").ai_agent == "gptbot"
+    assert _visitor(None, is_bot=False, user_agent="Firefox/120.0").ai_agent is None

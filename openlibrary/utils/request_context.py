@@ -7,6 +7,7 @@ and parsing request data for both web.py and FastAPI frameworks.
 
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -61,6 +62,7 @@ class Visitor:
     user_key: str | None  # None without a valid session cookie
     is_librarian: bool = False  # set by User.is_librarian_or_higher(), which every HTML page's header calls
     is_bot: bool = False  # RequestContextVars.is_bot
+    ai_agent: str | None = None  # a key of AI_AGENT_KINDS
 
     @property
     def label(self) -> Literal["anonymous", "bot", "logged_in", "librarian"]:
@@ -74,15 +76,50 @@ class Visitor:
 visitor: ContextVar[Visitor | None] = ContextVar("visitor", default=None)
 
 
-def _visitor(cookie_value: str | None, is_bot: bool) -> Visitor:
+def _visitor(cookie_value: str | None, is_bot: bool, user_agent: str | None = None) -> Visitor:
     """The visitor for a session cookie. Only checks the cookie's signature; looks nothing up."""
     from openlibrary.fastapi.auth import authenticate_user_from_cookie  # noqa: PLC0415
 
     user = authenticate_user_from_cookie(cookie_value)
-    return Visitor(user_key=user.user_key if user else None, is_bot=is_bot)
+    return Visitor(user_key=user.user_key if user else None, is_bot=is_bot, ai_agent=ai_agent(user_agent))
 
 
 USER_AGENT_BOTS = [line for line in Path(__file__).with_name("bot_user_agents.txt").read_text().splitlines() if line and not line.startswith("#")]
+
+
+# AI agent -> kind: ``user`` is a fetch a person triggered, ``search`` an AI search indexer, ``training`` a training crawler
+AI_AGENT_KINDS: dict[str, Literal["user", "search", "training"]] = {
+    "chatgpt-user": "user",
+    "claude-user": "user",
+    "perplexity-user": "user",
+    "mistralai-user": "user",
+    "duckassistbot": "user",
+    "meta-externalfetcher": "user",
+    "oai-searchbot": "search",
+    "claude-searchbot": "search",
+    "perplexitybot": "search",
+    "gptbot": "training",
+    "claudebot": "training",
+    "ccbot": "training",
+    "meta-externalagent": "training",
+    "amazonbot": "training",
+    "applebot": "training",
+    "bytespider": "training",
+    "google-cloudvertexbot": "training",
+}
+_AI_AGENT = re.compile("|".join(re.escape(name) for name in AI_AGENT_KINDS), re.IGNORECASE)
+
+
+def ai_agent(user_agent: str | None) -> str | None:
+    """The AI agent (a key of ``AI_AGENT_KINDS``) a User-Agent names, or None.
+
+    >>> ai_agent("Mozilla/5.0 AppleWebKit/537.36; compatible; GPTBot/1.2; +https://openai.com/gptbot")
+    'gptbot'
+    >>> ai_agent("Mozilla/5.0 (Macintosh) Firefox/120.0")
+    """
+    if user_agent and (match := _AI_AGENT.search(user_agent)):
+        return match[0].lower()
+    return None
 
 
 def _compute_is_recognized_bot(user_agent: str) -> bool:
@@ -169,7 +206,7 @@ def set_context_from_legacy_web_py() -> None:
 
     site.set(web.ctx.site)
     rendered_keys.set(set())
-    visitor.set(_visitor(web.cookies().get(LOGIN_COOKIE_NAME), is_bot))
+    visitor.set(_visitor(web.cookies().get(LOGIN_COOKIE_NAME), is_bot, web.ctx.env.get("HTTP_USER_AGENT")))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=web.ctx.env.get("HTTP_X_FORWARDED_FOR"),
@@ -238,7 +275,7 @@ def set_context_from_fastapi(request: Request) -> None:
 
     site.set(s)
     rendered_keys.set(set())
-    visitor.set(_visitor(cookie_value, is_bot))
+    visitor.set(_visitor(cookie_value, is_bot, request.headers.get("User-Agent")))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=request.headers.get("X-Forwarded-For"),
