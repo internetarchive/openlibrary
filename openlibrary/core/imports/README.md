@@ -43,7 +43,10 @@ The system is six parts. The order is roughly how **much each changes** in the v
    BookWorm and submitted for processing. *Gets complex:* it may read from **two** databases (v1
    `import_item`, v2 `bookworm`) with different conventions. **Decision: a shared base class
    implemented for V1 and V2**, switching to **v2-exclusive once legacy v1 is drained**; **all new
-   submits go to v2.** (See §14 for priority-driven selection, and §15 for the coexistence fork.)
+   submits go to v2** — including the legacy `/api/import` door, which normalizes into a v2 typed
+   `create` (an unversioned request **symlinks to the latest version = v2**). v1 `import_item` is
+   **drain-only** (read until empty, then retired). (See §14 for priority-driven selection, and §15
+   for the normalization/versioning decision.)
 5. **Internal Import API** — the internal submission surface the Dispatcher drives. *Most
    consequential.*
 6. **Catalog** — the actual import/edit rules and procedures (match-or-create, provenance, routing;
@@ -200,11 +203,15 @@ honestly:
   (not this engine's)**; the PoC identifies the exact script + line and flags it, and does not
   touch prod backup config.
 
-**[OPEN] coexistence forks:** do both front doors write v2, with v1 frozen for the legacy record
-only? Where does the Courier read during coexistence (one declared-schema drain, or two)? These
-are the first things the decomposition work (§19) must settle, because `core/imports/patches.py`
-runs **raw SQL directly against `import_item`** today — a repository seam in front of those tables
-is the cheap-now / expensive-later decision, and it is where the second DSN is wired in.
+**[DECIDED] coexistence (Mek 2026-12-15):** **all front doors write v2** — the legacy `/api/import`
+door normalizes its book record into a v2 typed `create` (an unversioned request symlinks to the
+latest version = v2; see §15). There is **no v2-vs-v1 write fork**: v1 `import_item` is drain-only,
+read by the Courier until the existing rows are gone, then retired. The Dispatcher keeps a shared
+base class whose **V1 implementation is read/drain-only and whose V2 implementation is the sole
+write target.** The decomposition's first move is still a **repository seam** in front of
+`import_item` — `core/imports/patches.py` runs **raw SQL directly against the table** today — both
+because the drain path must read through it and because that seam is where the second (bookworm)
+DSN is wired in.
 
 ---
 
@@ -422,10 +429,17 @@ server, feed registry all use it). It runs `add_book.load` directly. Going forwa
 be a bypass: the same **anti-spam, provenance, validation, and access checks** (§8, §9) have to
 apply to `/api/import`, not only to `/api/import/patches` — otherwise the gate is theater.
 
-**[OPEN] v1 vs v2 routing at this door:** when a record arrives at `/api/import`, does it stay a
-v1 book-record import (current), or get normalized into a v2 typed `create` and go through the
-one engine? The clean end-state is: **one apply engine, two front doors**, with v1 kept only for
-the frozen legacy record shape during coexistence. This is the §4 fork seen from the legacy side.
+**[DECIDED] v1 vs v2 routing at this door (Mek 2026-12-15):** a record arriving at `/api/import`
+is **normalized into a v2 typed `create` and goes through the one engine.** Every system moves to
+v2; there is no parallel v1 write path. End-state: **one apply engine, many front doors.** v1
+`import_item` is **drain-only** — the Courier reads existing queued rows until they are gone, but
+nothing new is ever written as v1.
+
+**Versioning (the mechanism):** the spec is versioned, and **an unversioned request resolves
+("symlinks") to the latest version, currently v2.** Legacy callers that name no version therefore
+land on v2 automatically via normalization — no caller has to change its wire format to be moved
+onto the current engine. When a future v3 ships, "latest" advances and unversioned callers follow,
+while a caller may still pin an explicit version.
 
 ---
 
