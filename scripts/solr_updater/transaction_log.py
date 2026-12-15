@@ -117,10 +117,20 @@ class TransactionLog:
                     txid_snapshot_xmin(txid_current_snapshot()) AS xmin,
                     txid_snapshot_xmax(txid_current_snapshot()) AS xmax
             ),
+            -- Two lookups rather than one ``OR``, which makes Postgres walk the primary key from the
+            -- first transaction, filtering out every one before the offset.
             tx AS (
+                (
+                    SELECT id, created, changes, action, author_id, ip, comment
+                    FROM transaction
+                    WHERE id > %(highest_seen_id)s
+                    ORDER BY id
+                    LIMIT %(limit)s
+                )
+                UNION ALL
                 SELECT id, created, changes, action, author_id, ip, comment
                 FROM transaction
-                WHERE id > %(highest_seen_id)s OR id = ANY(%(missing_ids)s)
+                WHERE id = ANY(%(missing_ids)s)
                 ORDER BY id
                 LIMIT %(limit)s
             )
