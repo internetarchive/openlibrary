@@ -42,6 +42,7 @@ def test_off_by_default_and_without_a_valkey_url(monkeypatch, client):
     client.set("/works/OL1W", WORK)
     assert client.get("/works/OL1W") == WORK
     monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", True)
+    monkeypatch.setattr(get_settings(), "async_cache_url", "mem://")
     assert infobase_cache.to_valkey() is False
 
 

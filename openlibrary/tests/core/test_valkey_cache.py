@@ -19,31 +19,6 @@ def in_valkey(key):
     return cache.valkey_cache.get(key)
 
 
-def in_memcache(key):
-    return cache.memcache_cache.get(key)
-
-
-def use_valkey_url(monkeypatch):
-    # The settings do nothing under "mem://"; fresh_valkey_cache keeps the test's entries in process anyway.
-    monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
-
-
-def turn_on_memoize_to_valkey(monkeypatch, on=True):
-    monkeypatch.setattr(get_settings(), "memoize_to_valkey", on)
-    use_valkey_url(monkeypatch)
-
-
-@pytest.fixture
-def memoize_to_valkey(monkeypatch):
-    turn_on_memoize_to_valkey(monkeypatch)
-
-
-@pytest.fixture
-def tuple_keys_to_valkey(monkeypatch):
-    monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
-    use_valkey_url(monkeypatch)
-
-
 def counted(f):
     def wrapper(*args, **kwargs):
         wrapper.calls += 1
@@ -85,11 +60,10 @@ class TestValkeyCache:
         cache.valkey_cache.set_multi({})
         backend.set_many.assert_not_called()
 
-    def test_values_round_trip_through_json_like_memcache(self):
+    def test_values_round_trip_through_json(self):
         value = {"t": (1, 2), "n": None}
         cache.valkey_cache.set("k", value)
-        cache.memcache_cache.set("k", value)
-        assert in_valkey("k") == in_memcache("k") == {"t": [1, 2], "n": None}
+        assert in_valkey("k") == {"t": [1, 2], "n": None}
 
     def test_set_expires(self):
         cache.valkey_cache.set("k", 1, expires=300)
@@ -143,7 +117,6 @@ class TestMemoizeValkeyEngine:
         assert square(4) == 16
         assert square.__wrapped__.calls == 1
         assert in_valkey("square-4") == 16
-        assert in_memcache("square-4") is None
 
     def test_a_hit_is_a_fresh_copy(self):
         @cache.memoize(engine="valkey", key="rows")
@@ -173,22 +146,6 @@ class TestMemoizeValkeyEngine:
         assert in_valkey("f--1") is None
         assert in_valkey("f-1") == 1
 
-    @pytest.mark.usefixtures("tuple_keys_to_valkey")
-    def test_tuple_keys_are_refused(self):
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "h"))
-        def f(x):
-            return x
-
-        with pytest.raises(TypeError, match="string keys"):
-            f("/people/x")
-
-    def test_async_functions_are_refused(self):
-        with pytest.raises(TypeError, match="only sync functions"):
-
-            @cache.memoize(engine="valkey", key="f")
-            async def f():
-                return 1
-
     def test_called_on_the_bridge_thread_computes_each_time(self):
         @cache.memoize(engine="valkey", key="square")
         @counted
@@ -200,56 +157,6 @@ class TestMemoizeValkeyEngine:
 
         assert async_bridge.run(on_bridge()) == (25, 25)
         assert square.__wrapped__.calls == 2
-
-
-class TestMemoizeToValkeySetting:
-    def test_off_by_default(self):
-        @cache.memoize(engine="memcache", key="square")
-        def square(x):
-            return x * x
-
-        square(2)
-        assert in_memcache("square-2") == 4
-        assert in_valkey("square-2") is None
-
-    @pytest.mark.usefixtures("memoize_to_valkey")
-    def test_string_keys_go_to_valkey(self):
-        @cache.memoize(engine="memcache", key="square")
-        def square(x):
-            return x * x
-
-        square(2)
-        assert in_valkey("square-2") == 4
-        assert in_memcache("square-2") is None
-
-    @pytest.mark.usefixtures("memoize_to_valkey")
-    def test_tuple_keys_stay_on_memcache(self):
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "h"))
-        def history(x):
-            return [x]
-
-        history("/books/OL1M")
-        assert in_memcache("d/books/OL1M") == {"h": ["/books/OL1M"]}
-        assert in_valkey("d/books/OL1M") is None
-
-    def test_decided_at_call_time(self, monkeypatch):
-        @cache.memoize(engine="memcache", key="square")
-        def square(x):
-            return x * x
-
-        square(2)
-        turn_on_memoize_to_valkey(monkeypatch)
-        square(3)
-        assert in_memcache("square-2") == 4
-        assert in_valkey("square-3") == 9
-
-    def test_a_mem_url_stays_on_memcache(self, monkeypatch):
-        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
-        assert cache.memoize_cache("memcache") is cache.memcache_cache
-
-    def test_scripts_without_settings_stay_on_memcache(self, monkeypatch):
-        monkeypatch.setattr("openlibrary.settings._settings", None)
-        assert cache.memoize_cache("memcache") is cache.memcache_cache
 
 
 class TestAsyncMemoize:
@@ -264,21 +171,8 @@ class TestAsyncMemoize:
             return await square(x)
 
         counting.calls = 0
-        return cache.memoize(engine="memcache", key="asquare", expires=60, **kwargs)(counting)
+        return cache.memoize(engine="valkey", key="asquare", expires=60, **kwargs)(counting)
 
-    @pytest.mark.asyncio
-    async def test_off_by_default_uses_memcache_inline(self, monkeypatch):
-        to_thread = Mock(side_effect=AssertionError("to_thread"))
-        monkeypatch.setattr(cache.asyncio, "to_thread", to_thread)
-        asquare = self.make()
-        assert await asquare(3) == 9
-        assert await asquare(3) == 9
-        assert asquare.__wrapped__.calls == 1
-        assert in_memcache("asquare-3") == 9
-        assert in_valkey("asquare-3") is None
-        to_thread.assert_not_called()
-
-    @pytest.mark.usefixtures("memoize_to_valkey")
     @pytest.mark.asyncio
     async def test_caches_in_valkey_on_a_running_loop(self, monkeypatch):
         threads = []
@@ -297,10 +191,8 @@ class TestAsyncMemoize:
         assert async_bridge._thread not in threads
         assert asquare.__wrapped__.calls == 1
         assert in_valkey("asquare-3") == 9
-        assert in_memcache("asquare-3") is None
         assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("asquare-3")) <= 60
 
-    @pytest.mark.usefixtures("memoize_to_valkey")
     def test_caches_in_valkey_when_run_on_the_bridge_loop(self, caplog):
         asquare = self.make()
         running_on = []
@@ -314,10 +206,8 @@ class TestAsyncMemoize:
         assert running_on == [async_bridge._thread] * 2
         assert asquare.__wrapped__.calls == 1
         assert in_valkey("asquare-4") == 16
-        assert in_memcache("asquare-4") is None
         assert "async_bridge thread" not in caplog.text
 
-    @pytest.mark.usefixtures("memoize_to_valkey")
     def test_wrap_from_sync_code_caches_in_valkey(self, caplog):
         asquare = self.make()
         wrapped = async_bridge.wrap(asquare)
@@ -326,7 +216,6 @@ class TestAsyncMemoize:
         assert in_valkey("asquare-5") == 25
         assert "async_bridge thread" not in caplog.text
 
-    @pytest.mark.usefixtures("memoize_to_valkey")
     @pytest.mark.asyncio
     async def test_cacheable_is_respected(self):
         asquare = self.make(cacheable=lambda key, value: value != 9)
@@ -337,7 +226,6 @@ class TestAsyncMemoize:
         assert in_valkey("asquare-3") is None
         assert in_valkey("asquare-2") == 4
 
-    @pytest.mark.usefixtures("memoize_to_valkey")
     @pytest.mark.asyncio
     async def test_none_is_not_cached(self):
         asquare = self.make()
@@ -346,28 +234,16 @@ class TestAsyncMemoize:
         assert asquare.__wrapped__.calls == 2
         assert in_valkey("asquare-null") is None
 
-    @pytest.mark.asyncio
-    async def test_decided_at_call_time(self, monkeypatch):
-        asquare = self.make()
-        await asquare(2)
-        turn_on_memoize_to_valkey(monkeypatch)
-        await asquare(3)
-        assert in_memcache("asquare-2") == 4
-        assert in_valkey("asquare-3") == 9
-
 
 class TestMemoizeCache:
-    @pytest.mark.parametrize("to_valkey", [False, True])
-    def test_a_delete_through_it_invalidates_the_entry(self, monkeypatch, to_valkey):
-        turn_on_memoize_to_valkey(monkeypatch, to_valkey)
-
-        @cache.memoize(engine="memcache", key="defs")
+    def test_a_delete_through_it_invalidates_the_entry(self):
+        @cache.memoize(engine="valkey", key="defs")
         @counted
         def defs():
             return ["a"]
 
         defs()
-        cache.memoize_cache("memcache").delete("defs")
+        cache.memoize_cache("valkey").delete("defs")
         defs()
         assert defs.__wrapped__.calls == 2
 
@@ -401,45 +277,33 @@ class TestValkeyCacheAdd:
         assert in_valkey("k") is None
 
 
-class TestMemcacheMemoizeValkey:
+class TestBackgroundMemoizeValkey:
     def square_memoize(self, **kwargs):
         @counted
         def square(x):
             return x * x
 
-        return cache.memcache_memoize(square, key_prefix="square", **kwargs)
+        return cache.background_memoize(square, key_prefix="square", **kwargs)
 
-    def test_off_by_default(self):
+    def test_caches_in_valkey(self):
         m = self.square_memoize()
-        assert m(3) == 9
-        assert m.memcache.get(m.compute_key((3,), {}))
-        assert stored(m, 3) is None
-
-    @pytest.mark.parametrize("opt_in", ["setting", "engine"])
-    def test_caches_in_valkey(self, request, opt_in):
-        if opt_in == "setting":
-            request.getfixturevalue("memoize_to_valkey")
-        m = self.square_memoize(**({"engine": "valkey"} if opt_in == "engine" else {}))
 
         assert m(3) == 9
         assert m(3) == 9
         assert m.f.calls == 1
         assert stored(m, 3)[0] == 9
-        assert m.memcache.get(m.compute_key((3,), {})) is None
 
-    def test_values_round_trip_through_json_like_memcache(self):
+    def test_memoized_values_round_trip_through_json(self):
         def f():
             return {"t": (1, 2), "n": None}
 
-        on_memcache = cache.memcache_memoize(f, key_prefix="f")
-        on_valkey = cache.memcache_memoize(f, key_prefix="f", engine="valkey")
-        on_memcache()
-        on_valkey()
-        assert on_memcache.memcache_get((), {})[0] == on_valkey.memcache_get((), {})[0] == {"t": [1, 2], "n": None}
+        memoized = cache.background_memoize(f, key_prefix="f")
+        memoized()
+        assert memoized.cache_get((), {})[0] == {"t": [1, 2], "n": None}
 
     def test_stale_value_is_served_and_refreshed_in_the_background(self):
-        m = self.square_memoize(engine="valkey")
-        m.memcache_set((4,), {}, 15, 0.0)
+        m = self.square_memoize()
+        m.cache_set((4,), {}, 15, 0.0)
 
         assert m(4) == 15
         m.join_threads()
@@ -449,7 +313,7 @@ class TestMemcacheMemoizeValkey:
         assert m.active_threads == {}
 
     def test_contended_refresh_leaves_the_flag_and_the_value(self):
-        m = self.square_memoize(engine="valkey")
+        m = self.square_memoize()
         flag = m.compute_key((4,), {}) + "/flag"
         cache.valkey_cache.add(flag, "another worker")
 
@@ -461,7 +325,7 @@ class TestMemcacheMemoizeValkey:
         assert m.active_threads == {}
 
     def test_refresh_flag_expires(self):
-        m = self.square_memoize(engine="valkey")
+        m = self.square_memoize()
         flag = m.compute_key((4,), {}) + "/flag"
         expiries = []
 
@@ -475,28 +339,20 @@ class TestMemcacheMemoizeValkey:
         assert 0 < expiries[0] <= cache.REFRESH_FLAG_SECS
 
     def test_delete_and_set_helpers_reach_valkey(self):
-        m = self.square_memoize(engine="valkey")
+        m = self.square_memoize()
         m(5)
-        m.memcache_delete_by_args(5)
+        m.cache_delete_by_args(5)
         assert stored(m, 5) is None
 
-        m.memcache_set((5,), {}, 99, 1.0)
-        assert m.memcache_get((5,), {}) == [99, 1.0]
+        m.cache_set((5,), {}, 99, 1.0)
+        assert m.cache_get((5,), {}) == [99, 1.0]
         assert m(5) == 99
-
-    def test_decided_at_call_time(self, monkeypatch):
-        m = self.square_memoize()
-        m(2)
-        turn_on_memoize_to_valkey(monkeypatch)
-        m(3)
-        assert m.memcache.get(m.compute_key((2,), {}))
-        assert stored(m, 3)[0] == 9
 
     def test_valkey_down_computes_each_time(self, monkeypatch):
         backend = cashews.Cache()
         async_cache.setup(backend, "redis://127.0.0.1:1/")
         monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
-        m = self.square_memoize(engine="valkey")
+        m = self.square_memoize()
 
         assert m(6) == 36
         assert m(6) == 36
@@ -516,29 +372,14 @@ class TestMemcacheMemoizeValkey:
         assert json.loads(in_valkey("pd-org-query$"))[0] == orgs
 
 
-class TestMemoizeTupleKeysToValkeySetting:
-    def test_off_by_default(self):
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
-        def edition_count(x):
-            return 3
-
-        edition_count("/works/OL1W")
-        assert in_memcache("d/works/OL1W") == {"e": 3}
-        assert in_valkey("d/works/OL1W") is None
-        assert cache.memoize_cache("memcache", tuple_key=True) is cache.memcache_cache
-
-    def test_a_mem_url_stays_on_memcache(self, monkeypatch):
-        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
-        assert cache.memoize_cache("memcache", tuple_key=True) is cache.memcache_cache
-
-    @pytest.mark.usefixtures("tuple_keys_to_valkey")
+class TestMemoizeTupleKeys:
     def test_tuple_keys_share_one_valkey_entry_per_first_part(self):
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
+        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "e"))
         @counted
         def edition_count(x):
             return 0
 
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "l"))
+        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "l"))
         def lists(x):
             return ["/people/a/lists/OL1L"]
 
@@ -547,64 +388,44 @@ class TestMemoizeTupleKeysToValkeySetting:
         assert edition_count.__wrapped__.calls == 1
         lists("/works/OL1W")
         assert in_valkey("d/works/OL1W") == {"e": 0, "l": ["/people/a/lists/OL1L"]}
-        assert in_memcache("d/works/OL1W") is None
 
-    @pytest.mark.usefixtures("tuple_keys_to_valkey")
-    def test_values_round_trip_as_in_memcache(self, monkeypatch):
+    def test_history_shape_survives_a_cache_hit(self):
         # The shape of Thing._get_history_preview's value.
         preview = {"initial": [{"revision": 1, "created": "2026-01-01T00:00:00", "author": None, "changes": "[]"}], "recent": []}
 
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "h"))
+        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "h"))
         def history(x):
             return preview
 
         history("/works/OL1W")
-        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", False)
-        history("/works/OL1W")
-        assert in_valkey("d/works/OL1W") == in_memcache("d/works/OL1W") == {"h": preview}
+        assert history("/works/OL1W") == preview
+        assert in_valkey("d/works/OL1W") == {"h": preview}
 
-    @pytest.mark.usefixtures("tuple_keys_to_valkey")
     def test_expires_applies_to_the_entry(self):
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "default-cover-id"), expires=60)
+        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "default-cover-id"), expires=60)
         def cover_id(x):
             return 7
 
         cover_id("/people/a/lists/OL1L")
         assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("d/people/a/lists/OL1L")) <= 60
 
-    @pytest.mark.usefixtures("tuple_keys_to_valkey")
-    def test_string_keys_follow_their_own_setting(self):
-        @cache.memoize(engine="memcache", key="square")
-        def square(x):
-            return x * x
-
-        square(2)
-        assert in_memcache("square-2") == 4
-        assert in_valkey("square-2") is None
-
-    @pytest.mark.usefixtures("tuple_keys_to_valkey")
     @pytest.mark.asyncio
-    async def test_async_functions_follow_the_setting(self):
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "e"))
+    async def test_async_functions_share_tuple_entries(self):
+        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "e"))
         async def edition_count(x):
             return 3
 
         await edition_count("/works/OL1W")
         assert in_valkey("d/works/OL1W") == {"e": 3}
-        assert in_memcache("d/works/OL1W") is None
 
-    @pytest.mark.parametrize("to_valkey", [False, True])
-    def test_a_delete_through_memoize_cache_invalidates_the_entry(self, monkeypatch, to_valkey):
-        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", to_valkey)
-        use_valkey_url(monkeypatch)
-
-        @cache.memoize(engine="memcache", key=lambda x: ("d" + x, "l"))
+    def test_a_delete_through_memoize_cache_invalidates_the_entry(self):
+        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "l"))
         @counted
         def lists(x):
             return []
 
         lists("/people/a")
-        cache.memoize_cache("memcache", tuple_key=True).delete("d/people/a")
+        cache.memoize_cache("valkey").delete("d/people/a")
         lists("/people/a")
         assert lists.__wrapped__.calls == 2
 

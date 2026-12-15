@@ -71,7 +71,7 @@ class FakeMemcache:
 @pytest.fixture
 def memcache(monkeypatch):
     fake = FakeMemcache()
-    monkeypatch.setattr(lenny.cache, "get_memcache", lambda: fake)
+    monkeypatch.setattr(lenny.cache, "shared_cache", lambda: fake)
     return fake
 
 
