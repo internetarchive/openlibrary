@@ -1,3 +1,7 @@
+import time
+
+import pytest
+
 from openlibrary.core.olmarkdown import FencedCodePreprocessor, OLMarkdown
 
 
@@ -16,6 +20,71 @@ def test_olmarkdown():
 
     # why extra spaces?
     assert md("a\nb") == p("a<br/>\n   b")
+
+
+def test_olmarkdown_unmatched_emphasis_markers_stay_text():
+    """Emphasis markers with nothing between them stay as text, as on GitHub.
+
+    A lone ``**`` used to become an empty ``<em/>`` or ``<strong/>``, which
+    browsers read as an unclosed tag, so the rest of the page turned italic
+    or bold (internetarchive/openlibrary#9041).
+    """
+
+    def md(text):
+        return OLMarkdown(text).convert().strip()
+
+    def p(html):
+        return "<p>%s\n</p>" % html
+
+    assert md("italics start here**\nand never end.") == p("italics start here**<br/>\n   and never end.")
+    assert md("**") == p("**")
+    assert md("a ** b") == p("a ** b")
+    assert md("a**b") == p("a**b")
+    assert md("**** So, how does this function?") == p("**** So, how does this function?")
+    assert md("____ So, how does this function?") == p("____ So, how does this function?")
+    assert md("****** x") == p("****** x")
+    assert md("** not bold **") == p("** not bold **")
+
+    assert md("*a* and **") == p("<em>a</em> and **")
+    assert md("**a** and **") == p("<strong>a</strong> and **")
+    assert md("__a__ and __") == p("<strong>a</strong> and __")
+
+    assert md("**bold**") == p("<strong>bold</strong>")
+    assert md("__bold__") == p("<strong>bold</strong>")
+    assert md("*it*") == p("<em>it</em>")
+    assert md("_it_") == p("<em>it</em>")
+    assert md("***both***") == p("<strong><em>both</em></strong>")
+    assert md("___both___") == p("<strong><em>both</em></strong>")
+    assert md("**a** and **b**") == p("<strong>a</strong> and <strong>b</strong>")
+    assert md("**bold *it* bold**") == p("<strong>bold <em>it</em> bold</strong>")
+    assert md("**a ** b**") == p("<strong>a ** b</strong>")
+
+
+@pytest.mark.parametrize(
+    ("text", "html"),
+    [
+        ("**a *b***", "<strong>a <em>b</em></strong>"),
+        ("**a *b***, c", "<strong>a <em>b</em></strong>, c"),
+        ("**a *b* *c***", "<strong>a <em>b</em> <em>c</em></strong>"),
+        ("**a *b*** and *c*", "<strong>a <em>b</em></strong> and <em>c</em>"),
+        ("**a *b*** and **c *d***", "<strong>a <em>b</em></strong> and <strong>c <em>d</em></strong>"),
+        # With no italics to close, the extra marker is a stray one.
+        ("**a b***", "<strong>a b</strong>*"),
+        ("**a *b ***", "**a *b ***"),
+        ("a ** b *c***", "a ** b <em>c</em>**"),
+    ],
+)
+def test_olmarkdown_bold_ending_in_italics(text, html):
+    assert OLMarkdown(text).convert().strip() == f"<p>{html}\n</p>"
+
+
+@pytest.mark.parametrize("marker", ["**", "***", "**a *"])
+def test_olmarkdown_unclosed_emphasis_markers_stay_fast(marker):
+    """Each unclosed marker stops at the next one instead of scanning to the
+    end of the text, so text full of them converts in linear time."""
+    start = time.perf_counter()
+    OLMarkdown(f"{marker}a " * 20000).convert()
+    assert time.perf_counter() - start < 2
 
 
 def test_olmarkdown_no_br_leak_into_reference_block():
@@ -203,3 +272,42 @@ def test_olmarkdown_link_url_with_parentheses():
     assert md("[plain](https://example.com/foo)") == p('<a href="https://example.com/foo" rel="nofollow">plain</a>')
     assert md('[a link](https://example.com/foo "a title")') == p('<a href="https://example.com/foo" title="a title" rel="nofollow">a link</a>')
     assert md("no link here (just parens) at all") == p("no link here (just parens) at all")
+
+
+def _a(text, url="https://example.com"):
+    return f'<a href="{url}" rel="nofollow">{text}</a>'
+
+
+@pytest.mark.parametrize(
+    ("text", "html"),
+    [
+        pytest.param("**[Bold link](https://example.com)**", f"<strong>{_a('Bold link')}</strong>", id="bold-link"),
+        pytest.param("__[Bold link](https://example.com)__", f"<strong>{_a('Bold link')}</strong>", id="bold-link-underscores"),
+        pytest.param("*[Italic link](https://example.com)*", f"<em>{_a('Italic link')}</em>", id="italic-link"),
+        pytest.param("_[Italic link](https://example.com)_", f"<em>{_a('Italic link')}</em>", id="italic-link-underscores"),
+        pytest.param("**bold [link](https://example.com) bold**", f"<strong>bold {_a('link')} bold</strong>", id="bold-text-with-link"),
+        pytest.param("_italic [link](https://example.com) italic_", f"<em>italic {_a('link')} italic</em>", id="italic-text-with-link"),
+        pytest.param(
+            "_see [this](https://example.com/a_b_c)_",
+            f"<em>see {_a('this', 'https://example.com/a_b_c')}</em>",
+            id="italic-link-with-underscores-in-url",
+        ),
+        pytest.param(
+            "The second part came out as *[Die Verschwender vom Mars][1]* in German.\n\n[1]: https://example.com",
+            f"The second part came out as <em>{_a('Die Verschwender vom Mars')}</em> in German.",
+            id="italic-reference-link",
+        ),
+        pytest.param("[**Bold inside**](https://example.com)", _a("<strong>Bold inside</strong>"), id="bold-inside-link"),
+        pytest.param("[_Italic inside_](https://example.com)", _a("<em>Italic inside</em>"), id="italic-inside-link"),
+        pytest.param(
+            "Text **bold** then [a link](https://example.com) and _italic_.",
+            f"Text <strong>bold</strong> then {_a('a link')} and <em>italic</em>.",
+            id="emphasis-beside-link",
+        ),
+        pytest.param("**a** [b](https://example.com) **c**", f"<strong>a</strong> {_a('b')} <strong>c</strong>", id="bold-on-both-sides-of-link"),
+        pytest.param("foo_bar [x](https://example.com) baz_qux", f"foo_bar {_a('x')} baz_qux", id="underscores-inside-words"),
+    ],
+)
+def test_olmarkdown_emphasis_around_links(text, html):
+    """Bold and italic text keeps its formatting when it is, or contains, a link (internetarchive/openlibrary#3714)."""
+    assert OLMarkdown(text).convert().strip() == f"<p>{html}\n</p>"

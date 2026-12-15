@@ -1,0 +1,64 @@
+{% from "search/searchbox.html.jinja" import searchbox %}
+{% from "search/sort_options.html.jinja" import sort_options %}
+{% from "lists/preview.html.jinja" import list_card %}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+{% from "LoadingIndicator.html.jinja" import loading_indicator %}
+<div id="contentHead">
+    <h1>{{ _("Search Lists & Series") }}</h1>
+</div>
+<div id="contentBody">
+    {% include "SearchNavigation.html.jinja" %}
+    <div class="section">
+        <form class="siteSearch olform" action="/search/lists">
+            {{ searchbox(q=q) }}
+            {# A new query keeps the chosen type and sort, as the books search does. #}
+            {% if type_menu.selected_value != "all" %}
+                <input type="hidden" name="type" value="{{ type_menu.selected_value }}">
+            {% endif %}
+            {% if sort_menu.selected_value != "relevance" %}
+                <input type="hidden" name="sort" value="{{ sort_menu.selected_value }}">
+            {% endif %}
+        </form>
+    </div>
+    {% set show_results = q or type_menu.selected_value != "all" %}
+    {% if show_results and search_response.error %}
+        <strong>
+            {% for line in search_response.error.splitlines() %}
+                {{ line }}
+                {% if not loop.last %}
+                    <br>
+                {% endif %}
+            {% endfor %}
+        </strong>
+    {% endif %}
+    {# Always shown, so a type can be browsed without a query, and a filter that matches nothing can be undone. #}
+    <div class="search-results-stats">
+        {% if show_results and search_response.num_found %}
+            {{ ngettext('%(count)s hit', '%(count)s hits', search_response.num_found, count=commified_num_found) }}
+        {% endif %}
+        {{ sort_options(type_menu, label=_("Type")) }}
+        {% if show_results and search_response.num_found > 1 %}
+            <div class="search-results-stats__tools">{{ sort_options(sort_menu) }}</div>
+        {% endif %}
+    </div>
+    {% if show_results and not search_response.error %}
+        {% if search_response.num_found %}
+            <div class="mybooks-list">
+                <ul id="listResults" class="list-books">
+                    {% for preview in previews %}
+                        <li class="searchResultItem">{{ list_card(preview) }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {{ ol_pagination(page, total_pages) }}
+        {% else %}
+            <center>
+                <div class="red">{{ _("No <strong>lists</strong> directly matched your search") | safe }}</div>
+                <hr>
+            </center>
+            {% if q %}
+                <div id="fulltext-search-suggestion" data-query="{{ q }}">{{ loading_indicator(_("Checking Search Inside matches")) }}</div>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+</div>

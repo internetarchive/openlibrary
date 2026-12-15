@@ -1,0 +1,52 @@
+{#- /stats/lists. Takes `page` (StatsPage), `rows` (TopRow, the most active lists), `show_lists` and `growth_days`.
+    Built in openlibrary/fastapi/list_stats.py. -#}
+{% from "stats/activity.html.jinja" import bars_table, cards_and_chart, top_table with context %}
+<div id="contentHead" class="tasks-stats__head">
+    <h1>{{ _("List Stats") }}</h1>
+</div>
+<div id="contentBody"
+     class="tasks-stats"
+     data-activity-url="/stats/lists.json">
+    {{ cards_and_chart(page.cards) }}
+    <div class="tasks-stats__panels">
+        <section class="tasks-stats__panel tasks-stats__panel--wide">
+            <h2>{{ _("New lists that grow") }}</h2>
+            <p class="tasks-stats__note">
+                {{ _("The share of lists holding at least 2 and at least 5 items %(days)s days after they were made, by the week they were made. Deleted lists are left out.", days=growth_days) }}
+            </p>
+            <p class="tasks-stats__figures">
+                <span class="tasks-stats__legend-accent">{{ _("2 or more items") }}</span>
+                <span class="tasks-stats__legend-previous">{{ _("5 or more items") }}</span>
+            </p>
+            <div class="tasks-stats__canvas">
+                <canvas data-chart="growth"
+                        role="img"
+                        aria-label="{{ _('Share of new lists that grew to 2 or more and 5 or more items, by week') }}"></canvas>
+            </div>
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("Items added, last 28 days") }}</h2>
+            {{ bars_table(page.kinds, _("Type"), _("Added")) }}
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("All lists by size") }}</h2>
+            <p class="tasks-stats__figures">
+                <span>{{ _("<b>%(count)s</b> lists", count=page.total) | safe }}</span>
+                <span>{{ _("Median size: <b>%(count)s</b>", count=page.median) | safe }}</span>
+            </p>
+            {{ bars_table(page.sizes, _("Items"), _("Lists")) }}
+        </section>
+        {% if show_lists and rows %}
+            <section class="tasks-stats__panel tasks-stats__panel--wide">
+                <h2>{{ _("Most active lists, last 28 days") }}</h2>
+                <p class="tasks-stats__note">{{ _("Only librarians see this section. A save that adds several items counts once.") }}</p>
+                {{ top_table(rows, _("List"), _("Saves"), owner_heading=_("Owner")) }}
+            </section>
+        {% endif %}
+    </div>
+    <ul class="tasks-stats__note tasks-stats__fine-print">
+        <li>{{ _("Changes by bots aren't counted.") }}</li>
+        <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day.") }}</li>
+        <li>{{ _("Counts start on the day they were first gathered, so longer ranges may begin partway through.") }}</li>
+    </ul>
+</div>

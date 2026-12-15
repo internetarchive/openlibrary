@@ -42,7 +42,7 @@
 }
 
 .goal-form__question span {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .goal-form__input-section input {
@@ -144,5 +144,19 @@
     justify-content: space-between;
     width: 85%;
     margin: auto;
+  }
+}
+
+/* In the My Books sidebar this button takes the look .mybooks-menu gives its links. */
+.mybooks-menu .edit-reading-goal-link {
+  display: block;
+  padding: 4px 15px;
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+@media (pointer: coarse) {
+  .mybooks-menu .edit-reading-goal-link {
+    padding: 8px 15px;
   }
 }

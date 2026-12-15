@@ -26,3 +26,7 @@ if [ -z "${PIP_INDEX_URL:-}" ] && [ -f /olsystem/bin/build_env.sh ]; then
 fi
 
 python -c "import pydantic_settings" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'pydantic-settings==2.9.1'
+python -c "import icu" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'icukit-pyicu==78.3.1'
+python -c "import psycopg, psycopg_pool" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'psycopg[binary,pool]==3.3.5'
+python -c "import cashews" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'cashews[redis] @ git+https://github.com/Krukov/cashews.git@5790733d7a260d16d34bf45b6e659c9441e5effb'
+python -c "import diskcache" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'diskcache==5.6.3'

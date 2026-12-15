@@ -32,7 +32,7 @@ export function lockBodyScroll() {
         width: document.body.style.width,
         overflow: document.body.style.overflow,
         paddingRight: document.body.style.paddingRight,
-        boxSizing: document.body.style.boxSizing,
+        boxSizing: document.body.style.boxSizing
     };
 
     // Pinning <body> removes the document scrollbar. On platforms with classic
@@ -67,6 +67,8 @@ export function unlockBodyScroll() {
         Object.assign(document.body.style, savedBodyStyle);
         savedBodyStyle = null;
     }
-    window.scrollTo(0, savedScrollY);
+    // `instant` overrides the site-wide `html { scroll-behavior: smooth }`, which
+    // would otherwise flash the page at the top and animate back down.
+    window.scrollTo({ top: savedScrollY, behavior: 'instant' });
     savedScrollY = 0;
 }

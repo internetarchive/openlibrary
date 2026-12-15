@@ -1,67 +1,182 @@
-.language-component {
-  cursor: pointer;
+/**
+ * language.css — the site language picker: the header's and footer's <ol-popover>s,
+ * both listing shell/language_list.html.jinja.
+ */
+
+.language-popover {
+  /* The panel is fixed, so scrolling the page can't reveal rows past the
+     viewport edge (short windows, browser zoom): it scrolls itself instead.
+     64px clears the bar, the gap below it and the page edge. */
+  --ol-popover-content-max-height: calc(100dvh - 64px);
 }
 
-.language-component summary::marker {
-  content: "";
-  font-size: 0;
-}
-
-.language-component summary::-webkit-details-marker {
-  display: none;
-}
-
-.language-component summary:after {
-  content: " \25BC";
-  zoom: 70%;
-  vertical-align: middle;
-}
-
-.language-dropdown-component .dropdown-menu {
-  width: 150px;
-  text-align: left;
-  background-color: var(--light-beige);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.language-dropdown-component .dropdown-menu li {
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-/* stylelint-disable-next-line selector-max-specificity */
-.language-dropdown-component .dropdown-menu li:last-child {
-  border: none;
-}
-
-/* stylelint-disable-next-line selector-max-specificity */
-.language-dropdown-component .dropdown-menu li:hover {
-  background-color: var(--white);
-}
-
-.language-dropdown-component .dropdown-menu li a {
-  text-decoration: none;
-  color: var(--color-text);
+.language-popover__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  box-sizing: border-box;
+  height: var(--control-height-small);
+  padding: 0 var(--spacing-inset-sm);
+  border: 0;
+  border-radius: var(--border-radius-button);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--font-weight-button);
+  line-height: var(--line-height-control);
   white-space: nowrap;
-  font-size: 0.9em;
-  display: block;
+  cursor: pointer;
+  transition: transform var(--duration-press);
 }
 
-.iaBar .language-component {
-  position: relative;
-  display: block;
-  border-radius: 5px;
-  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
+.language-popover .language-popover__trigger .ol-icon {
+  /* Matches ol-button's small icon */
+  width: 14px;
+  height: 14px;
 }
 
-.iaBar .language-component .language-dropdown-component {
-  position: absolute;
-  right: 0;
-  top: 30px;
-  z-index: var(--z-index-level-5);
+.language-popover__trigger:active {
+  transform: scale(var(--press-scale));
 }
 
-/* stylelint-disable-next-line selector-max-specificity */
-.iaBar .language-component .language-dropdown-component li {
-  padding: var(--spacing-inset-sm);
+@media (pointer: coarse) {
+  .language-popover__trigger {
+    height: var(--control-height-large);
+    /* A larger touch target without making the bar taller */
+    margin-block: calc(
+      (var(--control-height-small) - var(--control-height-large)) / 2
+    );
+  }
+}
+
+.language-popover__trigger:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: -2px;
+}
+
+.language-popover[open] .language-popover__trigger {
+  background-color: color-mix(in srgb, var(--white) 12%, transparent);
+}
+
+.language-popover .language-popover__chevron {
+  /* Matches ol-button's disclosure chevron */
+  stroke-width: 2.5;
+  transition: transform var(--duration-fast) var(--ease-enter);
+}
+
+.language-popover[open] .language-popover__chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .language-popover .language-popover__chevron {
+    transition: none;
+  }
+
+  .language-popover__trigger {
+    transition: none;
+  }
+
+  .language-popover__trigger:active {
+    transform: none;
+  }
+}
+
+.language-popover__panel {
+  box-sizing: border-box;
+  /* em, so the columns widen with the reader's text size */
+  width: 26em;
+  max-width: calc(100vw - 24px);
+  max-height: var(--ol-popover-content-max-height);
+  padding: var(--menu-row-inset);
+  overflow-y: auto;
+  color: var(--color-text);
+  font-family: var(--font-family-body);
+  font-size: var(--font-size-body-medium);
+  text-align: start;
+}
+
+.language-popover__heading {
+  display: none;
+  margin: 0;
+  padding: var(--spacing-inset-xs) var(--menu-row-padding-inline)
+    var(--spacing-inset-sm);
+  font-size: var(--font-size-title-medium);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (max-width: 767px) /* --width-breakpoint-tablet - 1px; matches OlPopover.js _mobile */ {
+  .language-popover__panel {
+    width: 100%;
+    max-width: none;
+  }
+
+  .language-popover__heading {
+    display: block;
+  }
+}
+
+.language-popover__list {
+  /* At most two columns, dropping to one when large text leaves no room */
+  columns: 2 9em;
+  column-gap: var(--menu-row-inset);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.language-popover__list li {
+  break-inside: avoid;
+}
+
+.language-popover__list a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--menu-row-height);
+  padding: var(--spacing-inset-xs) var(--menu-row-padding-inline);
+  border-radius: var(--border-radius-menu-row);
+  color: var(--color-text);
+  font-weight: var(--font-weight-button);
+  line-height: var(--line-height-control);
+  text-decoration: none;
+}
+
+.language-popover__list a:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.language-popover__list a:active {
+  background-color: var(--color-hover-overlay);
+}
+
+.language-popover__list [aria-current] {
+  background-color: var(--color-control-selected-bg);
+  color: var(--color-link);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .language-popover__trigger:hover {
+    background-color: color-mix(in srgb, var(--white) 12%, transparent);
+  }
+
+  .language-popover__list a:hover {
+    background-color: var(--color-hover-overlay);
+  }
+
+  .language-popover__list [aria-current]:hover {
+    background-color: var(--color-control-selected-bg-hover);
+  }
+}
+
+/* Forced colors drop the tint, which is the row's only visible selected mark */
+@media (forced-colors: active) {
+  .language-popover__list [aria-current] {
+    /* stylelint-disable scale-unlimited/declaration-strict-value -- system colors have no token */
+    background-color: Highlight;
+    color: HighlightText;
+    /* stylelint-enable scale-unlimited/declaration-strict-value */
+    forced-color-adjust: none;
+  }
 }

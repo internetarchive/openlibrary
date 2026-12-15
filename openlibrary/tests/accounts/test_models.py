@@ -1,5 +1,9 @@
+import threading
 from unittest import mock
+from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+import web
 from requests.models import Response
 
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, model
@@ -51,6 +55,90 @@ def test_xauth_http_error_with_json(monkeypatch):
     resp._content = b'{"error": "Unknown Parameter Blah"}'
     monkeypatch.setattr(model.requests, "post", lambda url, **kwargs: resp)
     assert xauth("create", s3_key="_", s3_secret="_") == {"error": "Unknown Parameter Blah"}
+
+
+@pytest.mark.asyncio
+async def test_anonymize_test_mode_awaits_all_sql_models(monkeypatch):
+    account = OpenLibraryAccount(_key="/people/testuser")
+    methods = {
+        "booknotes": (model.Booknotes, "delete_all_by_username", 2),
+        "ratings": (model.Ratings, "update_username", 3),
+        "observations": (model.Observations, "update_username", 4),
+        "bookshelves": (model.Bookshelves, "update_username", 5),
+        "edits": (model.CommunityEditsQueue, "update_submitter_name", 6),
+        "bestbooks": (model.Bestbook, "update_username", 7),
+    }
+    mocks = {}
+    for key, (klass, name, count) in methods.items():
+        async_mock = AsyncMock(return_value=count)
+        monkeypatch.setattr(klass, name, async_mock)
+        mocks[key] = async_mock
+
+    with mock.patch.object(OpenLibraryAccount, "get_activation_link", return_value=model.Link(code="abc123")):
+        result = await account.anonymize("203.0.113.7", test=True)
+
+    assert result == {
+        "new_username": "anonymous-abc123",
+        "booknotes_count": 2,
+        "ratings_count": 3,
+        "observations_count": 4,
+        "bookshelves_count": 5,
+        "merge_request_count": 6,
+        "bestbooks_count": 7,
+    }
+    mocks["booknotes"].assert_awaited_once_with("testuser", _test=True)
+    for key in ("ratings", "observations", "bookshelves", "edits", "bestbooks"):
+        mocks[key].assert_awaited_once_with("testuser", "anonymous-abc123", _test=True)
+
+
+@pytest.mark.asyncio
+async def test_anonymize_sets_ip_only_around_infobase_delete(monkeypatch):
+    # Infobase stamps the profile-clearing transaction with the thread-local web.ctx.ip;
+    # it must not stay set across the awaits, where other requests share the event loop thread.
+    account = OpenLibraryAccount(_key="/people/testuser")
+    seen = {}
+    web.ctx.ip = None
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: seen.setdefault("delete", web.ctx.get("ip")))
+
+    async def fake_tables(self, test):
+        seen["tables"] = web.ctx.get("ip")
+        return {"new_username": "anonymous-abc123"}
+
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", fake_tables)
+
+    assert await account.anonymize("203.0.113.7") == {"new_username": "anonymous-abc123"}
+    assert seen == {"delete": "203.0.113.7", "tables": None}
+    assert web.ctx.get("ip") is None
+
+
+def test_anonymize_sync_deletes_infobase_data_on_calling_thread(monkeypatch):
+    # Infobase saves read the request's thread-local web.ctx.ip, which the async bridge thread lacks.
+    account = OpenLibraryAccount(_key="/people/testuser")
+    threads = []
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: threads.append(threading.current_thread()))
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(return_value={"new_username": "anonymous-abc123"}))
+
+    assert account.anonymize_sync() == {"new_username": "anonymous-abc123"}
+    assert threads == [threading.current_thread()]
+
+
+@pytest.mark.asyncio
+async def test_anonymize_async_runs_infobase_write_in_worker_thread_with_request_ip(monkeypatch):
+    account = OpenLibraryAccount(_key="/people/testuser")
+    calls = []
+
+    def delete_infobase_data(self):
+        calls.append((threading.current_thread(), model.web.ctx.ip))
+
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", delete_infobase_data)
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(return_value={"new_username": "anonymous-abc123"}))
+
+    result = await account.anonymize("192.0.2.10")
+
+    assert result == {"new_username": "anonymous-abc123"}
+    assert len(calls) == 1
+    assert calls[0][0] is not threading.current_thread()
+    assert calls[0][1] == "192.0.2.10"
 
 
 @mock.patch("openlibrary.accounts.model.site")
@@ -193,3 +281,50 @@ def test_verify_xauth_sends_activate_op(mock_xauth):
     call_kwargs = mock_xauth.call_args.kwargs
     assert call_kwargs["op"] == "activate"
     assert call_kwargs["token"] == "mytoken"
+
+
+@pytest.mark.asyncio
+async def test_anonymize_removes_the_ia_link_last(monkeypatch):
+    # The Infobase account record holds the IA link, and IA treats "no linked account" as safe to delete.
+    # So the tables go first: if they fail, the link is still there and a retry finishes the job.
+    account = OpenLibraryAccount(_key="/people/testuser")
+    order = []
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: order.append("infobase"))
+
+    async def fake_tables(self, test):
+        order.append("tables")
+        return {"new_username": "anonymous-abc123"}
+
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", fake_tables)
+
+    await account.anonymize("203.0.113.7")
+    assert order == ["tables", "infobase"]
+
+
+@pytest.mark.asyncio
+async def test_anonymize_keeps_the_ia_link_when_the_tables_fail(monkeypatch):
+    account = OpenLibraryAccount(_key="/people/testuser")
+    deleted = []
+    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: deleted.append(True))
+    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(side_effect=RuntimeError("db down")))
+
+    with pytest.raises(RuntimeError):
+        await account.anonymize("203.0.113.7")
+    with pytest.raises(RuntimeError):
+        account.anonymize_sync()
+    assert deleted == []
+
+
+@mock.patch("openlibrary.accounts.model.site")
+def test_delete_infobase_data_removes_the_account_record_last(mock_site):
+    account = OpenLibraryAccount(_key="/people/testuser", username="testuser", email="Test@Example.com")
+    account.get_user = MagicMock(return_value=MagicMock(usergroups=[], key="/people/testuser"))
+    store = MagicMock()
+    mock_site.get.return_value.store = store
+
+    account._delete_infobase_data()
+
+    deleted = [c.args[0] for c in store.__delitem__.call_args_list]
+    # the activation link (the source of the anonymous username), then the account record (the IA link)
+    assert deleted[-2:] == ["account/testuser/verify", "account/testuser"]
+    assert "account-email/test@example.com" in deleted

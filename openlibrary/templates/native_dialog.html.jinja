@@ -1,0 +1,13 @@
+{% macro dialog(id=None, content="", title=None) %}
+    <dialog{% if id %} id="{{ id }}"{% endif %} class="native-dialog">
+        <div class="floaterHead">
+            {% if title %}
+                <h2>{{ title }}</h2>
+            {% endif %}
+            <ol-button class="native-dialog--close" variant="ghost" shape="icon" aria-label="{{ _('Close') }}">
+                {{ icon("x") }}
+            </ol-button>
+        </div>
+        {{ content | safe }}
+    </dialog>
+{% endmacro %}

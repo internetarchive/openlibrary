@@ -13,7 +13,7 @@ a dedicated bookworm database later. Per-feed connector config lives in the
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import json
 import logging
 from typing import TYPE_CHECKING, Any, Literal
@@ -22,12 +22,12 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 import web
 
 from openlibrary.bookworm.opds import Feed
-from openlibrary.core import db
+from openlibrary.core import db  # noqa: TID251
 
 logger = logging.getLogger("openlibrary.bookworm.registry")
 
 if TYPE_CHECKING:
-    from web.db import ResultSet
+    from web.db import ResultSet  # noqa: TID251
 
 CursorStyle = Literal["client", "modified_since"]
 """How a feed lets us fetch only what changed since the last run:
@@ -43,9 +43,31 @@ CursorStyle = Literal["client", "modified_since"]
 CURSOR_CLIENT: CursorStyle = "client"
 CURSOR_MODIFIED_SINCE: CursorStyle = "modified_since"
 
+FEED_TYPE_OPDS = "opds"
+"""The default ``feed_type``: an OPDS 2.0 feed, parsed by
+:class:`openlibrary.bookworm.harvest.OpdsAdapter`.
 
-def _utcnow() -> datetime.datetime:
-    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+Any other value names a non-OPDS source adapter (e.g. ``"bookdash"``) that the
+harvester dispatches to via ``harvest.get_adapter`` / ``harvest.NON_OPDS_ADAPTERS``.
+The column already existed on ``feed_registry``; #14749 made it the dispatch key.
+"""
+
+STATUS_PENDING = "pending"
+STATUS_ACTIVE = "active"
+"""Whether a registered feed is harvested by a scheduled run.
+
+A feed registers as ``pending`` so it can be inspected and dry-run before it is
+allowed to write. ``harvest_all`` skips anything that is not active; harvesting
+one feed explicitly by ``--provider`` still works, which is what makes the
+validate-then-activate rollout possible.
+
+Rows written before this existed carry no status and are treated as active, so
+adding this cannot silently stop an already-running feed.
+"""
+
+
+def _utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.UTC).replace(tzinfo=None)
 
 
 class FeedRegistry(web.storage):
@@ -56,10 +78,10 @@ class FeedRegistry(web.storage):
     provider_name: str
     feed_type: str
     url: str
-    last_updated: datetime.datetime | None
+    last_updated: dt.datetime | None
     data: dict
-    created: datetime.datetime
-    updated: datetime.datetime
+    created: dt.datetime
+    updated: dt.datetime
 
     TABLENAME = "feed_registry"
 
@@ -106,7 +128,7 @@ class FeedRegistry(web.storage):
     def register(
         provider_name: str,
         url: str,
-        feed_type: str = "opds",
+        feed_type: str = FEED_TYPE_OPDS,
         id_strategy: str = "isbn",
         cursor_style: CursorStyle = CURSOR_CLIENT,
         data: dict | None = None,
@@ -125,7 +147,21 @@ class FeedRegistry(web.storage):
         return FeedRegistry.find(provider_name, url)
 
     @staticmethod
-    def advance(id: int, last_updated: datetime.datetime, data: dict | None = None) -> int:
+    def set_status(id: int, status: str) -> int:
+        """Flip a feed between ``pending`` and ``active``.
+
+        Merges into the existing ``data`` blob: status shares it with the
+        connector config, so replacing the blob would drop ``id_strategy`` and
+        ``cursor_style``.
+        """
+        feed = FeedRegistry.get_by_id(id)
+        if feed is None:
+            raise ValueError(f"no feed with id {id}")
+        blob = {**(feed.data or {}), "status": status}
+        return db.update("feed_registry", where="id=$id", vars={"id": id}, data=json.dumps(blob), updated=_utcnow())
+
+    @staticmethod
+    def advance(id: int, last_updated: dt.datetime, data: dict | None = None) -> int:
         """Move the processing cursor (``last_updated``) forward."""
         fields: dict[str, Any] = {"last_updated": last_updated, "updated": _utcnow()}
         if data is not None:
@@ -139,15 +175,29 @@ class FeedRegistry(web.storage):
         return (self.data or {}).get("id_strategy", "isbn")
 
     @property
+    def local_id_is_ol_edition(self) -> bool:
+        """Whether this feed's local id is itself an OL edition number."""
+        return bool((self.data or {}).get("local_id_is_ol_edition", False))
+
+    @property
     def cursor_style(self) -> CursorStyle:
         return (self.data or {}).get("cursor_style", CURSOR_CLIENT)
+
+    @property
+    def status(self) -> str:
+        return (self.data or {}).get("status", STATUS_ACTIVE)
+
+    @property
+    def is_active(self) -> bool:
+        """Whether a scheduled harvest should pick this feed up."""
+        return self.status == STATUS_ACTIVE
 
     @property
     def supports_modified_since(self) -> bool:
         """Whether the feed filters server-side via ``?modified_since=<cursor>``."""
         return self.cursor_style == CURSOR_MODIFIED_SINCE
 
-    def request_url(self, since: datetime.datetime) -> str:
+    def request_url(self, since: dt.datetime) -> str:
         """This feed's fetch URL with the ``modified_since`` cursor injected.
 
         The cursor is truncated to a date (day granularity), so a run re-requests
@@ -161,4 +211,8 @@ class FeedRegistry(web.storage):
 
     def to_feed(self) -> Feed:
         """The :class:`~openlibrary.bookworm.opds.Feed` parser config for this row."""
-        return Feed(provider_name=self.provider_name, id_strategy=self.id_strategy)
+        return Feed(
+            provider_name=self.provider_name,
+            id_strategy=self.id_strategy,
+            local_id_is_ol_edition=self.local_id_is_ol_edition,
+        )

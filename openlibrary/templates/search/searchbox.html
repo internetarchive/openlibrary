@@ -1,9 +1,9 @@
-$def with (q, placeholder="", autofocus=False)
+$def with (q, placeholder="", autofocus=False, param="q")
 
 $ placeholder = placeholder or _('Search')
 
 <div class="searchbox">
-    <input type="search" enterkeyhint="search" class="searchbox__input" name="q" size="100" placeholder="$placeholder" aria-label="$_('Search')" value="$q" $:cond(autofocus, 'autofocus')>
+    <input type="search" enterkeyhint="search" class="searchbox__input" name="$param" size="100" placeholder="$placeholder" aria-label="$_('Search')" value="$q" $:cond(autofocus, 'autofocus')>
     <div>
         <input type="submit" value="" class="searchbox__btn-icon" aria-label="$_('Search')">
     </div>

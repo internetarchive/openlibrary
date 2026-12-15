@@ -53,7 +53,7 @@ CREATE TABLE feed_registry (
 """
 
 # The catalog only writes acquisitions for providers with a registered feed.
-REGISTERED_PROVIDERS: Final = ["lenny", "bwb"]
+REGISTERED_PROVIDERS: Final = ["lenny", "bwb", "project_gutenberg"]
 
 BASE: Final = {
     "title": "Flatland",
@@ -97,7 +97,7 @@ def test_load_upserts_acquisitions_for_new_edition(mock_site, add_languages, ia_
     assert len(rows) == 1
     assert rows[0].provider_name == "lenny"
     assert rows[0].local_id == "37044775"
-    assert rows[0].data["access"] == "open-access"
+    assert rows[0].data["acquisitions"][0]["access"] == "open-access"
 
     # acquisitions must not leak onto the edition object
     edition = mock_site.get(reply["edition"]["key"])
@@ -111,7 +111,7 @@ def test_reimport_updates_acquisition_in_place(mock_site, add_languages, ia_writ
     edition_id = int(extract_numeric_id_from_olid(reply["edition"]["key"]))
     rows = Acquisition.get_by_edition(edition_id)
     assert len(rows) == 1  # refreshed, not duplicated
-    assert rows[0].data["price"]["value"] == 2.0
+    assert rows[0].data["acquisitions"][0]["price"]["value"] == 2.0
 
 
 def test_load_without_acquisitions_still_works(mock_site, add_languages, ia_writeback, acquisitions_db):
@@ -160,7 +160,7 @@ def test_load_drops_acquisitions_for_unregistered_provider(mock_site, add_langua
     assert [row.provider_name for row in rows] == ["lenny"]  # evilcorp dropped, lenny kept
 
 
-def test_end_to_end_opds_publication_to_edition_with_acquisition(mock_site, add_languages, ia_writeback, acquisitions_db):
+def test_end_to_end_opds_publication_to_edition_with_acquisition(mock_site, add_languages, ia_writeback, acquisitions_db, monkeypatch):
     """Full seam: OPDS publication -> import record -> /api/import validation -> edition + acquisition.
 
     Exercises the real path a harvested feed record takes: parser output ->
@@ -174,14 +174,130 @@ def test_end_to_end_opds_publication_to_edition_with_acquisition(mock_site, add_
     assert rec is not None
     assert rec["acquisitions"]  # parser produced a record carrying an acquisition
 
+    added_covers = []
+    monkeypatch.setattr(add_book, "add_cover", lambda url, ekey, account_key=None: added_covers.append(url) or 1234)
+
     # The /api/import seam: build + validate the edition dict, then load it.
     edition = import_edition_builder(init_dict=rec).get_dict()
     reply = load(edition)
     assert reply["success"] is True
+    assert added_covers == [rec["cover"]]
 
     edition_id = int(extract_numeric_id_from_olid(reply["edition"]["key"]))
     rows = Acquisition.get_by_edition(edition_id)
     assert len(rows) == 1
     assert rows[0].provider_name == "lenny"
     assert rows[0].local_id == rec["acquisitions"][0]["local_id"]
-    assert rows[0].data["access"] == "open-access"
+    assert rows[0].data["acquisitions"][0]["access"] == "open-access"
+
+
+def test_opds_descriptive_metadata_reaches_the_edition_and_work(mock_site, add_languages, ia_writeback, acquisitions_db, monkeypatch):
+    monkeypatch.setattr(add_book, "add_cover", lambda url, ekey, account_key=None: 1234)
+    gutenberg = opds.Feed(provider_name="project_gutenberg", id_strategy="gutenberg")
+    pub = opds.Publication(**json.loads((SAMPLES / "gutenberg_2641.json").read_text()))
+    rec = opds.to_import_record(pub, gutenberg)
+    assert rec is not None
+
+    reply = load(import_edition_builder(init_dict=rec).get_dict())
+    assert reply["success"] is True
+
+    edition = mock_site.get(reply["edition"]["key"])
+    work = mock_site.get(reply["work"]["key"])
+    assert edition.lc_classifications == ["PR"]
+    assert work.description.startswith("Creators: E. M. Forster")
+    assert "Florence (Italy) -- Fiction" in work.subjects
+
+
+def test_opds_gutenberg_author_matches_on_gutenberg_id(mock_site, add_languages, ia_writeback, acquisitions_db, monkeypatch):
+    monkeypatch.setattr(add_book, "add_cover", lambda url, ekey, account_key=None: 1234)
+    mock_site.save({"name": "Edward Morgan Forster", "key": "/authors/OL5A", "type": {"key": "/type/author"}, "remote_ids": {"project_gutenberg": "975"}})
+    gutenberg = opds.Feed(provider_name="project_gutenberg", id_strategy="gutenberg")
+    pub = opds.Publication(**json.loads((SAMPLES / "gutenberg_2641.json").read_text()))
+
+    reply = load(import_edition_builder(init_dict=opds.to_import_record(pub, gutenberg)).get_dict())
+
+    assert [a["key"] for a in reply["authors"]] == ["/authors/OL5A"]
+
+
+def test_every_acquisition_of_a_publication_is_kept(mock_site, add_languages, ia_writeback, acquisitions_db):
+    """All links share one row, so all of them must survive.
+
+    `acquisitions` is UNIQUE on (local_id, provider_name). Upserting each
+    acquisition of a publication separately made them overwrite one another and
+    only the LAST survived -- a Gutenberg book offering epub, html and txt kept
+    one link, and a record carrying both a price and a download kept whichever
+    came last.
+    """
+    rec = {
+        "title": "Multi Format",
+        "source_records": ["lenny:1342"],
+        "authors": [{"name": "Jane Austen"}],
+        "identifiers": {"lenny": ["1342"]},
+        "acquisitions": [
+            {"provider_name": "lenny", "local_id": "1342", "data": {"access": "open-access", "format": "application/epub+zip", "url": "https://g/1342.epub"}},
+            {"provider_name": "lenny", "local_id": "1342", "data": {"access": "open-access", "format": "text/html", "url": "https://g/1342.html"}},
+            {"provider_name": "lenny", "local_id": "1342", "data": {"access": "open-access", "format": "text/plain", "url": "https://g/1342.txt"}},
+        ],
+    }
+
+    load(rec)
+
+    rows = list(acquisitions_db.select("acquisitions"))
+    assert len(rows) == 1, "all links for one publication share a single row"
+    stored = rows[0].data if isinstance(rows[0].data, dict) else json.loads(rows[0].data)
+    assert [a["format"] for a in stored["acquisitions"]] == [
+        "application/epub+zip",
+        "text/html",
+        "text/plain",
+    ]
+
+
+def test_preview_reports_acquisitions_without_writing_them(mock_site, add_languages, ia_writeback, acquisitions_db):
+    acquisitions = [{"provider_name": "lenny", "local_id": "7", "data": {"access": "open-access", "url": "https://g/7.epub"}}]
+    rec = {
+        "title": "Preview Only",
+        "source_records": ["lenny:7"],
+        "authors": [{"name": "A N Author"}],
+        "identifiers": {"lenny": ["7"]},
+        "acquisitions": acquisitions,
+    }
+
+    reply = load(rec, save=False)
+
+    assert reply["acquisitions"] == acquisitions
+    assert list(acquisitions_db.select("acquisitions")) == []
+
+
+def test_a_later_save_replaces_withdrawn_links(mock_site, add_languages, ia_writeback, acquisitions_db):
+    """The feed is authoritative for its own publication, so a link the provider
+    has withdrawn must disappear rather than linger forever. That is why the set
+    is replaced rather than merged into what is already stored."""
+    base = {
+        "title": "Shrinking Formats",
+        "source_records": ["lenny:99"],
+        "authors": [{"name": "A N Author"}],
+        "identifiers": {"lenny": ["99"]},
+    }
+    load(
+        dict(
+            base,
+            acquisitions=[
+                {"provider_name": "lenny", "local_id": "99", "data": {"access": "open-access", "format": "application/epub+zip"}},
+                {"provider_name": "lenny", "local_id": "99", "data": {"access": "open-access", "format": "text/html"}},
+            ],
+        )
+    )
+
+    # The provider drops the html edition.
+    load(
+        dict(
+            base,
+            acquisitions=[
+                {"provider_name": "lenny", "local_id": "99", "data": {"access": "open-access", "format": "application/epub+zip"}},
+            ],
+        )
+    )
+
+    rows = list(acquisitions_db.select("acquisitions"))
+    stored = rows[0].data if isinstance(rows[0].data, dict) else json.loads(rows[0].data)
+    assert [a["format"] for a in stored["acquisitions"]] == ["application/epub+zip"]

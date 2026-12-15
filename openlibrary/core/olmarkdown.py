@@ -108,6 +108,44 @@ class AutolinkPreprocessor(markdown.Preprocessor):
 AUTOLINK_PREPROCESSOR = AutolinkPreprocessor()
 
 
+def emphasis_re(delimiter, content, before="", nested=""):
+    """Match text wrapped in `delimiter`, made of `content` characters.
+
+    The text can't be empty, or start or end with a space or another marker, so
+    a stray marker stays as text, as on GitHub. The vendored patterns accepted
+    all of those, so a lone `**` became an empty `<em/>`, which browsers leave
+    open for the rest of the page, or paired with a marker further along.
+
+    The text also stops at the next `delimiter` that could open emphasis, so an
+    unclosed marker can't scan to the end of the text: with many of them,
+    matching would take time quadratic in the text's length.
+
+    :param nested: pattern for emphasis the text may end with, even though that
+        puts another marker right before the closing `delimiter`.
+    """
+    delim = re.escape(delimiter)
+    char = re.escape(delimiter[0])
+    step = rf"(?:(?!{delim}[^\s{char}]){content})"
+    text = rf"{step}+(?<![\s{char}])"
+    if nested:
+        # Tried first, or `**a *b***` would close one marker early.
+        text = rf"{step}*{nested}|{text}"
+    return rf"{before}{delim}(?![\s{char}])({text}){delim}"
+
+
+NESTED_EM_RE = r"\*(?![\s\*])[^\*]+(?<!\s)\*"
+
+
+EMPHASIS_PATTERNS = {
+    markdown.STRONG_EM_PATTERN: markdown.DoubleTagPattern(emphasis_re("***", "[^_]"), "strong,em"),
+    markdown.STRONG_EM_PATTERN_2: markdown.DoubleTagPattern(emphasis_re("___", "[^_]"), "strong,em"),
+    markdown.STRONG_PATTERN: markdown.SimpleTagPattern(emphasis_re("**", ".", nested=NESTED_EM_RE), "strong"),
+    markdown.STRONG_PATTERN_2: markdown.SimpleTagPattern(emphasis_re("__", "[^_]"), "strong"),
+    markdown.EMPHASIS_PATTERN: markdown.SimpleTagPattern(emphasis_re("*", r"[^\*]"), "em"),
+    markdown.EMPHASIS_PATTERN_2: markdown.SimpleTagPattern(emphasis_re("_", "[^_]", before=r"(?<!\S)"), "em"),
+}
+
+
 # Placeholders used to hide parentheses that belong to a link's URL/title
 # from the paren-matching that closes the `(...)` part of `[text](...)`.
 # Private-use-area code points, so they can't collide with real content.
@@ -193,6 +231,32 @@ class LinkParenPreprocessor(markdown.Preprocessor):
 
 LINK_PAREN_PREPROCESSOR = LinkParenPreprocessor()
 
+LINK_SPAN_RE = r"\[[^\]]*\]\s*(?:\([^)]*\)|\[[^\]]*\])"
+
+
+def emphasis_containing_link_re(delimiter):
+    """Match text wrapped in `delimiter` that contains a link.
+
+    The base LINK_PATTERN runs before the emphasis patterns and splits the line
+    at each link, so emphasis around a link never matches. Patterns built from
+    this run before LINK_PATTERN instead. As in CommonMark, an opening delimiter
+    can't follow a letter or digit or come before whitespace, and a closing one
+    the reverse, so emphasis on either side of a link isn't paired across it.
+    """
+    delim = re.escape(delimiter)
+    char = re.escape(delimiter[0])
+    other = rf"(?:(?!{delim})[^\[]|(?!{LINK_SPAN_RE})\[)"
+    text = rf"(?:{other})*{LINK_SPAN_RE}(?:{LINK_SPAN_RE}|{other})*"
+    return rf"(?<![^\W_]|{char}){delim}(?![\s{char}])({text})(?<![\s{char}]){delim}(?![^\W_]|{char})"
+
+
+EMPHASIS_AROUND_LINK_PATTERNS = [
+    markdown.SimpleTagPattern(emphasis_containing_link_re("**"), "strong"),
+    markdown.SimpleTagPattern(emphasis_containing_link_re("__"), "strong"),
+    markdown.SimpleTagPattern(emphasis_containing_link_re("*"), "em"),
+    markdown.SimpleTagPattern(emphasis_containing_link_re("_"), "em"),
+]
+
 
 class OLMarkdown(markdown.Markdown):
     """Open Library flavored Markdown, inspired by [Github Flavored Markdown][GFM].
@@ -211,8 +275,12 @@ class OLMarkdown(markdown.Markdown):
 
     def _patch(self):
         patterns = self.inlinePatterns
+        for base_pattern, pattern in EMPHASIS_PATTERNS.items():
+            patterns[patterns.index(base_pattern)] = pattern
         autolink = markdown.AutolinkPattern(markdown.AUTOLINK_RE.replace("http", "https?"))
         patterns[patterns.index(markdown.AUTOLINK_PATTERN)] = autolink
+        first_link_pattern = patterns.index(markdown.IMAGE_LINK_PATTERN)
+        patterns[first_link_pattern:first_link_pattern] = EMPHASIS_AROUND_LINK_PATTERNS
 
         p = self.preprocessors
         p.insert(0, FENCED_CODE_PREPROCESSOR)

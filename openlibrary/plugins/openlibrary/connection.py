@@ -1,6 +1,6 @@
 """Open Library extension to provide a new kind of client connection with caching support."""
 
-import datetime
+import datetime as dt
 import functools
 import json
 import logging
@@ -11,7 +11,8 @@ import web
 from infogami import config
 from infogami.infobase import client
 from infogami.utils import stats
-from openlibrary.core import ia
+from openlibrary.core import ia, infobase_cache
+from openlibrary.settings import get_settings
 
 logger = logging.getLogger("openlibrary")
 
@@ -216,7 +217,7 @@ class IAMiddleware(ConnectionMiddleware):
                     "_key": key,
                     "type": "ia-scan",
                     "identifier": identifier,
-                    "created": datetime.datetime.utcnow().isoformat(),
+                    "created": dt.datetime.now(dt.UTC).replace(tzinfo=None).isoformat(),
                 }
                 self.store_put(sitename, store_key, json.dumps(doc))
                 return doc
@@ -287,7 +288,7 @@ class MemcacheMiddleware(ConnectionMiddleware):
         if _memcache is None:
             from openlibrary.utils import olmemcache
 
-            _memcache = olmemcache.Client(memcache_servers)
+            _memcache = infobase_cache.Client(olmemcache.Client(memcache_servers))
         return _memcache
 
     def get(self, sitename, data):
@@ -529,36 +530,6 @@ class MigrationMiddleware(ConnectionMiddleware):
         return response
 
 
-class HybridConnection(client.Connection):
-    """Infobase connection made of both local and remote connections.
-
-    The local connection is used for reads and the remote connection is used for writes.
-
-    Some services in the OL infrastructure depends of the log written by the
-    writer, so remote connection is used, which takes care of writing logs. By
-    using a local connection for reads improves the performance by cutting
-    down the overhead of http calls present in case of remote connections.
-    """
-
-    def __init__(self, reader: client.Connection, writer: client.Connection):
-        client.Connection.__init__(self)
-        self.reader = reader
-        self.writer = writer
-
-    def set_auth_token(self, token):
-        self.reader.set_auth_token(token)
-        self.writer.set_auth_token(token)
-
-    def get_auth_token(self):
-        return self.writer.get_auth_token()
-
-    def request(self, sitename, path, method="GET", data=None):
-        if method == "GET":
-            return self.reader.request(sitename, path, method, data=data)
-        else:
-            return self.writer.request(sitename, path, method, data=data)
-
-
 @functools.cache
 def _update_infobase_config():
     """Updates infobase config when this function is called for the first time.
@@ -575,38 +546,16 @@ def _update_infobase_config():
 
 
 def OLConnection() -> client.Connection | ConnectionMiddleware:
-    """Create a connection to Open Library infobase server."""
+    """Create an in-process connection to Open Library's Infobase."""
+    _update_infobase_config()
+    conn: client.Connection | ConnectionMiddleware = cast(
+        client.LocalConnection,
+        client.connect(type="local", **web.config.db_parameters),
+    )
 
-    def create_local_connection():
-        _update_infobase_config()
-        return cast(
-            client.LocalConnection,
-            client.connect(type="local", **web.config.db_parameters),
-        )
+    if (memcache_servers := config.get("memcache_servers")) or get_settings().infobase_cache_to_valkey:
+        conn = MemcacheMiddleware(conn, memcache_servers or [])
 
-    def create_remote_connection():
-        return cast(
-            client.RemoteConnection,
-            client.connect(type="remote", base_url=config.infobase_server),
-        )
-
-    conn: client.Connection | ConnectionMiddleware
-    if config.get("connection_type") == "hybrid":
-        conn = HybridConnection(
-            reader=create_local_connection(),
-            writer=create_remote_connection(),
-        )
-    elif config.get("infobase_server"):
-        conn = create_remote_connection()
-    elif config.get("infobase", {}).get("db_parameters"):
-        conn = create_local_connection()
-    else:
-        raise Exception("db_parameters are not specified in the configuration")
-
-    if config.get("memcache_servers"):
-        conn = MemcacheMiddleware(conn, config.get("memcache_servers"))
-
-    if config.get("upstream_to_www_migration"):
-        conn = MigrationMiddleware(conn)
+    conn = MigrationMiddleware(conn)
 
     return IAMiddleware(conn)

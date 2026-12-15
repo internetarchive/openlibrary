@@ -8,10 +8,6 @@
   font-size: 1.5em;
 }
 
-.star__small {
-  font-size: 1em;
-}
-
 .star--half {
   color: var(--gold);
   margin: 0 0 0 -5px;
@@ -35,6 +31,11 @@
 .readers-stats li:not(:last-child):after {
   content: "\00B7";
   margin: 0 4px;
+}
+
+.readers-stats .avg-ratings a {
+  color: inherit;
+  text-decoration: none;
 }
 
 .readers-stats .dot {

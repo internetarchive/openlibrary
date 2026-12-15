@@ -1,130 +1,106 @@
 /**
  * Filter options for the header search modal.
  */
+import { _, fmt, ngettext } from '../i18n.js';
 
-// Availability values and their display labels. The labels are the English
-// source/fallback for the localized strings in search/availability_i18n.html;
-// keep the two in sync. The header modal and the search-page filter row both
-// surface availability as a binary "Readable Only" toggle, so only the
-// `readable` label is rendered today; the full set mirrors the taxonomy in
-// AVAILABILITY_TO_PARAMS and feeds availabilityFromParams' URL round-tripping.
+// Availability values and their display labels. The header modal and the
+// search-page filter row both surface availability as a binary "Readable Only"
+// toggle, so only the `readable` label is rendered today; the full set mirrors
+// the taxonomy in AVAILABILITY_TO_PARAMS and feeds availabilityFromParams' URL
+// round-tripping. `value` is an identifier, never translated.
 export const AVAILABILITY_OPTIONS = [
-    { value: 'all', label: 'All books' },
-    { value: 'readable', label: 'Readable Only' },
-    { value: 'open', label: 'Free to read now' },
-    { value: 'borrowable', label: 'Borrow online' },
+    { value: 'all', label: _('All books') },
+    { value: 'readable', label: _('Readable Only') },
+    { value: 'open', label: _('Free to read now') },
+    { value: 'borrowable', label: _('Borrow online') }
 ];
 
 export const DEFAULT_AVAILABILITY = 'all';
 
 /**
- * Returns a copy of AVAILABILITY_OPTIONS with each option's `label` replaced by
- * the translated string in `i18nStrings` (keyed by the option's `value`). The
- * English strings above are the source/fallback: any value the translations
- * omit keeps its built-in text, so a missing or partial translation never
- * blanks out an option.
- *
- * The translated strings are rendered server-side via search/availability_i18n
- * (Templetor `$_()`), since the JS-side `ugettext` is only a pass-through.
- *
- * @param {Object<string, {label?: string}>|null} i18nStrings
- * @returns {typeof AVAILABILITY_OPTIONS}
- */
-export function localizeAvailabilityOptions(i18nStrings) {
-    if (!i18nStrings) return AVAILABILITY_OPTIONS;
-    return AVAILABILITY_OPTIONS.map((opt) => {
-        const t = i18nStrings[opt.value];
-        if (!t) return opt;
-        return { ...opt, label: t.label || opt.label };
-    });
-}
-
-/**
- * Reads translated availability strings from an element's `data-i18n` JSON
- * attribute (rendered by search/availability_i18n.html) and returns the
- * localized option list. Falls back to the English defaults when the attribute
- * is absent or malformed.
- *
- * @param {Element|null} el
- * @returns {typeof AVAILABILITY_OPTIONS}
- */
-export function availabilityOptionsFromElement(el) {
-    let i18nStrings = null;
-    try {
-        const raw = el && el.dataset ? el.dataset.i18n : null;
-        if (raw) i18nStrings = JSON.parse(raw);
-    } catch { /* fall back to the English defaults below */ }
-    return localizeAvailabilityOptions(i18nStrings);
-}
-
-/**
- * English source/fallback for the header search modal's chrome strings (labels,
- * placeholders, aria-labels, status messages). Rendered server-side by
- * search/search_modal_i18n.html via `$_()`; this object is what ships when no
- * translation is present.
+ * The header search modal's chrome strings (labels, placeholders, aria-labels,
+ * status messages), in the page language. Placeholders are named (`%(count)s`) and filled with fmt; strings
+ * that depend on a count are functions of the number, which pick their form with ngettext.
  */
 export const DEFAULT_SEARCH_MODAL_STRINGS = {
-    dialogAria: 'Search Open Library',
-    inputPlaceholder: 'Search books and authors…',
-    inputAria: 'Search',
-    closeAria: 'Close search',
-    clearAria: 'Clear search',
+    dialogAria: _('Search Open Library'),
+    inputPlaceholder: _('Search books and authors…'),
+    inputAria: _('Search'),
+    closeAria: _('Close search'),
+    clearAria: _('Clear search'),
     // Footer button label. "all" only appears when there are more matches than
     // the modal renders inline — when every hit is already shown there's nothing
-    // more to "see all" of. seeOne/seeMany are the all-shown cases; seeAllMany is
-    // the there's-more case (always plural, since a lone result is always shown).
-    seeAll: 'See results',
-    seeOne: 'See %s result',
-    seeMany: 'See %s results',
-    seeAllMany: 'See all %s results',
-    clearAll: 'Clear all',
-    filtersAria: 'Search filters',
-    availabilityLabel: 'Availability',
-    languageLabel: 'Language',
-    languagePlaceholder: 'Search languages…',
-    languageHeading: 'Languages',
-    languagesLoading: 'Loading…',
-    searching: 'Searching…',
-    noResults: 'No results found',
-    // Screen-reader-only live announcement when results land: first %s = rows
-    // shown in the modal, second %s = total matches. e.g. "Showing 7 of 134,731
+    // more to "see all" of. seeBooks is the all-shown case; seeAllBooks is the
+    // there's-more case. Counts are books (works); author rows come from the same docs.
+    // Each takes the number of books; `formatted` is that number as shown to the reader.
+    seeAll: _('See results'),
+    // Zero hits: the button still leads to /search, so name the destination.
+    seeNone: _('Go to full search'),
+    seeBooks: (n, formatted = n.toLocaleString()) => fmt(ngettext('See %(count)s book', 'See %(count)s books', n), { count: formatted }),
+    seeAllBooks: (n, formatted = n.toLocaleString()) => fmt(ngettext('See all %(count)s book', 'See all %(count)s books', n), { count: formatted }),
+    // Narrow-footer form of seeAllBooks; the wide form stays the accessible name.
+    seeAllBooksNarrow: (n, formatted = n.toLocaleString()) => fmt(ngettext('All %(count)s book', 'All %(count)s books', n), { count: formatted }),
+    clearAll: _('Clear all'),
+    // Scope tabs: the catalogue, and the text of the scans.
+    tabsAria: _('Search scope'),
+    tabBooks: _('Books'),
+    tabInside: _('Inside books'),
+    filtersAria: _('Search filters'),
+    availabilityLabel: _('Availability'),
+    languageLabel: _('Language'),
+    languagePlaceholder: _('Search languages…'),
+    languageHeading: _('Languages'),
+    // Loading labels, one per scope tab so the wait names what's being searched.
+    searchingBooks: _('Searching books and authors…'),
+    searchingInside: _('Searching inside books…'),
+    noResults: _('No results found'),
+    // When only the Search Inside band has matches, "No results found" would contradict it.
+    noCatalogResults: _('No matching books or authors'),
+    // Screen-reader-only live announcement when results land: %(shown)s = rows
+    // shown in the modal, %(total)s = total matches. e.g. "Showing 7 of 134,731
     // results". Sighted users see the list appear; this gives assistive tech the
     // same feedback (see the aria-live region in SearchModal.render).
-    resultsAnnounce: 'Showing %s of %s results',
-    topResults: 'Top results',
-    untitled: 'Untitled',
-    authorLabel: 'Author',
-    // Result-row access badge, shown for any readable book (public-domain or
-    // lendable). Keep short — it sits in a small pill at the row edge.
-    accessReadable: 'Readable',
-    // Shown on a readable result whose only readable copy is in a language other
-    // than the patron's site language. %s = the localized language name, e.g.
-    // "In French". Filled client-side via sprintf.
-    inLanguage: 'In %s',
-    recentSearches: 'Recent searches',
-    removeRecent: 'Remove "%s" from recent searches',
+    resultsAnnounce: _('Showing %(shown)s of %(total)s results'),
+    authorResults: _('Authors'),
+    topResults: _('Books'),
+    untitled: _('Untitled'),
+    authorLabel: _('Author'),
+    // Result-row access badge, shown beside the title for any readable book
+    // (public-domain or lendable). Keep short — it sits in a small badge.
+    accessReadable: _('Readable'),
+    // Replaces "Readable" when the readable copy is in a language other than the
+    // patron's site language. %(language)s = the localized language name, e.g.
+    // "Readable in French".
+    readableInLanguage: _('Readable in %(language)s'),
+    recentSearches: _('Recent searches'),
+    removeRecent: _('Remove "%(query)s" from recent searches'),
+    insideHeading: _('Search inside books'),
+    // Inside tab footer action, given the number of books with matches.
+    seeAllInside: n => fmt(ngettext('Search Inside %(count)s book', 'Search Inside %(count)s books', n), { count: n.toLocaleString() }),
+    // Before a total is measured for the current input.
+    seeAllInsidePlain: _('Search Inside'),
+    // Crosses from the band to the Inside books tab — it doesn't leave the modal.
+    viewAllInside: _('View all'),
+    // Inside tab placeholder, too-short prompt, and empty result.
+    insidePlaceholder: _('Search inside books…'),
+    insidePrompt: _('Type a word or phrase to find it on the pages of millions of books.'),
+    noInsideResults: _('No matches inside books'),
+    // Replaces the empty state when the fulltext backend failed, so an outage
+    // doesn't read as a verdict on the query.
+    insideError: _('Search inside books is temporarily unavailable. Please try again later.'),
+    // Above Inside tab hits when the query was searched as one exact phrase. %(query)s = the query.
+    insideExactMatches: _('Showing exact matches for "%(query)s".'),
+    // Follows insideExactMatches; reruns the query as loose words.
+    insideSearchAllWords: _('Search for all of these words instead.'),
+    // Above Inside tab hits after the patron chose all words.
+    insideAllWords: _('Showing all of these words, in any order.'),
+    // Follows insideAllWords; goes back to the exact phrase.
+    insideSearchExactPhrase: _('Search for the exact phrase instead.'),
+    // The exact phrase found nothing, so the hits match all the words. %(query)s = the query.
+    insideNoExactMatches: _('No exact matches for "%(query)s". Showing books containing all of these words.'),
+    // Given the snippet rows shown (1–3), not the backend total.
+    insideAnnounce: n => fmt(ngettext('%(count)s match found inside books', '%(count)s matches found inside books', n), { count: n.toLocaleString() })
 };
-
-/**
- * Reads translated modal chrome strings from an element's `data-i18n-ui` JSON
- * attribute (rendered by search/search_modal_i18n.html) and merges them over
- * DEFAULT_SEARCH_MODAL_STRINGS, so any key the translations omit keeps its
- * English text. Falls back to the full English set when the attribute is absent
- * or malformed.
- *
- * @param {Element|null} el
- * @returns {typeof DEFAULT_SEARCH_MODAL_STRINGS}
- */
-export function searchModalStringsFromElement(el) {
-    let overrides = null;
-    try {
-        const raw = el && el.dataset ? el.dataset.i18nUi : null;
-        if (raw) overrides = JSON.parse(raw);
-    } catch { /* fall back to the English defaults below */ }
-    return overrides
-        ? { ...DEFAULT_SEARCH_MODAL_STRINGS, ...overrides }
-        : DEFAULT_SEARCH_MODAL_STRINGS;
-}
 
 /**
  * Maps an availability value to the `/search` query params that express it.
@@ -140,7 +116,7 @@ export const AVAILABILITY_TO_PARAMS = {
     // "Borrow online" — readable but not public: borrowable scans only.
     borrowable: { has_fulltext: 'true', public_scan: 'false' },
     // "Free to read now" — public-domain / open-access scans (ebook_access:public).
-    open: { public_scan: 'true' },
+    open: { public_scan: 'true' }
 };
 
 /**
@@ -152,8 +128,7 @@ export const AVAILABILITY_TO_PARAMS = {
  * @returns {string}
  */
 export function availabilityFromParams(get) {
-    const matches = (params) =>
-        Object.entries(params).every(([k, v]) => String(get(k) ?? '') === v);
+    const matches = params => Object.entries(params).every(([k, v]) => String(get(k) ?? '') === v);
     // Check specific (multi-param) values before less specific ones; skip `all`
     // (the empty default) so it only wins when nothing else matches.
     for (const value of ['borrowable', 'readable', 'open']) {
@@ -176,40 +151,45 @@ export function availabilityFromParams(get) {
  * This array is the instant-render and fetch-failure fallback only.
  */
 export const DEFAULT_LANGUAGE_OPTIONS = [
-    { value: 'eng', label: 'English' },
-    { value: 'fre', label: 'French' },
-    { value: 'ger', label: 'German' },
-    { value: 'spa', label: 'Spanish' },
-    { value: 'por', label: 'Portuguese' },
-    { value: 'ita', label: 'Italian' },
-    { value: 'rus', label: 'Russian' },
-    { value: 'chi', label: 'Chinese' },
-    { value: 'jpn', label: 'Japanese' },
-    { value: 'ara', label: 'Arabic' },
-    { value: 'dut', label: 'Dutch' },
-    { value: 'pol', label: 'Polish' },
-    { value: 'swe', label: 'Swedish' },
-    { value: 'tur', label: 'Turkish' },
-    { value: 'hin', label: 'Hindi' },
-    { value: 'kor', label: 'Korean' },
-    { value: 'lat', label: 'Latin' },
-    { value: 'per', label: 'Persian' },
-    { value: 'heb', label: 'Hebrew' },
-    { value: 'ben', label: 'Bengali' },
+    { value: 'eng', label: _('English') },
+    { value: 'fre', label: _('French') },
+    { value: 'ger', label: _('German') },
+    { value: 'spa', label: _('Spanish') },
+    { value: 'por', label: _('Portuguese') },
+    { value: 'ita', label: _('Italian') },
+    { value: 'rus', label: _('Russian') },
+    { value: 'chi', label: _('Chinese') },
+    { value: 'jpn', label: _('Japanese') },
+    { value: 'ara', label: _('Arabic') },
+    { value: 'dut', label: _('Dutch') },
+    { value: 'pol', label: _('Polish') },
+    { value: 'swe', label: _('Swedish') },
+    { value: 'tur', label: _('Turkish') },
+    { value: 'hin', label: _('Hindi') },
+    { value: 'kor', label: _('Korean') },
+    { value: 'lat', label: _('Latin') },
+    { value: 'per', label: _('Persian') },
+    { value: 'heb', label: _('Hebrew') },
+    { value: 'ben', label: _('Bengali') }
 ];
 
 /**
  * The site's UI languages (2-letter codes from get_supported_languages, the
  * language switcher) → the MARC bibliographic code used by Solr's `language`
  * field. The site language a patron picks is one of these; the few MARC quirks
- * (cze, ger, fre, rum, chi) are deliberate — those are the bibliographic codes
+ * (alb, chi, cze, dut, fre, ger, rum) are deliberate — those are the bibliographic codes
  * Open Library indexes on (matching DEFAULT_LANGUAGE_OPTIONS), not the
- * terminology codes (ces/deu/fra/ron/zho). A self-contained map keeps the
+ * terminology codes (sqi/zho/ces/nld/fra/deu/ron). openlibrary/i18n/test_language_menu.py
+ * checks that every language in the menu is here. A self-contained map keeps the
  * comparison working without a per-render language-record lookup; an unmapped
  * code (e.g. a rare Accept-Language value) just yields no pill.
  */
 export const UI_LANG_TO_MARC = {
     ar: 'ara',
+    as: 'asm',
+    az: 'aze',
+    bn: 'ben',
+    ca: 'cat',
     cs: 'cze',
     de: 'ger',
     en: 'eng',
@@ -217,14 +197,26 @@ export const UI_LANG_TO_MARC = {
     fr: 'fre',
     hi: 'hin',
     hr: 'hrv',
+    id: 'ind',
     it: 'ita',
+    ja: 'jpn',
+    kn: 'kan',
+    ko: 'kor',
+    mr: 'mar',
+    nl: 'dut',
+    pl: 'pol',
     pt: 'por',
     ro: 'rum',
+    ru: 'rus',
     sc: 'srd',
+    sl: 'slv',
+    sq: 'alb',
+    sv: 'swe',
     te: 'tel',
-    uk: 'ukr',
-    zh: 'chi',
     tl: 'tgl',
+    tr: 'tur',
+    uk: 'ukr',
+    zh: 'chi'
 };
 
 /**
@@ -251,7 +243,7 @@ export function siteLanguageToMarc(iso) {
  */
 export function languageNameFromOptions(options, code) {
     const opts = options && options.length ? options : DEFAULT_LANGUAGE_OPTIONS;
-    return opts.find((o) => o.value === code)?.label || null;
+    return opts.find(o => o.value === code)?.label || null;
 }
 
 // Most languages to name in the "In <language>" hint before truncating to a
@@ -272,9 +264,7 @@ const HINT_LANG_LIMIT = 2;
  */
 function listEditionLanguages(langs, options) {
     if (!Array.isArray(langs) || langs.length === 0) return null;
-    const names = langs
-        .map((code) => languageNameFromOptions(options, code))
-        .filter(Boolean);                                // drop codes with no display name
+    const names = langs.map(code => languageNameFromOptions(options, code)).filter(Boolean); // drop codes with no display name
     if (names.length === 0) return null;
     const shown = names.slice(0, HINT_LANG_LIMIT).join(', ');
     return names.length > HINT_LANG_LIMIT ? `${shown}, …` : shown;
@@ -311,12 +301,12 @@ function listEditionLanguages(langs, options) {
  * @returns {string|null}
  */
 export function readableLanguageMismatch({ edition, languages, siteLanguage, options }) {
-    if (!edition) return null;                            // only promoted readable editions
-    if (languages.length) return null;                   // patron already chose language(s)
-    if (!siteLanguage) return null;                      // unknown site lang → don't guess
+    if (!edition) return null; // only promoted readable editions
+    if (languages.length) return null; // patron already chose language(s)
+    if (!siteLanguage) return null; // unknown site lang → don't guess
     const langs = edition.language;
     if (!Array.isArray(langs) || langs.length === 0) return null;
-    if (langs.includes(siteLanguage)) return null;       // readable in their language → fine
+    if (langs.includes(siteLanguage)) return null; // readable in their language → fine
     return listEditionLanguages(langs, options);
 }
 
@@ -340,7 +330,7 @@ export function readableLanguageMismatch({ edition, languages, siteLanguage, opt
  * @returns {string|null}
  */
 export function readableEditionLanguages({ edition, languages, options }) {
-    if (!edition) return null;                            // only promoted readable editions
+    if (!edition) return null; // only promoted readable editions
     if (!languages || languages.length < 2) return null; // only when juggling several filters
     return listEditionLanguages(edition.language, options);
 }
@@ -349,7 +339,7 @@ export function readableEditionLanguages({ edition, languages, options }) {
  * sessionStorage keys for per-session filter persistence.
  */
 export const SS_AVAILABILITY_KEY = 'ol-header-search-availability';
-export const SS_LANGUAGES_KEY    = 'ol-header-search-languages';
+export const SS_LANGUAGES_KEY = 'ol-header-search-languages';
 
 /**
  * sessionStorage read/write that swallow access errors (private browsing, quota,
@@ -361,7 +351,11 @@ export const SS_LANGUAGES_KEY    = 'ol-header-search-languages';
  * @returns {string|null}
  */
 export function ssGet(key) {
-    try { return sessionStorage.getItem(key); } catch { return null; }
+    try {
+        return sessionStorage.getItem(key);
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -369,65 +363,97 @@ export function ssGet(key) {
  * @param {string} value
  */
 export function ssSet(key, value) {
-    try { sessionStorage.setItem(key, value); } catch { /* ignore */ }
+    try {
+        sessionStorage.setItem(key, value);
+    } catch {
+        /* ignore */
+    }
 }
 
 /**
  * localStorage key and cap for per-device recent searches.
  */
 export const LS_RECENT_SEARCHES_KEY = 'ol-recent-searches';
-export const RECENT_SEARCHES_MAX    = 8;
+export const RECENT_SEARCHES_MAX = 8;
 
-/**
- * Read the recent-search list from localStorage. Returns [] on any failure.
- * Non-string entries (from a corrupt or hand-edited value) are dropped so
- * callers only ever see strings to render and dedup against.
- * @returns {string[]}
- */
-export function readRecentSearches() {
+/** Every stored entry as {q, mode, allWords?}. Entries saved before modes were recorded are Books searches. */
+function readRecentEntries() {
     try {
         const raw = localStorage.getItem(LS_RECENT_SEARCHES_KEY);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
-        return parsed.filter(s => typeof s === 'string').slice(0, RECENT_SEARCHES_MAX);
-    } catch { return []; }
+        return parsed
+            .map(entry => (typeof entry === 'string' ? { q: entry, mode: 'books' } : entry))
+            .filter(entry => entry && typeof entry.q === 'string' && typeof entry.mode === 'string');
+    } catch {
+        return [];
+    }
 }
 
 /**
- * Prepend `query` to the recent-search list, dedup, and cap at
- * RECENT_SEARCHES_MAX. Silently ignores localStorage errors (private browsing).
- * @param {string} query
+ * The recent searches made on one tab, newest first. Returns [] on any failure.
+ * Non-string entries (from a corrupt or hand-edited value) are dropped so
+ * callers only ever see strings to render and dedup against.
+ * @param {string} mode - 'books' or 'inside'
+ * @returns {string[]}
  */
-export function saveRecentSearch(query) {
+export function readRecentSearches(mode = 'books') {
+    return readRecentEntries()
+        .filter(entry => entry.mode === mode)
+        .map(entry => entry.q)
+        .slice(0, RECENT_SEARCHES_MAX);
+}
+
+/**
+ * Prepend `query` to the tab's recent searches, dedup, and cap that tab's list
+ * at RECENT_SEARCHES_MAX. Silently ignores localStorage errors (private browsing).
+ * @param {string} query
+ * @param {string} mode
+ * @param {{allWords?: boolean}} [options] - allWords: the patron chose all words over the exact phrase
+ */
+export function saveRecentSearch(query, mode = 'books', { allWords = false } = {}) {
     const trimmed = query.trim();
     if (!trimmed) return;
     try {
-        const searches = readRecentSearches().filter(s => s !== trimmed);
-        searches.unshift(trimmed);
-        localStorage.setItem(
-            LS_RECENT_SEARCHES_KEY,
-            JSON.stringify(searches.slice(0, RECENT_SEARCHES_MAX))
-        );
-    } catch { /* ignore */ }
+        const others = readRecentEntries().filter(entry => entry.mode !== mode);
+        const own = readRecentEntries().filter(entry => entry.mode === mode && entry.q !== trimmed);
+        own.unshift({ q: trimmed, mode, ...(allWords ? { allWords: true } : {}) });
+        localStorage.setItem(LS_RECENT_SEARCHES_KEY, JSON.stringify([...own.slice(0, RECENT_SEARCHES_MAX), ...others]));
+    } catch {
+        /* ignore */
+    }
 }
 
 /**
- * Remove a single entry from the recent-search list.
+ * Whether a recent search was last run as all words rather than the exact phrase.
  * @param {string} query
- * @returns {string[]} updated list
+ * @param {string} mode
+ * @returns {boolean}
  */
-export function removeRecentSearch(query) {
+export function recentSearchUsedAllWords(query, mode = 'books') {
+    return readRecentEntries().some(entry => entry.mode === mode && entry.q === query && entry.allWords === true);
+}
+
+/**
+ * Remove a single entry from one tab's recent searches.
+ * @param {string} query
+ * @param {string} mode
+ * @returns {string[]} that tab's updated list
+ */
+export function removeRecentSearch(query, mode = 'books') {
     try {
-        const searches = readRecentSearches().filter(s => s !== query);
-        localStorage.setItem(LS_RECENT_SEARCHES_KEY, JSON.stringify(searches));
-        return searches;
-    } catch { return readRecentSearches(); }
+        const entries = readRecentEntries().filter(entry => !(entry.mode === mode && entry.q === query));
+        localStorage.setItem(LS_RECENT_SEARCHES_KEY, JSON.stringify(entries));
+    } catch {
+        /* ignore */
+    }
+    return readRecentSearches(mode);
 }
 
 /**
  * Read the language list from sessionStorage. Guards against missing values,
- * unparseable JSON, and values that parse to a non-array (e.g. a previously
+ * unparsable JSON, and values that parse to a non-array (e.g. a previously
  * stored object or string), any of which would otherwise leave callers with a
  * non-iterable or character-iterable value. Non-string entries are dropped so a
  * corrupt value can't surface as a bogus `language=<n>` filter.
@@ -440,5 +466,7 @@ export function readStoredLanguages() {
     try {
         const parsed = JSON.parse(raw);
         return Array.isArray(parsed) ? parsed.filter(s => typeof s === 'string') : [];
-    } catch { return []; }
+    } catch {
+        return [];
+    }
 }

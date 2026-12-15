@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 
 WORKDIR /app
 COPY docker/mockservices/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade "pip>=26.2.2" && pip install --no-cache-dir -r requirements.txt
 
 COPY docker/mockservices/main.py .
 COPY docker/mockservices/start.sh .
@@ -23,4 +23,4 @@ RUN chmod +x start.sh
 # FastAPI mock on 8090; mailpit SMTP on 1025; mailpit web UI on 8025
 EXPOSE 8090 1025 8025
 
-CMD ["/app/start.sh"]
+CMD ["sh", "/app/start.sh"]

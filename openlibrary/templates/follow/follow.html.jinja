@@ -1,0 +1,30 @@
+{# Takes `publisher`, `fid`, `following`, `request_path` (path plus query string),
+   `link_track`, and `current_user_key` (None for a visitor). #}
+{# `fid` is only set by callers that need a unique form id. #}
+{% set fid = fid|default('') %}
+{% set data_attr %}data-action="{{ _("Follow") }}" data-title="{{ publisher }}" data-type="patron"{% if request_path %} data-resumeurl="{{ request_path }}"{% endif %}{% endset %}
+<div>
+    {% if current_user_key %}
+        <form class="follow-form"
+              id="follow_{{ fid }}"
+              method="post"
+              action="{{ current_user_key }}/follows.json"
+              property="follow"
+              typeof="Follows"
+              vocab="http://schema.org/">
+            <input type="hidden" value="{{ 1 if following else 0 }}" name="state" />
+            <input type="hidden" value="{{ publisher }}" name="publisher" />
+            <input type="hidden" value="{{ request_path }}" name="redir_url" />
+            {% set css_treatment = 'delete' if following else 'primary' %}
+            <button type="submit"
+                    class="cta-btn cta-btn--{{ css_treatment }}"
+                    {% if link_track %}data-ol-link-track="{{ link_track }}"{% endif %}
+                    {% if not following %}{{ data_attr|safe }}{% endif %}>{{ _("Unfollow") if following else _("Follow") }}</button>
+        </form>
+    {% else %}
+        <a class="cta-btn cta-btn--primary js-login-intent"
+           href="/account/login?redirect={{ request_path|urlencode }}"
+           {% if link_track %}data-ol-link-track="{{ link_track }}"{% endif %}
+           {% if not following %}{{ data_attr|safe }}{% endif %}>{{ _("Follow") }}</a>
+    {% endif %}
+</div>
