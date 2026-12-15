@@ -94,8 +94,8 @@ No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, p
 
 **What it does:**
 1. Receives `GET /isbn/{identifier}` (ISBN-10, ISBN-13, or B* ASIN) from the main OL app
-2. Checks Valkey for `amazon_product_{isbn_13}` — returns `{"status": "success", "hit": {...}}` if found
-3. On cache miss: enqueues the identifier in a `PriorityQueue`; background `AmazonLookupWorker` thread batches up to 10 items, calls `AmazonCreatorsAPI.get_products()`, stores results in Valkey (1-week TTL)
+2. Checks its on-disk product cache (in-memory if the disk path can't be opened) for `amazon_product_{isbn_13}` — returns `{"status": "success", "hit": {...}}` if found
+3. On cache miss: enqueues the identifier in a `PriorityQueue`; background `AmazonLookupWorker` thread batches up to 10 items, calls `AmazonCreatorsAPI.get_products()`, stores results in that cache (1-week TTL)
 4. Falls back to Google Books API for ISBN-13-only identifiers that Amazon misses
 5. Also stages found books for import via `Batch.add_items(name="amz")`
 
