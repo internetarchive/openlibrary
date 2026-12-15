@@ -63,3 +63,14 @@ class TestTrendingNowCaching:
 
         assert await loanstats.get_trending_books(since_days=0, since_hours=0) == [work]
         add_availability.assert_awaited_once_with([edition])
+
+    @pytest.mark.asyncio
+    async def test_get_trending_books_forever_has_no_since_date(self, monkeypatch):
+        mock_most_logged = AsyncMock(return_value=[])
+        monkeypatch.setattr(Bookshelves, "most_logged_books", mock_most_logged)
+        monkeypatch.setattr(Bookshelves, "add_solr_works_async", AsyncMock())
+        monkeypatch.setattr(loanstats, "add_availability_async", AsyncMock())
+
+        await loanstats.get_trending_books(since_days=loanstats.SINCE_DAYS["forever"], since_hours=0)
+
+        assert mock_most_logged.await_args.kwargs["since"] is None

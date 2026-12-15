@@ -111,7 +111,8 @@ async def get_trending_books(
         if (since_days == 0 and since_hours == 0)
         else await Bookshelves.most_logged_books(
             shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
-            since=dateutil.todays_date_minus(days=since_days, hours=since_hours),
+            # since_days is None for "forever": no lower bound
+            since=None if since_days is None else dateutil.todays_date_minus(days=since_days, hours=since_hours),
             limit=limit,
             page=page,
             sort_by_count=sort_by_count,
