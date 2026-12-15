@@ -75,6 +75,8 @@ class Settings(YamlFileSettings):
     # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
     # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
     infobase_cache_to_valkey: bool = False
+    # Count page views in async_cache_url's Valkey, for the page view store (openlibrary/utils/pageviews.py).
+    count_page_views: bool = False
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False

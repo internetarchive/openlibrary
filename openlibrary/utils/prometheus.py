@@ -41,7 +41,7 @@ from starlette.responses import Response
 
 from infogami.utils import app as infogami_app
 from infogami.utils import types
-from openlibrary.utils import server_timing
+from openlibrary.utils import pageviews, server_timing
 from openlibrary.utils.prometheus_multiprocess import metrics_registry
 from openlibrary.utils.request_context import AI_AGENT_KINDS, visitor
 from openlibrary.utils.sentry import InfogamiRoute, find_infogami_route
@@ -60,6 +60,8 @@ LATENCY_BUCKETS = (0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5, 5, 10, 30, 60
 LATENCY_HIGHR_BUCKETS = (0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 7.5, 10, 30, 60)
 # Regexes, searched for in the handler name, as the instrumentator does
 EXCLUDED_HANDLERS = ("/health", "/metrics")
+# FastAPI's catch-all route that proxies to web.py in local dev and on testing
+WEBPY_PROXY_HANDLER = "/{path:path}"
 
 # A request's total time in one backend, from a single cache hit up to many slow queries
 BACKEND_BUCKETS = (0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5)
@@ -129,6 +131,21 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
         out_size.labels(handler, server).observe(int(info.response.headers.get("Content-Length", 0)) if info.response else 0)
         latency_highr.observe(info.modified_duration)
         latency.labels(info.method, handler, server, label, kind).observe(info.modified_duration)
+        if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages it serves through FastAPI
+            try:
+                pageviews.count(
+                    method=info.method,
+                    status=info.modified_status,
+                    content_type=info.response.headers.get("content-type", "") if info.response else "",
+                    path=info.request.scope["path"],
+                    query=info.request.scope.get("query_string", b"").decode("latin-1"),
+                    handler=handler,
+                    headers=info.request.headers,
+                    cookies=info.request.cookies,
+                    logged_in=bool(v and v.user_key),
+                )
+            except Exception:
+                logger.exception("Failed to count a page view")
 
     return instrumentation
 
@@ -428,6 +445,8 @@ class WebPyPrometheusProcessor:
 
     def __call__(self, handler):
         requested_path = web.ctx.path  # before e.g. ReadableUrlProcessor rewrites it
+        # Before the handler too: rendering a page can replace web.ctx.env
+        request = _request_scope(requested_path)
         visitor.set(None)  # so a request that ends before setup_contextvars, like a redirect, doesn't reuse the previous request's
         # Collects the timings of the code that records Server-Timing in FastAPI, e.g. Solr calls
         timings, token = server_timing.start_request()
@@ -440,24 +459,23 @@ class WebPyPrometheusProcessor:
             duration = max(default_timer() - start, 0.0)
             server_timing.end_request(token)
             try:
-                self._record(requested_path, body, duration, timings)
+                self._record(requested_path, request, body, duration, timings)
             except Exception:
                 logger.exception("Failed to record Prometheus request metrics")
 
-    def _record(self, requested_path: str, body, duration: float, timings: server_timing.RequestTimings) -> None:
+    def _record(self, requested_path: str, request: dict, body, duration: float, timings: server_timing.RequestTimings) -> None:
         handler = webpy_route_name(requested_path)
         if any(re.search(pattern, handler) for pattern in EXCLUDED_HANDLERS):
             return
 
         status = web.ctx.status.split(" ", maxsplit=1)[0]
-        request_headers = [(b"content-length", web.ctx.env["CONTENT_LENGTH"].encode())] if web.ctx.env.get("CONTENT_LENGTH") else []
         response = Response(status_code=int(status))
         response.headers["content-length"] = str(_response_size(body))
         if content_type := _response_header("Content-Type"):
             response.headers["content-type"] = content_type
         self.instrumentation(
             metrics.Info(
-                request=Request({"type": "http", "method": web.ctx.method, "path": web.ctx.path, "headers": request_headers}),
+                request=Request(request),
                 response=response,
                 method=web.ctx.method,
                 modified_handler=handler,
@@ -467,6 +485,15 @@ class WebPyPrometheusProcessor:
             )
         )
         record_backend_times("webpy", webpy_backend_times(timings))
+
+
+def _request_scope(path: str) -> dict:
+    """The current web.py request as an ASGI scope, for the instrumentation's ``Request``."""
+    env = web.ctx.env
+    headers = [(name[5:].replace("_", "-").lower().encode("latin-1"), value.encode("latin-1", "replace")) for name, value in env.items() if name[:5] == "HTTP_"]
+    if env.get("CONTENT_LENGTH"):
+        headers.append((b"content-length", env["CONTENT_LENGTH"].encode()))
+    return {"type": "http", "method": web.ctx.method, "path": path, "query_string": env.get("QUERY_STRING", "").encode("latin-1", "replace"), "headers": headers}
 
 
 def _response_header(name: str) -> str | None:
