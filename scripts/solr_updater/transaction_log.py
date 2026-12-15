@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from openlibrary.core import async_db
 
 FORCE_UPDATE_KEY = "solr-force-update"
+OUT_OF_ORDER_SAVES = 10_000
+"""How many of the earliest-created transactions since a point in time to take the lowest id from."""
 
 
 def find_keys(d: dict | list) -> Iterator[str]:
@@ -194,7 +196,13 @@ class TransactionLog:
 
 async def find_transaction_id_at(when: dt.datetime) -> int:
     """Find the offset to start from to read every transaction created at or after ``when`` (UTC)."""
-    first = await async_db.fetch_val("SELECT min(id) FROM transaction WHERE created >= %(when)s", {"when": when})
+    # A plain ``min(id) WHERE created >= when`` reads every row since ``when`` (or every row before it), which takes
+    # minutes on production; the earliest-created rows are enough. Not just the first: ``created`` is when a save
+    # began and its id is taken later, so a save that began just after another can hold a lower id.
+    first = await async_db.fetch_val(
+        "SELECT min(id) FROM (SELECT id FROM transaction WHERE created >= %(when)s ORDER BY created LIMIT %(limit)s) AS earliest",
+        {"when": when, "limit": OUT_OF_ORDER_SAVES},
+    )
     if first is None:
         return await get_latest_transaction_id()
     return first - 1
