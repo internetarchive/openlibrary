@@ -98,9 +98,23 @@ Project lands in the owner's default Project's current Batch.
 
 ---
 
-## 4. The v1 / v2 table fork (the strategic direction) [PLANNED]
+## 4. The v1 / v2 split and self-describing dispatch (the strategic direction) [PLANNED]
 
-The intended evolution, and the lens for most "right way vs legacy" decisions:
+**The Catalog must not care about v1 vs v2.** A Patch is **self-describing**: it declares (via
+linked data) the versioned spec it conforms to; the engine resolves that declaration → validates
+→ the declared operation + type drive routing. "v1 vs v2" is therefore a **storage** detail,
+never the dispatch key, and adding a v3 or a provider-specific schema never touches the
+dispatcher. This is also "version the contract, not the folder."
+
+**[OPEN] which standard.** The v2 contract should implement a **literal standard**, following
+Wikidata/Wikibase's lead rather than reinventing. Candidates under evaluation (infobase already
+models records as `/type/work` + key refs, so we are partway to real linked data): **JSON-LD +
+schema.org** vocabulary for the entity model; **ShEx / EntitySchemas** (what Wikidata uses) or
+**SHACL** for per-type shape validation; **PROV-O / statement-level references** for provenance;
+and **RFC 6902 JSON Patch** for the edit operation (our current `set/add/remove/unset` verbs
+likely reinvent it). Decision pending — see issue #13775.
+
+The intended storage evolution, and the lens for most "right way vs legacy" decisions:
 
 - **v1 = today's `import_item`** — the **book/import schema only** (the legacy `add_book`
   record). Keep it as-is for the high-volume legacy path. Its `ia_id` hack stays where it is.
@@ -116,11 +130,29 @@ Why this simplifies things rather than complicating them:
   seam, not later.
 - It lets us drop `ia_id` and model **idempotency** and **provenance** correctly (§11, §12).
 
-**[OPEN] forks this surfaces:** do both front doors write v2, with v1 frozen for the legacy
-record only? Where does the Courier read from during coexistence (union view, or two drains)?
-These are the first things the decomposition work (see §19) must settle, because
-`core/imports/patches.py` runs **raw SQL directly against `import_item`** today — a repository
-seam in front of those tables is the cheap-now / expensive-later decision.
+**Second database (same cluster for now) [PLANNED / PoC in progress].** v2 tables live in their
+own logical Postgres **database**, reached through a config-driven second DSN/pool in
+`core/async_db.py` (a PoC proves the seam). Same cluster for now; a separate *instance* later is
+then a config lift, not a rewrite — **provided** we hold the boundary: **key-string references
+only, no cross-DB FK or join.** What a same-cluster second DB does and does not buy, stated
+honestly:
+- **Isolates:** locks/transactions (you cannot lock across databases), connection pools, schema/
+  migrations, and backup granularity. Throttle via a **connection cap** (`ALTER DATABASE …
+  CONNECTION LIMIT` / a small dedicated pool).
+- **Does NOT isolate:** WAL, shared_buffers, disk IO, CPU, autovacuum — those are cluster-wide, so
+  an import write-burst can still pressure production OL. Postgres has **no per-database IO/CPU
+  priority**. The real throttle is **application-level pacing of the (serial) Courier** to a
+  write-rate budget (§14), plus the connection cap. A separate instance is the escalation when
+  prod latency is genuinely threatened.
+- **Backups:** a separate DB must be added to the dump step explicitly — an **ops/olsystem change
+  (not this engine's)**; the PoC identifies the exact script + line and flags it, and does not
+  touch prod backup config.
+
+**[OPEN] coexistence forks:** do both front doors write v2, with v1 frozen for the legacy record
+only? Where does the Courier read during coexistence (one declared-schema drain, or two)? These
+are the first things the decomposition work (§19) must settle, because `core/imports/patches.py`
+runs **raw SQL directly against `import_item`** today — a repository seam in front of those tables
+is the cheap-now / expensive-later decision, and it is where the second DSN is wired in.
 
 ---
 
