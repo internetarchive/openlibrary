@@ -547,7 +547,7 @@ def test_nginx_check_tells_a_missing_certificate_from_a_bad_rule(run):
         cd() { :; }
         docker() {
             case "$HOST" in
-                ol-home0.test) echo 'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/x/fullchain.pem": BIO_new_file() failed'; return 1;;
+                ol-covers1.test) echo 'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/x/fullchain.pem": BIO_new_file() failed'; return 1;;
                 ol-www1.test) echo 'nginx: [emerg] unknown directive "modsecurity_rulez"'; return 1;;
             esac
             echo "nginx: configuration file /etc/nginx/nginx.conf test is successful"
@@ -558,8 +558,9 @@ def test_nginx_check_tells_a_missing_certificate_from_a_bad_rule(run):
     )
     assert rc == 1, out
     assert 'nginx failed on ol-www1.test:\n      nginx: [emerg] unknown directive "modsecurity_rulez"' in out
-    assert "nginx failed on ol-home0.test:" in out
-    assert "nginx failed on ol-covers1.test" not in out
+    assert "nginx failed on ol-covers1.test:" in out
+    # ol-home0 runs no nginx, so it isn't checked.
+    assert "ol-home0" not in out
     assert "nginx config test FAILED on one or more hosts" in out
     assert "nginx could not load a TLS certificate" in out
 

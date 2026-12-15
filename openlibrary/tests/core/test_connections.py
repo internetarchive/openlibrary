@@ -1,11 +1,8 @@
 # This will be moved to core soon.
 import json
 
-import pytest
-
 from infogami import config
 from openlibrary.plugins.openlibrary import connection as connections
-from openlibrary.settings import get_settings
 
 
 class MockConnection:
@@ -132,17 +129,13 @@ class TestMigrationMiddleware:
 
 
 class TestOLConnection:
-    @pytest.mark.parametrize(("in_process_writes", "connection_types"), [(True, ["local"]), (False, ["local", "remote"])])
-    def test_in_process_writes_flag(self, monkeypatch, in_process_writes, connection_types):
-        monkeypatch.setattr(get_settings(), "in_process_writes", in_process_writes)
+    def test_connects_in_process(self, monkeypatch):
         monkeypatch.setattr(config, "memcache_servers", None, raising=False)
-        monkeypatch.setattr(config, "infobase_server", "infobase:7000", raising=False)
         monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
         monkeypatch.setattr(connections, "_update_infobase_config", lambda: None)
         calls = []
         monkeypatch.setattr(connections.client, "connect", lambda **kwargs: calls.append(kwargs) or object())
 
-        conn = connections.OLConnection()
+        connections.OLConnection()
 
-        assert [call["type"] for call in calls] == connection_types
-        assert isinstance(conn.conn.conn, connections.HybridConnection) is not in_process_writes
+        assert [call["type"] for call in calls] == ["local"]

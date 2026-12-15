@@ -1115,17 +1115,16 @@ prune_docker () {
 # Which compose service runs nginx on each host; the compose profile is the
 # hostname. Hosts absent from this list don't run nginx.
 #
-# All three belong here, even though ol-www1/web_nginx is the only one that loads
+# Both belong here, even though ol-www1/web_nginx is the only one that loads
 # the ModSecurity ruleset (`modsecurity on` appears in docker/web_nginx.conf and
 # nowhere else). Every nginx service mounts the shared docker/nginx.conf, which
 # includes seven files out of /olsystem -- logging.conf, tagger.js, deny.conf,
 # is_blessed_ip.conf, is_blessed_ua.conf, is_sus_ip.conf, ua_rate_limit_key.conf
-# -- so a bad olsystem include crash-loops infobase_nginx and covers_nginx just
-# as readily. Narrowing this map to ol-www1 would leave those unguarded.
+# -- so a bad olsystem include crash-loops covers_nginx just as readily.
+# Narrowing this map to ol-www1 would leave it unguarded.
 nginx_service_for() {
     case "$1" in
         ol-www1)    echo "web_nginx" ;;
-        ol-home0)   echo "infobase_nginx" ;;
         ol-covers1) echo "covers_nginx" ;;
         *)          echo "" ;;
     esac
