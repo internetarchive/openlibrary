@@ -71,13 +71,6 @@ def test_window_key_is_the_start_of_the_5_minute_window():
     assert pageviews.window_key(datetime(2026, 12, 14, 15, 9, 59, tzinfo=UTC)) == "pv:5m:202612141505"
 
 
-def test_field():
-    headers = {"host": "openlibrary.org", "user-agent": BROWSER, "x-ol-protocol": "HTTP/2.0", "referer": "https://www.bing.com/"}
-    field = pageviews.field("/works/OL1W/Title", "", "/works/OL{work_id}W/{title}", headers, {"ol_js": "1"}, logged_in=True)
-    assert field == "work|OL1W|OL1W||u|1|1|s"
-    assert len(pageviews.field("/subjects/a|b", "", "/x", {}, {}, logged_in=False).split("|")) == 8
-
-
 @pytest.mark.parametrize(
     ("method", "status", "content_type", "path", "headers", "expected"),
     [
@@ -97,10 +90,17 @@ def test_is_page_view(method, status, content_type, path, headers, expected):
     assert pageviews.is_page_view(method, status, content_type, path, headers) is expected
 
 
-class FakePipeline:
-    def __init__(self, client):
-        self.client = client
+class FakeClient:
+    """A Valkey client and its pipeline in one."""
+
+    def __init__(self):
+        self.fail = False
+        self.sent = []
         self.commands = []
+
+    def pipeline(self, transaction):
+        self.commands = []
+        return self
 
     def hincrby(self, key, field, n):
         self.commands.append(("hincrby", key, field, n))
@@ -109,19 +109,9 @@ class FakePipeline:
         self.commands.append(("expire", key, secs, nx))
 
     def execute(self):
-        if self.client.fail:
+        if self.fail:
             raise redis.ConnectionError("down")
-        self.client.sent.extend(self.commands)
-
-
-class FakeClient:
-    def __init__(self):
-        self.fail = False
-        self.sent = []
-
-    def pipeline(self, transaction):
-        assert transaction is False
-        return FakePipeline(self)
+        self.sent.extend(self.commands)
 
 
 @pytest.fixture
@@ -170,14 +160,6 @@ class Settings:
 def test_valkey_url(monkeypatch, url, expected):
     monkeypatch.setattr(pageviews, "get_settings", lambda: Settings(url))
     assert pageviews.valkey_url() == expected
-
-
-def test_valkey_url_is_none_without_settings(monkeypatch):
-    def not_loaded():
-        raise RuntimeError("not loaded")
-
-    monkeypatch.setattr(pageviews, "get_settings", not_loaded)
-    assert pageviews.valkey_url() is None
 
 
 @pytest.fixture

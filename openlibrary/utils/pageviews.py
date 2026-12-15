@@ -38,6 +38,8 @@ from openlibrary.utils.request_context import _compute_is_recognized_bot
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from starlette.requests import Request
+
 logger = logging.getLogger("openlibrary.pageviews")
 
 KEY_PREFIX = "pv:5m:"
@@ -122,19 +124,6 @@ def window_key(now: datetime) -> str:
     return KEY_PREFIX + now.replace(minute=now.minute - now.minute % WINDOW_MINUTES).strftime("%Y%m%d%H%M")
 
 
-def field(path: str, query: str, handler: str, headers: Mapping[str, str], cookies: Mapping[str, str], logged_in: bool) -> str:
-    """``headers`` keys are lower case."""
-    host = headers.get("host", "").split(":")[0].lower()
-    parts = (
-        *page(path, query, handler),
-        agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol")),
-        "1" if logged_in else "0",
-        "1" if cookies.get("ol_js") else "0",
-        referer(headers.get("referer"), host),
-    )
-    return "|".join(parts)
-
-
 class _Buffer:
     """Counts not yet sent to Valkey."""
 
@@ -193,19 +182,15 @@ def valkey_url() -> str | None:
     return url if async_cache.is_redis_url(url) else None
 
 
-def count(
-    *,
-    method: str,
-    status: str,
-    content_type: str,
-    path: str,
-    query: str,
-    handler: str,
-    headers: Mapping[str, str],
-    cookies: Mapping[str, str],
-    logged_in: bool,
-) -> None:
-    """``headers`` keys are lower case."""
-    if not is_page_view(method, status, content_type, path, headers) or not (url := valkey_url()):
+def count(request: Request, status: str, content_type: str, handler: str, logged_in: bool) -> None:
+    path, headers = request.scope["path"], request.headers
+    if not is_page_view(request.method, status, content_type, path, headers) or not (url := valkey_url()):
         return
-    _buffer.add(window_key(datetime.now(UTC)), field(path, query, handler, headers, cookies, logged_in), url)
+    field = (
+        *page(path, request.scope.get("query_string", b"").decode("latin-1"), handler),
+        agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol")),
+        "1" if logged_in else "0",
+        "1" if request.cookies.get("ol_js") else "0",
+        referer(headers.get("referer"), headers.get("host", "").split(":")[0].lower()),
+    )
+    _buffer.add(window_key(datetime.now(UTC)), "|".join(field), url)

@@ -123,7 +123,8 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
     def instrumentation(info: metrics.Info) -> None:
         handler = info.modified_handler
         label = v.label if (v := visitor.get()) else "anonymous"
-        kind = response_type(info.modified_status, info.response.headers.get("content-type", "") if info.response else "")
+        content_type = info.response.headers.get("content-type", "") if info.response else ""
+        kind = response_type(info.modified_status, content_type)
         total.labels(info.method, info.modified_status, handler, server, label, kind).inc()
         if (v := visitor.get()) and v.ai_agent:
             ai_agent_total.labels(v.ai_agent, AI_AGENT_KINDS[v.ai_agent], server, kind).inc()
@@ -133,17 +134,7 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
         latency.labels(info.method, handler, server, label, kind).observe(info.modified_duration)
         if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages FastAPI proxies to it
             try:
-                pageviews.count(
-                    method=info.method,
-                    status=info.modified_status,
-                    content_type=info.response.headers.get("content-type", "") if info.response else "",
-                    path=info.request.scope["path"],
-                    query=info.request.scope.get("query_string", b"").decode("latin-1"),
-                    handler=handler,
-                    headers=info.request.headers,
-                    cookies=info.request.cookies,
-                    logged_in=bool(v and v.user_key),
-                )
+                pageviews.count(info.request, info.modified_status, content_type, handler, logged_in=bool(v and v.user_key))
             except Exception:
                 logger.exception("Failed to count a page view")
 
@@ -490,7 +481,9 @@ class WebPyPrometheusProcessor:
 def _request_scope(path: str) -> dict:
     """The current web.py request as an ASGI scope, for the instrumentation's ``Request``."""
     env = web.ctx.env
-    headers = [(name[5:].replace("_", "-").lower().encode("latin-1"), value.encode("latin-1", "replace")) for name, value in env.items() if name[:5] == "HTTP_"]
+    headers = [
+        (name[5:].replace("_", "-").lower().encode("latin-1"), value.encode("latin-1", "replace")) for name, value in env.items() if name.startswith("HTTP_")
+    ]
     if env.get("CONTENT_LENGTH"):
         headers.append((b"content-length", env["CONTENT_LENGTH"].encode()))
     return {"type": "http", "method": web.ctx.method, "path": path, "query_string": env.get("QUERY_STRING", "").encode("latin-1", "replace"), "headers": headers}
