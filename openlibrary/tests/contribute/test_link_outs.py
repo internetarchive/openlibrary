@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from openlibrary.contribute.field_guides import build_link_outs, get_field_guides, is_speculative, scan_tip
+from openlibrary.contribute.field_guides import book_tip, build_link_outs, get_field_guides, is_speculative, scan_access, scan_tip
 from openlibrary.plugins.openlibrary import contribute
 
 ISBN = "9780441172719"
@@ -54,17 +54,56 @@ def test_an_edition_without_an_isbn_gets_title_and_author_searches():
     assert build_link_outs(get_field_guides()["publishers"], None) == []
 
 
+def scanned(collections, restricted=False, private=False, ocaid="evilthirst00pike"):
+    """An edition stub with the archive.org answers scan_access reads."""
+    return SimpleNamespace(
+        get=lambda k, d=None: {"ocaid": ocaid}.get(k, d),
+        get_ia_collections=lambda: collections,
+        in_borrowable_collection=lambda: "inlibrary" in collections and not private,
+        is_access_restricted=lambda: restricted,
+        is_in_private_collection=lambda: private,
+    )
+
+
+def test_scan_access_follows_the_archive_org_collections():
+    assert scan_access(scanned(["americana"])) == "public"
+    assert scan_access(scanned(["inlibrary", "printdisabled"])) == "borrow"
+    assert scan_access(scanned(["printdisabled"], restricted=True)) == ""
+    assert scan_access(scanned(["inlibrary"], private=True)) == ""
+    # No collections means archive.org didn't answer, so the scan may not open.
+    assert scan_access(scanned([])) == ""
+    assert scan_access(scanned(["americana"], ocaid=None)) == ""
+
+
 def test_a_scan_leads_the_fields_it_answers_with_a_link():
     guides = get_field_guides()
     url = "https://archive.org/details/evilthirst00pike"
-    tip = scan_tip(guides["publishers"], url)
+    tip = scan_tip(guides["publishers"], url, scanned(["americana"]))
     assert f'<a href="{url}" target="_blank"' in tip
     assert tip.startswith("<a ")
     assert "The scan</a>" in tip
+    assert "borrow" not in tip
     # No scan, or a field the scan doesn't answer, adds nothing.
-    assert scan_tip(guides["publishers"], "") == ""
-    assert scan_tip(guides["oclc_numbers"], url) == ""
-    assert scan_tip(guides["covers"], url) == ""
+    assert scan_tip(guides["publishers"], "", scanned(["americana"])) == ""
+    assert scan_tip(guides["oclc_numbers"], url, scanned(["americana"])) == ""
+    assert scan_tip(guides["covers"], url, scanned(["americana"])) == ""
+
+
+def test_a_scan_tip_matches_what_the_reader_can_open():
+    guides = get_field_guides()
+    url = "https://archive.org/details/evilthirst00pike"
+    assert scan_tip(guides["number_of_pages"], url, scanned(["inlibrary"])).endswith("need to borrow it first.")
+    # Print-disabled only: most readers get a preview at most, so no tip sends them there.
+    assert scan_tip(guides["number_of_pages"], url, scanned(["printdisabled"], restricted=True)) == ""
+
+
+def test_without_a_scan_the_tip_points_to_a_physical_copy():
+    guides = get_field_guides()
+    url = "https://archive.org/details/evilthirst00pike"
+    assert "The scan</a>" in book_tip(guides["publish_date"], url, scanned(["americana"]))
+    assert book_tip(guides["publish_date"], "", scanned(["americana"])).startswith("If you have the book")
+    # Nothing printed in the book answers it.
+    assert book_tip(guides["oclc_numbers"], "", scanned(["americana"])) == ""
 
 
 def test_contributors_show_with_their_roles():

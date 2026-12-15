@@ -1,11 +1,6 @@
 $def with (work)
 
-$ i18n_strings = {
-    $ "empty_excerpt": _("Please provide an excerpt."),
-    $ "over_wordcount": _("That excerpt is too long.")
-    $ }
-
-<div id="excerpts-errors" class="note" style="display: none" data-i18n="$json_encode(i18n_strings)">
+<div id="excerpts-errors" class="note" hidden>
 </div>
 
 <fieldset class="major" id="addexcerpts">
@@ -20,7 +15,7 @@ $ i18n_strings = {
                 <span class="tip">$:_("For example: <i>23, xi or 433-434</i>")</span>
             </div>
             <div class="input">
-                <input type="text" name="pages" id="excerpts-pages" value="" tabindex="0" onblur="\$('#repeat-exc').addClass('darkgreen');" style="width:60px!important;"/>
+                <input type="text" name="pages" id="excerpts-pages" value="" tabindex="0" style="width:60px!important;"/>
                 <span class="tip fixthis"><input type="checkbox" name="first--sentence" id="first--sentence" tabindex="0"/> $_('This excerpt is the first sentence of the book.')</span>
             </div>
 
@@ -33,7 +28,7 @@ $ i18n_strings = {
                 <span id="excerpts-excerpt-len" style="float: right; font-weight: bold; margin-right: 30px;">2000</span>
             </div>
             <div class="input">
-                <textarea name="excerpt" id="excerpts-excerpt" rows="5" cols="50" tabindex="0" onblur="\$('#repeat-exc').addClass('darkgreen');"></textarea>
+                <textarea name="excerpt" id="excerpts-excerpt" rows="5" cols="50" tabindex="0"></textarea>
             </div>
         </div>
 
@@ -57,27 +52,29 @@ $ i18n_strings = {
     <div class="formElement" id="excerpts-list">
         <div class="label" id="excerpts-so-far"><h3>$_("Excerpts so far...")</h3></div>
         <div id="excerpts-display">
-            <div class="formBack repeat-item" style="display: none" id="excerpts-template">
-                <input type="hidden" name="{{prefix}}--{{index}}--pages" value="{{pages}}"/>
-                <input type="hidden" name="{{prefix}}--{{index}}--excerpt" value="{{excerpt}}"/>
-                <input type="hidden" name="{{prefix}}--{{index}}--comment" value="{{comment}}"/>
-                <input type="hidden" name="{{prefix}}--{{index}}--author--key" value="$(ctx.user and ctx.user.key)"/>
-                <div style="float:right;"><a href="javascript:;" class="repeat-remove red plain">[x]</a></div>
-                <blockquote>
-                    {{excerpt}}
-                    <br />
-                    <i>
-                        {{cond(pages, "From page " + pages + ".", "")}}
-                        $if ctx.user:
-                            <a href="$ctx.user.key">$ctx.user.displayname</a> $_("noted:") "{{comment}}"
-                        $else:
-                            $:_("An anonymous note:") "{{comment}}"
-                    </i>
-                </blockquote>
-            </div>
+            <template id="excerpts-template">
+                <div class="formBack repeat-item">
+                    <input type="hidden" name="pages"/>
+                    <input type="hidden" name="excerpt"/>
+                    <input type="hidden" name="comment"/>
+                    <input type="hidden" name="author--key" value="$(ctx.user and ctx.user.key)"/>
+                    <div style="float:right;"><a href="javascript:;" class="repeat-remove red plain">[x]</a></div>
+                    <blockquote>
+                        <span data-repeat-text="excerpt"></span>
+                        <br />
+                        <i>
+                            <span data-excerpt-page hidden></span>
+                            $if ctx.user:
+                                <a href="$ctx.user.key">$ctx.user.displayname</a> $_("noted:") "<span data-repeat-text="comment"></span>"
+                            $else:
+                                $:_("An anonymous note:") "<span data-repeat-text="comment"></span>"
+                        </i>
+                    </blockquote>
+                </div>
+            </template>
 
             $for i, excerpt in enumerate(work.excerpts):
-                <div class="formBack repeat-item">
+                <div class="formBack repeat-item" id="excerpts--$i">
                     <input type="hidden" name="work--excerpts--$i--pages" value="$excerpt.pages"/>
                     <input type="hidden" name="work--excerpts--$i--excerpt" value="$excerpt.excerpt"/>
                     <input type="hidden" name="work--excerpts--$i--comment" value="$excerpt.comment"/>

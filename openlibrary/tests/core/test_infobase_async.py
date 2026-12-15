@@ -56,3 +56,29 @@ async def test_get_redirect_location_reads_only_the_current_redirect(pg_db):
     assert await infobase_async.get_redirect_location("/short") == "/new"
     assert await infobase_async.get_redirect_location("/deleted") is None
     assert await infobase_async.get_redirect_location("/missing") is None
+
+
+@pytest.mark.asyncio
+async def test_latest_data_of_type_decodes_each_row(monkeypatch):
+    calls = []
+
+    async def fetch_all(query, params):
+        calls.append(params)
+        return [{"data": '{"key": "/languages/eng", "name": "English"}'}]
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+    monkeypatch.setitem(infobase_async._type_ids, "/type/language", 7)
+
+    assert await infobase_async.latest_data_of_type("/type/language", limit=5) == [{"key": "/languages/eng", "name": "English"}]
+    assert calls == [{"type_id": 7, "limit": 5}]
+
+
+@pytest.mark.asyncio
+async def test_latest_data_of_an_unknown_type_is_empty(monkeypatch):
+    async def no_type(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(infobase_async, "fetch_val", no_type)
+    monkeypatch.delitem(infobase_async._type_ids, "/type/nothing", raising=False)
+
+    assert await infobase_async.latest_data_of_type("/type/nothing") == []

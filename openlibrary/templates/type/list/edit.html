@@ -1,11 +1,16 @@
-$def with (lst, new=False, action=None, list_type='list')
+$def with (lst, new=False, action=None, list_type='list', community=False)
 $putctx('cssfile', 'list-edit')
 
 $code:
     if list_type == 'series':
         title = _("Create a series") if new else _("Editing series: %(list_name)s", list_name=lst.name)
     else:
-        title = _("Create a list") if new else _("Editing list: %(list_name)s", list_name=lst.name)
+        if not new:
+            title = _("Editing list: %(list_name)s", list_name=lst.name)
+        elif community:
+            title = _("Create a community list")
+        else:
+            title = _("Create a list")
 
 $var title: $title
 
@@ -20,7 +25,7 @@ $ can_save = True
         $if list_type == 'series':
             $(_("Create a series") if new else _("Edit Series"))
         $else:
-            $(_("Create a list") if new else _("Edit List"))
+            $(title if new else _("Edit List"))
     </h1>
 </div>
 
@@ -160,6 +165,11 @@ $jsdef lazy_thing_preview(key, render_fn_name):
         </div>
 
         <hr />
+
+        $if new and list_type == 'series':
+            <div>
+                <ol-button class="series-enumerate" variant="secondary" size="small">$_('Enumerate 1, 2, 3, ...')</ol-button>
+            </div>
 
         <ol class="list-edit__items multi-input-autocomplete multi-input-autocomplete--seeds">
             $if lst.seeds:

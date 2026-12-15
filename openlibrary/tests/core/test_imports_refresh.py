@@ -28,7 +28,7 @@ import web
 
 from openlibrary.core import db as core_db
 from openlibrary.core.db import get_db
-from openlibrary.core.imports import Batch
+from openlibrary.core.imports import Batch, ImportItem
 
 IMPORT_BATCH_DDL: Final = "CREATE TABLE import_batch (id integer primary key, name text, submitter text, submit_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP);"
 IMPORT_ITEM_DDL: Final = """
@@ -348,7 +348,7 @@ class TestBatchInserts:
         monkeypatch.setattr(batch_insert_db, "query", unexpected_query)
         result = getattr(batch, method)([])
         if method == "add_items":
-            assert result is None
+            assert result == 0
         else:
             assert result == {"added": 0, "refreshed": 0, "unchanged": 0, "skipped_in_flight": 0}
 
@@ -357,8 +357,8 @@ class TestLegacyBatchInserts:
     def test_legacy_and_dict_items_can_share_one_insert(self, batch_insert_db):
         batch = Batch.new("mixed-input")
         record = {"ia_id": "partner:1", "status": "needs_review", "submitter": "patron", "data": {"title": "A Book"}}
-        assert batch.add_items(["ocaid_1", record, "ocaid_1"]) is None
-        batch.add_items(["ocaid_1", "ocaid_2"])
+        assert batch.add_items(["ocaid_1", record, "ocaid_1"]) == 2
+        assert batch.add_items(["ocaid_1", "ocaid_2"]) == 1
 
         stored = rows(batch_insert_db)
         assert len(stored) == 3
@@ -453,3 +453,31 @@ class TestRetryFailed:
         batch = Batch.new("clean")
         batch.add_items([item("isbn:1", 1.0)])
         assert batch.retry_failed() == 0
+
+
+class TestPause:
+    def test_pending_items_move_to_needs_review(self, import_db):
+        batch = Batch.new("busy")
+        other = Batch.new("other")
+        batch.add_items([item("isbn:1", 1.0), item("isbn:2", 1.0)])
+        other.add_items([item("isbn:3", 1.0)])
+        import_db.update("import_item", where="ia_id='isbn:2'", status="created", ol_key="/books/OL1M", data=None)
+
+        assert batch.pause() == 1
+
+        r = rows(import_db)
+        assert r["isbn:1"].status == "needs_review"
+        assert json.loads(r["isbn:1"].data)["source_records"] == ["isbn:1"]
+        # Other statuses, and other batches' pending items, are left alone.
+        assert r["isbn:2"].status == "created"
+        assert r["isbn:3"].status == "pending"
+
+    def test_paused_item_is_no_longer_pending(self, import_db):
+        batch = Batch.new("busy")
+        batch.add_items([item("isbn:1", 1.0)])
+        fetched = ImportItem(next(iter(import_db.select("import_item"))))
+        assert fetched.is_pending()
+
+        batch.pause()
+
+        assert not fetched.is_pending()

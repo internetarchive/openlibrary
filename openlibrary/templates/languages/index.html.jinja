@@ -1,0 +1,21 @@
+{# Takes `languages` (the top languages, as `get_top_languages` returns them), `sort_menu` (a SortMenu) and `commify` (which localizes the counts). #}
+{% from "search/sort_options.html.jinja" import sort_options %}
+<div id="contentHead">
+    <h1>{{ _("Languages") }}</h1>
+</div>
+<div id="contentBody">
+    {{ sort_options(sort_menu) }}
+    <ul class="subjectList">
+        {% for lang in languages %}
+            <li>
+                <a href="{{ lang.key }}">{{ lang.name }}</a>
+                <span class="count">
+                    {# Avoid newlines in the <a> tags, since that renders as a trailing underline #}
+                    <a href="/search?q=language:{{ lang.marc_code }}">{{ ngettext("%(count)s work", "%(count)s works", lang.count, count=commify(lang.count)) }}</a>
+                    •
+                    <a href="/search?q=language:{{ lang.marc_code }}+ebook_access:[borrowable TO *]">{{ ngettext("%(count)s ebook edition", "%(count)s ebook editions", lang.ebook_edition_count, count=commify(lang.ebook_edition_count)) }}</a>
+                </span>
+            </li>
+        {% endfor %}
+    </ul>
+</div>

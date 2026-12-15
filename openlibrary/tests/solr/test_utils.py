@@ -6,6 +6,7 @@ from httpx import ConnectError, Response
 
 from openlibrary.solr import utils
 from openlibrary.solr.utils import SolrUpdateRequest, solr_update
+from openlibrary.utils.retry import MaxRetriesExceeded
 
 
 class TestSolrUpdate:
@@ -112,6 +113,19 @@ class TestSolrUpdate:
             SolrUpdateRequest(commit=True),
             solr_base_url="http://localhost:8983/solr/foobar",
         )
+
+        assert mock_post.call_count > 1
+
+    async def test_solr_offline_raises_when_requested(self, monkeypatch, monkeytime):
+        mock_post = AsyncMock(side_effect=ConnectError("", request=MagicMock()))
+        monkeypatch.setattr(utils.get_httpx_client(), "post", mock_post)
+
+        with pytest.raises(MaxRetriesExceeded):
+            await solr_update(
+                SolrUpdateRequest(commit=True),
+                solr_base_url="http://localhost:8983/solr/foobar",
+                raise_on_failure=True,
+            )
 
         assert mock_post.call_count > 1
 

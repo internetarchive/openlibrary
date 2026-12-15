@@ -1,6 +1,7 @@
 """py.test tests for addbook"""
 
 import datetime as dt
+import io
 from unittest.mock import Mock
 
 import pytest
@@ -13,7 +14,7 @@ from openlibrary.core.models import User
 from openlibrary.mocks.mock_infobase import MockSite
 from openlibrary.utils.request_context import site
 
-from .. import addbook
+from .. import addbook, models
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +22,7 @@ def initialized_site(monkeypatch):
     current = MockSite()
     monkeypatch.setattr(web.ctx, "site", current, raising=False)
     token = site.set(current)
+    models.setup()
     yield
     site.reset(token)
 
@@ -57,6 +59,102 @@ class TestSaveBookHelper:
         assert f({}) == {}
         assert f({"authors": []}) == {}
         assert f({"authors": [{"type": "/type/author_role"}]}) == {}
+
+    @pytest.mark.parametrize(
+        ("posted", "expected"),
+        [
+            (["", "/tags/OL1T", "/tags/OL2T"], [{"key": "/tags/OL1T"}, {"key": "/tags/OL2T"}]),
+            (["", "/tags/OL1T", "/tags/OL1T"], [{"key": "/tags/OL1T"}]),
+            ([""], None),
+        ],
+    )
+    def test_genres(self, monkeypatch, posted, expected):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(addbook, "get_tags_of_type", lambda fld: [web.storage(key="/tags/OL1T"), web.storage(key="/tags/OL2T")])
+        work = addbook.SaveBookHelper(None, None).process_work(web.storage({"genres": posted}))
+        assert "genres" in work
+        assert work.genres == expected
+
+    def test_genres_outside_the_vocabulary_are_refused_unless_already_saved(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(addbook, "get_tags_of_type", lambda fld: [web.storage(key="/tags/OL1T")])
+        saved = web.storage(key="/works/OL1W", genres=[{"key": "/tags/OL5T"}])
+        helper = addbook.SaveBookHelper(saved, None)
+        work = helper.process_work(web.storage({"genres": ["", "/tags/OL1T", "/tags/OL5T"]}))
+        assert work.genres == [{"key": "/tags/OL1T"}, {"key": "/tags/OL5T"}]
+        for stray in ("/tags/OL9T", "/people/foo"):
+            with pytest.raises(addbook.ValidationException):
+                helper.process_work(web.storage({"genres": ["", stray]}))
+
+    @pytest.mark.parametrize(
+        ("body", "expected"),
+        [
+            (b"work--title=A&work--genres=&work--genres=%2Ftags%2FOL1T&work--genres=%2Ftags%2FOL2T", ["", "/tags/OL1T", "/tags/OL2T"]),
+            (b"work--title=A&work--genres=", [""]),
+            (b"work--title=A", None),
+        ],
+    )
+    def test_the_edit_form_keeps_every_posted_genre(self, monkeypatch, body, expected):
+        env = {
+            "REQUEST_METHOD": "POST",
+            "CONTENT_TYPE": "application/x-www-form-urlencoded",
+            "CONTENT_LENGTH": str(len(body)),
+            "wsgi.input": io.BytesIO(body),
+        }
+        monkeypatch.setattr(web.ctx, "env", env, raising=False)
+        # web.py keeps the parsed body on ctx; each case is a new request.
+        monkeypatch.delattr(web.ctx, "data", raising=False)
+        i = addbook.edit_form_input()
+        assert i["work--title"] == "A"
+        assert i.get("work--genres") == expected
+
+    @pytest.mark.parametrize("url", ["javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "//example.com/"])
+    def test_links_must_be_http_urls(self, monkeypatch, url):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url=url)]
+        helper = addbook.SaveBookHelper(None, None)
+        with pytest.raises(addbook.ValidationException):
+            helper.process_work(web.storage({"links": links}))
+        with pytest.raises(addbook.ValidationException):
+            helper.process_edition(web.storage({"links": links}))
+
+    def test_http_links_are_kept(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url="https://example.com/"), web.storage(title="Old", url="http://example.org/")]
+        helper = addbook.SaveBookHelper(None, None)
+        assert helper.process_work(web.storage({"links": links})).links == links
+        assert helper.process_edition(web.storage({"links": links})).links == links
+
+    def test_genres_not_posted_are_left_alone(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        assert "genres" not in addbook.SaveBookHelper(None, None).process_work(web.storage({"title": "A"}))
+
+    @pytest.mark.parametrize(("saved_ocaid", "copied"), [(None, True), ("homesteaders0000jose", False)])
+    def test_adding_an_ocaid_copies_the_scan_cover(self, monkeypatch, saved_ocaid, copied):
+        admin = mock_user()
+        admin.is_admin = lambda: True
+        monkeypatch.setattr(accounts, "get_current_user", lambda: admin)
+        calls = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: calls.append(edition.key))
+        site.get().save_many(
+            [
+                {"type": {"key": "/type/work"}, "key": "/works/OL1W", "title": "Homesteaders"},
+                {"type": {"key": "/type/edition"}, "key": "/books/OL1M", "title": "Homesteaders", "works": [{"key": "/works/OL1W"}]}
+                | ({"ocaid": saved_ocaid} if saved_ocaid else {}),
+            ]
+        )
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Homesteaders",
+                "edition--title": "Homesteaders",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--ocaid": "homesteaders0000jose",
+            }
+        )
+        addbook.SaveBookHelper(site.get().get("/works/OL1W"), site.get().get("/books/OL1M")).save(formdata)
+        assert site.get().get("/books/OL1M").ocaid == "homesteaders0000jose"
+        assert calls == (["/books/OL1M"] if copied else [])
 
     def test_editing_orphan_creates_work(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
@@ -257,6 +355,154 @@ class TestSaveBookHelper:
 
         assert site.get().get("/works/OL1W").title == "Original Work Title"
         assert site.get().get("/books/OL1M").title == "Modified Edition Title"
+
+    def test_process_edition_treats_empty_weight_and_dimensions_as_cleared(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+
+        s = addbook.SaveBookHelper(None, None)
+        edition = s.process_edition(web.storage({"weight": None, "physical_dimensions": None}))
+
+        assert edition.weight is None
+        assert edition.physical_dimensions is None
+
+    def test_clearing_weight_and_dimensions_without_units(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+
+        site.get().save_many(
+            [
+                {
+                    "type": {"key": "/type/work"},
+                    "key": "/works/OL1W",
+                    "title": "Original Work Title",
+                },
+                {
+                    "type": {"key": "/type/edition"},
+                    "key": "/books/OL1M",
+                    "title": "Original Edition Title",
+                    "works": [{"key": "/works/OL1W"}],
+                    "weight": "0.000",
+                    "physical_dimensions": "9 x 6 x 1 inches",
+                },
+            ]
+        )
+
+        work = site.get().get("/works/OL1W")
+        edition = site.get().get("/books/OL1M")
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Original Work Title",
+                "edition--title": "Modified Edition Title",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--weight--value": "",
+                "edition--physical_dimensions--units": "inches",
+                "edition--physical_dimensions--height": "",
+                "edition--physical_dimensions--width": "",
+                "edition--physical_dimensions--depth": "",
+            }
+        )
+
+        s = addbook.SaveBookHelper(work, edition)
+        s.save(formdata)
+
+        saved_edition = site.get().get("/books/OL1M")
+        assert saved_edition.title == "Modified Edition Title"
+        assert saved_edition.weight is None
+        assert saved_edition.physical_dimensions is None
+
+    def test_unparseable_weight_and_dimensions_survive_unrelated_edit(self, monkeypatch):
+        """Values the form can't display render as empty inputs; saving must not wipe them."""
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+
+        site.get().save_many(
+            [
+                {
+                    "type": {"key": "/type/work"},
+                    "key": "/works/OL1W",
+                    "title": "Original Work Title",
+                },
+                {
+                    "type": {"key": "/type/edition"},
+                    "key": "/books/OL1M",
+                    "title": "Original Edition Title",
+                    "works": [{"key": "/works/OL1W"}],
+                    "weight": "about 2 lbs",
+                    "physical_dimensions": "24 cm",
+                },
+            ]
+        )
+
+        work = site.get().get("/works/OL1W")
+        edition = site.get().get("/books/OL1M")
+        # What the browser posts: empty inputs, plus the default "centimeters" radio
+        # the template checks when it can't parse the stored dimensions.
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Original Work Title",
+                "edition--title": "Modified Edition Title",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--weight--value": "",
+                "edition--physical_dimensions--units": "centimeters",
+                "edition--physical_dimensions--height": "",
+                "edition--physical_dimensions--width": "",
+                "edition--physical_dimensions--depth": "",
+            }
+        )
+
+        s = addbook.SaveBookHelper(work, edition)
+        s.save(formdata)
+
+        saved_edition = site.get().get("/books/OL1M")
+        assert saved_edition.title == "Modified Edition Title"
+        assert saved_edition.weight == "about 2 lbs"
+        assert saved_edition.physical_dimensions == "24 cm"
+
+    def test_clearing_weight_with_unit_checked_and_replacing_unparseable_dimensions(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+
+        site.get().save_many(
+            [
+                {
+                    "type": {"key": "/type/work"},
+                    "key": "/works/OL1W",
+                    "title": "Original Work Title",
+                },
+                {
+                    "type": {"key": "/type/edition"},
+                    "key": "/books/OL1M",
+                    "title": "Original Edition Title",
+                    "works": [{"key": "/works/OL1W"}],
+                    "weight": "300 grams",
+                    "physical_dimensions": "24 cm",
+                },
+            ]
+        )
+
+        work = site.get().get("/works/OL1W")
+        edition = site.get().get("/books/OL1M")
+        # The browser still posts the checked unit radio for an emptied weight.
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Original Work Title",
+                "edition--title": "Original Edition Title",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--weight--value": "",
+                "edition--weight--units": "grams",
+                "edition--physical_dimensions--units": "centimeters",
+                "edition--physical_dimensions--height": "24",
+                "edition--physical_dimensions--width": "16",
+                "edition--physical_dimensions--depth": "2",
+            }
+        )
+
+        s = addbook.SaveBookHelper(work, edition)
+        s.save(formdata)
+
+        saved_edition = site.get().get("/books/OL1M")
+        assert saved_edition.weight is None
+        assert saved_edition.physical_dimensions == "24 x 16 x 2 centimeters"
 
     def test_editing_work_and_edition(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
@@ -974,6 +1220,31 @@ class TestSiteContextMigration:
         assert current.changesets[-1]["kind"] == "add-book"
         assert current.changesets[-1]["comment"] == "Saved book"
         assert dict(web.ctx.headers)["Location"].endswith("/edit?mode=add-work")
+
+    @pytest.mark.parametrize("matched_work", [False, True])
+    def test_add_book_with_an_ocaid_copies_the_scan_cover(self, current, monkeypatch, matched_work):
+        form = {
+            "book_title": "New book",
+            "publisher": "Publisher",
+            "publish_date": "2020",
+            "authors--0--author--key": "/authors/OL9A",
+            "author_names--0": "Author",
+            "id_name": "ocaid",
+            "id_value": "newbook0000auth",
+        }
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, **form))
+        current.save_many(
+            [
+                {"type": {"key": "/type/author"}, "key": "/authors/OL9A", "name": "Author"},
+                {"type": {"key": "/type/work"}, "key": "/works/OL5W", "title": "New book"},
+            ]
+        )
+        monkeypatch.setattr(delegate.pages["/books/add"][None], "find_matches", lambda self, i: current.get("/works/OL5W") if matched_work else None)
+        copied = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: copied.append((edition.key, edition.ocaid)))
+        with pytest.raises(web.HTTPError, match="303 See Other"):
+            delegate.pages["/books/add"][None]().POST()
+        assert copied == [("/books/OL1M", "newbook0000auth")]
 
     @pytest.mark.parametrize(
         ("handler", "key", "type_"),

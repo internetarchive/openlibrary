@@ -30,10 +30,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      infobase:
+      valkey:
         condition: service_started
-      mockservices:
-        condition: service_healthy
 
   fast_web:
     build:
@@ -61,6 +59,9 @@ services:
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+    depends_on:
+      valkey:
+        condition: service_started
 
   solr:
     environment:
@@ -124,7 +125,9 @@ services:
       - ./docker/ol-db-init.sh:/docker-entrypoint-initdb.d/ol-db-init.sh
       - ol-postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # TCP, not the unix socket: the entrypoint's temporary init server only listens on the socket,
+      # so a socket check goes healthy before the real server accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 30s
       start_interval: 1s
       start_period: 20s
@@ -148,30 +151,6 @@ services:
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
-
-  infobase:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.oldev
-    # Commented out because not needed for most dev work, and 7000 conflicts
-    # with OS port on Mac. Uncomment if you need to test infobase directly.
-    # Mac users can do eg "7070:7000" to change the port used on the host
-    # machine to avoid conflicts.
-    # See https://github.com/internetarchive/openlibrary/issues/6315
-    # ports:
-    #  - 7000:7000
-    volumes:
-      # nocopy to avoid initialization race conditions with other services --
-      # see comment on web.volumes
-      - type: volume
-        source: ol-vendor
-        target: /openlibrary/vendor
-        volume:
-          nocopy: true
-      - ${OL_MOUNT_DIR:-.}:/openlibrary
-    depends_on:
-      db:
-        condition: service_healthy
 
   home:
     image: "${OLIMAGE:-oldev:latest}"
@@ -232,6 +211,9 @@ services:
       # use python, which is always present in the python:3.14-slim base, instead.
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=2)"]
       interval: 10s
+      # Probe every 500ms while starting so `web` (depends_on: service_healthy)
+      # isn't held back by a full healthcheck interval; then fall back to `interval`.
+      start_interval: 500ms
       start_period: 5s
       timeout: 3s
       retries: 5

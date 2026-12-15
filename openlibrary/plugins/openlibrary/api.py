@@ -594,11 +594,11 @@ class opds_home(delegate.page):
             if is_bot():
                 key += ".bot"
 
-            mc = cache.memcache_memoize(build_homepage, key, timeout=five_minutes, prethread=caching_prethread())
+            mc = cache.background_memoize(build_homepage, key, timeout=five_minutes, prethread=caching_prethread())
             page = mc()
 
             if not page:
-                mc.memcache_delete_by_args()
+                mc.cache_delete_by_args()
                 mc()
 
             return page

@@ -134,7 +134,7 @@ if [[ $MANUAL_NODE_EXPORTER == 'true' ]]; then
       -v /:/host:ro \
       --log-opt max-size=512m \
       --log-opt max-file=4 \
-      prom/node-exporter:v1.12.1 \
+      prom/node-exporter:v1.13.1 \
       --path.procfs=/host/proc \
       --path.sysfs=/host/sys \
       --path.rootfs=/host \

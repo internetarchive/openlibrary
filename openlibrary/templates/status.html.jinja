@@ -1,0 +1,71 @@
+{# Takes `search` (SearchStatus), `local_dev`, `status` (dict), `dev_merged_status` (DevMergedStatus or None), `is_maintainer`, `has_testing_state`, `show_testing`, `jenkins_job_url` and `vue_component_html` #}
+{% from "search/search_status.html.jinja" import search_status %}
+<div class="ol-page ol-page--medium">
+    <header class="ol-page-header">
+        <h1 class="ol-page-header__title">{{ _("Server status") }}</h1>
+    </header>
+    {# Unknown means nothing saves progress to this server's memcache, as on testing. Local dev keeps it, to work on. #}
+    {% if search.state != "unknown" or local_dev %}
+        <section class="ol-section ol-section--major" aria-labelledby="status-search">
+            <div class="ol-section__header">
+                <h2 class="ol-section__title" id="status-search">{{ _("Search") }}</h2>
+            </div>
+            {{ search_status(search, "section") }}
+        </section>
+    {% endif %}
+    {% if show_testing %}
+        <section class="ol-section ol-section--ruled">
+            {% include "TestingEnvironment.html.jinja" %}
+        </section>
+    {% elif has_testing_state %}
+        <div class="ol-message">{{ _("The testing environment panel is only visible to maintainers.") }}</div>
+    {% endif %}
+    {% if dev_merged_status %}
+        <section class="ol-section ol-section--ruled ol-section--split"
+                 aria-labelledby="status-build">
+            <div class="ol-section__header">
+                <h2 class="ol-section__title" id="status-build">{{ _("Last Build Result") }}</h2>
+                <a class="ol-section__link"
+                   href="{{ dev_merged_status.get_github_search_link() }}">{{ _("View PRs on GitHub") }}</a>
+            </div>
+            <div class="status-build">
+                <pre>{{ dev_merged_status.git_status }}</pre>
+                <ul class="ol-item-list">
+                    {% for pr_status in dev_merged_status.pr_statuses %}
+                        <li class="ol-item status-build__pr">
+                            <div class="ol-item__text">
+                                {% if pr_status.link %}
+                                    <a href="{{ pr_status.link }}">#{{ pr_status.pull_id }}: {{ pr_status.name }}</a>
+                                {% else %}
+                                    <code>{{ pr_status.pull_line }}</code>
+                                {% endif %}
+                                <details>
+                                    <summary><code>{{ pr_status.status }}</code></summary>
+                                    <pre>{{ pr_status.body }}</pre>
+                                </details>
+                            </div>
+                            {% if pr_status.merge_failed %}<span class="status-build__failed">{{ _("Merge failed") }}</span>{% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+                <pre>{{ dev_merged_status.footer }}</pre>
+            </div>
+        </section>
+    {% endif %}
+    <section class="ol-section ol-section--ruled ol-section--split"
+             aria-labelledby="status-system">
+        <div class="ol-section__header">
+            <h2 class="ol-section__title" id="status-system">{{ _("System information") }}</h2>
+        </div>
+        <dl class="ol-meta-list">
+            {% for name, value in status.items() %}
+                <div class="ol-meta-list__row">
+                    <dt>{{ name }}</dt>
+                    <dd>
+                        {{ value }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </section>
+</div>

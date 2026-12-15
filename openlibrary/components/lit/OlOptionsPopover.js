@@ -6,6 +6,7 @@ import { FILTER_THRESHOLD } from './utils/filter-threshold.js';
 import './OlIcon.js';
 import './OlPopover.js';
 import { menuRow } from './control-styles.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 let _idCounter = 0;
 
@@ -236,13 +237,32 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
                 background: var(--color-control-selected-bg-hover);
             }
 
+            /* Drawn rather than native, to match .ol-choice__input in
+           choice-list.css: an input's edge at rest, the primary fill and a
+           white dot when picked. */
             .item-radio {
+                appearance: none;
                 flex-shrink: 0;
+                box-sizing: border-box;
                 width: 16px;
                 height: 16px;
                 margin: 0;
-                accent-color: var(--color-primary);
+                border: var(--border-width-control) solid var(--color-input-border);
+                border-radius: var(--border-radius-circle);
+                background: var(--color-surface);
                 cursor: pointer;
+            }
+
+            .item-radio:checked {
+                border-color: var(--color-primary);
+                background: radial-gradient(circle, var(--color-on-primary) 3px, var(--color-primary) 3.5px);
+            }
+
+            /* The system draws its own radio where author colours are dropped. */
+            @media (forced-colors: active) {
+                .item-radio {
+                    appearance: auto;
+                }
             }
 
             .item-radio:focus-visible {
@@ -289,8 +309,8 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
         this.label = '';
         this.heading = '';
         this.searchThreshold = FILTER_THRESHOLD;
-        this.placeholder = 'Filter…';
-        this.noMatchesLabel = 'No matches';
+        this.placeholder = _('Filter…');
+        this.noMatchesLabel = _('No matches');
         this.showSelection = false;
         this._query = '';
         this._panelId = `ol-options-popover-${++_idCounter}`;
@@ -357,6 +377,20 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
                 ${this._renderPanel()}
             </ol-popover>
         `;
+    }
+
+    /**
+     * Focus the trigger, as `focus()` on a native `<select>` would. The trigger
+     * is a light-DOM child, so the host has nothing of its own to focus.
+     *
+     * @override
+     * @param {FocusOptions} [options]
+     * @returns {void}
+     */
+    focus(options) {
+        const trigger = this.querySelector(':scope > [slot="trigger"]');
+        if (trigger) trigger.focus(options);
+        else super.focus(options);
     }
 
     /**

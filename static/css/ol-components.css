@@ -12,6 +12,9 @@
  * tag so a server-rendered control looks right on first paint
  * (<ol-button>, keyed on :not(:defined)).
  *
+ * Also here: light-DOM classes every page can use, such as .text-button, so a
+ * template doesn't depend on which page-* bundle it lands in.
+ *
  * What does NOT belong here: page-specific styles, shadow-DOM component
  * internals (those ship inside the component's JS).
  */
@@ -23,6 +26,7 @@
 @import "components/ol-shelf-button.css";
 @import "components/popover-menu.css";
 @import "components/ol-tabs.css";
+@import "components/text-button.css";
 
 /* Pre-hydration sizing for shadow-DOM web components. These rules apply
    only until the component upgrades and renders its own shadow root. */

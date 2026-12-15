@@ -1,5 +1,5 @@
 import { childlessElem, multiChildElem, elemWithDescendants } from './sample-html/utils-test-data';
-import { removeChildren, queueAction } from '../../../openlibrary/plugins/openlibrary/js/utils';
+import { initPendingActionBanner, removeChildren, queueAction } from '../../../openlibrary/plugins/openlibrary/js/utils';
 
 describe('`removeChildren()` tests', () => {
     it('changes nothing if element has no children', () => {
@@ -132,5 +132,44 @@ describe('`queueAction()` tests', () => {
         const decodedData = JSON.parse(decodeURIComponent(cookieValueString));
 
         expect(decodedData).toEqual(expectedData);
+    });
+});
+
+describe('`initPendingActionBanner()` tests', () => {
+    let originalCookie;
+
+    beforeAll(() => {
+        originalCookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie') || Object.getOwnPropertyDescriptor(HTMLDocument.prototype, 'cookie');
+    });
+
+    beforeEach(() => {
+        Object.defineProperty(document, 'cookie', {
+            value: 'pending_action=queued',
+            writable: true,
+            configurable: true
+        });
+        document.body.innerHTML = `
+            <ol-banner dismissible id="pending-action-container">
+                <span><a href="/works/OL1W" class="pending-action-link">Continue</a></span>
+            </ol-banner>`;
+        initPendingActionBanner(document.getElementById('pending-action-container'));
+    });
+
+    afterAll(() => {
+        if (originalCookie) {
+            Object.defineProperty(document, 'cookie', originalCookie);
+        }
+    });
+
+    it('forgets the pending action when the banner is dismissed', () => {
+        document.getElementById('pending-action-container').dispatchEvent(new CustomEvent('ol-banner-dismiss'));
+        expect(document.cookie).toBe('pending_action=; path=/; max-age=0; samesite=lax');
+    });
+
+    it('forgets the pending action when the patron follows the link', () => {
+        const link = document.querySelector('.pending-action-link');
+        link.addEventListener('click', e => e.preventDefault());
+        link.click();
+        expect(document.cookie).toBe('pending_action=; path=/; max-age=0; samesite=lax');
     });
 });

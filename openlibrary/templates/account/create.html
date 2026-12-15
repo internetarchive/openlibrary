@@ -2,15 +2,6 @@ $def with (form, pd_options=[])
 
 $putctx("cssfile", "signup")
 
-$ i18n_strings = {
-    $ "invalid_email_format": _("Must be a valid email address"),
-    $ "username_length_err": _("Must be between 3 and 20 characters"),
-    $ "username_char_err": _("Username may only contain numbers, letters, - or _"),
-    $ "password_length_err": _("Must be between 3 and 20 characters"),
-    $ "missing_pda_err": _("A qualifying program must be selected"),
-    $ "loading_text": _("Loading...")
-    $ }
-
 $# :param openlibrary.plugins.upstream.forms.RegisterForm form:
 
 $var title: $_("Sign Up to Open Library")
@@ -48,7 +39,6 @@ $var title: $_("Sign Up to Open Library")
                     <div class="ol-signup-form__icon-wrap">
                         <img src="/static/images/bubble-loader.svg" class="ol-signup-form__icon ol-signup-form__icon--loading" title="$_('Loading...')" alt="$_('Loading...')" style="display:none"/>
                         $# Wrapped so signup.js can keep show()/hide()-ing a single element:
-                        $# jQuery toggles the inline style, which the macro cannot emit.
                         <span class="ol-signup-form__icon ol-signup-form__icon--success" style="display:none">$:macros.icon("circle-check", label=_('Success!'))</span>
                     </div>
             </div>
@@ -61,7 +51,7 @@ $var title: $_("Sign Up to Open Library")
         <p>$:_("You are already logged into Open Library as %(user)s.", user=str(user_link()))</p>
         <p>$:_('If you\'d like to create a new, different Open Library account, you\'ll need to <a href="javascript:;" onclick="document.forms[\'hamburger-logout\'].submit()">log out</a> and start the signup process afresh.')</p>
     $else:
-        <form id="register" class="olform create create-form" name="signup" method="post" data-i18n="$json_encode(i18n_strings)" action="">
+        <form id="register" class="olform create create-form" name="signup" method="post" action="">
             $if form.note:
                 <div class="flash-messages">
                     <div class="error ol-signup-form__info-box">
@@ -101,13 +91,14 @@ $var title: $_("Sign Up to Open Library")
                 <button type="submit" name="signup" id="signup" class="cta-btn cta-btn--primary">$_("Sign Up with Email")</button>
                 <small class="ol-signup-form__tos">$:_('By signing up, you agree to the Internet Archive\'s <a class="ol-signup-form__link" href="//archive.org/about/terms.php" target="_blank" rel="noopener noreferrer">Terms of Service</a>.')</small>
                 <p class="ol-signup-form__login-hint">$:_('Already have an account? <a href="/account/login">Log in</a>')</p>
-                $ sitekey = classes = callback = ''
                 $if form.has_recaptcha:
-                    $ callback = "data-callback=submitCreateAccountForm"
-                    $ classes = 'g-recaptcha'
-                    $ sitekey = "data-sitekey=%s" % form['recaptcha'].public_key
                     $:render_template("recaptcha", form['recaptcha'].public_key, error=None, invisible=True)
-                    <div class="$classes" $sitekey $callback data-size="invisible"></div>
+                    <div class="g-recaptcha"
+                         data-sitekey="$form['recaptcha'].public_key"
+                         data-size="invisible"
+                         data-callback="submitCreateAccountForm"
+                         data-error-callback="handleSignupCaptchaFailure"
+                         data-expired-callback="handleSignupCaptchaFailure"></div>
             </div>
         </form>
     </div>

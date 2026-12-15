@@ -365,18 +365,32 @@ class Edition(models.Edition):
         w = self.weight
         return w and UnitParser(["value"]).parse(w)
 
+    def get_weight_display(self) -> str | None:
+        """The weight as stored, with its unit translated, e.g. "270 grams"."""
+        return translate_units(self.weight)
+
     def set_weight(self, w):
-        self.weight = w and UnitParser(["value"]).format(w)
+        if w:
+            self.weight = UnitParser(["value"]).format(w)
+        elif (self.get_weight() or {}).get("value"):
+            # Only clear a weight the edit form displayed; one it can't parse renders as empty.
+            self.weight = None
 
     def get_physical_dimensions(self):
         d = self.physical_dimensions
         return d and UnitParser(["height", "width", "depth"]).parse(d)
 
+    def get_physical_dimensions_display(self) -> str | None:
+        """The dimensions as stored, with their unit translated, e.g. "21 x 14 x 2 centimeters"."""
+        return translate_units(self.physical_dimensions)
+
     def set_physical_dimensions(self, d):
-        # don't overwrite physical dimensions if nothing was passed in - there
-        # may be dimensions in the database that don't conform to the d x d x d format
+        fields = ["height", "width", "depth"]
         if d:
-            self.physical_dimensions = UnitParser(["height", "width", "depth"]).format(d)
+            self.physical_dimensions = UnitParser(fields).format(d)
+        elif any((self.get_physical_dimensions() or {}).get(f) for f in fields):
+            # Only clear dimensions the edit form displayed; ones like "24 cm" render as empty.
+            self.physical_dimensions = None
 
     def get_toc_text(self) -> str:
         if toc := self.get_table_of_contents():
@@ -523,7 +537,7 @@ class Author(models.Author):
     async def get_work_count(self):
         """Returns the number of works by this author."""
         # TODO: avoid duplicate works_by_author calls
-        result = await works_by_author_async(self.get_olid(), rows=0)
+        result = await works_by_author_async(self.get_olid(), rows=0, request_label="AUTHOR_WORK_COUNT")
         return result.num_found
 
     def as_fake_solr_record(self):
@@ -752,11 +766,16 @@ class Work(models.Work):
 
     first_publish_year = property(lambda self: self._solr_data.get("first_publish_year"))
 
-    def get_edition_covers(self):
+    def get_edition_covers(self) -> list[tuple[Edition, Image]]:
+        """Each edition's cover that the work doesn't have itself, with the edition it came from."""
         editions = site.get().get_many(site.get().things({"type": "/type/edition", "works": self.key, "limit": 1000}))
-        existing = {int(c.id) for c in self.get_covers()}
-        covers = [e.get_cover() for e in editions]
-        return [c for c in covers if c and int(c.id) not in existing]
+        seen = {int(c.id) for c in self.get_covers(use_solr=False)}
+        found = []
+        for edition in editions:
+            if (cover := edition.get_cover()) and int(cover.id) not in seen:
+                seen.add(int(cover.id))
+                found.append((edition, cover))
+        return found
 
     def as_fake_solr_record(self):
         record = {
@@ -896,6 +915,24 @@ class UnitParser:
         rx = re.compile(pattern)
         m = rx.match(s)
         return m and web.storage(zip(self.fields + ["units"], m.groups()))
+
+
+def translate_units(value: str | None) -> str | None:
+    """A stored weight or dimensions value with its unit translated, e.g. "270 grams"."""
+    if not value:
+        return value
+    head, sep, unit = value.rpartition(" ")
+    labels = {
+        # NOTE: A dimensions unit, shown after the numbers, e.g. "21 x 14 x 2 centimeters".
+        "centimeters": _("centimeters"),
+        "inches": _("inches"),
+        # NOTE: A weight unit, shown after the number, e.g. "270 grams".
+        "grams": _("grams"),
+        "kilos": _("kilos"),
+        "ounces": _("ounces"),
+        "pounds": _("pounds"),
+    }
+    return head + sep + labels.get(unit, unit)
 
 
 class Changeset(client.Changeset):

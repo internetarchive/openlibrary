@@ -1,6 +1,7 @@
 # This will be moved to core soon.
 import json
 
+from infogami import config
 from openlibrary.plugins.openlibrary import connection as connections
 
 
@@ -125,3 +126,16 @@ class TestMigrationMiddleware:
         add(OL2W)
 
         assert get("/works/OL2W") == OL2W
+
+
+class TestOLConnection:
+    def test_connects_in_process(self, monkeypatch):
+        monkeypatch.setattr(config, "memcache_servers", None, raising=False)
+        monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
+        monkeypatch.setattr(connections, "_update_infobase_config", lambda: None)
+        calls = []
+        monkeypatch.setattr(connections.client, "connect", lambda **kwargs: calls.append(kwargs) or object())
+
+        connections.OLConnection()
+
+        assert [call["type"] for call in calls] == ["local"]

@@ -14,3 +14,8 @@
     display: flex;
   }
 }
+
+/* More / Less under a search facet. */
+.facetMoreLess .text-button {
+  text-decoration: none;
+}

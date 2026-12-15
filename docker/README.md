@@ -8,7 +8,7 @@ This guide covers everything Docker-related for local Open Library development. 
 
 - Docker Engine: <https://docs.docker.com/engine/install/#server>
 
-**Windows** and **macOS** users should use `Docker Desktop`.
+**Windows** and **macOS** users should use `Docker Desktop`. On Windows, turn on WSL2 integration and [clone the repository inside WSL2](https://docs.openlibrary.org/developers/tools/git.html#windows-clone-inside-wsl2-recommended).
 
 - Docker Desktop: <https://docs.docker.com/get-docker/>
 
@@ -29,7 +29,7 @@ Linux users, note the lack of `sudo` before `docker run hello-world`. See the [L
 ## Prepare your system
 
 > [!IMPORTANT]
-> **Windows** users should see [Fix line endings, symlinks, and git submodules](https://docs.openlibrary.org/developers/tools/git.html#fix-line-endings-symlinks-and-git-submodules-only-for-windows-users-not-using-a-linux-vm). Skipping those steps will likely prevent the containers from coming up.
+> **Windows** users should [clone and run Open Library inside WSL2](https://docs.openlibrary.org/developers/tools/git.html#windows-clone-inside-wsl2-recommended), not from a Windows folder. If you already cloned with Git for Windows, see [Fix line endings, symlinks, and git submodules](https://docs.openlibrary.org/developers/tools/git.html#fix-line-endings-symlinks-and-git-submodules-only-for-windows-users-not-using-a-linux-vm). Otherwise the containers will likely not come up.
 
 We recommend adjusting Docker's resource settings to use at least 4GB of RAM and 2GB of swap. The defaults of 2GB RAM and 1GB swap are likely to cause the error `Killed` when running `build-assets` to build JS dependencies.
 
@@ -61,13 +61,7 @@ docker compose run --rm home npm run watch
 
 This is especially likely on a first checkout or when setting up on a new machine.
 
-You will know the environment is done loading when the text stops furiously scrolling by and you see the following repeating every few seconds on the console:
-
-```log
-infobase_1      | 172.19.0.5:45716 - - [16/Feb/2023 16:54:10] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-infobase_1      | 172.19.0.5:45730 - - [16/Feb/2023 16:54:15] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-infobase_1      | 172.19.0.5:41790 - - [16/Feb/2023 16:54:20] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-```
+You will know the environment is done loading when the text stops furiously scrolling by.
 
 At this point, visit <http://localhost:8080> and you should see the Open Library banner image with "development version" emblazoned upon it to signify that it's running from your local development server.
 
@@ -76,7 +70,6 @@ This exposes the following ports:
 | Port | Service                |
 | ---- | ---------------------- |
 | 8080 | Open Library main site |
-| 7000 | Infobase               |
 | 8983 | Solr                   |
 | 7075 | Cover store            |
 
@@ -137,7 +130,7 @@ bash scripts/fully_reset_environment.sh
 
 These errors may appear in different containers or with different file names, but look for file-not-found type errors where `\r` is in the filename, or there's `exec`, a path that seems to exist, and a `no such file or directory` error, e.g. `openlibrary-web-1 | exec docker/ol-web-start.sh: no such file or directory`
 
-The likely cause here is that text files were given CRLF line endings during cloning+checkout. See [Fix line endings, symlinks, and git submodules](https://docs.openlibrary.org/developers/tools/git.html#fix-line-endings-symlinks-and-git-submodules-only-for-windows-users-not-using-a-linux-vm).
+The likely cause here is that text files were given CRLF line endings during cloning+checkout, usually by Git for Windows. See [Fix line endings, symlinks, and git submodules](https://docs.openlibrary.org/developers/tools/git.html#fix-line-endings-symlinks-and-git-submodules-only-for-windows-users-not-using-a-linux-vm), or [clone again inside WSL2](https://docs.openlibrary.org/developers/tools/git.html#windows-clone-inside-wsl2-recommended).
 
 Note: after fixing this error, be on the lookout for another error that will appear almost immediately after running `docker compose up` that mentions something about the `role` of `openlibrary` not existing. Read on for how to address that.
 
@@ -162,7 +155,7 @@ cd path/to/your/cloned/openlibrary
 git submodule init; git submodule sync; git submodule update
 ```
 
-Windows users may need to see [Fix line endings, symlinks, and git submodules](https://docs.openlibrary.org/developers/tools/git.html#fix-line-endings-symlinks-and-git-submodules-only-for-windows-users-not-using-a-linux-vm).
+On Windows, this can also mean the `infogami` symlink was checked out as a text file. See [Fix line endings, symlinks, and git submodules](https://docs.openlibrary.org/developers/tools/git.html#fix-line-endings-symlinks-and-git-submodules-only-for-windows-users-not-using-a-linux-vm).
 
 ### "no configuration file provided: not found" when running `docker compose <command>`
 
