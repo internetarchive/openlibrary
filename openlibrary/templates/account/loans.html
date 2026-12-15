@@ -1,12 +1,12 @@
-$def with (user, loans, history_docs=None, current_page=1, show_next=False, ia_base_url="", provider_unreachable=[], provider_unauthorized=[])
+$def with (user, loans, history_docs=None, current_page=1, show_next=False, provider_unreachable=[], provider_unauthorized=[])
 
 $ _x = ctx.setdefault('bodyclass', []).append('account-loans-page')
 
 <section class="active-loans-section">
 <header>
-    <h1 class="details-title">
+    <h2 class="details-title">
         $ungettext("Active Loan (%(count)d)", "Active Loans (%(count)d)", len(loans), count=len(loans))
-    </h1>
+    </h2>
 </header>
 
 $# A library that could not be read is said so, rather than its loans just being
@@ -80,7 +80,7 @@ $if provider_unauthorized:
 
 <section class="waiting-list-section">
 <header>
-    <h1 class="details-title">$_("Books You're Waiting For")</h1>
+    <h2 class="details-title">$_("Books You're Waiting For")</h2>
 </header>
 
 <div>
@@ -167,7 +167,7 @@ $if provider_unauthorized:
 
 <section class="loan-history-section">
 <header>
-    <h1 class="details-title">$_("Loan History")</h1>
+    <h2 class="details-title">$_("Loan History")</h2>
 </header>
 
 <div class="mybooks-list">
@@ -176,7 +176,7 @@ $if provider_unauthorized:
     <ul class="list-books">
       $for idx, doc in enumerate(history_docs):
         $if doc.get('ia_only'):
-          $:macros.IABook(doc=doc, ia_base_url=ia_base_url)
+          $:macros.IABook(doc=doc)
         $else:
           $:macros.SearchResultsWork(doc, availability=doc.get('availability'), rating=None, seq_index=loop.index0)
     </ul>

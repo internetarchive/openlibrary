@@ -35,8 +35,31 @@ export async function initHomeMember(slot) {
         const track = e.target.closest('[data-cover-track]')?.dataset.coverTrack;
         if (track) trackEvent(...track.split('|'));
     });
+    showLoadingOnAction(section);
     section.classList.remove('home-now--skeleton');
     section.querySelector('.home-now__loading')?.remove();
+}
+
+/**
+ * Spins a book's button once it is pressed: borrowing and opening the reader
+ * can take a few seconds to answer.
+ *
+ * @param {HTMLElement} section - `.home-now`
+ */
+function showLoadingOnAction(section) {
+    section.addEventListener('submit', e => {
+        const button = e.submitter?.closest('.home-now__action ol-button');
+        if (button && !e.defaultPrevented) button.loading = true;
+    });
+    section.addEventListener('click', e => {
+        const button = e.target.closest('.home-now__action ol-button[href]');
+        if (!button || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        button.loading = true;
+    });
+    // Back/forward restores the page from bfcache with the spinner still showing.
+    window.addEventListener('pageshow', () => {
+        section.querySelectorAll('.home-now__action ol-button[loading]').forEach(button => (button.loading = false));
+    });
 }
 
 /**
@@ -63,13 +86,6 @@ async function loadPart(section, part) {
         return false;
     }
     placeholder.replaceWith(content);
-    // The heading comes with each half; the first to arrive supplies it.
-    const head = section.querySelector('.home-now__head');
-    const fetchedHead = fetched.content.querySelector('.home-now__head');
-    if (fetchedHead && head.hasAttribute('aria-hidden')) {
-        head.replaceWith(fetchedHead);
-        section.setAttribute('aria-labelledby', 'home-now-title');
-    }
     // Seen, for the share of readers who go on to click.
     trackEvent('HomeMember', 'View', part);
     return true;

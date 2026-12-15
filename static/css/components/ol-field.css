@@ -25,7 +25,7 @@
   padding: 0;
   font-family: var(--font-family-heading);
   font-size: var(--font-size-title-medium);
-  font-weight: var(--font-weight-heading);
+  font-weight: var(--font-weight-subheading);
   line-height: var(--line-height-title);
   color: var(--color-text-heading);
 }
@@ -40,34 +40,42 @@
 
 /* Field, stacked: label, then help, then the control, then its error. Help
    sits above the control so it is read before typing and the error lands
-   beside the input. */
+   beside the input. The label and help are one block of text, so they sit
+   closer to each other than to the control. */
 .ol-field {
   display: grid;
-  gap: var(--spacing-stack-xs);
   min-width: 0;
 }
 
+/* Semibold, so the label stands apart from the help and the typed value,
+   which share its size. */
 .ol-field__label {
   display: flex;
   align-items: baseline;
   gap: var(--spacing-inline-md);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-snug);
   color: var(--color-text);
 }
 
+/* Small print: a tag on the label, not a second label beside it. */
 .ol-field__optional {
+  font-size: var(--font-size-body-small);
   font-weight: var(--font-weight-regular);
   color: var(--color-text-muted);
 }
 
+/* Small print too, so the label is the only line at full size above the
+   control. */
 .ol-field__help,
 .ol-field__error {
   margin: 0;
+  font-size: var(--font-size-body-small);
   line-height: var(--line-height-meta);
 }
 
 .ol-field__help {
+  margin-block-start: var(--spacing-stack-xs);
   color: var(--color-text-secondary);
 }
 
@@ -79,12 +87,29 @@
   display: grid;
   gap: var(--spacing-stack-xs);
   min-width: 0;
+  margin-block-start: var(--spacing-stack-sm);
 }
 
-/* Field, on one line: the label and what it means on the left, the control on
-   the right. --inline holds that shape at every width, for a switch or a short
-   menu. --split does so from tablet up and stacks on phones, for a text input. */
-.ol-field--inline,
+/* Switch: the control leads its row on the fields' left edge, as a radio
+   does, with the label and help beside it. The text sits inside <ol-toggle>,
+   so the whole row is the click target. */
+.ol-field--switch .ol-field__text {
+  display: grid;
+}
+
+/* The second line of the row, as close as a radio's description. */
+.ol-field--switch .ol-field__help {
+  margin-block-start: var(--spacing-3xs);
+}
+
+/* The switch centres on its own line height, so the label takes the same. */
+.ol-field--switch .ol-field__label {
+  line-height: inherit;
+}
+
+/* Field, on one line from tablet up: the label and what it means on the left,
+   the input on the right. For the rows of a settings-only group; it stacks on
+   phones. */
 .ol-field--split {
   --ol-field-control-width: auto;
 
@@ -92,40 +117,16 @@
   gap: var(--spacing-3xs) var(--spacing-inline-xl);
 }
 
-.ol-field--inline {
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--ol-field-control-width));
+.ol-field:is(.ol-field--switch, .ol-field--split) .ol-field__label {
+  font-weight: var(--font-weight-regular);
 }
 
-.ol-field:is(.ol-field--inline, .ol-field--split) .ol-field__label {
-  font-weight: var(--font-weight-regular);
+.ol-field--split > .ol-field__help {
+  margin-block-start: 0;
 }
 
 .ol-field--split > .ol-field__control {
   margin-block-start: var(--spacing-stack-xs);
-}
-
-/* With help, the label and help meet in the middle of the row as one block
-   beside the control; without it the label centres on the control alone. */
-.ol-field--inline:has(> .ol-field__help) {
-  grid-template-rows: 1fr 1fr;
-}
-
-.ol-field--inline:has(> .ol-field__help) > .ol-field__label {
-  align-self: end;
-}
-
-.ol-field--inline > .ol-field__help {
-  grid-column: 1;
-  align-self: start;
-}
-
-.ol-field--inline > .ol-field__control {
-  grid-column: 2;
-  justify-items: end;
-}
-
-.ol-field--inline:has(> .ol-field__help) > .ol-field__control {
-  grid-row: 1 / span 2;
 }
 
 /* --width-breakpoint-tablet */
@@ -206,9 +207,9 @@
   padding-block-end: 0;
 }
 
-/* A stacked field stops at a readable width; it does not fill the column.
-   --wide lifts that for long text. */
-.ol-form__group--split > .ol-field:not(.ol-field--inline, .ol-field--wide) {
+/* A field stops at a readable width; it does not fill the column. --wide
+   lifts that for long text. */
+.ol-form__group--split > .ol-field:not(.ol-field--wide) {
   max-width: 30rem;
 }
 

@@ -55,7 +55,8 @@ class HeadContext:
     links: list[str]
     metatags: list[str]
     icon_sprite_url: str
-    days_registered_json: str
+    # The Matomo "Days Since Registration" dimension, e.g. "visitor" or "d90+".
+    days_registered: str
     sentry: SentryContext | None
     # The script with the page language's translations for ``i18n.js``; None in English.
     javascript_catalog_url: str | None
@@ -79,7 +80,7 @@ class HeadContext:
             links=list(page.links),
             metatags=list(page.metatags),
             icon_sprite_url=_safe(icon_sprite_url, "/static/icons/sprite.svg"),
-            days_registered_json=_safe(lambda: json_encode(get_days_registered(user)), '"visitor"'),
+            days_registered=_safe(lambda: get_days_registered(user), "visitor"),
             sentry=SentryContext.build(),
             javascript_catalog_url=_safe(lambda: _javascript_catalog_url(get_request_lang()), None),
         )

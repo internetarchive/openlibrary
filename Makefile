@@ -103,7 +103,7 @@ test:
 # The host port compose published for this checkout's fast_web, which picks up
 # FAST_WEB_PORT from .env as well as the shell. Empty when fast_web isn't up.
 E2E_PORT = $$(docker compose port fast_web 8080 2>/dev/null | cut -d: -f2)
-E2E_SERVICES = db memcached mockservices infobase covers solr web fast_web
+E2E_SERVICES = db valkey mockservices covers solr web fast_web
 
 # Playwright runs on the host, so it needs the host's node_modules. Installing
 # through the local package keeps the browser matched to the pinned version.

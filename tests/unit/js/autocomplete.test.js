@@ -1,9 +1,7 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import { RecentValueStore } from '../../../openlibrary/plugins/openlibrary/js/recent-values.js';
 import {
     highlight,
-    init,
+    initMultiInputAutocomplete,
     mapApiResultsToAutocompleteSuggestions,
     addChangedRowsToRecentValues,
     requirePickOnSubmit
@@ -102,9 +100,7 @@ describe('recent values in autocompletes', () => {
 
     describe('in a multi-input autocomplete', () => {
         let form;
-        let ajax;
-
-        beforeAll(() => init());
+        let fetchMock;
 
         beforeEach(() => {
             window.localStorage.clear();
@@ -121,78 +117,71 @@ describe('recent values in autocompletes', () => {
                 </div>`;
             form.addEventListener('submit', e => e.preventDefault());
             document.body.appendChild(form);
-            ajax = vi.spyOn($, 'ajax').mockImplementation(() =>
-                $.Deferred()
-                    .resolve([
-                        { key: '/series/OL2L', name: 'The Expanse' },
-                        { key: '/series/OL9L', name: 'Expanse Extras' }
-                    ])
-                    .promise()
-            );
-            $(form.querySelector('.multi-input-autocomplete')).setup_multi_input_autocomplete(
-                () => '',
-                { endpoint: '/series/_autocomplete', addnew: true, recent_store: new RecentValueStore('series') },
-                { minChars: 2, max: 11, formatItem: item => item.name }
-            );
+            fetchMock = vi.fn().mockImplementation(async () => ({
+                ok: true,
+                json: async () => [
+                    { key: '/series/OL2L', name: 'The Expanse' },
+                    { key: '/series/OL9L', name: 'Expanse Extras' }
+                ]
+            }));
+            vi.stubGlobal('fetch', fetchMock);
+            initMultiInputAutocomplete(form.querySelector('.multi-input-autocomplete'), () => '', {
+                endpoint: '/series/_autocomplete',
+                addNew: true,
+                max: 11,
+                recentStore: new RecentValueStore('series'),
+                formatItem: item => item.name
+            });
         });
 
         afterEach(() => {
-            ajax.mockRestore();
-            $('.ac_results').remove();
+            form.querySelector('.ac-input__visible').blur();
             form.remove();
+            vi.unstubAllGlobals();
         });
 
-        /** Items of the input's open menu (jsdom has no layout, so `:visible` can't tell). */
-        const menuTexts = () => {
-            const $menu = $(form.querySelector('.ac-input__visible')).autocompleteHTML('widget');
-            return $menu.css('display') === 'none'
-                ? []
-                : $menu
-                      .find('li')
-                      .map((i, li) => $(li).text().trim())
-                      .get();
-        };
+        const menuTexts = () => [...document.querySelectorAll('.ac_results li')].map(li => li.textContent.trim());
 
         test('focusing the empty field lists the recent values under a heading, without searching', async () => {
             const input = form.querySelector('.ac-input__visible');
             input.focus();
             await vi.waitFor(() => expect(menuTexts()).toEqual(['Recently used', 'The Expanse', 'Discworld']));
-            expect(ajax).not.toHaveBeenCalled();
+            expect(fetchMock).not.toHaveBeenCalled();
         });
 
         test('a typed term shows only the search results, with no recent values or heading', async () => {
             const input = form.querySelector('.ac-input__visible');
             input.focus();
             await vi.waitFor(() => expect(menuTexts()).toContain('Recently used'));
-            $(input).val('expan').autocompleteHTML('search', 'expan');
+            type(input, 'expan');
             await vi.waitFor(() => expect(menuTexts()).toEqual(['The Expanse', 'Expanse Extras', 'expan']));
-            expect(ajax).toHaveBeenCalledTimes(1);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
         });
 
         test('one typed character closes the recent values; clearing the field brings them back', async () => {
             const input = form.querySelector('.ac-input__visible');
             input.focus();
             await vi.waitFor(() => expect(menuTexts()).toContain('Recently used'));
-            // jsdom can't hide the menu (jQuery UI only closes what is `:visible`), so check what it was given.
-            const responses = [];
-            $(input).on('autocompleteresponse', (event, ui) => responses.push(ui.content.length));
-            $(input).val('e').autocompleteHTML('search', 'e');
-            await vi.waitFor(() => expect(responses).toEqual([0]));
-            $(input).val('').autocompleteHTML('search', '');
+            type(input, 'e');
+            expect(menuTexts()).toEqual([]);
+            type(input, '');
             await vi.waitFor(() => expect(menuTexts()).toEqual(['Recently used', 'The Expanse', 'Discworld']));
-            expect(ajax).not.toHaveBeenCalled();
+            expect(fetchMock).not.toHaveBeenCalled();
         });
 
         test('setting up looks nothing up, even with a __new__ value waiting', () => {
             new RecentValueStore('series').addRecentValue({ key: '__new__', name: 'Pending' });
-            const fetchMock = vi.fn();
-            vi.stubGlobal('fetch', fetchMock);
+            const setupFetch = vi.fn();
+            vi.stubGlobal('fetch', setupFetch);
             try {
                 const container = document.createElement('div');
                 container.innerHTML = '<div class="ac-input mia__input"><input class="ac-input__visible"><input class="ac-input__value" type="hidden"></div>';
                 form.appendChild(container);
-                $(container).setup_multi_input_autocomplete(() => '', { endpoint: '/series/_autocomplete', recent_store: new RecentValueStore('series') }, {});
-                expect(fetchMock).not.toHaveBeenCalled();
+                initMultiInputAutocomplete(container, () => '', {
+                    endpoint: '/series/_autocomplete',
+                    recentStore: new RecentValueStore('series')
+                });
+                expect(setupFetch).not.toHaveBeenCalled();
                 expect(JSON.parse(window.localStorage.getItem('ol.recent.series'))[0].key).toBe('__new__');
             } finally {
                 vi.unstubAllGlobals();
@@ -336,3 +325,59 @@ describe('requirePickOnSubmit', () => {
         expect(nameInput.validationMessage).toBe(MESSAGE);
     });
 });
+
+function type(input, text) {
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+test('an older response cannot replace results or reinstate a previously selected key', async () => {
+    document.body.innerHTML = `<form><div id="authors">
+        ${renderAuthorRow({ name: 'Old Author', key: '/authors/OL1A' })}
+    </div></form>`;
+    let respond;
+    const fetchMock = vi
+        .fn()
+        .mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    respond = resolve;
+                })
+        )
+        .mockResolvedValueOnce({ ok: true, json: async () => [{ key: '/authors/OL3A', name: 'New Author' }] });
+    vi.stubGlobal('fetch', fetchMock);
+    const container = document.getElementById('authors');
+    const input = container.querySelector('.ac-input__visible');
+    try {
+        initMultiInputAutocomplete(container, () => '', {
+            endpoint: '/authors/_autocomplete',
+            max: 11,
+            formatItem: record => record.name
+        });
+        input.focus();
+        type(input, 'first');
+        expect(new FormData(input.form).get('work--authors--0--author--key')).toBe('');
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        type(input, 'new');
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+        await vi.waitFor(() => expect(document.querySelector('[role="option"]')?.textContent).toBe('New Author'));
+        respond({ ok: true, json: async () => [{ key: '/authors/OL2A', name: 'Stale result' }] });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(document.querySelector('[role="option"]').textContent).toBe('New Author');
+        const selection = vi.fn();
+        input.addEventListener('ol-autocomplete-select', selection);
+        keydown(input, 'ArrowDown');
+        expect(keydown(input, 'Enter').defaultPrevented).toBe(true);
+        expect(selection.mock.calls[0][0].detail).toEqual({ key: '/authors/OL3A', value: 'New Author', isNew: false });
+        expect(new FormData(input.form).get('work--authors--0--author--key')).toBe('/authors/OL3A');
+    } finally {
+        input.blur();
+        vi.unstubAllGlobals();
+    }
+});
+
+function keydown(input, key) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event;
+}

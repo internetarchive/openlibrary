@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import Request
 
-from infogami import config
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.experiments import evaluate_experiments_for_request
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ class ABTestingMiddleware:
 
         request = Request(scope, receive=receive)
 
-        session_value = request.cookies.get(config.get("login_cookie_name", "session"))
+        session_value = request.cookies.get(LOGIN_COOKIE_NAME)
         forwarded_for = request.headers.get("X-Forwarded-For")
         client_ip = request.client.host if request.client else "127.0.0.1"
         query_params = dict(request.query_params)

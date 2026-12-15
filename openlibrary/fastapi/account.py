@@ -5,20 +5,21 @@ FastAPI account endpoints for authentication.
 from __future__ import annotations
 
 import logging
-import os
+import math
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from math import ceil
 from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
+import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary import accounts
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
 from openlibrary.accounts.model import (
@@ -27,6 +28,7 @@ from openlibrary.accounts.model import (
     encrypt_s3_keys,
     generate_login_code_for_user,
 )
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
@@ -60,12 +62,6 @@ router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
 
 SHOW_INTERNAL_IN_SCHEMA = get_ol_env().LOCAL_DEV
-
-# Allow overriding ia_sync_secret via env var (for dev/test environments).
-# Legacy production config sets this value outside the repo.
-_ia_sync_secret = os.getenv("IA_SYNC_SECRET")
-if _ia_sync_secret:
-    config.ia_sync_secret = _ia_sync_secret  # type: ignore[attr-defined]
 
 
 class AnonymizeResponse(BaseModel):
@@ -193,7 +189,7 @@ async def check_authentication(
         curl http://localhost:8080/account/test.json
     """
 
-    cookie_name = config.get("login_cookie_name", "session")
+    cookie_name = LOGIN_COOKIE_NAME
     cookie_value = request.cookies.get(cookie_name)
 
     # Parse the cookie for debugging
@@ -341,7 +337,7 @@ def _set_login_cookies_on_response(
 
     # Session cookie (same format as web.py's Account.generate_login_code())
     response.set_cookie(
-        config.login_cookie_name,
+        LOGIN_COOKIE_NAME,
         generate_login_code_for_user(ol_username),
         max_age=expires,
         httponly=True,
@@ -408,6 +404,11 @@ def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
         return audit_accounts(**kwargs)
 
 
+def _login_sync(client_ip: str, cookie_header: str, username: str, password: str) -> None:
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        site.get().login(username, password)
+
+
 async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
     # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
     return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
@@ -452,12 +453,12 @@ async def _login_json(request: Request, client_ip: str) -> Response:
     username = body.get("username", "")
     password = body.get("password", "")
     try:
-        site.get().login(username, password)
+        await run_in_threadpool(_login_sync, client_ip, request.headers.get("cookie", ""), username, password)
     except Exception as e:  # noqa: BLE001 - mirror web.py, which 400s on any login failure
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     response = Response(status_code=status.HTTP_200_OK)
     response.set_cookie(
-        config.login_cookie_name,
+        LOGIN_COOKIE_NAME,
         site.get()._conn.get_auth_token() or "",
         httponly=True,
         secure=_cookie_secure(),
@@ -627,18 +628,46 @@ async def logout(request: Request) -> Response:
         headers={"Location": location},
     )
 
-    # Clear all auth cookies (same as web.py does)
-    response.delete_cookie(config.login_cookie_name)
+    # Clear all auth cookies (same as web.py does), including ``vf``.
+    response.delete_cookie(LOGIN_COOKIE_NAME)
     response.delete_cookie("pd")
-    response.delete_cookie(
-        "s3",
-        httponly=True,
-        secure=_cookie_secure(),
-        samesite="lax",
-    )
+    response.delete_cookie("s3", httponly=True, secure=_cookie_secure(), samesite="lax")
     response.delete_cookie("sfw")
+    response.delete_cookie("vf", httponly=True, secure=_cookie_secure(), samesite="lax")
 
     return response
+
+
+# Error code returned (as the JSON "detail") when the IA account has no linked Open Library account. Internet
+# Archive's account deletion matches on this exact value to skip the OL step, so a 404 from anything else (a
+# missing route, a proxy) is still treated as a failure and never silently skips anonymization.
+NO_LINKED_ACCOUNT = "no_linked_account"
+
+# IA signs anonymize messages to expire 60 seconds out. Refuse expiries further out than this, so a signed message
+# can't be made to live forever (float() also accepts "inf" and "nan", which never expire).
+MAX_ANONYMIZE_EXPIRY_SEC = 300
+
+
+def _parse_anonymize_msg(msg: str) -> str | None:
+    """Return the itemname that a signed anonymize message names, or None for the legacy form.
+
+    Internet Archive signs ``anonymize:<itemname>:<expiry>``, so the digest is bound to one account. The legacy form
+    ``anonymize:<expiry>`` names no account and is accepted only until IA has deployed the bound form.
+
+    Raises ValueError if the message is not an anonymize message, or its expiry is not a finite time within
+    MAX_ANONYMIZE_EXPIRY_SEC from now. (HMACToken.verify checks whether it has passed.)
+    """
+    parts = msg.split(":")
+    if parts[0] != "anonymize" or len(parts) not in (2, 3):
+        raise ValueError("Not an anonymize message")
+    expiry = float(parts[-1])
+    if not math.isfinite(expiry) or expiry > time.time() + MAX_ANONYMIZE_EXPIRY_SEC:
+        raise ValueError("Expiry too far out")
+    if len(parts) == 3:
+        if not parts[1]:
+            raise ValueError("Empty itemname")
+        return parts[1]
+    return None
 
 
 @router.post(
@@ -654,9 +683,19 @@ async def anonymize_account(
     digest: Annotated[str, Form()] = "",
     msg: Annotated[str, Form()] = "",
 ) -> AnonymizeResponse:
+    """Anonymize the Open Library account linked to an Internet Archive account.
+
+    Called server to server by Internet Archive when a patron deletes their IA account. Two factors authorize it: an
+    HMAC over ``msg`` with the shared ``ia_sync_secret``, and the patron's own S3 keys in a ``LOW`` Authorization
+    header. When ``msg`` names an itemname, it must match the account the S3 keys belong to.
+
+    Responses: 200 anonymized; 404 ``no_linked_account`` when the IA account has no OL account (nothing to do, so IA
+    may go on deleting); 400/401 bad request or credentials; 502 IA could not check the S3 keys; 500 anonymize failed.
+    """
     test_mode = test == "true"
 
     try:
+        signed_itemname = _parse_anonymize_msg(msg)
         if not HMACToken.verify(digest, msg, "ia_sync_secret", delimiter=":", unix_time=True):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     except ValueError:
@@ -675,13 +714,40 @@ async def anonymize_account(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed Authorization Header")
 
-    xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
+    try:
+        xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
+    except requests.RequestException:
+        xauthn_response = {"error": "IA s3auth could not be reached"}
     if "error" in xauthn_response:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        if xauthn_response.get("code") in (401, 403):
+            # IA rejected the keys
+            stats.increment("ol.account.anonymize.ia_auth_failed")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+        # Anything else (IA down, rate limited, an unexpected answer) means the keys weren't checked
+        stats.increment("ol.account.anonymize.ia_auth_unavailable")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Bad Gateway")
 
-    ol_account = OpenLibraryAccount.get_by_link(xauthn_response.get("itemname", ""))
+    itemname = xauthn_response.get("itemname", "")
+    if not itemname or (signed_itemname is not None and signed_itemname != itemname):
+        # The S3 keys belong to a different account than the one IA signed for
+        stats.increment("ol.account.anonymize.itemname_mismatch")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    if signed_itemname is None:
+        # TODO: refuse the legacy form once this counter stays at zero after IA deploys the bound form
+        stats.increment("ol.account.anonymize.legacy_msg")
+
+    try:
+        ol_account = OpenLibraryAccount.get_by_link(itemname)
+    except Exception as e:  # noqa: BLE001
+        # Couldn't look: never answer "no linked account" for that
+        logger.error(e)
+        stats.increment("ol.account.anonymize.failed")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
     if not ol_account:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        # No OL account, or it was already anonymized: nothing to do here. anonymize() removes the link only after
+        # everything else has succeeded, so a half-finished anonymization still has its link and is retried below.
+        stats.increment("ol.account.anonymize.no_linked_account")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_LINKED_ACCOUNT)
 
     try:
         # RunAs sets the auth token on the connection (via site ContextVar)
@@ -692,8 +758,11 @@ async def anonymize_account(
             result = await ol_account.anonymize(client_ip, test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
+        stats.increment("ol.account.anonymize.failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
+    if not test_mode:
+        stats.increment("ol.account.anonymize.success")
     return AnonymizeResponse(**result)
 
 

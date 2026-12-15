@@ -1,4 +1,5 @@
 import { initEdit, initEditExcerpts } from '../../../openlibrary/plugins/openlibrary/js/edit.js';
+import { excerptsSample } from './html-test-data.js';
 
 afterEach(() => {
     document.body.replaceChildren();
@@ -34,15 +35,7 @@ test.each(['no', 'yes'])('syncs both translation blocks when %s is selected on l
 });
 
 test('highlights Add when either excerpt field loses focus', () => {
-    document.body.innerHTML = `
-        <div id="excerpts">
-            <div id="excerpts-form">
-                <input id="excerpts-pages">
-                <textarea id="excerpts-excerpt"></textarea>
-                <input type="button" id="repeat-exc">
-            </div>
-            <div id="excerpts-display"><div class="repeat-item" id="excerpts-template"></div></div>
-        </div>`;
+    document.body.innerHTML = excerptsSample;
     initEditExcerpts();
 
     const add = document.getElementById('repeat-exc');

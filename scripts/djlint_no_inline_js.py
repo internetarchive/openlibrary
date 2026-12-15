@@ -15,29 +15,18 @@ from pathlib import Path
 
 CODE = "OL001"
 
-# Do not add entries to ALLOWED_FOLDERS or ALLOWLIST to make this check pass; this applies to
+# Do not add to ALLOWED_FOLDERS, or add an exception for one template, to make this check pass; this applies to
 # people and AI coding agents alike. Fix the template instead: move the code into a JS module under
 # openlibrary/plugins/openlibrary/js, pass server data in a <script type="application/json"> block,
 # use a <button> instead of href="javascript:;", and attach listeners from JS instead of on*=
 # attributes. Code that must run before first paint can go in a small synchronous <script src>.
-# These lists are a backlog of templates written before the check existed and should only shrink.
-# Adding to them needs a maintainer's explicit approval, and the PR description must say which entry
+# ALLOWED_FOLDERS is a backlog of templates written before the check existed and should only shrink.
+# Adding to it needs a maintainer's explicit approval, and the PR description must say which entry
 # was added and why no alternative works.
 
 # Folders whose templates are not checked: folder -> reason.
 ALLOWED_FOLDERS: dict[str, str] = {
     "openlibrary/templates/design/": "Design-system docs: live demos use inline scripts and handlers; move them to a JS module loaded on /design pages.",
-}
-
-# The only other place an inline-JS exception may live: path -> (exact number of violations, reason).
-# A count that no longer matches is an error in either direction, so the list can only shrink.
-ALLOWLIST: dict[str, tuple[int, str]] = {
-    "openlibrary/templates/account/sidebar.html.jinja": (1, 'href="javascript:;" placeholder link; make it a <button>.'),
-    "openlibrary/templates/borrow/provider_popup_result.html.jinja": (1, "Borrow popup result script; not yet moved to a JS module."),
-    "openlibrary/templates/home/browse_stacks.html.jinja": (1, "Not yet moved to a JS module."),
-    "openlibrary/templates/interstitial.html.jinja": (1, "Not yet moved to a JS module."),
-    "openlibrary/templates/shell/base.html.jinja": (1, "Adds the client-js class before first paint; the deferred bundle would be too late."),
-    "openlibrary/templates/shell/head.html.jinja": (3, "OL_EXPERIMENTS, Matomo and OL_SENTRY bootstrap; move to JSON data blocks read by the bundle."),
 }
 
 DATA_SCRIPT_TYPES = {"application/json", "application/ld+json"}
@@ -82,23 +71,14 @@ def find_inline_js(source: str) -> list[tuple[int, int, str]]:
     return finder.violations
 
 
-NO_ALLOWLISTING = ". Fix the template; do not add it to the allowlist in scripts/djlint_no_inline_js.py."
+NO_ALLOWLISTING = ". Fix the template; do not add an exception for it in scripts/djlint_no_inline_js.py."
 
 
 def check(source: str, path: str) -> list[tuple[int, int, str]]:
-    """Inline JS in a template at a repo-relative path, after applying the allowlist."""
+    """Inline JS in a template at a repo-relative path, unless it is in an allowed folder."""
     if path.startswith(tuple(ALLOWED_FOLDERS)):
         return []
-    violations = [(line, column, reason + NO_ALLOWLISTING) for line, column, reason in find_inline_js(source)]
-    if path not in ALLOWLIST:
-        return violations
-    allowed, _reason = ALLOWLIST[path]
-    if len(violations) > allowed:
-        return violations
-    if len(violations) < allowed:
-        what = f"set its count to {len(violations)}" if violations else "remove it"
-        return [(1, 0, f"{len(violations)} inline JS left, {allowed} allowlisted: {what} in ALLOWLIST in scripts/djlint_no_inline_js.py")]
-    return []
+    return [(line, column, reason + NO_ALLOWLISTING) for line, column, reason in find_inline_js(source)]
 
 
 def run(rule: dict, config, html: str, filepath: str, line_ends, **kwargs) -> list[dict[str, str]]:

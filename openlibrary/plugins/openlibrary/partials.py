@@ -5,20 +5,21 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from hashlib import md5
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
+from cashews import NOT_NONE
 from markupsafe import Markup
 from pydantic import BaseModel, BeforeValidator, Field
 
 from infogami.utils import delegate
 from infogami.utils.view import public
+from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
-from openlibrary.core import cache
+from openlibrary.core import async_cache
 from openlibrary.core.follows import PubSub
-from openlibrary.core.fulltext import FulltextRow, all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
+from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
@@ -38,13 +39,13 @@ from openlibrary.plugins.openlibrary.lists import (
     get_user_lists,
 )
 from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_populated_languages,
     get_user_object,
     json_encode,
-    render_macro,
     urlencode,
 )
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals_async
@@ -54,10 +55,7 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
-from openlibrary.plugins.worksearch.facets import (
-    render_search_facets,
-    render_selected_search_facets,
-)
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -69,6 +67,7 @@ from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
     from openlibrary.fastapi.auth import AuthenticatedUser
 
 logger = logging.getLogger("openlibrary.plugins.openlibrary.partials")
@@ -217,21 +216,18 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _render_carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None) -> Markup:
-    """Bridge call into the still-Templetor LoanStatus macro (183 lines, 8
-    other callers; out of scope for this conversion per issue #13570).
-    TODO: Convert LoanStatus to jinja and remove this bridge.
-    """
-    macro = render_macro(
-        "LoanStatus",
-        (book,),
+def _carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> LoanStatus:
+    """A carousel card's read/borrow call to action."""
+    return LoanStatus.build(
+        book,
+        user=user,
         work_key=work_key,
         listen=False,
         analytics_override="BookCarousel|{action}Click|%s" % key,
+        in_carousel=True,
         # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
         cta_size="small" if layout == "ol-carousel" else "medium",
     )
-    return Markup(str(macro["__body__"]))
 
 
 class CarouselCardData(TypedDict):
@@ -249,7 +245,7 @@ class CarouselCardData(TypedDict):
     key: str
     lazy: bool
     layout: str | None
-    loan_status_html: Markup
+    loan_status: LoanStatus
     request_fullpath: str
     shelf_button_html: Markup
     book_cover: bool
@@ -257,12 +253,12 @@ class CarouselCardData(TypedDict):
 
 
 @public
-def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_path: str) -> CarouselCardData:
+def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_path: str, *, user: User | None) -> CarouselCardData:
     """Gather data for books/custom_carousel_card.html.jinja.
 
     Like ReadingGoalProgressPartial.generate_async: Python gathers
-    (hasattr/DB), Jinja only renders. No HTML is built here except
-    loan_status_html which bridges the still-Templetor LoanStatus.
+    (hasattr/DB), Jinja only renders. `user` is the reader, looked up once by the
+    caller rather than once per card.
     """
 
     url = book.get("key") or book.url
@@ -303,7 +299,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status_html": _render_carousel_card_loan_status(book, work_key=url, key=key, layout=layout),
+        "loan_status": _carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
@@ -322,13 +318,14 @@ class CarouselCardPartial:
         # Do search
         search_results = await cls._make_book_query(params)
 
+        user = get_current_user()
         # Render cards — gather data in Python, render in Jinja (like ReadingGoalProgressPartial)
         cards = []
         for index, work in enumerate(search_results):
             lazy = index > cls.MAX_VISIBLE_CARDS
             try:
                 book = _carousel_card_book(work)
-                data = get_carousel_card_data(book, lazy, params.layout, params.key, full_path)
+                data = get_carousel_card_data(book, lazy, params.layout, params.key, full_path, user=user)
                 cards.append(render_jinja_template("books/custom_carousel_card.html.jinja", **data))
             except Exception:  # noqa: BLE001  # per-card isolation: one bad card should not break whole carousel
                 continue
@@ -608,6 +605,12 @@ class SearchFacetsPartial:
 
     @classmethod
     async def generate_async(cls, data: dict, sfw: bool = False, show_merge_authors: bool = False) -> dict:
+        # Local import: facets imports openlibrary.plugins.openlibrary.code, whose setup
+        # imports this module, so a module-level import here closes that cycle.
+        from openlibrary.plugins.worksearch.facets import (
+            render_search_facets,
+            render_selected_search_facets,
+        )
 
         path = data.get("path")
         query = data.get("query", "")
@@ -630,6 +633,10 @@ class SearchFacetsPartial:
 
         if search_response.num_found is None:
             raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
+        # A query that Solr cuts off at timeAllowed comes back with a hit count but some or all facets missing.
+        partial = (search_response.raw_resp or {}).get("responseHeader", {}).get("partialResults")
+        if partial or search_response.facet_counts is None:
+            raise SolrUnavailableError("Solr returned incomplete facet counts", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,
@@ -693,23 +700,6 @@ class FullTextSuggestionsPartialResult:
     has_error: bool = False
 
 
-def render_fulltext_suggestion_row(query: str, row: FulltextRow, seq_index: int, all_words: bool = False) -> Markup:
-    """One band row. SearchResultsWork remains Templetor (8 other callers), so it renders here as a bridge."""
-    phrase = all_words_query(query) if all_words else phrase_query(query)
-    if not row.edition:
-        return Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase))
-    macro = render_macro(
-        "SearchResultsWork",
-        (row.edition,),
-        cta=False,
-        availability=row.availability,
-        extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
-        seq_index=seq_index,
-        show_title_year=True,
-    )
-    return Markup(str(macro["__body__"]))
-
-
 class FullTextSuggestionsPartial:
     """Handler for rendering full-text search suggestions."""
 
@@ -726,7 +716,8 @@ class FullTextSuggestionsPartial:
             macro = render_jinja_template(
                 "FulltextSearchSuggestion.html.jinja",
                 num_found=commify(total),
-                results=[render_fulltext_suggestion_row(query, row, i, all_words=bool(data.get("all_words_fallback"))) for i, row in enumerate(rows[:3])],
+                hits=build_fulltext_hits(rows[:3], user=None, cta=False),
+                phrase=all_words_query(query) if data.get("all_words_fallback") else phrase_query(query),
                 see_all_url="/search/inside?" + urlencode({"q": query}),
                 total=total,
             )
@@ -866,6 +857,7 @@ class CarouselPartial:
             },
             layout=params.layout,
             full_path=full_path,
+            user=get_current_user(),
         )
         data = EagerQueryCarouselData(
             search=params.search,
@@ -919,15 +911,7 @@ class CarouselData(TypedDict):
     error: NotRequired[bool]
 
 
-@cache.memoize(
-    engine="memcache",
-    # TODO: move this into the cache decorator so it supports hashing like memcache_memoize does
-    key=lambda query, sort, limit, has_fulltext_only, safe_mode: (
-        "LazyCarouselData-" + md5(f"{query}-{sort}-{limit}-{has_fulltext_only}-{safe_mode}".encode()).hexdigest()
-    ),
-    expires=300,
-    cacheable=lambda key, value: "error" not in value,
-)
+@async_cache.cache(ttl=300, condition=lambda value, *_, **__: "error" not in value)
 async def gather_lazy_carousel_data_async(
     query: str,
     sort: str,
@@ -1051,6 +1035,7 @@ def get_book_carousel_data(
     test: bool = False,
     layout: str = "ol-carousel",
     full_path: str,
+    user: User | None,
     count: int | None = None,
     shelf: int | None = None,
     **common: Unpack[CarouselCommonData],
@@ -1100,6 +1085,7 @@ def get_book_carousel_data(
                 layout,
                 key,
                 full_path,
+                user=user,
             )
             cards.append(render_jinja_template("books/custom_carousel_card.html.jinja", **data))
         except Exception:  # noqa: BLE001  # one bad card does not stop the full carousel
@@ -1373,12 +1359,10 @@ def build_nearby_books_placeholder_config(work_key: str, language: str | None = 
     )
 
 
-@cache.memoize(
-    engine="memcache",
-    key=lambda work_key, language, limit: "NearbyBooks-" + md5(f"{work_key}-{language}-{limit}".encode()).hexdigest(),
-    expires=300,
+@async_cache.cache(
+    ttl=300,
     # None means Solr failed; don't pin that for five minutes.
-    cacheable=lambda key, value: value is not None,
+    condition=NOT_NONE,
 )
 async def gather_nearby_books_async(
     work_key: str,
@@ -1497,6 +1481,7 @@ class NearbyBooksPartial:
             key="nearby-books",
             layout="ol-carousel",
             full_path=full_path,
+            user=get_current_user(),
         )
         return {"partials": render_jinja_template("books/custom_carousel.html.jinja", **data)}
 

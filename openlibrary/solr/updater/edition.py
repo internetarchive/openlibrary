@@ -367,8 +367,7 @@ class EditionSolrBuilder(AbstractSolrBuilder):
         if isinstance(self._solr_work, dict):
             solr_work = self._solr_work
         else:
-            # Don't include editions or we'll get an infinite loop!
-            solr_work = self._solr_work.build(exclude=["editions"])
+            solr_work = self._solr_work._doc_without_editions
 
         return EditionScorecardForSolr(
             solr_edition=self,
