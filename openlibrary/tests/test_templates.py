@@ -74,6 +74,14 @@ def test_edition_weight_and_dimensions_allow_zero_values():
         assert 'min="0.001"' not in input_tag
 
 
+def test_edition_work_field_is_shown_to_reassigners_and_for_orphans():
+    """SaveBookHelper.keep_current_work() lets anyone give an orphan edition a work, so the form must offer the field then."""
+    template = Path("openlibrary/templates/books/edit/edition.html").read_text(encoding="utf-8")
+    before_field = template[: template.index("What work is this an edition of?")]
+    condition = before_field.rsplit("$if ", 1)[1].split("\n", 1)[0]
+    assert condition == "can_reassign_work or not book.works:"
+
+
 def test_no_role_trio_in_source():
     """No source file should use all three of is_admin(), is_librarian(),
     is_super_librarian() on the same line -- use is_librarian_or_higher() instead.
