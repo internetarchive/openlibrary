@@ -59,13 +59,15 @@ PY
    README §4: a Patch's `conformsTo` names the versioned schema it claims, so the
    engine resolves the declaration → validates → routes on the declared op/type.
    Adding it is **purely additive** — no existing field changes, no reader breaks.
-2. **Edit IR → RFC 6902 on the wire.** The engine *already* lowers the v1 verbs to
-   `jsonpatch` internally, so this is mostly exposing what exists. Scalars
-   (`set`/`unset`/fill) map 1:1 via `test` + `replace`/`remove`/`add`. **List verbs
-   need a ruling** — positional RFC 6902 is not the idempotent, concurrent-safe
-   set-union the verbs give today; recommend adopting an OL **JSON Patch profile** so
-   the wire is standard but today's list semantics survive. Full detail + a latent v1
-   bug this surfaced: [`edit-ir-vs-rfc6902.md`](edit-ir-vs-rfc6902.md).
+2. **Edit IR → RFC 6902 on the wire, with a declared OL JSON Patch profile.** The
+   engine *already* lowers the v1 verbs to `jsonpatch` internally, so this is mostly
+   exposing what exists. Scalars (`set`/`unset`/fill) are vanilla RFC 6902 — `test`
+   (= `based_on`) + `replace`/`remove`/`add`. Set-like list fields use the **decided OL
+   profile**: value-level, idempotent, set-semantic ops (`/-` end-token + `value`) that
+   compose **sequentially**, preserving the concurrent-safe list editing positional RFC
+   6902 would regress. The profile is self-describing via `conformsTo`. Its sequential
+   composition structurally fixes [#15100](https://github.com/internetarchive/openlibrary/issues/15100).
+   Full detail: [`edit-ir-vs-rfc6902.md`](edit-ir-vs-rfc6902.md).
 3. **Keep JSON Schema.** v2 schemas are the existing per-type schemas plus three
    envelope properties (`@context`, `conformsTo`, `op`); they reuse the existing
    `$ref` base schemas and registry convention unchanged.
@@ -80,18 +82,23 @@ PY
   status vocabulary, the queue, the Courier, the policy matrix.
 - No RDF store, no SPARQL, no statement-level references, no ShEx/SHACL.
 
-### Fields that do not map cleanly to schema.org (flagged for a ruling)
+### Fields that do not map cleanly to schema.org (ruling: keep OL-native)
 
-| Field | PoC choice | Why it needs a look |
+schema.org where it maps; PROV-O for provenance; the OL namespace for the domain tail.
+**Refinement adopted:** the important OL-specific fields get **explicit term definitions**
+with stable `ol:` IRIs in the context (as they do today); `@vocab` is reserved for the
+genuine long tail, not used as a blanket catch-all for fields we can name.
+
+| Field | PoC choice | Note |
 |---|---|---|
-| `type` (the class) | modelled as the **`rdf:type` property**, not the JSON-LD `@type` *keyword* | JSON-LD requires `@type` values to be *strings*; OL's `type` is a *reference object* `{key:"/type/work"}`. `pyld` rejects aliasing the keyword to an object. Using `rdf:type` as a property yields the identical triple and keeps OL's shape untouched — but it means the elegant "`@type` = the record type" is expressed as a property, not the keyword. Confirm this is acceptable. |
+| `type` (the class) | modelled as the **`rdf:type` property**, not the JSON-LD `@type` *keyword* | JSON-LD requires `@type` values to be *strings*; OL's `type` is a *reference object* `{key:"/type/work"}`. `pyld` rejects aliasing the keyword to an object. Using `rdf:type` as a property yields the identical triple and keeps OL's shape untouched. Decided: additive, don't re-model. |
 | OL class → schema.org class | left as OL type IRIs (`/type/work` etc.) | Work≈`schema:CreativeWork`/`schema:Book`, Author≈`schema:Person`/`schema:Organization` (per `entity_type`). The equivalence is real but is an `owl:equivalentClass`/type-coercion decision, deliberately out of this PoC's tight scope. |
-| `source_records` | `prov:wasDerivedFrom` (literal strings) | They are OL-internal source identifiers (`"amazon:0441478123"`), not dereferenceable IRIs; kept as literals. Fine, but confirm we don't want them coerced to IRIs. |
-| `role` / `as` (author credit) | OL namespace (`ol:role`, `ol:as`) | schema.org models contributor roles via the `Role` intermediate node — a reshape, not a field rename; kept OL-native. |
-| Library identifiers: `lccn`, `oclc_numbers`, `lc_classifications`, `ocaid`, `identifiers`, `remote_ids` | OL namespace | schema.org's clean form is `schema:identifier` with `PropertyValue` objects — a structural reshape. Kept OL-native for additivity. |
-| Bibliographic: `pagination`, `physical_format`, `series`, `by_statement`, `genres`, `first_publish_date`, `publish_places`, `notes` | OL namespace (`ol:*`) | No faithful schema.org term; the OL vocabulary is the right home. Valid linked data, just not schema.org. |
+| `source_records` | `prov:wasDerivedFrom` (literal strings) | OL-internal source identifiers (`"amazon:0441478123"`), not dereferenceable IRIs; kept as literals. |
+| `role` / `as` (author credit) | explicit `ol:role` / `ol:as` | schema.org models contributor roles via the `Role` intermediate node — a reshape, not a field rename; kept OL-native with explicit terms. |
+| Library identifiers: `lccn`, `oclc_numbers`, `lc_classifications`, `ocaid`, `identifiers`, `remote_ids` | explicit `ol:*` terms | schema.org's clean form is `schema:identifier` with `PropertyValue` objects — a structural reshape. Kept OL-native with explicit terms. |
+| Bibliographic: `pagination`, `physical_format`, `series`, `by_statement`, `genres`, `first_publish_date`, `publish_places`, `notes` | explicit `ol:*` terms | No faithful schema.org term; the OL vocabulary is the right home, with stable IRIs. |
 
 The governing principle held throughout: **additive only.** Every field still has a
-meaning in linked data (schema.org where it maps, the OL namespace otherwise via
-`@vocab`), and nothing requires a consumer to understand the context to keep using the
-API as plain JSON.
+meaning in linked data — schema.org where it maps, an explicit OL term otherwise —
+and nothing requires a consumer to understand the context to keep using the API as
+plain JSON.

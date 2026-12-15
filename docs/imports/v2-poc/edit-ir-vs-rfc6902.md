@@ -2,8 +2,9 @@
 
 Deliverable 4 of the v2 linked-data PoC. Goal: make the edit-operation migration
 concrete, and separate where RFC 6902 is **strictly a standardization** (same
-behaviour, standard spelling) from where it is a **semantic choice** the engine
-owner has to make.
+behaviour, standard spelling — scalars) from where it needs the **OL JSON Patch
+profile** to preserve safe semantics (set-like list fields). The profile is the
+decided edit model (§4).
 
 > Key fact that frames everything below: the engine **already uses RFC 6902
 > internally**. `openlibrary/core/imports/edit_submissions.py` plans the v1 verbs
@@ -37,7 +38,7 @@ We want to: correct the title, add a subject, drop a genre, clear the subtitle.
 }
 ```
 
-### RFC 6902 JSON Patch (proposed v2 wire shape)
+### RFC 6902 JSON Patch (the decided v2 wire shape, OL profile)
 
 ```json
 {
@@ -46,17 +47,25 @@ We want to: correct the title, add a subject, drop a genre, clear the subtitle.
   "op": "edit",
   "target": { "key": "/works/OL123W" },
   "patch": [
-    { "op": "test",    "path": "/title",    "value": "Old Title" },
-    { "op": "replace", "path": "/title",    "value": "Corrected Title" },
+    { "op": "test",    "path": "/title",      "value": "Old Title" },
+    { "op": "replace", "path": "/title",      "value": "Corrected Title" },
     { "op": "add",     "path": "/subjects/-", "value": "Adventure" },
-    { "op": "test",    "path": "/subtitle", "value": "An Introduction" },
+    { "op": "remove",  "path": "/genres/-",   "value": "Horror" },
+    { "op": "test",    "path": "/subtitle",   "value": "An Introduction" },
     { "op": "remove",  "path": "/subtitle" }
   ]
 }
 ```
 
-`test` ops carry the optimistic-concurrency precondition that `based_on` carries
-today (RFC 6902's native way to say "only if the record still looks like this").
+- **Scalars** (`title`, `subtitle`) use vanilla RFC 6902: a `test` carries the
+  optimistic-concurrency precondition that `based_on` carries today (the standard's
+  native "only if the record still looks like this"), then `replace` / `remove`.
+- **Set-like list fields** (`subjects`, `genres`, …) use the OL profile's `/-` + `value`
+  convention: the `/-` end-token with a `value` member means "operate on the set by
+  value" — `add` is set-union (idempotent, appends only if absent), `remove` deletes the
+  value wherever it is (no-op if absent). Both survive a concurrent edit to the same list
+  (they merge rather than clobber). See §4 for the profile. The document is still
+  RFC-6902-shaped and parses with standard tooling; only the set-field apply rule is OL's.
 
 ---
 
@@ -98,47 +107,62 @@ behaviour, standard spelling, no new capability.
 
 ---
 
-## 4. Where it is a semantic choice, not a rename (flag for the engine owner)
+## 4. The decided edit model: RFC 6902 wire + an OL JSON Patch profile
 
-RFC 6902 list ops are **positional and literal**. The v1 list verbs are
-**value-semantic and idempotent**:
+**Decision.** RFC 6902 is the **wire format** (`op`/`path`/`value`) — that is what
+"use a standard, not rolled-own verbs" means. On top of it OL declares one deliberate,
+self-describing **profile** (named by `conformsTo`), for one reason: RFC 6902 list ops
+are **positional and literal**, but OL's list fields are **set-like**, and the v1 verbs
+give them value-level, idempotent, concurrent-safe semantics that positional RFC 6902
+would *regress*:
 
-- **`add` to a list** today means *set-union against the live list, and survive a
-  concurrent addition by someone else* (the engine appends only missing values and
-  never conflicts). Positional `{"op":"add","path":"/subjects/-","value":"Adventure"}`
-  is **not** idempotent (a retry double-appends) and does **not** express "merge
-  with whatever else landed."
-- **`remove` from a list** today means *remove this value wherever it is, no-op if
-  absent*. RFC 6902 `remove` needs an **index** (`/genres/0`) — which is stale the
-  moment the list reorders — or must be spelled as `test` + whole-list `replace`.
+- **`add` to a list** means *set-union against the live list, surviving a concurrent
+  addition by someone else*. Positional `{"op":"add","path":"/subjects/-","value":"X"}`
+  is **not** idempotent (a retry double-appends) and cannot express "merge with whatever
+  else landed."
+- **`remove` from a list** means *remove this value wherever it is, no-op if absent*.
+  Positional `remove` needs an **index** (`/genres/0`) that is stale the moment the list
+  reorders.
 
-So adopting hand-authored RFC 6902 on the wire **verbatim** is a behaviour change
-for lists: it trades idempotent, concurrent-safe, value-level list editing for
-positional literalism. Three ways forward, for the owner to pick:
+So pure positional RFC 6902 is not just a behaviour change — it is **wrong** for set
+fields. The profile keeps the standard on the wire and the safe semantics in the engine.
 
-1. **JSON Patch profile (recommended).** Keep RFC 6902 syntax; define an OL profile
-   that constrains list ops to value-level, idempotent forms (`add …/-` is treated
-   as set-union; `remove` is by value via `test`+`replace`, which is what the engine
-   already emits). Standard tooling still parses it; OL's semantics are preserved and
-   documented. Net: the **wire** is RFC 6902; the **engine keeps today's planning**.
-2. **Literal RFC 6902.** Accept positional/literal semantics; push dedup and
-   conflict-tolerance to clients. Simplest spec, biggest behaviour change, loses the
-   "survives concurrent list edits" property patrons rely on.
-3. **RFC 6902 for scalars only (phase 1).** Ship the 1:1 scalar mapping now; keep a
-   small OL extension for list set-union until the profile in (1) is ratified.
+### The OL JSON Patch profile (the one specialization over vanilla positional RFC 6902)
 
-None of these reopens the **decision** to standardise on RFC 6902 — they decide how
-list semantics ride on top of it.
+1. **Scalar fields → vanilla RFC 6902.** `test` carries the `based_on` precondition;
+   `replace` / `remove` / `add` do the change. No specialization.
+2. **Set-like list fields** (`subjects`, `authors`, `languages`, `links`, `genres`,
+   `isbn_13`, …) → ops are **value-level and set-semantic**, spelled with the `/-`
+   end-token and a `value` member (`{"op":"add","path":"/subjects/-","value":"X"}`,
+   `{"op":"remove","path":"/genres/-","value":"Y"}`): an `add` whose `value` is already
+   present is an idempotent no-op; a `remove` deletes the `value` wherever it is (by
+   value, never by index) and is a no-op if absent. These ops never conflict (they
+   merge), preserving the "survives concurrent list edits" property patrons rely on.
+   The `/-`+`value` pairing is the one convention a reader must learn; it is symmetric
+   for `add` and `remove`, and standard RFC 6902 parsers still accept the document.
+3. **Ops compose SEQUENTIALLY.** Each op is applied to the **result of the previous
+   op**, never all recomputed from the original live document. This is plain RFC 6902
+   apply semantics — and it is the point at which an `add` and a `remove` on the same
+   set field compose correctly instead of the second clobbering the first.
+
+The profile is **declared, not implicit**: a Patch's `conformsTo` names it, so a reader
+knows the set-field ops are OL-profile set-semantics and not positional. Standard RFC
+6902 tooling still parses the document; only the set-field apply rule is OL's.
+
+The engine already lowers today's verbs to `jsonpatch` internally, so adopting this is
+mostly exposing-what-exists plus the sequential-composition fix — not new capability.
 
 ---
 
-## 5. One latent v1 bug this exercise surfaced (side-find)
+## 5. The side-find this subsumes: issue #15100
 
-In `edit_submissions._plan_ops`, `remove` and `add` are each planned against the
-*original* live list. When a single submission's `add` and `remove` touch the **same**
-list field, both emit a whole-list `replace`; applied in order (`remove` then `add`),
-the `add`'s replace — built from the pre-remove list — **silently negates the
-remove**. Example: live `subjects:["Romance","Fiction"]`, `remove subjects:["Romance"]`
-+ `add subjects:["Adventure"]` yields `["Romance","Fiction","Adventure"]` — Romance is
-not removed. Not in scope for this PoC; filed here so it is not lost. (Adopting profile
-(1) above, where the planner composes ops sequentially, fixes this class of bug.)
+The current `edit_submissions._plan_ops` plans `remove` and `add` each against the
+*original* live list, so when one submission's `add` and `remove` touch the **same**
+set field, the `add`'s whole-list `replace` — built from the pre-remove list —
+silently negates the `remove` (live `subjects:["Romance","Fiction"]`,
+`remove ["Romance"]` + `add ["Adventure"]` → `["Romance","Fiction","Adventure"]`;
+Romance survives). This is filed as
+**[#15100](https://github.com/internetarchive/openlibrary/issues/15100)** (edit-IR
+add+remove-same-field last-op-wins). The profile's **sequential composition** (§4.3)
+fixes this class structurally — so the v2 standardization subsumes the bug fix rather
+than leaving it as a separate patch.
