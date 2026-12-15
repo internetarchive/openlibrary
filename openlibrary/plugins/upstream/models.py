@@ -18,8 +18,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.table_of_contents import TableOfContents
 from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
 from openlibrary.plugins.worksearch.code import (
-    SolrEditionWrapper,
-    get_solr_editions_for_work,
+    get_solr_edition_keys_for_work,
     works_by_author,
     works_by_author_async,
 )
@@ -722,47 +721,56 @@ class Work(models.Work):
         ebooks_only: bool = False,
         limit: int | None = None,
         keys: list[str] | None = None,
-        use_solr: bool = True,
-    ) -> list[Edition | SolrEditionWrapper]:
+    ) -> list[Edition]:
         """Get this work's editions sorted by publication year.
 
-        Uses fast Solr editions search backed by a 5-minute Memcached layer,
-        falling back gracefully to the Infogami DB if Solr returns no results
-        or is unavailable.
+        Uses Solr (backed by a 5-minute Valkey cache) to filter and sort
+        edition keys, then hydrates full Edition records via a single DB get_many
+        lookup, falling back to Infogami DB queries if Solr returns no keys or fails.
 
         :param bool ebooks_only: filter to editions with readable/borrowable ebooks
         :param int | None limit: max editions to return (None returns all up to 10,000)
         :param list[str] keys: ensure specific edition keys are included
-        :param bool use_solr: fetch via Solr first (set False when full DB records are required)
         """
-        if use_solr:
-            try:
-                solr_editions: list[Edition | SolrEditionWrapper] = list(
-                    get_solr_editions_for_work(
-                        work_key=self.key,
-                        ebooks_only=ebooks_only,
-                        limit=limit,
-                        keys=keys,
-                    )
+        edition_keys: list[str] = []
+        try:
+            edition_keys = list(
+                get_solr_edition_keys_for_work(
+                    work_key=self.key,
+                    ebooks_only=ebooks_only,
+                    limit=limit,
                 )
-                if solr_editions:
-                    return solr_editions
-            except Exception:
-                logger.exception("Failed to fetch Solr editions for work %s, falling back to DB", self.key)
+            )
+        except Exception:
+            logger.exception("Failed to fetch Solr edition keys for work %s, falling back to DB", self.key)
 
-        return self._get_sorted_editions_db(ebooks_only=ebooks_only, limit=limit, keys=keys)
+        if not edition_keys:
+            edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=limit)
 
-    def _get_sorted_editions_db(
+        edition_keys.extend(keys or [])
+        editions = site.get().get_many(list(dict.fromkeys(edition_keys)))
+        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+
+        # 2022-03 Once we know the availability-type of editions (e.g. open)
+        # via editions-search, we can sidestep get_availability to only
+        # check availability for borrowable editions
+        ocaids = [ed.ocaid for ed in editions if ed.ocaid]
+        availability = lending.get_availability("identifier", ocaids)
+        for ed in editions:
+            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+
+        return editions
+
+    def _get_sorted_edition_keys_db(
         self,
         ebooks_only: bool = False,
         limit: int | None = None,
-        keys: list[str] | None = None,
-    ) -> list[Edition]:
-        """Legacy Infogami DB fallback for fetching a work's sorted editions."""
+    ) -> list[str]:
+        """Legacy Infogami DB fallback for fetching a work's edition keys."""
         db_query = {"type": "/type/edition", "works": self.key}
         db_query["limit"] = limit or 10000  # type: ignore[assignment]
 
-        edition_keys = []
+        edition_keys: list[str] = []
         if ebooks_only:
             if self._solr_data:
                 from openlibrary.book_providers import get_book_providers
@@ -785,19 +793,7 @@ class Work(models.Work):
                 # given librarians are probably doing this, show all editions
                 edition_keys += site.get().things(db_query)
 
-        edition_keys.extend(keys or [])
-        editions = site.get().get_many(list(set(edition_keys)))
-        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
-
-        # 2022-03 Once we know the availability-type of editions (e.g. open)
-        # via editions-search, we can sidestep get_availability to only
-        # check availability for borrowable editions
-        ocaids = [ed.ocaid for ed in editions if ed.ocaid]
-        availability = lending.get_availability("identifier", ocaids)
-        for ed in editions:
-            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
-
-        return editions
+        return edition_keys
 
     def has_ebook(self):
         w = self._solr_data or {}

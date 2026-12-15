@@ -50,7 +50,6 @@ from openlibrary.plugins.upstream.utils import (
     render_component,
     vue_component_html,
 )
-from openlibrary.plugins.worksearch.code import SolrEditionWrapper
 
 if not config.get("coverstore_url"):
     config.coverstore_url = "https://covers.openlibrary.org"  # type: ignore[attr-defined]
@@ -394,17 +393,6 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
     previews = [e for e in editions if e.get("ocaid")]
 
     edition, provider = _select_edition(editions, requested, provider, selected_id, page)
-    if isinstance(edition, SolrEditionWrapper):
-        if (
-            getattr(edition, "key", "").startswith("/books/")
-            and (current_site := site.get(None))
-            and (db_edition := current_site.get(edition.key))
-            and getattr(getattr(db_edition, "type", None), "key", None) not in ("/type/redirect", "/type/delete")
-        ):
-            edition = db_edition
-        elif work:
-            # databarWork.html reads page.works[0] as the Work model; attach it if promotion didn't occur.
-            edition["works"] = [work]
     _attach_availability(edition, availabilities)
 
     lending_state = lending.get_lending_state(
