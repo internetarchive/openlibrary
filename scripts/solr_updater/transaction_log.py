@@ -2,8 +2,8 @@
 
 Every Infobase save inserts one ``transaction`` row with the changed keys and
 their new revisions, and writes the saved documents to ``data`` in the same
-database transaction. Reading those rows gives the Solr updater the same keys
-the Infobase write log does, with no extra table or trigger.
+database transaction. Reading those rows gives the Solr updater every changed
+key, with no extra table or trigger.
 
 Transaction ids come from a sequence, so they are handed out before commit and
 can become visible out of order. The reader remembers ids below the highest one
@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from openlibrary.core import async_db
 
 FORCE_UPDATE_KEY = "solr-force-update"
+OUT_OF_ORDER_SAVES = 10_000
+"""How many of the earliest-created transactions since a point in time to take the lowest id from."""
 
 
 def find_keys(d: dict | list) -> Iterator[str]:
@@ -83,8 +85,8 @@ class TransactionLog:
     which only reindexes those keys again.
 
     ``exclude`` skips every transaction whose author, IP, action, comment or saved
-    documents contain that text, like ``--exclude-edits-containing`` does for the
-    Infobase log, e.g. ``"/people/SomeBot"`` (quotes included) for one account's edits.
+    documents contain that text (``--exclude-edits-containing``), e.g.
+    ``"/people/SomeBot"`` (quotes included) for one account's edits.
     """
 
     def __init__(self, offset: int, batch_size: int = 100, exclude: str | None = None):
@@ -115,10 +117,22 @@ class TransactionLog:
                     txid_snapshot_xmin(txid_current_snapshot()) AS xmin,
                     txid_snapshot_xmax(txid_current_snapshot()) AS xmax
             ),
+            -- Two lookups rather than one ``OR``, which makes Postgres walk the primary key from the
+            -- first transaction, filtering out every one before the offset; then the first ``limit`` of both.
             tx AS (
-                SELECT id, created, changes, action, author_id, ip, comment
-                FROM transaction
-                WHERE id > %(highest_seen_id)s OR id = ANY(%(missing_ids)s)
+                (
+                    SELECT id, created, changes, action, author_id, ip, comment
+                    FROM transaction
+                    WHERE id > %(highest_seen_id)s
+                    ORDER BY id
+                    LIMIT %(limit)s
+                )
+                UNION ALL
+                (
+                    SELECT id, created, changes, action, author_id, ip, comment
+                    FROM transaction
+                    WHERE id = ANY(%(missing_ids)s)
+                )
                 ORDER BY id
                 LIMIT %(limit)s
             )
@@ -194,7 +208,13 @@ class TransactionLog:
 
 async def find_transaction_id_at(when: dt.datetime) -> int:
     """Find the offset to start from to read every transaction created at or after ``when`` (UTC)."""
-    first = await async_db.fetch_val("SELECT min(id) FROM transaction WHERE created >= %(when)s", {"when": when})
+    # A plain ``min(id) WHERE created >= when`` reads every row since ``when`` (or every row before it), which takes
+    # minutes on production; the earliest-created rows are enough. Not just the first: ``created`` is when a save
+    # began and its id is taken later, so a save that began just after another can hold a lower id.
+    first = await async_db.fetch_val(
+        "SELECT min(id) FROM (SELECT id FROM transaction WHERE created >= %(when)s ORDER BY created LIMIT %(limit)s) AS earliest",
+        {"when": when, "limit": OUT_OF_ORDER_SAVES},
+    )
     if first is None:
         return await get_latest_transaction_id()
     return first - 1

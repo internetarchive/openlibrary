@@ -119,7 +119,6 @@ class TestOn:
     def test_middleware_serves_from_valkey(self, monkeypatch):
         monkeypatch.setattr(connection, "_update_infobase_config", lambda: None)
         monkeypatch.setattr(connection.client, "connect", lambda **kwargs: object())
-        monkeypatch.setattr(get_settings(), "in_process_writes", True)
 
         conn = connection.OLConnection()
         middleware = conn.conn.conn

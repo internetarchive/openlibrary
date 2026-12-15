@@ -1,3 +1,4 @@
+import datetime as dt
 from datetime import datetime
 
 import pytest
@@ -7,6 +8,7 @@ from openlibrary.utils.job_metrics import JobMetrics
 from ..partner_batch_imports import (
     Biblio,
     batch_import,
+    get_batch_name,
     is_low_quality_book,
     is_published_in_future_year,
 )
@@ -173,3 +175,23 @@ def test_batch_import_counts(tmp_path):
         "skipped_future": "1",
         "skipped_invalid": "2",
     }
+
+
+@pytest.mark.parametrize(
+    ("month", "today", "expected"),
+    [
+        ("2026-11", None, "bwb-202611"),
+        ("2026-01", dt.date(2026, 12, 17), "bwb-202601"),
+        (None, dt.date(2026, 12, 17), "bwb-202612"),
+        (None, dt.date(2026, 12, 14), "bwb-202611"),
+        (None, dt.date(2027, 1, 10), "bwb-202612"),
+    ],
+)
+def test_get_batch_name(month, today, expected):
+    assert get_batch_name(month, today) == expected
+
+
+@pytest.mark.parametrize("month", ["2026-13", "202611", "Nov 2026"])
+def test_get_batch_name_rejects_bad_month(month):
+    with pytest.raises(ValueError, match=r"does not match format|unconverted data remains"):
+        get_batch_name(month)
