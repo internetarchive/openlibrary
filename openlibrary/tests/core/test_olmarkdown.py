@@ -60,7 +60,25 @@ def test_olmarkdown_unmatched_emphasis_markers_stay_text():
     assert md("**a ** b**") == p("<strong>a ** b</strong>")
 
 
-@pytest.mark.parametrize("marker", ["**", "***"])
+@pytest.mark.parametrize(
+    ("text", "html"),
+    [
+        ("**a *b***", "<strong>a <em>b</em></strong>"),
+        ("**a *b***, c", "<strong>a <em>b</em></strong>, c"),
+        ("**a *b* *c***", "<strong>a <em>b</em> <em>c</em></strong>"),
+        ("**a *b*** and *c*", "<strong>a <em>b</em></strong> and <em>c</em>"),
+        ("**a *b*** and **c *d***", "<strong>a <em>b</em></strong> and <strong>c <em>d</em></strong>"),
+        # With no italics to close, the extra marker is a stray one.
+        ("**a b***", "<strong>a b</strong>*"),
+        ("**a *b ***", "**a *b ***"),
+        ("a ** b *c***", "a ** b <em>c</em>**"),
+    ],
+)
+def test_olmarkdown_bold_ending_in_italics(text, html):
+    assert OLMarkdown(text).convert().strip() == f"<p>{html}\n</p>"
+
+
+@pytest.mark.parametrize("marker", ["**", "***", "**a *"])
 def test_olmarkdown_unclosed_emphasis_markers_stay_fast(marker):
     """Each unclosed marker stops at the next one instead of scanning to the
     end of the text, so text full of them converts in linear time."""

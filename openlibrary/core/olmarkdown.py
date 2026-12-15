@@ -108,7 +108,7 @@ class AutolinkPreprocessor(markdown.Preprocessor):
 AUTOLINK_PREPROCESSOR = AutolinkPreprocessor()
 
 
-def emphasis_re(delimiter, content, before=""):
+def emphasis_re(delimiter, content, before="", nested=""):
     """Match text wrapped in `delimiter`, made of `content` characters.
 
     The text can't be empty, or start or end with a space or another marker, so
@@ -119,16 +119,27 @@ def emphasis_re(delimiter, content, before=""):
     The text also stops at the next `delimiter` that could open emphasis, so an
     unclosed marker can't scan to the end of the text: with many of them,
     matching would take time quadratic in the text's length.
+
+    :param nested: pattern for emphasis the text may end with, even though that
+        puts another marker right before the closing `delimiter`.
     """
     delim = re.escape(delimiter)
     char = re.escape(delimiter[0])
-    return rf"{before}{delim}(?![\s{char}])((?:(?!{delim}[^\s{char}]){content})+)(?<![\s{char}]){delim}"
+    step = rf"(?:(?!{delim}[^\s{char}]){content})"
+    text = rf"{step}+(?<![\s{char}])"
+    if nested:
+        # Tried first, or `**a *b***` would close one marker early.
+        text = rf"{step}*{nested}|{text}"
+    return rf"{before}{delim}(?![\s{char}])({text}){delim}"
+
+
+NESTED_EM_RE = r"\*(?![\s\*])[^\*]+(?<!\s)\*"
 
 
 EMPHASIS_PATTERNS = {
     markdown.STRONG_EM_PATTERN: markdown.DoubleTagPattern(emphasis_re("***", "[^_]"), "strong,em"),
     markdown.STRONG_EM_PATTERN_2: markdown.DoubleTagPattern(emphasis_re("___", "[^_]"), "strong,em"),
-    markdown.STRONG_PATTERN: markdown.SimpleTagPattern(emphasis_re("**", "."), "strong"),
+    markdown.STRONG_PATTERN: markdown.SimpleTagPattern(emphasis_re("**", ".", nested=NESTED_EM_RE), "strong"),
     markdown.STRONG_PATTERN_2: markdown.SimpleTagPattern(emphasis_re("__", "[^_]"), "strong"),
     markdown.EMPHASIS_PATTERN: markdown.SimpleTagPattern(emphasis_re("*", r"[^\*]"), "em"),
     markdown.EMPHASIS_PATTERN_2: markdown.SimpleTagPattern(emphasis_re("_", "[^_]", before=r"(?<!\S)"), "em"),
