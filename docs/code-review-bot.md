@@ -55,10 +55,9 @@ A review starts in one of these ways:
 It never reviews a draft or a closed PR. If you ask for a review and there's nothing to review (a
 draft, a closed PR, or a commit it already reviewed), the bot replies to say so.
 
-A PR stacked on another PR's branch, rather than master, isn't reviewed on its own: for those,
-GitHub would run the other branch's copy of the bot, which may not be merged yet. A review request
-there gets a one-time reply saying to comment `@openlibrary-bot review` instead, which runs
-master's copy.
+A PR stacked on another PR's branch, rather than master, is reviewed the same way. For those,
+GitHub would run the other branch's copy of the bot, which may not be merged yet, so a review
+request instead starts the Code Review Action workflow on master, which runs master's copy.
 
 ### What happens when you push
 
@@ -194,7 +193,8 @@ blocks. If it isn't sure which kind a concern is, it holds it back.
 
 When part of a review is held back, the rest is still posted, with a note saying some of it was
 held back. If the held-back part blocks, the bot requests changes and the `code-review` check fails
-with "Feedback withheld for maintainer review." The PR also gets the `Needs: Held-back Review` label,
+with "Feedback withheld for maintainer review." The `security-review` check is pending, which
+starts a security review of the held-back part. The PR also gets the `Needs: Held-back Review` label,
 so maintainers can find these PRs with a label search. Both stay through later reviews, until a
 maintainer has looked at the PR, dismissed that review, and commented `@openlibrary-bot review` to
 refresh the check (`scripts/show_held_back_findings.mjs <PR number> --dismiss "<why>"` does both).
@@ -291,7 +291,6 @@ dismissing that review. The first review of a PR is always posted too.
 | ⏳ pending | `<time>` UTC: review starts now (Bot: Fast Review label). | The PR, or an issue it links to, has the `Bot: Fast Review` label, so the re-review starts without waiting. |
 | ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `Bot: No Automation`). |
 | ⏳ pending | Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer. | No review has been requested yet. |
-| ⏳ pending | Stacked on another branch. Comment @openlibrary-bot review to review it. | The PR is into another PR's branch, so pushes don't start a review. |
 | ⏳ pending | Superseded by `<commit>`: the PR changed during the review. | New commits arrived mid-review. The review was posted on this commit; the newest commit's check says when it will be reviewed. |
 | ❌ failure | N findings to address. | The review found problems that block. |
 | ❌ failure | N unresolved review threads. | No blocking findings, but some review threads are still open. |
@@ -305,6 +304,11 @@ no review thread on the PR is unresolved, including threads people opened. A thr
 a later push changed (GitHub marks it "outdated") doesn't count, and neither does one of the bot's
 **Suggestion (won't block)** comments. After each new push, the check
 waits for that commit's review.
+
+**The `security-review` check.** The bot sets it with `code-review` on each commit it reviews:
+pending while part of a review is held back (see the security note above), which starts a security
+review, and success on a PR that never had a held-back part. Once a held review is dismissed, the bot
+leaves it to the security review. It isn't required to merge.
 
 ## Responding to a finding
 
@@ -350,7 +354,9 @@ A few more things worth knowing:
 - **Changing the lines under a comment** makes GitHub mark its thread "outdated". An outdated
   thread doesn't hold up the `code-review` check, but the bot still re-checks it and resolves it
   once the problem is fixed.
-- **A finding the bot still sees** stays open; it doesn't post the same finding again.
+- **A finding the bot still sees** stays open; it doesn't post the same finding again. Before
+  uploading a review, the bot drops any finding within 3 lines of one of its own open threads in
+  the same file, even if it's worded differently. Threads that are resolved or outdated don't count.
 
 If the bot gets something wrong in a way worth fixing, open an issue with the `Theme: Bots` label.
 

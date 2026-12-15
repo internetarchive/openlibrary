@@ -39,3 +39,4 @@ export { OlTabs } from './OlTabs.js';
 export { OlTaskBook } from './OlTaskBook.js';
 export { OlTaskRows } from './OlTaskRows.js';
 export { OlSnippetCard } from './OlSnippetCard.js';
+export { OlSearchStatus } from './OlSearchStatus.js';

@@ -73,7 +73,7 @@ class FeedResponse(BaseModel):
     rows: list[FeedRow]
 
 
-# Plain def: the memcache read is blocking I/O, so it runs in the threadpool rather than on the event loop.
+# Plain def: the Valkey read is blocking I/O, so it runs in the threadpool rather than on the event loop.
 @router.get("/tasks/feed.json", response_model=FeedResponse)
 def tasks_feed(
     limit: Annotated[int, Query(gt=0, le=50)] = 20,
@@ -84,7 +84,7 @@ def tasks_feed(
     return FeedResponse(rows=[FeedRow(**r) for r in rows])
 
 
-# Plain def: the memcache read and the edition loads are blocking I/O, so they run in the threadpool.
+# Plain def: the Valkey read and the edition loads are blocking I/O, so they run in the threadpool.
 @router.get("/tasks/rows.json", response_model=TaskRowsResponse, include_in_schema=False)
 def tasks_rows(
     _user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
@@ -242,7 +242,7 @@ async def tasks_faq() -> SitePage:
     return SitePage(body, page=PageMeta(title=_("Tasks FAQ"), cssfile="contribute", bodyclass=("contribute-body",)))
 
 
-# Plain defs: the gaps come from memcache and the counts from the store, both blocking.
+# Plain defs: the gaps come from Valkey and the counts from the store, both blocking.
 @pages.get("/tasks/admin")
 def tasks_admin() -> SitePage:
     """Every community project, whatever its status, with how far along it is."""
