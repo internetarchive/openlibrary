@@ -18,6 +18,47 @@ Every claim is tagged so a reader can trust it:
 
 ---
 
+## 0. Component map (the canonical decomposition)
+
+The system is six parts. The order is roughly how **much each changes** in the v2 effort and how
+**consequential** it is to get right — later = more churn / higher stakes.
+
+1. **Docs** — how everything works, patron-facing. Essentially *BookWorm's* docs (the part patrons
+   use). At `/developers/imports`. *Changes a lot* — they describe the new v2 contract.
+2. **Specification** — the machine-readable **schemata**: linked data, following standards, mapping
+   to our record **`types`** and **`ops`** (see the DECIDED standard in §4: JSON-LD + JSON Schema +
+   RFC 6902). This is v2's contract. *New.*
+3. **BookWorm (system & API)** — submitting and queuing patches. Underlying logic is broadly fine
+   as designed on this branch (modulo the correctness defects in §20). It defines:
+   - a new **`bookworm` database** — added to the dockerfile beside the existing db for local dev;
+     **does not affect production** (de-risked by the second-DB seam PoC, PR #15216).
+   - its **tables** — `batches` (with **priority** and **flags**), `projects`, `patches`. The Feed
+     Registry tables move here eventually.
+   - the **Mungers** — our opds2 / oai-pmh / other parsing capabilities, cleanly organized. Stays
+     in the OL codebase for now; long-term organization is open.
+   - the **APIs** — the FastAPI endpoints patrons submit through.
+   - the **UI** — batch-management interfaces. **Batches are public-readable by default**; a batch
+     (or the Project that governs its creation) may mark a batch **`private`** — the edge case.
+4. **Dispatcher** — `manage-imports` + ImportBot: how / when / **which** patches are selected from
+   BookWorm and submitted for processing. *Gets complex:* it may read from **two** databases (v1
+   `import_item`, v2 `bookworm`) with different conventions. **Decision: a shared base class
+   implemented for V1 and V2**, switching to **v2-exclusive once legacy v1 is drained**; **all new
+   submits go to v2.** (See §14 for priority-driven selection, and §15 for the coexistence fork.)
+5. **Internal Import API** — the internal submission surface the Dispatcher drives. *Most
+   consequential.*
+6. **Catalog** — the actual import/edit rules and procedures (match-or-create, provenance, routing;
+   §10–§11). *Most consequential and hardest.* Must be **exquisite**: clear, simple naming, the
+   right abstractions, and tested with **real local e2e simulation of complicated imports** that
+   verifies the outputs — not just unit tests.
+
+Change-and-risk ranking (Mek): Docs are BookWorm-facing · BookWorm adopts the v2 spec (clean
+linked data, standards, types+ops) · the BookWorm system/APIs land in OL's FastAPI and their logic
+is broadly fine from this branch · the **Dispatcher** is the complex middle (two DBs → shared base
+class → v2) · the **internal Import API + Catalog** are the most consequential and the hardest to
+get right.
+
+---
+
 ## 1. The shape of the system
 
 ```
