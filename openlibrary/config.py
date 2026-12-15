@@ -82,6 +82,13 @@ def load_config(config_file):
     # This sets web.config.db_parameters
     server.update_config(config.infobase)
 
+    # Optional DSN for the BookWorm/v2 second logical database. Absent, async_db
+    # defaults it to the main cluster with the database name overridden, so a
+    # same-cluster second DB needs no config; set this to move it to a separate
+    # Postgres instance.
+    if config.get("bookworm_db_parameters"):
+        web.config.bookworm_db_parameters = config.bookworm_db_parameters
+
 
 def setup_infobase_config(config_file):
     """Reads the infobase config file and assign it to config.infobase.

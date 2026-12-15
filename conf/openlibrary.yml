@@ -44,6 +44,17 @@ coverstore_config_file: coverstore.yml
 loanstatus_url: http://web:8080/
 ia_access_secret: foobar
 
+# DSN for the BookWorm/v2 second logical database. Left unset, async_db routes
+# the `bookworm` pool to the main cluster with the database name overridden to
+# `bookworm` (created by docker/ol-db-init.sh in dev). Set this to move v2 to a
+# separate Postgres instance — config only, no code change.
+# bookworm_db_parameters:
+#     dbn: postgres
+#     db: bookworm
+#     host: bookworm-db
+#     user: openlibrary
+#     pw: ""
+
 memcache_servers:
     - memcached:11211
 
