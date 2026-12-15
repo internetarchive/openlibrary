@@ -16,6 +16,7 @@ import types
 os.environ.pop("LOCAL_DEV", None)
 os.environ.pop("OL_DEPLOYMENT_NAME", None)
 
+import cashews
 import pytest
 import web
 from pymemcache.test.utils import MockMemcacheClient
@@ -23,6 +24,7 @@ from pymemcache.test.utils import MockMemcacheClient
 from infogami import config as infogami_config
 from infogami.infobase import config as infobase_config
 from openlibrary import config as openlibrary_config
+from openlibrary import settings as openlibrary_settings
 from openlibrary.core import cache, stats
 from openlibrary.coverstore import config as coverstore_config
 from openlibrary.solr import utils as solr_utils
@@ -83,6 +85,16 @@ def fresh_memcache(monkeypatch):
     monkeypatch.setitem(vars(cache.memcache_cache), "memcache", MockMemcacheClient())
 
 
+@pytest.fixture(autouse=True)
+def fresh_valkey_cache(monkeypatch):
+    """Give each test an empty in-process ValkeyCache, for the same reason as fresh_memcache."""
+    backend = cashews.Cache()
+    backend.setup("mem://", check_interval=0)  # no expiry task left running on async_bridge's loop per test
+    monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+    monkeypatch.setitem(vars(cache.valkey_cache), "serving_backend", backend)
+    monkeypatch.setattr(cache.valkey_cache, "skip_until", 0.0)
+
+
 def _global_config():
     """The process-wide config, and the clients built from it, that a test must leave as it found it.
 
@@ -95,6 +107,7 @@ def _global_config():
         "web.config": web.config,
         "web": vars(web),  # scripts keep clients built from the config on it, e.g. web.amazon_api
         "openlibrary.config": vars(openlibrary_config),
+        "openlibrary.settings": vars(openlibrary_settings),
         "openlibrary.coverstore.config": vars(coverstore_config),
         "openlibrary.solr.utils": vars(solr_utils),  # caches the Solr URL from the config
         "openlibrary.core.cache.memcache_cache": vars(cache.memcache_cache),  # caches a memcache client built from the config

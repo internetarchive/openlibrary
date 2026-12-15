@@ -232,7 +232,6 @@ max-statements = 70
 "openlibrary/mocks/mock_infobase.py" = ["PLC0415"]
 "openlibrary/solr/data_provider.py" = ["PLC0415"]
 "scripts/coverstore-server" = ["PLC0415"]
-"scripts/infobase-server" = ["PLC0415"]
 "scripts/openlibrary-server" = ["PLC0415"]
 "scripts/monitoring/monitor.py" = ["PLC0415"]
 "scripts/solr_updater/solr_updater.py" = ["PLC0415"]

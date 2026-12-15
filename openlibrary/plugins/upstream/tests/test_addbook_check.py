@@ -10,16 +10,16 @@ class TestCheckTemplate:
     def lang(self, request_context_fixture):
         request_context_fixture(lang="en")
 
-    def render(self, render_template, recaptcha=None):
+    def render(self, render_template, recaptcha=None, title="Moby Dick", author="Herman Melville"):
         d = web.storage(
-            title="Moby Dick",
+            title=title,
             publisher="Harper",
             publish_date="1851",
             id_name="isbn_13",
             id_value="9780000000000",
             web_book_url="https://example.com/moby",
             authors=[],
-            author_names=["Herman Melville"],
+            author_names=[author],
         )
         matches = [web.storage(key="/works/OL1W", title="Moby Dick", cover_url="", authors=[], edition_count=2, first_publish_year=1851)]
         return BeautifulSoup(str(render_template("books/check", d, matches, recaptcha=recaptcha)), "lxml")
@@ -43,3 +43,9 @@ class TestCheckTemplate:
         assert form.find(class_="g-recaptcha")["data-sitekey"] == "pk"
         assert form.find(id="recaptcha-needed") is not None
         assert form.find_next(id="searchResults") is not None
+
+    def test_title_and_author_are_text_not_markup(self, render_template):
+        payload = '<img src=x onerror="alert(1)">'
+        instruct = self.render(render_template, title=payload, author=payload).find("p", class_="instruct")
+        assert instruct.find("img") is None
+        assert [b.get_text() for b in instruct.find_all("b")] == [payload, payload]

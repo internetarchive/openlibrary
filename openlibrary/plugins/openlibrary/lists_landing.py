@@ -232,7 +232,7 @@ def pick_featured[T](pool: list[T], day: date) -> list[T]:
     return random.Random(day.toordinal()).sample(pool, min(FEATURED_PER_DAY, len(pool)))
 
 
-@cache.memoize("memcache", key="lists.home.featured", expires=dateutil.HOUR_SECS)
+@cache.memoize("valkey", key="lists.home.featured", expires=dateutil.HOUR_SECS)
 def get_featured_cards() -> list[ListCard]:
     pool = [lst for lst in site.get().get_many(list(FEATURED_LIST_KEYS)) if lst.type.key == "/type/list"]
     lists = pick_featured(pool, date.today())
@@ -242,7 +242,7 @@ def get_featured_cards() -> list[ListCard]:
 
 # The sort is seeded by the date, so the same lists stay up all day. The whole featured pool is
 # excluded, not just today's picks, because the two sections are cached separately.
-@cache.memoize("memcache", key="lists.home.showcase", expires=dateutil.HOUR_SECS)
+@cache.memoize("valkey", key="lists.home.showcase", expires=dateutil.HOUR_SECS)
 def get_showcase_cards(limit: int = SHOWCASE_LIMIT) -> list[ListCard]:
     return _gated_cards(limit, exclude=frozenset(FEATURED_LIST_KEYS))
 

@@ -277,7 +277,7 @@ def change(site, slug: str, changes: dict, by: str, action: str, rev: str) -> No
     except ClientException as e:
         # The store checks the revision again as it writes, which catches a change made since the read above.
         raise Conflict(slug) from e
-    cache.get_memcache().delete("contribute.definitions")
+    cache.memoize_cache("memcache").delete("contribute.definitions")
 
 
 def freeze(site, initiative: Initiative, editions: list[list]) -> None:
@@ -288,7 +288,7 @@ def freeze(site, initiative: Initiative, editions: list[list]) -> None:
         "frozen_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "editions": editions,
     }
-    cache.get_memcache().delete(started_key(initiative.slug))
+    cache.shared_cache().delete(started_key(initiative.slug))
 
 
 def gaps_key(slug: str) -> str:
@@ -324,8 +324,9 @@ def delete(site, initiative: Initiative) -> None:
     for key in (definition_key(initiative.slug), initiative.store_key):
         if site.store.get(key):
             del site.store[key]
-    mc = cache.get_memcache()
-    for key in ("contribute.definitions", gaps_key(initiative.slug), pool.lock_key(gaps_key(initiative.slug)), started_key(initiative.slug)):
+    cache.memoize_cache("memcache").delete("contribute.definitions")
+    mc = cache.shared_cache()
+    for key in (gaps_key(initiative.slug), pool.lock_key(gaps_key(initiative.slug)), started_key(initiative.slug)):
         mc.delete(key)
 
 
@@ -477,11 +478,11 @@ def started_key(slug: str) -> str:
 
 def started_at(initiative: Initiative, site) -> datetime | None:
     """When the list was picked, or None before then. The doc carries the whole list, so the date is kept once read: in
-    the process for a built-in one, whose date never changes, and in memcache for one set up in the store, which
+    the process for a built-in one, whose date never changes, and in the shared cache for one set up in the store, which
     ``freeze`` and ``delete`` clear, since it can be deleted and made again."""
     if initiative.slug in _started:
         return _started[initiative.slug]
-    mc = cache.get_memcache()
+    mc = cache.shared_cache()
     if not is_builtin(initiative) and (kept := mc.get(started_key(initiative.slug))):
         return datetime.fromisoformat(kept)
     if not (doc := site.store.get(initiative.store_key)):
@@ -505,14 +506,24 @@ def load_or_freeze(initiative: Initiative, site) -> list[list]:
     return editions
 
 
+def is_set_aside(doc: dict) -> bool:
+    """Whether enough people couldn't find the field. A mark for a field no longer on offer has no threshold; leave it be."""
+    return bool((threshold := NOT_FOUND_PEOPLE.get(doc["field"])) and len(doc.get("people", [])) >= threshold)
+
+
 def not_found_fields(site) -> dict[str, set[str]]:
     """Fields enough people couldn't find, by edition key."""
     found: dict[str, set[str]] = {}
     for doc in site.store.values(type=NOT_FOUND_TYPE, limit=100_000):
-        # A mark for a field no longer on offer has no threshold; leave it be.
-        if (threshold := NOT_FOUND_PEOPLE.get(doc["field"])) and len(doc.get("people", [])) >= threshold:
+        if is_set_aside(doc):
             found.setdefault(doc["edition"], set()).add(doc["field"])
     return found
+
+
+def not_found_on(site, edition_key: str, user_key: str = "") -> set[str]:
+    """One edition's fields to stop asking about: those enough people couldn't find, and those ``user_key`` couldn't."""
+    docs = site.store.values(type=NOT_FOUND_TYPE, name="edition", value=edition_key)
+    return {doc["field"] for doc in docs if is_set_aside(doc) or (user_key and user_key in doc.get("people", []))}
 
 
 def build_gaps(initiative: Initiative, site, batch: int = 100) -> list[list]:
@@ -590,7 +601,7 @@ def record_start(initiative: Initiative, site, gaps: list[list]) -> None:
         # Someone changed the definition as this wrote; the next build tries again.
         logger.info("Could not record where %s started", initiative.slug)
         return
-    cache.get_memcache().delete("contribute.definitions")
+    cache.memoize_cache("memcache").delete("contribute.definitions")
 
 
 def first_counted_reach(initiative: Initiative, site) -> datetime | None:
@@ -622,7 +633,7 @@ def record_reached(initiative: Initiative, site, gaps: list[list]) -> None:
     except ClientException:
         logger.info("Could not record when %s reached its goal", initiative.slug)
         return
-    cache.get_memcache().delete("contribute.definitions")
+    cache.memoize_cache("memcache").delete("contribute.definitions")
 
 
 def get_gaps(initiative: Initiative) -> list[list] | None:
@@ -690,21 +701,35 @@ NOTE_MAX = 500
 """The longest "couldn't find it" note kept; the task form's textarea stops at it too."""
 
 
-def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str = "") -> None:
+def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str = "", door: str = "") -> None:
     """Note that ``user_key`` looked for ``fld`` on the edition and couldn't find it. Kept apart from the record, so it isn't an edit.
 
-    ``note`` is their comment (where they looked, say), kept by person; a later one replaces theirs.
+    ``note`` is their comment (where they looked, say), kept by person; a later one replaces theirs. ``door`` names where
+    they said so when that wasn't a Tasks page, as on a save.
     """
     key = f"{NOT_FOUND_TYPE}-{edition_key.rsplit('/', maxsplit=1)[-1]}-{fld}"
     doc = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
     changed = user_key not in doc["people"]
     if changed:
         doc["people"] = [*doc["people"], user_key]
+        # When and where each person first said so, for the daily counts on /stats/tasks. Marks from before this was kept have none.
+        mark = {"at": datetime.now(UTC).isoformat(timespec="seconds")} | ({"door": door} if door else {})
+        doc["marks"] = doc.get("marks", {}) | {user_key: mark}
     if (note := note.strip()[:NOTE_MAX]) and doc.get("notes", {}).get(user_key) != note:
         doc["notes"] = doc.get("notes", {}) | {user_key: note}
         changed = True
     if changed:
         site.store[key] = doc
+
+
+def listing(edition_key: str, fld: str) -> Initiative | None:
+    """The running initiative that lists the edition and asks for ``fld``, the headline one first, for a save made away from
+    the Tasks pages. None when no project lists the book, or while the gaps are still building."""
+    lead = headline()
+    for initiative in sorted(running(), key=lambda i: i.slug != lead.slug):
+        if fld in initiative.fields and (gaps := get_gaps(initiative)) and any(row[0] == edition_key for row in gaps):
+            return initiative
+    return None
 
 
 def containing(edition_key: str, fld: str, lead: Initiative) -> Initiative | None:

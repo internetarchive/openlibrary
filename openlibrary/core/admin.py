@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import requests
 
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache
 from openlibrary.core.async_db import fetch_val
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.helpers import commify, format_date
@@ -263,7 +263,7 @@ def get_rolling_counts(keys: list[str], ndays: int, lookback: int = 28) -> dict[
     return counts
 
 
-@cache.memoize(engine="memcache", key="logins_since", expires=12 * 60 * 60)
+@async_cache.cache(ttl=12 * 60 * 60)
 async def get_unique_logins_since(since_days=30):
     since_date = datetime.now() - timedelta(days=since_days)
     date_str = since_date.strftime("%Y-%m-%d")

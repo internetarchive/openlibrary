@@ -34,6 +34,18 @@ SERIES_KEYS = (
     "tasks_editors_1d",
     "tasks_editors_7d",
     "tasks_editors_28d",
+    # The same by door: the book page's drawer, and Tasks pages. A Tasks page's saves are the `tasks_` count less the book page's.
+    "book_page_saves_1d",
+    "book_page_saves_28d",
+    "book_page_saves_undone_28d",
+    "book_page_editors_1d",
+    "book_page_editors_7d",
+    "book_page_editors_28d",
+    "tasks_page_editors_1d",
+    "tasks_page_editors_7d",
+    "tasks_page_editors_28d",
+    "book_page_not_found_1d",
+    "tasks_page_not_found_1d",
 )
 
 

@@ -1,7 +1,6 @@
 .manageCoversContainer {
   width: 100%;
   text-align: center;
-  /* Legacy value: sits inside a jQuery UI dialog. */
   z-index: var(--z-index-overlay);
 }
 

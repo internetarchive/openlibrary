@@ -27,15 +27,14 @@ from openlibrary.accounts import (
     InternetArchiveAccount,
     OLAuthenticationError,
     OpenLibraryAccount,
-    RunAs,
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
     valid_email,
 )
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
 from openlibrary.core import lending, stats
-from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
@@ -53,6 +52,7 @@ from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 
@@ -62,7 +62,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("openlibrary.account")
 
-CONFIG_IA_DOMAIN: Final = config.get("ia_base_url", "https://archive.org")
 USERNAME_RETRIES = 3
 RESULTS_PER_PAGE: Final = 25
 
@@ -485,7 +484,7 @@ def _set_login_cookies(
     # the CSRF control several state-changing endpoints rely on (e.g.
     # /import/batch/approve). The FastAPI login path already sets this; web.py
     # had omitted it. See GHSA-wq89-ph2h-pp44.
-    _setcookie(config.login_cookie_name, web.ctx.conn.get_auth_token(), samesite="Lax")
+    _setcookie(LOGIN_COOKIE_NAME, web.ctx.conn.get_auth_token(), samesite="Lax")
     _setcookie("pd", "1" if audit.get("special_access") else "")
 
     if s3_keys := audit.get("s3_keys"):
@@ -724,7 +723,10 @@ class account_validation(delegate.page):
     def ia_username_exists(username):
         url = "https://archive.org/metadata/@%s" % username
         try:
-            return bool(requests.get(url).json())
+            with server_timing.timed("ia-username") as call:
+                response = requests.get(url)
+                call.failed = response.status_code >= 500
+            return bool(response.json())
         except (OSError, ValueError):  # fmt: skip
             return
 
@@ -1293,7 +1295,6 @@ class account_loans(delegate.page):
             history_docs=loan_history_data["docs"],
             current_page=page,
             show_next=loan_history_data["show_next"],
-            ia_base_url=CONFIG_IA_DOMAIN,
             provider_unreachable=provider.unreachable,
             provider_unauthorized=provider.unauthorized,
         )
@@ -1358,61 +1359,6 @@ class account_waitlist(delegate.page):
 #
 #     def GET(self, path):
 #         return render.notfound(path, create=False)
-
-
-@deprecated("migrated to fastapi")
-class account_anonymization_json(delegate.page):
-    path = "/account/anonymize"
-    encoding = "json"
-
-    def POST(self):
-        i = web.input(test="false", digest="", msg="")
-        test = i.test == "true"
-        digest = i.digest
-        msg = i.msg
-
-        try:
-            if not HMACToken.verify(digest, msg, "ia_sync_secret", delimiter=":", unix_time=True):
-                raise web.HTTPError("401 Unauthorized", {"Content-Type": "application/json"})
-        except ValueError:
-            raise web.HTTPError("400 Bad Request", {"Content-Type": "application/json"})
-        except ExpiredTokenError:
-            raise web.HTTPError("401 Unauthorized", {"Content-Type": "application/json"})
-        except MissingKeyError:
-            raise web.HTTPError("503 Service Unavailable", {"Content-Type": "application/json"})
-
-        # Get S3 keys from request header
-        try:
-            s3_access, s3_secret = self._parse_auth_header()
-        except ValueError:
-            raise web.HTTPError("400 Bad Request", {"Content-Type": "application/json"})
-
-        # Fetch and anonymize account
-        xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
-        if "error" in xauthn_response:
-            raise web.HTTPError("404 Not Found", {"Content-Type": "application/json"})
-
-        ol_account = OpenLibraryAccount.get_by_link(xauthn_response.get("itemname", ""))
-        if not ol_account:
-            raise web.HTTPError("404 Not Found", {"Content-Type": "application/json"})
-
-        try:
-            with RunAs(ol_account.username):
-                result = ol_account.anonymize_sync(test=test)
-        except Exception as e:
-            logger.error(e)
-            raise web.HTTPError("500 Internal Server Error", {"Content-Type": "application/json"})
-
-        raise web.HTTPError("200 OK", {"Content-Type": "application/json"}, data=json.dumps(result))
-
-    def _parse_auth_header(self):
-        header_value = web.ctx.env.get("HTTP_AUTHORIZATION", "")
-        try:
-            _, keys = header_value.split("LOW ", 1)
-            s3_access, s3_secret = keys.split(":", 1)
-            return s3_access.strip(), s3_secret.strip()
-        except ValueError:
-            raise ValueError("Malformed Authorization Header")
 
 
 class account_verify_human(delegate.page):

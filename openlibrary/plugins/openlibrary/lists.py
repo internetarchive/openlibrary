@@ -256,7 +256,7 @@ def evict_user_lists(user_key: str) -> None:
 
     The infobase edit hook evicts the same entry, but not reliably in every environment.
     """
-    cache.memcache_cache.delete("d" + user_key)
+    cache.memoize_cache("memcache", tuple_key=True).delete("d" + user_key)
 
 
 @public
@@ -480,7 +480,7 @@ class lists_delete:
     def process_delete(doc, key: str):
         # Deletes list preview from memcache, if it exists
         cache_key = "core.patron_lists.%s" % web.safestr(doc.key)
-        cache.memcache_cache.delete(cache_key)
+        cache.memoize_cache("memcache").delete(cache_key)
 
         delete_doc = {"key": key, "type": {"key": "/type/delete"}}
         site.get().save(delete_doc, action="delete-list", comment="Deleted list.")

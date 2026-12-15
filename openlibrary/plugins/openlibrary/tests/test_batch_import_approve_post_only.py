@@ -8,8 +8,8 @@ is made inert.
 
 There is no CSRF token -- protection rests on the browser *not* attaching the
 admin's auth cookie to a forged cross-site POST. That only holds if the auth
-cookie is ``SameSite=Lax``. The auth cookie is ``config.login_cookie_name``
-(``session`` in ``conf/openlibrary.yml``), NOT ``s3`` (``s3`` carries archive.org
+cookie is ``SameSite=Lax``. The auth cookie is ``LOGIN_COOKIE_NAME``
+(``session``), NOT ``s3`` (``s3`` carries archive.org
 API keys, not the Open Library session). ``test_session_cookie_is_samesite_lax``
 is the tripwire guarding that the *session* cookie stays ``SameSite=Lax``.
 
@@ -96,7 +96,7 @@ def test_post_requires_admin():
 
 def test_session_cookie_is_samesite_lax():
     """Tripwire: the approve fix is a bare POST + admin check, which is safe only
-    because the *auth* cookie (``config.login_cookie_name`` -> ``session``) is
+    because the *auth* cookie (``LOGIN_COOKIE_NAME`` -> ``session``) is
     ``SameSite=Lax``. If that attribute is ever dropped, a forged cross-site POST
     would carry the admin's session and the CSRF protection would be gone -- so
     this must fail loudly.
@@ -113,13 +113,9 @@ def test_session_cookie_is_samesite_lax():
     def fake_setcookie(name, value, **kwargs):
         recorded[name] = kwargs
 
-    fake_config = MagicMock()
-    fake_config.login_cookie_name = "session"
-
     with (
         patch.object(account.web, "setcookie", fake_setcookie),
         patch.object(account.web, "ctx", MagicMock()),
-        patch.object(account, "config", fake_config),
         patch.object(account, "encrypt_s3_keys", lambda a, s: "tok"),
     ):
         account._set_login_cookies(
