@@ -154,9 +154,9 @@ AI_AGENT_KINDS: dict[str, Literal["user", "search", "training"]] = {
 }
 _AI_AGENT_ALIASES = {"googleagent": "google-agent", "grok-bot": "grokbot"}
 # Longest tokens first, so a token that begins with another one (``googleagent-urlcontext``) wins.
-# A token preceded by a letter, digit, "." or "-" is another tool's name (``cursor-grokbot``).
+# A token preceded by a letter, digit, "." or "-", or followed by a letter or digit, is another tool's name (``cursor-grokbot``, ``ClaudeBotX``).
 _AI_AGENT = re.compile(
-    r"(?<![a-z0-9.\-])(" + "|".join(re.escape(name) for name in sorted([*AI_AGENT_KINDS, *_AI_AGENT_ALIASES], key=len, reverse=True)) + ")",
+    r"(?<![a-z0-9.\-])(" + "|".join(re.escape(name) for name in sorted([*AI_AGENT_KINDS, *_AI_AGENT_ALIASES], key=len, reverse=True)) + ")(?![a-z0-9])",
     re.IGNORECASE,
 )
 

@@ -9,6 +9,7 @@ from fastapi import Request
 
 from openlibrary.accounts.model import generate_hash
 from openlibrary.utils.request_context import (
+    _AI_AGENT_ALIASES,
     AI_AGENT_KINDS,
     USER_AGENT_BOTS,
     Visitor,
@@ -201,6 +202,9 @@ def test_user_agent_bots_format():
         ("Mozilla/5.0 (compatible; DeepSeekBot/1.0)", "deepseekbot"),
         ("Mozilla/5.0 (compatible; cursor-grokbot/1.0)", None),
         ("Mozilla/5.0 (compatible; mail.grokbot)", None),
+        ("Mozilla/5.0 (compatible; ClaudeBotX/1.0)", None),
+        ("Mozilla/5.0 (compatible; GPTBotV2)", None),
+        ("Mozilla/5.0 (compatible; Applebot-Extended/0.1)", "applebot"),
         ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/120.0", None),
         ("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", None),
         ("", None),
@@ -214,6 +218,7 @@ def test_ai_agent(user_agent, agent):
 def test_ai_agent_names_are_lowercase_with_a_kind():
     assert all(name == name.lower() for name in AI_AGENT_KINDS)
     assert set(AI_AGENT_KINDS.values()) == {"user", "search", "training"}
+    assert all(target in AI_AGENT_KINDS for target in _AI_AGENT_ALIASES.values())
 
 
 def test_visitor_records_the_ai_agent(monkeypatch):
