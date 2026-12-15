@@ -344,17 +344,16 @@ describe('SelectionManager toolbar: merge works limit (#10010)', () => {
         const olids = Array.from({ length: 50 }, (_, i) => `OL${i + 1}W`);
 
         expect(findMergeLink(actions).getAttribute('href')).toBe(`/works/merge?records=${olids.join(',')}`);
-        expect(actions.querySelector('.ile-action--disabled')).toBeNull();
+        expect(actions.querySelector('.ile-action-status')).toBeNull();
     });
 
-    test('says why instead of linking past 50 works', () => {
+    test('shows the limit as text instead of linking past 50 works', () => {
         const actions = renderToolbarWithWorks(51);
-        const disabled = actions.querySelector('.ile-action--disabled');
+        const status = actions.querySelector('.ile-action-status');
 
         expect(findMergeLink(actions)).toBeUndefined();
-        expect(disabled.textContent).toBe('Merge Works... (max 50)');
-        expect(disabled.getAttribute('aria-disabled')).toBe('true');
-        expect(disabled.title).toBe('Merging is limited to 50 works at a time, and 51 are selected. Deselect some works first.');
+        expect(status.textContent).toBe('Merge up to 50 works at a time (51 selected)');
+        expect(status.matches('a, button, [tabindex], [role], [title]')).toBe(false);
     });
 
     test('keeps the other actions available past 50 works', () => {
