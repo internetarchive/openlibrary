@@ -70,14 +70,10 @@ class Settings(YamlFileSettings):
     memoize_to_valkey: bool = False
     # The same for tuple keys, e.g. ("d" + work.key, "e"). The Infobase edit hook deletes them, and they expire after an hour. So turn
     # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
-    # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
+    # only once every Infobase write runs in a process that has it on.
     memoize_tuple_keys_to_valkey: bool = False
     # Enable documents only when every writer can invalidate the same Valkey.
     infobase_cache_to_valkey: bool = False
-
-    # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
-    # stops the infobase service's write log and HTTP listeners; the Solr updater reads the transaction table.
-    in_process_writes: bool = True
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
@@ -105,7 +101,6 @@ class Settings(YamlFileSettings):
     # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
     # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
     servername: str | None = None
-    infobase_server: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
@@ -201,6 +196,11 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
     # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
     if settings.smtp_server:
         web.config.smtp_server = settings.smtp_server
+    # web.py turns debug on in any process that isn't a web server, and a database opened while it's on
+    # prints every query. infogami.load_config() copies only a config file's debug here, so a script run
+    # without one needs OL_DEBUG copied too.
+    if settings.debug is not None:
+        web.config.debug = settings.debug
     # The debug feature is on for requests with ?debug=<DEBUG_FEATURE_TOKEN>. Without a token it stays
     # undefined: infogami's queryparam filter with no value would match every request without ?debug.
     if settings.features__debug__value:

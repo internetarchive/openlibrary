@@ -76,7 +76,8 @@ ssh -t $SOLR_HOST '
 # Wait a bit for it to warm up
 sleep 15
 
-# Download the offset file
+# Download the offset file. It's the updater's offset (JSON), or for an older dump an
+# Infobase log offset (YYYY-MM-DD:N); the updater starts from that day.
 ssh $OL_HOME "
     set -e
     mkdir -p /tmp/solr
@@ -85,7 +86,7 @@ ssh $OL_HOME "
         -v /tmp/solr:/tmp/solr \
         --volumes-from openlibrary-solr-updater-1 \
         ubuntu:bionic \
-        cp /tmp/solr/${OFFSET_FILE} /solr-updater-data/solr-update.offset
+        cp /tmp/solr/${OFFSET_FILE} /solr-updater-data/solr-update.transactions-offset.json
 "
 
 # Switch the compose.production.yaml file to replace --no-solr-next with --solr-next

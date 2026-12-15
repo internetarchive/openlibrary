@@ -11,14 +11,12 @@ import re
 import sys
 import traceback
 
-import requests
 import web
 
 from infogami.infobase import cache as _ib_cache
 from infogami.infobase import common, config, dbstore, server
 from openlibrary.core import infobase_cache
 from openlibrary.plugins.upstream.utils import strip_accents
-from openlibrary.settings import get_settings
 
 from ..utils.isbn import isbn_10_to_isbn_13, isbn_13_to_isbn_10, normalize_isbn
 
@@ -31,7 +29,6 @@ logger = logging.getLogger("infobase.ol")
 def init_plugin():
     """Initialize infobase plugin."""
     from infogami.infobase import common, dbstore, server
-    from infogami.infobase import logger as infobase_logger
 
     dbstore.default_schema = schema.get_schema()
 
@@ -41,24 +38,12 @@ def init_plugin():
     if config.get("errorlog"):
         common.record_exception = lambda: save_error(config.errorlog, "infobase")  # type: ignore[attr-defined]
 
-    ol = server.get_site("openlibrary.org")
+    # Creates server._infobase.
+    server.get_site("openlibrary.org")
     ib = server._infobase
-    in_process_writes = get_settings().in_process_writes
-
-    if config.get("writelog") and not in_process_writes:
-        ib.add_event_listener(infobase_logger.Logger(config.writelog))
 
     ib.add_event_listener(invalidate_most_recent_change)
     setup_logging()
-
-    if ol:  # noqa: SIM102
-        # install custom indexer
-        # XXX-Anand: this might create some trouble. Commenting out.
-        # ol.store.indexer = Indexer()
-
-        if config.get("http_listeners") and not in_process_writes:
-            logger.info("setting up http listeners")
-            ol.add_trigger(None, http_notify)
 
     # hook to add count functionality
     server.app.add_mapping(r"/([^/]*)/count_editions_by_author", __name__ + ".count_editions_by_author")
@@ -327,46 +312,6 @@ def get_object_data(site, thing):
         if k != "type":
             d[k] = expand(v)
     return d
-
-
-def http_notify(site, old, new):
-    """Notify listeners over http."""
-    if isinstance(new, dict):
-        data = new
-    else:
-        # new is a thing. call format_data to get the actual data.
-        data = new.format_data()
-
-    json_data = json.dumps(data)
-    key = data["key"]
-
-    # optimize the most common case.
-    # The following prefixes are never cached at the client. Avoid cache invalidation in that case.
-    not_cached = [
-        "/b/",
-        "/a/",
-        "/books/",
-        "/authors/",
-        "/works/",
-        "/subjects/",
-        "/publishers/",
-        "/user/",
-        "/usergroup/",
-        "/people/",
-    ]
-    for prefix in not_cached:
-        if key.startswith(prefix):
-            return
-
-    for url in config.http_listeners:
-        try:
-            response = requests.get(url, params=json_data)
-            response.raise_for_status()
-            print("http_notify", repr(url), repr(key), repr(response.text), file=web.debug)
-        except Exception:
-            print("failed to send http_notify", repr(url), repr(key), file=web.debug)
-
-            traceback.print_exc()
 
 
 def document_cache(servers=None):

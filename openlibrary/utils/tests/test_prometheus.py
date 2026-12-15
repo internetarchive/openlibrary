@@ -200,6 +200,39 @@ def test_webpy_labels_bots_from_the_request_context(app, registry):
     assert requests_total(registry, "/things/{key}", visitor="bot") == 1
 
 
+def ai_agent_total(registry, agent, kind, server="webpy", response_type="html"):
+    labels = {"agent": agent, "kind": kind, "server": server, "response_type": response_type}
+    return registry.get_sample_value("ol_ai_agent_requests_total", labels)
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "agent", "kind"),
+    [
+        ("Mozilla/5.0 AppleWebKit/537.36; compatible; ChatGPT-User/1.0; +https://openai.com/bot", "chatgpt-user", "user"),
+        ("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0", "oai-searchbot", "search"),
+        ("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)", "gptbot", "training"),
+    ],
+)
+def test_webpy_counts_ai_agents(app, registry, user_agent, agent, kind):
+    def setup_contextvars():  # as openlibrary/plugins/openlibrary/code.py does
+        web.ctx.site = None
+        set_context_from_legacy_web_py()
+
+    app.add_processor(web.loadhook(setup_contextvars))
+    app.request("/things/a", env={"HTTP_USER_AGENT": user_agent})
+    assert ai_agent_total(registry, agent, kind) == 1
+
+
+def test_webpy_does_not_count_a_browser_as_an_ai_agent(app, registry):
+    def setup_contextvars():
+        web.ctx.site = None
+        set_context_from_legacy_web_py()
+
+    app.add_processor(web.loadhook(setup_contextvars))
+    app.request("/things/a", env={"HTTP_USER_AGENT": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/120.0"})
+    assert not [s for m in registry.collect() if m.name == "ol_ai_agent_requests" for s in m.samples if s.name.endswith("_total")]
+
+
 @pytest.mark.parametrize(
     ("status", "content_type", "expected"),
     [

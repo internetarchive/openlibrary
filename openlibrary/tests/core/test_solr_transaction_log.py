@@ -175,6 +175,16 @@ async def test_start_from_a_point_in_time(infobase_db):
     assert await find_transaction_id_at(dt.datetime(2026, 11, 4)) == second  # nothing yet: start at the end
 
 
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_start_from_a_point_in_time_includes_a_later_save_with_a_lower_id(infobase_db):
+    # A save that began after another can take its transaction id first.
+    lower_id = commit_save(infobase_db, [work(1)], created=dt.datetime(2026, 11, 3, 0, 5))
+    commit_save(infobase_db, [work(2)], created=dt.datetime(2026, 11, 3, 0, 1))
+
+    assert await find_transaction_id_at(dt.datetime(2026, 11, 3)) == lower_id - 1
+
+
 def put_force_update_doc(connect, seqs: list[int]) -> None:
     """The solr-force-update store document as /admin/solr leaves it after requests ``seqs``."""
     requests = [{"seq": n, "time": f"2026-11-03T10:0{n}:00", "keys": [f"/works/OL{n}W"]} for n in seqs]
