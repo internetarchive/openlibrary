@@ -17,6 +17,7 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
         ("/", "", ("home", "", "", "")),
         ("/search", "q=secret+query", ("search", "", "", "")),
         ("/search/inside", "q=x", ("search", "inside", "", "")),
+        ("/search/a|b", "", ("search", "a%7Cb", "", "")),
         ("/works/OL1W", "", ("work", "OL1W", "OL1W", "")),
         ("/works/OL1W/The_Title", "edition=key%3A%2Fbooks%2FOL2M", ("work", "OL1W", "OL1W", "OL2M")),
         ("/works/OL1W/The_Title", "edition=ia%3Afoo00bar", ("work", "OL1W", "OL1W", "")),

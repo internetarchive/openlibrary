@@ -83,7 +83,7 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
     if path == "/":
         return "home", "", "", ""
     if path == "/search" or path.startswith("/search/"):
-        return "search", path.removeprefix("/search").strip("/"), "", ""
+        return "search", quote(path.removeprefix("/search").strip("/"), safe=_SAFE), "", ""
     for page_type, pattern in _PAGES:
         if (match := pattern.fullmatch(path)) and path.rsplit("/", 1)[-1] not in _NOT_TITLES:
             key = match.group(1)
