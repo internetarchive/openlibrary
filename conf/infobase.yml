@@ -22,7 +22,6 @@ cache:
     servers: []
 
 errorlog: /var/log/openlibrary/infobase/errorlog
-writelog: /var/lib/openlibrary/infobase/writelog
 
 sentry:
     enabled: false

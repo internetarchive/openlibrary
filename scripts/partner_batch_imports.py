@@ -7,7 +7,7 @@ Open Library JSON import API: https://openlibrary.org/api/import
 
 To Run:
 
-PYTHONPATH=. python ./scripts/partner_batch_imports.py <bibliographic-dir> [--ol-config /olsystem/etc/openlibrary.yml]
+PYTHONPATH=. python ./scripts/partner_batch_imports.py <bibliographic-dir> [--month YYYY-MM] [--ol-config /olsystem/etc/openlibrary.yml]
 """
 
 import datetime as dt
@@ -418,20 +418,33 @@ def batch_import(path, batch, metrics: JobMetrics, batch_size=5000):
             update_state(logfile, fname, line_num)
 
 
-def main(batch_path: str, ol_config: str | None = None):
+def get_batch_name(month: str | None = None, today: dt.date | None = None) -> str:
+    """
+    :param month: Month of BWB's files, as YYYY-MM
+    :param today: Date to work the month out from when month is None
+    :return: The month's import batch name, bwb-YYYYMM
+    """
+    if month:
+        date = dt.datetime.strptime(month, "%Y-%m").date()
+    else:
+        # BWB sends its files around the 15th, so a run in a month's first half is for the month before.
+        date = (today or dt.date.today()) - dt.timedelta(days=15)
+    return f"bwb-{date:%Y%m}"
+
+
+def main(batch_path: str, ol_config: str | None = None, month: str | None = None):
     """
     :param batch_path: Folder of bettworldbks* files to queue
     :param ol_config: Path to openlibrary.yml; without it, settings come from OL_* env vars
+    :param month: Month of BWB's files, as YYYY-MM, which names the bwb-YYYYMM batch; defaults to the month 15 days ago
     """
     global required_fields
 
+    batch_name = get_batch_name(month)
     load_config(ol_config)
     setup_requests()
     required_fields = requests.get(SCHEMA_URL).json()["required"]
 
-    # Partner data is offset ~15 days from start of month
-    date = dt.date.today() - dt.timedelta(days=15)
-    batch_name = "%s-%04d%02d" % ("bwb", date.year, date.month)
     batch = Batch.find(batch_name) or Batch.new(batch_name)
     with JobMetrics("import-bwb-monthly") as metrics:
         metrics.summary(batch=batch_name)
