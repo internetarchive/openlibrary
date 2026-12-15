@@ -59,7 +59,7 @@ _PAGES = (
 )
 # Path parts after a key that are other pages, not a title
 _NOT_TITLES = {"edit", "borrow", "daisy", "lists", "editions", "widget", "history", "observations", "notes"}
-_EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d+M)")
+_EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d{1,12}M)")
 _SEARCH_ENGINES = re.compile(
     r"(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org"
     r"|qwant\.com|search\.brave\.com|startpage\.com|naver\.com|seznam\.cz|yahoo\.co\.jp)$"

@@ -21,6 +21,7 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
         ("/works/OL1W", "", ("work", "OL1W", "OL1W", "")),
         ("/works/OL1W/The_Title", "edition=key%3A%2Fbooks%2FOL2M", ("work", "OL1W", "OL1W", "OL2M")),
         ("/works/OL1W/The_Title", "edition=ia%3Afoo00bar", ("work", "OL1W", "OL1W", "")),
+        ("/works/OL1W/The_Title", "edition=/books/OL" + "1" * 50 + "M", ("work", "OL1W", "OL1W", "")),
         ("/books/OL2M/The_Title", "", ("edition", "OL2M", "", "OL2M")),
         ("/authors/OL3A/Someone", "", ("author", "OL3A", "", "")),
         ("/people/alice/lists/OL4L/Favourites", "", ("list", "OL4L", "", "")),
