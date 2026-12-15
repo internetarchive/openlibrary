@@ -9,7 +9,7 @@ import { html } from 'lit';
 import '../../openlibrary/components/lit/OlAutocomplete.js';
 
 const NAMES = [
-    { value: 'Penguin Books', count: 1051 },
+    { value: 'Penguin Books', count: 1051, detail: '1951–2017' },
     { value: 'Penguin', count: 19 }
 ];
 
@@ -46,6 +46,7 @@ function mount() {
                 id="publisher"
                 name="publisher"
                 src="/publishers/_autocomplete"
+                hint-list="Pick the name printed on the title page."
                 label-new="Add “{value}” as a new publisher"
                 label-similar="Did you mean"
                 hint-new="No other book uses this name."
@@ -72,11 +73,13 @@ async function type(el, text) {
 test('typing lists the names in use with their counts, under the field', async () => {
     const { el, input, rows } = mount();
     await type(el, 'peng');
-    await expect.poll(rows).toEqual(['Penguin Books 1,051', 'Penguin 19', 'Add “peng” as a new publisher']);
+    await expect.poll(rows).toEqual(['Penguin Books1951–2017 1,051 books', 'Penguin 19 books', 'Add “peng” as a new publisher']);
 
     expect(input().getAttribute('aria-expanded')).toBe('true');
     // Named by the <label for> that points at the host.
     expect(input().getAttribute('aria-label')).toBe('Publisher');
+    const listHint = el.shadowRoot.getElementById(input().getAttribute('aria-describedby'));
+    expect(listHint.textContent).toBe('Pick the name printed on the title page.');
     const panel = el.shadowRoot.querySelector('.panel').getBoundingClientRect();
     const field = input().getBoundingClientRect();
     expect(panel.top).toBeGreaterThanOrEqual(field.bottom);
@@ -153,7 +156,7 @@ test('a name typed in another case is not new', async () => {
     answers['penguin books'] = NAMES;
     const { el, rows } = mount();
     await type(el, 'penguin books');
-    await expect.poll(rows).toEqual(['Penguin Books 1,051', 'Penguin 19']);
+    await expect.poll(rows).toEqual(['Penguin Books1951–2017 1,051 books', 'Penguin 19 books']);
     expect(el.isNew).toBe(false);
 });
 
@@ -161,7 +164,7 @@ test('near misses are offered under their own heading', async () => {
     answers.pengiun = [{ value: 'Penguin', count: 19, similar: true }];
     const { el, rows } = mount();
     await type(el, 'pengiun');
-    await expect.poll(rows).toEqual(['Penguin 19', 'Add “pengiun” as a new publisher']);
+    await expect.poll(rows).toEqual(['Penguin 19 books', 'Add “pengiun” as a new publisher']);
     expect(el.shadowRoot.querySelector('.heading').textContent).toBe('Did you mean');
     expect(el.isNew).toBe(true);
 });

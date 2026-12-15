@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-ROWS = [{"value": "Penguin Books", "count": 51}, {"value": "Penguin", "count": 19}]
+ROWS = [{"value": "Penguin Books", "count": 51, "detail": "1951\u20132017"}, {"value": "Penguin", "count": 19, "detail": ""}]
 
 
-def test_suggestions_come_back_as_a_list_with_counts(fastapi_client):
+def test_suggestions_come_back_as_a_list_with_counts_and_years(fastapi_client):
     with patch("openlibrary.fastapi.publishers.suggest_publishers", return_value=ROWS) as suggest:
         response = fastapi_client.get("/publishers/_autocomplete", params={"q": "peng", "limit": 5})
     assert response.status_code == 200

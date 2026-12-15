@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
@@ -25,6 +25,7 @@ pages = APIRouter(route_class=SitePageRoute)
 class PublisherSuggestion(BaseModel):
     value: str
     count: int
+    detail: str = Field("", description="The years most of its editions were published.")
 
 
 # Declared before the {key} route, which would otherwise take "_autocomplete" for a publisher.
@@ -34,7 +35,7 @@ def publishers_autocomplete(
     q: Annotated[str, Query(max_length=100, description="What has been typed so far.")] = "",
     limit: Annotated[int, Query(gt=0, le=20)] = 8,
 ) -> list[PublisherSuggestion]:
-    """Publisher names already in the catalog that match a half-typed name, with how many works carry each."""
+    """Publisher names already in the catalog that match a half-typed name, with how many editions carry each and when."""
     return [PublisherSuggestion(**row) for row in suggest_publishers(q, limit)]
 
 

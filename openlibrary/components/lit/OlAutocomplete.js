@@ -3,6 +3,7 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { focusRing, menuRow } from './control-styles.js';
 import { FocusableHostMixin } from './utils/focusable-host-mixin.js';
 import { FormAssociatedMixin } from './utils/form-associated-mixin.js';
+import { fmt, ngettext } from '../../plugins/openlibrary/js/i18n.js';
 import { topLayerAttr, promoteToTopLayer, demoteFromTopLayer } from './utils/top-layer.js';
 
 let _idCounter = 0;
@@ -11,7 +12,8 @@ let _idCounter = 0;
 const DEBOUNCE_MS = 300;
 /** Gap between the field and its panel, and the least room the panel keeps from a viewport edge. */
 const PANEL_GAP = 4;
-const PANEL_MAX_HEIGHT = 320;
+// Tall enough for eight suggestions with a detail line, so the row that adds a new value isn't scrolled out of sight.
+const PANEL_MAX_HEIGHT = 432;
 // Room for a long name and its count on one line.
 const PANEL_MIN_WIDTH = 384;
 
@@ -22,8 +24,9 @@ const PANEL_MIN_WIDTH = 384;
  * For a field where most answers are a name the catalog already has (a
  * publisher, a series), so that the same name is spelled the same way each
  * time. Suggestions come from `src`, asked with `?q=<text>` and answered as a
- * JSON array of `{ value, count?, similar? }`: `count` shows beside the name,
- * and `similar` marks near misses offered because nothing matched as typed.
+ * JSON array of `{ value, count?, detail?, similar? }`: `count`, the books
+ * that carry the name, shows beside it, `detail` is a line under it that helps
+ * tell it from the others (the years it was in use), and `similar` marks near misses offered because nothing matched as typed.
  * When the text matches no suggestion, the field says so (`label-new` in the
  * list, `hint-new` under the field) and keeps the text as the value.
  *
@@ -46,6 +49,8 @@ const PANEL_MIN_WIDTH = 384;
  *     suggestions. Attribute: `label-suggestions`.
  * @prop {String} labelSimilar - Heading over near misses, such as "Did you
  *     mean". Attribute: `label-similar`.
+ * @prop {String} hintList - How to choose, shown over the suggestions, such as
+ *     "Pick the name printed on the title page." Attribute: `hint-list`.
  * @prop {String} labelNew - The last row of the list when the text matches no
  *     suggestion, with `{value}` standing for the text, such as
  *     "Add “{value}” as a new publisher". Attribute: `label-new`.
@@ -75,6 +80,7 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
         disabled: { type: Boolean, reflect: true },
         labelSuggestions: { type: String, attribute: 'label-suggestions' },
         labelSimilar: { type: String, attribute: 'label-similar' },
+        hintList: { type: String, attribute: 'hint-list' },
         labelNew: { type: String, attribute: 'label-new' },
         hintNew: { type: String, attribute: 'hint-new' },
         _items: { state: true },
@@ -179,6 +185,12 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
                 color: var(--color-text-secondary);
             }
 
+            .list-hint {
+                padding: var(--spacing-inset-xs) calc(var(--menu-row-inset) + var(--menu-row-padding-inline));
+                font-size: var(--font-size-body-small);
+                color: var(--color-text-secondary);
+            }
+
             .option {
                 gap: var(--spacing-inline-md);
                 justify-content: space-between;
@@ -195,6 +207,14 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
                 overflow-wrap: anywhere;
             }
 
+            .option-detail {
+                display: block;
+                font-size: var(--font-size-body-small);
+                font-weight: var(--font-weight-regular);
+                font-variant-numeric: tabular-nums;
+                color: var(--color-text-secondary);
+            }
+
             /* Sets the row that adds the typed text apart from the names in use. */
             .divider {
                 margin-block: var(--menu-row-inset);
@@ -204,6 +224,7 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
             /* Annotations inside a row go back to the regular weight. */
             .option-meta {
                 flex: none;
+                font-size: var(--font-size-body-small);
                 font-weight: var(--font-weight-regular);
                 font-variant-numeric: tabular-nums;
                 color: var(--color-text-secondary);
@@ -222,10 +243,11 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
         this.disabled = false;
         this.labelSuggestions = '';
         this.labelSimilar = '';
+        this.hintList = '';
         this.labelNew = '';
         this.hintNew = '';
 
-        /** @type {Array<{value: String, count?: Number, similar?: Boolean}>} */
+        /** @type {Array<{value: String, count?: Number, detail?: String, similar?: Boolean}>} */
         this._items = [];
         this._open = false;
         /** Index into the rows the list shows, or -1 when the arrow keys are on none. */
@@ -396,7 +418,8 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
         const field = input.getBoundingClientRect();
         const below = window.innerHeight - field.bottom - PANEL_GAP * 2;
         const above = field.top - PANEL_GAP * 2;
-        const wanted = Math.min(panel.scrollHeight + 2, PANEL_MAX_HEIGHT);
+        // The borders, and a pixel because scrollHeight rounds: a fraction short would show a scrollbar.
+        const wanted = Math.min(panel.scrollHeight + 3, PANEL_MAX_HEIGHT);
         const flip = below < wanted && above > below;
         const height = Math.max(0, Math.min(wanted, flip ? above : below));
         // Never narrower than a long name needs, even under a short field; kept inside the viewport.
@@ -479,7 +502,7 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
         this._committed = row.value;
         // A picked suggestion is a known value; the typed text picked as new stays new.
         if (!row.isNew) {
-            this._items = [{ value: row.value, count: row.count }];
+            this._items = [{ value: row.value, count: row.count, detail: row.detail }];
             this._settled = row.value.trim();
         }
         clearTimeout(this._debounce);
@@ -510,7 +533,10 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
     }
 
     _renderRow(row, index) {
-        const meta = !row.isNew && typeof row.count === 'number' ? row.count.toLocaleString() : '';
+        const meta =
+            !row.isNew && typeof row.count === 'number'
+                ? fmt(ngettext('%(count)s book', '%(count)s books', row.count), { count: row.count.toLocaleString() })
+                : '';
         return html`
             ${row.isNew && index > 0 ? html`<div class="divider" role="presentation"></div>` : nothing}
             <div
@@ -521,7 +547,9 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
                 @mousedown=${event => event.preventDefault()}
                 @click=${() => this._select(row)}
             >
-                <span class="option-value">${row.isNew ? this.labelNew.replace('{value}', () => row.value) : row.value}</span>
+                <span class="option-value"
+                    >${row.isNew ? this.labelNew.replace('{value}', () => row.value) : row.value}${row.detail ? html`<span class="option-detail">${row.detail}</span>` : nothing}</span
+                >
                 ${meta ? html`<span class="option-meta">${meta}</span>` : nothing}
             </div>
         `;
@@ -533,6 +561,8 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
         const hintId = `hint-${this._uid}`;
         // While the list is open its own row says the text is new; the hint is for the field at rest.
         const showHint = this.isNew && this.hintNew && !this._open;
+        const showListHint = this.hintList && this._items.length > 0;
+        const listHintId = `list-hint-${this._uid}`;
         const similar = rows.length > 0 && this._items.length > 0 && this._items.every(item => item.similar);
         // A <label for> names the host; the inner field needs the same name spelled out.
         const name = this.label || this.labels[0]?.textContent.trim() || undefined;
@@ -548,7 +578,7 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
                 aria-expanded=${this._open ? 'true' : 'false'}
                 aria-controls=${listId}
                 aria-activedescendant=${ifDefined(this._open && this._active >= 0 ? `option-${this._uid}-${this._active}` : undefined)}
-                aria-describedby=${ifDefined(showHint ? hintId : undefined)}
+                aria-describedby=${ifDefined(showHint ? hintId : this._open && showListHint ? listHintId : undefined)}
                 aria-label=${ifDefined(name)}
                 placeholder=${ifDefined(this.placeholder || undefined)}
                 .value=${this.value || ''}
@@ -566,6 +596,7 @@ export class OlAutocomplete extends FormAssociatedMixin(FocusableHostMixin(LitEl
                 aria-label=${ifDefined(this.labelSuggestions || name)}
                 popover=${ifDefined(topLayerAttr())}
             >
+                ${showListHint ? html`<div class="list-hint" id=${listHintId} role="presentation">${this.hintList}</div>` : nothing}
                 ${similar && this.labelSimilar ? html`<div class="heading" role="presentation">${this.labelSimilar}</div>` : nothing}
                 ${rows.map((row, index) => this._renderRow(row, index))}
             </div>
