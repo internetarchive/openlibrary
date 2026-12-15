@@ -25,6 +25,7 @@ services:
       - OL_INFOBASE__CACHE__SERVERS=[]
       - OL_MEMOIZE_TO_VALKEY=true
       - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
+      - OL_COUNT_PAGE_VIEWS=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -62,6 +63,7 @@ services:
       - OL_INFOBASE__CACHE__SERVERS=[]
       - OL_MEMOIZE_TO_VALKEY=true
       - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
+      - OL_COUNT_PAGE_VIEWS=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
