@@ -22,8 +22,6 @@ services:
       # Production edits cannot invalidate this instance of Valkey.
       - OL_INFOBASE_CACHE_TO_VALKEY=false
       - OL_MEMCACHE_SERVERS=[]
-      - OL_MEMOIZE_TO_VALKEY=true
-      - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -58,8 +56,6 @@ services:
       # Production edits cannot invalidate this instance of Valkey.
       - OL_INFOBASE_CACHE_TO_VALKEY=false
       - OL_MEMCACHE_SERVERS=[]
-      - OL_MEMOIZE_TO_VALKEY=true
-      - OL_MEMOIZE_TUPLE_KEYS_TO_VALKEY=true
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local

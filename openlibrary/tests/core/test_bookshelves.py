@@ -31,8 +31,8 @@ def helpers():
 @pytest.fixture(autouse=True)
 def memcache():
     """A cache per test, so a shelf order cached by one test can't leak into the next."""
-    with patch("openlibrary.core.cache.get_memcache", return_value=MemoryCache()) as get_memcache:
-        yield get_memcache.return_value
+    with patch("openlibrary.core.cache.shared_cache", return_value=MemoryCache()) as shared_cache:
+        yield shared_cache.return_value
 
 
 # --- Unit tests (no postgres required) ------------------------------------------
@@ -396,7 +396,7 @@ async def test_get_users_logged_books_rebuilds_the_order_when_the_reading_log_ve
 async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(mock_reading_log_dependencies):
     memcache = MagicMock(wraps=MemoryCache())
     with (
-        patch("openlibrary.core.cache.get_memcache", return_value=memcache),
+        patch("openlibrary.core.cache.shared_cache", return_value=memcache),
         patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])),
     ):
         await Bookshelves.get_users_logged_books("alice", bookshelf_id=1, sort="title")

@@ -64,14 +64,6 @@ class Settings(YamlFileSettings):
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Keep each cache.memoize(engine="memcache") entry with a string key, every cache.memcache_memoize entry and
-    # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Tuple keys follow the next setting,
-    # and everything stays on memcached while async_cache_url isn't a redis:// URL.
-    memoize_to_valkey: bool = False
-    # The same for tuple keys, e.g. ("d" + work.key, "e"). The Infobase edit hook deletes them, and they expire after an hour. So turn
-    # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
-    # only once every Infobase write runs in a process that has it on.
-    memoize_tuple_keys_to_valkey: bool = False
     # Enable documents only when every writer can invalidate the same Valkey.
     infobase_cache_to_valkey: bool = False
 
