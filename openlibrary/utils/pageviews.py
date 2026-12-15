@@ -127,7 +127,7 @@ def referer(value: str | None, host: str) -> str:
 
 
 def window_key(now: datetime) -> str:
-    now = now.astimezone(UTC)
+    """``now`` in UTC."""
     return KEY_PREFIX + now.replace(minute=now.minute - now.minute % WINDOW_MINUTES).strftime("%Y%m%d%H%M")
 
 
@@ -194,15 +194,13 @@ _buffer = _Buffer()
 
 
 def valkey_url() -> str | None:
-    """The Valkey to count page views in, or None when counting is off: the ``count_page_views`` setting, with
-    ``async_cache_url`` a Valkey server."""
+    """The ``async_cache_url`` setting when it's a Valkey server, which every process can share; else None, and
+    page views aren't counted."""
     try:
-        settings = get_settings()
+        url = get_settings().async_cache_url
     except RuntimeError:  # a script that never loaded the settings
         return None
-    if settings.count_page_views and async_cache.is_redis_url(settings.async_cache_url):
-        return settings.async_cache_url
-    return None
+    return url if async_cache.is_redis_url(url) else None
 
 
 def count(
@@ -216,9 +214,8 @@ def count(
     headers: Mapping[str, str],
     cookies: Mapping[str, str],
     logged_in: bool,
-    now: datetime | None = None,
 ) -> None:
-    """Count the request if it's a page view and counting is on; ``headers`` keys are lower case."""
+    """Count the request if it's a page view; ``headers`` keys are lower case."""
     if not is_page_view(method, status, content_type, path, headers) or not (url := valkey_url()):
         return
-    _buffer.add(window_key(now or datetime.now(UTC)), field(path, query, handler, headers, cookies, logged_in), url)
+    _buffer.add(window_key(datetime.now(UTC)), field(path, query, handler, headers, cookies, logged_in), url)

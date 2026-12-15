@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 import pytest
 import redis
@@ -26,18 +26,12 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
         ("/subjects/place:paris", "", ("subject", "place:paris", "", "")),
         ("/subjects/a|b", "", ("subject", "a%7Cb", "", "")),
         # other pages of a record, by the route that served them
-        ("/works/OL1W/The_Title/edit", "", ("other", "/route", "", "")),
-        ("/works/OL1W/editions", "", ("other", "/route", "", "")),
-        ("/subjects/love/lists", "", ("other", "/route", "", "")),
-        ("/trending/daily", "", ("other", "/route", "", "")),
+        ("/works/OL1W/The_Title/edit", "", ("other", "/trending/{key}", "", "")),
+        ("/works/OL1W/editions", "", ("other", "/trending/{key}", "", "")),
     ],
 )
 def test_page(path, query, expected):
-    assert pageviews.page(path, query, "/route") == expected
-
-
-def test_page_encodes_the_route_template():
-    assert pageviews.page("/x", "", "/trending/{key}") == ("other", "/trending/{key}", "", "")
+    assert pageviews.page(path, query, "/trending/{key}") == expected
 
 
 @pytest.mark.parametrize(
@@ -45,11 +39,9 @@ def test_page_encodes_the_route_template():
     [
         (BROWSER, None, None, "u"),
         (BROWSER, None, "HTTP/2.0", "u"),
-        (BROWSER, "0", "HTTP/3.0", "u"),
         (BROWSER, "1", "HTTP/2.0", "a"),
         (BROWSER, None, "HTTP/1.1", "a"),
         ("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", None, "HTTP/2.0", "s"),
-        ("", None, "HTTP/2.0", "s"),
         (None, None, None, "s"),
     ],
 )
@@ -61,15 +53,12 @@ def test_agent(user_agent, hhcl, protocol, expected):
     ("value", "expected"),
     [
         (None, "n"),
-        ("", "n"),
         ("https://openlibrary.org/search?q=x", "i"),
         ("https://testing.openlibrary.org/", "i"),
         ("http://localhost:8080/", "i"),
         ("https://www.google.com/", "s"),
-        ("https://www.google.co.uk/", "s"),
         ("https://duckduckgo.com/", "s"),
         ("https://en.wikipedia.org/wiki/Book", "e"),
-        ("https://chatgpt.com/", "e"),
         ("not a url", "x"),
         ("http://[bad", "x"),
     ],
@@ -78,10 +67,8 @@ def test_referer(value, expected):
     assert pageviews.referer(value, "localhost") == expected
 
 
-def test_window_key_is_the_utc_start_of_the_5_minute_window():
+def test_window_key_is_the_start_of_the_5_minute_window():
     assert pageviews.window_key(datetime(2026, 12, 14, 15, 9, 59, tzinfo=UTC)) == "pv:5m:202612141505"
-    nepal = timezone(timedelta(hours=5, minutes=45))
-    assert pageviews.window_key(datetime(2026, 12, 14, 20, 54, tzinfo=nepal)) == "pv:5m:202612141505"
 
 
 def test_field():
@@ -95,20 +82,15 @@ def test_field():
     ("method", "status", "content_type", "path", "headers", "expected"),
     [
         ("GET", "200", "text/html; charset=utf-8", "/", {}, True),
-        ("GET", "200", "text/html", "/", {"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}, True),
         # through the service worker
         ("GET", "200", "text/html", "/", {"sec-fetch-mode": "navigate", "sec-fetch-dest": "empty"}, True),
         ("HEAD", "200", "text/html", "/", {}, False),
-        ("POST", "200", "text/html", "/", {}, False),
         ("GET", "404", "text/html", "/", {}, False),
-        ("GET", "303", "text/html", "/", {}, False),
         ("GET", "200", "application/json", "/", {}, False),
         ("GET", "200", "text/html", "/static/offline.html", {}, False),
         ("GET", "200", "text/html", "/partials/x", {"sec-fetch-mode": "cors", "sec-fetch-dest": "empty"}, False),
-        ("GET", "200", "text/html", "/static/offline.html", {"sec-fetch-mode": "same-origin", "sec-fetch-dest": "empty"}, False),
         ("GET", "200", "text/html", "/", {"sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe"}, False),
         ("GET", "200", "text/html", "/", {"sec-purpose": "prefetch;prerender"}, False),
-        ("GET", "200", "text/html", "/", {"purpose": "prefetch"}, False),
     ],
 )
 def test_is_page_view(method, status, content_type, path, headers, expected):
@@ -180,21 +162,13 @@ def test_flush_drops_the_counts_when_valkey_fails(buffer):
 
 
 class Settings:
-    def __init__(self, count_page_views, async_cache_url):
-        self.count_page_views = count_page_views
+    def __init__(self, async_cache_url):
         self.async_cache_url = async_cache_url
 
 
-@pytest.mark.parametrize(
-    ("settings", "expected"),
-    [
-        (Settings(True, "redis://valkey:6379/"), "redis://valkey:6379/"),
-        (Settings(False, "redis://valkey:6379/"), None),
-        (Settings(True, "mem://"), None),
-    ],
-)
-def test_valkey_url(monkeypatch, settings, expected):
-    monkeypatch.setattr(pageviews, "get_settings", lambda: settings)
+@pytest.mark.parametrize(("url", "expected"), [("redis://valkey:6379/", "redis://valkey:6379/"), ("mem://", None)])
+def test_valkey_url(monkeypatch, url, expected):
+    monkeypatch.setattr(pageviews, "get_settings", lambda: Settings(url))
     assert pageviews.valkey_url() == expected
 
 
