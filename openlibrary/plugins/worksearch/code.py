@@ -937,6 +937,7 @@ def build_search_rows(
     show_librarian_extras: bool,
     reading_states: dict[str, ReadingState],
     user: User | None,
+    language_filter: list[str],
     debug: bool,
 ) -> list[SearchResultRow]:
     """One result row per work, in the order the page lists them.
@@ -957,6 +958,7 @@ def build_search_rows(
             blur=any(s.startswith("content_warning:") for s in subjects),
             highlighting=(search_response.highlighting or {}).get(work.key),
             seq_index=seq_index,
+            language_filter=language_filter,
             debug=debug,
         )
         for seq_index, (work, subjects) in enumerate(zip(works, subject_keys))
@@ -1036,6 +1038,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
             show_librarian_extras=data.is_librarian,
             reading_states=data.reading_states,
             user=data.user,
+            language_filter=[lang for lang in data.param.get("language", []) if lang],
             debug=data.debug,
         ),
         selected_facets_html=Markup(selected_facets.html),
