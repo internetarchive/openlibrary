@@ -351,7 +351,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         loan_status = LoanStatus.build(
             selected_ed,
             user=user,
-            work_key=key,
+            learn_more_url=work_edition_url,
             debug=debug,
         )
 

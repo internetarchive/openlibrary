@@ -178,3 +178,14 @@ def test_the_shelf_button_carries_the_readers_state(render_row, monkeypatch, lay
     assert (button.find_parent(class_="bookcover") is not None) is on_cover
     assert button["user-key"] == "/people/reader"
     assert (button["shelf"], button["rating"]) == ("2", "4")
+
+
+def _solr_doc(**edition) -> web.storage:
+    return web.storage(key="/works/OL1W", title="A Book", editions=[web.storage(key="/books/OL2M", title="A Book", **edition)], availability={})
+
+
+def test_learn_more_opens_the_edition_the_row_shows(render_row):
+    item = BeautifulSoup(render_row(_solr_doc(), cta=True), "lxml").select_one("li.searchResultItem")
+
+    learn_more = item.select_one('[data-ol-link-track="CTAClick|LearnMore"]')
+    assert learn_more["href"] == item.select_one(".booktitle a")["href"] == "/works/OL1W/A_Book?edition=key%3A/books/OL2M"
