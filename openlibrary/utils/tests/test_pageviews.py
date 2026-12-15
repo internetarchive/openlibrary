@@ -26,6 +26,7 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
         ("/people/alice/lists/OL4L/Favourites", "", ("list", "OL4L", "", "")),
         ("/subjects/place:paris", "", ("subject", "place:paris", "", "")),
         ("/subjects/a|b", "", ("subject", "a%7Cb", "", "")),
+        ("/subjects/" + "x" * 500, "", ("subject", "x" * 100, "", "")),
         # other pages of a record
         ("/works/OL1W/The_Title/edit", "", ("other", "/trending/{key}", "", "")),
         ("/works/OL1W/editions", "", ("other", "/trending/{key}", "", "")),

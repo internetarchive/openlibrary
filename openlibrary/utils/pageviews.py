@@ -66,6 +66,8 @@ _SEARCH_ENGINES = re.compile(
 )
 _FRAMES = {"iframe", "frame", "embed", "object"}
 _SAFE = ":/{}"
+# Keys taken from the URL are capped so made-up URLs can't grow Valkey much.
+_MAX_KEY = 100
 
 
 def is_page_view(method: str, status: str, content_type: str, path: str, headers: Mapping[str, str]) -> bool:
@@ -83,7 +85,7 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
     if path == "/":
         return "home", "", "", ""
     if path == "/search" or path.startswith("/search/"):
-        return "search", quote(path.removeprefix("/search").strip("/"), safe=_SAFE), "", ""
+        return "search", quote(path.removeprefix("/search").strip("/")[:_MAX_KEY], safe=_SAFE), "", ""
     for page_type, pattern in _PAGES:
         if (match := pattern.fullmatch(path)) and path.rsplit("/", 1)[-1] not in _NOT_TITLES:
             key = match.group(1)
@@ -92,7 +94,7 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
                 return "work", key, key, (m.group(1) if (m := _EDITION_PARAM.fullmatch(edition)) else "")
             if page_type == "edition":
                 return "edition", key, "", key
-            return page_type, quote(key, safe=_SAFE), "", ""
+            return page_type, quote(key[:_MAX_KEY], safe=_SAFE), "", ""
     return "other", quote(handler, safe=_SAFE), "", ""
 
 
