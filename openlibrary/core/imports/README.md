@@ -106,13 +106,24 @@ linked data) the versioned spec it conforms to; the engine resolves that declara
 never the dispatch key, and adding a v3 or a provider-specific schema never touches the
 dispatcher. This is also "version the contract, not the folder."
 
-**[OPEN] which standard.** The v2 contract should implement a **literal standard**, following
-Wikidata/Wikibase's lead rather than reinventing. Candidates under evaluation (infobase already
-models records as `/type/work` + key refs, so we are partway to real linked data): **JSON-LD +
-schema.org** vocabulary for the entity model; **ShEx / EntitySchemas** (what Wikidata uses) or
-**SHACL** for per-type shape validation; **PROV-O / statement-level references** for provenance;
-and **RFC 6902 JSON Patch** for the edit operation (our current `set/add/remove/unset` verbs
-likely reinvent it). Decision pending — see issue #13775.
+**[DECIDED] the standard — linked data the standard way, keeping what we have (no RDF switch, no
+rolled-own vocabulary):**
+- **Self-description / entity model: JSON-LD.** Keep OL's typed JSON records; add a `@context`
+  that maps our types/fields to **schema.org** (plus an OL namespace for the rest), with
+  `@type` = the record type and `@id` = the OL key. Infobase's `/type/work` + key references
+  already map onto `@type`/`@id`, so this is **additive** — a consumer that ignores the context
+  still sees ordinary JSON, and one that understands it gets real linked data. This is also how a
+  Patch declares its spec (§4 self-describing dispatch).
+- **Shape validation: JSON Schema** (already in use, a literal standard, well-tooled). Not ShEx —
+  too RDF-native and, in practice, thinly adopted even at Wikidata.
+- **Edit operation: RFC 6902 JSON Patch** (`op`/`path`/`value`: add/remove/replace/move/copy/
+  test), replacing the bespoke `set/add/remove/unset` verbs. Standard, not rolled-own.
+- **Provenance: keep `source_records`** as-is (required), surfaced as a provenance property in the
+  `@context`. No statement-level-reference re-model (that was the RDF can of worms we are not
+  opening).
+
+Net: a clear, standards-based linked-data API built from the catalog we already have — not a
+re-architecture. See issue #13775.
 
 The intended storage evolution, and the lens for most "right way vs legacy" decisions:
 
