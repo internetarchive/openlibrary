@@ -915,6 +915,9 @@ class fetch_goodreads(delegate.page):
         except GoodreadsCSVError as error:
             add_flash_message("error", str(error))
             raise web.seeother("/account/import")
+        if not books:
+            add_flash_message("error", _("We couldn't find any books with ISBNs in that file, so there's nothing to import."))
+            raise web.seeother("/account/import")
         return render["account/import"](books, books_wo_isbns)
 
 
@@ -1486,10 +1489,16 @@ class GoodreadsCSVError(ValueError):
     """An uploaded Goodreads CSV is missing, too large, or malformed."""
 
 
+def not_a_goodreads_export() -> GoodreadsCSVError:
+    return GoodreadsCSVError(
+        _("This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you.")
+    )
+
+
 def process_goodreads_csv(i):
     csv_upload = getattr(i, "csv", None)
     if csv_upload is None or (isinstance(csv_upload, dict) and not csv_upload):
-        raise GoodreadsCSVError(_("Please select a CSV file to import."))
+        raise GoodreadsCSVError(_("Choose your Goodreads export to import."))
 
     try:
         if isinstance(csv_upload, bytes):
@@ -1501,7 +1510,7 @@ def process_goodreads_csv(i):
         else:
             csv_size = getattr(csv_upload, "size", None)
             if csv_size is not None and csv_size > MAX_GOODREADS_CSV_SIZE:
-                raise GoodreadsCSVError(_("The CSV file must be 10MB or smaller."))
+                raise GoodreadsCSVError(_("That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."))
 
             csv_payload = csv_upload.value
             if isinstance(csv_payload, bytes):
@@ -1513,20 +1522,20 @@ def process_goodreads_csv(i):
                     csv_size = len(csv_payload.encode("utf-8"))
                 csv_payload = csv_payload.removeprefix("\ufeff")
             else:
-                raise GoodreadsCSVError(_("The file is not a valid Goodreads CSV."))
+                raise not_a_goodreads_export()
     except (AttributeError, UnicodeError) as error:
-        raise GoodreadsCSVError(_("The file is not a valid UTF-8 Goodreads CSV.")) from error
+        raise not_a_goodreads_export() from error
 
     if csv_size > MAX_GOODREADS_CSV_SIZE:
-        raise GoodreadsCSVError(_("The CSV file must be 10MB or smaller."))
+        raise GoodreadsCSVError(_("That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."))
     if not csv_payload.strip():
-        raise GoodreadsCSVError(_("The file is empty or is not a valid Goodreads CSV."))
+        raise GoodreadsCSVError(_("That file is empty. Export your library from Goodreads again and upload the new file."))
 
     try:
         csv_file = csv.reader(io.StringIO(csv_payload, newline=""), delimiter=",", quotechar='"', strict=True)
         header = next(csv_file, None)
         if not header or not GOODREADS_CSV_REQUIRED_HEADERS.issubset(header):
-            raise GoodreadsCSVError(_("The file is empty or is not a valid Goodreads CSV."))
+            raise not_a_goodreads_export()
 
         books = {}
         books_wo_isbns = {}
@@ -1534,7 +1543,7 @@ def process_goodreads_csv(i):
             if not book:
                 continue
             if len(book) != len(header):
-                raise GoodreadsCSVError(_("The file is not a valid Goodreads CSV."))
+                raise not_a_goodreads_export()
 
             _book = dict(zip(header, book))
             isbn = _book["ISBN"] = _book["ISBN"].replace('"', "").replace("=", "")
@@ -1547,7 +1556,7 @@ def process_goodreads_csv(i):
             else:
                 books_wo_isbns[_book["Book Id"]] = _book
     except csv.Error as error:
-        raise GoodreadsCSVError(_("The file is not a valid Goodreads CSV.")) from error
+        raise not_a_goodreads_export() from error
 
     return books, books_wo_isbns
 
