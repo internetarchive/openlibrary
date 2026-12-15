@@ -54,6 +54,14 @@ body.ile-toolbar-open ol-toast-region {
   border-left: 2px dotted var(--ile-toolbar-text-color);
   cursor: pointer;
 }
+/* A link action the selection is too big for, e.g. more works than a merge can load */
+#ile-toolbar .ile-action--disabled {
+  padding: 4px 16px;
+  display: inline-block;
+  border-left: 2px dotted var(--ile-toolbar-text-color);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 #ile-selection-actions {
   display: inline-block;
 }

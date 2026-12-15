@@ -16,6 +16,23 @@ const EDITION_CELL_SELECTOR = `${EDITION_TABLE_SELECTOR} td.book`;
  * The work array may contain entries of the form OL3W:OL4M where the second value is the
  * id of the specific edition surfaced in a search result.
  */
+/**
+ * A toolbar entry for a link action the selection is too big for: it says why,
+ * rather than linking to a page that can't load.
+ *
+ * @param {{label: string, max_items: number, over_max_message: (max: number, count: number) => string}} action
+ * @param {number} count - how many records the action would act on
+ * @returns {HTMLSpanElement}
+ */
+function createOverLimitAction(action, count) {
+    const element = document.createElement('span');
+    element.className = 'ile-action--disabled';
+    element.setAttribute('aria-disabled', 'true');
+    element.title = action.over_max_message(action.max_items, count);
+    element.textContent = fmt(_('%(action)s (max %(max)s)'), { action: action.label, max: action.max_items });
+    return element;
+}
+
 export default class SelectionManager {
     /**
      * @param {import('../../index.js').IntegratedLibrarianEnvironment} ile
@@ -219,7 +236,9 @@ export default class SelectionManager {
             }
             const olids = this.getActionOlids(action);
             if (!olids) continue;
-            if (action.href) {
+            if (action.href && action.max_items && olids.length > action.max_items) {
+                this.ile.actions.append(createOverLimitAction(action, olids.length));
+            } else if (action.href) {
                 const link = document.createElement('a');
                 link.target = '_blank';
                 link.href = action.href(olids);
@@ -587,7 +606,12 @@ SelectionManager.ACTIONS = [
         multiple_only: true,
         name: 'Merge Works...',
         label: _('Merge Works...'),
-        href: olids => `/works/merge?records=${olids.join(',')}`
+        href: olids => `/works/merge?records=${olids.join(',')}`,
+        // The merge page loads every record in one query.json request, whose URL
+        // gets too long past about 50 works (#10010), so don't link to a page that fails.
+        max_items: 50,
+        over_max_message: (max, count) =>
+            fmt(_('Merging is limited to %(max)s works at a time, and %(count)s are selected. Deselect some works first.'), { max, count })
     },
     /* Uncomment this when edition merging is available.
     {

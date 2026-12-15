@@ -10430,6 +10430,11 @@ msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
 #, python-format
+msgid "%(action)s (max %(max)s)"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+#, python-format
 msgid "%(items)s selected"
 msgstr ""
 
@@ -10492,6 +10497,11 @@ msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
 msgid "Merge Works..."
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
+#, python-format
+msgid "Merging is limited to %(max)s works at a time, and %(count)s are selected. Deselect some works first."
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
