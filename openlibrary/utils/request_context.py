@@ -89,25 +89,76 @@ USER_AGENT_BOTS = [line for line in Path(__file__).with_name("bot_user_agents.tx
 
 # AI agent -> kind: ``user`` is a fetch a person triggered, ``search`` an AI search indexer, ``training`` a training crawler
 AI_AGENT_KINDS: dict[str, Literal["user", "search", "training"]] = {
-    "chatgpt-user": "user",
-    "claude-user": "user",
-    "perplexity-user": "user",
-    "mistralai-user": "user",
-    "duckassistbot": "user",
-    "meta-externalfetcher": "user",
-    "oai-searchbot": "search",
-    "claude-searchbot": "search",
-    "perplexitybot": "search",
-    "gptbot": "training",
-    "claudebot": "training",
-    "ccbot": "training",
-    "meta-externalagent": "training",
-    "amazonbot": "training",
-    "applebot": "training",
-    "bytespider": "training",
-    "google-cloudvertexbot": "training",
+    **dict.fromkeys(
+        (
+            "chatgpt-user",
+            "claude-user",
+            "perplexity-user",
+            "mistralai-user",
+            "duckassistbot",
+            "meta-externalfetcher",
+            "amzn-user",
+            "kimi-user",
+            "google-agent",
+            "googleagent-urlcontext",
+            "google-notebooklm",
+            "gemini-deep-research",
+            "claude-agent",
+            "shap-user",
+            "opencode-user",
+            "cohere-ai",
+            "manus-user",
+            "exauser",
+            "diffbot-user",
+            "kagi-fetcher",
+            "tongyibot",
+            "yiyanbot",
+        ),
+        "user",
+    ),
+    **dict.fromkeys(
+        (
+            "oai-searchbot",
+            "claude-searchbot",
+            "perplexitybot",
+            "keenablebot",
+            "azureai-searchbot",
+            "amzn-searchbot",
+            "mistralai-index",
+            "grokbot",
+            "kimi-searchbot",
+            "exasearchbot",
+            "youbot",
+            "shapbot",
+        ),
+        "search",
+    ),
+    **dict.fromkeys(
+        (
+            "gptbot",
+            "claudebot",
+            "ccbot",
+            "meta-externalagent",
+            "amazonbot",
+            "applebot",
+            "bytespider",
+            "google-cloudvertexbot",
+            "elevenlabscrawler",
+            "hyspider",
+            "deepseekbot",
+            "mistralai-training",
+            "cohere-training-data-crawler",
+        ),
+        "training",
+    ),
 }
-_AI_AGENT = re.compile("|".join(re.escape(name) for name in AI_AGENT_KINDS), re.IGNORECASE)
+_AI_AGENT_ALIASES = {"googleagent": "google-agent", "grok-bot": "grokbot"}
+# Longest tokens first, so a token that begins with another one (``googleagent-urlcontext``) wins.
+# A token preceded by a letter, digit, "." or "-" is another tool's name (``cursor-grokbot``).
+_AI_AGENT = re.compile(
+    r"(?<![a-z0-9.\-])(" + "|".join(re.escape(name) for name in sorted([*AI_AGENT_KINDS, *_AI_AGENT_ALIASES], key=len, reverse=True)) + ")",
+    re.IGNORECASE,
+)
 
 
 def ai_agent(user_agent: str | None) -> str | None:
@@ -118,7 +169,8 @@ def ai_agent(user_agent: str | None) -> str | None:
     >>> ai_agent("Mozilla/5.0 (Macintosh) Firefox/120.0")
     """
     if user_agent and (match := _AI_AGENT.search(user_agent)):
-        return match[0].lower()
+        name = match[1].lower()
+        return _AI_AGENT_ALIASES.get(name, name)
     return None
 
 
