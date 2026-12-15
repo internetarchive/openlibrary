@@ -12,7 +12,7 @@ DUMP_OFFSET_FILE="${SOLR_SERVER}_dump.offset"
 if [ "$SOLR_SERVER" == "ol-solr0" ]; then
     solr_container="openlibrary-solr-1"
     solr_updater_container="openlibrary-solr-updater-1"
-    offset_file="solr-update.offset"
+    offset_file="solr-update.transactions-offset.json"
 elif [ "$SOLR_SERVER" == "ol-solr1" ]; then
     solr_container="solr_builder-solr_prod-1"
     solr_updater_container="openlibrary-solr-next-updater-1"
