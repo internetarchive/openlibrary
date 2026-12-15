@@ -87,7 +87,7 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
     if path == "/search" or path.startswith("/search/"):
         return "search", quote(path.removeprefix("/search").strip("/")[:_MAX_KEY], safe=_SAFE), "", ""
     for page_type, pattern in _PAGES:
-        if (match := pattern.fullmatch(path)) and path.rsplit("/", 1)[-1] not in _NOT_TITLES:
+        if (match := pattern.fullmatch(path)) and (page_type == "subject" or path.rsplit("/", 1)[-1] not in _NOT_TITLES):
             key = match.group(1)
             if page_type == "work":
                 edition = parse_qs(query).get("edition", [""])[0]
