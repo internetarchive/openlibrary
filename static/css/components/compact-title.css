@@ -11,6 +11,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: var(--spacing-inline-md);
     /* Legacy value: fixed chrome that has to clear page-level dropdowns. */
     z-index: var(--z-index-dropdown);
     position: fixed;
@@ -21,6 +22,8 @@
   }
 
   .compact-title__edit-btn {
+    /* The title takes the ellipsis; the action keeps its whole label. */
+    flex-shrink: 0;
     transform: translateY(6px);
   }
 
