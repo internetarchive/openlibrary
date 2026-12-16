@@ -338,6 +338,7 @@ onMounted(() => {
 }
 
 .bpn-figure {
+    font-family: var(--font-family-title);
     font-size: var(--font-size-title-large);
     font-weight: var(--font-weight-medium);
     line-height: var(--line-height-tight);
