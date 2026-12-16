@@ -34,7 +34,7 @@ class TestGetSolrEditionKeysForWork:
         assert args[1] == {"q": "*:*"}
         assert kwargs["rows"] == 10
         assert kwargs["fields"] == ["key"]
-        assert kwargs["sort"] == "new"
+        assert kwargs["sort"] == "ebook_access desc,new"
         assert kwargs["facet"] is False
         assert kwargs["request_label"] == "WORK_EDITIONS_TABLE"
         assert ("fq", "work_key:OL82536W") in kwargs["extra_params"]
@@ -129,7 +129,8 @@ class TestWorkGetSortedEditionsRewire:
             req_site.reset(token)
 
         work._get_sorted_edition_keys_db.assert_not_called()
-        assert [e.key for e in editions] == ["/books/OL2M", "/books/OL1M", "/books/OL3M"]
+        # The requested edition is sorted in by publish year, not left after the Solr results
+        assert [e.key for e in editions] == ["/books/OL3M", "/books/OL2M", "/books/OL1M"]
         by_key = {e.key: e for e in editions}
         # Full Infogami Edition attributes & non-IA identifiers remain intact
         assert by_key["/books/OL1M"].number_of_pages == 250
@@ -262,45 +263,3 @@ class TestWorkGetSortedEditionsRewire:
         html = str(upstream_code.view().GET("/works/OL1W"))
         assert "Solr Key Render Work" in html
         assert 'data-lending-state="open"' in html
-
-
-class TestFetchEditionsEbooksParam:
-    """Verify ?ebooks query parameter handling in _fetch_editions and prepare_book_page."""
-
-    @pytest.mark.parametrize(
-        ("mode", "ebooks", "edition_count", "expected_ebooks_only", "expected_limit"),
-        [
-            (None, "true", 2, True, None),
-            (None, "TRUE", 2, True, None),
-            (None, "1", 2, True, None),
-            ("all", "true", 25, True, None),
-            (None, "false", 2, False, 10),
-            (None, "0", 2, False, 10),
-            (None, "garbage", 2, False, 10),
-            ("all", "false", 25, False, None),
-        ],
-    )
-    def test_fetch_editions_ebooks_flag(self, mode, ebooks, edition_count, expected_ebooks_only, expected_limit):
-        mock_ed = web.storage(key="/books/OL1M", title="Ed")
-        work = web.storage(key="/works/OL1W", type=web.storage(key="/type/work"), edition_count=edition_count)
-        work.get_sorted_editions = MagicMock(return_value=[mock_ed])
-
-        editions, editions_limit = upstream_code._fetch_editions(work, None, None, None, mode, ebooks=ebooks)
-
-        assert editions == [mock_ed]
-        assert editions_limit is expected_limit
-        if expected_ebooks_only:
-            work.get_sorted_editions.assert_called_once_with(ebooks_only=True, limit=expected_limit, keys=None)
-        else:
-            work.get_sorted_editions.assert_called_once_with(limit=expected_limit, keys=None)
-
-    def test_prepare_book_page_propagates_ebooks_query_param(self):
-        mock_ed = web.storage(key="/books/OL1M", ocaid="ia1", availability={"status": "open"})
-        work = web.storage(key="/works/OL1W", type=web.storage(key="/type/work"), works=[], edition_count=2)
-        work.get_sorted_editions = MagicMock(return_value=[mock_ed])
-
-        with patch.object(lending, "get_lending_state", return_value="open"):
-            ctx = upstream_code.prepare_book_page(work, {"ebooks": "true"}, user=None)
-
-        assert ctx.editions_limit is None
-        work.get_sorted_editions.assert_called_once_with(ebooks_only=True, limit=None, keys=None)

@@ -755,8 +755,7 @@ class Work(models.Work):
 
         edition_keys.extend(keys or [])
         editions = site.get().get_many(uniq(edition_keys))
-        if query_db:
-            editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
 
         # 2022-03 Once we know the availability-type of editions (e.g. open)
         # via editions-search, we can sidestep get_availability to only

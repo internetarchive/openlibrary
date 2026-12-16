@@ -1574,7 +1574,8 @@ def get_solr_edition_keys_for_work(
     work_key: ThingKey,
     ebooks_only: bool = False,
     limit: int | None = None,
-    sort: str = "new",
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
 ) -> list[ThingKey]:
     """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
     if not work_key:
