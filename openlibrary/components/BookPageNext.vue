@@ -195,8 +195,14 @@ onMounted(() => {
     text-wrap: balance;
 }
 
-.bpn h2 {
+.bpn h2,
+.bpn .bpn-tabs h3 {
+    font-family: var(--font-family-title);
     font-size: var(--font-size-title-large);
+}
+
+.bpn .bpn-section > h2 {
+    font-size: var(--font-size-headline-medium);
 }
 
 .bpn h3 {
