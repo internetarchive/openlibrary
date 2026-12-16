@@ -6935,7 +6935,7 @@ msgstr ""
 msgid "name missing"
 msgstr ""
 
-#: type/author/view.html type/edition/view.html type/work/view.html
+#: openlibrary/plugins/upstream/book_markup.py type/author/view.html type/edition/view.html type/work/view.html
 #, python-format
 msgid "%(page_title)s | Open Library"
 msgstr ""
@@ -7061,17 +7061,17 @@ msgstr ""
 msgid "Book %s"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/plugins/upstream/book_markup.py type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s by %(publishers)s"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/plugins/upstream/book_markup.py type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/plugins/upstream/book_markup.py type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published by %(publishers)s"
 msgstr ""
