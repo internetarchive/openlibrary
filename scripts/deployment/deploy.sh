@@ -94,8 +94,8 @@ SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
 # Set by check_nginx_config when the gate is skipped, so the end-of-deploy
 # summary can say so too; see the comment on SKIP_NGINX_CHECK there.
 NGINX_CHECK_SKIPPED=0
-# Set when the wizard's pre-flight checks pass, so the olsystem step it runs a minute
-# later skips them. The openlibrary step, after the olbase build, checks again.
+# Set when deploy_vms_olsystem's pre-flight checks pass, so the olsystem step right after
+# skips them. The openlibrary step checks again.
 PREFLIGHT_PASSED=""
 # The openlibrary commit this deploy ships: its code, and the olbase image built from it,
 # openlibrary/olbase:<first 12 characters>. Set once, by resolve_deploy_sha, so a merge
@@ -1334,60 +1334,23 @@ deploy_k8s_command() {
     fi
 }
 
-deploy_wizard() {
-    # Pull openlibrary before continuing so we have latest deploy.sh. bash read this
-    # function before the pull, so if the pull changed deploy.sh, start it again to run
-    # the new one; DEPLOY_WIZARD_RESTARTED skips this step the second time.
-    if [ -z "${DEPLOY_WIZARD_RESTARTED:-}" ]; then
-        ask answer Y "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")"
-        if [[ "$answer" =~ ^[Yy]$ ]]; then
-            local before
-            before=$(cksum < "$SCRIPT_DIR/deploy.sh")
-            git checkout master
-            git pull https://github.com/internetarchive/openlibrary.git master
-            if [ "$(cksum < "$SCRIPT_DIR/deploy.sh")" != "$before" ]; then
-                echo ""
-                echo "[Info] The pull changed deploy.sh; starting it again to run the new version."
-                # exec skips the EXIT trap, so clean up what it would have.
-                stop_background_jobs
-                DEPLOY_WIZARD_RESTARTED=1 exec "$BASH" "$SCRIPT_DIR/deploy.sh"
-            fi
-        fi
-        echo ""
+# The VMs: ol-www1's nginx, in front of openlibrary.org; ol-covers1's covers; ol-home0's
+# crons. Kubernetes doesn't depend on any of it, so the wizard runs these steps while its
+# pods roll out. deploy_vms_olsystem runs once, so the wizard can start it early.
+VMS_OLSYSTEM_DONE=""
+
+deploy_vms_olsystem() {
+    if [ -n "$VMS_OLSYSTEM_DONE" ]; then
+        return 0
     fi
-
-    resolve_deploy_sha || exit 1
-    RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"
-    echo ""
-
-    # Start the olbase image build before the announcement so it builds during the
-    # announcement and olsystem deploy. Without gh, it has to be started by hand.
-    # If olbase has already built this commit, warm the nexus cache during those steps instead.
-    if check_olbase_image_built; then
-        start_nexus_warm_early
-    else
-        request_olbase_build
-    fi
-    echo ""
-
+    VMS_OLSYSTEM_DONE=1
     until preflight_checks; do
         pause "Press Enter to retry..."
     done
     PREFLIGHT_PASSED=1
     echo ""
 
-    # Announce the deploy
-    if [ -z "$LATEST_TAG" ]; then
-        echo "$(yellow "[Warning] Couldn't get the latest release from GitHub, so the links below are missing it. Fix them before posting.")"
-    fi
-    slack_message "[Now] Announce deploy to #openlibrary-g, #openlibrary, and #open-librarians-g:" "Open Library is in the process of deploying its weekly release.
-
-See what's changed: $RELEASE_DIFF_URL
-PRs going out: $RELEASE_MERGED_PRS_URL"
-    echo ""
-
-    # Deploy olsystem
-    echo "[Next] Run olsystem deploy (~2m30 as of 2024-12-06):"
+    echo "[Next] Run olsystem deploy:"
     echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh olsystem"
     ask answer Y "$(bold "[Now] Run olsystem deploy now? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
@@ -1395,13 +1358,11 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         time deploy_olsystem
     fi
     echo ""
+}
 
-    wait_for_olbase_image
-    start_nexus_warm_early
-    echo ""
-
+deploy_vms_openlibrary() {
     # Y = run every step with its default; p = pick the steps individually.
-    ask answer Y "$(bold "[Now] Run openlibrary deploy? [Y/n/p]...")"
+    ask answer Y "$(bold "[Now] Run openlibrary deploy on the VMs? [Y/n/p]...")"
     if [[ "$answer" =~ ^[YyPp]$ ]]; then
         if [[ "$answer" =~ ^[Pp]$ ]]; then
             ask step_answer Y "$(bold "[Now] Transfer codebase to servers? [Y/n]...")"
@@ -1438,8 +1399,73 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         fi
     fi
 
-    # Kubernetes serves all of openlibrary.org's traffic, so the VMs restart while
-    # its pods roll out instead of waiting for them.
+    ask answer Y "$(bold "[Now] Restart services on the VMs? [Y/n]...")"
+    if [[ "$answer" =~ ^[Yy]$ ]]; then
+        time recreate_services
+        echo ""
+    fi
+}
+
+deploy_vms() {
+    deploy_vms_olsystem
+    deploy_vms_openlibrary
+}
+
+deploy_wizard() {
+    # Pull openlibrary before continuing so we have latest deploy.sh. bash read this
+    # function before the pull, so if the pull changed deploy.sh, start it again to run
+    # the new one; DEPLOY_WIZARD_RESTARTED skips this step the second time.
+    if [ -z "${DEPLOY_WIZARD_RESTARTED:-}" ]; then
+        ask answer Y "$(bold "[Now] Switching to main branch and pulling latest changes? [Y/n]...")"
+        if [[ "$answer" =~ ^[Yy]$ ]]; then
+            local before
+            before=$(cksum < "$SCRIPT_DIR/deploy.sh")
+            git checkout master
+            git pull https://github.com/internetarchive/openlibrary.git master
+            if [ "$(cksum < "$SCRIPT_DIR/deploy.sh")" != "$before" ]; then
+                echo ""
+                echo "[Info] The pull changed deploy.sh; starting it again to run the new version."
+                # exec skips the EXIT trap, so clean up what it would have.
+                stop_background_jobs
+                DEPLOY_WIZARD_RESTARTED=1 exec "$BASH" "$SCRIPT_DIR/deploy.sh"
+            fi
+        fi
+        echo ""
+    fi
+
+    resolve_deploy_sha || exit 1
+    RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"
+    echo ""
+
+    # Kubernetes serves openlibrary.org and reads nothing the VMs get, so it only waits for
+    # the olbase image. If olbase hasn't built this commit, start the build and deploy
+    # olsystem to the VMs while it runs. Without gh, the build has to be started by hand.
+    local olbase_ready=""
+    if check_olbase_image_built; then
+        olbase_ready=1
+        start_nexus_warm_early
+    else
+        request_olbase_build
+    fi
+    echo ""
+
+    # Announce the deploy
+    if [ -z "$LATEST_TAG" ]; then
+        echo "$(yellow "[Warning] Couldn't get the latest release from GitHub, so the links below are missing it. Fix them before posting.")"
+    fi
+    slack_message "[Now] Announce deploy to #openlibrary-g, #openlibrary, and #open-librarians-g:" "Open Library is in the process of deploying its weekly release.
+
+See what's changed: $RELEASE_DIFF_URL
+PRs going out: $RELEASE_MERGED_PRS_URL"
+    echo ""
+
+    if [ -z "$olbase_ready" ]; then
+        deploy_vms_olsystem
+        wait_for_olbase_image
+        start_nexus_warm_early
+        echo ""
+    fi
+
     local k8s_pushed="" k8s_failed=""
     ask answer Y "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
@@ -1447,6 +1473,8 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         # as /usr/bin/time, which can't run a shell function.
         if { time deploy_k8s "" --push; }; then
             k8s_pushed=1
+            echo "[Info] Argo CD rolls it out while the VM steps run. If they stop the deploy, check the rollout with:"
+            echo "       ./scripts/deployment/deploy.sh k8s $DEPLOY_SHA --watch"
         else
             k8s_failed=1
             echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\` runs it again.")"
@@ -1454,20 +1482,14 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         echo ""
     fi
 
+    deploy_vms
+
     if [ -n "$k8s_pushed" ]; then
-        time recreate_services
-        echo ""
         if ! { time deploy_k8s "" --watch; }; then
             k8s_failed=1
             echo "$(yellow "[Warning] The Kubernetes rollout check didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>} --watch\` runs it again.")"
         fi
         echo ""
-    else
-        ask answer N "$(bold "[Now] Restart services? [N/y]...")"
-        if [[ "$answer" =~ ^[Yy]$ ]]; then
-            time recreate_services
-            echo ""
-        fi
     fi
 
     ask answer N "$(bold "[Now] Create and announce release? [N/y]...")"
@@ -1507,6 +1529,8 @@ elif [ "$1" == "warm" ]; then
     wait_nexus_warm
 elif [ "$1" == "tag" ]; then
     tag_deploy
+elif [ "$1" == "vms" ]; then
+    deploy_vms
 elif [ "$1" == "k8s" ]; then
     deploy_k8s_command "${@:2}"
 elif [ "$1" == "review" ]; then
@@ -1524,7 +1548,7 @@ elif [ "$1" == "check_server_storage" ]; then
 elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [auto|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
+    echo "Usage: $0 [auto|vms|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
     echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
