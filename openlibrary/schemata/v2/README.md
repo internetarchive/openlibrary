@@ -1,4 +1,4 @@
-# Open Library v2 import Patches — the specification (`ops/`)
+# Open Library v2 import Patches — the specification (`schemata/v2/`)
 
 This folder is the **machine-readable v2 contract** (component 2 of the imports
 decomposition — see `openlibrary/core/imports/README.md` §0). It is linked data built
@@ -11,18 +11,26 @@ The existing per-type schemas (`work.schema.json`, `edition.schema.json`,
 (`create.*.json`) stay exactly where they are and are reused by `$ref`. v1 is frozen;
 this folder is the new system beside it.
 
+The v2 artifacts live under `schemata/v2/`, with the operation schemas grouped in
+`schemata/v2/ops/`. Their **public IRIs are version-namespaced** and match the repo path, so
+no serving alias is needed: the context is
+`https://openlibrary.org/schemata/v2/context.jsonld` and each operation schema is
+`https://openlibrary.org/schemata/v2/ops/<op>.schema.json`. A version-namespaced identifier
+is the right long-lived contract id given the versioning policy below.
+
 ## Files
 
 | File | What |
 |---|---|
-| `patch.schema.json` | The top-level Patch a submitter validates against; `op` selects the shape. |
-| `create.schema.json` · `edit.schema.json` · `delete.schema.json` | The per-operation schemas. |
-| `definitions.json` | Shared value shapes (the Patch's header fields, RFC 6902 op, target reference). |
 | `context.jsonld` | The JSON-LD context: fields → schema.org + the OL namespace. |
-| `examples/` | One worked Patch per operation. |
+| `ops/patch.schema.json` | The top-level Patch a submitter validates against; `op` selects the shape. |
+| `ops/create.schema.json` · `ops/edit.schema.json` · `ops/delete.schema.json` | The per-operation schemas. |
+| `ops/definitions.json` | Shared value shapes (the Patch's header fields, RFC 6902 op, target reference). |
+| `ops/examples/` | One worked Patch per operation. |
 
 `$ref`s are by **bare filename** and resolve through the same filename-keyed registry the
-v1 schemata already use (see `core/imports/typed_creates.py`), not by on-disk path.
+v1 schemata already use (see `core/imports/typed_creates.py`), not by on-disk path — so the
+refs to the frozen flat v1 schemas keep resolving unchanged despite the deeper folder.
 
 ## The Patch: field contract
 
@@ -34,10 +42,10 @@ separate wrapper object — these are the Patch's own top-level fields.
 |---|---|---|---|
 | `op` | all | client | **Required.** `create` \| `edit` \| `delete`. Explicit in v2 — no shape-sniffing. |
 | `id` | all | client / server | **Required.** A **UUID**: the Patch's identity and idempotency key. Cross-database-safe (no serial, no foreign key) — the key-string-only boundary to the Catalog. Client-supplied makes retries idempotent; otherwise server-minted. |
-| `source_records` | all | client | **Required.** Provenance (→ `prov:wasDerivedFrom`). A Patch header field on every op, so provenance is uniform and always present. On a create the engine stamps it onto the records it mints. |
+| `source_records` | all | client | **Required.** Provenance (→ `prov:wasDerivedFrom`). A Patch header field on every op, so provenance is uniform and always present. On a create the engine **stamps it onto every created record** (see Provenance). |
 | `record` | all | client | The subject. For **create** it is the full new typed object; for **edit**/**delete** it is a `{type, key}` reference to an existing record. One field answers "what" across all ops. |
 | `operations` | edit | client | **Required for edit.** The RFC 6902 patch (see the edit model below). |
-| `version` | all | client | Optional. The spec version (`"2"`). Resolution of an absent `version` is not yet ratified (see Versioning). |
+| `version` | all | client | Optional. The spec version (`"2"`). Unversioned requests resolve to the current stable default version (see Versioning). |
 | `@context` | all | client | Optional, recommended. The JSON-LD context (IRI or inline). Ignorable by a plain-JSON reader. |
 | `conformsTo` | all | client | Optional. The per-op schema IRI this Patch declares; must agree with the resolved version. |
 | `disposition` | all | **server** | Moderation state, orthogonal to the lifecycle status: `none` \| `flagged` \| `rejected`. Not a client input — set only by the gate or a privileged review action. Appears on the Patch when read. |
@@ -67,12 +75,21 @@ profile** for Open Library's **set-like list fields** (`subjects`, `genres`, `au
    bug tracked as [#15100](https://github.com/internetarchive/openlibrary/issues/15100)
    cannot occur under this model.
 
-> **Open — not yet ratified: set-element identity.** "Already present" and "the same value"
-> depend on a per-field identity rule, and that rule is part of the published contract (it
-> cannot change later): for example `subjects` matched as an exact string vs
-> case/whitespace-normalized; `authors` identified by `key` vs by deep equality. This spec
-> does not finalize those rules yet. The examples use plainly-distinct values so they do not
-> depend on the choice.
+**Set-element identity** (proposed — a published one-way door; pending final ratification).
+"Already present" and "the same value" depend on a per-field identity rule, which is part of
+the contract and cannot change later. The proposed rule:
+
+- **String-set fields** (`subjects`, `subject_places` / `subject_people` / `subject_times`, …):
+  identity is the string after **Unicode NFC + trim + collapse-internal-whitespace**, compared
+  **case-sensitively**. OL subjects are display-cased, so normalizing whitespace/unicode kills
+  trivial duplicates without flattening meaningful case.
+- **Object-set fields** (`authors`, …): identity is the **`key`** when present (a reference to
+  an existing `/authors/OL…A`). A **keyless** member — one being created inline — has no stable
+  identity, so it is **appended**, and dedup is deferred to `add_book`'s matchers (name + dates)
+  at apply time. Patch-level set identity is therefore by-key only; keyless means append.
+
+This is an apply-engine rule, not schema logic. The examples use plainly-distinct values so
+they do not depend on the choice.
 
 **Safety rule for positional ops.** The documented, normal client form is value-based.
 A **bare positional remove with no context is not accepted** — a client must never send
@@ -88,18 +105,21 @@ parses with standard tooling; only the set-field *apply* rule is Open Library's.
 
 ## Versioning
 
-- A Patch MAY pin `version` (currently `"2"`). Clients SHOULD pin it. The field is part of
-  the contract now.
-- The resolved version selects the schema/context set used to validate and dispatch.
-- `conformsTo`, when present, names the exact schema and must be consistent with the resolved
-  version.
-
-> **Open — not yet ratified: how an *unversioned* request resolves.** Whether an absent
-> `version` should pin to the current version, resolve to the latest published version, or be
-> rejected is a published-contract decision and is deliberately left open here. A floating
-> "latest" can silently reinterpret unmaintained high-volume callers when a future breaking
-> version ships, so it must be ruled on, not assumed. Do not rely on any resolution rule for
-> an unversioned request until this is settled.
+- A Patch MAY pin `version` (currently `"2"`). Clients SHOULD pin it. The resolved version
+  selects the schema/context set used to validate and dispatch. `conformsTo`, when present,
+  names the exact schema and must be consistent with the resolved version.
+- **An unversioned request resolves to the current stable default version.** That default is
+  **only ever advanced across behavior-preserving changes** — legacy semantics are preserved
+  and existing callers are **never silently reinterpreted**. New behavior is always opt-in: pin
+  a newer version, or use `/api/import/patches` directly.
+- **A genuinely breaking change ships as a new version that is _not_ made the default**, paired
+  with an **explicit deprecation and an announced sunset** of the old named endpoint/version.
+  (This is why "resolve to current stable default" is safe where a floating "latest" would not
+  be — latest could silently reinterpret an unmaintained high-volume caller on a breaking
+  release.)
+- Planned first sunset: `/batch/new` (low usage). The legacy `/api/import` door is kept via
+  **behavior-preserving normalization** into a v2 typed `create` (an unversioned request, so it
+  resolves to the current stable default). Mirrors `core/imports/README.md` §15.
 
 ## The JSON-LD mapping
 
@@ -109,6 +129,15 @@ for the domain-specific fields. Open Library's `type: {key: "/type/…"}` refere
 modelled as the `rdf:type` **property** (the identical triple), not the JSON-LD `@type`
 keyword — because `@type` requires a string value while OL's type is a reference object.
 Full mapping and the field-by-field rationale: `context.jsonld` and the per-op schemas.
+
+## Provenance
+
+`source_records` is **required on every Patch** (a header field) and is the one true one-way
+door of the contract: it cannot be backfilled. A staged Patch is transient, so on a create the
+engine **copies the header `source_records` onto every record it mints** — lineage has to live
+on the durable record, not only on the Patch that is about to disappear. This also means an
+edition-less create (a bare work or author) still carries a provenance anchor, because the
+header always has one.
 
 ## Engine adoption (not in this PR)
 

@@ -16,7 +16,8 @@ from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT4
 
 _SCHEMATA = Path(__file__).parents[2] / "schemata"
-_OPS = _SCHEMATA / "ops"
+_V2 = _SCHEMATA / "v2"
+_OPS = _V2 / "ops"
 
 _PARENT = (
     "shared_definitions.json",
@@ -69,9 +70,9 @@ def test_examples_validate(validate, name):
 
 
 def test_every_schema_file_is_valid_json():
-    for path in _OPS.rglob("*.json"):
+    for path in _V2.rglob("*.json"):
         _load(path)
-    _load(_OPS / "context.jsonld")
+    _load(_V2 / "context.jsonld")
 
 
 def test_stray_envelope_field_rejected(validate):

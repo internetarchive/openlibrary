@@ -4,7 +4,7 @@
   "description": "Value shapes reused by the per-operation Patch schemas (create/edit/delete). Resolved through the same filename-keyed registry the v1 schemata use; $refs are by bare filename, not on-disk path.",
   "definitions": {
     "spec_version": {
-      "description": "The spec version this Patch targets (currently 2). Resolution of an absent version is not yet ratified; see ops/README.md.",
+      "description": "The spec version this Patch targets (currently 2). Unversioned requests resolve to the current stable default version, which is only ever advanced across behavior-preserving changes; see ../README.md.",
       "type": "string",
       "enum": ["2"]
     },
