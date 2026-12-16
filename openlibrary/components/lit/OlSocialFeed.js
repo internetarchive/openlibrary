@@ -133,8 +133,8 @@ export class OlSocialFeed extends LitElement {
         this._handleBookCheckIn = e => this._onBookCheckIn(e);
     }
 
-    updated(changed) {
-        if (changed.has('viewerUsername')) {
+    willUpdate(changed) {
+        if (changed.has('viewerUsername') && this.hasUpdated) {
             this._followsLoaded = false;
             this._followsPromise = null;
             this._following = new Set();
@@ -518,6 +518,20 @@ export class OlSocialFeed extends LitElement {
                         ? html`<span class="gutter">${avatarImg}</span>`
                         : html`<a class="gutter focus-ring" href=${patronHref} aria-label=${profileLabel}>${avatarImg}</a>`
                 }
+                ${
+                    canFollow
+                        ? html`<ol-button
+                              class="follow"
+                              variant="primary"
+                              size="small"
+                              ?selected=${following}
+                              aria-label=${followAriaLabel}
+                              @click=${() => this._toggleFollow(item.username)}
+                          >
+                              ${following ? _('Following') : _('Follow')}
+                          </ol-button>`
+                        : nothing
+                }
                 <p class="sentence">
                     ${
                         !patronHref
@@ -531,20 +545,6 @@ export class OlSocialFeed extends LitElement {
                         ? html`<time class="when" datetime=${ifDefined(item.created || undefined)} title=${when.long} aria-label=${when.long}
                               >${when.short}</time
                           >`
-                        : nothing
-                }
-                ${
-                    canFollow
-                        ? html`<ol-button
-                              class="follow"
-                              variant="primary"
-                              size="small"
-                              ?selected=${following}
-                              aria-label=${followAriaLabel}
-                              @click=${() => this._toggleFollow(item.username)}
-                          >
-                              ${following ? _('Following') : _('Follow')}
-                          </ol-button>`
                         : nothing
                 }
             </div>

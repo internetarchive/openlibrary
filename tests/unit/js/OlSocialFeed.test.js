@@ -120,6 +120,8 @@ describe('ol-social-feed rendering', () => {
     test('follow button initializes in unfollowed state and toggles on click', async () => {
         const el = await mount({ viewerUsername: 'current_patron' });
         const followBtn = q(el, '.follow');
+        const sentence = q(el, '.sentence');
+        expect(Boolean(followBtn.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         expect(followBtn.hasAttribute('selected')).toBe(false);
         expect(followBtn.getAttribute('aria-label')).toBe('Follow ada_reader');
         expect(followBtn.textContent.trim()).toBe('Follow');
@@ -152,12 +154,22 @@ describe('ol-social-feed rendering', () => {
         });
 
         const el = await mount({ viewerUsername: 'current_patron' });
+        const followCalls = globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('/follows.json'));
+        expect(followCalls.length).toBe(1);
         const followBtns = qAll(el, '.follow');
         expect(followBtns.length).toBe(2);
         expect(followBtns[0].hasAttribute('selected')).toBe(true);
         expect(followBtns[0].textContent.trim()).toBe('Following');
         expect(followBtns[1].hasAttribute('selected')).toBe(true);
         expect(followBtns[1].textContent.trim()).toBe('Following');
+
+        el.viewerUsername = 'other_patron';
+        await el.updateComplete;
+        await new Promise(resolve => setTimeout(resolve, 10));
+        await el.updateComplete;
+        const followCallsAfter = globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('/follows.json'));
+        expect(followCallsAfter.length).toBe(2);
+        expect(String(followCallsAfter[1][0])).toContain('/people/other_patron/follows.json');
     });
 
     test('showcase variant renders paging controls and handles page navigation', async () => {
