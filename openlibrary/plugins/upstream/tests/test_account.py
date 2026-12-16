@@ -534,8 +534,8 @@ class TestOtpFailuresAreVisible:
     These endpoints used to answer `200 {"error": ...}` for every failure. A 200
     is not an exception, so Sentry never saw one; it is not an error status, so
     request logs and the load balancer did not flag it either. Requests also fan
-    across ol-web0..3 behind haproxy, so with nothing logged there was no way to
-    tell which head served a call or why it refused.
+    across many web pods, so with nothing logged there was no way to tell which
+    pod served a call or why it refused.
     """
 
     def _env(self, **extra):

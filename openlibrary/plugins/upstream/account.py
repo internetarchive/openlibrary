@@ -374,9 +374,9 @@ def _otp_error(operation: str, code: str, service_ip: str = "", email: str = "",
     on top.
 
     The log line is the point. Requests to these endpoints fan out across
-    ol-web0..3 behind haproxy, so without a greppable record naming the
-    `service_ip` the request actually presented, there is no way to tell which
-    head served a given call or why it was refused.
+    many web pods, so without a greppable record naming the `service_ip` the
+    request actually presented, there is no way to tell which pod served a
+    given call or why it was refused.
     """
     web.ctx.status = OTP_ERROR_STATUS.get(code, "400 Bad Request")
     logger.warning(
@@ -436,7 +436,7 @@ class otp_service_issue(delegate.page):
         # Logged so an issue can be correlated with its later redeem. `service_ip`
         # is an ingredient of the OTP's HMAC, so when a redeem fails with
         # otp_mismatch, comparing this value against the redeem's is the first
-        # thing worth checking — and requests fan across ol-web0..3, so without a
+        # thing worth checking — and requests fan across many web pods, so without a
         # log line there is nothing to compare.
         logger.info(
             "otp issue ok: service_ip=%r email=%s ip=%r sendmail=%s",
