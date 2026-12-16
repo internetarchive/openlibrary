@@ -104,6 +104,7 @@ class FakeClient:
         self.fail = False
         self.sent = []
         self.commands = []
+        self.data = {}
 
     def pipeline(self, transaction):
         self.commands = []
@@ -112,13 +113,35 @@ class FakeClient:
     def hincrby(self, key, field, n):
         self.commands.append(("hincrby", key, field, n))
 
-    def expire(self, key, secs, nx):
+    def expire(self, key, secs, nx=False):
         self.commands.append(("expire", key, secs, nx))
+
+    def sadd(self, key, member):
+        self.commands.append(("sadd", key, member))
+
+    def set(self, key, value, nx, ex):
+        self.commands.append(("set", key, value))
+
+    def get(self, key):
+        self.commands.append(("get", key))
 
     def execute(self):
         if self.fail:
             raise redis.ConnectionError("down")
         self.sent.extend(self.commands)
+        results = []
+        for name, key, *args in self.commands:
+            if name == "sadd":
+                members = self.data.setdefault(key, set())
+                results.append(int(args[0] not in members))
+                members.add(args[0])
+            elif name == "set":
+                results.append(self.data.setdefault(key, args[0].encode()))
+            elif name == "get":
+                results.append(self.data.get(key))
+            else:
+                results.append(1)
+        return results
 
 
 @pytest.fixture
@@ -131,24 +154,43 @@ def buffer(monkeypatch):
 
 
 def test_flush_sends_the_summed_counts_with_an_expiry(buffer):
-    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey")
-    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey")
-    buffer.add("pv:5m:202612141510", "work|OL1W|OL1W||u|0|n", "redis://valkey")
+    buffer.add("pv:5m:202612141505", "home||||s|0|n", "redis://valkey", None)
+    buffer.add("pv:5m:202612141505", "home||||s|0|n", "redis://valkey", None)
+    buffer.add("pv:5m:202612141510", "work||||s|0|n", "redis://valkey", None)
     buffer.flush()
 
     assert sorted(buffer.client.sent) == [
         ("expire", "pv:5m:202612141505", pageviews.TTL_SECS, True),
         ("expire", "pv:5m:202612141510", pageviews.TTL_SECS, True),
-        ("hincrby", "pv:5m:202612141505", "home||||u|0|n", 2),
-        ("hincrby", "pv:5m:202612141510", "work|OL1W|OL1W||u|0|n", 1),
+        ("hincrby", "pv:5m:202612141505", "home||||s|0|n", 2),
+        ("hincrby", "pv:5m:202612141510", "work||||s|0|n", 1),
     ]
     buffer.flush()  # nothing new
     assert len(buffer.client.sent) == 4
 
 
+def test_flush_counts_a_visitor_once_per_page_and_window(buffer):
+    field, alice, bob = "work|OL1W|OL1W||u|0|n", "1.2.3.4|Firefox|work|OL1W|OL1W|", "5.6.7.8|Firefox|work|OL1W|OL1W|"
+    for _ in range(3):
+        buffer.add("pv:5m:202612141505", field, "redis://valkey", alice)
+    buffer.add("pv:5m:202612141505", field, "redis://valkey", bob)
+    buffer.flush()
+    buffer.add("pv:5m:202612141505", "work|OL1W|OL1W||u|0|i", "redis://valkey", alice)  # a reload, sent in a later flush
+    buffer.add("pv:5m:202612141510", field, "redis://valkey", alice)  # the next window
+    buffer.flush()
+
+    sent = buffer.client.sent
+    assert [c for c in sent if c[0] == "hincrby"] == [
+        ("hincrby", "pv:5m:202612141505", field, 2),
+        ("hincrby", "pv:5m:202612141510", field, 1),
+    ]
+    assert ("expire", "pv:seen:202612141505", pageviews.SEEN_TTL_SECS, False) in sent
+    assert not any("1.2.3.4" in c[2] for c in sent if c[0] == "sadd")
+
+
 def test_flush_drops_the_counts_when_valkey_fails(buffer):
     dropped = pageviews.DROPPED._value.get()
-    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey")
+    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey", "1.2.3.4|Firefox|home|||")
     buffer.client.fail = True
     buffer.flush()
     buffer.client.fail = False
@@ -176,8 +218,8 @@ def counting(buffer, monkeypatch):
 
 
 def counted(buffer):
-    assert all(key.startswith(pageviews.KEY_PREFIX) for key, _ in buffer.counts)
-    return {field: n for (_, field), n in buffer.counts.items()}
+    assert all(key.startswith(pageviews.KEY_PREFIX) for key, _, _ in buffer.counts)
+    return {field: n for (_, field, _), n in buffer.counts.items()}
 
 
 @pytest.fixture
@@ -208,6 +250,7 @@ def test_webpy_counts_page_views(app, counting):
         "HTTP_X_OL_PROTOCOL": "HTTP/2.0",
         "HTTP_REFERER": "https://duckduckgo.com/",
         "HTTP_HOST": "openlibrary.org",
+        "HTTP_X_FORWARDED_FOR": "203.0.113.9",
     }
     app.request("/works/OL1W/Title?edition=key%3A%2Fbooks%2FOL2M", env=env)
     app.request("/works/OL1W/Title?edition=key%3A%2Fbooks%2FOL2M", env=env)
@@ -216,6 +259,11 @@ def test_webpy_counts_page_views(app, counting):
     app.request("/works/OL1W/Title", method="POST", env=env)
 
     assert counted(counting) == {"work|OL1W|OL1W|OL2M|u|0|s": 2, "work||||s|0|s": 1}
+    # Users are deduplicated by IP, user agent and page; spiders aren't
+    assert {field: visitor for _, field, visitor in counting.counts} == {
+        "work|OL1W|OL1W|OL2M|u|0|s": "203.0.113.9|" + BROWSER + "|work|OL1W|OL1W|OL2M",
+        "work||||s|0|s": None,
+    }
 
 
 def test_fastapi_counts_its_own_pages_but_not_those_it_proxies(counting):

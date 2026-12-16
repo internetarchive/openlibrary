@@ -13,12 +13,17 @@ A page view is a GET of an HTML page that answered 200, other than a prefetch, a
 * ``logged_in``: ``1`` or ``0``.
 * ``referer``: ``n`` (none), ``i`` (internal), ``s`` (search engine), ``e`` (external) or ``x`` (unreadable).
 
+A visitor (IP and user agent) viewing the same page again in the same window isn't counted again. Each window
+has a set of hashes of the visitors and pages it has counted, kept for ``SEEN_TTL_SECS`` and salted with a random
+salt that changes every UTC day. The counts themselves never say who viewed a page.
+
 Each process counts in memory and sends the counts every ``FLUSH_SECS``; counts that fail to send are dropped.
 """
 
 from __future__ import annotations
 
 import atexit
+import hmac
 import logging
 import os
 import re
@@ -48,6 +53,10 @@ WINDOW_MINUTES = 5
 # Long enough for the drain job to catch up after an outage
 TTL_SECS = 2 * 24 * 3600
 FLUSH_SECS = 10
+SEEN_PREFIX = "pv:seen:"
+# A window's set must outlast the window and the last flush of its views
+SEEN_TTL_SECS = 15 * 60
+SALT_PREFIX = "pv:salt:"
 
 DROPPED = PrometheusCounter("ol_page_views_dropped_total", "Page views counted in a process but not sent to Valkey.")
 
@@ -154,15 +163,17 @@ class _Buffer:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.counts: Counter[tuple[str, str]] = Counter()
+        # Keyed by (window key, field, visitor); visitor is None for views counted without deduplication
+        self.counts: Counter[tuple[str, str, str | None]] = Counter()
         self.pid: int | None = None
         self.client: redis.Redis | None = None
+        self.salt = ("", b"")  # (day, salt)
 
-    def add(self, key: str, field: str, url: str) -> None:
+    def add(self, key: str, field: str, url: str, visitor: str | None) -> None:
         with self.lock:
             if self.pid != os.getpid():  # a forked worker has no flush thread
                 self._start(url)
-            self.counts[key, field] += 1
+            self.counts[key, field, visitor] += 1
 
     def _start(self, url: str) -> None:
         self.pid = os.getpid()
@@ -183,16 +194,42 @@ class _Buffer:
         if not counts or client is None:
             return
         try:
+            totals: Counter[tuple[str, str]] = Counter()
+            unique = []
+            for (key, field, visitor), n in counts.items():
+                if visitor is None:
+                    totals[key, field] += n
+                else:
+                    unique.append((key, field, visitor))
+            if unique:
+                salt = self._salt(client)
+                pipe = client.pipeline(transaction=False)
+                for key, _, visitor in unique:
+                    pipe.sadd(SEEN_PREFIX + key.removeprefix(KEY_PREFIX), hmac.new(salt, visitor.encode(), "sha256").hexdigest()[:16])
+                for key in {key for key, _, _ in unique}:
+                    pipe.expire(SEEN_PREFIX + key.removeprefix(KEY_PREFIX), SEEN_TTL_SECS)
+                for (key, field, _), added in zip(unique, pipe.execute(), strict=False):
+                    totals[key, field] += added
             pipe = client.pipeline(transaction=False)
-            for (key, field), n in counts.items():
-                pipe.hincrby(key, field, n)
-            for key in {key for key, _ in counts}:
+            for (key, field), n in totals.items():
+                if n:
+                    pipe.hincrby(key, field, n)
+            for key in {key for key, _ in totals}:
                 pipe.expire(key, TTL_SECS, nx=True)
             pipe.execute()
         except (redis.RedisError, OSError) as e:
             dropped = sum(counts.values())
             DROPPED.inc(dropped)
             logger.warning("Couldn't send %d page views to Valkey (%s: %s); dropped them", dropped, type(e).__name__, e)
+
+    def _salt(self, client: redis.Redis) -> bytes:
+        """Today's salt, shared by every process through Valkey."""
+        if self.salt[0] != (today := datetime.now(UTC).strftime("%Y%m%d")):
+            pipe = client.pipeline(transaction=False)
+            pipe.set(SALT_PREFIX + today, os.urandom(16).hex(), nx=True, ex=2 * 24 * 3600)
+            pipe.get(SALT_PREFIX + today)
+            self.salt = (today, pipe.execute()[1])
+        return self.salt[1]
 
 
 _buffer = _Buffer()
@@ -213,8 +250,13 @@ def count(request: Request, status: str, content_type: str, handler: str, logged
         return
     page_type, *keys = page(path, request.scope.get("query_string", b"").decode("latin-1"), handler)
     agent_type = agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol"))
+    visitor = None
     if agent_type == "s":
         keys = ["", "", ""]
+    else:
+        # nginx sets X-Forwarded-For to the client's address
+        ip = headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
+        visitor = "|".join((ip, headers.get("user-agent", ""), page_type, *keys))
     field = (
         page_type,
         *keys,
@@ -222,4 +264,4 @@ def count(request: Request, status: str, content_type: str, handler: str, logged
         "1" if logged_in else "0",
         referer(headers.get("referer"), headers.get("host", "").split(":")[0].lower()),
     )
-    _buffer.add(window_key(datetime.now(UTC)), "|".join(field), url)
+    _buffer.add(window_key(datetime.now(UTC)), "|".join(field), url, visitor)
