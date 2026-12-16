@@ -34,7 +34,9 @@ const SEARCH_FIELDS = [
     'number_of_pages_median',
     'language',
     'lexile',
-    'id_librivox'
+    'id_librivox',
+    'editions',
+    'editions.key'
 ].join(',');
 
 const EDITION_LIMIT = 200;
@@ -275,7 +277,7 @@ export function fetchActions(editionKey) {
  */
 export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', partners = {}, printDisabled = false }) {
     const base = CONFIGS.OL_BASE_BOOKS;
-    const searchParams = new URLSearchParams({ q: `key:${workKey}`, fields: SEARCH_FIELDS, limit: '1' });
+    const searchParams = new URLSearchParams({ q: `key:${workKey}`, fields: SEARCH_FIELDS, limit: '1', lang: uiLang });
     const [work, search, editionPage, ratings, shelves] = await Promise.all([
         getJson(`${base}${workKey}.json`),
         getJsonOr(`${CONFIGS.OL_BASE_SEARCH}/search.json?${searchParams}`, { docs: [] }),
@@ -287,11 +289,11 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', pa
     const authorKey = doc.author_key?.[0] || work.authors?.[0]?.author?.key?.split('/').pop() || '';
 
     const { entries } = editionPage;
-    // A work with more editions than one request returns may leave out the one the page was opened on.
-    if (editionKey && !entries.some(raw => raw.key === editionKey)) {
-        const raw = await getJsonOr(`${base}${editionKey}.json`, null);
-        if (raw) entries.push(raw);
-    }
+    // A work with more editions than one request returns may leave out the one the page was opened on,
+    // or the one search finds best for the reader's language.
+    const wanted = new Set([editionKey, doc.editions?.docs?.[0]?.key].filter(Boolean));
+    const missing = [...wanted].filter(key => !entries.some(raw => raw.key === key));
+    entries.push(...(await Promise.all(missing.map(key => getJsonOr(`${base}${key}.json`, null)))).filter(Boolean));
     const editions = entries.map((raw, i) => normalizeEdition(raw, i, uiLang, partners)).sort((a, b) => (a.year || 9999) - (b.year || 9999));
     editions.forEach((edition, idx) => {
         edition.idx = idx;

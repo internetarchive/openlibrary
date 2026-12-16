@@ -15,7 +15,7 @@ import {
 import { applyFill } from '../../../openlibrary/components/BookPageNext/bookFill.js';
 import { buildDetails, sourceRecord } from '../../../openlibrary/components/BookPageNext/details.js';
 import { DEMOS, DEMO_ORDER } from '../../../openlibrary/components/BookPageNext/fixtures.js';
-import { cleanDescription, fetchLists, seriesOrder, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
+import { cleanDescription, fetchLists, loadLiveBook, seriesOrder, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
 import { bucketPages, splitMatches } from '../../../openlibrary/components/BookPageNext/searchInside.js';
 import { createStore } from '../../../openlibrary/components/BookPageNext/store.js';
 import { F } from '../../../openlibrary/components/BookPageNext/strings.js';
@@ -524,6 +524,30 @@ test.each([
 
 test('seriesOrder sorts ranges by their start and unnumbered books last', () => {
     expect(['', '10', '1-3', '2.5', '2'].sort((a, b) => seriesOrder(a) - seriesOrder(b) || 0)).toEqual(['1-3', '2', '2.5', '10', '']);
+});
+
+test("loadLiveBook adds the edition search finds for the reader's language when the first page of editions lacks it", async () => {
+    const edition = (key, lang) => ({ key: `/books/${key}`, title: key, languages: [{ key: `/languages/${lang}` }] });
+    const answers = {
+        '/works/OL1W.json': { title: 'Emma' },
+        '/works/OL1W/editions.json': { entries: [edition('OL1M', 'eng')], size: 300 },
+        '/search.json': { docs: [{ edition_count: 300, editions: { docs: [{ key: '/books/OL2M' }] } }] },
+        '/books/OL2M.json': edition('OL2M', 'dut')
+    };
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async url => {
+            const body = answers[new URL(url, 'http://localhost').pathname];
+            return { ok: !!body, status: body ? 200 : 404, json: async () => body };
+        })
+    );
+
+    const book = await loadLiveBook({ workKey: '/works/OL1W', uiLang: 'nl' });
+
+    expect(book.editions.list[book.best]).toMatchObject({ key: 'OL2M', lang: 'dut' });
+    const search = fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost')).find(url => url.pathname === '/search.json');
+    expect(search.searchParams.get('lang')).toBe('nl');
+    vi.unstubAllGlobals();
 });
 
 test('fetchLists gives each list the covers of its other books', async () => {
