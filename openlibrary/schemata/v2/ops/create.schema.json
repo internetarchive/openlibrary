@@ -4,7 +4,7 @@
   "description": "A create Patch (op=create): mints or matches a typed record tree. The `record` is the new typed object (Work/Edition/Author), resolved match-or-create by the engine; nested objects without a key are minted, those with a key reference existing records. Provenance is required on the Patch and stamped onto created records.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["op", "id", "source_records", "record"],
+  "required": ["op", "version", "id", "source_records", "record"],
   "properties": {
     "@context": { "$ref": "definitions.json#/definitions/context" },
     "conformsTo": { "$ref": "definitions.json#/definitions/conforms_to" },

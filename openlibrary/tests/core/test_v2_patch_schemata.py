@@ -75,7 +75,7 @@ def test_every_schema_file_is_valid_json():
     _load(_V2 / "context.jsonld")
 
 
-def test_stray_envelope_field_rejected(validate):
+def test_stray_patch_field_rejected(validate):
     doc = _example("create.work.json") | {"bogus": 1}
     assert validate(doc)
 
@@ -98,6 +98,12 @@ def test_id_must_be_uuid(validate):
 
 def test_version_pins_to_v2(validate):
     doc = _example("edit.work.json") | {"version": "1"}
+    assert validate(doc)
+
+
+def test_version_required(validate):
+    doc = _example("create.work.json")
+    del doc["version"]
     assert validate(doc)
 
 
