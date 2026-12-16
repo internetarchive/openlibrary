@@ -109,6 +109,7 @@ def test_window_key_is_the_start_of_the_5_minute_window():
         ("GET", "404", "text/html", "/", {}, False),
         ("GET", "200", "application/json", "/", {}, False),
         ("GET", "200", "text/html", "/static/offline.html", {}, False),
+        ("GET", "200", "text/html", "/verify_human", {}, False),
         ("GET", "200", "text/html", "/partials/x", {"sec-fetch-mode": "cors", "sec-fetch-dest": "empty"}, False),
         ("GET", "200", "text/html", "/", {"sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe"}, False),
         ("GET", "200", "text/html", "/", {"sec-purpose": "prefetch;prerender"}, False),
