@@ -65,7 +65,7 @@ watch(() => props.items, measure);
     <div class="bpn-tagrow">
         <span class="bpn-tagrow__label">{{ label }}</span>
         <ol-chip-group ref="group" class="bpn-tagrow__chips" :class="{ 'bpn-tagrow__chips--measuring': measuring }" gap="small" :aria-label="label">
-            <ol-chip v-for="item in shown" :key="item" size="x-small" variant="neutral" :href="hrefFor ? hrefFor(item) : null">{{ item }}</ol-chip>
+            <ol-chip v-for="item in shown" :key="item" size="small" variant="neutral" :href="hrefFor ? hrefFor(item) : null">{{ item }}</ol-chip>
             <button v-if="overflows" ref="more" class="bpn-link bpn-tagrow__more" :aria-expanded="open" @click="open = !open">{{ moreLabel }}</button>
         </ol-chip-group>
     </div>
@@ -93,7 +93,7 @@ watch(() => props.items, measure);
 
 /* One line until the widths are known, so a long list doesn't flash open. */
 .bpn-tagrow__chips--measuring {
-    max-height: var(--control-height-x-small);
+    max-height: var(--control-height-small);
     overflow: hidden;
 }
 

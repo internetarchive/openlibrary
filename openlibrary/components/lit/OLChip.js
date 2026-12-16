@@ -6,13 +6,11 @@ import { focusRingLayered, pressable, raised } from './control-styles.js';
 /**
  * OLChip - A pill-shaped interactive chip web component
  *
- * Supports three sizes, a selected state with a close icon,
+ * Supports two sizes, a selected state with a close icon,
  * click events, and optional link behavior via href.
  *
  * @prop {Boolean} selected - Whether the chip is in a selected state
- * @prop {"x-small" | "small" | "medium"} size - Default: "medium". Keep "x-small" for dense
- *   runs of metadata such as a book's subjects; at 20px tall it needs at least a 4px gap
- *   around it to stay tappable
+ * @prop {"small" | "medium"} size - Default: "medium"
  * @prop {"language" | "subject" | "genre" | "author" | "place" | "neutral"} variant -
  *   Domain category that tints the chip.
  *   Omit for the default (white / solid-blue-when-selected) chip. The chip
@@ -89,13 +87,6 @@ export class OLChip extends FocusableHostMixin(LitElement) {
                 --chip-padding-block: var(--spacing-2xs);
                 --chip-padding-inline: var(--spacing-sm);
                 --chip-icon-size: 12px;
-                --chip-icon-gap: var(--spacing-2xs);
-            }
-
-            :host([size='x-small']) {
-                --chip-padding-block: var(--spacing-3xs);
-                --chip-padding-inline: var(--spacing-xs);
-                --chip-icon-size: 10px;
                 --chip-icon-gap: var(--spacing-2xs);
             }
 
@@ -215,11 +206,6 @@ export class OLChip extends FocusableHostMixin(LitElement) {
                 font-size: var(--font-size-label-medium);
             }
 
-            :host([size='x-small']) .chip {
-                min-height: var(--control-height-x-small);
-                font-size: var(--font-size-label-small);
-            }
-
             /* Close icon for selected state. Negative margins absorb the glyph's
            dead space, so the leading inset and the gap to the label both
            measure from the painted x. */
@@ -245,8 +231,7 @@ export class OLChip extends FocusableHostMixin(LitElement) {
                 font-variant-numeric: tabular-nums;
             }
 
-            :host([size='small']) .count,
-            :host([size='x-small']) .count {
+            :host([size='small']) .count {
                 font-size: var(--font-size-label-small);
             }
         `
