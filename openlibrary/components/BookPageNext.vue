@@ -43,6 +43,8 @@ const store = createStore({
 });
 provide('bookPage', store);
 
+const showPrototypeBar = ['localhost', '127.0.0.1'].includes(location.hostname);
+
 const book = computed(() => store.book);
 
 const tabs = computed(() => {
@@ -99,7 +101,7 @@ onMounted(() => {
 
 <template>
     <div class="bpn">
-        <div class="bpn-ribbon">
+        <div v-if="showPrototypeBar" class="bpn-ribbon">
             <span class="bpn-ribbon__name">{{ S.prototype }}</span>
             <div class="bpn-ribbon__group">
                 <span>{{ S.showing }}</span>
