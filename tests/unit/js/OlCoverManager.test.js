@@ -389,11 +389,17 @@ describe('ol-cover-manager asking why', () => {
         expect(saveButton(el).disabled).toBe(false);
     });
 
-    test('a scan shown in place of a cover is picked as the new cover, not the current one', async () => {
+    test('a scan shown in place of a cover is neither current nor picked, and says it isn’t saved once picked', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         const el = await mount();
         expect(q(el, '.slot.current')).toBeNull();
         expect(currentPick(el)).toBeUndefined();
+        expect(picked(el)).toEqual([]);
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(q(el, '.slot.new .slot-note')).toBeNull();
+        expect(saveButton(el).disabled).toBe(true);
+        picks(el)[0].click();
+        await el.updateComplete;
         expect(slotImage(el, 'new')).toBe('scan-cover.jpg');
         expect(q(el, '.slot.new .slot-note').textContent).toContain('isn’t saved as the cover yet');
         expect(saveButton(el).disabled).toBe(false);
@@ -407,6 +413,7 @@ describe('ol-cover-manager asking why', () => {
     test('saves the suggested scan as the cover', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK }, 'POST /books/OL1M/covers.json': { body: { cover_id: 77 } } });
         const el = await mount();
+        picks(el)[0].click();
         await el._save();
         expect(sent()).toEqual({ suggestion: 'archive-cover', removed: [] });
     });
@@ -458,8 +465,8 @@ describe('ol-cover-manager upload button', () => {
         ['a cover, a scan picked', STATE, el => picks(el)[0].click(), '.list-head'],
         ['a cover, a new file picked', STATE, addFile, '.list-head'],
         ['a cover, then the current one picked again', STATE, reselectCurrent, '.slot.new'],
-        ['only the suggested scan', FALLBACK, null, '.list-head'],
-        ['only a scan, its title page picked', FALLBACK, el => picks(el)[1].click(), '.list-head'],
+        ['only a scan, nothing picked', FALLBACK, null, '.slot.new'],
+        ['only a scan, picked', FALLBACK, el => picks(el)[0].click(), '.list-head'],
         ['suggestions, none picked', NO_COVER, null, '.slot.new'],
         ['no images at all', { ...NO_COVER, items: [] }, null, '.empty'],
         ['no images, then a new file', { ...NO_COVER, items: [] }, addFile, '.list-head']
@@ -477,9 +484,11 @@ describe('ol-cover-manager upload button', () => {
         expect(openPicker).toHaveBeenCalledTimes(1);
     });
 
-    test('a suggested scan that fails to load is dropped, leaving the New slot open for an upload', async () => {
+    test('a picked scan that fails to load is dropped, leaving the New slot open for an upload', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         const el = await mount();
+        picks(el)[0].click();
+        await el.updateComplete;
         qa(el, '.row img')[0].dispatchEvent(new Event('error'));
         await el.updateComplete;
         expect(picks(el)).toHaveLength(1);
@@ -496,6 +505,18 @@ describe('ol-cover-manager upload button', () => {
         qa(el, '.row img')[0].dispatchEvent(new Event('error'));
         await el.updateComplete;
         expect(el._selected).toBe(STATE.current);
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('removing a new file leaves nothing picked when the book has only a scan', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        addFile(el);
+        await el.updateComplete;
+        q(el, '.row .text-action.danger').click();
+        await el.updateComplete;
+        expect(picked(el)).toEqual([]);
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
         expect(saveButton(el).disabled).toBe(true);
     });
 

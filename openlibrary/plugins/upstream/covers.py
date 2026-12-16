@@ -105,7 +105,7 @@ class RecordImages:
     """How one record type keeps its images: coverstore category, suggestions, and the edit a save writes."""
 
     category: str
-    # The suggestion a record with no image of its own shows instead, and the dialog picks for it.
+    # The suggestion a record with no image of its own shows instead.
     fallback: str | None = None
 
     def images(self, doc) -> list[Image]:
@@ -138,12 +138,12 @@ class EditionImages(BookImages):
 
     def suggestions(self, doc):
         found = []
-        if isbn10 := doc.get_isbn10():
-            url = AMAZON_COVER.format(isbn10=isbn10)
-            found.append(Suggestion("amazon", "amazon", url, url, isbn=isbn10))
         if doc.ocaid:
             base = f"https://archive.org/download/{doc.ocaid}/page"
             found += [Suggestion(f"archive-{page}", f"archive_{page}", f"{base}/{page}", f"{base}/{page}_w360.jpg") for page in ("cover", "title")]
+        if isbn10 := doc.get_isbn10():
+            url = AMAZON_COVER.format(isbn10=isbn10)
+            found.append(Suggestion("amazon", "amazon", url, url, isbn=isbn10))
         return found
 
 

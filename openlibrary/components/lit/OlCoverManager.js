@@ -972,7 +972,7 @@ export class OlCoverManager extends LitElement {
             if (!response.ok) throw new Error(response.statusText);
             const data = await response.json();
             this._data = data;
-            this._selected = data.current ?? data.suggested ?? null;
+            this._selected = data.current ?? null;
             if (this._dialog) this._dialog.label = this._t(data.current ? 'titleChange' : 'titleAdd');
             await this._checkSuggestions(data);
             if (this._data !== data) return;
@@ -1240,10 +1240,10 @@ export class OlCoverManager extends LitElement {
         if (this._selected === null) this._selected = this._fallbackSelection();
     }
 
-    /** After the picked image is removed: the current cover (or the suggested scan) if it stays, else the first image left, else none (no cover). */
+    /** After the picked image is removed: the current cover if it stays, else the first image left, else none (no cover). */
     _fallbackSelection() {
         const left = this._items.filter(item => !this._removed.has(item.id));
-        const current = left.find(item => item.id === (this._data.current ?? this._data.suggested));
+        const current = left.find(item => item.id === this._data.current);
         return (current ?? left.find(item => item.image_id || item.session))?.id ?? null;
     }
 

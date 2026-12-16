@@ -151,7 +151,11 @@ test('a book showing only its scan can still get an uploaded cover', async () =>
         'POST /books/OL1M/covers.json': { cover_id: 77 }
     });
     const manager = await openManager('addImage-0');
-    expect(manager._selected).toBe(scan.id);
+    // Nothing is picked for the user; picking the scan must not take Upload away.
+    expect(manager._selected).toBeNull();
+    expect(q(manager, '.slot.new .upload')).not.toBeNull();
+    await userEvent.click(q(manager, '.row .option'));
+    await manager.updateComplete;
 
     const input = q(manager, 'input[type="file"]');
     const opened = new Promise(resolve =>
