@@ -1,7 +1,8 @@
+from collections import Counter
 from datetime import UTC, datetime
 
+import fakeredis
 import pytest
-import redis
 import web
 from prometheus_client import CollectorRegistry
 
@@ -118,106 +119,62 @@ def test_is_page_view(method, status, content_type, path, headers, expected):
     assert pageviews.is_page_view(method, status, content_type, path, headers) is expected
 
 
-class FakeClient:
-    """A Valkey client and its pipeline in one."""
-
-    def __init__(self):
-        self.fail = False
-        self.sent = []
-        self.commands = []
-        self.data = {}
-
-    def pipeline(self, transaction):
-        self.commands = []
-        return self
-
-    def hincrby(self, key, field, n):
-        self.commands.append(("hincrby", key, field, n))
-
-    def expire(self, key, secs, nx=False):
-        self.commands.append(("expire", key, secs, nx))
-
-    def sadd(self, key, member):
-        self.commands.append(("sadd", key, member))
-
-    def set(self, key, value, nx, ex):
-        self.commands.append(("set", key, value))
-
-    def get(self, key):
-        self.commands.append(("get", key))
-
-    def execute(self):
-        if self.fail:
-            raise redis.ConnectionError("down")
-        self.sent.extend(self.commands)
-        results = []
-        for name, key, *args in self.commands:
-            if name == "sadd":
-                members = self.data.setdefault(key, set())
-                results.append(int(args[0] not in members))
-                members.add(args[0])
-            elif name == "set":
-                results.append(self.data.setdefault(key, args[0].encode()))
-            elif name == "get":
-                results.append(self.data.get(key))
-            else:
-                results.append(1)
-        return results
+URL = "redis://valkey"
+W1, W2 = "pv:5m:202612141505", "pv:5m:202612141510"
 
 
 @pytest.fixture
 def buffer(monkeypatch):
     buffer = pageviews._Buffer()
-    client = FakeClient()
-    monkeypatch.setattr(buffer, "_start", lambda url: setattr(buffer, "pid", pageviews.os.getpid()) or setattr(buffer, "client", client))
+    buffer.client = fakeredis.FakeRedis(server=fakeredis.FakeServer())
+    monkeypatch.setattr(buffer, "_start", lambda url: setattr(buffer, "pid", pageviews.os.getpid()))
     monkeypatch.setattr(pageviews, "_buffer", buffer)
     return buffer
 
 
 def test_flush_sends_the_summed_counts_with_an_expiry(buffer):
-    buffer.add("pv:5m:202612141505", "home||||s|0|n", "redis://valkey", None)
-    buffer.add("pv:5m:202612141505", "home||||s|0|n", "redis://valkey", None)
-    buffer.add("pv:5m:202612141510", "work||||s|0|n", "redis://valkey", None)
+    buffer.add(W1, "home||||s|0|n", URL, None)
+    buffer.add(W1, "home||||s|0|n", URL, None)
+    buffer.add(W2, "work||||s|0|n", URL, None)
     buffer.flush()
-
-    assert sorted(buffer.client.sent) == [
-        ("expire", "pv:5m:202612141505", pageviews.TTL_SECS, True),
-        ("expire", "pv:5m:202612141510", pageviews.TTL_SECS, True),
-        ("hincrby", "pv:5m:202612141505", "home||||s|0|n", 2),
-        ("hincrby", "pv:5m:202612141510", "work||||s|0|n", 1),
-    ]
     buffer.flush()  # nothing new
-    assert len(buffer.client.sent) == 4
+
+    valkey = buffer.client
+    assert valkey.hgetall(W1) == {b"home||||s|0|n": b"2"}
+    assert valkey.hgetall(W2) == {b"work||||s|0|n": b"1"}
+    assert 0 < valkey.ttl(W1) <= pageviews.TTL_SECS
 
 
 def test_flush_counts_a_visitor_once_per_page_and_window(buffer):
     field, alice, bob = "work|OL1W|OL1W||u|0|n", "1.2.3.4|Firefox|work|OL1W|OL1W|", "5.6.7.8|Firefox|work|OL1W|OL1W|"
     for _ in range(3):
-        buffer.add("pv:5m:202612141505", field, "redis://valkey", alice)
-    buffer.add("pv:5m:202612141505", field, "redis://valkey", bob)
+        buffer.add(W1, field, URL, alice)
+    buffer.add(W1, field, URL, bob)
     buffer.flush()
-    buffer.add("pv:5m:202612141505", "work|OL1W|OL1W||u|0|i", "redis://valkey", alice)  # a reload, sent in a later flush
-    buffer.add("pv:5m:202612141510", field, "redis://valkey", alice)  # the next window
+    buffer.add(W1, "work|OL1W|OL1W||u|0|i", URL, alice)  # a reload, sent in a later flush
+    buffer.add(W2, field, URL, alice)  # the next window
     buffer.flush()
+    pageviews._Buffer()._send(buffer.client, Counter({(W1, field, bob): 1}))  # another process shares the salt
 
-    sent = buffer.client.sent
-    assert [c for c in sent if c[0] == "hincrby"] == [
-        ("hincrby", "pv:5m:202612141505", field, 2),
-        ("hincrby", "pv:5m:202612141510", field, 1),
-    ]
-    assert ("expire", "pv:seen:202612141505", pageviews.SEEN_TTL_SECS, False) in sent
-    assert not any("1.2.3.4" in c[2] for c in sent if c[0] == "sadd")
+    valkey = buffer.client
+    assert valkey.hgetall(W1) == {field.encode(): b"2"}
+    assert valkey.hgetall(W2) == {field.encode(): b"1"}
+    seen = valkey.smembers("pv:seen:202612141505")
+    assert len(seen) == 2
+    assert not any(b"1.2.3.4" in member for member in seen)
+    assert 0 < valkey.ttl("pv:seen:202612141505") <= pageviews.SEEN_TTL_SECS
 
 
 def test_flush_drops_the_counts_when_valkey_fails(buffer):
     dropped = pageviews.DROPPED._value.get()
-    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey", "1.2.3.4|Firefox|home|||")
-    buffer.client.fail = True
+    buffer.client = fakeredis.FakeRedis(server=(server := fakeredis.FakeServer()))
+    buffer.add(W1, "home||||u|0|n", URL, "1.2.3.4|Firefox|home|||")
+    server.connected = False
     buffer.flush()
-    buffer.client.fail = False
+    server.connected = True
     buffer.flush()
 
-    assert buffer.client.sent == []
+    assert buffer.client.keys() == []
     assert pageviews.DROPPED._value.get() == dropped + 1
 
 
