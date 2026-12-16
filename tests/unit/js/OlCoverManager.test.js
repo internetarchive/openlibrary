@@ -445,6 +445,72 @@ describe('ol-cover-manager asking why', () => {
     });
 });
 
+describe('ol-cover-manager upload button', () => {
+    const uploadButtons = el => qa(el, 'ol-button').filter(button => button.querySelector('ol-icon[name="upload"]'));
+    const reselectCurrent = el => {
+        picks(el)[0].click();
+        currentPick(el).click();
+    };
+    const addFile = el => el._addFiles([file('c.jpg', 'image/jpeg')]);
+
+    test.each([
+        ['a cover, nothing picked', STATE, null, '.slot.new'],
+        ['a cover, a scan picked', STATE, el => picks(el)[0].click(), '.list-head'],
+        ['a cover, a new file picked', STATE, addFile, '.list-head'],
+        ['a cover, then the current one picked again', STATE, reselectCurrent, '.slot.new'],
+        ['only the suggested scan', FALLBACK, null, '.list-head'],
+        ['only a scan, its title page picked', FALLBACK, el => picks(el)[1].click(), '.list-head'],
+        ['suggestions, none picked', NO_COVER, null, '.slot.new'],
+        ['no images at all', { ...NO_COVER, items: [] }, null, '.empty'],
+        ['no images, then a new file', { ...NO_COVER, items: [] }, addFile, '.list-head']
+    ])('is offered exactly once: %s', async (_name, body, act, place) => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body } });
+        const el = await mount();
+        act?.(el);
+        await el.updateComplete;
+        const buttons = uploadButtons(el);
+        expect(buttons).toHaveLength(1);
+        expect(buttons[0].closest(place)).not.toBeNull();
+
+        const openPicker = vi.spyOn(q(el, 'input[type="file"]'), 'click').mockImplementation(() => {});
+        buttons[0].click();
+        expect(openPicker).toHaveBeenCalledTimes(1);
+    });
+
+    test('a suggested scan that fails to load is dropped, leaving the New slot open for an upload', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(picks(el)).toHaveLength(1);
+        expect(picked(el)).toEqual([]);
+        expect(uploadButtons(el)[0].closest('.slot.new')).not.toBeNull();
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('a picked scan that fails to load gives the pick back to the current cover', async () => {
+        stubFetch();
+        const el = await mount();
+        picks(el)[0].click();
+        await el.updateComplete;
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(el._selected).toBe(STATE.current);
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('a scan that fails to load leaves a new file picked', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        addFile(el);
+        await el.updateComplete;
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(el._selected).toBe('local:1');
+        expect(saveButton(el).disabled).toBe(false);
+    });
+});
+
 describe('ol-cover-manager adding', () => {
     test('rejects files that are not JPG, GIF, PNG or WebP', async () => {
         stubFetch();
