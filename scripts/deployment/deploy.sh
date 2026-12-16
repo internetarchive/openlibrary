@@ -76,10 +76,9 @@ DEPLOY_DIR="/tmp/openlibrary_deploy"
 
 mkdir -p $DEPLOY_DIR
 
-WEB_HOSTNAMES="ol-web0 ol-web2 ol-web3"
 # Note: ol-solr0 and ol-solr2 are currently excluded due to a version
 # upgrade pending full reindex
-ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1 $WEB_HOSTNAMES"
+ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1"
 SERVER_SUFFIX=${SERVER_SUFFIX:-".us.archive.org"}
 
 # `deploy.sh auto`, or AUTO=1: run the wizard unattended. Every question takes its
@@ -340,34 +339,6 @@ copy_to_servers() {
         " "$tarball"
     done
     run_server_jobs
-}
-
-ssh_docker_compose() {
-    local COMPOSE_FILE="compose.yaml:compose.production.yaml"
-    local REPO_DIR="/opt/openlibrary"
-    local SERVER="$1"
-    shift
-    local COMPOSE_COMMAND="$*"
-
-    echo -n "$(bold "[Now] Running \`docker compose $COMPOSE_COMMAND\` on $SERVER:")"
-    ssh "$SERVER" "
-        set -e
-        cd $REPO_DIR
-        COMPOSE_FILE='$COMPOSE_FILE' HOSTNAME=\$HOSTNAME docker compose --profile '$(echo $SERVER | cut -f1 -d .)' $COMPOSE_COMMAND
-    "
-    echo ""
-}
-
-reset_hard() {
-    HOSTNAMES=${SERVERS:-$WEB_HOSTNAMES}
-    FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
-
-    echo "$(bold "[Now] Performing clean docker reset of $HOSTNAMES containers")"
-    for SERVER in $FQDNS; do
-        echo "Resetting $SERVER container (docker down up)..."
-        ssh_docker_compose $SERVER down
-        ssh_docker_compose $SERVER up --no-deps -d
-    done
 }
 
 deploy_olsystem() {
@@ -1550,8 +1521,6 @@ elif [ "$1" == "prune" ]; then
     fi
 elif [ "$1" == "check_server_storage" ]; then
     check_server_storage
-elif [ "$1" == "reset" ]; then
-    reset_hard
 elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
     deploy_wizard
 else
