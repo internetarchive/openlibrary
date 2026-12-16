@@ -46,7 +46,7 @@ class TestDockerCompose:
 
         for service_name in ("web", "fast_web"):
             assert "OL_DEPLOYMENT_NAME=testing" in staging_dc["services"][service_name]["environment"]
-            assert "OL_DEPLOYMENT_NAME=production" in prod_dc["services"][service_name]["environment"]
+            assert prod_dc["services"][service_name]["profiles"] == ["ol-never"]
 
     def test_only_dev_and_testing_use_the_compose_valkey(self):
         """
@@ -67,7 +67,7 @@ class TestDockerCompose:
 
         for service_name in ("web", "fast_web"):
             for dc in (root_dc, prod_dc):
-                assert not any(env.startswith("OL_ASYNC_CACHE_URL=") for env in dc["services"][service_name]["environment"])
+                assert not any(env.startswith("OL_ASYNC_CACHE_URL=") for env in dc["services"][service_name].get("environment", []))
             assert "OL_ASYNC_CACHE_URL=redis://valkey:6379/" in staging_dc["services"][service_name]["environment"]
 
         for service_name, opts in prod_dc["services"].items():

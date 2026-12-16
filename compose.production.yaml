@@ -7,34 +7,11 @@
 
 services:
   web:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    restart: unless-stopped
-    hostname: "$HOSTNAME"
-    ports:
-      - ${WEB_PORT:-8080}:8080
-    environment:
-      - GUNICORN_OPTS= --workers 22 --timeout 300 --max-requests 1500
-      - OL_DEPLOYMENT_NAME=production
-      - OL_CONFIG=/olsystem/etc/openlibrary.yml
-    volumes:
-      - ../olsystem:/olsystem
-      - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
+    # openlibrary.org's web app runs in Kubernetes
+    profiles: ["ol-never"]
 
   fast_web:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    restart: unless-stopped
-    hostname: "$HOSTNAME"
-    ports:
-      - ${FAST_WEB_PORT:-18080}:8080
-    environment:
-      - GUNICORN_OPTS= --workers 10 --timeout 300 --max-requests 5000 --max-requests-jitter 500
-      - OL_DEPLOYMENT_NAME=production
-      - OL_CONFIG=/olsystem/etc/openlibrary.yml
-    volumes:
-      - ../olsystem:/olsystem
-      - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
+    profiles: ["ol-never"]
 
   solr:
     # Disabled until next solr reindex due to solr version upgrade
@@ -355,7 +332,7 @@ services:
   # This job runs various monitoring/grafana checks across the entire cluster.
   # It has access to the other nodes via the docker socket.
   monitoring:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
+    profiles: ["ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
     build:
       context: .
       dockerfile: scripts/monitoring/Dockerfile
@@ -384,7 +361,7 @@ services:
         max-file: "4"
 
   node-exporter:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
+    profiles: ["ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
     image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     hostname: "$HOSTNAME"
