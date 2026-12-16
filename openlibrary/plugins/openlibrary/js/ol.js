@@ -14,8 +14,6 @@ export default function init() {
     initSearchModal(searchComponent?.querySelector('.search-bar-trigger'));
 
     initWebsiteTranslationOptions();
-    // Read by openlibrary/utils/pageviews.py
-    setValueInCookie('ol_js', '1');
 }
 
 export function initWebsiteTranslationOptions() {

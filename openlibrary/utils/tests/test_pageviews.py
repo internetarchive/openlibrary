@@ -131,16 +131,16 @@ def buffer(monkeypatch):
 
 
 def test_flush_sends_the_summed_counts_with_an_expiry(buffer):
-    buffer.add("pv:5m:202612141505", "home||||u|0|1|n", "redis://valkey")
-    buffer.add("pv:5m:202612141505", "home||||u|0|1|n", "redis://valkey")
-    buffer.add("pv:5m:202612141510", "work|OL1W|OL1W||u|0|1|n", "redis://valkey")
+    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey")
+    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey")
+    buffer.add("pv:5m:202612141510", "work|OL1W|OL1W||u|0|n", "redis://valkey")
     buffer.flush()
 
     assert sorted(buffer.client.sent) == [
         ("expire", "pv:5m:202612141505", pageviews.TTL_SECS, True),
         ("expire", "pv:5m:202612141510", pageviews.TTL_SECS, True),
-        ("hincrby", "pv:5m:202612141505", "home||||u|0|1|n", 2),
-        ("hincrby", "pv:5m:202612141510", "work|OL1W|OL1W||u|0|1|n", 1),
+        ("hincrby", "pv:5m:202612141505", "home||||u|0|n", 2),
+        ("hincrby", "pv:5m:202612141510", "work|OL1W|OL1W||u|0|n", 1),
     ]
     buffer.flush()  # nothing new
     assert len(buffer.client.sent) == 4
@@ -148,7 +148,7 @@ def test_flush_sends_the_summed_counts_with_an_expiry(buffer):
 
 def test_flush_drops_the_counts_when_valkey_fails(buffer):
     dropped = pageviews.DROPPED._value.get()
-    buffer.add("pv:5m:202612141505", "home||||u|0|1|n", "redis://valkey")
+    buffer.add("pv:5m:202612141505", "home||||u|0|n", "redis://valkey")
     buffer.client.fail = True
     buffer.flush()
     buffer.client.fail = False
@@ -207,7 +207,6 @@ def test_webpy_counts_page_views(app, counting):
         "HTTP_USER_AGENT": BROWSER,
         "HTTP_X_OL_PROTOCOL": "HTTP/2.0",
         "HTTP_REFERER": "https://duckduckgo.com/",
-        "HTTP_COOKIE": "ol_js=1; other=x",
         "HTTP_HOST": "openlibrary.org",
     }
     app.request("/works/OL1W/Title?edition=key%3A%2Fbooks%2FOL2M", env=env)
@@ -216,7 +215,7 @@ def test_webpy_counts_page_views(app, counting):
     app.request("/data", env=env)
     app.request("/works/OL1W/Title", method="POST", env=env)
 
-    assert counted(counting) == {"work|OL1W|OL1W|OL2M|u|0|1|s": 2, "work||||s|0|1|s": 1}
+    assert counted(counting) == {"work|OL1W|OL1W|OL2M|u|0|s": 2, "work||||s|0|s": 1}
 
 
 def test_fastapi_counts_its_own_pages_but_not_those_it_proxies(counting):
@@ -240,4 +239,4 @@ def test_fastapi_counts_its_own_pages_but_not_those_it_proxies(counting):
     client.get("/search?q=secret", headers={"User-Agent": BROWSER})
     client.get("/works/OL1W", headers={"User-Agent": BROWSER})
 
-    assert counted(counting) == {"search||||u|0|0|n": 1}
+    assert counted(counting) == {"search||||u|0|n": 1}

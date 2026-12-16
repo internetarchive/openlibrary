@@ -2,7 +2,7 @@
 
 A page view is a GET of an HTML page that answered 200, other than a prefetch, a script's fetch or a file under
 ``/static/``. Each adds one to a field of the hash for its 5-minute window, ``pv:5m:YYYYMMDDHHMM`` (UTC). The field is
-``page_type|page_key|work_key|edition_key|agent|logged_in|js|referer``:
+``page_type|page_key|work_key|edition_key|agent|logged_in|referer``:
 
 * ``page_type``: ``work``, ``edition``, ``author``, ``list``, ``subject``, ``home``, ``search`` or ``other``.
 * ``page_key``: percent-encoded, e.g. ``OL1W`` or ``place:paris``; the kind of search for ``search`` (never the
@@ -10,7 +10,7 @@ A page view is a GET of an HTML page that answered 200, other than a prefetch, a
 * ``work_key``, ``edition_key``: the page's own key, and on a work page the edition ``?edition=`` names.
 * The three keys are empty for spiders, which visit so many pages that keys would fill the windows.
 * ``agent``: ``u`` (user), ``a`` (automated: crawler trap or HTTP/1) or ``s`` (spider), as Wikimedia's ``agent_type``.
-* ``logged_in``, ``js``: ``1`` or ``0``; ``js`` is the ``ol_js`` cookie the site's JavaScript sets.
+* ``logged_in``: ``1`` or ``0``.
 * ``referer``: ``n`` (none), ``i`` (internal), ``s`` (search engine), ``e`` (external) or ``x`` (unreadable).
 
 Each process counts in memory and sends the counts every ``FLUSH_SECS``; counts that fail to send are dropped.
@@ -220,7 +220,6 @@ def count(request: Request, status: str, content_type: str, handler: str, logged
         *keys,
         agent_type,
         "1" if logged_in else "0",
-        "1" if request.cookies.get("ol_js") else "0",
         referer(headers.get("referer"), headers.get("host", "").split(":")[0].lower()),
     )
     _buffer.add(window_key(datetime.now(UTC)), "|".join(field), url)
