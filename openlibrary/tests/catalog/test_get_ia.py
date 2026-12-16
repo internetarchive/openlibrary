@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import requests
 
 from openlibrary.catalog import get_ia
 from openlibrary.catalog.marc.marc_binary import BadLength, BadMARC, MarcBinary
@@ -116,3 +117,21 @@ class TestGetIA:
     def test_bad_binary_data(self):
         with pytest.raises(BadMARC):
             MarcBinary("nonMARCdata")
+
+
+def test_urlopen_keep_trying_raises_404_without_retrying(monkeypatch):
+    calls = []
+
+    def fake_get(url, headers=None, **kwargs):
+        calls.append(kwargs)
+        response = requests.Response()
+        response.status_code = 404
+        response.url = url
+        return response
+
+    monkeypatch.setattr(get_ia.requests, "get", fake_get)
+    monkeypatch.setattr(get_ia, "sleep", lambda _: None)
+    with pytest.raises(requests.HTTPError):
+        get_ia.urlopen_keep_trying("https://archive.org/download/missing/missing.mrc")
+    assert len(calls) == 1
+    assert calls[0]["timeout"] == 10

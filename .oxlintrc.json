@@ -36,6 +36,17 @@
     ],
     "no-console": "error",
     "no-redeclare": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^(?:jquery(?:-ui(?:-touch-punch)?)?(?:/|$)|datatables\\.net)",
+            "message": "Use native DOM APIs or existing components. See Open Library issue #14831."
+          }
+        ]
+      }
+    ],
     "no-undef": "error",
     "no-unused-vars": [
       "error",

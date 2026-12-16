@@ -58,6 +58,7 @@ def test_page_without_query(client, monkeypatch):
         facet_contains="",
         facet_contains_ignoreCase="true",
         rows=0,
+        request_label="PUBLISHER_SEARCH",
     )
 
 
@@ -90,6 +91,7 @@ def test_page_results(client, monkeypatch):
         facet_contains="penguin",
         facet_contains_ignoreCase="true",
         rows=0,
+        request_label="PUBLISHER_SEARCH",
     )
 
 

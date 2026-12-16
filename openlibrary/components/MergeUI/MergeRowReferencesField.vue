@@ -9,9 +9,7 @@
             {{ strings.readingLog }}
             <span v-if="!bookshelves">⏳ / ⏳ / ⏳</span>
             <span v-else-if="bookshelves[record.key].error" :title="strings.networkError">⚠️&#xFE0E;</span>
-            <span v-else
-                ><span v-for="(value, name, index) in bookshelves[record.key].counts" :key="index" :title="name">{{ value }}</span></span
-            >
+            <span v-else><span v-for="(value, name, index) in bookshelves[record.key].counts" :key="index" :title="name">{{ value }}</span></span>
         </div>
         <div class="ratings-counts">
             {{ strings.ratings }}

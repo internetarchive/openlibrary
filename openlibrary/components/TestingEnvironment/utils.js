@@ -306,10 +306,17 @@ export function effectiveActive(pr) {
 
 /**
  * Whether pull-latest is offered: there is a newer commit to bring in and no
- * pull is already staged.
+ * pull is already staged. Drift is unknown when the pinned commit is no longer
+ * in the PR's history (e.g. after a force-push), so a known head that differs
+ * from the pin counts as newer.
  */
 export function canUpdate(pr) {
-    return Number(pr.drift) > 0 && !pr.pull_latest_sha;
+    if (pr.pull_latest_sha) return false;
+    const drift = Number(pr.drift);
+    if (drift > 0) return true;
+    const head = String(pr.head_sha || '');
+    const pinned = String(pr.commit || '');
+    return (drift < 0 || Number.isNaN(drift)) && head !== '' && !pinned.startsWith(head);
 }
 
 /**

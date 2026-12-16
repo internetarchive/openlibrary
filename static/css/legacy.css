@@ -467,7 +467,7 @@ div#contentHead h1 {
 /* WIDGETS */
 
 /* openlibrary/templates/account/create.html */
-/* openlibrary/templates/account/email/forgot-ia.html */
+/* openlibrary/templates/account/email/forgot-ia.html.jinja */
 /* openlibrary/templates/form.html */
 /* openlibrary/templates/login.html */
 /* openlibrary/templates/merge/authors.html */
@@ -576,7 +576,6 @@ div.valid {
 
 /* SEARCH FORMS */
 
-/* openlibrary/templates/lists/home.html */
 /* openlibrary/templates/search/advancedsearch.html */
 /* openlibrary/templates/search/authors.html */
 /* openlibrary/templates/search/inside.html */
@@ -616,7 +615,6 @@ div.siteSearch input[type="text"] {
   border: 1px solid var(--mid-grey);
 }
 
-/* openlibrary/templates/lists/home.html */
 /* openlibrary/templates/search/advancedsearch.html */
 /* openlibrary/templates/search/authors.html */
 /* openlibrary/templates/search/inside.html */
@@ -707,7 +705,7 @@ div.verify span {
   background: url(/static/images/icons/icon_check.png) no-repeat;
 }
 
-/* openlibrary/templates/account/email/forgot-ia.html */
+/* openlibrary/templates/account/email/forgot-ia.html.jinja */
 .defaultstyling {
   font-family: var(--font-family-body);
 }
@@ -983,10 +981,6 @@ div.facetMoreLess {
   position: relative;
   top: -4px;
   padding-left: 8px;
-}
-
-div.facetMoreLess a {
-  text-decoration: none !important;
 }
 
 /* RESULTS */

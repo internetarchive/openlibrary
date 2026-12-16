@@ -1,4 +1,4 @@
-$def with (rows, page, total_pages, status, statuses, sort_field, sort_order, default_sort)
+$def with (rows, page, total_pages, status, statuses, sort_field, sort_order, default_sort, name_query=None)
 $var title: $_("Batch Imports")
 $putctx("cssfile", "admin")
 
@@ -6,7 +6,7 @@ $def sort_link(field, label):
     $# Clicking the active column flips its order; any other column starts newest/highest first.
     $ next_order = 'asc' if field == sort_field and sort_order == 'desc' else 'desc'
     $ is_default = '%s %s' % (field, next_order) == default_sort
-    <a href="$changequery(page=None, sort=None if is_default else '%s %s' % (field, next_order))">$label</a>
+    <a href="$changequery(page=None, sort=None if is_default else '%s %s' % (field, next_order))" $:cond(field == sort_field, 'class="batch-table__sorted"')>$label</a>
     $if field == sort_field:
         <span aria-hidden="true">$('▼' if sort_order == 'desc' else '▲')</span>
 
@@ -15,6 +15,16 @@ $def sort_link(field, label):
 </div>
 <div id="contentBody" class="batchImportList">
   $:macros.BatchImportNavigation()
+  $# A GET form starts from page 1 and keeps the other filters as hidden fields.
+  <form class="olform pagesearchbox batch-name-search" method="get" action="/import/batch" role="search">
+    $:render_template("search/searchbox", q=name_query or '', placeholder='new-scans-*', param='name')
+    $if status:
+      <input type="hidden" name="status" value="$status">
+    $if '%s %s' % (sort_field, sort_order) != default_sort:
+      <input type="hidden" name="sort" value="$sort_field $sort_order">
+    $if name_query:
+      <a href="$changequery(page=None, name=None)">$_("Clear")</a>
+  </form>
   $# Status filter; each swatch doubles as the legend for the progress bars below.
   <p>
     $_("Status:")
@@ -30,7 +40,6 @@ $def sort_link(field, label):
       $else:
         <a href="$changequery(page=None, status=s)">$s</a>
   </p>
-  <p>$_("Default sort: date added, newest first.")</p>
 
   <table class="changeHistory batch-table">
     <thead>

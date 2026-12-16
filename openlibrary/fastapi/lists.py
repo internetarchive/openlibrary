@@ -7,7 +7,11 @@ from pydantic import BaseModel
 
 from infogami.infobase import client
 from openlibrary.accounts import get_current_user
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary.lists import (
     ListEditionsModel,
@@ -20,12 +24,29 @@ from openlibrary.plugins.openlibrary.lists import (
 )
 from openlibrary.plugins.openlibrary.lists import list_seeds_process_update as _process_seeds_update
 from openlibrary.plugins.openlibrary.lists import lists_delete as _LegacyListsDelete
+from openlibrary.plugins.openlibrary.lists_landing import landing_context
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 if TYPE_CHECKING:
     from starlette.datastructures import URL
 
 router = APIRouter(tags=["lists"])
+pages = APIRouter(route_class=SitePageRoute)
+
+
+def _http_error_from_infobase(e: client.ClientException, detail: str | None = None) -> HTTPException:
+    """Turn an Infobase ClientException into an HTTPException with the same status.
+
+    The detail (Infobase's JSON error by default) is returned only for 4xx errors, e.g.
+    a 409 edit conflict. For 5xx, in-process Infobase puts the raw text of an internal
+    exception in the message, so the client gets a generic one instead.
+    """
+    status_code = int(e.status.split()[0])
+    if status_code >= 500:
+        return HTTPException(status_code=status_code, detail="Internal error.")
+    # Remote Infobase passes the response body through as bytes.
+    error_json = e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json
+    return HTTPException(status_code=status_code, detail=detail or error_json or str(e))
 
 
 class ListsJsonLinks(BaseModel):
@@ -100,10 +121,7 @@ def _process_list_delete(key: str) -> dict:
         with web_ctx_ip():
             _LegacyListsDelete.process_delete(doc, key)
     except client.ClientException as e:
-        raise HTTPException(
-            status_code=int(e.status.split()[0]),
-            detail=e.json.decode("utf-8") if isinstance(e.json, bytes) else e.json,
-        )
+        raise _http_error_from_infobase(e)
 
     return {"status": "ok"}
 
@@ -253,11 +271,7 @@ def lists_json_post(
             detail="Permission denied.",
         )
     except client.ClientException as e:
-        status_code = int(e.status.split()[0])
-        raise HTTPException(
-            status_code=status_code,
-            detail=str(e),
-        )
+        raise _http_error_from_infobase(e, str(e))
 
     return result
 
@@ -286,6 +300,8 @@ def _update_list_seeds(key: str, payload: dict) -> dict:
             return _process_seeds_update(lst, data, key)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except client.ClientException as e:
+        raise _http_error_from_infobase(e)
 
 
 @router.get("/people/{username}/lists/{olid}/seeds.json")
@@ -410,3 +426,13 @@ def list_subjects_json_series(olid: ListOLID, limit: CommonSubjectsLimit = 20) -
     if data := get_list_subjects(key, limit):
         return data
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List or Series not found")
+
+
+@pages.get("/lists")
+def lists_home(user: CurrentUserDep) -> SitePage:
+    # TODO: Retire the web.py `lists_home` handler (it still serves /lists
+    # in production) once production routes /lists here.
+    # The shell's user carries no lists, so the "Your lists" section reads the member's own document.
+    owner = site.get().get(user.key) if user else None
+    body = render_jinja_template("lists/home.html.jinja", **landing_context(owner))
+    return SitePage(body, page=PageMeta(title=_("Lists"), cssfile="lists-home", bodyclass=("full-width",)))

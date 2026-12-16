@@ -210,6 +210,7 @@ def fetch_solr_trending_data(hour_slot: int, work_keys: set[str]) -> list[dict]:
             "q": f"trending_score_hourly_{hour_slot}:[1 TO *]",
             "fl": ",".join(solr_fields),
             "sort": "key asc",
+            "ol.label": "TRENDING_UPDATER",
         },
         _timeout=None,  # No timeout for large datasets
     )
@@ -228,6 +229,7 @@ def fetch_solr_trending_data(hour_slot: int, work_keys: set[str]) -> list[dict]:
                 "q": "{!terms f=key}" + ",".join(keys_to_fetch),
                 "fl": ",".join(solr_fields),
                 "sort": "key asc",
+                "ol.label": "TRENDING_UPDATER",
             },
             _timeout=None,  # No timeout for large datasets
         )

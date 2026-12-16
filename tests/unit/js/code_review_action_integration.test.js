@@ -19,8 +19,10 @@ const SCRIPTS = join(ROOT, '.github', 'scripts', 'code_review');
 const load = createRequire(import.meta.url);
 const range = load(join(SCRIPTS, 'range.cjs'));
 const analyzeGate = load(join(SCRIPTS, 'analyze_gate.cjs'));
+const gate = load(join(SCRIPTS, 'gate.cjs'));
 const post = load(join(SCRIPTS, 'post.cjs'));
 const pending = load(join(SCRIPTS, 'pending.cjs'));
+const { SECURITY_REVIEW_STATUS, SUGGESTION_MARKER } = load(join(SCRIPTS, 'shared.cjs'));
 const status = load(join(SCRIPTS, 'status.cjs'));
 
 // Run a step function with injected globals, as the workflow's github-script step does.
@@ -71,7 +73,8 @@ async function runScript(stepFn, { github, context, env, cwd }) {
 
 // A minimal octokit mock. Each test overrides the handlers it needs; calls are recorded.
 function mockGitHub(handlers = {}) {
-    const calls = { createReview: [], createCommitStatus: [] };
+    // createCommitStatus holds `code-review` only; securityReview holds SECURITY_REVIEW_STATUS.
+    const calls = { createReview: [], createCommitStatus: [], securityReview: [], updateReview: [] };
     const h = {
         prGet: async () => ({ data: { number: 1, head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40) }, draft: false, state: 'open' } }),
         listReviews: async () => ({ data: [] }),
@@ -83,16 +86,25 @@ function mockGitHub(handlers = {}) {
         rest: {
             pulls: {
                 get: async p => h.prGet(p),
-                listReviews: async p => h.listReviews(p),
+                // Once a review is posted, it is listed too, as `post` checks after posting.
+                listReviews: async p => {
+                    const { data } = await h.listReviews(p);
+                    return { data: calls.createReview.length ? [...data, { id: 999, user: { login: 'openlibrary-bot' }, commit_id: 'a'.repeat(40) }] : data };
+                },
                 createReview: async p => {
                     calls.createReview.push(p);
                     return { data: { id: 999 } };
-                }
+                },
+                updateReview: async p => {
+                    calls.updateReview.push(p);
+                    return { data: {} };
+                },
+                removeRequestedReviewers: async () => ({ data: {} })
             },
             repos: {
                 listCommitStatusesForRef: async p => h.listStatuses(p),
                 createCommitStatus: async p => {
-                    calls.createCommitStatus.push(p);
+                    (p.context === SECURITY_REVIEW_STATUS ? calls.securityReview : calls.createCommitStatus).push(p);
                     return { data: {} };
                 },
                 compareCommitsWithBasehead: async () => ({ data: { status: 'ahead', files: [{}] } })
@@ -147,7 +159,10 @@ test('D1 post: head UNCHANGED -> createReview IS called', async () => {
     assert.equal(calls.createReview[0].commit_id, head);
 });
 test('D1 post: head MOVED -> the review posts on the commit it read, as a COMMENT, saying so', async () => {
-    writeFileSync(join(dir, 'review.json'), JSON.stringify(cleanReview()));
+    const review = cleanReview();
+    review.dimensions.correctness = { status: 'findings' };
+    review.findings = [{ dimension: 'correctness', severity: 'medium', confidence: 8, title: 'Off by one', body: 'Use <=.', path: 'x', line: 1 }];
+    writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
     writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
     const pinned = SHA('a'),
         live = SHA('c');
@@ -162,9 +177,20 @@ test('D1 post: head MOVED -> the review posts on the commit it read, as a COMMEN
     assert.equal(calls.createReview.length, 1, 'the feedback is not thrown away');
     const r = calls.createReview[0];
     assert.equal(r.commit_id, pinned, 'pinned to the commit the model read, never the live head');
-    assert.equal(r.event, 'COMMENT', 'a clean review of an old commit must not APPROVE the PR');
+    assert.equal(r.event, 'COMMENT', 'a finding on an old commit must not request changes on the PR');
     assert.ok(r.body.startsWith(`*This review is of \`${pinned.slice(0, 7)}\`. \`${live.slice(0, 7)}\` was pushed while it ran`), r.body);
     assert.ok(r.body.endsWith(`<!-- ol-pr-review-bot superseded reviewed=${pinned} -->`), 'marked superseded, naming the commit it read');
+    assert.equal(res.outputs.summary_comment, undefined, "the summary comment waits for the head's own review");
+});
+test('D1 post: head MOVED and nothing found -> nothing is posted; the new head gets its own review', async () => {
+    writeFileSync(join(dir, 'review.json'), JSON.stringify(cleanReview()));
+    writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
+    const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: SHA('c') } } }) });
+    const env = { PR: '1', HEAD_SHA: SHA('a'), BASE_SHA: SHA('b'), INCREMENTAL: 'false', GITHUB_WORKSPACE: dir };
+    const res = await runScript(post.validateAndPost, { github, context, env, cwd: dir });
+    assert.equal(res.failed, null);
+    assert.equal(calls.createReview.length, 0);
+    assert.equal(res.outputs.resolve_thread_ids, '[]');
 });
 test('D1 post: head MOVED by a force-push -> nothing is posted, since the reviewed commit left the PR', async () => {
     writeFileSync(join(dir, 'review.json'), JSON.stringify(cleanReview()));
@@ -285,6 +311,40 @@ test('range: an approval that lists this head as re-reviewed counts as its revie
     assert.equal(res.outputs.skip, 'true');
 });
 
+// A commit added to a review that requested changes found nothing new itself: once that review's
+// threads are resolved, the commit's verdict is clean, whatever the review's own count.
+const addedToChanges = head => `**2 findings**\n<!-- ol-pr-review-bot f=2 -->\n<!-- ol-pr-review-bot rereviewed=${head} at=2026-11-26T03:24:08Z -->`;
+test('status: a repost for a commit added to a review with findings reads 0 findings -> success', async () => {
+    const head = SHA('a');
+    const { github, calls } = mockGitHub({
+        prGet: async () => ({ data: { head: { sha: head } } }),
+        listReviews: async () => ({
+            data: [{ user: { login: 'openlibrary-bot' }, state: 'CHANGES_REQUESTED', commit_id: SHA('c'), body: addedToChanges(head) }]
+        })
+    });
+    await runScript(status.postStatus, { github, context, env: { PR: '1', HEAD_SHA: head, REPOST: 'true', RUN_URL: 'u' } });
+    assert.equal(calls.createCommitStatus[0].state, 'success');
+});
+test('range: a commit added to a review with findings, with a success status, is skipped', async () => {
+    const head = SHA('a');
+    const { github } = mockGitHub({
+        prGet: async () => ({ data: { number: 1, head: { sha: head }, base: { sha: SHA('b') }, draft: false, state: 'open' } }),
+        listReviews: async () => ({
+            data: [
+                { user: { login: 'openlibrary-bot' }, state: 'CHANGES_REQUESTED', commit_id: SHA('c'), submitted_at: '2026-01-01', body: addedToChanges(head) }
+            ]
+        }),
+        listStatuses: async () => ({ data: [{ context: 'code-review', state: 'success' }] }),
+        reviewThreads: []
+    });
+    const res = await runScript(range.resolveRange, {
+        github,
+        context: { ...context, payload: { pull_request: { number: 1 } } },
+        env: { PR: '1', GITHUB_WORKSPACE: dir }
+    });
+    assert.equal(res.outputs.skip, 'true');
+});
+
 // ===================== Already reviewed: skip or repost the status =====================
 test('D2 range: already-reviewed head WITH a MATCHING code-review status -> skip', async () => {
     // Skip when the present status matches the verdict: a clean review and a present `success`.
@@ -301,6 +361,59 @@ test('D2 range: already-reviewed head WITH a MATCHING code-review status -> skip
     const ctx = { ...context, eventName: 'pull_request_target', payload: { pull_request: { number: 1 } } };
     const res = await runScript(range.resolveRange, { github, context: ctx, env });
     assert.equal(res.outputs.skip, 'true', 'a reviewed head whose status matches the verdict is skipped');
+});
+// #14895: an agent that opened a PR as openlibrary-bot replied in the bot's thread after a push. The
+// reply is a review by openlibrary-bot on the new head, which must not count as a review of it.
+test('D2 range: a thread reply from the bot account on the head is not a review of it', async () => {
+    const head = SHA('a');
+    const { github } = mockGitHub({
+        prGet: async () => ({ data: { number: 1, head: { sha: head }, base: { sha: SHA('b') }, draft: false, state: 'open' } }),
+        listReviews: async () => ({
+            data: [
+                { user: { login: 'openlibrary-bot' }, commit_id: SHA('c'), submitted_at: '2026-01-01', body: 'x\n<!-- ol-pr-review-bot f=1 -->' },
+                { user: { login: 'openlibrary-bot' }, commit_id: head, submitted_at: '2026-01-02', body: '', state: 'COMMENTED' }
+            ]
+        }),
+        listStatuses: async () => ({ data: [{ context: 'code-review', state: 'pending' }] }),
+        reviewThreads: []
+    });
+    const compared = [];
+    github.rest.repos.compareCommitsWithBasehead = async p => {
+        compared.push(p.basehead);
+        if (p.headers) return { data: 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n' };
+        throw new Error('not an ancestor');
+    };
+    const env = { PR: '1', GITHUB_WORKSPACE: dir };
+    const ctx = { ...context, eventName: 'pull_request_target', payload: { pull_request: { number: 1 } } };
+    const res = await runScript(range.resolveRange, { github, context: ctx, env });
+    assert.equal(res.outputs.skip, 'false', 'the head is reviewed');
+    assert.notEqual(res.outputs.repost, 'true');
+    assert.equal(compared[0], `${SHA('c')}...${head}`, 'from the last real review');
+});
+// range.cjs and status.cjs read the same reviews (shared.cjs botReviews): a review from the bot's
+// account with text but no marker, as an agent could post, is not the bot's review for either.
+test('D2 range and status: a bot-account review with text but no marker is a review for neither', async () => {
+    const head = SHA('a');
+    const reviews = [{ user: { login: 'openlibrary-bot' }, commit_id: head, submitted_at: '2026-01-02', body: 'Fixed the docstring.', state: 'COMMENTED' }];
+    const s = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: reviews }), reviewThreads: [] });
+    await runScript(status.postStatus, { github: s.github, context, env: { PR: '1', HEAD_SHA: head, POST_RESULT: 'skipped', REPOST: 'true', RUN_URL: 'u' } });
+    assert.equal(s.calls.createCommitStatus[0].state, 'failure');
+    assert.match(s.calls.createCommitStatus[0].description, /No clean review for this commit/);
+
+    const { github } = mockGitHub({
+        prGet: async () => ({ data: { number: 1, head: { sha: head }, base: { sha: SHA('b') }, draft: false, state: 'open' } }),
+        listReviews: async () => ({ data: reviews }),
+        listStatuses: async () => ({ data: [{ context: 'code-review', state: 'failure' }] }),
+        reviewThreads: []
+    });
+    github.rest.repos.compareCommitsWithBasehead = async () => ({ data: 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n' });
+    const res = await runScript(range.resolveRange, {
+        github,
+        context: { ...context, payload: { pull_request: { number: 1 } } },
+        env: { PR: '1', GITHUB_WORKSPACE: dir }
+    });
+    assert.equal(res.outputs.skip, 'false', 'so the commit gets a real review');
+    assert.notEqual(res.outputs.repost, 'true');
 });
 // A stale status on an already-reviewed head must be re-posted, not skipped.
 test('D2 range STATE-AWARE: reviewed head + STALE failure status + now-clean verdict -> repost (NOT skip)', async () => {
@@ -361,7 +474,9 @@ test('D2 range: already-reviewed head with NO code-review status -> repost (not 
     const head = SHA('a');
     const { github } = mockGitHub({
         prGet: async () => ({ data: { number: 1, head: { sha: head }, base: { sha: SHA('b') }, draft: false, state: 'open' } }),
-        listReviews: async () => ({ data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, submitted_at: '2026-01-01' }] }),
+        listReviews: async () => ({
+            data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, submitted_at: '2026-01-01', body: 'x\n<!-- ol-pr-review-bot f=0 -->' }]
+        }),
         listStatuses: async () => ({ data: [{ context: 'ci/other', state: 'success' }] }) // NO code-review
     });
     const env = { PR: '1', GITHUB_WORKSPACE: dir };
@@ -486,7 +601,6 @@ for (const scenario of [
     { reviews: ['x\n<!-- ol-pr-review-bot f=0 -->'], threads: [] }, // clean -> success
     { reviews: ['x\n<!-- ol-pr-review-bot f=3 -->'], threads: [] }, // findings -> failure
     { reviews: ['x\n<!-- ol-pr-review-bot f=0 -->'], threads: [{ isResolved: false, isOutdated: false }] }, // open thread -> failure
-    { reviews: ['legacy, no marker'], threads: [] }, // unreadable -> failure (fail closed)
     // The last bot review on the head has an empty body and an earlier one has the marker. Both
     // paths must pick the earlier one.
     { reviews: ['first\n<!-- ol-pr-review-bot f=0 -->', ''], threads: [] }, // trailing-empty -> still success
@@ -644,7 +758,9 @@ for (const [blocking, state] of [
         const head = SHA('a');
         const { github, calls } = mockGitHub({
             prGet: async () => ({ data: { head: { sha: head } } }),
-            listReviews: async () => ({ data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, body: 'x' }] })
+            listReviews: async () => ({
+                data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, body: `x\n<!-- ol-pr-review-bot f=0${blocking === 'true' ? ' h=1' : ''} -->` }]
+            })
         });
         const env = {
             PR: '1',
@@ -823,6 +939,84 @@ test('analyze-gate: a finding with a line or a file in the PR counts; one about 
     assert.equal(await countFor([{}]), '0', 'no path: a note');
     assert.equal(await countFor([{}], { INLINE_KEY_ISSUES: 'false' }), '1', 'inline comments off: every finding is in the summary and blocks');
 });
+
+// ===================== A finding an open thread already covers isn't posted again =====================
+const botThread = (over = {}) => ({
+    id: 'PRRT_1',
+    isResolved: false,
+    isOutdated: false,
+    path: 'x',
+    line: 1,
+    startLine: null,
+    comments: { nodes: [{ author: { login: 'openlibrary-bot' }, body: '**MEDIUM · Correctness — t**' }] },
+    ...over
+});
+const gateWithThreads = async (findings, reviewThreads, env = { PR: '15002' }) => {
+    const review = cleanReview();
+    review.dimensions.correctness = { status: 'findings' };
+    review.findings = findings.map(f => ({ dimension: 'correctness', severity: 'medium', confidence: 8, title: 'reworded', body: 'b', ...f }));
+    writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
+    writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,9 +1,9 @@\n+1\n+2\n+3\n+4\n+5\n+6\n+7\n+8\n+9\n');
+    const { github } = mockGitHub({ reviewThreads });
+    const res = await runScript(analyzeGate.gateAnalysis, { github, context, env: { GITHUB_WORKSPACE: dir, ...env } });
+    const written = JSON.parse(readFileSync(join(dir, 'review.json'), 'utf8'));
+    // `post` checks the uploaded file with the gate again and posts nothing if it fails.
+    assert.ok(gate.check(written, readFileSync(join(dir, 'review.diff'), 'utf8')).publish, 'the uploaded review passes the gate again');
+    return { res, kept: written.findings, written };
+};
+test('analyze-gate: a finding on the lines of an open bot thread is dropped and not counted', async () => {
+    const { res, kept } = await gateWithThreads([{ path: 'x', line: 2 }], [botThread()]);
+    assert.deepEqual(kept, []);
+    assert.equal(res.outputs.public_findings_count, '0');
+});
+test('analyze-gate: a dimension keeps its other findings when one is dropped', async () => {
+    const { kept, written } = await gateWithThreads(
+        [
+            { path: 'x', line: 1 },
+            { path: 'x', line: 9, title: 'other' }
+        ],
+        [botThread()]
+    );
+    assert.deepEqual(
+        kept.map(f => f.title),
+        ['other']
+    );
+    assert.equal(written.dimensions.correctness.status, 'findings');
+});
+test('analyze-gate: a finding elsewhere in the file, or near a thread that does not count, is kept', async () => {
+    const keptWith = async (finding, threads) => (await gateWithThreads([finding], threads)).kept.length;
+    assert.equal(await keptWith({ path: 'x', line: 8 }, [botThread()]), 1, 'more than 3 lines away');
+    assert.equal(await keptWith({ path: 'y', line: 1 }, [botThread()]), 1, 'another file');
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [botThread({ isResolved: true })]), 1, 'a resolved thread');
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [botThread({ isOutdated: true })]), 1, 'an outdated thread');
+    const byPerson = botThread({ comments: { nodes: [{ author: { login: 'someone' }, body: 'hm' }] } });
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [byPerson]), 1, 'a thread someone else opened');
+    const suggestion = botThread({ comments: { nodes: [{ author: { login: 'openlibrary-bot' }, body: `${SUGGESTION_MARKER}\nx` }] } });
+    assert.equal(await keptWith({ path: 'x', line: 1 }, [suggestion]), 1, "a suggestion thread, which doesn't block");
+});
+test('analyze-gate: a file-level finding repeats only a file-level thread', async () => {
+    assert.equal((await gateWithThreads([{ path: 'x' }], [botThread({ line: null })])).kept.length, 0);
+    assert.equal((await gateWithThreads([{ path: 'x' }], [botThread()])).kept.length, 1);
+    assert.equal((await gateWithThreads([{ path: 'x', line: 1 }], [botThread({ line: null })])).kept.length, 1);
+});
+test('analyze-gate: a multi-line thread covers findings inside its range', async () => {
+    assert.equal((await gateWithThreads([{ path: 'x', line: 9 }], [botThread({ startLine: 5, line: 6 })])).kept.length, 0);
+});
+test('analyze-gate: if the threads cannot be read, every finding is kept', async () => {
+    const review = cleanReview();
+    review.dimensions.correctness = { status: 'findings' };
+    review.findings = [{ dimension: 'correctness', severity: 'medium', confidence: 8, title: 't', body: 'b', path: 'x', line: 1 }];
+    writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
+    writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
+    const { github } = mockGitHub();
+    github.graphql = async () => {
+        throw new Error('boom');
+    };
+    const res = await runScript(analyzeGate.gateAnalysis, { github, context, env: { GITHUB_WORKSPACE: dir, PR: '15002' } });
+    assert.equal(res.failed, null);
+    assert.equal(res.outputs.public_findings_count, '1');
+    assert.equal(res.warnings.length, 1);
+});
 test('post: a LOW finding becomes a suggestion in the summary, not a blocking inline thread', async () => {
     const review = cleanReview();
     review.dimensions.test_coverage = { status: 'findings' };
@@ -979,7 +1173,8 @@ test('post: a 422 on an anchor posts again with the inline comments in the summa
 // ===================== Review text =====================
 test('post: the one-line footer gives the next step, and asks for no comments', async () => {
     const head = SHA('a');
-    const bodies = [];
+    const bodies = [],
+        comments = [];
     const withFinding = cleanReview();
     withFinding.dimensions.correctness = { status: 'findings' };
     withFinding.findings = [{ dimension: 'correctness', severity: 'low', confidence: 8, title: 'Off by one', body: 'Use <=.', path: 'x', line: 1 }];
@@ -990,29 +1185,38 @@ test('post: the one-line footer gives the next step, and asks for no comments', 
     ]) {
         writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
         writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
-        const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }) });
+        // An earlier review, so each pass is a re-review and writes the summary comment.
+        const earlier = { id: 1, user: { login: 'openlibrary-bot' }, state: 'COMMENTED', commit_id: SHA('c'), body: '<!-- ol-pr-review-bot f=0 -->' };
+        const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: [earlier] }) });
         const env = { PR: '1', HEAD_SHA: head, BASE_SHA: SHA('b'), INCREMENTAL: 'false', PUSH_REVIEW_MINUTES: minutes, GITHUB_WORKSPACE: dir };
         await runScript(post.validateAndPost, { github, context, env, cwd: dir });
         bodies.push(calls.createReview[0].body);
+        comments.push(JSON.parse(readFileSync(join(dir, 'summary-comment.json'), 'utf8')).body);
     }
     const link = String.raw`\[How this bot works\]\([^)]*docs/code-review-bot\.md\)`;
     const ask = 'Please address the feedback above before a maintainer reviews this PR';
     assert.match(bodies[0], new RegExp(`<sub>${ask} · ${link} · Reviews new pushes after 10 minutes</sub>`), 'a suggestion is feedback too');
     assert.match(bodies[1], new RegExp(`<sub>${ask} · ${link}</sub>`));
-    assert.match(bodies[2], /^\*\*No issues found\*\* on `aaaaaaa`\.\n\nA plain summary with nothing sensitive\.\n\n<sub>/);
-    assert.match(bodies[2], new RegExp(`<sub>A maintainer will review this PR next · ${link}</sub>`));
-    for (const b of bodies) assert.doesNotMatch(b, /on behalf of|@openlibrary-bot review|\[!TIP\]|Dimensions|optional/);
+    // A clean approval is bare: only the hidden marker. The summary comment has the rest.
+    assert.equal(bodies[2], '<!-- ol-pr-review-bot f=0 -->');
+    assert.match(comments[2], /\n\nA plain summary with nothing sensitive\.\n\n/);
+    assert.match(
+        comments[2],
+        new RegExp(`<sub>A maintainer will review this PR next · ${link} · Updated after each review; new pushes are reviewed after 10 minutes</sub>`)
+    );
+    assert.match(comments[0], /<sub>Please address the feedback before a maintainer reviews this PR · /);
+    for (const b of [...bodies, ...comments]) assert.doesNotMatch(b, /on behalf of|@openlibrary-bot review|\[!TIP\]|Dimensions|optional/);
 });
 
 // ===================== Part of a review held back =====================
-const heldBackPost = async env => {
+const heldBackPost = async (env, reviews = []) => {
     const review = cleanReview();
     review.dimensions.correctness = { status: 'findings' };
     review.findings = [{ dimension: 'correctness', severity: 'medium', confidence: 8, title: 'Off by one', body: 'Use <=.', path: 'x', line: 1 }];
     writeFileSync(join(dir, 'review.json'), JSON.stringify(review));
     writeFileSync(join(dir, 'review.diff'), 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+ok\n');
     const head = SHA('a');
-    const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }) });
+    const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: reviews }) });
     const res = await runScript(post.validateAndPost, {
         github,
         context,
@@ -1030,6 +1234,59 @@ test('post: a blocking held-back part -> the rest is posted, with a fixed note a
     );
     assert.match(body, /<!-- ol-pr-review-bot f=1 h=1 -->/);
     assert.equal(calls.createReview[0].comments.length, 1, 'the published finding is still posted');
+});
+test('post: the held-back note gives the command to read it only when analyze kept an encrypted copy', async () => {
+    const kept = (await heldBackPost({ HELD_BACK: 'true', WITHHELD_BLOCKING: 'true', HELD_BACK_KEPT: 'true' })).calls.createReview[0].body;
+    assert.match(kept, /can merge\.\n> Staff can read it with `scripts\/show_held_back_findings\.mjs 1`\./);
+    const notKept = (await heldBackPost({ HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' })).calls.createReview[0].body;
+    assert.doesNotMatch(notKept, /show_held_back_findings/);
+});
+// A maintainer cleared a held-back part by dismissing the review that held it back. A later one is
+// still noted and kept for staff, but doesn't block: the bot can't tell if it's the same concern.
+const clearedHold = state => ({
+    id: 5,
+    user: { login: 'openlibrary-bot' },
+    commit_id: SHA('c'),
+    state,
+    body: '**No published findings** on `ccccccc`.\n\n<!-- ol-pr-review-bot f=0 h=1 -->'
+});
+test('post: after a maintainer cleared a held-back part, a new blocking one is noted but does not block', async () => {
+    const { calls } = await heldBackPost({ HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' }, [clearedHold('DISMISSED')]);
+    const body = calls.createReview[0].body;
+    assert.match(body, /> \[!NOTE\]\n> Part of this review was held back because it may be security-sensitive\. None of it blocks this PR\./);
+    assert.match(body, /<!-- ol-pr-review-bot f=1 -->/, 'no h=1, so later reviews and the status do not count it');
+    assert.doesNotMatch(body, /h=1/);
+});
+test('post: a held-back review nobody dismissed still blocks a new held-back part', async () => {
+    const { calls } = await heldBackPost({ HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' }, [clearedHold('CHANGES_REQUESTED')]);
+    assert.match(calls.createReview[0].body, /<!-- ol-pr-review-bot f=1 h=1 -->/);
+});
+test('status: a blocking held-back part does not block once a maintainer cleared one on the PR', async () => {
+    const head = SHA('a');
+    const statusFor = async earlier => {
+        const { github, calls } = mockGitHub({
+            prGet: async () => ({ data: { head: { sha: head } } }),
+            listReviews: async () => ({
+                data: [...earlier, { user: { login: 'openlibrary-bot' }, commit_id: head, state: 'APPROVED', body: '<!-- ol-pr-review-bot f=0 -->' }]
+            }),
+            reviewThreads: []
+        });
+        const env = {
+            PR: '1',
+            HEAD_SHA: head,
+            POST_RESULT: 'success',
+            PUBLIC_FINDINGS_COUNT: '0',
+            WITHHELD: 'false',
+            HELD_BACK: 'true',
+            WITHHELD_BLOCKING: 'true',
+            REPOST: 'false',
+            RUN_URL: 'u'
+        };
+        await runScript(status.postStatus, { github, context, env });
+        return calls.createCommitStatus[0].state;
+    };
+    assert.equal(await statusFor([clearedHold('DISMISSED')]), 'success');
+    assert.equal(await statusFor([]), 'failure');
 });
 test('post: a non-blocking held-back part -> a note that says so, and no h=1', async () => {
     const { calls } = await heldBackPost({ HELD_BACK: 'true', WITHHELD_BLOCKING: 'false' });
@@ -1122,25 +1379,26 @@ const earlierHoldPost = async state => {
     const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: head } } }), listReviews: async () => ({ data: [held] }) });
     const env = { PR: '1', HEAD_SHA: head, BASE_SHA: SHA('b'), INCREMENTAL: 'false', GITHUB_WORKSPACE: dir, HELD_BACK: 'false', WITHHELD_BLOCKING: 'false' };
     await runScript(post.validateAndPost, { github, context, env, cwd: dir });
-    return calls.createReview[0];
+    return { ...calls.createReview[0], calls, comment: JSON.parse(readFileSync(join(dir, 'summary-comment.json'), 'utf8')).body };
 };
-test('post: a clean review held at REQUEST_CHANGES by an earlier held-back review says why, with a link', async () => {
+test('post: a clean review held at REQUEST_CHANGES by an earlier held-back review posts nothing new and says why, with a link', async () => {
     const posted = await earlierHoldPost('CHANGES_REQUESTED');
-    assert.equal(posted.event, 'REQUEST_CHANGES');
-    assert.ok(posted.body.startsWith('**No issues found** on `aaaaaaa`.'), posted.body);
+    // The held-back review already requests changes, so the commit is added to it.
+    assert.equal(posted.calls.createReview.length, 0);
+    assert.equal(posted.calls.updateReview[0].review_id, 5);
     assert.match(
-        posted.body,
-        /> \[!IMPORTANT\]\n> Changes are still requested because part of an \[earlier review of `ccccccc`\]\(https:\/\/github\.com\/internetarchive\/openlibrary\/pull\/1#pullrequestreview-5\) was held back as possibly security-sensitive\. A maintainer needs to look at it, then dismiss that review\./
+        posted.comment,
+        /> \[!IMPORTANT\]\n> Part of an \[earlier review of `ccccccc`\]\(https:\/\/github\.com\/internetarchive\/openlibrary\/pull\/1#pullrequestreview-5\) was held back as possibly security-sensitive, so changes are still requested\. A maintainer needs to look at it, then dismiss that review\./
     );
-    assert.match(posted.body, /<sub>Waiting for a maintainer to check the held-back review · /);
-    assert.doesNotMatch(posted.body, /A maintainer will review this PR next/);
-    assert.match(posted.body, /<!-- ol-pr-review-bot f=0 -->/, "this review's own marker is unchanged");
+    assert.match(posted.comment, /<sub>Waiting for a maintainer to check the held-back review · /);
+    assert.doesNotMatch(posted.comment, /A maintainer will review this PR next/);
 });
 test('post: once a maintainer dismissed the held-back review, a clean review approves with no note', async () => {
     const posted = await earlierHoldPost('DISMISSED');
     assert.equal(posted.event, 'APPROVE');
-    assert.doesNotMatch(posted.body, /held back|Changes are still requested/);
-    assert.match(posted.body, /<sub>A maintainer will review this PR next · /);
+    assert.equal(posted.body, '<!-- ol-pr-review-bot f=0 -->', 'a bare approval');
+    assert.doesNotMatch(posted.comment, /held back|changes are still requested/);
+    assert.match(posted.comment, /<sub>A maintainer will review this PR next · /);
 });
 
 // ===================== Anchors on the whole PR diff =====================
@@ -1532,4 +1790,44 @@ test('range: a full review on a newer commit is not incremental', async () => {
     const { res, json } = await fullReviewRange({ FULL_REVIEW: 'true' }, SHA('c'));
     assert.equal(res.outputs.incremental, 'false');
     assert.equal(json().full_review, true);
+});
+
+// ========================= security-review: starts a security review of a held-back part =========================
+const heldReview = (state = 'CHANGES_REQUESTED') => ({
+    user: { login: 'openlibrary-bot' },
+    state,
+    commit_id: SHA('a'),
+    submitted_at: '2026-01-01',
+    body: 'x\n<!-- ol-pr-review-bot f=0 h=1 -->'
+});
+const approvedReview = { user: { login: 'openlibrary-bot' }, state: 'APPROVED', commit_id: SHA('a'), body: 'y\n<!-- ol-pr-review-bot f=0 -->' };
+const statusEnv = { PR: '1', HEAD_SHA: SHA('a'), POST_RESULT: 'success', PUBLIC_FINDINGS_COUNT: '0', WITHHELD: 'false', REPOST: 'false', RUN_URL: 'u' };
+const runStatus = async (reviews, env = {}) => {
+    const { github, calls } = mockGitHub({ prGet: async () => ({ data: { head: { sha: SHA('a') } } }), listReviews: async () => ({ data: reviews }) });
+    await runScript(status.postStatus, { github, context, env: { ...statusEnv, ...env } });
+    return { code: calls.createCommitStatus.map(s => s.state), security: calls.securityReview.map(s => [s.sha, s.state]) };
+};
+
+test('status: security-review is pending while a hold is open, and code-review still fails', async () => {
+    assert.deepEqual(await runStatus([heldReview()], { HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' }), {
+        code: ['failure'],
+        security: [[SHA('a'), 'pending']]
+    });
+    // An earlier review's hold, on a later clean pass.
+    assert.deepEqual(await runStatus([heldReview(), approvedReview]), { code: ['failure'], security: [[SHA('a'), 'pending']] });
+    // This pass's hold, though its review failed to post.
+    assert.deepEqual(await runStatus([], { POST_RESULT: 'failure', HELD_BACK: 'true', WITHHELD_BLOCKING: 'true' }), {
+        code: ['failure'],
+        security: [[SHA('a'), 'pending']]
+    });
+});
+
+test('status: security-review is success on a PR that never had a hold, and left alone once a hold was cleared', async () => {
+    assert.deepEqual(await runStatus([approvedReview]), { code: ['success'], security: [[SHA('a'), 'success']] });
+    // A held-back part that doesn't block starts no security review.
+    assert.deepEqual(await runStatus([approvedReview], { HELD_BACK: 'true', WITHHELD_BLOCKING: 'false' }), {
+        code: ['success'],
+        security: [[SHA('a'), 'success']]
+    });
+    assert.deepEqual(await runStatus([heldReview('DISMISSED'), approvedReview]), { code: ['success'], security: [] });
 });

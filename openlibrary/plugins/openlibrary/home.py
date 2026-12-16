@@ -2,16 +2,18 @@
 
 import logging
 import random
+import re
 
 import web
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from infogami.utils.view import render_template
+from openlibrary.accounts import get_current_user
 from openlibrary.core import admin, cache, env
 from openlibrary.core.helpers import commify
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary import home_genres
+from openlibrary.plugins.openlibrary import home_genres, home_member
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_blog_feeds,
@@ -166,15 +168,27 @@ def get_cached_homepage():
     if is_bot():
         key += ".bot"
 
-    mc = cache.memcache_memoize(get_homepage, key, timeout=five_minutes, prethread=caching_prethread())
+    mc = cache.background_memoize(get_homepage, key, timeout=five_minutes, prethread=caching_prethread())
     devmode = env.get_ol_env().LOCAL_DEV
     page = mc(devmode)
 
     if not page:
-        mc.memcache_delete_by_args(devmode)
+        mc.cache_delete_by_args(devmode)
         mc(devmode)
 
     return page
+
+
+# The signed-in reader's heading in the cached page (home/member_skeleton.html.jinja), which says "Welcome back" to everyone.
+GREETING_TITLE = re.compile(r'(<h2 [^>]*id="home-now-title"[^>]*>).*?(</h2>)', re.DOTALL)
+
+
+def greet(body: str, user) -> str:
+    """The cached home page `body` with its heading greeting `user` by name, when they have one worth greeting by."""
+    if not (name := home_member.greeting_name(user)):
+        return body
+    greeting = web.websafe(_("Welcome back, %(name)s", name=name))
+    return GREETING_TITLE.sub(lambda m: m[1] + greeting + m[2], body, count=1)
 
 
 class home(delegate.page):
@@ -189,11 +203,13 @@ class home(delegate.page):
         # when homepage is cached, home/index.html template
         # doesn't run ctx.setdefault to set the cssfile so we must do so here:
         web.template.Template.globals["ctx"]["cssfile"] = "home"
+        if user := get_current_user():
+            homepage_data = homepage_data | {"__body__": greet(homepage_data["__body__"], user)}
         return web.template.TemplateResult(homepage_data)
 
 
 @cache.memoize(
-    engine="memcache",
+    engine="valkey",
     key=lambda count, language=None: f"home.random_book.{language or 'all'}",
     expires=dateutil.HALF_HOUR_SECS,
 )
@@ -207,6 +223,7 @@ def get_random_borrowable_ebook_keys(count: int, language: str | None = None) ->
         fields=["key"],
         rows=count,
         sort=f"random_{random.random()} desc",
+        request_label="RANDOM_BOOK",
     )["docs"]
     return [doc["key"] for doc in docs]
 
@@ -312,11 +329,11 @@ def get_featured_subjects():
             "emoji": "🔬",
         },
     ]
-    return [{**subject, **(subjects.get_subject(subject["key"], limit=0) or {})} for subject in FEATURED_SUBJECTS]
+    return [{**subject, **(subjects.get_subject(subject["key"], limit=0, request_label="FEATURED_SUBJECTS") or {})} for subject in FEATURED_SUBJECTS]
 
 
 def get_cached_featured_subjects():
-    return cache.memcache_memoize(
+    return cache.background_memoize(
         get_featured_subjects,
         f"home.featured_subjects.{web.ctx.lang}",
         timeout=dateutil.HOUR_SECS,
@@ -355,7 +372,7 @@ def get_featured_genres():
 
 
 def get_cached_featured_genres():
-    return cache.memcache_memoize(
+    return cache.background_memoize(
         get_featured_genres,
         "home.featured_genres",
         timeout=dateutil.DAY_SECS,

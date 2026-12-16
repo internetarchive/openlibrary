@@ -148,7 +148,6 @@ export function websafe(value) {
  * @param {string|number} text to quote
  */
 export function htmlquote(text) {
-    // This code exists for compatibility with template.js
     text = String(text);
     text = text.replace(/&/g, '&amp;'); // Must be done first!
     text = text.replace(/</g, '&lt;');

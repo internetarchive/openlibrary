@@ -38,10 +38,12 @@ describe('siteLanguageToMarc', () => {
         expect(siteLanguageToMarc('de')).toBe('ger'); // not deu
         expect(siteLanguageToMarc('zh')).toBe('chi'); // not zho
         expect(siteLanguageToMarc('cs')).toBe('cze'); // not ces
+        expect(siteLanguageToMarc('nl')).toBe('dut'); // not nld
+        expect(siteLanguageToMarc('sq')).toBe('alb'); // not sqi
     });
 
     test('returns "" for an unknown or empty code', () => {
-        expect(siteLanguageToMarc('ja')).toBe(''); // not a switcher UI language
+        expect(siteLanguageToMarc('xx')).toBe(''); // not a switcher UI language
         expect(siteLanguageToMarc('')).toBe('');
     });
 });

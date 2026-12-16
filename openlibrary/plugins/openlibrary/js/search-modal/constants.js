@@ -177,14 +177,19 @@ export const DEFAULT_LANGUAGE_OPTIONS = [
  * The site's UI languages (2-letter codes from get_supported_languages, the
  * language switcher) → the MARC bibliographic code used by Solr's `language`
  * field. The site language a patron picks is one of these; the few MARC quirks
- * (cze, ger, fre, rum, chi) are deliberate — those are the bibliographic codes
+ * (alb, chi, cze, dut, fre, ger, rum) are deliberate — those are the bibliographic codes
  * Open Library indexes on (matching DEFAULT_LANGUAGE_OPTIONS), not the
- * terminology codes (ces/deu/fra/ron/zho). A self-contained map keeps the
+ * terminology codes (sqi/zho/ces/nld/fra/deu/ron). openlibrary/i18n/test_language_menu.py
+ * checks that every language in the menu is here. A self-contained map keeps the
  * comparison working without a per-render language-record lookup; an unmapped
  * code (e.g. a rare Accept-Language value) just yields no pill.
  */
 export const UI_LANG_TO_MARC = {
     ar: 'ara',
+    as: 'asm',
+    az: 'aze',
+    bn: 'ben',
+    ca: 'cat',
     cs: 'cze',
     de: 'ger',
     en: 'eng',
@@ -192,14 +197,26 @@ export const UI_LANG_TO_MARC = {
     fr: 'fre',
     hi: 'hin',
     hr: 'hrv',
+    id: 'ind',
     it: 'ita',
+    ja: 'jpn',
+    kn: 'kan',
+    ko: 'kor',
+    mr: 'mar',
+    nl: 'dut',
+    pl: 'pol',
     pt: 'por',
     ro: 'rum',
+    ru: 'rus',
     sc: 'srd',
+    sl: 'slv',
+    sq: 'alb',
+    sv: 'swe',
     te: 'tel',
+    tl: 'tgl',
+    tr: 'tur',
     uk: 'ukr',
-    zh: 'chi',
-    tl: 'tgl'
+    zh: 'chi'
 };
 
 /**

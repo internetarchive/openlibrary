@@ -168,7 +168,10 @@ def fix_table_of_contents(table_of_contents: list[str | dict]) -> list:
     Some books have bad table_of_contents--convert them in to correct format.
     """
 
+    core_fields = ("level", "label", "title", "pagenum")
+
     def row(r):
+        extra_fields = {}
         if isinstance(r, str):
             level = 0
             label = ""
@@ -184,11 +187,13 @@ def fix_table_of_contents(table_of_contents: list[str | dict]) -> list:
             label = r.get("label", "")
             title = r.get("title", "")
             pagenum = r.get("pagenum", "")
+            # Only the core fields need coercing; anything else a toc_item
+            # carries (authors, subtitle, description, ...) passes through.
+            extra_fields = {k: v for k, v in r.items() if k not in core_fields}
 
-        r = web.storage(level=level, label=label, title=title, pagenum=pagenum)
-        return r
+        return web.storage(level=level, label=label, title=title, pagenum=pagenum, **extra_fields)
 
-    return [row for row in map(row, table_of_contents) if any(row.values())]
+    return [row for row in map(row, table_of_contents) if any(row.get(k) for k in core_fields)]
 
 
 def get_many(keys: list[str]) -> list[dict]:

@@ -10,8 +10,8 @@ import {
     isValidOclc
 } from './idValidation.js';
 import { _ } from './i18n.js';
+import { isValidURL } from './nonjquery_utils.js';
 import { trimInputValues } from './utils.js';
-import { isValidURL } from './edit.js';
 
 export function initAddBookImport() {
     const addBookForm = document.querySelector('form#addbook');

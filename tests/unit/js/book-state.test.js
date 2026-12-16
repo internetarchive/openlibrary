@@ -258,7 +258,7 @@ describe('a page that lists one shelf', () => {
     const shelfPage = (buttonAttrs = 'data-hydrated shelf="2"') => `
         <span class="li-count" data-shelf-count-for="2">27</span>
         <span class="li-count" data-shelf-count-for="3">194</span>
-        <h2 data-shelf-count-for="2">Currently Reading (27)</h2>
+        <h2>Currently Reading <span class="shelf-count" data-shelf-count-for="2">27</span></h2>
         <ul class="list-books" data-shelf="2">
             <li class="searchResultItem">
                 ${button('/works/OL1W', buttonAttrs)}
@@ -279,7 +279,7 @@ describe('a page that lists one shelf', () => {
         expect(note().getAttribute('role')).toBe('status');
         expect(note().parentElement.className).toBe('searchResultItemCTA__shelf');
         expect([count(2), count(3)]).toEqual(['26', '195']);
-        expect(document.querySelector('h2').textContent).toBe('Currently Reading (26)');
+        expect(document.querySelector('h2').textContent).toBe('Currently Reading 26');
 
         // Off every shelf: the same note, reworded; only one of them.
         change(null);

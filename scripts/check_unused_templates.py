@@ -32,8 +32,7 @@ DB_USED_EXCLUSIONS: dict[str, str] = {}
 
 # Maintainer-verified without evidence; revisit periodically.
 MANUAL_EXCLUSIONS: dict[str, str] = {
-    "CodeBlock.html.jinja": "believed live on frontend (2026-08-17)",
-    "code_block": "the {% macro %} inside CodeBlock.html.jinja; excluded with its file",
+    "code_block": "the {% macro %} inside CodeBlock.html.jinja: believed live on frontend (2026-08-17)",
 }
 
 ALL_EXCLUSIONS = {**DB_USED_EXCLUSIONS, **MANUAL_EXCLUSIONS}

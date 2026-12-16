@@ -40,6 +40,7 @@
 @import "components/ol-message.css";
 /* Import styles for fulltext-search-suggestion card */
 @import "components/fulltext-search-suggestion.css";
+@import "components/search-status-notice.css";
 /* Import styles for fulltext-search-suggestion card item snippet */
 @import "components/fulltext-snippet.css";
 /* Import styles for author infobox */
@@ -68,6 +69,7 @@
 /* Import styles for the reading log stats charts */
 @import "components/readinglog-charts.css";
 @import "components/choice-list.css";
+@import "components/tag-chips.css";
 
 body {
   background-color: var(--color-background);
@@ -422,6 +424,11 @@ th.toggle-all {
 
 .success-imported {
   color: var(--green);
+  font-weight: var(--font-weight-bold);
+}
+
+.warning-imported {
+  color: var(--color-warning-fg);
   font-weight: var(--font-weight-bold);
 }
 

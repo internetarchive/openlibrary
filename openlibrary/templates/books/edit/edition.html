@@ -11,7 +11,7 @@ $def radiobuttons(name, options, value):
         $ id = name + '--' + v.replace(' ', '-')
         $ checked = cond(v == value, 'checked="checked"', '')
         <input name="$name" type="radio" id="$id" value="$v" $checked />
-        <label for="$id">$v</label>
+        <label for="$id">$_(v)</label>
         &nbsp;&nbsp;
 
 $jsdef render_language_autocomplete_item(item):
@@ -97,6 +97,20 @@ $jsdef render_work_autocomplete_item(item):
             <div class="input">
                 <input type="text" name="edition--subtitle" id="edition-subtitle" value="$book.subtitle"/>
             </div>
+        </div>
+
+        $ work_tag_names = work_tag_summary(work)
+        <div class="edition-work-tags">
+            <span class="edition-work-tags__label">$_("Genre:")</span>
+            <ul>
+                $if work_tag_names:
+                    $for tag_name in work_tag_names:
+                        <li class="edition-work-tags__tag">$tag_name</li>
+                $else:
+                    <li>$_("Not set")</li>
+                <li>$_("Applies to all editions")</li>
+                <li><a href="#about" data-tab-link="work-tags">$_("Edit in Work Details")</a></li>
+            </ul>
         </div>
         <fieldset class="major">
             <legend>$_("Publishing Info")</legend>
@@ -194,7 +208,7 @@ $jsdef render_work_autocomplete_item(item):
                     <span class="tip"></span>
                 </div>
                 <div class="input">
-                    <div id="role-errors" class="note" style="display: none"></div>
+                    <div id="role-errors" class="note" hidden></div>
                     <table class="identifiers">
                     <tbody>
                         <tr id="roles-form">
@@ -219,14 +233,17 @@ $jsdef render_work_autocomplete_item(item):
                     </table>
                     <table class="identifiers">
                         <tbody id="roles-display">
-                            <tr id="roles-template" class="repeat-item" style="display: none;">
-                                <td align="right"><strong>{{role}}</strong></td>
-                                <td>{{name}}
-                                    <input type="hidden" name="{{prefix}}contributors--{{index}}--role" value="{{role}}"/>
-                                    <input type="hidden" name="{{prefix}}contributors--{{index}}--name" value="{{name}}"/>
-                                </td>
-                                <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this contributor')">[x]</a></td>
-                            </tr>
+                            <template id="roles-template">
+                                <tr class="repeat-item">
+                                    <td align="right"><strong data-repeat-text="role"></strong></td>
+                                    <td>
+                                        <span data-repeat-text="name"></span>
+                                        <input type="hidden" name="role"/>
+                                        <input type="hidden" name="name"/>
+                                    </td>
+                                    <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this contributor')">[x]</a></td>
+                                </tr>
+                            </template>
                             $ work = book.works[0]
                             $for i, a in enumerate(work.get_authors()):
                                 <tr class="repeat-item">
@@ -235,7 +252,7 @@ $jsdef render_work_autocomplete_item(item):
                                     <td></td>
                                 </tr>
                             $for i, c in enumerate(book.contributors):
-                                <tr class="repeat-item">
+                                <tr id="roles--$i" class="repeat-item">
                                     <td align="right"><strong>$c.role</strong></td>
                                     <td>$c.name
                                         <input type="hidden" name="edition--contributors--${i}--role" value="$c.role"/>
@@ -285,22 +302,19 @@ $jsdef render_work_autocomplete_item(item):
                 $ translation = book.translation_of or book.translated_from
                 $ checked_yes = cond(translation, 'checked="checked"', '')
                 $ checked_no = cond(not translation, 'checked="checked"', '')
-                $if translation:
-                    $ style_hidden = ""
-                $else:
-                    $ style_hidden = "display: none;"
+                $ translation_hidden = cond(translation, '', 'hidden')
 
                 <div class="input">
                     <br/>
-                    <input type="radio" name="edition--translation" id="is-translation" value="no" $checked_no  onclick="\$('.transYes').fadeOut();"/>
+                    <input type="radio" name="edition--translation" id="is-translation" value="no" $checked_no/>
                     <label for="is-translation">$_("No")</label>
                 </div>
                 <div class="input">
-                    <input type="radio" name="edition--translation" id="is-translation2" value="yes" $checked_yes onclick="\$('.transYes').fadeIn();"/>
+                    <input type="radio" name="edition--translation" id="is-translation2" value="yes" $checked_yes/>
                     <label for="is-translation2">$_("Yes, it's a translation")</label>
                 </div>
 
-                <div class="transYes" style="$style_hidden">
+                <div class="transYes" $translation_hidden>
                     <div class="label">
                         <span class="tip">$_("What's the original book?")</span>
                     </div>
@@ -309,7 +323,7 @@ $jsdef render_work_autocomplete_item(item):
                     </div>
                 </div>
 
-                <div class="transYes multi-input-autocomplete multi-input-autocomplete--language" style="$style_hidden">
+                <div class="transYes multi-input-autocomplete multi-input-autocomplete--language" $translation_hidden>
                     <div class="label">
                         <label for="edition-translated_from"><span class="tip">$_("What language was the original written in?")</span></label>
                     </div>
@@ -452,7 +466,7 @@ $jsdef render_work_autocomplete_item(item):
     <legend>$_("Classifications")</legend>
     <div class="formBack">
 
-        <div id="classification-errors" class="note" style="display: none"></div>
+        <div id="classification-errors" class="note" hidden></div>
         <div class="formElement">
             <div class="label">
                 <label for="select-classification">$_("Do you know any classifications of this edition?")</label>
@@ -480,15 +494,17 @@ $jsdef render_work_autocomplete_item(item):
                         </td>
                     </tr>
                     <tbody id="classifications-display">
-                        <tr id="classifications-template" style="display: none;" class="repeat-item">
-                            $# TODO: Move JS out of template
-                            <td align="right"><strong>{{\$("#select-classification").find("option[value='" + name + "']").attr("data-full-label")}}</strong></td>
-                            <td>{{value}}
-                                <input type="hidden" name="{{prefix}}classifications--{{index}}--name" value="{{name}}"/>
-                                <input type="hidden" name="{{prefix}}classifications--{{index}}--value" value="{{value}}"/>
-                            </td>
-                            <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this classification')">[x]</a></td>
-                        </tr>
+                        <template id="classifications-template">
+                            <tr class="repeat-item">
+                                <td align="right"><strong data-repeat-text="label"></strong></td>
+                                <td>
+                                    <span data-repeat-text="value"></span>
+                                    <input type="hidden" name="name"/>
+                                    <input type="hidden" name="value"/>
+                                </td>
+                                <td><a href="javascript:;" class="repeat-remove red plain" title="$_('Remove this classification')">[x]</a></td>
+                            </tr>
+                        </template>
                         $for i, id in enumerate(book.get_classifications().values()):
                         <tr id="classifications--$i" class="repeat-item">
                             <td align="right"><strong>$classification_labels.get(id.name, id.name)</strong></td>
@@ -570,7 +586,9 @@ $jsdef render_work_autocomplete_item(item):
                         <table cellpadding="1">
                         <tbody>
                             <tr>
-                                <td rowspan="3"><img src="/static/images/dimensions.png" alt="$_('dimensions')" width="107" height="69" align="left"/></td>
+                                <td rowspan="3">
+                                    <img src="/static/images/dimensions.svg" alt="$_('dimensions')" width="107"/>
+                                </td>
                                 <td><span class="tip"><label for="dimensions-height">$_("Height:")</label> </span></td>
                                 <td><input name="edition--physical_dimensions--height" type="number" step="any" min="0"
                                            id="dimensions-height" size="6" value="$dimensions.height"/></td>

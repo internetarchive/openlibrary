@@ -227,7 +227,10 @@ describe('Testing Environment utils', () => {
         expect(canUpdate({ ...pr, drift: 2 })).toBe(true);
         expect(canUpdate({ ...pr, drift: 0 })).toBe(false);
         expect(canUpdate({ ...pr, drift: 2, pull_latest_sha: 'abc1234' })).toBe(false);
-        expect(canUpdate({ ...pr, drift: -1 })).toBe(false);
+        expect(canUpdate({ ...pr, drift: -1, head_sha: '9f8e7d6' })).toBe(true);
+        expect(canUpdate({ ...pr, drift: -1, head_sha: '' })).toBe(false);
+        expect(canUpdate({ ...pr, drift: -1, head_sha: '1d23364' })).toBe(false);
+        expect(canUpdate({ ...pr, drift: -1, head_sha: '9f8e7d6', pull_latest_sha: '9f8e7d6' })).toBe(false);
     });
 
     test('decides the drift pill per state', () => {

@@ -1,7 +1,7 @@
 $def with (books=None, books_wo_isbns=None)
 
 <div>
-  $if not books:
+  $if not books and not books_wo_isbns:
     <div class="data-transfer-grid">
       <div class="data-transfer-card data-transfer-card--primary">
         <div class="data-transfer-card-header">
@@ -111,8 +111,7 @@ $def with (books=None, books_wo_isbns=None)
         <div id="myBar">$_("Importing...")</div>
       </div>
       <div>
-        <button class="hidden cta-btn cta-btn--available cta-btn--small cancel-button"
-          onclick="window.location.reload();" >Cancel</button>
+        <button type="button" class="hidden cta-btn cta-btn--available cta-btn--small cancel-button">$_("Cancel")</button>
       </div>
     </div>
 
@@ -139,11 +138,10 @@ $def with (books=None, books_wo_isbns=None)
           $for isbn in books:
             <tr class="table-row" isbn="$isbn">
               <td>
-              $ dict = {'ISBN':'', 'Title':'', 'My Rating':'', 'Exclusive Shelf':'', 'Date Read':''}
-              $ k = ['ISBN', 'My Rating', 'Exclusive Shelf', 'Date Read']
-              $for key in k:
-                  $ dict[key] = books[isbn].get(key)
-              <input class="add-book" value="$(dict)" type="checkbox" checked="checked">
+              $ book = books[isbn]
+              <input class="add-book" type="checkbox" checked="checked"
+                data-isbn="$isbn" data-shelf="$(book.get('Exclusive Shelf') or '')"
+                data-rating="$(book.get('My Rating') or '')" data-read-date="$(book.get('Date Read') or '')">
               </td>
               $for key in keys:
                 <td>$books[isbn].get(key)</td>

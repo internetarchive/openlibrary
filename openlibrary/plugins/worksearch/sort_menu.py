@@ -15,7 +15,7 @@ from typing import Literal, Self
 
 from openlibrary.i18n import gettext as _
 
-type SortScheme = Literal["works", "authors", "lists_seeds", "languages", "reading_log"]
+type SortScheme = Literal["works", "authors", "lists", "list_types", "lists_seeds", "languages", "reading_log"]
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,18 @@ def _options(scheme: SortScheme, selected_sort: str, can_see_beta_sorts: bool) -
                 SortOption("birth_date desc", _("Birth Date (youngest) (beta: Librarian only)"), "BirthDateYoungest"),
             ]
         return options
+    if scheme == "lists":
+        return [
+            SortOption("relevance", _("Relevance"), "Relevance"),
+            SortOption("last_modified", _("Recently Modified"), "LastModified"),
+        ]
+    if scheme == "list_types":
+        return [
+            SortOption("all", _("All"), "ListTypeAll"),
+            SortOption("user_list", _("User Lists"), "ListTypeUserList"),
+            SortOption("community_list", _("Community Lists"), "ListTypeCommunityList"),
+            SortOption("series", _("Series"), "ListTypeSeries"),
+        ]
     if scheme == "lists_seeds":
         return [
             SortOption("index", _("List Order"), "ListOrder"),
@@ -143,13 +155,17 @@ class SortMenu:
         path: str,
         params: Mapping[str, str],
         scheme: SortScheme = "works",
+        param: str = "sort",
         default_sort: str = "relevance",
         exclude: Collection[str] = (),
         can_see_beta_sorts: bool = False,
         is_bot: bool = False,
         now: datetime | None = None,
     ) -> Self:
-        """``params`` holds one value per key, the last if repeated, as ``web.input()`` does."""
+        """``params`` holds one value per key, the last if repeated, as ``web.input()`` does.
+
+        ``param`` is the query key the menu's links set, so a menu can also pick a filter (``list_types``).
+        """
         selected_sort = selected_sort or default_sort
         options = _options(scheme, selected_sort, can_see_beta_sorts)
         # Any random_<seed> sort shows as "Random"; it falls back to the default where there's no Random option.
@@ -158,7 +174,7 @@ class SortMenu:
         assert selected, f"no {default_sort!r} sort in the {scheme!r} menu"
 
         def url(sort: str) -> str:
-            return with_query(path, params, page=None, sort=None if sort == default_sort else sort)
+            return with_query(path, params, page=None, **{param: None if sort == default_sort else sort})
 
         items: list[SortMenuItem] = []
         for option in options:
