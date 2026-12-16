@@ -8,7 +8,8 @@ const props = defineProps({
     label: { type: String, required: true },
     items: { type: Array, required: true },
     /** Maps a tag's name to its page; tags are plain buttons without it. */
-    hrefFor: { type: Function, default: null }
+    hrefFor: { type: Function, default: null },
+    icon: { type: String, default: '' }
 });
 
 const store = inject('bookPage');
@@ -65,7 +66,9 @@ watch(() => props.items, measure);
     <div class="bpn-tagrow">
         <span class="bpn-tagrow__label">{{ label }}</span>
         <ol-chip-group ref="group" class="bpn-tagrow__chips" :class="{ 'bpn-tagrow__chips--measuring': measuring }" gap="small" :aria-label="label">
-            <ol-chip v-for="item in shown" :key="item" size="small" variant="neutral" :href="hrefFor ? hrefFor(item) : null">{{ item }}</ol-chip>
+            <ol-chip v-for="item in shown" :key="item" size="small" variant="neutral" :href="hrefFor ? hrefFor(item) : null"
+                ><ol-icon v-if="icon" class="bpn-tagrow__icon" :name="icon" size="sm" filled />{{ item }}</ol-chip
+            >
             <button v-if="overflows" ref="more" class="bpn-link bpn-tagrow__more" :aria-expanded="open" @click="open = !open">{{ moreLabel }}</button>
         </ol-chip-group>
     </div>
@@ -90,6 +93,14 @@ watch(() => props.items, measure);
     /* Flat and lightly edged: these describe the book rather than ask for a click. */
     --box-shadow-raised: 0 0 transparent;
     --color-chip-neutral-border: var(--color-border-subtle);
+}
+
+.bpn-tagrow__icon {
+    width: 12px;
+    height: 12px;
+    margin-inline-end: var(--spacing-2xs);
+    vertical-align: -1px;
+    color: var(--color-warning-object);
 }
 
 /* One line until the widths are known, so a long list doesn't flash open. */

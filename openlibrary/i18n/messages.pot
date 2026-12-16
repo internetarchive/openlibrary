@@ -254,7 +254,7 @@ msgstr ""
 msgid "Not yet imported"
 msgstr ""
 
-#: BookPreview.html.jinja PreviewSearchInside.html.jinja add_provider.js batch_import_view.html book_providers/read_button.html.jinja books/edit/edition.html editpage.html import_preview.html
+#: BookPageNext/strings.js BookPreview.html.jinja PreviewSearchInside.html.jinja add_provider.js batch_import_view.html book_providers/read_button.html.jinja books/edit/edition.html editpage.html import_preview.html
 msgid "Preview"
 msgstr ""
 
@@ -808,7 +808,7 @@ msgstr ""
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: BookPageNext/strings.js LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -826,7 +826,7 @@ msgstr ""
 msgid "Join waitlist for \"%(title)s\""
 msgstr ""
 
-#: LoanStatus.html.jinja openlibrary/plugins/upstream/loan_status.py widget.html
+#: BookPageNext/strings.js LoanStatus.html.jinja openlibrary/plugins/upstream/loan_status.py widget.html
 msgid "Join Waitlist"
 msgstr ""
 
@@ -1931,7 +1931,7 @@ msgstr ""
 msgid "Imports"
 msgstr ""
 
-#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html books/fill/slot.html.jinja type/tag/form.html.jinja
+#: BookPageNext/strings.js TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html books/fill/slot.html.jinja type/tag/form.html.jinja
 msgid "Add"
 msgstr ""
 
@@ -3356,7 +3356,7 @@ msgstr ""
 msgid "Loan Expired"
 msgstr ""
 
-#: ReturnForm.html.jinja books/custom_carousel_card.html.jinja
+#: BookPageNext/strings.js ReturnForm.html.jinja books/custom_carousel_card.html.jinja
 msgid "Return book"
 msgstr ""
 
@@ -4506,7 +4506,7 @@ msgstr ""
 msgid "Nothing is public until the start date. Without one, the project is a draft you can check first."
 msgstr ""
 
-#: contribute/admin/new.html.jinja contribute/admin/project.html.jinja type/tag/view.html type/user/edit.html
+#: BookPageNext/strings.js contribute/admin/new.html.jinja contribute/admin/project.html.jinja type/tag/view.html type/user/edit.html
 msgid "Description"
 msgstr ""
 
@@ -5165,7 +5165,7 @@ msgstr ""
 msgid "This doc was last edited anonymously"
 msgstr ""
 
-#: lib/exports.html
+#: BookPageNext/strings.js lib/exports.html
 msgid "Download catalog record:"
 msgstr ""
 
@@ -5181,7 +5181,7 @@ msgstr ""
 msgid "OPDS"
 msgstr ""
 
-#: lib/exports.html
+#: BookPageNext/strings.js lib/exports.html
 msgid "Wikipedia citation"
 msgstr ""
 
@@ -5189,7 +5189,7 @@ msgstr ""
 msgid "Cite this on Wikipedia"
 msgstr ""
 
-#: lib/exports.html
+#: BookPageNext/strings.js lib/exports.html
 msgid "Copy and paste this code into your Wikipedia page."
 msgstr ""
 
@@ -7015,11 +7015,11 @@ msgstr ""
 msgid "Recreate it"
 msgstr ""
 
-#: type/edition/admin_bar.html
+#: BookPageNext/strings.js type/edition/admin_bar.html
 msgid "Sync Archive.org ID"
 msgstr ""
 
-#: type/edition/admin_bar.html
+#: BookPageNext/strings.js type/edition/admin_bar.html
 msgid "View Book on Archive.org"
 msgstr ""
 
@@ -7707,7 +7707,7 @@ msgstr ""
 msgid "No editions available"
 msgstr ""
 
-#: type/work/editions_datatable.html
+#: BookPageNext/strings.js type/work/editions_datatable.html
 msgid "Add another edition?"
 msgstr ""
 
@@ -7899,16 +7899,16 @@ msgstr ""
 msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
 msgstr ""
 
-#: LoanStatus.html.jinja waitlist.js
+#: BookPageNext/strings.js LoanStatus.html.jinja waitlist.js
 msgid "Leave waiting list"
 msgstr ""
 
-#: LoanStatus.html.jinja
+#: BookPageNext/strings.js LoanStatus.html.jinja
 #, python-format
 msgid "Readers in line: %(count)s"
 msgstr ""
 
-#: LoanStatus.html.jinja
+#: BookPageNext/strings.js LoanStatus.html.jinja
 msgid "You'll be next in line."
 msgstr ""
 
@@ -8530,12 +8530,20 @@ msgstr ""
 msgid "Read free"
 msgstr ""
 
+#: BookPageNext/strings.js
+msgid "Listen free"
+msgstr ""
+
 #: BookPageNext/strings.js openlibrary/plugins/openlibrary/home_member.py
 msgid "On loan"
 msgstr ""
 
+#: BookPageNext/strings.js openlibrary/core/lending.py
+msgid "Special Access"
+msgstr ""
+
 #: BookPageNext/strings.js
-msgid "Print-disabled access only"
+msgid "Not yet readable"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8543,15 +8551,7 @@ msgid "Catalog record only"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Restricted"
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "Not scanned"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Not yet readable"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8583,6 +8583,10 @@ msgid "Show where each piece comes from"
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "Show “Notify me” (not connected yet)"
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Back to the current page"
 msgstr ""
 
@@ -8607,7 +8611,7 @@ msgid "Description from the catalog record."
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Tags voted on by readers, seeded from the text."
+msgid "Awards"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8671,7 +8675,7 @@ msgid "Free with an Open Library account. One-hour loan, renewable."
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "This book has been scanned, but for now it is open only to readers with print disabilities."
+msgid "This edition cannot be read here yet."
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8686,8 +8690,20 @@ msgstr ""
 msgid "No editions of this book are in the catalog yet."
 msgstr ""
 
+#: BookPageNext/strings.js openlibrary/core/lending.py
+msgid "Special ebook access from the Internet Archive for patrons with qualifying print disabilities"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "You are next on the waiting list."
+msgstr ""
+
 #: BookPageNext/strings.js
 msgid "Notify me when readable"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "We can email you when it is ready to read here, which may be later than that date."
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8947,6 +8963,10 @@ msgid "Readable now"
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "Free to listen to now"
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "On loan right now"
 msgstr ""
 
@@ -8964,6 +8984,10 @@ msgstr ""
 
 #: BookPageNext/strings.js
 msgid "Open the edition record"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Edit this edition"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9028,6 +9052,36 @@ msgstr ""
 
 #: BookPageNext/strings.js
 #, python-format
+msgid "Free from %(provider)s. Opens on their site."
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "A preview from %(provider)s. Opens on their site."
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "On loan to you until %(date)s."
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "You are #%(spot)s of %(size)s on the waiting list."
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "Public domain on %(date)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "First published in %(year)s, so its US copyright will have ended by then."
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
 msgid "Cover of %(title)s"
 msgstr ""
 
@@ -9044,6 +9098,21 @@ msgstr ""
 #: BookPageNext/strings.js
 #, python-format
 msgid "Book %(position)s of %(total)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "%(series)s: %(position)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "#%(position)s of %(total)s in %(series)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "#%(position)s in %(series)s"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9312,6 +9381,42 @@ msgid "By statement"
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "Copy citation"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Copied"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "This book has no description yet."
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Add a description"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Librarian tools"
+msgstr ""
+
+#: BookPageNext/strings.js openlibrary/contribute/field_guides.py
+msgid "Fill in publish date"
+msgstr ""
+
+#: BookPageNext/strings.js openlibrary/contribute/field_guides.py
+msgid "Fill in publisher"
+msgstr ""
+
+#: BookPageNext/strings.js openlibrary/contribute/field_guides.py
+msgid "Fill in language"
+msgstr ""
+
+#: BookPageNext/strings.js openlibrary/contribute/field_guides.py
+msgid "Fill in page count"
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Language not recorded"
 msgstr ""
 
@@ -9345,6 +9450,14 @@ msgid "Free to read now."
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "In your language and free to listen to now."
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Free to listen to now."
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "In your language and free to borrow now."
 msgstr ""
 
@@ -9353,15 +9466,7 @@ msgid "Free to borrow now."
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "The closest match in your language. It cannot be read here yet."
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "No edition can be read here yet."
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Listen free"
+msgid "The closest match in your language."
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -11774,10 +11879,6 @@ msgid "Look for anything that doesn't fit this edition, such as “Graphic Novel
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
-msgid "Fill in language"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
 msgid "Start with the title, subtitle and publisher on this page. Then look the ISBN up: WorldCat lists the language, and Google Books shows a “Translated by” line when the edition is a translation."
 msgstr ""
 
@@ -11804,10 +11905,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Page count"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Fill in page count"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -11900,10 +11997,6 @@ msgid "Pick every genre that fits. Not sure of one? Leave it out."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
-msgid "Fill in publisher"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
 msgid "Who published this edition?"
 msgstr ""
 
@@ -11930,10 +12023,6 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Publish date"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Fill in publish date"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -12395,14 +12484,6 @@ msgstr ""
 #: openlibrary/core/lending.py
 #, python-format
 msgid "%(title)s using Read Aloud"
-msgstr ""
-
-#: openlibrary/core/lending.py
-msgid "Special Access"
-msgstr ""
-
-#: openlibrary/core/lending.py
-msgid "Special ebook access from the Internet Archive for patrons with qualifying print disabilities"
 msgstr ""
 
 #: openlibrary/core/lending.py

@@ -68,18 +68,81 @@ export function workHref(key, options) {
     return `${siteFor(options)}${key}?${TOGGLE_PARAM}`;
 }
 
-export function readerHref(ocaid) {
-    return `https://archive.org/details/${encodeURIComponent(ocaid)}?ref=ol`;
+/** Where an edition that can be opened opens. The demo books' scans may not exist on this site, so theirs open on archive.org. */
+export function openHref(edition, { demo = false } = {}) {
+    if (edition.partner) return `${siteFor({ demo })}/books/${edition.key}/-/borrow?action=${edition.avail === 'borrow' ? 'borrow' : 'read'}`;
+    const ocaid = encodeURIComponent(edition.ocaid);
+    return demo ? `https://archive.org/details/${ocaid}?ref=ol` : `${siteFor()}/borrow/ia/${ocaid}?ref=ol`;
 }
 
-export const isReadable = edition => edition.avail === 'read' || edition.avail === 'borrow';
+/** A scan open only to readers with print disabilities ('pd') is one they can read ('special'). */
+export const editionForReader = (edition, printDisabled) => (printDisabled && edition.avail === 'pd' ? { ...edition, avail: 'special' } : edition);
+
+export const isReadable = edition => ['read', 'borrow', 'special'].includes(edition.avail);
+
+/** Read, borrowed or listened to from this page. */
+export const canOpen = edition => isReadable(edition) || edition.avail === 'listen';
 
 /** Maps an entry from /availability/v2 to this view's availability states. */
 export function availFromStatus(status) {
     return { open: 'read', borrow_available: 'borrow', borrow_unavailable: 'wait', private: 'pd' }[status] || 'none';
 }
 
-const AVAIL_RANK = { read: 4, borrow: 3, wait: 2, pd: 1, none: 0 };
+/** How this view offers each access a record's own `providers` can name; the rest can't be opened for free. */
+const PROVIDER_AVAIL = { read: 'read', 'open-access': 'read', listen: 'listen', borrow: 'borrow' };
+
+const hostOf = url => /^https?:\/\/(?:www\.)?([^/?#:]+)/i.exec(url || '')?.[1] || '';
+
+/**
+ * The partner whose own copy an edition opens ahead of any archive.org scan.
+ * @param {object} raw - the edition record
+ * @param {Object<string, string>} partners - partner names by identifier, in the site's order
+ * @returns {{name: string, avail: string}|null}
+ */
+export function partnerFor(raw, partners = {}) {
+    const id = Object.keys(partners).find(name => raw.identifiers?.[name]?.length);
+    if (id) return { name: partners[id], avail: id === 'librivox' ? 'listen' : 'read' };
+    for (const { access = 'read', format, url } of raw.providers || []) {
+        const avail = PROVIDER_AVAIL[access];
+        if (avail && hostOf(url)) return { name: hostOf(url), avail: avail === 'read' && format === 'audio' ? 'listen' : avail };
+    }
+    return null;
+}
+
+const OPENED_KIND = { read: 'read', borrow: 'borrow', listen: 'listen', special: 'special' };
+
+/**
+ * What the page offers for an edition. The server knows the reader's loan and
+ * place in line; until it answers, the catalog's availability stands in.
+ * @param {object} edition
+ * @param {object|null} actions - the edition's /partials/EditionActions.json, once loaded
+ * @param {{demo: boolean}} options
+ */
+export function accessFor(edition, actions, options) {
+    if (actions) return actions.access;
+    const kind = OPENED_KIND[edition.avail] || null;
+    return { kind, href: kind && openHref(edition, options), provider: edition.partner || null, loan: null, waitlist: null };
+}
+
+/** Full calendar years a US copyright lasts for a book of this age, after the year it was published. */
+const US_COPYRIGHT_YEARS = 95;
+
+/**
+ * The January 1 on which a book enters the US public domain, when that is the next one.
+ * Catalog dates can be wrong, so an edition from that year, in the language on offer, has to back the year up.
+ * @param {object} book
+ * @param {object} edition - the edition on offer
+ * @param {Date} [now]
+ * @returns {Date|null}
+ */
+export function publicDomainDate(book, edition, now = new Date()) {
+    const published = now.getFullYear() - US_COPYRIGHT_YEARS;
+    if (book.year !== published) return null;
+    const backed = book.editions.list.some(e => e.year === published && e.lang === edition.lang);
+    return backed ? new Date(Date.UTC(now.getFullYear() + 1, 0, 1)) : null;
+}
+
+const AVAIL_RANK = { read: 5, borrow: 4, special: 4, listen: 3, wait: 2, pd: 0, none: 0 };
 
 /**
  * The edition to offer first: one the reader can open now, in their language,

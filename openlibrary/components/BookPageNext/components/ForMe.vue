@@ -1,14 +1,14 @@
 <script setup>
 import { computed, inject } from 'vue';
 
-import { isReadable, readerHref } from '../book.js';
+import { isReadable, openHref } from '../book.js';
 import { F, S } from '../strings.js';
 import ProvTag from './ProvTag.vue';
 
 const store = inject('bookPage');
 const book = computed(() => store.book);
 const shown = computed(() => !!(book.value.taste || book.value.level || book.value.fit || book.value.pulse));
-const tasteHref = computed(() => (store.edition && isReadable(store.edition) ? readerHref(store.edition.ocaid) : null));
+const tasteHref = computed(() => (store.edition && isReadable(store.edition) ? openHref(store.edition, { demo: book.value.demo }) : null));
 // The Lexile scale runs from about 200L to 1600L.
 const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.level.lexile - 200) / 1400) * 100)));
 </script>

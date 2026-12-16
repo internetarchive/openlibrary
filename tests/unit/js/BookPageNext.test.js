@@ -1,10 +1,22 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { availFromStatus, deriveTraits, fitCount, pickBestEdition, stripCells } from '../../../openlibrary/components/BookPageNext/book.js';
+import {
+    accessFor,
+    availFromStatus,
+    deriveTraits,
+    fitCount,
+    openHref,
+    partnerFor,
+    pickBestEdition,
+    publicDomainDate,
+    stripCells
+} from '../../../openlibrary/components/BookPageNext/book.js';
+import { applyFill } from '../../../openlibrary/components/BookPageNext/bookFill.js';
 import { buildDetails, sourceRecord } from '../../../openlibrary/components/BookPageNext/details.js';
 import { DEMOS, DEMO_ORDER, demoForWork } from '../../../openlibrary/components/BookPageNext/fixtures.js';
 import { cleanDescription, fetchLists, seriesOrder, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
 import { bucketPages, splitMatches } from '../../../openlibrary/components/BookPageNext/searchInside.js';
 import { createStore } from '../../../openlibrary/components/BookPageNext/store.js';
+import { F } from '../../../openlibrary/components/BookPageNext/strings.js';
 
 describe('availFromStatus', () => {
     test.each([
@@ -19,11 +31,30 @@ describe('availFromStatus', () => {
     });
 });
 
+describe('print-disabled access', () => {
+    const availOf = printDisabled => {
+        const store = createStore({ demo: 'silent', printDisabled });
+        return { edition: store.edition, kind: accessFor(store.edition, undefined, { demo: true }).kind };
+    };
+
+    test('opens a restricted scan for a reader who qualifies', () => {
+        expect(availOf(true)).toMatchObject({ edition: { avail: 'special' }, kind: 'special' });
+    });
+
+    test('offers nobody else the scan', () => {
+        expect(availOf(false)).toMatchObject({ edition: { avail: 'pd' }, kind: null });
+    });
+});
+
 describe('pickBestEdition', () => {
     const edition = (idx, avail, lang, extra = {}) => ({ idx, avail, lang, year: 2000, cover: 1, ...extra });
 
     test('prefers an edition the reader can open now over one in their language', () => {
         expect(pickBestEdition([edition(0, 'pd', 'spa'), edition(1, 'borrow', 'eng')], 'spa')).toBe(1);
+    });
+
+    test('gives a restricted scan no edge over an edition in the reader language', () => {
+        expect(pickBestEdition([edition(0, 'pd', 'eng'), edition(1, 'none', 'spa')], 'spa')).toBe(1);
     });
 
     test('prefers the reader language among equally available editions', () => {
@@ -41,6 +72,65 @@ describe('pickBestEdition', () => {
 
     test('returns null when there are no editions', () => {
         expect(pickBestEdition([], 'eng')).toBeNull();
+    });
+});
+
+describe('partnerFor', () => {
+    const partners = { librivox: 'LibriVox', standard_ebooks: 'Standard Ebooks' };
+
+    test('names the partner an identifier belongs to', () => {
+        expect(partnerFor({ identifiers: { standard_ebooks: ['jane-austen/emma'] } }, partners)).toEqual({ name: 'Standard Ebooks', avail: 'read' });
+        expect(partnerFor({ identifiers: { librivox: ['253'] } }, partners)).toEqual({ name: 'LibriVox', avail: 'listen' });
+    });
+
+    test('reads the links on the record itself, skipping what cannot be opened for free', () => {
+        const buy = { access: 'buy', url: 'https://shop.example.com/1' };
+        expect(partnerFor({ providers: [buy, { access: 'read', url: 'https://www.example.org/book' }] })).toEqual({ name: 'example.org', avail: 'read' });
+        expect(partnerFor({ providers: [{ url: 'https://example.org/a.mp3', format: 'audio' }] })).toEqual({ name: 'example.org', avail: 'listen' });
+        expect(partnerFor({ providers: [buy, { access: 'read', url: 'javascript:alert(1)' }] })).toBeNull();
+    });
+
+    test('is null for an edition no partner holds', () => {
+        expect(partnerFor({ identifiers: { goodreads: ['1'] } }, partners)).toBeNull();
+    });
+});
+
+describe('accessFor', () => {
+    test('opens the catalog availability until the server answers', () => {
+        const scan = { key: 'OL1M', ocaid: 'emma', avail: 'borrow', partner: null };
+        expect(accessFor(scan, undefined, { demo: false })).toMatchObject({ kind: 'borrow', loan: null, waitlist: null });
+        expect(openHref(scan)).toMatch(/\/borrow\/ia\/emma\?ref=ol$/);
+        expect(openHref(scan, { demo: true })).toBe('https://archive.org/details/emma?ref=ol');
+        expect(accessFor({ key: 'OL1M', avail: 'wait' }, undefined, { demo: false })).toMatchObject({ kind: null, href: null });
+    });
+
+    test('opens a partner copy through the edition', () => {
+        const copy = { key: 'OL1M', ocaid: null, avail: 'read', partner: 'Standard Ebooks' };
+        expect(openHref(copy)).toMatch(/\/books\/OL1M\/-\/borrow\?action=read$/);
+    });
+
+    test("takes the server's answer over the catalog's", () => {
+        const access = { kind: 'read', href: '/borrow/ia/emma', loan: { return_url: '/borrow/ia/emma' } };
+        expect(accessFor({ key: 'OL1M', ocaid: 'emma', avail: 'wait' }, { access }, { demo: false })).toBe(access);
+    });
+});
+
+describe('publicDomainDate', () => {
+    const now = new Date(2026, 11, 16);
+    const english = { year: 1931, lang: 'eng' };
+    const book = (year, list) => ({ year, editions: { list } });
+
+    test('is the next January 1 for a book published 95 years ago', () => {
+        expect(publicDomainDate(book(1931, [english]), { year: 1958, lang: 'eng' }, now).toISOString()).toBe('2027-01-01T00:00:00.000Z');
+    });
+
+    test('says nothing about a book from any other year', () => {
+        expect(publicDomainDate(book(1932, [{ year: 1932, lang: 'eng' }]), english, now)).toBeNull();
+        expect(publicDomainDate(book(1930, [{ year: 1930, lang: 'eng' }]), english, now)).toBeNull();
+    });
+
+    test('says nothing when no edition from that year is in the language on offer, as with a later translation', () => {
+        expect(publicDomainDate(book(1931, [english]), { year: 1960, lang: 'fre' }, now)).toBeNull();
     });
 });
 
@@ -214,17 +304,26 @@ describe('buildDetails', () => {
     };
     const texts = rows => rows.map(r => [r.label, r.values.map(v => v.text).join('|')]);
 
-    test('labels and links what the record holds and leaves out the rest', () => {
+    test('labels and links what the record holds, keeping only the empty rows a reader can fill in', () => {
         const details = buildDetails(edition, work, { labels, readable: true });
         expect(texts(details.edition)).toEqual([
+            ['Publish Date', ''],
             ['Publisher', 'Puffin Books'],
             ['Language', 'English'],
             ['Illustrator', 'Quentin Blake']
         ]);
-        expect(details.physical).toEqual([]);
+        expect(texts(details.physical)).toEqual([['Number of pages', '']]);
         expect(details.classifications[0].values[0].href).toBe('/explore?jumpTo=lcc%3APZ7+.D1515');
-        expect(details.editionIds.at(-1)).toEqual({ label: 'Goodreads', values: [{ text: '773689', href: 'https://www.goodreads.com/book/show/773689' }] });
+        expect(details.editionIds.at(-1)).toMatchObject({
+            label: 'Goodreads',
+            values: [{ text: '773689', href: 'https://www.goodreads.com/book/show/773689' }]
+        });
         expect(details.links).toEqual([{ text: 'Good', href: 'https://example.org' }]);
+    });
+
+    test('does not ask for the page count of a recording', () => {
+        const details = buildDetails({ ...edition, physical_format: 'Audio CD' }, work, { labels });
+        expect(texts(details.physical)).toEqual([['Format', 'Audio CD']]);
     });
 
     test('names the scan only when it can be opened', () => {
@@ -232,6 +331,40 @@ describe('buildDetails', () => {
         expect(ids(true)).toContain('fox00dahl');
         expect(ids(false)).not.toContain('fox00dahl');
     });
+});
+
+describe('applyFill', () => {
+    const filled = { label: 'Publisher', field: 'publishers', values: [{ text: 'Puffin' }] };
+    const empty = { label: 'Publish Date', field: 'publish_date', values: [] };
+    const visitor = { fill: undefined, settled: {}, signedIn: false };
+    const member = { fill: { publish_date: 'Fill in publish date' }, settled: {}, signedIn: true };
+
+    test('shows every empty field to a visitor, without the drawer', () => {
+        expect(applyFill([filled, empty], visitor)).toEqual([filled, { ...empty, fillable: false }]);
+    });
+
+    test('opens the drawer for a member, and drops a field they already looked for', () => {
+        expect(applyFill([empty], member)).toEqual([{ ...empty, fillable: true }]);
+        expect(applyFill([empty], { ...member, fill: {} })).toEqual([]);
+    });
+
+    test('follows what the drawer did', () => {
+        expect(applyFill([empty], { ...member, settled: { publish_date: '1988' } })[0].values).toEqual([{ text: '1988' }]);
+        expect(applyFill([empty], { ...member, settled: { publish_date: null } })).toEqual([]);
+    });
+});
+
+test.each([
+    ['1', 6, '#1 of 6 in Earthsea'],
+    [1, 6, '#1 of 6 in Earthsea'],
+    ['1', 1, '#1 in Earthsea'],
+    ['2', null, '#2 in Earthsea'],
+    ['2.5', 6, '#2.5 in Earthsea'],
+    ['1-3', 6, '#1-3 in Earthsea'],
+    ['Prequel', 6, 'Earthsea: Prequel'],
+    ['', 6, 'Earthsea']
+])('seriesPlace words position %j of %j as "%s"', (position, total, words) => {
+    expect(F.seriesPlace('Earthsea', position, total)).toBe(words);
 });
 
 test('seriesOrder sorts ranges by their start and unnumbered books last', () => {

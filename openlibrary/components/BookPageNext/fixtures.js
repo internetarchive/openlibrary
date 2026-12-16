@@ -19,6 +19,5 @@ export function demoForWork(workKey) {
 /** Spanish labels for the demo's language routing, shown when the ribbon is switched to Español. */
 export const DEMO_ES = {
     edition: 'Edición en español',
-    seeEditions: 'Ver las ediciones en español',
-    notified: 'Te avisaremos'
+    seeEditions: 'Ver las ediciones en español'
 };

@@ -1,2 +1,6 @@
-{# The prototype book page. Takes `vue_component_html` and `attrs`, the element's attributes. #}
+{# The prototype book page. Takes `vue_component_html`, `attrs` (the element's attributes) and `fill_url` (book_page.URL). #}
 {{ vue_component_html("BookPageNext", attrs) }}
+{# The component points the drawer at the edition it is showing. #}
+{% with olid = "", url = fill_url %}
+    {% include "books/fill/drawer.html.jinja" %}
+{% endwith %}

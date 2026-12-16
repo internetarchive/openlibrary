@@ -10,6 +10,7 @@ from markupsafe import Markup
 from infogami.utils import delegate, macro
 from infogami.utils.app import modes
 from openlibrary.core import db, lending
+from openlibrary.core.jinja import get_jinja_env
 from openlibrary.plugins.upstream import code, recentchanges, utils
 
 
@@ -402,7 +403,11 @@ class TestViewModeRoutingIsolation:
             ),
         ],
     )
-    def test_next_param_renders_the_prototype(self, path, page, expected, monkeypatch):
+    @pytest.mark.parametrize(("has_cookie", "user", "print_disabled"), [(True, Mock(), "1"), (True, None, ""), (False, Mock(), "")])
+    def test_next_param_renders_the_prototype(self, has_cookie, user, print_disabled, path, page, expected, monkeypatch, request_context_fixture):
+        request_context_fixture(lang="es", print_disabled=has_cookie)
+        monkeypatch.setitem(code.context, "user", user)
+        monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: "")
         monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": "", "demo": "dune"}))
         monkeypatch.setattr(web.ctx, "lang", "es", raising=False)
         monkeypatch.delitem(code.context, "robots", raising=False)
@@ -418,8 +423,11 @@ class TestViewModeRoutingIsolation:
             result = code.view().GET(path)
 
         mock_prepare.assert_not_called()
-        mock_component.assert_called_once_with("BookPageNext", {**expected, "lang": "es", "demo": "dune", "catalog-labels": {"sources": {}}})
+        mock_component.assert_called_once_with(
+            "BookPageNext", {**expected, "lang": "es", "print-disabled": print_disabled, "demo": "dune", "catalog-labels": {"sources": {}}}
+        )
         assert "<ol-book-page-next>" in str(result)
+        assert "data-book-fill-drawer" in str(result)
         assert result.title == str(code.escape(page.title))
         assert code.context["robots"] == "noindex,nofollow"
         assert code.context["cssfile"] == "book-next"
@@ -437,6 +445,8 @@ class TestViewModeRoutingIsolation:
         assert labels["edition"]["bare"] == {"label": "bare", "url": ""}
         assert labels["classifications"] == {"lc_classifications": "Library of Congress"}
         assert labels["sources"]["marc_loc_2016"] == "Library of Congress"
+        assert labels["partners"]["standard_ebooks"] == "Standard Ebooks"
+        assert "ocaid" not in labels["partners"]
 
     def test_next_param_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
         monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": ""}))

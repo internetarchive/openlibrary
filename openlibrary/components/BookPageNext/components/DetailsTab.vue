@@ -2,19 +2,25 @@
 import { computed, inject, ref, watch } from 'vue';
 
 import { isReadable, siteFor } from '../book.js';
+import { useBookFill } from '../bookFill.js';
 import { buildDetails } from '../details.js';
 import { fetchRecords } from '../live.js';
 import { D, S } from '../strings.js';
 import DetailRows from './DetailRows.vue';
 import ProvTag from './ProvTag.vue';
+import RecordExports from './RecordExports.vue';
 
 const store = inject('bookPage');
 const book = computed(() => store.book);
 const edition = computed(() => store.edition);
-const details = ref(null);
+const records = ref(null);
 const failed = ref(false);
 
-const recordHref = computed(() => `${siteFor({ demo: book.value.demo })}/books/${edition.value.key}`);
+const site = computed(() => siteFor({ demo: book.value.demo }));
+const recordHref = computed(() => `${site.value}/books/${edition.value.key}`);
+const workHref = computed(() => `${site.value}${book.value.workKey}`);
+const actions = computed(() => store.actions[edition.value?.key]);
+const canSync = computed(() => !!actions.value?.can_sync_ocaid);
 const heading = computed(() => [edition.value?.year, edition.value?.publisher].filter(Boolean).join(' · '));
 
 watch(
@@ -24,23 +30,30 @@ watch(
         onCleanup(() => {
             stale = true;
         });
-        details.value = null;
+        records.value = null;
         failed.value = false;
         if (!editionKey) return;
         try {
-            const [editionRecord, workRecord] = await fetchRecords([`/books/${editionKey}`, workKey], { demo: book.value.demo });
-            if (stale) return;
-            details.value = buildDetails(editionRecord, workRecord, {
-                labels: store.catalogLabels,
-                uiLang: store.uiLang,
-                readable: isReadable(edition.value)
-            });
+            const found = await fetchRecords([`/books/${editionKey}`, workKey], { demo: book.value.demo });
+            if (!stale) records.value = found;
         } catch {
             if (!stale) failed.value = true;
         }
     },
     { immediate: true }
 );
+
+const details = computed(
+    () =>
+        records.value &&
+        buildDetails(...records.value, {
+            labels: store.catalogLabels,
+            uiLang: store.uiLang,
+            readable: isReadable(edition.value) || canSync.value
+        })
+);
+const { fillRows } = useBookFill(store);
+const ocaid = computed(() => records.value?.[0].ocaid);
 </script>
 
 <template>
@@ -60,8 +73,8 @@ watch(
                 </div>
             </div>
             <div class="bpn-details__columns">
-                <DetailRows :title="D.publication" :rows="details.edition" />
-                <DetailRows :title="D.physical" :rows="details.physical" />
+                <DetailRows :title="D.publication" :rows="fillRows(details.edition)" />
+                <DetailRows :title="D.physical" :rows="fillRows(details.physical)" />
                 <DetailRows :title="D.classifications" :rows="details.classifications" />
                 <DetailRows :title="D.editionIds" :rows="details.editionIds" />
                 <div v-if="details.notes" class="bpn-details__group">
@@ -77,7 +90,15 @@ watch(
                         </li>
                     </ul>
                 </div>
+                <div v-if="canSync && ocaid" class="bpn-details__group">
+                    <h4>{{ D.librarianTools }}</h4>
+                    <div class="bpn-filters">
+                        <ol-button size="small" :href="`/admin/sync?edition_id=${edition.key}`">{{ D.syncOcaid }}</ol-button>
+                        <ol-button size="small" :href="`https://archive.org/details/${encodeURIComponent(ocaid)}`">{{ D.viewOnArchive }}</ol-button>
+                    </div>
+                </div>
             </div>
+            <RecordExports :href="recordHref" :citation="actions?.citation" />
         </div>
 
         <div class="bpn-card">
@@ -86,9 +107,17 @@ watch(
                     <h3>{{ D.allEditions }}</h3>
                     <span class="bpn-sub">{{ D.allEditionsSub }}</span>
                 </div>
-                <ProvTag kind="catalog" />
+                <div class="bpn-filters">
+                    <ProvTag kind="catalog" />
+                    <ol-button size="small" :href="`${workHref}?m=history`">{{ D.history }}</ol-button>
+                    <ol-button size="small" :href="`${workHref}/edit`">{{ D.edit }}</ol-button>
+                </div>
             </div>
             <div class="bpn-details__columns">
+                <div v-if="!book.summary" class="bpn-details__group">
+                    <h4>{{ D.description }}</h4>
+                    <p>{{ D.noDescription }} <a :href="`${recordHref}/edit#about/about`" rel="nofollow">{{ D.addDescription }}</a></p>
+                </div>
                 <DetailRows :title="D.workIds" :rows="details.workIds" />
                 <DetailRows :title="D.languages" :rows="details.work" />
                 <div v-if="details.links.length" class="bpn-details__group">

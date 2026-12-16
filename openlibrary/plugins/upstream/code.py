@@ -26,6 +26,7 @@ from infogami.utils.view import (
     safeint,
 )
 from openlibrary import accounts  # noqa: F401 side effects may be needed
+from openlibrary.book_providers import partner_names
 from openlibrary.contribute import book_page
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import lending
@@ -61,7 +62,7 @@ if not config.get("coverstore_url"):
 
 import logging
 
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import get_print_disabled, site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
 
@@ -386,6 +387,7 @@ def catalog_labels() -> dict[str, dict]:
         "work": identifiers("work"),
         "classifications": {c.name: c.get("label") or c.name for c in get_identifier_config("edition").classifications},
         "sources": SOURCE_NAMES,
+        "partners": partner_names(),
     }
 
 
@@ -408,11 +410,13 @@ def render_book_page_next(page) -> web.template.TemplateResult | None:
         "work-key": work_key,
         "edition-key": edition_key,
         "lang": web.ctx.get("lang") or "en",
+        # Signed in as well, as lending.get_lending_state requires.
+        "print-disabled": "1" if get_print_disabled() and context.get("user") else "",
         # Shows one of the bundled demo books in place of this one.
         "demo": web.input(demo="").demo,
         "catalog-labels": catalog_labels(),
     }
-    body = render_jinja_template("books/book_page_next.html.jinja", vue_component_html=vue_component_html, attrs=attrs)
+    body = render_jinja_template("books/book_page_next.html.jinja", vue_component_html=vue_component_html, attrs=attrs, fill_url=book_page.URL)
     # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
     return web.template.TemplateResult(__body__=body, title=escape(page.title or ""))
 

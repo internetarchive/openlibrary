@@ -1,4 +1,5 @@
 import functools
+import itertools
 import logging
 import sys
 import time
@@ -965,6 +966,12 @@ PROVIDER_ORDER: list[AbstractBookProvider] = [
     # Then link to purchase options
     BetterWorldBooksProvider(),
 ]
+
+
+def partner_names() -> dict[str, str]:
+    """The partners whose own copy an edition's button opens ahead of an Internet Archive scan, by identifier name."""
+    ahead = itertools.takewhile(lambda provider: not isinstance(provider, InternetArchiveProvider), PROVIDER_ORDER)
+    return {provider.identifier_key: provider.long_name or provider.identifier_key for provider in ahead if provider.identifier_key}
 
 
 def get_cover_url(ed_or_solr: Edition | dict) -> str | None:

@@ -3,7 +3,19 @@
  * Sections the catalog has no data for are left null and the view hides them.
  */
 import CONFIGS from '../configs.js';
-import { availFromStatus, deriveTraits, isReadable, languageName, marcLanguage, pickBestEdition, siteFor, coverUrl, editionCoverUrl } from './book.js';
+import {
+    availFromStatus,
+    deriveTraits,
+    editionForReader,
+    isReadable,
+    languageName,
+    marcLanguage,
+    partnerFor,
+    pickBestEdition,
+    siteFor,
+    coverUrl,
+    editionCoverUrl
+} from './book.js';
 import { LIVE } from './strings.js';
 
 const SEARCH_FIELDS = [
@@ -64,7 +76,8 @@ export function yearOf(publishDate) {
     return match ? Number(match[1]) : null;
 }
 
-function normalizeEdition(raw, idx, uiLang) {
+function normalizeEdition(raw, idx, uiLang, partners) {
+    const partner = partnerFor(raw, partners);
     const lang = raw.languages?.[0]?.key?.split('/').pop() || 'und';
     return {
         idx,
@@ -83,7 +96,8 @@ function normalizeEdition(raw, idx, uiLang) {
         isbn: raw.isbn_13?.[0] || raw.isbn_10?.[0] || null,
         firstSentence: text(raw.first_sentence),
         toc: raw.table_of_contents || null,
-        avail: 'none'
+        partner: partner?.name || null,
+        avail: partner?.avail || 'none'
     };
 }
 
@@ -244,12 +258,22 @@ export async function fetchReading(workKey) {
 }
 
 /**
+ * What the reader can do with an edition: open, return or wait for it, cite it, fill in its empty fields.
+ * @param {string} editionKey - the edition's OLID
+ */
+export function fetchActions(editionKey) {
+    return getJson(`${CONFIGS.OL_BASE_BOOKS}/partials/EditionActions.json?edition_id=${editionKey}`);
+}
+
+/**
  * @param {object} options
  * @param {string} options.workKey - e.g. "/works/OL66554W"
  * @param {string} [options.editionKey] - the edition the page was opened on, e.g. "/books/OL1M"
  * @param {string} [options.uiLang] - the page's interface language, e.g. "es"
+ * @param {Object<string, string>} [options.partners] - partner names by identifier
+ * @param {boolean} [options.printDisabled] - the reader qualifies for print-disabled access
  */
-export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en' }) {
+export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', partners = {}, printDisabled = false }) {
     const base = CONFIGS.OL_BASE_BOOKS;
     const searchParams = new URLSearchParams({ q: `key:${workKey}`, fields: SEARCH_FIELDS, limit: '1' });
     const [work, search, editionPage, ratings, shelves] = await Promise.all([
@@ -262,26 +286,31 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en' }) 
     const doc = search.docs[0] || {};
     const authorKey = doc.author_key?.[0] || work.authors?.[0]?.author?.key?.split('/').pop() || '';
 
-    const editions = editionPage.entries.map((raw, i) => normalizeEdition(raw, i, uiLang)).sort((a, b) => (a.year || 9999) - (b.year || 9999));
+    const editions = editionPage.entries.map((raw, i) => normalizeEdition(raw, i, uiLang, partners)).sort((a, b) => (a.year || 9999) - (b.year || 9999));
     editions.forEach((edition, idx) => {
         edition.idx = idx;
     });
     const [statuses, more, author, ...series] = await Promise.all([
-        fetchAvailability(editions.filter(e => e.ocaid).map(e => e.ocaid)),
+        fetchAvailability(editions.filter(e => e.ocaid && !e.partner).map(e => e.ocaid)),
         fetchMoreByAuthor(authorKey, workKey),
         doc.author_name?.[0] || !authorKey ? null : getJsonOr(`${base}/authors/${authorKey}.json`, null),
         ...(work.series || []).map(edge => fetchSeries(edge, workKey))
     ]);
     for (const e of editions) {
-        if (e.ocaid) e.avail = statuses[e.ocaid] || 'none';
+        if (e.ocaid && !e.partner) e.avail = statuses[e.ocaid] || 'none';
     }
 
     const total = doc.edition_count || editionPage.size || editions.length;
     const langs = languageCounts(editions, uiLang);
     const readerLang = marcLanguage(uiLang);
     const opened = editionKey ? editions.find(e => `/books/${e.key}` === editionKey) : null;
-    const best = opened ? opened.idx : pickBestEdition(editions, readerLang);
-    const bestEdition = best === null ? null : editions[best];
+    const best = opened
+        ? opened.idx
+        : pickBestEdition(
+              editions.map(e => editionForReader(e, printDisabled)),
+              readerLang
+          );
+    const bestEdition = best === null ? null : editionForReader(editions[best], printDisabled);
     const description = cleanDescription(work.description);
     const firstSentence =
         text(work.first_sentence) || bestEdition?.firstSentence || editions.find(e => e.lang === readerLang && e.firstSentence)?.firstSentence || '';

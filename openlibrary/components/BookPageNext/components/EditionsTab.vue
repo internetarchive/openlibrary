@@ -1,8 +1,10 @@
 <script setup>
 import { computed, inject } from 'vue';
 
-import { coverUrl, formatNumber, isReadable, readerHref } from '../book.js';
+import { canOpen, coverUrl, formatNumber, isReadable, siteFor } from '../book.js';
 import { AVAIL, AVAIL_SHORT, F, S, TRAITS } from '../strings.js';
+import EditionAccess from './EditionAccess.vue';
+import NotifyMe from './NotifyMe.vue';
 import ProvTag from './ProvTag.vue';
 
 const TIMELINE_LIMIT = 60;
@@ -65,16 +67,16 @@ const pickedMeta = computed(() => {
 const reasons = computed(() => {
     const e = picked.value;
     const inLanguage = e.lang === store.readerMarc;
-    const access = { read: S.readableNow, borrow: S.readableNow, wait: S.onLoanNow, pd: S.pdOnly, none: S.libraryOnly }[e.avail];
+    const access = isReadable(e) ? S.readableNow : { listen: S.listenNow, wait: S.onLoanNow }[e.avail] || S.libraryOnly;
     return [
         { text: inLanguage ? S.inYourLanguage : F.inLanguage(e.langName), good: inLanguage },
-        { text: e.ocaid ? S.scannedYes : S.scannedNo, good: !!e.ocaid },
-        { text: access, good: isReadable(e) }
-    ];
+        e.partner ? null : { text: e.ocaid ? S.scannedYes : S.scannedNo, good: !!e.ocaid },
+        { text: access, good: canOpen(e) }
+    ].filter(Boolean);
 });
 
 const isMine = computed(() => picked.value.idx === store.edition?.idx);
-const notified = computed(() => !!store.notified[book.value.id]);
+const site = computed(() => siteFor({ demo: book.value.demo }));
 const worldcatHref = computed(
     () => `https://search.worldcat.org/search?q=${encodeURIComponent(picked.value.isbn || `${picked.value.title} ${book.value.author}`)}`
 );
@@ -168,11 +170,11 @@ function setFilter(key, value) {
                     <button v-for="e in shown" :key="e.key" class="bpn-ed__card" :aria-pressed="e.idx === picked.idx" @click="filter.selected = e.idx">
                         <img v-if="e.cover" class="bpn-cover bpn-ed__cover" :src="coverUrl(e.cover)" alt="" loading="lazy" />
                         <span v-else class="bpn-cover bpn-ed__cover bpn-ed__cover--blank bpn-serif">{{ e.title }}</span>
-                        <span class="bpn-ed__rail" :class="{ 'bpn-ed__rail--ok': isReadable(e) }" aria-hidden="true"><span /></span>
+                        <span class="bpn-ed__rail" :class="{ 'bpn-ed__rail--ok': canOpen(e) }" aria-hidden="true"><span /></span>
                         <span class="bpn-ed__year">{{ e.year || S.undated }}</span>
                         <span class="bpn-ed__publisher bpn-sub">{{ e.publisher }}</span>
                         <span>{{ e.langName }}</span>
-                        <span class="bpn-badge" :class="{ 'bpn-badge--ok': isReadable(e) }">{{ AVAIL_SHORT[e.avail] }}</span>
+                        <span class="bpn-badge" :class="{ 'bpn-badge--ok': canOpen(e) }">{{ AVAIL_SHORT[e.avail] }}</span>
                     </button>
                 </div>
             </div>
@@ -201,7 +203,7 @@ function setFilter(key, value) {
                             <td>{{ e.format || S.notRecorded }}</td>
                             <td>{{ e.pages || S.notRecorded }}</td>
                             <td>
-                                <span class="bpn-badge" :class="{ 'bpn-badge--ok': isReadable(e) }">{{ AVAIL[e.avail] }}</span>
+                                <span class="bpn-badge" :class="{ 'bpn-badge--ok': canOpen(e) }">{{ AVAIL[e.avail] }}</span>
                             </td>
                         </tr>
                     </tbody>
@@ -225,30 +227,37 @@ function setFilter(key, value) {
                             <ol-icon :name="reason.good ? 'check' : 'minus'" size="sm" :label="reason.good ? S.yes : S.no" />{{ reason.text }}
                         </li>
                     </ul>
-                    <a :href="`/books/${picked.key}`">{{ S.editionRecord }}</a>
+                    <div class="bpn-ed__links">
+                        <a :href="`${site}/books/${picked.key}`">{{ S.editionRecord }}</a>
+                        <a :href="`${site}/books/${picked.key}/edit`" rel="nofollow">{{ S.editEdition }}</a>
+                    </div>
                 </div>
                 <div class="bpn-ed__actions">
-                    <ol-button v-if="isReadable(picked)" variant="primary" full-width :href="readerHref(picked.ocaid)">{{
-                        picked.avail === 'read' ? S.readThis : S.borrowThis
-                    }}</ol-button>
-                    <ol-button v-else-if="picked.avail === 'none'" full-width :href="worldcatHref">{{ S.findInLibrary }}</ol-button>
-                    <ol-toggle
-                        v-else
-                        variant="button"
-                        :label="notified ? S.notifyOn : S.notify"
-                        :checked="notified || null"
-                        @ol-toggle-change="store.notified[book.id] = $event.detail.checked"
-                    />
+                    <EditionAccess v-if="canOpen(picked) || (picked.ocaid && picked.avail !== 'pd')" :edition="picked" />
+                    <ol-button v-else full-width :href="worldcatHref">{{ S.findInLibrary }}</ol-button>
+                    <NotifyMe v-if="!canOpen(picked)" />
                     <span v-if="isMine" class="bpn-badge bpn-badge--ok bpn-ed__mine"><ol-icon name="check" size="sm" />{{ S.isMine }}</span>
                     <ol-button v-else full-width @click="store.myEdition[book.id] = picked.idx">{{ S.makeMine }}</ol-button>
-                    <span class="bpn-sub bpn-get__center">{{ S.mineNote }}</span>
+                    <span class="bpn-sub bpn-access__note">{{ S.mineNote }}</span>
                 </div>
             </div>
         </template>
+
+        <a class="bpn-ed__add" :href="`${site}/books/add?work=${book.workKey}`" rel="nofollow">{{ S.addEdition }}</a>
     </div>
 </template>
 
 <style>
+.bpn-ed__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-3xs) var(--spacing-lg);
+}
+
+.bpn-ed__add {
+    align-self: flex-start;
+}
+
 .bpn-ed__decades {
     display: flex;
     align-items: flex-end;

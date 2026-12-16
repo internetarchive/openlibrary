@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, provide, watch } from 'vue';
 
-import { TOGGLE_PARAM } from './BookPageNext/book.js';
+import { formatNumber, TOGGLE_PARAM } from './BookPageNext/book.js';
 import CastTab from './BookPageNext/components/CastTab.vue';
 import DetailsTab from './BookPageNext/components/DetailsTab.vue';
 import EditionsTab from './BookPageNext/components/EditionsTab.vue';
@@ -25,6 +25,8 @@ const props = defineProps({
     lang: { type: String, default: 'en' },
     /** Show one of the demo books ("pride", "dune", "silent") instead of the page's own. */
     demo: { type: String, default: '' },
+    /** "1" for a reader who qualifies for print-disabled access. */
+    printDisabled: { type: String, default: '' },
     /** Names and links for identifiers, classifications and record sources, as URL-encoded JSON. */
     catalogLabels: { type: String, default: '' }
 });
@@ -35,6 +37,7 @@ const store = createStore({
     workKey: props.workKey || query.get('work') || '',
     editionKey: props.editionKey,
     uiLang: props.lang,
+    printDisabled: !!props.printDisabled,
     catalogLabels: props.catalogLabels ? JSON.parse(decodeURIComponent(props.catalogLabels)) : {},
     demo: props.demo || query.get('demo') || (props.workKey || query.get('work') ? '' : 'pride')
 });
@@ -49,9 +52,18 @@ const tabs = computed(() => {
         { id: 'details', label: D.tab, show: b.editions.list.length > 0 },
         { id: 'inside', label: S.tabInside, show: true },
         { id: 'cast', label: b.cast?.tabLabel, show: !!b.cast },
-        { id: 'editions', label: S.tabEditions, show: b.editions.list.length > 0 },
+        {
+            id: 'editions',
+            label: S.tabEditions,
+            count: b.editions.total && formatNumber(b.editions.total, store.uiLang),
+            show: b.editions.list.length > 0
+        },
         { id: 'reception', label: S.tabReception, show: !!(b.rating?.dist || b.honours || b.reviews || b.quotes) },
-        { id: 'more', label: S.tabMore, show: !!(b.series.length || b.recs.items.length || store.lists[b.workKey]?.items.length || b.adaptations) }
+        {
+            id: 'more',
+            label: S.tabMore,
+            show: !!(b.series.length || b.recs.items.length || store.lists[b.workKey]?.items.length || b.adaptations)
+        }
     ].filter(tab => tab.show);
 });
 
@@ -114,6 +126,12 @@ onMounted(() => {
                     :checked="store.showSources || null"
                     @ol-toggle-change="store.showSources = $event.detail.checked"
                 />
+                <ol-toggle
+                    size="small"
+                    :label="S.notifySwitch"
+                    :checked="store.showNotify || null"
+                    @ol-toggle-change="store.showNotify = $event.detail.checked"
+                />
                 <ProvTag kind="catalog" />
                 <ProvTag kind="text" />
                 <ProvTag kind="sample" />
@@ -147,6 +165,7 @@ onMounted(() => {
                         @click="store.tab = t.id"
                     >
                         {{ t.label }}
+                        <span v-if="t.count" class="bpn-tab__count">{{ t.count }}</span>
                     </button>
                 </div>
                 <div :id="`bpn-panel-${tab}`" role="tabpanel" :aria-labelledby="`bpn-tab-${tab}`">
@@ -399,6 +418,10 @@ onMounted(() => {
     white-space: nowrap;
 }
 
+.bpn-badge ol-icon {
+    margin-inline-end: var(--spacing-2xs);
+}
+
 .bpn-badge--ok {
     color: var(--color-success-fg);
     background: var(--color-success-bg);
@@ -495,17 +518,32 @@ onMounted(() => {
 }
 
 .bpn-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
     margin-block-end: -1px;
     padding: var(--spacing-md) var(--spacing-3xs);
     border: 0;
     border-block-end: var(--border-width-heavy) solid transparent;
     background: none;
     font-family: var(--font-family-button);
-    font-size: var(--font-size-body-large);
+    font-size: var(--font-size-body-xlarge);
     font-weight: var(--font-weight-medium);
-    color: var(--color-text-secondary);
+    color: var(--color-text);
     white-space: nowrap;
     cursor: pointer;
+}
+
+.bpn-tab__count {
+    font-size: var(--font-size-body-medium);
+    font-weight: var(--font-weight-regular);
+    color: var(--color-text-secondary);
+}
+
+@media (max-width: 600px) {
+    .bpn-tab {
+        font-size: var(--font-size-body-large);
+    }
 }
 
 .bpn-tab[aria-selected='true'] {

@@ -1,9 +1,11 @@
 <script setup>
 import { computed, inject } from 'vue';
 
-import { coverUrl, formatNumber, isReadable, languageName, readerHref } from '../book.js';
+import { canOpen, coverUrl, formatNumber, isReadable, languageName, openHref, publicDomainDate } from '../book.js';
 import { DEMO_ES } from '../fixtures.js';
 import { F, S } from '../strings.js';
+import EditionAccess from './EditionAccess.vue';
+import NotifyMe from './NotifyMe.vue';
 import ProvTag from './ProvTag.vue';
 
 const store = inject('bookPage');
@@ -41,8 +43,11 @@ const meta = computed(() => {
     return [e.langName, e.format, e.pages ? F.pages(e.pages, num(e.pages)) : '', e.editionName].filter(Boolean).join(' · ');
 });
 
-const cannotWhy = computed(() => ({ pd: S.cannotPd, wait: S.cannotWait, none: S.cannotNone })[edition.value.avail]);
-const notified = computed(() => !!store.notified[book.value.id]);
+const publicDomain = computed(() => {
+    if (!edition.value || canOpen(edition.value)) return null;
+    const date = publicDomainDate(book.value, edition.value);
+    return date && new Intl.DateTimeFormat(store.uiLang, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+});
 
 const route = computed(() => {
     const code = store.readerMarc;
@@ -61,22 +66,16 @@ const route = computed(() => {
               : F.routeNone(language),
         alt: authored?.alt || '',
         hasReadable,
-        cta: hasReadable
-            ? spanishDemo.value
-                ? DEMO_ES.seeEditions
-                : F.routeCta(language)
-            : notified.value
-              ? spanishDemo.value
-                  ? DEMO_ES.notified
-                  : S.notifyOn
-              : authored?.cta || S.notify
+        cta: spanishDemo.value ? DEMO_ES.seeEditions : F.routeCta(language),
+        notify: authored?.cta || S.notify
     };
 });
 
 const listen = computed(() => {
     const l = book.value.listen;
-    if (!l) return null;
-    return { ...l, href: l.href || (canRead.value ? `${readerHref(edition.value.ocaid)}&_autoReadAloud=show` : null) };
+    // The main button already plays an audio edition, and only archive.org's own reader reads aloud.
+    if (!l || edition.value?.avail === 'listen' || (!l.href && edition.value?.partner)) return null;
+    return { ...l, href: l.href || (canRead.value ? `${openHref(edition.value, { demo: book.value.demo })}&_autoReadAloud=show` : null) };
 });
 
 const library = computed(() => (book.value.libs.length ? book.value.libs[store.library % book.value.libs.length] : null));
@@ -96,7 +95,7 @@ function showLanguage(code) {
 
 <template>
     <aside class="bpn-get" :aria-label="S.waysToGet">
-        <h2>{{ S.waysToGet }}</h2>
+        <h2 class="bpn-get__heading">{{ S.waysToGet }}</h2>
 
         <div v-if="route" class="bpn-get__route">
             <ol-icon name="globe" />
@@ -106,14 +105,7 @@ function showLanguage(code) {
                     <ol-button v-if="route.hasReadable" size="small" @click="store.showEditions({ lang: store.readerMarc })">
                         <span :lang="spanishDemo ? 'es' : null">{{ route.cta }}</span>
                     </ol-button>
-                    <ol-toggle
-                        v-else
-                        variant="button"
-                        size="small"
-                        :label="route.cta"
-                        :checked="notified || null"
-                        @ol-toggle-change="store.notified[book.id] = $event.detail.checked"
-                    />
+                    <NotifyMe v-else :label="route.notify" />
                     <span v-if="route.alt" class="bpn-sub">{{ route.alt }}</span>
                 </div>
             </div>
@@ -130,45 +122,33 @@ function showLanguage(code) {
                 </div>
             </div>
             <p class="bpn-meta">{{ why }} <button class="bpn-link" @click="store.showEditions()">{{ S.changeEdition }}</button></p>
-            <template v-if="canRead">
-                <ol-button variant="primary" size="large" full-width :href="readerHref(edition.ocaid)">
-                    <!-- A slot of the ol-button element, which v-slot cannot target. -->
-                    <!-- eslint-disable-next-line vue/no-deprecated-slot-attribute -->
-                    <ol-icon slot="icon-start" name="book-open" />
-                    {{ edition.avail === 'read' ? S.readFree : S.borrow }}
-                </ol-button>
-                <span class="bpn-meta bpn-get__center">{{ edition.avail === 'read' ? S.readSub : S.borrowSub }}</span>
-            </template>
-            <template v-else>
-                <p class="bpn-meta">{{ cannotWhy }}</p>
-                <ol-toggle
-                    variant="button"
-                    :label="notified ? S.notifyOn : S.notify"
-                    :checked="notified || null"
-                    @ol-toggle-change="store.notified[book.id] = $event.detail.checked"
-                />
-                <span class="bpn-meta bpn-get__center" :class="{ 'bpn-get__ok': notified }">{{ notified ? S.notifyOnNote : S.notifyOffNote }}</span>
-            </template>
+            <EditionAccess :edition="edition" large />
+            <div v-if="publicDomain" class="bpn-get__domain">
+                <div class="bpn-get__title"><ol-icon name="calendar" size="sm" /> {{ F.publicDomain(publicDomain) }}</div>
+                <p class="bpn-meta">{{ F.publicDomainWhy(book.year) }}</p>
+                <NotifyMe :note="S.publicDomainNotify" />
+            </div>
+            <NotifyMe v-else-if="!canOpen(edition)" :note="S.notifyOffNote" />
         </div>
 
         <div class="bpn-get__routes">
             <div v-if="listen" class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="headphones" /></span>
                 <span class="bpn-get__title">{{ listen.title }}</span>
-                <ol-button v-if="listen.href" :href="listen.href">{{ listen.action }}</ol-button>
+                <ol-button v-if="listen.href" size="small" :href="listen.href">{{ listen.action }}</ol-button>
                 <div class="bpn-get__detail bpn-meta">{{ listen.detail }} <ProvTag :kind="listen.tag" /></div>
             </div>
 
             <div v-if="library" class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="landmark" /></span>
                 <span class="bpn-get__title">{{ library.name }}</span>
-                <ol-button @click="store.library += 1">{{ S.changeLibrary }}</ol-button>
+                <ol-button size="small" @click="store.library += 1">{{ S.changeLibrary }}</ol-button>
                 <div class="bpn-get__detail bpn-meta">{{ library.detail }} <ProvTag kind="sample" /></div>
             </div>
             <div v-else class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="landmark" /></span>
                 <span class="bpn-get__title">{{ S.findInLibrary }}</span>
-                <ol-button :href="worldcatHref">{{ S.searchAction }}</ol-button>
+                <ol-button size="small" :href="worldcatHref">{{ S.searchAction }}</ol-button>
                 <div class="bpn-get__detail bpn-meta">{{ S.findInLibraryDetail }}</div>
             </div>
 
@@ -206,6 +186,13 @@ function showLanguage(code) {
     border: var(--border-card);
     border-radius: var(--border-radius-card);
     background: var(--color-surface);
+}
+
+/* A card title, so it matches the h3s in the other cards, not the section headings. */
+.bpn .bpn-get__heading {
+    font-family: var(--font-family-heading);
+    font-size: var(--font-size-title-medium);
+    font-weight: var(--font-weight-medium);
 }
 
 .bpn-get__route {
@@ -262,13 +249,12 @@ function showLanguage(code) {
     color: var(--color-text-heading);
 }
 
-.bpn-get__center {
-    text-align: center;
-    text-wrap: balance;
-}
-
-.bpn .bpn-get__ok {
-    color: var(--color-success-fg);
+.bpn-get__domain {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    padding-block-start: var(--spacing-md);
+    border-block-start: var(--border-divider);
 }
 
 .bpn-get__row {
@@ -280,17 +266,24 @@ function showLanguage(code) {
     border-block-start: var(--border-divider);
 }
 
+/* Keeps the button from setting the height of the title line. */
+.bpn-get__row > ol-button {
+    margin-block: calc(-1 * var(--spacing-xs));
+}
+
 .bpn-get__row:last-child {
     padding-block-end: 0;
 }
 
 .bpn-get__detail {
     grid-column: 2 / -1;
+    margin-block-start: var(--spacing-2xs);
 }
 
 .bpn-get__icon {
     display: flex;
-    flex: none;
+    grid-row: 1 / span 2;
+    align-self: start;
     align-items: center;
     justify-content: center;
     width: var(--control-height-large);

@@ -83,8 +83,8 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
         <div class="bpn-hero__identity">
             <div v-if="book.kindLine || book.series.length" class="bpn-hero__kind">
                 <span v-if="book.kindLine" class="bpn-overline">{{ book.kindLine }}</span>
-                <button v-for="s in book.series" :key="s.name" class="bpn-link" @click="store.tab = 'more'">
-                    {{ [s.pos && F.seriesPosition(s.pos, s.total && num(s.total)), s.name].filter(Boolean).join(' · ') }}
+                <button v-for="s in book.series" :key="s.name" class="bpn-series" @click="store.tab = 'more'">
+                    {{ F.seriesPlace(s.name, s.pos, s.total && num(s.total)) }}
                 </button>
             </div>
 
@@ -131,7 +131,8 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
             </div>
         </div>
 
-        <div v-if="book.tagGroups.length" class="bpn-hero__tags">
+        <div v-if="book.badges.length || book.tagGroups.length" class="bpn-hero__tags">
+            <TagRow v-if="book.badges.length" :label="S.awards" :items="book.badges" icon="star" />
             <TagRow
                 v-for="group in book.tagGroups"
                 :key="group.label"
@@ -139,9 +140,8 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
                 :items="group.items"
                 :href-for="book.tagsTag === 'catalog' ? subjectHref : null"
             />
-            <div v-if="book.tagsTag === 'sample' || store.showSources" class="bpn-hero__note">
+            <div v-if="book.tagGroups.length && store.showSources" class="bpn-hero__note">
                 <ProvTag :kind="book.tagsTag" />
-                <span v-if="book.tagsTag === 'sample'" class="bpn-sub">{{ S.tagsSample }}</span>
             </div>
         </div>
 
@@ -152,10 +152,6 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
                 <dd class="bpn-sub">{{ fact.sub }}</dd>
             </div>
         </dl>
-
-        <div v-if="book.badges.length" class="bpn-filters">
-            <span v-for="badge in book.badges" :key="badge" class="bpn-badge bpn-badge--warn"><ol-icon name="star" size="sm" />{{ badge }}</span>
-        </div>
     </div>
 </template>
 
@@ -192,8 +188,35 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 .bpn-hero__kind {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--spacing-sm) var(--spacing-md);
+    align-items: center;
+    gap: var(--spacing-2xs) var(--spacing-xs);
+    margin-block-end: calc(var(--spacing-2xs) - var(--spacing-md));
+}
+
+.bpn-hero__kind .bpn-overline {
+    margin-inline-end: var(--spacing-2xs);
+}
+
+.bpn-series {
+    max-width: 100%;
+    padding: var(--spacing-3xs) var(--spacing-sm);
+    border: 0;
+    border-radius: var(--border-radius-badge);
+    background: color-mix(in srgb, var(--ink-overlay) 9%, transparent);
+    font-family: var(--font-family-button);
+    font-size: var(--font-size-label-large);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-snug);
+    color: var(--color-text);
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .bpn-series:hover {
+        background: color-mix(in srgb, var(--ink-overlay) 14%, transparent);
+    }
 }
 
 .bpn .bpn-hero__title {
@@ -262,7 +285,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 
 .bpn-hero__lede {
     max-width: 64ch;
-    font-size: var(--font-size-body-large);
+    font-size: var(--font-size-body-medium);
     line-height: var(--line-height-normal);
     white-space: pre-line;
     text-wrap: pretty;
@@ -306,9 +329,5 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 
 .bpn-facts__item dd {
     margin: 0;
-}
-
-.bpn-badge ol-icon {
-    margin-inline-end: var(--spacing-2xs);
 }
 </style>

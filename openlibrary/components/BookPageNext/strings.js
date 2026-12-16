@@ -29,16 +29,20 @@ export const TRAITS = {
 export const AVAIL = {
     read: _('Read free'),
     borrow: _('Borrow'),
+    listen: _('Listen free'),
     wait: _('On loan'),
-    pd: _('Print-disabled access only'),
+    special: _('Special Access'),
+    pd: _('Not yet readable'),
     none: _('Catalog record only')
 };
 
 export const AVAIL_SHORT = {
     read: _('Read free'),
     borrow: _('Borrow'),
+    listen: _('Listen free'),
     wait: _('On loan'),
-    pd: _('Restricted'),
+    special: _('Special Access'),
+    pd: _('Not yet readable'),
     none: _('Not scanned')
 };
 
@@ -58,6 +62,7 @@ export const S = {
     thisBook: _('This book'),
     readerLanguage: _('Reader language'),
     provenance: _('Show where each piece comes from'),
+    notifySwitch: _('Show “Notify me” (not connected yet)'),
     backToCurrent: _('Back to the current page'),
 
     iOwn: _('I own this'),
@@ -65,7 +70,7 @@ export const S = {
     ownNote: _('On your shelf at home. We will stop suggesting where to buy it.'),
     summarySample: _('Summary generated from the text.'),
     summaryCatalog: _('Description from the catalog record.'),
-    tagsSample: _('Tags voted on by readers, seeded from the text.'),
+    awards: _('Awards'),
     showMore: _('Show more'),
     showLess: _('Show less'),
 
@@ -87,11 +92,22 @@ export const S = {
     borrow: _('Borrow'),
     readSub: _('Public domain. No account and no waitlist.'),
     borrowSub: _('Free with an Open Library account. One-hour loan, renewable.'),
-    cannotPd: _('This book has been scanned, but for now it is open only to readers with print disabilities.'),
+    cannotRead: _('This edition cannot be read here yet.'),
     cannotWait: _('Every copy of this edition is on loan right now.'),
     cannotNone: _('This edition is in the catalog but has not been scanned.'),
     noEditions: _('No editions of this book are in the catalog yet.'),
+    readLoan: _('Read'),
+    listen: _('Listen free'),
+    preview: _('Preview'),
+    special: _('Special Access'),
+    specialSub: _('Special ebook access from the Internet Archive for patrons with qualifying print disabilities'),
+    returnBook: _('Return book'),
+    joinWaitlist: _('Join Waitlist'),
+    leaveWaitlist: _('Leave waiting list'),
+    waitlistNext: _('You are next on the waiting list.'),
+    waitlistEmpty: _("You'll be next in line."),
     notify: _('Notify me when readable'),
+    publicDomainNotify: _('We can email you when it is ready to read here, which may be later than that date.'),
     notifyOn: _('We will email you'),
     notifyOnNote: _('You are on the list. One email, the day a copy opens up. Select again to cancel.'),
     notifyOffNote: _('One email when a copy can be borrowed or the book enters the public domain.'),
@@ -176,14 +192,16 @@ export const S = {
     scannedYes: _('Scanned, with searchable text'),
     scannedNo: _('Not scanned yet'),
     readableNow: _('Readable now'),
+    listenNow: _('Free to listen to now'),
     onLoanNow: _('On loan right now'),
-    pdOnly: _('Print-disabled access only'),
     libraryOnly: _('Find it in a library'),
     yes: _('Yes'),
     no: _('No'),
     readThis: _('Read this edition'),
     borrowThis: _('Borrow this edition'),
     editionRecord: _('Open the edition record'),
+    editEdition: _('Edit this edition'),
+    addEdition: _('Add another edition?'),
     makeMine: _('Make this my edition'),
     isMine: _('Shown at the top of the page'),
     mineNote: _('Your edition drives the main button at the top of the page.'),
@@ -208,10 +226,26 @@ export const S = {
 };
 
 export const F = {
+    fromPartner: provider => fmt(_('Free from %(provider)s. Opens on their site.'), { provider }),
+    previewPartner: provider => fmt(_('A preview from %(provider)s. Opens on their site.'), { provider }),
+    loanUntil: date => fmt(_('On loan to you until %(date)s.'), { date }),
+    waitlistSpot: (spot, size) => fmt(_('You are #%(spot)s of %(size)s on the waiting list.'), { spot, size }),
+    waitlistSize: count => fmt(_('Readers in line: %(count)s'), { count }),
+    publicDomain: date => fmt(_('Public domain on %(date)s'), { date }),
+    publicDomainWhy: year => fmt(_('First published in %(year)s, so its US copyright will have ended by then.'), { year }),
     coverAlt: title => fmt(_('Cover of %(title)s'), { title }),
     byAuthor: around(_('by %(author)s'), 'author'),
     firstPublished: year => fmt(_('first published %(year)s'), { year }),
     seriesPosition: (position, total) => (total ? fmt(_('Book %(position)s of %(total)s'), { position, total }) : fmt(_('Book %(position)s'), { position })),
+    /** @param {string|number} position As a librarian typed it: "3", "2.5", "1-7" or free text, which can't follow a "#". */
+    seriesPlace: (series, position, total) => {
+        if (!position) return series;
+        if (!/^\d+(\.\d+)?(\s*-\s*\d+)?$/.test(position)) return fmt(_('%(series)s: %(position)s'), { series, position });
+        // "1 of 1" is usually a series the catalog has barely started.
+        return total > 1 && /^\d+$/.test(position)
+            ? fmt(_('#%(position)s of %(total)s in %(series)s'), { position, total, series })
+            : fmt(_('#%(position)s in %(series)s'), { position, series });
+    },
     rated: rating => fmt(_('Rated %(rating)s out of 5'), { rating }),
     fromRatings: (n, count) => fmt(ngettext('from %(count)s rating', 'from %(count)s ratings', n), { count }),
     ratings: (n, count) => fmt(ngettext('%(count)s rating', '%(count)s ratings', n), { count }),
@@ -304,7 +338,26 @@ export const D = {
     pagination: _('Pagination'),
     dimensions: _('Dimensions'),
     weight: _('Weight'),
-    page: page => fmt(_('Page %(page)s'), { page })
+    page: page => fmt(_('Page %(page)s'), { page }),
+    download: _('Download catalog record:'),
+    citation: _('Wikipedia citation'),
+    citationIntro: _('Copy and paste this code into your Wikipedia page.'),
+    citationCopy: _('Copy citation'),
+    citationCopied: _('Copied'),
+    add: _('Add'),
+    description: _('Description'),
+    noDescription: _('This book has no description yet.'),
+    addDescription: _('Add a description'),
+    librarianTools: _('Librarian tools'),
+    syncOcaid: _('Sync Archive.org ID'),
+    viewOnArchive: _('View Book on Archive.org'),
+    /** The fields the "Add" drawer can fill in, each with its button's accessible name. */
+    fillFields: {
+        publish_date: _('Fill in publish date'),
+        publishers: _('Fill in publisher'),
+        languages: _('Fill in language'),
+        number_of_pages: _('Fill in page count')
+    }
 };
 
 /** Strings the live catalog adapter writes into the book object. */
@@ -321,8 +374,9 @@ export const LIVE = {
     openedEdition: _('This is the edition you opened.'),
     bestWhy: (inLanguage, avail) => {
         if (avail === 'read') return inLanguage ? _('In your language and free to read now.') : _('Free to read now.');
+        if (avail === 'listen') return inLanguage ? _('In your language and free to listen to now.') : _('Free to listen to now.');
         if (avail === 'borrow') return inLanguage ? _('In your language and free to borrow now.') : _('Free to borrow now.');
-        return inLanguage ? _('The closest match in your language. It cannot be read here yet.') : _('No edition can be read here yet.');
+        return inLanguage ? _('The closest match in your language.') : '';
     },
     listenFree: _('Listen free'),
     librivoxDetail: _('A LibriVox volunteer recording.'),

@@ -7,8 +7,12 @@ import { D } from './strings.js';
 const text = value => (typeof value === 'string' ? value : value?.value || '');
 const list = value => (value ? [value].flat().map(text).filter(Boolean) : []);
 const isHttp = url => /^https?:\/\//i.test(url || '');
-const row = (label, values) => ({ label, values: values.map(v => (typeof v === 'object' ? v : { text: String(v) })) });
-const filled = rows => rows.filter(r => r.values.length);
+/** With a `field` (a key of D.fillFields), the row is kept when empty, as a place to add the value. */
+const row = (label, values, field = null) => ({ label, field, values: values.map(v => (typeof v === 'object' ? v : { text: String(v) })) });
+const filled = rows => rows.filter(r => r.values.length || r.field);
+
+/** A recording has no page count. Mirrors is_audio in openlibrary/contribute/tasks.py. */
+const isAudio = edition => /audio|mp3|cassette|compact disc|^\s*cd\s*$/i.test(edition.physical_format || '');
 
 /** The edition's own fields that hold an identifier, in display order. */
 const IDENTIFIER_FIELDS = ['ocaid', 'isbn_10', 'isbn_13', 'lccn', 'oclc_numbers'];
@@ -95,10 +99,10 @@ export function buildDetails(edition, work, { labels = {}, uiLang = 'en', readab
         edition: filled([
             row(D.subtitle, list(edition.subtitle)),
             row(D.editionName, list(edition.edition_name)),
-            row(D.published, list(edition.publish_date)),
-            row(D.publisher, publishers),
+            row(D.published, list(edition.publish_date), 'publish_date'),
+            row(D.publisher, publishers, 'publishers'),
             row(D.publishedIn, list(edition.publish_places)),
-            row(D.language, languages(edition.languages)),
+            row(D.language, languages(edition.languages), 'languages'),
             row(D.byStatement, list(edition.by_statement)),
             ...(edition.contributors || []).map(c => row(c.role || D.contributors, list(c.name))),
             row(D.contributors, list(edition.contributions)),
@@ -111,7 +115,7 @@ export function buildDetails(edition, work, { labels = {}, uiLang = 'en', readab
         ]),
         physical: filled([
             row(D.format, list(edition.physical_format)),
-            row(D.pages, edition.number_of_pages ? [edition.number_of_pages] : []),
+            row(D.pages, edition.number_of_pages ? [edition.number_of_pages] : [], isAudio(edition) ? null : 'number_of_pages'),
             row(D.pagination, list(edition.pagination)),
             row(D.dimensions, list(edition.physical_dimensions)),
             row(D.weight, list(edition.weight))

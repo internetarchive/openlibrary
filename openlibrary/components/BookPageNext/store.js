@@ -4,14 +4,16 @@
  */
 import { computed, reactive } from 'vue';
 
-import { isReadable, marcLanguage, pickBestEdition } from './book.js';
+import { editionForReader, isReadable, marcLanguage, pickBestEdition } from './book.js';
 import { demoForWork, DEMOS } from './fixtures.js';
-import { fetchLists, fetchReading, loadLiveBook } from './live.js';
+import { fetchActions, fetchLists, fetchReading, loadLiveBook } from './live.js';
 
-export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels = {} }) {
+export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels = {}, printDisabled = false }) {
     const store = reactive({
         workKey,
         uiLang: uiLang || 'en',
+        // Whether the reader qualifies for print-disabled access. Nobody else is told about it.
+        printDisabled,
         // Names and links for identifiers, classifications and record sources, from the server's config.
         catalogLabels,
         // Which demo fixture is showing; null shows the page's own book from the live catalog.
@@ -24,12 +26,16 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         tab: 'details',
         // The ribbon's switch for the tags that say where each piece of content comes from.
         showSources: false,
+        // The ribbon's switch for the "Notify me" buttons, which save nothing yet.
+        showNotify: false,
         // Per-book choices, keyed by book id so switching demos keeps them apart.
         myEdition: {},
         owned: {},
         // The reader's shelf, rating and finish date, keyed by work key; absent until loaded.
         reading: {},
         notified: {},
+        // What the reader can do with each edition, keyed by edition key; absent until loaded.
+        actions: {},
         // Reader lists that hold the book, keyed by work key; absent until loaded.
         lists: {},
         library: 0,
@@ -37,7 +43,7 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
     });
 
     store.book = computed(() => (store.demoId ? DEMOS[store.demoId] : store.liveBook));
-    store.editions = computed(() => store.book?.editions.list || []);
+    store.editions = computed(() => (store.book?.editions.list || []).map(e => editionForReader(e, printDisabled)));
     store.readerMarc = computed(() => (store.lang === 'es' ? 'spa' : marcLanguage(store.uiLang.startsWith('es') ? 'en' : store.uiLang)));
 
     /** A readable edition in the reader's language, when the default edition is in another one. */
@@ -56,6 +62,15 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         const idx = store.pickedEdition ?? store.routedEdition ?? store.book.best;
         return idx === null ? null : store.editions[idx] || null;
     });
+
+    store.loadActions = async key => {
+        if (store.book.demo || store.actions[key]) return;
+        try {
+            store.actions[key] = await fetchActions(key);
+        } catch {
+            // The catalog's availability stands in, and the parts only the server knows are left out.
+        }
+    };
 
     store.resetFilter = (changes = {}) => {
         Object.assign(store.filter, { lang: 'all', trait: 'all', decade: null, selected: null }, changes);
@@ -112,7 +127,7 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         store.loading = true;
         store.failed = false;
         try {
-            store.liveBook = await loadLiveBook({ workKey, editionKey, uiLang: store.uiLang });
+            store.liveBook = await loadLiveBook({ workKey, editionKey, uiLang: store.uiLang, partners: catalogLabels.partners, printDisabled });
         } catch {
             store.failed = true;
         } finally {
