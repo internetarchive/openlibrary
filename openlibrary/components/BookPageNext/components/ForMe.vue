@@ -12,14 +12,23 @@ const hasLevel = computed(() => {
     const level = book.value.level;
     return !!(level && (level.lexile || level.fk || level.meters.length));
 });
-const shown = computed(() => !!(book.value.taste || hasLevel.value || book.value.fit || book.value.pulse));
+const hasMore = computed(() => !!(hasLevel.value || book.value.fit || book.value.pulse));
+// One sentence on its own doesn't answer "Is it for me?", so it goes without that heading and the card.
+const quoteOnly = computed(() => !hasMore.value && !!book.value.taste && book.value.taste.mode !== 'full');
 const tasteHref = computed(() => (store.edition && isReadable(store.edition) ? openHref(store.edition, { demo: book.value.demo }) : null));
 // The Lexile scale runs from about 200L to 1600L.
 const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.level.lexile - 200) / 1400) * 100)));
 </script>
 
 <template>
-    <section v-if="shown" class="bpn-section">
+    <section v-if="quoteOnly" class="bpn-section">
+        <div class="bpn-card__head">
+            <h2>{{ S.howItBegins }}</h2>
+            <ProvTag :kind="book.taste.tag" />
+        </div>
+        <blockquote class="bpn-quote bpn-serif">{{ book.taste.first }}</blockquote>
+    </section>
+    <section v-else-if="book.taste || hasMore" class="bpn-section">
         <h2>{{ S.forMe }}</h2>
         <div class="bpn-grid">
             <div v-if="book.taste" class="bpn-card bpn-card--wide">
@@ -142,6 +151,17 @@ const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.leve
 </template>
 
 <style>
+.bpn .bpn-quote {
+    max-width: 48ch;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--font-size-title-large);
+    line-height: var(--line-height-normal);
+    color: var(--color-text-heading);
+    text-wrap: pretty;
+}
+
 .bpn-taste {
     display: flex;
     flex: 1;

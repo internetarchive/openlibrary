@@ -147,9 +147,12 @@ export function publicDomainDate(book, edition, now = new Date()) {
 
 const AVAIL_RANK = { read: 5, borrow: 4, special: 4, listen: 3, wait: 2, pd: 0, none: 0 };
 
+const UNKNOWN_LANGUAGE = 'und';
+
 /**
  * The edition to offer first: one the reader can open now, in their language,
- * preferring recent printings with a cover.
+ * preferring recent printings with a cover. One in another language comes last,
+ * however easy it is to open, as they probably can't read it.
  *
  * @param {Array} editions
  * @param {string} language - MARC code of the reader's language
@@ -159,7 +162,8 @@ export function pickBestEdition(editions, language) {
     let best = null;
     let bestScore = -1;
     for (const e of editions) {
-        const score = AVAIL_RANK[e.avail] * 10 + (e.lang === language ? 6 : 0) + (e.cover ? 1 : 0) + (e.year ? Math.min(e.year, 2100) / 10000 : 0);
+        const languageScore = e.lang === language ? 106 : e.lang === UNKNOWN_LANGUAGE ? 100 : 0;
+        const score = languageScore + AVAIL_RANK[e.avail] * 10 + (e.cover ? 1 : 0) + (e.year ? Math.min(e.year, 2100) / 10000 : 0);
         if (score > bestScore) {
             best = e.idx;
             bestScore = score;

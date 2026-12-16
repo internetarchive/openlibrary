@@ -72,12 +72,12 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
 
     store.showsOpened = computed(() => !!store.edition && store.edition.idx === store.openedEdition);
 
-    /** One the reader can read now, when the edition they opened can't be. */
+    /** One in the reader's language that they can read now, when the edition they opened can't be. */
     store.betterEdition = computed(() => {
         if (!store.showsOpened) return null;
         if (opensNow(accessFor(store.edition, store.actions[store.edition.key], { demo: store.book.demo }))) return null;
         const best = store.editions[store.routedEdition ?? store.book.best];
-        return best && best.idx !== store.openedEdition && isReadable(best) ? best : null;
+        return best && best.idx !== store.openedEdition && best.lang === store.readerMarc && isReadable(best) ? best : null;
     });
 
     /** The work's own cover can be of any edition, in any language, so it only stands in for a missing one. */

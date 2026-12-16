@@ -49,8 +49,16 @@ describe('print-disabled access', () => {
 describe('pickBestEdition', () => {
     const edition = (idx, avail, lang, extra = {}) => ({ idx, avail, lang, year: 2000, cover: 1, ...extra });
 
-    test('prefers an edition the reader can open now over one in their language', () => {
-        expect(pickBestEdition([edition(0, 'pd', 'spa'), edition(1, 'borrow', 'eng')], 'spa')).toBe(1);
+    test('prefers an edition in the reader language over one in another that can be opened', () => {
+        expect(pickBestEdition([edition(0, 'wait', 'eng'), edition(1, 'borrow', 'chi')], 'eng')).toBe(0);
+    });
+
+    test('prefers one that can be opened when its language is not recorded', () => {
+        expect(pickBestEdition([edition(0, 'none', 'eng'), edition(1, 'borrow', 'und'), edition(2, 'read', 'chi')], 'eng')).toBe(1);
+    });
+
+    test('offers another language when there is nothing else', () => {
+        expect(pickBestEdition([edition(0, 'none', 'fre'), edition(1, 'borrow', 'fre')], 'eng')).toBe(1);
     });
 
     test('gives a restricted scan no edge over an edition in the reader language', () => {
@@ -280,6 +288,7 @@ describe('an edition opened on its own page', () => {
 
     test.each([
         ['it can be read too', [edition(0, 'borrow'), edition(1, 'read')]],
+        ['the only readable one is in another language', [edition(0, 'wait'), edition(1, 'borrow', 'chi')]],
         ['the best one cannot be read either', [edition(0, 'none'), edition(1, 'wait')]]
     ])('points nowhere when %s', (_name, editions) => {
         expect(storeWith(editions).betterEdition).toBeNull();

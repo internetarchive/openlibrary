@@ -30,7 +30,7 @@ const opening = computed(() => {
     }
     return {
         read: { icon: 'book-open', label: S.readFree, note: provider ? F.fromPartner(provider) : S.readSub },
-        borrow: { icon: 'book-open', label: S.borrow, note: provider ? F.fromPartner(provider) : S.borrowSub },
+        borrow: { icon: 'book-open', label: S.borrow, note: provider ? F.fromPartner(provider) : signedIn ? S.borrowSubSignedIn : S.borrowSub },
         listen: { icon: 'headphones', label: S.listen, note: F.fromPartner(provider) },
         preview: { icon: 'book-open', label: S.preview, note: F.previewPartner(provider) },
         special: { icon: 'book-open', label: S.special, note: S.specialSub }
@@ -44,6 +44,8 @@ const inLine = computed(() => {
     return size ? F.waitlistSize(num(size)) : S.waitlistEmpty;
 });
 
+// Checked out with no waitlist to join is how the Archive lends by the hour.
+const loanNote = computed(() => (access.value.kind === 'checked_out' ? S.onHourlyLoan : S.cannotWait));
 const onLoan = computed(() => !!waitlist.value || access.value.kind === 'checked_out' || props.edition.avail === 'wait');
 </script>
 
@@ -72,7 +74,7 @@ const onLoan = computed(() => !!waitlist.value || access.value.kind === 'checked
         </template>
 
         <template v-else>
-            <p class="bpn-meta">{{ S.cannotWait }}</p>
+            <p class="bpn-meta">{{ loanNote }}</p>
             <template v-if="waitlist">
                 <ol-button v-if="!signedIn" full-width :href="loginHref">{{ S.joinWaitlist }}</ol-button>
                 <form v-else method="post" :action="waitlist.url">

@@ -25,7 +25,7 @@ const label = computed(() => {
     if (opened.value) return '';
     if (picked.value) return S.yourEdition;
     if (routed.value) return spanishDemo.value ? DEMO_ES.edition : S.languageEdition;
-    return S.bestEdition;
+    return edition.value?.lang === store.readerMarc ? S.bestEdition : '';
 });
 
 const why = computed(() => {
@@ -43,12 +43,10 @@ function titleOf(e) {
 const better = computed(() => {
     const e = store.betterEdition;
     if (!e) return null;
-    const inLanguage = e.lang === store.readerMarc;
     return {
         title: titleOf(e),
         href: workHref(`/books/${e.key}`, { demo: book.value.demo }),
-        language: inLanguage ? '' : e.langName,
-        why: LIVE.bestWhy(inLanguage, e.avail)
+        why: LIVE.bestWhy(true, e.avail)
     };
 });
 
@@ -141,7 +139,6 @@ function showLanguage(code) {
             <div v-if="better" class="bpn-get__better">
                 <div class="bpn-overline bpn-get__label">{{ S.bestEdition }}</div>
                 <a :href="better.href">{{ better.title }}</a>
-                <div v-if="better.language" class="bpn-meta">{{ better.language }}</div>
                 <div v-if="better.why" class="bpn-meta">{{ better.why }}</div>
             </div>
             <div v-if="publicDomain" class="bpn-get__domain">

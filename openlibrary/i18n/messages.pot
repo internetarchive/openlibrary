@@ -8679,7 +8679,15 @@ msgid "Free with an Open Library account. One-hour loan, renewable."
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "One-hour loan, renewable."
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Every copy of this edition is on loan right now."
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "On loan right now. One-hour loans have no waitlist, so check back soon."
 msgstr ""
 
 #: BookPageNext/strings.js
