@@ -90,15 +90,13 @@ class Settings(YamlFileSettings):
     infobase__use_transaction_details_table: bool = True
 
     # Different in each environment: where each service is, and whether this is production. No
-    # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
-    # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
+    # defaults, so a host that sets none of these env vars keeps its YAML values.
     servername: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
     affiliate_server: str | None = None
     job_metrics_url: str | None = None
-    memcache_servers: list[str] | None = None
     no_proxy_addresses: list[str] | None = None
     lenny_redirect_uri: str | None = None
     graphite_base_url: str | None = None

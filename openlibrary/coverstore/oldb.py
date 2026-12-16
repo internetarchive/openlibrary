@@ -6,7 +6,6 @@ import json
 import web
 
 from openlibrary.coverstore import config
-from openlibrary.utils import olmemcache
 
 __all__ = ["get", "query"]
 
@@ -23,16 +22,6 @@ def get_db():
     if _db is None and config.get("ol_db_parameters"):
         _db = web.database(**config.ol_db_parameters)
     return _db
-
-
-_memcache = None
-
-
-def get_memcache():
-    global _memcache
-    if _memcache is None and config.get("ol_memcache_servers"):
-        _memcache = olmemcache.Client(config.ol_memcache_servers)
-    return _memcache
 
 
 @functools.cache
@@ -58,12 +47,6 @@ def query(key, value):
 
 
 def get(key):
-    # try memcache
-    if memcache := get_memcache():
-        json_data = memcache.get(key)
-        if json_data:
-            return json.loads(json_data)
-
     # try db
     db = get_db()
     try:

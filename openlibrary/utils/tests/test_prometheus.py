@@ -114,9 +114,11 @@ def app(registry, monkeypatch):
             if name == "librarian":  # as setup_contextvars and then the page header would
                 visitor.set(Visitor(user_key="/people/alice", is_librarian=True))
             if name == "backends":
-                for stat in ("memcache.get", "memcache.get_multi", "infobase"):
-                    stats.begin(stat)
-                    stats.end()
+                stats.begin("infobase")
+                stats.end()
+                for _ in range(2):
+                    with server_timing.timed("valkey"):
+                        pass
                 stats.begin("archive.org")  # as ia.get_api_response does
                 with server_timing.timed("ia-metadata"):
                     pass
@@ -265,8 +267,6 @@ def backend_sample(name, server, backend):
     ("name", "expected"),
     [
         ("infobase", "infobase"),
-        ("memcache", "memcache"),
-        ("memcache.set_multi", "memcache"),
         ("valkey", "valkey"),
         ("db", "db"),
         ("db-legacy", "db"),
@@ -302,7 +302,7 @@ def test_record_backend_times_observes_each_backend_once_per_request():
 
 
 def test_webpy_records_backend_times(app):
-    backends = ("memcache", "infobase", "ia", "solr")
+    backends = ("valkey", "infobase", "ia", "solr")
     before = {b: (backend_sample("ol_request_backend_seconds_count", "webpy", b), backend_sample("ol_request_backend_calls_total", "webpy", b)) for b in backends}
 
     app.request("/things/backends")
@@ -310,5 +310,5 @@ def test_webpy_records_backend_times(app):
 
     assert {b: backend_sample("ol_request_backend_seconds_count", "webpy", b) - before[b][0] for b in backends} == dict.fromkeys(backends, 1)
     calls = {b: backend_sample("ol_request_backend_calls_total", "webpy", b) - before[b][1] for b in backends}
-    assert calls == {"memcache": 2, "infobase": 1, "ia": 1, "solr": 1}
+    assert calls == {"valkey": 2, "infobase": 1, "ia": 1, "solr": 1}
     assert server_timing._current.get() is None  # reset after the request

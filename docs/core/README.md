@@ -163,7 +163,7 @@ make test                # All tests
 
 ## Performance
 
-Infobase document reads use the Valkey document cache when `infobase_cache_to_valkey` is on, or Memcached when it is off and `memcache_servers` is set, and read from Postgres on a cache miss. FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
+Infobase document reads use the Valkey document cache when `infobase_cache_to_valkey` is enabled. They read from Postgres on a cache miss or when document caching is disabled. FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
 
 ## Related Processes
 
@@ -185,7 +185,7 @@ Infobase document reads use the Valkey document cache when `infobase_cache_to_va
 
 ## Dependencies
 
-**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Valkey (and Memcached wherever `memcache_servers` is still set) — see [[infrastructure]]
+**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Valkey — see [[infrastructure]]
 **Depended on by:** all other domains — they all sit on top of this routing and type system.
 
 ## Provisioning / Services

@@ -106,8 +106,6 @@ services:
       - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
       - COVERSTORE_LOOKUP_DISK_CACHE=true
-      # No memcached: lookups that miss the disk cache read Postgres.
-      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
@@ -302,7 +300,6 @@ services:
       - OSP_DUMP=1
       # The updater reads committed documents directly from Postgres.
       - OL_INFOBASE_CACHE_TO_VALKEY=false
-      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
