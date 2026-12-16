@@ -1,7 +1,7 @@
 """Page view counts in Valkey, for a scheduled job to drain into the page view store.
 
-A page view is a GET of an HTML page that answered 200, other than a prefetch, a script's fetch or a file under
-``/static/``. Each adds one to a field of the hash for its 5-minute window, ``pv:5m:YYYYMMDDHHMM`` (UTC). The field is
+A page view is a GET of an HTML page that answered 200, other than a prefetch, a script's fetch, the bot check page or a file
+under ``/static/``. Each adds one to a field of the hash for its 5-minute window, ``pv:5m:YYYYMMDDHHMM`` (UTC). The field is
 ``page_type|page_key|work_key|edition_key|agent|logged_in|referer``:
 
 * ``page_type``: ``work``, ``edition``, ``author``, ``list``, ``subject``, ``home``, ``search`` or ``other``.
@@ -82,7 +82,7 @@ _MAX_KEY = 100
 
 
 def is_page_view(method: str, status: str, content_type: str, path: str, headers: Mapping[str, str]) -> bool:
-    if method != "GET" or status != "200" or not content_type.lower().startswith("text/html") or path.startswith("/static/"):
+    if method != "GET" or status != "200" or not content_type.lower().startswith("text/html") or path.startswith("/static/") or path == "/verify_human":
         return False
     # Pages fetched by the service worker arrive with Sec-Fetch-Dest "empty", so go by the mode
     if headers.get("sec-fetch-mode", "navigate") != "navigate" or headers.get("sec-fetch-dest") in _FRAMES:
