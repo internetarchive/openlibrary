@@ -5,6 +5,7 @@ import {
     deriveTraits,
     fitCount,
     openHref,
+    marcLanguage,
     partnerFor,
     pickBestEdition,
     publicDomainDate,
@@ -47,14 +48,32 @@ describe('print-disabled access', () => {
 });
 
 describe('pickBestEdition', () => {
+describe('marcLanguage', () => {
+    test.each([
+        ['pl', 'pol'],
+        ['nl', 'dut'],
+        ['es-MX', 'spa'],
+        ['', 'eng'],
+        ['xx', 'eng']
+    ])('%s is %s', (uiLang, expected) => {
+        expect(marcLanguage(uiLang)).toBe(expected);
+    });
+});
+
     const edition = (idx, avail, lang, extra = {}) => ({ idx, avail, lang, year: 2000, cover: 1, ...extra });
 
     test('prefers an edition in the reader language over one in another that can be opened', () => {
         expect(pickBestEdition([edition(0, 'wait', 'eng'), edition(1, 'borrow', 'chi')], 'eng')).toBe(0);
     });
 
-    test('prefers one that can be opened when its language is not recorded', () => {
-        expect(pickBestEdition([edition(0, 'none', 'eng'), edition(1, 'borrow', 'und'), edition(2, 'read', 'chi')], 'eng')).toBe(1);
+    test('prefers an edition in the reader language over an open one whose language is not recorded', () => {
+        expect(pickBestEdition([edition(0, 'none', 'eng', { cover: null, year: null }), edition(1, 'read', 'und')], 'eng')).toBe(0);
+    });
+
+    test('prefers one whose language is not recorded over an open one in another language, for an English reader only', () => {
+        const editions = [edition(0, 'none', 'und'), edition(1, 'borrow', 'chi')];
+        expect(pickBestEdition(editions, 'eng')).toBe(0);
+        expect(pickBestEdition(editions, 'swe')).toBe(1);
     });
 
     test('offers another language when there is nothing else', () => {

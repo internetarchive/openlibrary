@@ -2,35 +2,18 @@
  * Helpers shared by the demo fixtures and the live catalog adapter. Both produce
  * the same book object, so the sections never need to know where it came from.
  */
+import { siteLanguageToMarc } from '../../plugins/openlibrary/js/search-modal/constants.js';
 import CONFIGS from '../configs.js';
 
 /** The query parameter that switches a book page to this view. */
 export const TOGGLE_PARAM = 'next';
 
-/** Open Library's interface language codes mapped to the MARC codes editions carry. */
-const MARC_LANGUAGE = {
-    en: 'eng',
-    es: 'spa',
-    fr: 'fre',
-    de: 'ger',
-    it: 'ita',
-    pt: 'por',
-    ru: 'rus',
-    zh: 'chi',
-    ja: 'jpn',
-    hi: 'hin',
-    uk: 'ukr',
-    cs: 'cze',
-    hr: 'hrv',
-    te: 'tel',
-    ar: 'ara'
-};
-
 // Intl only knows the terminology codes; MARC uses the bibliographic ones.
 const BIBLIOGRAPHIC_TO_TERMINOLOGY = { fre: 'fra', ger: 'deu', chi: 'zho', cze: 'ces', dut: 'nld', gre: 'ell', rum: 'ron', per: 'fas', wel: 'cym', ice: 'isl' };
 
+/** The MARC code editions carry for one of the site's interface languages. */
 export function marcLanguage(uiLang) {
-    return MARC_LANGUAGE[(uiLang || 'en').slice(0, 2)] || 'eng';
+    return siteLanguageToMarc((uiLang || 'en').slice(0, 2)) || 'eng';
 }
 
 /** A language's name in the page's language, or the code itself when the browser has no name for it. */
@@ -150,9 +133,10 @@ const AVAIL_RANK = { read: 5, borrow: 4, special: 4, listen: 3, wait: 2, pd: 0, 
 const UNKNOWN_LANGUAGE = 'und';
 
 /**
- * The edition to offer first: one the reader can open now, in their language,
- * preferring recent printings with a cover. One in another language comes last,
- * however easy it is to open, as they probably can't read it.
+ * The edition to offer first: one in the reader's language, however easy others are to
+ * open, as they probably can't read those. A language that isn't recorded is usually
+ * English, so it comes next for an English reader. Among equals, one they can open now,
+ * preferring recent printings with a cover.
  *
  * @param {Array} editions
  * @param {string} language - MARC code of the reader's language
@@ -162,7 +146,7 @@ export function pickBestEdition(editions, language) {
     let best = null;
     let bestScore = -1;
     for (const e of editions) {
-        const languageScore = e.lang === language ? 106 : e.lang === UNKNOWN_LANGUAGE ? 100 : 0;
+        const languageScore = e.lang === language ? 200 : e.lang === UNKNOWN_LANGUAGE && language === 'eng' ? 100 : 0;
         const score = languageScore + AVAIL_RANK[e.avail] * 10 + (e.cover ? 1 : 0) + (e.year ? Math.min(e.year, 2100) / 10000 : 0);
         if (score > bestScore) {
             best = e.idx;
