@@ -126,10 +126,10 @@ function showLanguage(code) {
                 <div>
                     <div class="bpn-overline bpn-get__label">{{ label }}</div>
                     <div class="bpn-get__title">{{ title }}</div>
-                    <div class="bpn-sub">{{ meta }}</div>
+                    <div class="bpn-meta">{{ meta }}</div>
                 </div>
             </div>
-            <p class="bpn-get__why">{{ why }} <button class="bpn-link" @click="store.showEditions()">{{ S.changeEdition }}</button></p>
+            <p class="bpn-meta">{{ why }} <button class="bpn-link" @click="store.showEditions()">{{ S.changeEdition }}</button></p>
             <template v-if="canRead">
                 <ol-button variant="primary" size="large" full-width :href="readerHref(edition.ocaid)">
                     <!-- A slot of the ol-button element, which v-slot cannot target. -->
@@ -137,76 +137,58 @@ function showLanguage(code) {
                     <ol-icon slot="icon-start" name="book-open" />
                     {{ edition.avail === 'read' ? S.readFree : S.borrow }}
                 </ol-button>
-                <span class="bpn-sub bpn-get__center">{{ edition.avail === 'read' ? S.readSub : S.borrowSub }}</span>
+                <span class="bpn-meta bpn-get__center">{{ edition.avail === 'read' ? S.readSub : S.borrowSub }}</span>
             </template>
             <template v-else>
-                <p class="bpn-get__why">{{ cannotWhy }}</p>
+                <p class="bpn-meta">{{ cannotWhy }}</p>
                 <ol-toggle
                     variant="button"
                     :label="notified ? S.notifyOn : S.notify"
                     :checked="notified || null"
                     @ol-toggle-change="store.notified[book.id] = $event.detail.checked"
                 />
-                <span class="bpn-sub bpn-get__center" :class="{ 'bpn-get__ok': notified }">{{ notified ? S.notifyOnNote : S.notifyOffNote }}</span>
+                <span class="bpn-meta bpn-get__center" :class="{ 'bpn-get__ok': notified }">{{ notified ? S.notifyOnNote : S.notifyOffNote }}</span>
             </template>
         </div>
 
         <div class="bpn-get__routes">
             <div v-if="listen" class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="headphones" /></span>
-                <div class="bpn-get__rowbody">
-                    <div class="bpn-get__rowhead">
-                        <span class="bpn-get__title">{{ listen.title }}</span>
-                        <ProvTag :kind="listen.tag" />
-                    </div>
-                    <div class="bpn-sub">{{ listen.detail }}</div>
-                </div>
+                <span class="bpn-get__title">{{ listen.title }}</span>
                 <ol-button v-if="listen.href" :href="listen.href">{{ listen.action }}</ol-button>
+                <div class="bpn-get__detail bpn-meta">{{ listen.detail }} <ProvTag :kind="listen.tag" /></div>
             </div>
 
             <div v-if="library" class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="landmark" /></span>
-                <div class="bpn-get__rowbody">
-                    <div class="bpn-get__rowhead">
-                        <span class="bpn-get__title">{{ library.name }}</span>
-                        <ProvTag kind="sample" />
-                    </div>
-                    <div class="bpn-sub">{{ library.detail }}</div>
-                </div>
+                <span class="bpn-get__title">{{ library.name }}</span>
                 <ol-button @click="store.library += 1">{{ S.changeLibrary }}</ol-button>
+                <div class="bpn-get__detail bpn-meta">{{ library.detail }} <ProvTag kind="sample" /></div>
             </div>
             <div v-else class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="landmark" /></span>
-                <div class="bpn-get__rowbody">
-                    <span class="bpn-get__title">{{ S.findInLibrary }}</span>
-                    <div class="bpn-sub">{{ S.findInLibraryDetail }}</div>
-                </div>
+                <span class="bpn-get__title">{{ S.findInLibrary }}</span>
                 <ol-button :href="worldcatHref">{{ S.searchAction }}</ol-button>
+                <div class="bpn-get__detail bpn-meta">{{ S.findInLibraryDetail }}</div>
             </div>
 
             <div v-if="!store.owned[book.id]" class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="store" /></span>
-                <div class="bpn-get__rowbody">
-                    <span class="bpn-get__title">{{ S.buy }}</span>
-                    <div class="bpn-get__links">
-                        <a v-for="shop in shops" :key="shop.name" :href="shop.href">{{ shop.name }}</a>
-                    </div>
+                <span class="bpn-get__title">{{ S.buy }}</span>
+                <div class="bpn-get__detail bpn-get__links">
+                    <a v-for="shop in shops" :key="shop.name" :href="shop.href">{{ shop.name }}</a>
                 </div>
             </div>
 
             <div v-if="book.langs.length" class="bpn-get__row">
                 <span class="bpn-get__icon"><ol-icon name="globe" /></span>
-                <div class="bpn-get__rowbody">
-                    <div class="bpn-get__rowhead">
-                        <span class="bpn-get__title">{{ S.otherLanguages }}</span>
-                        <ProvTag kind="catalog" />
-                    </div>
-                    <div class="bpn-get__links">
-                        <button v-for="l in book.langs" :key="l.code" class="bpn-link" @click="showLanguage(l.code)">
-                            {{ l.name }} <span class="bpn-sub">{{ num(l.count) }}</span>
-                        </button>
-                        <span v-if="book.moreLangs" class="bpn-sub">{{ F.andMore(book.moreLangs, num(book.moreLangs)) }}</span>
-                    </div>
+                <span class="bpn-get__title">{{ S.otherLanguages }}</span>
+                <div class="bpn-get__detail bpn-get__links">
+                    <button v-for="l in book.langs" :key="l.code" class="bpn-link" @click="showLanguage(l.code)">
+                        {{ l.name }} <span class="bpn-meta">{{ num(l.count) }}</span>
+                    </button>
+                    <span v-if="book.moreLangs" class="bpn-meta">{{ F.andMore(book.moreLangs, num(book.moreLangs)) }}</span>
+                    <ProvTag kind="catalog" />
                 </div>
             </div>
         </div>
@@ -216,7 +198,7 @@ function showLanguage(code) {
 <style>
 .bpn-get {
     display: flex;
-    flex: 1 1 320px;
+    flex: 1 1 clamp(320px, 29vw, 360px);
     flex-direction: column;
     gap: var(--spacing-md);
     max-width: 400px;
@@ -280,12 +262,9 @@ function showLanguage(code) {
     color: var(--color-text-heading);
 }
 
-.bpn-get__why {
-    color: var(--color-text-secondary);
-}
-
 .bpn-get__center {
     text-align: center;
+    text-wrap: balance;
 }
 
 .bpn .bpn-get__ok {
@@ -293,15 +272,20 @@ function showLanguage(code) {
 }
 
 .bpn-get__row {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--spacing-md);
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    column-gap: var(--spacing-md);
     padding-block: var(--spacing-md);
     border-block-start: var(--border-divider);
 }
 
 .bpn-get__row:last-child {
     padding-block-end: 0;
+}
+
+.bpn-get__detail {
+    grid-column: 2 / -1;
 }
 
 .bpn-get__icon {
@@ -319,13 +303,6 @@ function showLanguage(code) {
 .bpn-get__rowbody {
     flex: 1;
     min-width: 0;
-}
-
-.bpn-get__rowhead {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-sm);
 }
 
 .bpn-get__links {

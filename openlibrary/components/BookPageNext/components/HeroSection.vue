@@ -80,39 +80,44 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
     </div>
 
     <div class="bpn-hero">
-        <div v-if="book.kindLine || book.series.length" class="bpn-hero__kind">
-            <span v-if="book.kindLine" class="bpn-overline">{{ book.kindLine }}</span>
-            <button v-for="s in book.series" :key="s.name" class="bpn-link bpn-badge bpn-badge--info" @click="store.tab = 'more'">
-                {{ [s.pos && F.seriesPosition(s.pos, s.total && num(s.total)), s.name].filter(Boolean).join(' · ') }}
-            </button>
-        </div>
+        <div class="bpn-hero__identity">
+            <div v-if="book.kindLine || book.series.length" class="bpn-hero__kind">
+                <span v-if="book.kindLine" class="bpn-overline">{{ book.kindLine }}</span>
+                <button v-for="s in book.series" :key="s.name" class="bpn-link" @click="store.tab = 'more'">
+                    {{ [s.pos && F.seriesPosition(s.pos, s.total && num(s.total)), s.name].filter(Boolean).join(' · ') }}
+                </button>
+            </div>
 
-        <div>
-            <h1 class="bpn-hero__title">{{ book.title }}</h1>
-            <p v-if="book.author" class="bpn-hero__byline">
-                {{ F.byAuthor.before }}<a :href="authorHref">{{ book.author }}</a>{{ F.byAuthor.after }}
-                <span class="bpn-hero__dates">
-                    <template v-if="book.authorYears">({{ book.authorYears }})</template>
-                    <template v-if="book.year"> · {{ F.firstPublished(book.year) }}</template>
-                </span>
-            </p>
-        </div>
+            <div>
+                <h1 class="bpn-hero__title">{{ book.title }}</h1>
+                <p v-if="book.author" class="bpn-hero__byline">
+                    {{ F.byAuthor.before }}<a :href="authorHref">{{ book.author }}</a>{{ F.byAuthor.after }}
+                    <span class="bpn-hero__dates">
+                        <template v-if="book.authorYears">({{ book.authorYears }})</template>
+                        <template v-if="book.year"> · {{ F.firstPublished(book.year) }}</template>
+                    </span>
+                </p>
+            </div>
 
-        <div v-if="book.rating || counts.length" class="bpn-hero__social">
-            <span v-if="book.rating" class="bpn-hero__rating">
-                <span class="bpn-stars" role="img" :aria-label="F.rated(book.rating.avg)">
-                    <span class="bpn-stars__row">
-                        <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
+            <div v-if="book.rating || counts.length" class="bpn-hero__social">
+                <span v-if="book.rating" class="bpn-hero__rating">
+                    <span class="bpn-stars" role="img" :aria-label="F.rated(book.rating.avg)">
+                        <span class="bpn-stars__row">
+                            <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
+                        </span>
+                        <span class="bpn-stars__row bpn-stars__row--on" :style="{ width: `${(book.rating.avg / 5) * 100}%` }">
+                            <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
+                        </span>
                     </span>
-                    <span class="bpn-stars__row bpn-stars__row--on" :style="{ width: `${(book.rating.avg / 5) * 100}%` }">
-                        <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
-                    </span>
+                    <strong>{{ book.rating.avg.toFixed(2) }}</strong>
+                    <span class="bpn-hero__muted">{{ F.fromRatings(book.rating.count, num(book.rating.count)) }}</span>
+                    <ProvTag kind="catalog" />
                 </span>
-                <strong>{{ book.rating.avg.toFixed(2) }}</strong>
-                <span class="bpn-hero__muted">{{ F.fromRatings(book.rating.count, num(book.rating.count)) }}</span>
-            </span>
-            <span v-for="(c, i) in counts" :key="i" class="bpn-hero__muted"> {{ c.before }}<strong>{{ c.value }}</strong>{{ c.after }} </span>
-            <ProvTag kind="catalog" />
+                <span v-if="counts.length" class="bpn-hero__counts">
+                    <span v-for="(c, i) in counts" :key="i"> {{ c.before }}<strong>{{ c.value }}</strong>{{ c.after }} </span>
+                    <ProvTag v-if="!book.rating" kind="catalog" />
+                </span>
+            </div>
         </div>
 
         <div v-if="book.summary" class="bpn-hero__summary">
@@ -120,7 +125,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
                 <p class="bpn-hero__lede">{{ book.summary.text }}</p>
             </ol-read-more>
             <p v-else class="bpn-hero__lede">{{ book.summary.text }}</p>
-            <div class="bpn-hero__note">
+            <div v-if="book.summary.tag === 'sample' || store.showSources" class="bpn-hero__note">
                 <ProvTag :kind="book.summary.tag" />
                 <span class="bpn-sub">{{ book.summary.tag === 'sample' ? S.summarySample : S.summaryCatalog }}</span>
             </div>
@@ -134,7 +139,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
                 :items="group.items"
                 :href-for="book.tagsTag === 'catalog' ? subjectHref : null"
             />
-            <div class="bpn-hero__note">
+            <div v-if="book.tagsTag === 'sample' || store.showSources" class="bpn-hero__note">
                 <ProvTag :kind="book.tagsTag" />
                 <span v-if="book.tagsTag === 'sample'" class="bpn-sub">{{ S.tagsSample }}</span>
             </div>
@@ -157,13 +162,14 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 <style>
 .bpn-hero__aside {
     display: flex;
-    flex: 0 0 180px;
+    flex: none;
+    width: clamp(180px, 17vw, 216px);
     flex-direction: column;
     gap: var(--spacing-sm);
 }
 
 .bpn-hero__cover {
-    width: 180px;
+    width: 100%;
     height: auto;
     min-height: 120px;
     margin-block-end: var(--spacing-xs);
@@ -173,37 +179,45 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
     display: flex;
     flex: 999 1 320px;
     flex-direction: column;
-    gap: var(--spacing-lg);
+    gap: var(--spacing-2xl);
     min-width: 0;
+}
+
+.bpn-hero__identity {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
 }
 
 .bpn-hero__kind {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--spacing-sm) var(--spacing-md);
 }
 
 .bpn .bpn-hero__title {
     font-family: var(--font-family-title);
-    font-size: var(--font-size-display-medium);
-    font-weight: var(--font-weight-medium);
+    font-size: var(--font-size-headline-large);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-display);
     color: var(--color-text-heading);
     text-wrap: balance;
 }
 
 .bpn-hero__byline {
-    margin-block-start: var(--spacing-sm);
-    font-size: var(--font-size-body-xlarge);
+    margin-block-start: var(--spacing-2xs);
+    font-size: var(--font-size-body-large);
 }
 
 .bpn-hero__dates,
+.bpn-hero__counts,
 .bpn-hero__muted {
     color: var(--color-text-secondary);
 }
 
-.bpn-hero__social {
+.bpn-hero__social,
+.bpn-hero__counts {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -249,8 +263,9 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 .bpn-hero__lede {
     max-width: 64ch;
     font-size: var(--font-size-body-large);
-    line-height: var(--line-height-relaxed);
+    line-height: var(--line-height-normal);
     white-space: pre-line;
+    text-wrap: pretty;
 }
 
 .bpn-hero__note {
@@ -263,7 +278,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 .bpn .bpn-facts {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--spacing-md) 0;
+    gap: var(--spacing-md) var(--spacing-xl);
     margin: 0;
     padding-block: var(--spacing-md);
     border-block: var(--border-divider);
@@ -271,9 +286,22 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 
 .bpn-facts__item {
     display: flex;
-    flex: 1 1 120px;
+    flex: 1 1 auto;
     flex-direction: column;
-    padding-inline-end: var(--spacing-md);
+    gap: var(--spacing-3xs);
+}
+
+.bpn-facts .bpn-figure {
+    font-size: var(--font-size-title-medium);
+    white-space: nowrap;
+}
+
+/* Too narrow for four across, so pair them up and keep the columns aligned. */
+@media (max-width: 1100px) {
+    .bpn .bpn-facts {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
 }
 
 .bpn-facts__item dd {

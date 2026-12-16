@@ -57,7 +57,7 @@ export const S = {
     showing: _('Showing'),
     thisBook: _('This book'),
     readerLanguage: _('Reader language'),
-    provenance: _('Where each piece comes from'),
+    provenance: _('Show where each piece comes from'),
     backToCurrent: _('Back to the current page'),
 
     iOwn: _('I own this'),

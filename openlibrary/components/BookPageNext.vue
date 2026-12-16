@@ -108,7 +108,12 @@ onMounted(() => {
                 </ol-segmented-control>
             </div>
             <div class="bpn-ribbon__group bpn-ribbon__group--end">
-                <span>{{ S.provenance }}</span>
+                <ol-toggle
+                    size="small"
+                    :label="S.provenance"
+                    :checked="store.showSources || null"
+                    @ol-toggle-change="store.showSources = $event.detail.checked"
+                />
                 <ProvTag kind="catalog" />
                 <ProvTag kind="text" />
                 <ProvTag kind="sample" />
@@ -172,6 +177,8 @@ onMounted(() => {
     line-height: var(--line-height-body);
     color: var(--color-text);
     text-align: start;
+    /* A step up from the site's medium, so the small caps hold their own beside the serif figures. */
+    --font-weight-overline: var(--font-weight-semibold);
 }
 
 .bpn *,
@@ -180,15 +187,8 @@ onMounted(() => {
     box-sizing: border-box;
 }
 
-.bpn h1,
-.bpn h2,
-.bpn h3,
-.bpn h4,
-.bpn p,
-.bpn ol,
-.bpn ul,
-.bpn figure,
-.bpn blockquote {
+/* :where() keeps the reset weaker than any class, so a paragraph can set its own margin. */
+:where(.bpn) :where(h1, h2, h3, h4, p, ol, ul, figure, blockquote) {
     margin: 0;
     padding: 0;
 }
@@ -207,10 +207,7 @@ onMounted(() => {
 .bpn .bpn-tabs h3 {
     font-family: var(--font-family-title);
     font-size: var(--font-size-title-large);
-}
-
-.bpn .bpn-section > h2 {
-    font-size: var(--font-size-headline-medium);
+    font-weight: var(--font-weight-semibold);
 }
 
 .bpn h3 {
@@ -339,6 +336,10 @@ onMounted(() => {
     color: var(--color-text-secondary);
 }
 
+.bpn-meta {
+    color: var(--color-text-secondary);
+}
+
 .bpn-overline {
     font-size: var(--font-size-overline);
     font-weight: var(--font-weight-overline);
@@ -354,7 +355,7 @@ onMounted(() => {
 .bpn-figure {
     font-family: var(--font-family-title);
     font-size: var(--font-size-title-large);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
     color: var(--color-text-heading);
     font-variant-numeric: tabular-nums;
@@ -365,7 +366,7 @@ onMounted(() => {
     align-items: center;
     padding: var(--spacing-3xs) var(--spacing-xs);
     border-radius: var(--border-radius-badge);
-    font-size: var(--font-size-label-small);
+    font-size: var(--font-size-label-medium);
     font-weight: var(--font-weight-medium);
     line-height: var(--line-height-snug);
     white-space: nowrap;

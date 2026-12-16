@@ -8579,7 +8579,7 @@ msgid "Reader language"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Where each piece comes from"
+msgid "Show where each piece comes from"
 msgstr ""
 
 #: BookPageNext/strings.js

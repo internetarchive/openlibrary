@@ -1,5 +1,9 @@
 <script setup>
+import { inject } from 'vue';
+
 import { TAGS } from '../strings.js';
+
+const store = inject('bookPage');
 
 defineProps({
     /** Where the content beside it comes from: "catalog", "text" or "sample". */
@@ -8,5 +12,5 @@ defineProps({
 </script>
 
 <template>
-    <span class="bpn-tag" :class="`bpn-tag--${kind}`">{{ TAGS[kind] }}</span>
+    <span v-if="store.showSources" class="bpn-tag" :class="`bpn-tag--${kind}`">{{ TAGS[kind] }}</span>
 </template>

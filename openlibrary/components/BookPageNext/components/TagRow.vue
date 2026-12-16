@@ -79,9 +79,7 @@ watch(() => props.items, measure);
 }
 
 .bpn-tagrow__label {
-    flex: 0 0 64px;
-    font-size: var(--font-size-body-small);
-    font-weight: var(--font-weight-medium);
+    flex: 0 0 72px;
     color: var(--color-text-secondary);
 }
 
@@ -89,6 +87,9 @@ watch(() => props.items, measure);
     flex: 1;
     align-items: center;
     min-width: 0;
+    /* Flat and lightly edged: these describe the book rather than ask for a click. */
+    --box-shadow-raised: 0 0 transparent;
+    --color-chip-neutral-border: var(--color-border-subtle);
 }
 
 /* One line until the widths are known, so a long list doesn't flash open. */

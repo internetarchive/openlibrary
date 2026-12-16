@@ -22,6 +22,8 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         // The ribbon's reader-language switch: 'en' or 'es'.
         lang: (uiLang || 'en').startsWith('es') ? 'es' : 'en',
         tab: 'details',
+        // The ribbon's switch for the tags that say where each piece of content comes from.
+        showSources: false,
         // Per-book choices, keyed by book id so switching demos keeps them apart.
         myEdition: {},
         owned: {},
