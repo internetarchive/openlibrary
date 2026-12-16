@@ -127,7 +127,7 @@ def referer(value: str | None, host: str) -> str:
     try:
         referer_host = (urlsplit(value).hostname or "").lower()
     except ValueError:
-        return "x"
+        referer_host = ""
     if not referer_host:
         return "x"
     if referer_host in (host, "localhost", "openlibrary.org") or referer_host.endswith(".openlibrary.org"):

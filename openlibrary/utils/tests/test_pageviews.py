@@ -1,5 +1,6 @@
 from collections import Counter
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import fakeredis
 import pytest
@@ -130,24 +131,13 @@ def buffer(monkeypatch):
     return buffer
 
 
-def test_flush_sends_the_summed_counts_with_an_expiry(buffer):
-    buffer.add(W1, "home||||s|0|n", URL, None)
-    buffer.add(W1, "home||||s|0|n", URL, None)
-    buffer.add(W2, "work||||s|0|n", URL, None)
-    buffer.flush()
-    buffer.flush()  # nothing new
-
-    valkey = buffer.client
-    assert valkey.hgetall(W1) == {b"home||||s|0|n": b"2"}
-    assert valkey.hgetall(W2) == {b"work||||s|0|n": b"1"}
-    assert 0 < valkey.ttl(W1) <= pageviews.TTL_SECS
-
-
-def test_flush_counts_a_visitor_once_per_page_and_window(buffer):
+def test_flush_counts_spiders_in_full_and_a_visitor_once_per_page_and_window(buffer):
     field, alice, bob = "work|OL1W|OL1W||u|0|n", "1.2.3.4|Firefox|work|OL1W|OL1W|", "5.6.7.8|Firefox|work|OL1W|OL1W|"
     for _ in range(3):
         buffer.add(W1, field, URL, alice)
     buffer.add(W1, field, URL, bob)
+    buffer.add(W1, "work||||s|0|n", URL, None)
+    buffer.add(W1, "work||||s|0|n", URL, None)
     buffer.flush()
     buffer.add(W1, "work|OL1W|OL1W||u|0|i", URL, alice)  # a reload, sent in a later flush
     buffer.add(W2, field, URL, alice)  # the next window
@@ -155,7 +145,8 @@ def test_flush_counts_a_visitor_once_per_page_and_window(buffer):
     pageviews._Buffer()._send(buffer.client, Counter({(W1, field, bob): 1}))  # another process shares the salt
 
     valkey = buffer.client
-    assert valkey.hgetall(W1) == {field.encode(): b"2"}
+    assert valkey.hgetall(W1) == {field.encode(): b"2", b"work||||s|0|n": b"2"}
+    assert 0 < valkey.ttl(W1) <= pageviews.TTL_SECS
     assert valkey.hgetall(W2) == {field.encode(): b"1"}
     seen = valkey.smembers("pv:seen:202612141505")
     assert len(seen) == 2
@@ -176,14 +167,9 @@ def test_flush_drops_the_counts_when_valkey_fails(buffer):
     assert pageviews.DROPPED._value.get() == dropped + 1
 
 
-class Settings:
-    def __init__(self, async_cache_url):
-        self.async_cache_url = async_cache_url
-
-
 @pytest.fixture
 def counting(buffer, monkeypatch):
-    monkeypatch.setattr(pageviews, "get_settings", lambda: Settings(URL))
+    monkeypatch.setattr(pageviews, "get_settings", lambda: SimpleNamespace(async_cache_url=URL))
     return buffer
 
 
