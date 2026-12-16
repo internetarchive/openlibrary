@@ -370,8 +370,9 @@ class ValkeyCache(Cache):
         return miss
 
     def get(self, key: str) -> Any:
+        """Returns the JSON-decoded value for key, or None on a miss."""
         value = self._run(lambda c: c.get(key), None)
-        return value and json.loads(value)
+        return json.loads(value) if value else None
 
     def set(self, key: str, value: Any, expires=0) -> bool:
         return bool(self._run(lambda c: c.set(key, json.dumps(value), expire=expires or None), False))
