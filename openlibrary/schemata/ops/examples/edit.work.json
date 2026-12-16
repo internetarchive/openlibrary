@@ -1,0 +1,15 @@
+{
+  "@context": "https://openlibrary.org/schemata/ops/context.jsonld",
+  "conformsTo": "https://openlibrary.org/schemata/ops/edit.schema.json",
+  "version": "2",
+  "op": "edit",
+  "id": "a2b4c6d8-0e1f-4a2b-8c3d-4e5f60718293",
+  "source_records": ["partner:acme-metadata:2026-12"],
+  "record": { "type": { "key": "/type/work" }, "key": "/works/OL123W" },
+  "operations": [
+    { "op": "test", "path": "/title", "value": "Old Title" },
+    { "op": "replace", "path": "/title", "value": "Corrected Title" },
+    { "op": "add", "path": "/subjects/-", "value": "Adventure" },
+    { "op": "remove", "path": "/genres/-", "value": "Horror" }
+  ]
+}

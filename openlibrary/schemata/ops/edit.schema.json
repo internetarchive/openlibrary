@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library v2 Patch — edit",
+  "description": "An edit Patch (op=edit): applies RFC 6902 operations to an existing record. The `record` references the target by key; `operations` is the RFC 6902 patch. Set-like list fields use the OL profile's value-addressed, idempotent, sequentially-composed semantics (see ops/README.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["op", "id", "source_records", "record", "operations"],
+  "properties": {
+    "@context": { "$ref": "definitions.json#/definitions/context" },
+    "conformsTo": { "$ref": "definitions.json#/definitions/conforms_to" },
+    "version": { "$ref": "definitions.json#/definitions/spec_version" },
+    "op": { "enum": ["edit"] },
+    "id": { "$ref": "definitions.json#/definitions/patch_id" },
+    "source_records": { "$ref": "definitions.json#/definitions/source_records" },
+    "disposition": { "$ref": "definitions.json#/definitions/disposition" },
+    "reason": { "$ref": "definitions.json#/definitions/reason" },
+    "record": { "$ref": "definitions.json#/definitions/target" },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "definitions.json#/definitions/rfc6902_operation" }
+    }
+  }
+}

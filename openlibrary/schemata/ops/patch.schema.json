@@ -1,0 +1,10 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library v2 Patch",
+  "description": "The v2 import Patch: one submission carrying an operation (create/edit/delete) on a typed record. A submitter validates against this schema; `op` selects the per-operation shape. See ops/README.md for the field contract, the JSON-LD context, the RFC 6902 edit profile, and version resolution.",
+  "oneOf": [
+    { "$ref": "create.schema.json" },
+    { "$ref": "edit.schema.json" },
+    { "$ref": "delete.schema.json" }
+  ]
+}

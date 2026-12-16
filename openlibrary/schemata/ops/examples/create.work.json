@@ -1,0 +1,30 @@
+{
+  "@context": "https://openlibrary.org/schemata/ops/context.jsonld",
+  "conformsTo": "https://openlibrary.org/schemata/ops/create.schema.json",
+  "version": "2",
+  "op": "create",
+  "id": "6f1b2c3d-9a4e-4c21-bf3a-1e2d3c4b5a60",
+  "source_records": ["amazon:0441478123"],
+  "record": {
+    "type": { "key": "/type/work" },
+    "title": "The Left Hand of Darkness",
+    "subjects": ["Science fiction", "Gender identity"],
+    "authors": [
+      {
+        "type": { "key": "/type/author" },
+        "name": "Ursula K. Le Guin",
+        "birth_date": "1929",
+        "death_date": "2018"
+      }
+    ],
+    "editions": [
+      {
+        "type": { "key": "/type/edition" },
+        "title": "The Left Hand of Darkness",
+        "publishers": ["Ace Books"],
+        "publish_date": "1987",
+        "isbn_10": ["0441478123"]
+      }
+    ]
+  }
+}

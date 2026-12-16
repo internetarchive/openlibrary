@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library v2 Patch — create",
+  "description": "A create Patch (op=create): mints or matches a typed record tree. The `record` is the new typed object (Work/Edition/Author), resolved match-or-create by the engine; nested objects without a key are minted, those with a key reference existing records. Provenance is required at the envelope and stamped onto created records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["op", "id", "source_records", "record"],
+  "properties": {
+    "@context": { "$ref": "definitions.json#/definitions/context" },
+    "conformsTo": { "$ref": "definitions.json#/definitions/conforms_to" },
+    "version": { "$ref": "definitions.json#/definitions/spec_version" },
+    "op": { "enum": ["create"] },
+    "id": { "$ref": "definitions.json#/definitions/patch_id" },
+    "source_records": { "$ref": "definitions.json#/definitions/source_records" },
+    "disposition": { "$ref": "definitions.json#/definitions/disposition" },
+    "reason": { "$ref": "definitions.json#/definitions/reason" },
+    "record": {
+      "description": "The typed object to create. One of the v1 typed-create shapes, reused unchanged.",
+      "oneOf": [
+        { "$ref": "create.work.schema.json" },
+        { "$ref": "create.edition.schema.json" },
+        { "$ref": "create.author.schema.json" }
+      ]
+    }
+  }
+}
