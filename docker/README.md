@@ -61,13 +61,7 @@ docker compose run --rm home npm run watch
 
 This is especially likely on a first checkout or when setting up on a new machine.
 
-You will know the environment is done loading when the text stops furiously scrolling by and you see the following repeating every few seconds on the console:
-
-```log
-infobase_1      | 172.19.0.5:45716 - - [16/Feb/2023 16:54:10] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-infobase_1      | 172.19.0.5:45730 - - [16/Feb/2023 16:54:15] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-infobase_1      | 172.19.0.5:41790 - - [16/Feb/2023 16:54:20] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-```
+You will know the environment is done loading when the text stops furiously scrolling by.
 
 At this point, visit <http://localhost:8080> and you should see the Open Library banner image with "development version" emblazoned upon it to signify that it's running from your local development server.
 
@@ -76,7 +70,6 @@ This exposes the following ports:
 | Port | Service                |
 | ---- | ---------------------- |
 | 8080 | Open Library main site |
-| 7000 | Infobase               |
 | 8983 | Solr                   |
 | 7075 | Cover store            |
 

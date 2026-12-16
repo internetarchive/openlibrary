@@ -453,7 +453,7 @@ def build_part(user, part: str, s3_cookie: str | None = None) -> dict:
 
 
 def _cache_key(username: str, part: str) -> str:
-    return cache.build_memcache_key("home.member", part, username)
+    return cache.build_cache_key("home.member", part, username)
 
 
 def cache_variant(username: str) -> str:

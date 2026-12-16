@@ -61,5 +61,5 @@ curl -s -X POST http://localhost:8080/account/otp/redeem \
 
 - `service_ip` (from `X-Forwarded-For`) must match between issue and redeem requests.
 - OTPs are valid for `VALID_MINUTES = 10` minutes (checked across rolling 1-minute windows).
-- Rate limiting uses memcache: 1 request per TTL per client, max 3 attempts per email/ip globally.
+- Rate limiting uses Valkey: 1 request per TTL per client, max 3 attempts per email/ip globally.
 - `verify_service` (challenge URL verification) is intentionally disabled — Open Library cannot make outbound requests to verify endpoints due to WAF/proxy restrictions.

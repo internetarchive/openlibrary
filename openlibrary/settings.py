@@ -64,21 +64,8 @@ class Settings(YamlFileSettings):
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Keep each cache.memoize(engine="memcache") entry with a string key, every cache.memcache_memoize entry and
-    # every cache.shared_cache() entry in async_cache_url's Valkey instead of memcached. Tuple keys follow the next setting,
-    # and everything stays on memcached while async_cache_url isn't a redis:// URL.
-    memoize_to_valkey: bool = False
-    # The same for tuple keys, e.g. ("d" + work.key, "e"). The Infobase edit hook deletes them, and they expire after an hour. So turn
-    # it on only where async_cache_url is a shared Valkey (under "mem://" an edit clears only its own process's copy), and
-    # only once every Infobase write runs in a process that has it on (in_process_writes), not in the Infobase service.
-    memoize_tuple_keys_to_valkey: bool = False
-    # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
-    # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
+    # Enable documents only when every writer can invalidate the same Valkey.
     infobase_cache_to_valkey: bool = False
-
-    # Infobase writes run in-process, in web.py, FastAPI and scripts, instead of through the infobase service. This also
-    # stops the infobase service's write log and HTTP listeners; the Solr updater reads the transaction table.
-    in_process_writes: bool = True
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
@@ -99,20 +86,17 @@ class Settings(YamlFileSettings):
     infobase__user_root: str = "/people/"
     infobase__verify_user_email: bool = True
     infobase__plugins: list[str] = ["openlibrary.olbase"]
-    infobase__cache__type: str = "memcache"
+    infobase__cache__type: str = "valkey"
     infobase__use_transaction_details_table: bool = True
 
     # Different in each environment: where each service is, and whether this is production. No
-    # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
-    # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
+    # defaults, so a host that sets none of these env vars keeps its YAML values.
     servername: str | None = None
-    infobase_server: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
     affiliate_server: str | None = None
     job_metrics_url: str | None = None
-    memcache_servers: list[str] | None = None
     no_proxy_addresses: list[str] | None = None
     lenny_redirect_uri: str | None = None
     graphite_base_url: str | None = None
@@ -129,7 +113,6 @@ class Settings(YamlFileSettings):
     # Production's database differs from the schema in Infobase, which these default to.
     infobase__use_bot_column: bool | None = None
     infobase__use_machine_comment: bool | None = None
-    infobase__cache__servers: list[str] | None = None
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
     sentry__traces_sample_rate: float | None = None
@@ -203,6 +186,11 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
     # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
     if settings.smtp_server:
         web.config.smtp_server = settings.smtp_server
+    # web.py turns debug on in any process that isn't a web server, and a database opened while it's on
+    # prints every query. infogami.load_config() copies only a config file's debug here, so a script run
+    # without one needs OL_DEBUG copied too.
+    if settings.debug is not None:
+        web.config.debug = settings.debug
     # The debug feature is on for requests with ?debug=<DEBUG_FEATURE_TOKEN>. Without a token it stays
     # undefined: infogami's queryparam filter with no value would match every request without ?debug.
     if settings.features__debug__value:

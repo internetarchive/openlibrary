@@ -127,7 +127,7 @@ def test_fakeload_callers_synchronize_context(monkeypatch, fetch):
     monkeypatch.setattr(home.home_genres, "load_tile_covers", reached_data)
     monkeypatch.setattr(loanstats.Bookshelves, "summary", reached_data)
     # Bypass cache hits so the tests exercise the cold context path.
-    monkeypatch.setattr(worksearch.cache, "memcache_memoize", lambda fn, *args, **kwargs: fn)
+    monkeypatch.setattr(worksearch.cache, "background_memoize", lambda fn, *args, **kwargs: fn)
 
     def run():
         web.ctx.clear()
@@ -139,7 +139,7 @@ def test_fakeload_callers_synchronize_context(monkeypatch, fetch):
     Context().run(run)
 
 
-def test_waiting_loan_refresh_uses_anonymous_site(monkeypatch, mock_memcache):
+def test_waiting_loan_refresh_uses_anonymous_site(monkeypatch):
     anonymous = Mock()
     observed = Queue()
 

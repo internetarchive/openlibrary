@@ -21,7 +21,6 @@ from openlibrary.core import (
     admin as admin_stats,
 )
 from openlibrary.core import (
-    cache,
     imports,
 )
 from openlibrary.core.env import get_ol_env
@@ -506,16 +505,8 @@ def get_counts():
 from openlibrary.plugins.upstream import borrow  # noqa: F401 side effects may be needed
 
 
-class inspect:
-    def GET(self, section):
-        if section == "/store":
-            return self.GET_store()
-        elif section == "/memcache":
-            return self.GET_memcache()
-        else:
-            raise web.notfound()
-
-    def GET_store(self):
+class inspect_store:
+    def GET(self):
         i = web.input(key=None, type=None, name=None, value=None)
 
         if i.key:
@@ -533,21 +524,6 @@ class inspect:
             )
 
         return render_template("admin/inspect/store", docs, input=i)
-
-    def GET_memcache(self):
-        i = web.input(action="read")
-        i.setdefault("keys", "")
-
-        mc = cache.get_memcache().memcache
-
-        keys = [k.strip() for k in i["keys"].split() if k.strip()]
-        if i.action == "delete":
-            mc.delete_multi(keys)
-            add_flash_message("info", "Deleted %s keys from memcache" % len(keys))
-            return render_template("admin/inspect/memcache", [], {})
-        else:
-            mapping = keys and mc.get_multi(keys)
-            return render_template("admin/inspect/memcache", keys, mapping)
 
 
 class spamwords:
@@ -725,7 +701,7 @@ def setup():
     register_admin_page(r"/admin/stats/(\d\d\d\d-\d\d-\d\d)", stats, label="Stats JSON")
     register_admin_page("/admin/block", block, label="")
     register_admin_page("/admin/attach_debugger", attach_debugger, label="Attach Debugger")
-    register_admin_page("/admin/inspect(?:(/.+))?", inspect, label="")
+    register_admin_page("/admin/inspect/store", inspect_store, label="")
     register_admin_page("/admin/graphs", _graphs, label="")
     register_admin_page("/admin/permissions", permissions, label="")
     register_admin_page("/admin/solr", solr, label="", librarians=True)

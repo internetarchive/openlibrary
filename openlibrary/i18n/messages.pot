@@ -808,7 +808,7 @@ msgstr ""
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -1431,7 +1431,7 @@ msgstr ""
 msgid "Reviews"
 msgstr ""
 
-#: account/observations.html admin/inspect/memcache.html contribute/admin/project.html.jinja
+#: account/observations.html contribute/admin/project.html.jinja
 msgid "Delete"
 msgstr ""
 
@@ -2306,10 +2306,6 @@ msgstr ""
 msgid "Inspect store"
 msgstr ""
 
-#: admin/menu.html
-msgid "Inspect memcache"
-msgstr ""
-
 #: admin/new_accounts.html.jinja
 #, python-format
 msgid "Accounts under %(age)s old in the newest %(count)s edits, back to %(time)s. Blocked and trusted accounts move to Reviewed. Times are in UTC."
@@ -2648,38 +2644,6 @@ msgstr ""
 
 #: admin/spamwords.html
 msgid "Please enter domains to blacklist in the textarea below, one per line."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "[Admin Center] Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Add one memcache key per line in the text area. Each key must include a '-' as the last character."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "For example, <code>observations-</code> should be entered in the text area if the key is <code>observations</code>."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Keys:"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Result"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "No keys selected."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Not found."
 msgstr ""
 
 #: admin/inspect/store.html
@@ -9473,6 +9437,54 @@ msgid "Your changes couldn’t be saved. Try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "The connection dropped before your changes were saved. Check your connection and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Too many requests right now. Wait a minute, then try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The image server didn’t respond, so nothing was saved. Wait a few minutes and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Open Library didn’t respond. Wait a few minutes and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Something went wrong on our side. Try again. If it keeps happening, please report it."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "You’ve been signed out. Sign in again, then save."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This record no longer exists. It may have been merged. Reload the page."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your account can’t change images right now."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Our security filter blocked this save. Trying again won’t help, so please report it and include the details."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Copy details"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Details copied"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The details are shown below the message. Select them to copy."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Current cover"
 msgstr ""
 
@@ -9514,6 +9526,10 @@ msgid "The book will have no cover."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "This book was changed while you were working on it. Reload the page and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Cover guidelines"
 msgstr ""
 
@@ -9548,6 +9564,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "The author will have no photo."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This author was changed while you were working on it. Reload the page and try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -12974,6 +12994,26 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "We couldn't find any books with ISBNs in that file, so there's nothing to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "Choose your Goodreads export to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is empty. Export your library from Goodreads again and upload the new file."
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py
