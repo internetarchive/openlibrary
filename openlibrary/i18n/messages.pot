@@ -9439,10 +9439,6 @@ msgid "Estimated from %(pages)s pages"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "This is the edition you opened."
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "In your language and free to read now."
 msgstr ""
 
