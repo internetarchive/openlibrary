@@ -17,7 +17,7 @@ this folder is the new system beside it.
 |---|---|
 | `patch.schema.json` | The top-level Patch a submitter validates against; `op` selects the shape. |
 | `create.schema.json` · `edit.schema.json` · `delete.schema.json` | The per-operation schemas. |
-| `definitions.json` | Shared value shapes (envelope fields, RFC 6902 op, target reference). |
+| `definitions.json` | Shared value shapes (the Patch's header fields, RFC 6902 op, target reference). |
 | `context.jsonld` | The JSON-LD context: fields → schema.org + the OL namespace. |
 | `examples/` | One worked Patch per operation. |
 
@@ -26,22 +26,24 @@ v1 schemata already use (see `core/imports/typed_creates.py`), not by on-disk pa
 
 ## The Patch: field contract
 
-Every Patch carries an **envelope** plus an **operation payload**.
+Every Patch carries a set of shared **header** fields plus an **operation payload** (the
+`record`, and for an edit the `operations`). The whole submission is the Patch; it has no
+separate wrapper object — these are the Patch's own top-level fields.
 
 | Field | Ops | Who sets it | Meaning |
 |---|---|---|---|
 | `op` | all | client | **Required.** `create` \| `edit` \| `delete`. Explicit in v2 — no shape-sniffing. |
 | `id` | all | client / server | **Required.** A **UUID**: the Patch's identity and idempotency key. Cross-database-safe (no serial, no foreign key) — the key-string-only boundary to the Catalog. Client-supplied makes retries idempotent; otherwise server-minted. |
-| `source_records` | all | client | **Required.** Provenance (→ `prov:wasDerivedFrom`). At the envelope on every op, so provenance is uniform and always present. On a create the engine stamps it onto the records it mints. |
+| `source_records` | all | client | **Required.** Provenance (→ `prov:wasDerivedFrom`). A Patch header field on every op, so provenance is uniform and always present. On a create the engine stamps it onto the records it mints. |
 | `record` | all | client | The subject. For **create** it is the full new typed object; for **edit**/**delete** it is a `{type, key}` reference to an existing record. One field answers "what" across all ops. |
 | `operations` | edit | client | **Required for edit.** The RFC 6902 patch (see the edit model below). |
-| `version` | all | client | Optional. The spec version (`"2"`). Absent resolves to the latest (see Versioning). |
+| `version` | all | client | Optional. The spec version (`"2"`). Resolution of an absent `version` is not yet ratified (see Versioning). |
 | `@context` | all | client | Optional, recommended. The JSON-LD context (IRI or inline). Ignorable by a plain-JSON reader. |
 | `conformsTo` | all | client | Optional. The per-op schema IRI this Patch declares; must agree with the resolved version. |
 | `disposition` | all | **server** | Moderation state, orthogonal to the lifecycle status: `none` \| `flagged` \| `rejected`. Not a client input — set only by the gate or a privileged review action. Appears on the Patch when read. |
 | `reason` | all | server / client | `{code, note}`, `code` ∈ `spam`/`security`/`low_quality`/`duplicate`/`policy`/`other`. The reason paired with a `disposition`, or a client's justification for a `delete`. **Its own field — never overloaded onto `error`**, which carries import-failure reasons only. |
 
-There is **no envelope `type`**: the dispatch type is the `record`'s type (a shallow
+There is **no top-level `type` field**: the dispatch type is the `record`'s type (a shallow
 `record.type` read), so the contract has no field that can disagree with the record.
 
 ## The edit model: RFC 6902 + the OL list profile
@@ -65,6 +67,13 @@ profile** for Open Library's **set-like list fields** (`subjects`, `genres`, `au
    bug tracked as [#15100](https://github.com/internetarchive/openlibrary/issues/15100)
    cannot occur under this model.
 
+> **Open — not yet ratified: set-element identity.** "Already present" and "the same value"
+> depend on a per-field identity rule, and that rule is part of the published contract (it
+> cannot change later): for example `subjects` matched as an exact string vs
+> case/whitespace-normalized; `authors` identified by `key` vs by deep equality. This spec
+> does not finalize those rules yet. The examples use plainly-distinct values so they do not
+> depend on the choice.
+
 **Safety rule for positional ops.** The documented, normal client form is value-based.
 A **bare positional remove with no context is not accepted** — a client must never send
 `{"op":"remove","path":"/subjects/2"}` on its own. If a positional op is ever used, it
@@ -77,15 +86,20 @@ The profile is **declared, not implicit**: a Patch's `conformsTo` names the edit
 a reader knows set-field ops carry profile semantics. The document stays RFC-6902-shaped and
 parses with standard tooling; only the set-field *apply* rule is Open Library's.
 
-## Versioning (the "latest" resolution)
+## Versioning
 
-- A Patch MAY pin `version` (currently `"2"`). Clients SHOULD pin it for stability.
-- **Absent ⇒ resolves to the latest published version** (currently `2`) — the "latest"
-  symlink. An unpinned client always tracks latest; the legacy `/api/import` door, which
-  normalizes into a v2 typed `create`, is an unversioned request and so resolves to v2.
+- A Patch MAY pin `version` (currently `"2"`). Clients SHOULD pin it. The field is part of
+  the contract now.
 - The resolved version selects the schema/context set used to validate and dispatch.
-- `conformsTo`, when present, must be consistent with the resolved version (else the Patch
-  is rejected).
+- `conformsTo`, when present, names the exact schema and must be consistent with the resolved
+  version.
+
+> **Open — not yet ratified: how an *unversioned* request resolves.** Whether an absent
+> `version` should pin to the current version, resolve to the latest published version, or be
+> rejected is a published-contract decision and is deliberately left open here. A floating
+> "latest" can silently reinterpret unmaintained high-volume callers when a future breaking
+> version ships, so it must be ruled on, not assumed. Do not rely on any resolution rule for
+> an unversioned request until this is settled.
 
 ## The JSON-LD mapping
 
@@ -101,5 +115,5 @@ Full mapping and the field-by-field rationale: `context.jsonld` and the per-op s
 This PR is the **spec only** — no tables, no endpoints, no engine changes. Adopting it
 downstream means: validate submissions against these schemas; dispatch on `op` + the
 shallow `record.type`; apply edits with the RFC 6902 profile above; carry `id`,
-`disposition`, `reason`, and envelope `source_records` as their own columns in the v2
-store. The v1 path is untouched.
+`disposition`, `reason`, and `source_records` as their own columns in the v2 store. The v1
+path is untouched.
