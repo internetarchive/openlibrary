@@ -24,14 +24,19 @@ const authorHref = computed(() =>
     book.value.authorKey ? `/authors/${book.value.authorKey}` : `/search?q=${encodeURIComponent(`author:"${book.value.author}"`)}`
 );
 
+/** Smaller reader counts make a book look unloved, so they are left out. */
+const MIN_READERS = 20;
+
 const counts = computed(() => {
     const c = book.value.counts;
     if (!c) return [];
     return [
-        { ...F.wantCount(c.want), value: num(c.want) },
-        { ...F.readingCount(c.reading), value: num(c.reading) },
-        { ...F.readCount(c.read), value: num(c.read) }
-    ];
+        { n: c.want, words: F.wantCount },
+        { n: c.reading, words: F.readingCount },
+        { n: c.read, words: F.readCount }
+    ]
+        .filter(({ n }) => n >= MIN_READERS)
+        .map(({ n, words }) => ({ ...words(n), value: num(n) }));
 });
 
 const facts = computed(() => {
