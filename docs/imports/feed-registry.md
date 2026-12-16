@@ -5,43 +5,34 @@
 > **Last ingested:** 2026-07-27
 > **Epic:** internetarchive/openlibrary#12844 (Feed Registry & Acquisitions Import System); related #12655 (BookWorm), #5792 (Trusted Book Providers), #11264 (Solr acquisitions)
 
-## Nothing schedules a harvest. The front half of the pipeline never runs.
+## Harvesting runs on a schedule (olsystem cron)
 
-Verified 2026-09-20 against `olsystem` `origin/HEAD` by two agents
-independently, one of whom did not look at the other's claim before starting.
+Verified 2026-12-16 against `olsystem`: the BookWorm feed harvest is scheduled
+in `etc/cron.d/openlibrary.ol_home0` and runs **every 6 hours** (at minute 17):
 
-**`grep -il "bookworm\|harvest"` across the entire olsystem tree returns
-zero.** Not zero in `ol_home0`'s crontab — zero *anywhere*, across all eleven
-cron files and every host. The ol-home0 crontab schedules eleven jobs:
-`archive.py`, `check_space.sh`, `cron_wrapper.py`, `expire_accounts.py`,
-`manage-imports.py`, `notify_slack.sh`, `oldump.sh`, `process_partner_data.sh`,
-`promise_batch_imports.py`, `store_counts.py`,
-`update_stale_work_references.py`. No harvest among them.
+```
+17 */6 * * * su openlibrary -c "PYTHONPATH=/openlibrary python -m openlibrary.bookworm.cli harvest --ol-config /olsystem/etc/openlibrary.yml"
+```
 
-**Why grepping the `openlibrary` repo proves nothing here.**
-`docker/ol-cron-start.sh` runs `crontab /etc/cron.d/openlibrary.ol_home0`, and
-that file lives in **olsystem**, a separate repo. Anyone looking for scheduled
-jobs in the application repo will find nothing and learn nothing.
+Only feeds marked **active** are harvested. It is a single pass on purpose: the
+harvester exits non-zero if any feed fails, so cron surfaces the failure.
 
-**The shape of the gap, which is sharper than "a cron is missing":**
+**The schedule lives in `olsystem`, not this repo.** `docker/ol-cron-start.sh`
+installs `/etc/cron.d/openlibrary.ol_home0` from olsystem (a separate repo), so
+grepping the `openlibrary` application repo for the harvest schedule finds
+nothing — look in olsystem.
+
+Both halves of the pipeline are live end to end:
 
 | Piece | State |
 |---|---|
 | Feeds registered and active | ✅ |
 | Harvest runner (#13565) | ✅ merged |
-| Something that invokes it on a schedule | ❌ **does not exist** |
+| Scheduled harvest (olsystem cron, 6-hourly, active feeds) | ✅ installed |
 | ImportBot (`manage-imports.py`) draining the queue | ✅ scheduled and running |
 
-So the **back half of the pipeline is live and waiting, and the front half
-never fires.** ImportBot would process anything staged; nothing stages
-anything. The ~94 records harvested in production were run **by hand** by an
-agent — that is the entire harvest history of the system.
-
-**Consequence for [#12655](https://github.com/internetarchive/openlibrary/issues/12655) planning: this is the only missing piece, and it
-is one crontab line in olsystem.** Configuration, not a project. It should be
-reordered ahead of every other item in the epic — and note it interacts with
-the unbounded-row-fetch follow-up, which must land *before* harvest volume
-scales (see [[pr-13395-state]]).
+The harvest cron stages new or changed records from active feeds; ImportBot
+processes whatever is staged.
 
 **The one gap, stated rather than papered over:** nobody has verified that the
 crontab actually deployed on ol-home0 matches olsystem `origin/HEAD`. An entry
