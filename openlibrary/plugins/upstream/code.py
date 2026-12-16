@@ -7,7 +7,7 @@ import os.path
 import random
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import web
 from markupsafe import escape
@@ -29,7 +29,9 @@ from openlibrary import accounts  # noqa: F401 side effects may be needed
 from openlibrary.contribute import book_page
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import lending
+from openlibrary.core.helpers import affiliate_id
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.source_records import SOURCE_NAMES
 from openlibrary.plugins.upstream import (
     addbook,
     addtag,
@@ -47,6 +49,7 @@ from openlibrary.plugins.upstream import (
     yearly_reading_goals,
 )  # TODO: unused imports?
 from openlibrary.plugins.upstream.utils import (
+    get_identifier_config,
     has_unsafe_url_scheme,
     is_safe_redirect,
     render_component,
@@ -369,6 +372,23 @@ def _attach_availability(edition, availabilities):
             logger.exception("get_cached_groundtruth_availability(%r) failed; keeping bulk availability", ocaid)
 
 
+def catalog_labels() -> dict[str, dict]:
+    """Names and link templates for a record's identifiers, classifications and sources, for rendering them client-side."""
+
+    def identifiers(kind: Literal["work", "edition"]) -> dict[str, dict]:
+        return {i.name: {"label": i.get("label") or i.name, "url": i.get("url") or ""} for i in get_identifier_config(kind).identifiers}
+
+    edition = identifiers("edition")
+    if amazon := edition.get("amazon"):
+        amazon["url"] += f"?tag={affiliate_id('amazon')}"
+    return {
+        "edition": edition,
+        "work": identifiers("work"),
+        "classifications": {c.name: c.get("label") or c.name for c in get_identifier_config("edition").classifications},
+        "sources": SOURCE_NAMES,
+    }
+
+
 def render_book_page_next(page) -> web.template.TemplateResult | None:
     """The prototype book page for a work or edition, or None for an edition that has no work.
 
@@ -390,6 +410,7 @@ def render_book_page_next(page) -> web.template.TemplateResult | None:
         "lang": web.ctx.get("lang") or "en",
         # Shows one of the bundled demo books in place of this one.
         "demo": web.input(demo="").demo,
+        "catalog-labels": catalog_labels(),
     }
     body = render_jinja_template("books/book_page_next.html.jinja", vue_component_html=vue_component_html, attrs=attrs)
     # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.

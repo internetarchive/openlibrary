@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { availFromStatus, deriveTraits, fitCount, pickBestEdition, stripCells } from '../../../openlibrary/components/BookPageNext/book.js';
+import { buildDetails, sourceRecord } from '../../../openlibrary/components/BookPageNext/details.js';
 import { DEMOS, DEMO_ORDER, demoForWork } from '../../../openlibrary/components/BookPageNext/fixtures.js';
-import { cleanDescription, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
+import { cleanDescription, fetchLists, seriesOrder, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
 import { bucketPages, splitMatches } from '../../../openlibrary/components/BookPageNext/searchInside.js';
 import { createStore } from '../../../openlibrary/components/BookPageNext/store.js';
 
@@ -173,4 +174,85 @@ describe('reading state', () => {
         await store.loadReading(KEY);
         expect(store.reading[KEY]).toBeUndefined();
     });
+});
+
+describe('sourceRecord', () => {
+    const names = { marc_loc_2016: 'Library of Congress' };
+    test.each([
+        ['marc:marc_loc_2016/Books.utf8:1:2', 'Library of Congress', '/show-records/marc_loc_2016/Books.utf8:1:2'],
+        ['ia:dune00herb_5', 'Internet Archive', '/show-records/ia:dune00herb_5'],
+        ['dune00herb_meta.mrc:0:555', 'Internet Archive', '/show-records/ia:dune00herb'],
+        ['bwb:9780141301136', 'Better World Books', '/show-records/bwb:9780141301136'],
+        ['promise:bwb_daily_pallets_2022-05-25', 'Promise Item', null],
+        ['unknown_library/file:1:2', 'unknown_library', '/show-records/unknown_library/file:1:2']
+    ])('%s', (id, name, record) => {
+        expect(sourceRecord(id, names)).toMatchObject({ name, record });
+    });
+});
+
+describe('buildDetails', () => {
+    const labels = {
+        edition: { goodreads: { label: 'Goodreads', url: 'https://www.goodreads.com/book/show/@@@' } },
+        classifications: { lc_classifications: 'LC' }
+    };
+    const work = {
+        key: '/works/OL1W',
+        links: [
+            { title: 'Bad', url: 'data:text/html,x' },
+            { title: 'Good', url: 'https://example.org' }
+        ]
+    };
+    const edition = {
+        key: '/books/OL2M',
+        publishers: ['Puffin Books'],
+        languages: [{ key: '/languages/eng' }],
+        ocaid: 'fox00dahl',
+        isbn_10: ['0141301139'],
+        lc_classifications: ['PZ7 .D1515'],
+        identifiers: { goodreads: ['773689'] },
+        contributors: [{ role: 'Illustrator', name: 'Quentin Blake' }]
+    };
+    const texts = rows => rows.map(r => [r.label, r.values.map(v => v.text).join('|')]);
+
+    test('labels and links what the record holds and leaves out the rest', () => {
+        const details = buildDetails(edition, work, { labels, readable: true });
+        expect(texts(details.edition)).toEqual([
+            ['Publisher', 'Puffin Books'],
+            ['Language', 'English'],
+            ['Illustrator', 'Quentin Blake']
+        ]);
+        expect(details.physical).toEqual([]);
+        expect(details.classifications[0].values[0].href).toBe('/explore?jumpTo=lcc%3APZ7+.D1515');
+        expect(details.editionIds.at(-1)).toEqual({ label: 'Goodreads', values: [{ text: '773689', href: 'https://www.goodreads.com/book/show/773689' }] });
+        expect(details.links).toEqual([{ text: 'Good', href: 'https://example.org' }]);
+    });
+
+    test('names the scan only when it can be opened', () => {
+        const ids = readable => texts(buildDetails(edition, work, { labels, readable }).editionIds).map(([, value]) => value);
+        expect(ids(true)).toContain('fox00dahl');
+        expect(ids(false)).not.toContain('fox00dahl');
+    });
+});
+
+test('seriesOrder sorts ranges by their start and unnumbered books last', () => {
+    expect(['', '10', '1-3', '2.5', '2'].sort((a, b) => seriesOrder(a) - seriesOrder(b) || 0)).toEqual(['1-3', '2', '2.5', '10', '']);
+});
+
+test('fetchLists gives each list the covers of its other books', async () => {
+    const replies = [
+        {
+            numFound: 9,
+            docs: [{ key: '/people/ann/lists/OL1L', name: 'Foxes', seed_count: 3, seed: ['/works/OL1W', '/works/OL2W', '/books/OL3M', '/subjects/fox'] }]
+        },
+        { docs: [{ key: '/works/OL2W', cover_i: 22 }] }
+    ];
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, json: async () => replies.shift() }))
+    );
+    const lists = await fetchLists(['/works/OL1W']);
+    vi.unstubAllGlobals();
+    expect(lists.total).toBe(9);
+    expect(lists.items[0]).toMatchObject({ href: '/people/ann/lists/OL1L', name: 'Foxes', owner: 'ann', count: 3 });
+    expect(lists.items[0].covers.map(url => url.split('/b/')[1])).toEqual(['id/22-M.jpg', 'olid/OL3M-M.jpg?default=false']);
 });

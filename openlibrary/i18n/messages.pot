@@ -33,7 +33,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: account.html.jinja databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
+#: BookPageNext/strings.js account.html.jinja databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
 msgid "Edit"
 msgstr ""
 
@@ -2052,7 +2052,7 @@ msgstr ""
 msgid "Lists created and what's added to them"
 msgstr ""
 
-#: admin/index.html openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js admin/index.html openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
 msgid "Series"
 msgstr ""
 
@@ -3512,7 +3512,7 @@ msgstr ""
 msgid "Help"
 msgstr ""
 
-#: books/edit.html type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js books/edit.html type/edition/view.html type/work/view.html
 msgid "Work Identifiers"
 msgstr ""
 
@@ -3657,7 +3657,7 @@ msgstr ""
 msgid "Enter the title of this specific edition."
 msgstr ""
 
-#: books/edit/edition.html
+#: BookPageNext/strings.js books/edit/edition.html
 msgid "Subtitle"
 msgstr ""
 
@@ -3733,7 +3733,7 @@ msgstr ""
 msgid "For example: <i>The Story of Civilization, Part III</i>"
 msgstr ""
 
-#: books/edit/edition.html openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js books/edit/edition.html openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
 msgid "Contributors"
 msgstr ""
 
@@ -3865,7 +3865,7 @@ msgstr ""
 msgid "Like, ISBN?"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue books/edit/edition.html type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js LibraryExplorer/components/LibraryToolbar.vue books/edit/edition.html type/edition/view.html type/work/view.html
 msgid "Classifications"
 msgstr ""
 
@@ -3889,7 +3889,7 @@ msgstr ""
 msgid "Remove this classification"
 msgstr ""
 
-#: books/edit/edition.html type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js books/edit/edition.html type/edition/view.html type/work/view.html
 msgid "The Physical Object"
 msgstr ""
 
@@ -3921,7 +3921,7 @@ msgstr ""
 msgid "How much does the book weigh?"
 msgstr ""
 
-#: books/edit/edition.html type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js books/edit/edition.html type/edition/view.html type/work/view.html
 msgid "Dimensions"
 msgstr ""
 
@@ -4818,7 +4818,7 @@ msgstr ""
 msgid "The project runs from the start of its start date through the end of its end date, UTC. A future start date schedules it; no start date makes it a draft. Either takes a live project off the Tasks page."
 msgstr ""
 
-#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+#: BookPageNext/strings.js contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
 msgid "History"
 msgstr ""
 
@@ -6457,7 +6457,7 @@ msgstr ""
 msgid "Debug Stats"
 msgstr ""
 
-#: EditionNavBar.html lit/OlSearchStatus.js shell/stats.html.jinja
+#: BookPageNext/strings.js EditionNavBar.html lit/OlSearchStatus.js shell/stats.html.jinja
 msgid "Details"
 msgstr ""
 
@@ -7086,7 +7086,7 @@ msgstr ""
 msgid "This edition doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Publish Date"
 msgstr ""
 
@@ -7111,55 +7111,55 @@ msgstr ""
 msgid "First Sentence"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Edition Notes"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Published in"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Volume"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Other Titles"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Copyright Date"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Translation Of"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Translated From"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "External Links"
 msgstr ""
 
-#: lit/OlPagination.js type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js lit/OlPagination.js type/edition/view.html type/work/view.html
 msgid "Pagination"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Number of pages"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Weight"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Edition Identifiers"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Source records"
 msgstr ""
 
@@ -7167,11 +7167,11 @@ msgstr ""
 msgid "Work Description"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Original languages"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: BookPageNext/strings.js type/edition/view.html type/work/view.html
 msgid "Excerpts"
 msgstr ""
 
@@ -7449,7 +7449,7 @@ msgstr ""
 msgid "Collection"
 msgstr ""
 
-#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#: BookPageNext/strings.js contribute.js openlibrary/contribute/initiatives.py type/page/view.html
 #, python-format
 msgid "%(count)s book"
 msgid_plural "%(count)s books"
@@ -8004,7 +8004,7 @@ msgstr[1] ""
 msgid "added to"
 msgstr ""
 
-#: SearchResultsWork.html.jinja
+#: BookPageNext/strings.js SearchResultsWork.html.jinja
 #, python-format
 msgid "Book %(position)s"
 msgstr ""
@@ -9007,6 +9007,18 @@ msgid "Matched on voice, pace and subject, not just shelf category. Covers, rati
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "See the series"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "On readers' lists"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Lists that readers made with this book on them, newest changes first."
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Adaptations and retellings"
 msgstr ""
 
@@ -9243,12 +9255,60 @@ msgstr ""
 
 #: BookPageNext/strings.js
 #, python-format
+msgid "by %(owner)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "See all %(count)s list"
+msgid_plural "See all %(count)s lists"
+msgstr[0] ""
+msgstr[1] ""
+
+#: BookPageNext/strings.js
+#, python-format
 msgid "More by %(author)s"
 msgstr ""
 
 #: BookPageNext/strings.js
 #, python-format
 msgid "Rated %(rating)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "The details of this edition could not be loaded."
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "This edition"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "All editions"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Recorded for the book as a whole."
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Publication"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Work ID"
+msgstr ""
+
+#: BookPageNext/strings.js openlibrary/core/source_records.py
+msgid "record"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Edition name"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "By statement"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -12367,10 +12427,6 @@ msgstr ""
 
 #: openlibrary/core/shell/nav.py
 msgid "Random Book"
-msgstr ""
-
-#: openlibrary/core/source_records.py
-msgid "record"
 msgstr ""
 
 #: openlibrary/core/source_records.py

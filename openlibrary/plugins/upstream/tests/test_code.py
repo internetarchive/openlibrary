@@ -413,16 +413,30 @@ class TestViewModeRoutingIsolation:
             patch.object(code.core.db, "get_version", return_value=page),
             patch.object(code, "prepare_book_page") as mock_prepare,
             patch.object(code, "vue_component_html", mock_component),
+            patch.object(code, "catalog_labels", return_value={"sources": {}}),
         ):
             result = code.view().GET(path)
 
         mock_prepare.assert_not_called()
-        mock_component.assert_called_once_with("BookPageNext", {**expected, "lang": "es", "demo": "dune"})
+        mock_component.assert_called_once_with("BookPageNext", {**expected, "lang": "es", "demo": "dune", "catalog-labels": {"sources": {}}})
         assert "<ol-book-page-next>" in str(result)
         assert result.title == str(code.escape(page.title))
         assert code.context["robots"] == "noindex,nofollow"
         assert code.context["cssfile"] == "book-next"
         assert code.context["bodyclass"] == ["full-width"]
+
+    def test_catalog_labels_name_and_link_identifiers(self):
+        config = web.storage(
+            identifiers=[web.storage(name="amazon", label="Amazon ID (ASIN)", url="https://www.amazon.com/gp/product/@@@"), web.storage(name="bare")],
+            classifications=[web.storage(name="lc_classifications", label="Library of Congress")],
+        )
+        with patch.object(code, "get_identifier_config", return_value=config), patch.object(code, "affiliate_id", return_value="tag-20"):
+            labels = code.catalog_labels()
+
+        assert labels["edition"]["amazon"] == {"label": "Amazon ID (ASIN)", "url": "https://www.amazon.com/gp/product/@@@?tag=tag-20"}
+        assert labels["edition"]["bare"] == {"label": "bare", "url": ""}
+        assert labels["classifications"] == {"lc_classifications": "Library of Congress"}
+        assert labels["sources"]["marc_loc_2016"] == "Library of Congress"
 
     def test_next_param_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
         monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": ""}))

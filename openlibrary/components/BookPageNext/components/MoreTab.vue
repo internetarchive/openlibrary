@@ -1,34 +1,40 @@
 <script setup>
 import { computed, inject } from 'vue';
 
-import { coverUrl, workHref } from '../book.js';
+import { coverUrl, formatNumber, workHref } from '../book.js';
 import { ACCESS, F, S } from '../strings.js';
 import ProvTag from './ProvTag.vue';
 
 const store = inject('bookPage');
 const book = computed(() => store.book);
 const href = key => workHref(key, { demo: book.value.demo });
+const lists = computed(() => store.lists[book.value.workKey]);
+const num = n => formatNumber(n, store.uiLang);
+const nextIn = series => series.items[series.items.findIndex(item => item.here) + 1];
+const seriesNote = series =>
+    [series.pos && `${F.seriesPosition(series.pos, series.total && num(series.total))}.`, series.pos && nextIn(series) && F.nextUp(nextIn(series).title)]
+        .filter(Boolean)
+        .join(' ');
 const canGet = access => access === 'public' || access === 'borrowable';
 </script>
 
 <template>
     <div class="bpn-stack">
-        <div v-if="book.series" class="bpn-card">
+        <div v-for="series in book.series" :key="series.name" class="bpn-card">
             <div class="bpn-card__head">
                 <div>
-                    <h3>{{ book.series.name }}</h3>
-                    <span class="bpn-sub"
-                        >{{ F.seriesPosition(book.series.pos, book.series.total) }}. {{ F.nextUp(book.series.items[book.series.pos]?.title) }}</span
-                    >
+                    <h3>{{ series.name }}</h3>
+                    <span class="bpn-sub">{{ seriesNote(series) }} <a v-if="series.key" :href="series.key">{{ S.seeSeries }}</a></span>
                 </div>
                 <ProvTag kind="catalog" />
             </div>
             <div class="bpn-scroll">
                 <div class="bpn-more__series">
-                    <a v-for="item in book.series.items" :key="item.key" class="bpn-more__volume" :href="href(item.key)">
+                    <a v-for="item in series.items" :key="item.key" class="bpn-more__volume" :href="href(item.key)">
                         <span class="bpn-more__coverwrap">
-                            <img class="bpn-cover bpn-more__seriescover" :src="coverUrl(item.cover)" alt="" loading="lazy" />
-                            <span class="bpn-more__number">{{ item.n }}</span>
+                            <img v-if="item.cover" class="bpn-cover bpn-more__seriescover" :src="coverUrl(item.cover)" alt="" loading="lazy" />
+                            <span v-else class="bpn-cover bpn-more__seriescover"></span>
+                            <span v-if="item.n" class="bpn-more__number">{{ item.n }}</span>
                         </span>
                         <span class="bpn-serif bpn-more__title">{{ item.title }}</span>
                         <span class="bpn-sub">{{ item.year }}</span>
@@ -61,6 +67,26 @@ const canGet = access => access === 'public' || access === 'borrowable';
                     </span>
                 </a>
             </div>
+        </div>
+
+        <div v-if="lists?.items.length" class="bpn-card">
+            <div class="bpn-card__head">
+                <div>
+                    <h3>{{ S.onLists }}</h3>
+                    <span class="bpn-sub">{{ S.onListsSub }}</span>
+                </div>
+                <ProvTag kind="catalog" />
+            </div>
+            <div class="bpn-more__recs">
+                <a v-for="item in lists.items" :key="item.key" class="bpn-more__rec bpn-more__list" :href="item.href">
+                    <span v-if="item.covers.length" class="bpn-more__listcovers">
+                        <img v-for="cover in item.covers" :key="cover" class="bpn-cover" :src="cover" alt="" loading="lazy" @error="$event.target.remove()" />
+                    </span>
+                    <span class="bpn-serif bpn-more__title">{{ item.name }}</span>
+                    <span class="bpn-sub">{{ [F.books(item.count, num(item.count)), item.owner && F.listBy(item.owner)].filter(Boolean).join(' · ') }}</span>
+                </a>
+            </div>
+            <a v-if="lists.total > lists.items.length" :href="lists.allHref">{{ F.allLists(lists.total, num(lists.total)) }}</a>
         </div>
 
         <div v-if="book.adaptations" class="bpn-card">
@@ -117,9 +143,10 @@ const canGet = access => access === 'public' || access === 'borrowable';
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
+    min-width: 26px;
     height: 26px;
-    border-radius: var(--border-radius-circle);
+    padding-inline: var(--spacing-2xs);
+    border-radius: var(--border-radius-pill);
     background: var(--color-surface-inverse);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-inverse);
@@ -170,6 +197,22 @@ const canGet = access => access === 'public' || access === 'borrowable';
     flex-direction: column;
     gap: var(--spacing-3xs);
     min-width: 0;
+}
+
+.bpn .bpn-more__list {
+    flex-direction: column;
+    gap: var(--spacing-2xs);
+}
+
+.bpn-more__listcovers {
+    display: flex;
+    gap: var(--spacing-xs);
+    margin-block-end: var(--spacing-xs);
+}
+
+.bpn-more__listcovers img {
+    width: 52px;
+    height: 78px;
 }
 
 .bpn-more__why {

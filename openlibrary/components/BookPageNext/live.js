@@ -3,7 +3,7 @@
  * Sections the catalog has no data for are left null and the view hides them.
  */
 import CONFIGS from '../configs.js';
-import { availFromStatus, deriveTraits, isReadable, languageName, marcLanguage, pickBestEdition } from './book.js';
+import { availFromStatus, deriveTraits, isReadable, languageName, marcLanguage, pickBestEdition, siteFor, coverUrl, editionCoverUrl } from './book.js';
 import { LIVE } from './strings.js';
 
 const SEARCH_FIELDS = [
@@ -27,6 +27,11 @@ const SEARCH_FIELDS = [
 
 const EDITION_LIMIT = 200;
 const AVAILABILITY_BATCH = 50;
+const LIST_LIMIT = 6;
+const LIST_COVERS = 4;
+/** How many of a list's books are looked up to find enough with covers. */
+const LIST_SEEDS = 8;
+const SERIES_LIMIT = 50;
 
 async function getJson(url) {
     const response = await fetch(url);
@@ -162,6 +167,71 @@ async function fetchMoreByAuthor(authorKey, workKey) {
         }));
 }
 
+/** The raw catalog records for these keys. */
+export function fetchRecords(keys, options) {
+    return Promise.all(keys.map(key => getJson(`${siteFor(options)}${key}.json`)));
+}
+
+/**
+ * The most recently updated reader lists that hold this book, each with a few of its other books' covers.
+ * @param {string[]} seeds - the keys a list may hold the book under: its work, and an edition
+ * @returns {Promise<{items: object[], total: number, allHref: string}>}
+ */
+export async function fetchLists(seeds, options) {
+    const site = siteFor(options);
+    const q = `seed_count:[2 TO *] list_type:(user_list OR community_list) seed:(${seeds.map(key => `"${key}"`).join(' OR ')})`;
+    const params = new URLSearchParams({ q, api: 'next', sort: 'last_modified', limit: LIST_LIMIT, fields: 'key,name,seed,seed_count' });
+    const { docs, numFound } = await getJson(`${site}/search/lists.json?${params}`);
+    const others = docs.map(doc => doc.seed.filter(key => /^\/(works|books)\//.test(key) && !seeds.includes(key)).slice(0, LIST_SEEDS));
+    const works = [...new Set(others.flat().filter(key => key.startsWith('/works/')))];
+    const coverParams = new URLSearchParams({ q: `key:(${works.join(' OR ')})`, fields: 'key,cover_i', limit: works.length });
+    const found = works.length ? await getJsonOr(`${site}/search.json?${coverParams}`, { docs: [] }) : { docs: [] };
+    const covers = new Map(found.docs.map(doc => [doc.key, coverUrl(doc.cover_i)]));
+    const coverOf = key => (key.startsWith('/books/') ? editionCoverUrl(key) : covers.get(key));
+    return {
+        total: numFound,
+        allHref: `${site}/search/lists?${new URLSearchParams({ q, sort: 'last_modified' })}`,
+        items: docs.map((doc, i) => ({
+            key: doc.key,
+            href: `${site}${doc.key}`,
+            name: doc.name,
+            owner: /^\/people\/([^/]+)/.exec(doc.key)?.[1] || '',
+            count: doc.seed_count,
+            covers: others[i].map(coverOf).filter(Boolean).slice(0, LIST_COVERS)
+        }))
+    };
+}
+
+/** @returns {number} Where a series position such as "2", "1.5" or "1-3" sorts; unnumbered books go last. */
+export const seriesOrder = position => {
+    const n = parseFloat(position);
+    return Number.isNaN(n) ? Infinity : n;
+};
+
+async function fetchSeries(edge, workKey) {
+    const id = edge.series?.key?.split('/').pop();
+    if (!id) return null;
+    const fields = 'key,title,first_publish_year,cover_i,ebook_access,series_key,series_name,series_position';
+    const params = new URLSearchParams({ q: `series_key:${id}`, fields, limit: SERIES_LIMIT });
+    const { docs, numFound } = await getJsonOr(`${CONFIGS.OL_BASE_SEARCH}/search.json?${params}`, { docs: [] });
+    const items = docs
+        .map(doc => ({
+            n: doc.series_position?.[doc.series_key.indexOf(id)] || '',
+            name: doc.series_name?.[doc.series_key.indexOf(id)],
+            key: doc.key,
+            title: doc.title,
+            year: doc.first_publish_year,
+            cover: doc.cover_i,
+            access: doc.ebook_access || 'no_ebook',
+            here: doc.key === workKey
+        }))
+        .sort((a, b) => seriesOrder(a.n) - seriesOrder(b.n) || (a.year || 9999) - (b.year || 9999));
+    if (!items.length) return null;
+    // A volume numbered past the count means the catalog is missing some, so there is no total to state.
+    const complete = items.every(item => !(parseFloat(item.n) > numFound));
+    return { key: edge.series.key, name: items[0].name || '', pos: edge.position || '', total: complete ? numFound : null, items };
+}
+
 /**
  * The signed-in reader's shelf, rating and finish date for a work.
  * @param {string} workKey
@@ -196,10 +266,11 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en' }) 
     editions.forEach((edition, idx) => {
         edition.idx = idx;
     });
-    const [statuses, more, author] = await Promise.all([
+    const [statuses, more, author, ...series] = await Promise.all([
         fetchAvailability(editions.filter(e => e.ocaid).map(e => e.ocaid)),
         fetchMoreByAuthor(authorKey, workKey),
-        doc.author_name?.[0] || !authorKey ? null : getJsonOr(`${base}/authors/${authorKey}.json`, null)
+        doc.author_name?.[0] || !authorKey ? null : getJsonOr(`${base}/authors/${authorKey}.json`, null),
+        ...(work.series || []).map(edge => fetchSeries(edge, workKey))
     ]);
     for (const e of editions) {
         if (e.ocaid) e.avail = statuses[e.ocaid] || 'none';
@@ -282,7 +353,7 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en' }) 
         reviews: null,
         quotes: null,
         recs: { tag: 'catalog', items: more },
-        series: null,
+        series: series.filter(Boolean),
         adaptations: null
     };
 }

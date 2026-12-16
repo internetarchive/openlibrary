@@ -6,12 +6,14 @@ import { computed, reactive } from 'vue';
 
 import { isReadable, marcLanguage, pickBestEdition } from './book.js';
 import { demoForWork, DEMOS } from './fixtures.js';
-import { fetchReading, loadLiveBook } from './live.js';
+import { fetchLists, fetchReading, loadLiveBook } from './live.js';
 
-export function createStore({ workKey, editionKey, uiLang, demo }) {
+export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels = {} }) {
     const store = reactive({
         workKey,
         uiLang: uiLang || 'en',
+        // Names and links for identifiers, classifications and record sources, from the server's config.
+        catalogLabels,
         // Which demo fixture is showing; null shows the page's own book from the live catalog.
         demoId: DEMOS[demo] ? demo : demoForWork(workKey),
         liveBook: null,
@@ -26,6 +28,8 @@ export function createStore({ workKey, editionKey, uiLang, demo }) {
         // The reader's shelf, rating and finish date, keyed by work key; absent until loaded.
         reading: {},
         notified: {},
+        // Reader lists that hold the book, keyed by work key; absent until loaded.
+        lists: {},
         library: 0,
         filter: { lang: 'all', trait: 'all', decade: null, selected: null, view: 'timeline' }
     });
@@ -81,6 +85,19 @@ export function createStore({ workKey, editionKey, uiLang, demo }) {
 
     store.setCheckIn = ({ key, date, eventId }) => {
         store.reading[key] = { ...store.reading[key], readDate: date, eventId };
+    };
+
+    /** Lists may hold the book under its work or under the edition the page is showing. */
+    store.seeds = computed(() => [store.book?.workKey, store.edition && `/books/${store.edition.key}`].filter(Boolean));
+
+    store.loadLists = async () => {
+        const { workKey: key, demo: isDemo } = store.book;
+        if (store.lists[key]) return;
+        try {
+            store.lists[key] = await fetchLists(store.seeds, { demo: isDemo });
+        } catch {
+            // The section is left out.
+        }
     };
 
     store.showDemo = async id => {

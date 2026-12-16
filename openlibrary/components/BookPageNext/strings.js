@@ -200,6 +200,9 @@ export const S = {
     readsLikeSub: _(
         'Matched on voice, pace and subject, not just shelf category. Covers, ratings and availability are catalog data; the reasons are a sample.'
     ),
+    seeSeries: _('See the series'),
+    onLists: _("On readers' lists"),
+    onListsSub: _('Lists that readers made with this book on them, newest changes first.'),
     adaptations: _('Adaptations and retellings'),
     adaptationsNote: _('Written from memory for this prototype. In production these come from Wikidata.')
 };
@@ -208,7 +211,7 @@ export const F = {
     coverAlt: title => fmt(_('Cover of %(title)s'), { title }),
     byAuthor: around(_('by %(author)s'), 'author'),
     firstPublished: year => fmt(_('first published %(year)s'), { year }),
-    seriesPosition: (position, total) => fmt(_('Book %(position)s of %(total)s'), { position, total }),
+    seriesPosition: (position, total) => (total ? fmt(_('Book %(position)s of %(total)s'), { position, total }) : fmt(_('Book %(position)s'), { position })),
     rated: rating => fmt(_('Rated %(rating)s out of 5'), { rating }),
     fromRatings: (n, count) => fmt(ngettext('from %(count)s rating', 'from %(count)s ratings', n), { count }),
     ratings: (n, count) => fmt(ngettext('%(count)s rating', '%(count)s ratings', n), { count }),
@@ -253,8 +256,55 @@ export const F = {
     inLanguage: language => fmt(_('In %(language)s'), { language }),
     stars: n => fmt(ngettext('%(count)s star', '%(count)s stars', n), { count: n }),
     nextUp: title => fmt(_('Next up: %(title)s.'), { title }),
+    books: (n, count) => fmt(ngettext('%(count)s book', '%(count)s books', n), { count }),
+    listBy: owner => fmt(_('by %(owner)s'), { owner }),
+    allLists: (n, count) => fmt(ngettext('See all %(count)s list', 'See all %(count)s lists', n), { count }),
     moreBy: author => fmt(_('More by %(author)s'), { author }),
     ratedShort: rating => fmt(_('Rated %(rating)s'), { rating })
+};
+
+/** The Details tab. */
+export const D = {
+    tab: _('Details'),
+    loadError: _('The details of this edition could not be loaded.'),
+    thisEdition: _('This edition'),
+    history: _('History'),
+    edit: _('Edit'),
+    allEditions: _('All editions'),
+    allEditionsSub: _('Recorded for the book as a whole.'),
+    publication: _('Publication'),
+    physical: _('The Physical Object'),
+    classifications: _('Classifications'),
+    editionIds: _('Edition Identifiers'),
+    workIds: _('Work Identifiers'),
+    workId: _('Work ID'),
+    notes: _('Edition Notes'),
+    sources: _('Source records'),
+    viewRecord: _('record'),
+    links: _('External Links'),
+    excerpts: _('Excerpts'),
+    languages: _('Language'),
+    originalLanguages: _('Original languages'),
+    subtitle: _('Subtitle'),
+    editionName: _('Edition name'),
+    published: _('Publish Date'),
+    publisher: _('Publisher'),
+    publishedIn: _('Published in'),
+    language: _('Language'),
+    byStatement: _('By statement'),
+    contributors: _('Contributors'),
+    series: _('Series'),
+    volume: _('Volume'),
+    otherTitles: _('Other Titles'),
+    copyright: _('Copyright Date'),
+    translationOf: _('Translation Of'),
+    translatedFrom: _('Translated From'),
+    format: _('Format'),
+    pages: _('Number of pages'),
+    pagination: _('Pagination'),
+    dimensions: _('Dimensions'),
+    weight: _('Weight'),
+    page: page => fmt(_('Page %(page)s'), { page })
 };
 
 /** Strings the live catalog adapter writes into the book object. */

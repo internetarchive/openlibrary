@@ -76,13 +76,14 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
             {{ store.owned[book.id] ? S.youOwn : S.iOwn }}
         </ol-button>
         <p v-if="store.owned[book.id]" class="bpn-sub">{{ S.ownNote }}</p>
+        <ol-book-lists v-if="userKey" :seed-keys="JSON.stringify(store.seeds)" />
     </div>
 
     <div class="bpn-hero">
-        <div v-if="book.kindLine || book.series" class="bpn-hero__kind">
+        <div v-if="book.kindLine || book.series.length" class="bpn-hero__kind">
             <span v-if="book.kindLine" class="bpn-overline">{{ book.kindLine }}</span>
-            <button v-if="book.series" class="bpn-link bpn-badge bpn-badge--info" @click="store.tab = 'more'">
-                {{ F.seriesPosition(book.series.pos, book.series.total) }} · {{ book.series.name }}
+            <button v-for="s in book.series" :key="s.name" class="bpn-link bpn-badge bpn-badge--info" @click="store.tab = 'more'">
+                {{ [s.pos && F.seriesPosition(s.pos, s.total && num(s.total)), s.name].filter(Boolean).join(' · ') }}
             </button>
         </div>
 

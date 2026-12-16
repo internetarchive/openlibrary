@@ -932,7 +932,7 @@
             }
         ]
     },
-    "series": {
+    "series": [{
         "name": "Dune Chronicles",
         "pos": 1,
         "total": 6,
@@ -986,7 +986,7 @@
                 "access": "borrowable"
             }
         ]
-    },
+    }],
     "adaptations": [
         {
             "year": "1984",

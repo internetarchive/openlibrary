@@ -52,14 +52,20 @@ export function coverUrl(id, size = 'M') {
     return id ? `${CONFIGS.OL_BASE_COVERS}/b/id/${id}-${size}.jpg` : '';
 }
 
-/**
- * A link to another book that keeps the reader in this view. Off openlibrary.org
- * the demo books don't exist locally, so those links go to the public site.
- */
-export function workHref(key, { demo = false } = {}) {
+/** The cover of an edition known only by its key. A 404 when it has none. */
+export function editionCoverUrl(key, size = 'M') {
+    return `${CONFIGS.OL_BASE_COVERS}/b/olid/${key.split('/').pop()}-${size}.jpg?default=false`;
+}
+
+/** The site that holds a book. Off openlibrary.org the demo books don't exist locally, so theirs is the public one. */
+export function siteFor({ demo = false } = {}) {
     const local = /(^|\.)openlibrary\.org$/.test(location.hostname) || !demo;
-    const base = local ? CONFIGS.OL_BASE_BOOKS : `https://${CONFIGS.OL_BASE_PUBLIC}`;
-    return `${base}${key}?${TOGGLE_PARAM}`;
+    return local ? CONFIGS.OL_BASE_BOOKS : `https://${CONFIGS.OL_BASE_PUBLIC}`;
+}
+
+/** A link to another book that keeps the reader in this view. */
+export function workHref(key, options) {
+    return `${siteFor(options)}${key}?${TOGGLE_PARAM}`;
 }
 
 export function readerHref(ocaid) {

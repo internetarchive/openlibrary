@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onMounted, provide } from 'vue';
+import { computed, onMounted, provide, watch } from 'vue';
 
 import { TOGGLE_PARAM } from './BookPageNext/book.js';
 import CastTab from './BookPageNext/components/CastTab.vue';
+import DetailsTab from './BookPageNext/components/DetailsTab.vue';
 import EditionsTab from './BookPageNext/components/EditionsTab.vue';
 import ForMe from './BookPageNext/components/ForMe.vue';
 import HeroSection from './BookPageNext/components/HeroSection.vue';
@@ -13,7 +14,7 @@ import ReceptionTab from './BookPageNext/components/ReceptionTab.vue';
 import WaysToGet from './BookPageNext/components/WaysToGet.vue';
 import { DEMO_ORDER, DEMOS } from './BookPageNext/fixtures.js';
 import { createStore } from './BookPageNext/store.js';
-import { S } from './BookPageNext/strings.js';
+import { D, S } from './BookPageNext/strings.js';
 
 const props = defineProps({
     /** The page's work, e.g. "/works/OL66554W". */
@@ -23,7 +24,9 @@ const props = defineProps({
     /** The page's interface language, e.g. "es". */
     lang: { type: String, default: 'en' },
     /** Show one of the demo books ("pride", "dune", "silent") instead of the page's own. */
-    demo: { type: String, default: '' }
+    demo: { type: String, default: '' },
+    /** Names and links for identifiers, classifications and record sources, as URL-encoded JSON. */
+    catalogLabels: { type: String, default: '' }
 });
 
 // The component dev server has no page around it, so it reads the same values from its URL.
@@ -32,6 +35,7 @@ const store = createStore({
     workKey: props.workKey || query.get('work') || '',
     editionKey: props.editionKey,
     uiLang: props.lang,
+    catalogLabels: props.catalogLabels ? JSON.parse(decodeURIComponent(props.catalogLabels)) : {},
     demo: props.demo || query.get('demo') || (props.workKey || query.get('work') ? '' : 'pride')
 });
 provide('bookPage', store);
@@ -46,7 +50,8 @@ const tabs = computed(() => {
         { id: 'cast', label: b.cast?.tabLabel, show: !!b.cast },
         { id: 'editions', label: S.tabEditions, show: b.editions.list.length > 0 },
         { id: 'reception', label: S.tabReception, show: !!(b.rating?.dist || b.honours || b.reviews || b.quotes) },
-        { id: 'more', label: S.tabMore, show: !!(b.series || b.recs.items.length || b.adaptations) }
+        { id: 'more', label: S.tabMore, show: !!(b.series.length || b.recs.items.length || store.lists[b.workKey]?.items.length || b.adaptations) },
+        { id: 'details', label: D.tab, show: b.editions.list.length > 0 }
     ].filter(tab => tab.show);
 });
 
@@ -72,6 +77,8 @@ function onTabKey(event) {
     store.tab = ids[(ids.indexOf(tab.value) + step + ids.length) % ids.length];
     event.currentTarget.querySelector(`[data-tab="${store.tab}"]`)?.focus();
 }
+
+watch(book, loaded => loaded && store.loadLists(), { immediate: true });
 
 onMounted(() => {
     if (!store.demoId && store.workKey) store.loadLive();
@@ -143,6 +150,7 @@ onMounted(() => {
                     <EditionsTab v-else-if="tab === 'editions'" />
                     <ReceptionTab v-else-if="tab === 'reception'" />
                     <MoreTab v-else-if="tab === 'more'" />
+                    <DetailsTab v-else-if="tab === 'details'" />
                 </div>
             </section>
         </template>
