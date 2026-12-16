@@ -64,7 +64,7 @@ class TestModels:
         # assert work.revision is None  # Fails!
         # assert not work.revision('data')  # Fails!
 
-    def test_work_with_data(self):
+    def test_work_with_data(self, monkeypatch):
         work = models.Work(site_context.get(), "/works/OL42679M", web.Storage())
         assert repr(work) == str(work) == "<Work: '/works/OL42679M'>"
         assert isinstance(work, client.Thing)
@@ -92,6 +92,7 @@ class TestModels:
         assert repr(work.data) == "<Nothing>"
         assert str(work.data) == ""
 
+        monkeypatch.setattr(models, "get_solr_edition_keys_for_work", lambda **kw: [])
         assert callable(work.get_sorted_editions)  # Issue #3633
         assert work.get_sorted_editions() == []
 
