@@ -82,6 +82,8 @@ RUN uv pip install --upgrade wheel "pip>=26.2.2"
 RUN uv pip install -r requirements.txt
 
 USER openlibrary
+# So jobs read and write S3 without downloading DuckDB's extension at run time
+RUN python -c "import duckdb; duckdb.sql('INSTALL httpfs')"
 
 COPY --chown=openlibrary:openlibrary package*.json ./
 RUN npm ci --no-audit
