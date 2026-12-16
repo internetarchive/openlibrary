@@ -691,7 +691,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+#: openlibrary/fastapi/snippets.py snippets.html.jinja
 msgid "Snippets"
 msgstr ""
 
@@ -922,7 +922,7 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
@@ -935,7 +935,7 @@ msgstr ""
 msgid "Searching solr took %(count)s seconds"
 msgstr ""
 
-#: about/index.html.jinja openlibrary/fastapi/about.py openlibrary/plugins/openlibrary/code.py
+#: about/index.html.jinja openlibrary/fastapi/about.py
 msgid "The Open Library Team"
 msgstr ""
 

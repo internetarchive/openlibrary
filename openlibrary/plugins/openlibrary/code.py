@@ -262,41 +262,6 @@ class routes(delegate.page):
         )
 
 
-class team(delegate.page):
-    path = "/about/team"
-
-    def GET(self):
-        # Local imports: this handler is temporary and goes with the Templetor template.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-
-        context.setdefault("cssfile", "team")
-        body = render_jinja_template("about/index.html.jinja")
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("The Open Library Team")))
-
-
-class snippets(delegate.page):
-    path = "/snippets"
-
-    def GET(self):
-        # Local imports: this handler is temporary; FastAPI serves the same page.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-
-        context.setdefault("cssfile", "snippets")
-        user = get_current_user()
-        body = render_jinja_template(
-            "snippets.html.jinja",
-            can_delete=bool(user and user.is_super_librarian_or_higher()),
-            covers_host=get_coverstore_public_url(),
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Snippets")))
-
-
 class addbook(delegate.page):
     path = "/addbook"
 
@@ -1313,7 +1278,6 @@ def setup_context_defaults():
 def setup():
     from openlibrary.plugins.importapi import import_ui
     from openlibrary.plugins.openlibrary import (
-        authors,
         contribute,
         design,
         events,
@@ -1339,7 +1303,6 @@ def setup():
     stats.setup()
     events.setup()
     status.setup()
-    authors.setup()
     partials.setup()
     import_ui.setup()
 

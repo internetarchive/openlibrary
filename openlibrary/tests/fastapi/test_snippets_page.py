@@ -1,42 +1,26 @@
 """`/snippets` HTML page on FastAPI.
 
-It renders `snippets.html.jinja`, as does the web.py handler until production
-routes GET /snippets to FastAPI. The shell around the page is tested in
+It renders `snippets.html.jinja`. The shell around the page is tested in
 `test_site_page.py`; these test the page's own body.
 """
-
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from infogami.utils.context import context
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.snippets import pages
-from openlibrary.plugins.openlibrary import code as openlibrary_code
-from openlibrary.utils.request_context import RequestContextVars, req_context
 
 COVERS = "https://covers.example"
 
 
 @pytest.fixture(autouse=True)
 def covers_host(monkeypatch):
-    for module in ("openlibrary.fastapi.snippets", "openlibrary.plugins.openlibrary.code"):
-        monkeypatch.setattr(f"{module}.get_coverstore_public_url", lambda: COVERS)
+    monkeypatch.setattr("openlibrary.fastapi.snippets.get_coverstore_public_url", lambda: COVERS)
 
 
 @pytest.fixture
 def client(site_page_app) -> TestClient:
     return TestClient(site_page_app(pages))
-
-
-@pytest.fixture
-def english_request():
-    """The template's gettext reads the language from the request context, which only a request sets."""
-    token = req_context.set(RequestContextVars(None, None, "en", True, False))
-    yield
-    req_context.reset(token)
 
 
 @pytest.fixture
@@ -67,20 +51,6 @@ def test_only_super_librarians_get_the_delete_control(client, user):
 
 def test_super_librarians_get_the_delete_control(client, super_librarian):
     assert 'data-can-delete="true"' in client.get("/snippets").text
-
-
-@pytest.mark.parametrize("can_delete", [False, True])
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, english_request, can_delete):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    monkeypatch.delitem(context, "cssfile", raising=False)  # unset, as at the start of a request
-    user = SimpleNamespace(is_super_librarian_or_higher=lambda: can_delete)
-    monkeypatch.setattr(openlibrary_code, "get_current_user", lambda: user)
-
-    result = openlibrary_code.snippets().GET()
-
-    assert result.title == "Snippets"  # web.py's layout reads the title from here
-    assert context.cssfile == "snippets"
-    assert str(result) == render_jinja_template("snippets.html.jinja", can_delete=can_delete, covers_host=COVERS)
 
 
 def test_snippets_page_does_not_read_webpy_ctx(client, webpy_leftovers):
