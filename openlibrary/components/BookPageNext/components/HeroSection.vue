@@ -72,7 +72,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
         <ol-button full-width @click="store.toggle('owned', book.id)">
             <!-- A slot of the ol-button element, which v-slot cannot target. -->
             <!-- eslint-disable-next-line vue/no-deprecated-slot-attribute -->
-            <ol-icon v-if="store.owned[book.id]" slot="icon-start" name="check" />
+            <ol-icon slot="icon-start" :name="store.owned[book.id] ? 'check' : 'house'" />
             {{ store.owned[book.id] ? S.youOwn : S.iOwn }}
         </ol-button>
         <p v-if="store.owned[book.id]" class="bpn-sub">{{ S.ownNote }}</p>
