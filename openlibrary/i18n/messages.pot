@@ -1712,7 +1712,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -11506,7 +11506,7 @@ msgstr ""
 msgid "Read ebook from Internet Archive"
 msgstr ""
 
-#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py openlibrary/plugins/upstream/code.py
+#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py
 msgid "Library Explorer"
 msgstr ""
 
@@ -11863,7 +11863,7 @@ msgstr ""
 msgid "Forgot Your Email?"
 msgstr ""
 
-#: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
+#: openlibrary/fastapi/barcodescanner.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
 

@@ -37,7 +37,6 @@ from openlibrary.plugins.upstream.utils import (
     get_language_name,
     safeget,
     urlencode,
-    vue_component_html,
 )
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
@@ -757,20 +756,6 @@ def get_doc(doc: SolrDocument):
             result[field] = doc[field]
 
     return result
-
-
-class scan(delegate.page):
-    """
-    Experimental EAN barcode scanner page to scan and add/view books by their barcodes.
-    """
-
-    path = "/barcodescanner"
-
-    def GET(self):
-        context.setdefault("show_ol_shell", False)
-        body = render_jinja_template("barcodescanner.html.jinja", vue_component_html=vue_component_html)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Barcode Scanner (Beta)")))
 
 
 # Params whose repeated values the page reads as a list, as web.input()'s list defaults do.
