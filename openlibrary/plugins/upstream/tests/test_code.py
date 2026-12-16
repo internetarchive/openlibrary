@@ -407,6 +407,7 @@ class TestViewModeRoutingIsolation:
         monkeypatch.setattr(web.ctx, "lang", "es", raising=False)
         monkeypatch.delitem(code.context, "robots", raising=False)
         monkeypatch.delitem(code.context, "bodyclass", raising=False)
+        monkeypatch.delitem(code.context, "cssfile", raising=False)
         mock_component = Mock(return_value=Markup("<ol-book-page-next></ol-book-page-next>"))
         with (
             patch.object(code.core.db, "get_version", return_value=page),
@@ -420,7 +421,8 @@ class TestViewModeRoutingIsolation:
         assert "<ol-book-page-next>" in str(result)
         assert result.title == str(code.escape(page.title))
         assert code.context["robots"] == "noindex,nofollow"
-        assert code.context["bodyclass"] == ["full-width", "off-white"]
+        assert code.context["cssfile"] == "book-next"
+        assert code.context["bodyclass"] == ["full-width"]
 
     def test_next_param_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
         monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": ""}))

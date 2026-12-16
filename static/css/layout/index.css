@@ -24,12 +24,6 @@ body.full-width #test-body-mobile {
   border-radius: 0;
 }
 
-/* Off-white, so white cards stand out on a page that has no white panel around them. */
-/* stylelint-disable-next-line no-descending-specificity */
-body.off-white #test-body-mobile {
-  background-color: var(--color-surface-sunken);
-}
-
 /* The border-box padding model is much more friendly for responsive layouts
    so we adopt it in all pages
    https://www.paulirish.com/2012/box-sizing-border-box-ftw/ */

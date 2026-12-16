@@ -212,7 +212,6 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 .bpn-hero__social strong {
     font-weight: var(--font-weight-medium);
     color: var(--color-text-heading);
-    font-variant-numeric: tabular-nums;
 }
 
 .bpn-hero__rating {
