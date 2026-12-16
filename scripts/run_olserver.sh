@@ -16,6 +16,5 @@ echo "Starting $SERVICE"
 cd /opt/openlibrary
 docker compose build --pull $SERVICE
 docker compose down
-# docker compose up -d --no-deps memcached
 HOSTNAME=$HOSTNAME docker compose up -d --no-deps $SERVICE
 # docker compose logs -f --tail=10 $SERVICE

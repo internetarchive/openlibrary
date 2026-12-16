@@ -392,7 +392,7 @@ def send_to_statsd(timings: RequestTimings) -> None:
 def _infogami_metric_name(name: str) -> str | None:
     if name in ("db", "archive.org"):  # timed directly instead
         return None
-    return name.split(".", maxsplit=1)[0]  # "valkey.get" -> "valkey"
+    return name.split(".", maxsplit=1)[0]  # "infobase.get" -> "infobase"
 
 
 _bridge_installed = False
@@ -422,13 +422,13 @@ def _blocking(source: str) -> Iterator[None]:
 
 def install_legacy_bridge() -> None:
     """Time legacy code during FastAPI requests: infogami's ``stats.begin()/end()``
-    (infobase, valkey), which would otherwise pile up in thread-local ``web.ctx``;
+    (including Infobase), which would otherwise pile up in thread-local ``web.ctx``;
     every web.py DB query as ``db-legacy`` (except infobase's own in-process reads, which
     are part of ``infobase``; the async pool reports ``db``); and every Templetor template
     or macro render as ``render-templetor``, whichever helper called it.
 
     Sync I/O that runs on the event loop (an async route) also counts toward ``blocking``,
-    broken down by source in its description: legacy DB, infobase, valkey, sync HTTP,
+    broken down by source in its description: legacy DB, Infobase, sync HTTP,
     and ``async_bridge.run()`` waits. Only the outermost call counts, so nothing is
     counted twice; awaited I/O never counts.
 

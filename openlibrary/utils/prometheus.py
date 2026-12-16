@@ -150,10 +150,10 @@ def response_type(status: str, content_type: str) -> Literal["redirect", "html",
 
 
 def backend(name: str) -> str | None:
-    """The backend service a timing is for: ``infobase``, ``Valkey``, ``db``, ``solr`` or ``ia``; None if it isn't one.
+    """The backend service a timing is for: ``infobase``, ``valkey``, ``db``, ``solr`` or ``ia``; None if it isn't one.
 
-    ``name`` is a web.py infogami stat (``valkey``, ``infobase``, ``db``) or a Server-Timing metric
-    (``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
+    ``name`` is a web.py infogami stat (``infobase``, ``db``) or a Server-Timing metric
+    (``valkey``, ``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
     request as ``ia-metadata`` too. So is ``db-checkout``, waiting for a pool connection, which isn't a query.
 
     >>> backend("valkey"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
@@ -183,8 +183,8 @@ def record_backend_times(server: Literal["fastapi", "webpy"], timings: Iterable[
 
 
 def webpy_backend_times(timings: server_timing.RequestTimings) -> list[tuple[str, int, float]]:
-    """A web.py request's timings: infogami's stats (infobase, Valkey, legacy DB) in ``web.ctx.stats``,
-    and the Server-Timing ones (Solr, the async DB pool, archive.org), which record into ``timings``."""
+    """A web.py request's timings: infogami's stats (Infobase, legacy DB) in ``web.ctx.stats``,
+    and the Server-Timing ones (Valkey, Solr, the async DB pool, archive.org), which record into ``timings``."""
     stats = [(s.name, 1, s.time) for s in web.ctx.get("stats", [])]
     return stats + [(name, calls, seconds) for name, (calls, seconds, _) in timings.snapshot().items()]
 

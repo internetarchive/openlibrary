@@ -114,9 +114,11 @@ def app(registry, monkeypatch):
             if name == "librarian":  # as setup_contextvars and then the page header would
                 visitor.set(Visitor(user_key="/people/alice", is_librarian=True))
             if name == "backends":
-                for stat in ("valkey.get", "valkey.get_multi", "infobase"):
-                    stats.begin(stat)
-                    stats.end()
+                stats.begin("infobase")
+                stats.end()
+                for _ in range(2):
+                    with server_timing.timed("valkey"):
+                        pass
                 stats.begin("archive.org")  # as ia.get_api_response does
                 with server_timing.timed("ia-metadata"):
                     pass
@@ -266,7 +268,6 @@ def backend_sample(name, server, backend):
     [
         ("infobase", "infobase"),
         ("valkey", "valkey"),
-        ("valkey.set_multi", "valkey"),
         ("db", "db"),
         ("db-legacy", "db"),
         ("db-checkout", None),
