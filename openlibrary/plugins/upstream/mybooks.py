@@ -324,6 +324,8 @@ class readinglog_yearly(delegate.page):
             # ensuring that the year is at least four digits long avoids incorrect results.
             raise web.badrequest(message="Year must be four digits")
         mb = MyBooksTemplate(username, "already-read")
+        if not (mb.is_my_page or mb.is_public):
+            raise web.seeother(mb.user.key)
         mb.selected_year = str(year)
         template = mybooks_readinglog().render_template(mb, year=year)
         # Without the year menu, nothing else on the page names the year.
