@@ -54,7 +54,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 
 <template>
     <div class="bpn-hero__aside">
-        <img v-if="book.cover" class="bpn-cover bpn-hero__cover" :src="coverUrl(book.cover, 'L')" :alt="F.coverAlt(book.title)" />
+        <img v-if="store.cover" class="bpn-cover bpn-hero__cover" :src="coverUrl(store.cover, 'L')" :alt="F.coverAlt(book.title)" />
         <ol-shelf-button
             variant="split"
             :work-key="book.workKey"

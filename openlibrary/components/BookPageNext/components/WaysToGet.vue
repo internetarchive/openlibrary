@@ -114,7 +114,7 @@ function showLanguage(code) {
         <p v-if="!edition" class="bpn-sub">{{ S.noEditions }}</p>
         <div v-else class="bpn-get__main">
             <div class="bpn-get__edition">
-                <img v-if="edition.cover" class="bpn-cover bpn-get__cover" :src="coverUrl(edition.cover, 'S')" alt="" />
+                <img v-if="edition.cover" class="bpn-cover bpn-get__cover" :src="coverUrl(edition.cover)" alt="" />
                 <div>
                     <div class="bpn-overline bpn-get__label">{{ label }}</div>
                     <div class="bpn-get__title">{{ title }}</div>

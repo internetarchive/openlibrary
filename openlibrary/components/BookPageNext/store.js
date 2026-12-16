@@ -63,6 +63,9 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         return idx === null ? null : store.editions[idx] || null;
     });
 
+    /** The work's own cover can be of any edition, in any language, so it only stands in for a missing one. */
+    store.cover = computed(() => store.edition?.cover || store.book?.cover || null);
+
     store.loadActions = async key => {
         if (store.book.demo || store.actions[key]) return;
         try {

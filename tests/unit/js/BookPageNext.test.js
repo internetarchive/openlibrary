@@ -243,6 +243,22 @@ describe('fitCount', () => {
     });
 });
 
+describe('cover', () => {
+    const storeWith = cover => {
+        const store = createStore({ workKey: '/works/OL1W' });
+        store.liveBook = { id: 'live', cover: 1, best: 0, editions: { list: [{ idx: 0, key: 'OL1M', lang: 'eng', avail: 'none', cover }] } };
+        return store;
+    };
+
+    test('is that of the edition on offer', () => {
+        expect(storeWith(2).cover).toBe(2);
+    });
+
+    test("is the work's when the edition has none", () => {
+        expect(storeWith(null).cover).toBe(1);
+    });
+});
+
 describe('reading state', () => {
     const KEY = '/works/OL1W';
     const answer = (body, ok = true) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, status: ok ? 200 : 500, json: async () => body }));
