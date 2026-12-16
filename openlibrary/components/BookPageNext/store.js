@@ -6,7 +6,7 @@ import { computed, reactive } from 'vue';
 
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
 import { setRating, SHELF, SHELF_EVENT, trackError } from '../lit/utils/books-api.js';
-import { accessFor, editionForReader, isReadable, marcLanguage, opensNow, pickBestEdition } from './book.js';
+import { editionForReader, isReadable, marcLanguage, pickBestEdition } from './book.js';
 import { demoForWork, DEMOS } from './fixtures.js';
 import { fetchActions, fetchLists, fetchReading, loadLiveBook } from './live.js';
 
@@ -58,24 +58,11 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
 
     store.pickedEdition = computed(() => store.myEdition[store.book?.id] ?? null);
 
-    /** The edition whose own page this is; null on a work's page. */
-    store.openedEdition = computed(() => store.book?.opened ?? null);
-
     /** The edition the "ways to get this book" panel offers. */
     store.edition = computed(() => {
         if (!store.book) return null;
-        const idx = store.pickedEdition ?? store.openedEdition ?? store.routedEdition ?? store.book.best;
+        const idx = store.pickedEdition ?? store.routedEdition ?? store.book.best;
         return idx === null ? null : store.editions[idx] || null;
-    });
-
-    store.showsOpened = computed(() => !!store.edition && store.edition.idx === store.openedEdition);
-
-    /** One the reader can read now, when the edition they opened can't be. */
-    store.betterEdition = computed(() => {
-        if (!store.showsOpened) return null;
-        if (opensNow(accessFor(store.edition, store.actions[store.edition.key], { demo: store.book.demo }))) return null;
-        const best = store.editions[store.routedEdition ?? store.book.best];
-        return best && best.idx !== store.openedEdition && isReadable(best) ? best : null;
     });
 
     /** The work's own cover can be of any edition, in any language, so it only stands in for a missing one. */

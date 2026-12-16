@@ -110,6 +110,9 @@ export const S = {
 
     forMe: _('Is it for me?'),
     howItBegins: _('How it begins'),
+    lockedNote: _(
+        'For books in copyright the page shows the opening sentence only. The rest of the first page appears here for public-domain books, and once you have the book on loan.'
+    ),
     firstSentenceNote: _('The highlighted line is the first sentence.'),
     levelHeading: _('Reading level and difficulty'),
     lexileMeasure: _('Lexile measure'),
@@ -360,6 +363,7 @@ export const LIVE = {
     contentsNote: year => fmt(_('From the catalog record of the %(year)s edition.'), { year }),
     aboutHours: n => fmt(ngettext('About %(count)s hour', 'About %(count)s hours', n), { count: n }),
     fromPages: pages => fmt(_('Estimated from %(pages)s pages'), { pages }),
+    openedEdition: _('This is the edition you opened.'),
     bestWhy: (inLanguage, avail) => {
         if (avail === 'read') return inLanguage ? _('In your language and free to read now.') : _('Free to read now.');
         if (avail === 'listen') return inLanguage ? _('In your language and free to listen to now.') : _('Free to listen to now.');

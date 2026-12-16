@@ -8743,6 +8743,10 @@ msgid "How it begins"
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "For books in copyright the page shows the opening sentence only. The rest of the first page appears here for public-domain books, and once you have the book on loan."
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "The highlighted line is the first sentence."
 msgstr ""
 
@@ -9436,6 +9440,10 @@ msgstr[1] ""
 #: BookPageNext/strings.js
 #, python-format
 msgid "Estimated from %(pages)s pages"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "This is the edition you opened."
 msgstr ""
 
 #: BookPageNext/strings.js
