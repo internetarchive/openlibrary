@@ -56,7 +56,7 @@ if not config.get("coverstore_url"):
 
 import logging
 
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import get_request_lang, site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
 
@@ -375,8 +375,6 @@ def prepare_book_page(page, query_params, user=None, user_lang: str | None = Non
     :param user_lang: the UI language used to boost matching editions, e.g. 'en'.
     """
     if user_lang is None:
-        from openlibrary.utils.request_context import get_request_lang
-
         user_lang = get_request_lang()
 
     work, show_observations = _resolve_work(page)
