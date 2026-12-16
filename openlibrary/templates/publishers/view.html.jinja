@@ -39,7 +39,7 @@
     </h1>
 </div>
 <div class="contentBody">
-    {{ query_carousel(page.solr_query, sort="trending,trending_score_hourly_sum", user_lang_only=False, has_fulltext_only=False) | safe }}
+    {{ query_carousel(page.solr_query, sort="trending,trending_score_hourly_sum", key="publisher-carousel", user_lang_only=False, has_fulltext_only=False) | safe }}
     <div class="head">
         <h2>
             {{ _("Publishing History") }}

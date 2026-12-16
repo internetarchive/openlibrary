@@ -5,10 +5,12 @@ FastAPI in production. The shell around the pages is tested in
 `test_site_page.py`.
 """
 
+import json
 from unittest.mock import AsyncMock
 
 import pytest
 import web
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 # The web.py plugin setup, which loads plugins.openlibrary.partials before
@@ -83,6 +85,15 @@ def test_publisher_page(client, monkeypatch):
     # The carousel is the lazy placeholder the Templetor macro used to render
     assert 'class="lazy-carousel"' in html
     assert "publisher_facet" in html
+
+
+def test_carousel_reports_under_the_publisher_carousel_key(client, monkeypatch):
+    """lazy-carousel.js counts the row's impressions under its key."""
+    mock_subject(monkeypatch, publisher_subject())
+    html = client.get("/publishers/Penguin_Books").text
+
+    config = json.loads(BeautifulSoup(html, "lxml").select_one(".lazy-carousel")["data-config"])
+    assert config["key"] == "publisher-carousel"
 
 
 def test_underscores_become_spaces_in_the_key(client, monkeypatch):
