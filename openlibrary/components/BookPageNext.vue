@@ -154,9 +154,10 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-section-gap);
-    max-width: 1240px;
+    box-sizing: border-box;
+    max-width: calc(1240px + 2 * var(--spacing-page-gutter));
     margin-inline: auto;
-    padding-block-end: var(--spacing-6xl);
+    padding: var(--spacing-lg) var(--spacing-page-gutter) var(--spacing-6xl);
     font-family: var(--font-family-body);
     font-size: var(--font-size-body-medium);
     font-weight: var(--font-weight-regular);

@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'vitest';
-import { availFromStatus, deriveTraits, pickBestEdition, stripCells } from '../../../openlibrary/components/BookPageNext/book.js';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { availFromStatus, deriveTraits, fitCount, pickBestEdition, stripCells } from '../../../openlibrary/components/BookPageNext/book.js';
 import { DEMOS, DEMO_ORDER, demoForWork } from '../../../openlibrary/components/BookPageNext/fixtures.js';
 import { cleanDescription, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
 import { bucketPages, splitMatches } from '../../../openlibrary/components/BookPageNext/searchInside.js';
+import { createStore } from '../../../openlibrary/components/BookPageNext/store.js';
 
 describe('availFromStatus', () => {
     test.each([
@@ -137,5 +138,39 @@ describe('demo fixtures', () => {
 
     test('other works have no demo', () => {
         expect(demoForWork('/works/OL1W')).toBeNull();
+    });
+});
+
+describe('fitCount', () => {
+    test.each([
+        ['everything fits, without reserving room for the button', [30, 30, 30], 100, 3],
+        ['leaves room for the button', [30, 30, 30, 30], 100, 2],
+        ['keeps one even when it is too wide', [300, 30], 100, 1],
+        ['nothing to show', [], 100, 0]
+    ])('%s', (_name, widths, available, expected) => {
+        expect(fitCount(widths, 25, available, 5)).toBe(expected);
+    });
+});
+
+describe('reading state', () => {
+    const KEY = '/works/OL1W';
+    const answer = (body, ok = true) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, status: ok ? 200 : 500, json: async () => body }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    test('loads the shelf, and drops the finish date when the book leaves it', async () => {
+        answer({ works: { OL1W: { shelf: 3, rating: 4, read_date: '2026-01', event_id: 7 } } });
+        const store = createStore({ workKey: KEY });
+        await store.loadReading(KEY);
+        expect(store.reading[KEY]).toEqual({ shelf: 3, rating: 4, readDate: '2026-01', eventId: 7 });
+
+        store.setReading({ key: KEY, shelf: null, rating: 4 });
+        expect(store.reading[KEY]).toEqual({ shelf: null, rating: 4, readDate: null, eventId: null });
+    });
+
+    test('stays unknown when the request fails', async () => {
+        answer({}, false);
+        const store = createStore({ workKey: KEY });
+        await store.loadReading(KEY);
+        expect(store.reading[KEY]).toBeUndefined();
     });
 });

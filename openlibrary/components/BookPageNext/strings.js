@@ -60,8 +60,6 @@ export const S = {
     provenance: _('Where each piece comes from'),
     backToCurrent: _('Back to the current page'),
 
-    wantToRead: _('Want to read'),
-    onShelf: _('On your Want to Read shelf'),
     iOwn: _('I own this'),
     youOwn: _('You own this'),
     ownNote: _('On your shelf at home. We will stop suggesting where to buy it.'),
@@ -219,6 +217,7 @@ export const F = {
     readCount: n => around(ngettext('%(count)s has read', '%(count)s have read', n), 'count'),
     pages: (n, count) => fmt(ngettext('%(count)s page', '%(count)s pages', n), { count }),
     inLanguages: (n, count) => fmt(ngettext('in %(count)s language', 'in %(count)s languages', n), { count }),
+    plusMore: (n, count) => fmt(ngettext('+%(count)s more', '+%(count)s more', n), { count }),
     andMore: (n, count) => fmt(ngettext('and %(count)s more', 'and %(count)s more', n), { count }),
     editionTitle: (publisher, year) => fmt(_('%(publisher)s, %(year)s'), { publisher, year }),
     routeBanner: (language, n, count, readable) =>

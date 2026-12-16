@@ -33,6 +33,17 @@
             Essays
         </ol-chip>
     {% endcall %}
+    {% call ex.example("Extra small size", "For dense runs of metadata, such as a book's subjects.") %}
+        <ol-chip size="x-small" variant="neutral">
+            Foxes
+        </ol-chip>
+        <ol-chip size="x-small" variant="neutral">
+            Animal stories
+        </ol-chip>
+        <ol-chip size="x-small" variant="neutral" selected>
+            Hunger
+        </ol-chip>
+    {% endcall %}
     {% call ex.example("With count") %}
         <ol-chip count="1,024">
             Fiction

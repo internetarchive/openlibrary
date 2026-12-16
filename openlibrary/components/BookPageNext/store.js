@@ -6,7 +6,7 @@ import { computed, reactive } from 'vue';
 
 import { isReadable, marcLanguage, pickBestEdition } from './book.js';
 import { demoForWork, DEMOS } from './fixtures.js';
-import { loadLiveBook } from './live.js';
+import { fetchReading, loadLiveBook } from './live.js';
 
 export function createStore({ workKey, editionKey, uiLang, demo }) {
     const store = reactive({
@@ -23,7 +23,8 @@ export function createStore({ workKey, editionKey, uiLang, demo }) {
         // Per-book choices, keyed by book id so switching demos keeps them apart.
         myEdition: {},
         owned: {},
-        shelved: {},
+        // The reader's shelf, rating and finish date, keyed by work key; absent until loaded.
+        reading: {},
         notified: {},
         library: 0,
         filter: { lang: 'all', trait: 'all', decade: null, selected: null, view: 'timeline' }
@@ -61,6 +62,25 @@ export function createStore({ workKey, editionKey, uiLang, demo }) {
 
     store.toggle = (map, id) => {
         store[map][id] = !store[map][id];
+    };
+
+    // book-state.js applies these for shelf buttons in the document, but can't see into this shadow root.
+    store.loadReading = async key => {
+        if (store.reading[key]) return;
+        try {
+            store.reading[key] = await fetchReading(key);
+        } catch {
+            // The button stays pending: saving toggles, so acting on an unknown shelf could undo a save.
+        }
+    };
+
+    store.setReading = ({ key, shelf, rating }) => {
+        const checkIn = shelf === null ? { readDate: null, eventId: null } : {};
+        store.reading[key] = { ...store.reading[key], shelf, rating, ...checkIn };
+    };
+
+    store.setCheckIn = ({ key, date, eventId }) => {
+        store.reading[key] = { ...store.reading[key], readDate: date, eventId };
     };
 
     store.showDemo = async id => {

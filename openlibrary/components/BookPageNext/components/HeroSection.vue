@@ -1,12 +1,23 @@
 <script setup>
-import { computed, inject } from 'vue';
+import { computed, inject, watch } from 'vue';
 
 import { coverUrl, formatNumber } from '../book.js';
 import { F, S } from '../strings.js';
 import ProvTag from './ProvTag.vue';
+import TagRow from './TagRow.vue';
 
 const store = inject('bookPage');
 const book = computed(() => store.book);
+const reading = computed(() => store.reading[book.value.workKey]);
+const userKey = document.body.dataset.userKey || null;
+
+watch(
+    () => book.value.workKey,
+    workKey => {
+        if (userKey) store.loadReading(workKey);
+    },
+    { immediate: true }
+);
 const num = n => formatNumber(n, store.uiLang);
 
 const authorHref = computed(() =>
@@ -39,18 +50,26 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 <template>
     <div class="bpn-hero__aside">
         <img v-if="book.cover" class="bpn-cover bpn-hero__cover" :src="coverUrl(book.cover, 'L')" :alt="F.coverAlt(book.title)" />
-        <ol-toggle
-            variant="button"
-            :label="store.shelved[book.id] ? S.onShelf : S.wantToRead"
-            :checked="store.shelved[book.id] || null"
-            @ol-toggle-change="store.shelved[book.id] = $event.detail.checked"
+        <ol-shelf-button
+            variant="split"
+            :work-key="book.workKey"
+            :edition-key="store.edition?.key"
+            :book-title="book.title"
+            :user-key="userKey"
+            :pending.attr="userKey && !reading ? '' : null"
+            :shelf.attr="reading?.shelf"
+            :rating.attr="reading?.rating"
+            :read-date="reading?.readDate"
+            :event-id="reading?.eventId"
+            @ol-book-state-change="store.setReading($event.detail)"
+            @ol-book-check-in="store.setCheckIn($event.detail)"
         />
-        <ol-toggle
-            variant="button"
-            :label="store.owned[book.id] ? S.youOwn : S.iOwn"
-            :checked="store.owned[book.id] || null"
-            @ol-toggle-change="store.owned[book.id] = $event.detail.checked"
-        />
+        <ol-button full-width @click="store.toggle('owned', book.id)">
+            <!-- A slot of the ol-button element, which v-slot cannot target. -->
+            <!-- eslint-disable-next-line vue/no-deprecated-slot-attribute -->
+            <ol-icon v-if="store.owned[book.id]" slot="icon-start" name="check" />
+            {{ store.owned[book.id] ? S.youOwn : S.iOwn }}
+        </ol-button>
         <p v-if="store.owned[book.id]" class="bpn-sub">{{ S.ownNote }}</p>
     </div>
 
@@ -102,19 +121,13 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
         </div>
 
         <div v-if="book.tagGroups.length" class="bpn-hero__tags">
-            <div v-for="group in book.tagGroups" :key="group.label" class="bpn-hero__taggroup">
-                <span class="bpn-hero__taglabel">{{ group.label }}</span>
-                <ol-chip-group>
-                    <ol-chip
-                        v-for="item in group.items"
-                        :key="item"
-                        size="small"
-                        variant="neutral"
-                        :href="book.tagsTag === 'catalog' ? subjectHref(item) : null"
-                        >{{ item }}</ol-chip
-                    >
-                </ol-chip-group>
-            </div>
+            <TagRow
+                v-for="group in book.tagGroups"
+                :key="group.label"
+                :label="group.label"
+                :items="group.items"
+                :href-for="book.tagsTag === 'catalog' ? subjectHref : null"
+            />
             <div class="bpn-hero__note">
                 <ProvTag :kind="book.tagsTag" />
                 <span v-if="book.tagsTag === 'sample'" class="bpn-sub">{{ S.tagsSample }}</span>
@@ -240,19 +253,6 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
     flex-wrap: wrap;
     align-items: center;
     gap: var(--spacing-sm);
-}
-
-.bpn-hero__taggroup {
-    display: flex;
-    align-items: baseline;
-    gap: var(--spacing-sm);
-}
-
-.bpn-hero__taglabel {
-    flex: 0 0 64px;
-    font-size: var(--font-size-body-small);
-    font-weight: var(--font-weight-medium);
-    color: var(--color-text-secondary);
 }
 
 .bpn .bpn-facts {

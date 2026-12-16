@@ -121,3 +121,19 @@ export function stripCells(vals, { mode, breaks = [], labels = null }, chapterLa
         return { alpha, tip: mode === 'levels' ? name : mentionLabel(name, v), gap: breaks.includes(i) };
     });
 }
+
+/**
+ * How many leading items fit on one line, leaving room for a "more" button
+ * unless all of them fit. Always at least one.
+ * @param {number[]} widths
+ * @param {number} moreWidth
+ * @param {number} available
+ * @param {number} gap
+ */
+export function fitCount(widths, moreWidth, available, gap) {
+    const total = widths.reduce((sum, width) => sum + width, 0) + gap * (widths.length - 1);
+    if (total <= available) return widths.length;
+    let used = moreWidth;
+    const overflowAt = widths.findIndex(width => (used += width + gap) > available);
+    return Math.max(1, overflowAt);
+}

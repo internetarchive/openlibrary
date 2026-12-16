@@ -125,7 +125,7 @@ function subjectGroups(work) {
         [LIVE.places, work.subject_places],
         [LIVE.times, work.subject_times]
     ];
-    return groups.filter(([, items]) => items?.length).map(([label, items]) => ({ label, items: items.slice(0, 8) }));
+    return groups.filter(([, items]) => items?.length).map(([label, items]) => ({ label, items: [...new Set(items)] }));
 }
 
 function contentsFrom(editions) {
@@ -160,6 +160,17 @@ async function fetchMoreByAuthor(authorKey, workKey) {
             access: doc.ebook_access || 'no_ebook',
             why: ''
         }));
+}
+
+/**
+ * The signed-in reader's shelf, rating and finish date for a work.
+ * @param {string} workKey
+ */
+export async function fetchReading(workKey) {
+    const olid = workKey.split('/').pop();
+    const { works } = await getJson(`${CONFIGS.OL_BASE_SAVES}/partials/ReadingState.json?work_ids=${olid}`);
+    const state = works[olid];
+    return { shelf: state?.shelf ?? null, rating: state?.rating ?? null, readDate: state?.read_date ?? null, eventId: state?.event_id ?? null };
 }
 
 /**

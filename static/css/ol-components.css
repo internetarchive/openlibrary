@@ -53,6 +53,10 @@ ol-chip[size="small"]:not(:defined) {
   height: var(--control-height-small);
 }
 
+ol-chip[size="x-small"]:not(:defined) {
+  height: var(--control-height-x-small);
+}
+
 /* Hold the cover's 2:3 box before Lit draws it; the slotted overlay waits too. */
 ol-book-cover:not(:defined) {
   display: block;

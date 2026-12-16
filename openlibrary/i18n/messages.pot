@@ -8092,7 +8092,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. Short label displayed next to the count of readers who want to read this book, shown in the stats bar on a book page. Example: "2,389 Want to read".
-#: BookPageNext/strings.js StarRatingsStats.html
+#: StarRatingsStats.html
 msgid "Want to read"
 msgstr ""
 
@@ -8584,10 +8584,6 @@ msgstr ""
 
 #: BookPageNext/strings.js
 msgid "Back to the current page"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "On your Want to Read shelf"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9089,6 +9085,13 @@ msgstr[1] ""
 #, python-format
 msgid "in %(count)s language"
 msgid_plural "in %(count)s languages"
+msgstr[0] ""
+msgstr[1] ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "+%(count)s more"
+msgid_plural "+%(count)s more"
 msgstr[0] ""
 msgstr[1] ""
 

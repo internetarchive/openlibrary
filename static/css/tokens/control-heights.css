@@ -12,6 +12,7 @@
  * `min-height` there instead, or a different scale (e.g. --line-height-chip).
  */
 :root {
+  --control-height-x-small: 20px; /* dense metadata chips only */
   --control-height-small: 26px;
   --control-height-medium: 32px;
   --control-height-large: 36px;
