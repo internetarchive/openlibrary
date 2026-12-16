@@ -44,7 +44,7 @@ The system is six parts. The order is roughly how **much each changes** in the v
    `import_item`, v2 `bookworm`) with different conventions. **Decision: a shared base class
    implemented for V1 and V2**, switching to **v2-exclusive once legacy v1 is drained**; **all new
    submits go to v2** — including the legacy `/api/import` door, which normalizes into a v2 typed
-   `create` (an unversioned request **symlinks to the latest version = v2**). v1 `import_item` is
+   `create` (behavior-preserving, so unversioned legacy callers keep working). v1 `import_item` is
    **drain-only** (read until empty, then retired). (See §14 for priority-driven selection, and §15
    for the normalization/versioning decision.)
 5. **Internal Import API** — the internal submission surface the Dispatcher drives. *Most
@@ -204,8 +204,9 @@ honestly:
   touch prod backup config.
 
 **[DECIDED] coexistence (Mek 2026-12-15):** **all front doors write v2** — the legacy `/api/import`
-door normalizes its book record into a v2 typed `create` (an unversioned request symlinks to the
-latest version = v2; see §15). There is **no v2-vs-v1 write fork**: v1 `import_item` is drain-only,
+door normalizes its book record into a v2 typed `create` (behavior-preserving, so unversioned
+legacy callers keep working unchanged; versioning/deprecation policy in §15). There is **no
+v2-vs-v1 write fork**: v1 `import_item` is drain-only,
 read by the Courier until the existing rows are gone, then retired. The Dispatcher keeps a shared
 base class whose **V1 implementation is read/drain-only and whose V2 implementation is the sole
 write target.** The decomposition's first move is still a **repository seam** in front of
@@ -364,9 +365,21 @@ and dedup — and **cannot be backfilled**, so it is a one-way door (§C).
 
 **[GAP §1.4] edition-less creates have no provenance anchor.** `_source_of` returns `None` when
 the tree has no edition, so an **author-rooted or work-rooted create with no editions produces
-records with no `source_records`**. Shipped as an `XXX` rather than resolved. Minimum fix: the
-engine **refuses** to create provenance-less records until this is settled. In v2, provenance
-gets its own column (not smuggled via `ia_id`).
+records with no `source_records`**. Shipped as an `XXX` in v1.
+
+**[DECIDED v2 — Mek 2026-12-15] provenance lives on the Patch header and is stamped onto every
+created record.** `source_records` is **required at submission** (the Patch header, every op), and
+the engine **stamps it onto each node it creates** — rather than deriving per-node provenance from
+whichever edition happened to be present. This structurally closes §1.4: an author- or work-rooted
+create has an anchor because the header always carries one. Why it must be lifted onto the
+permanent record: the **staged Patch data is transient** — it is drained and discarded — so
+`source_records` has to be copied onto the durable catalog record or the lineage is lost.
+
+The three provenance axes are distinct — don't conflate them:
+- **`source_records` on the record** — lineage + dedup. The **only true one-way door** of the
+  three (can't be backfilled); this is the one the schema enforces.
+- **changeset author** — *who* made the change (eventually the real end user, not ImportBot).
+- **account / project / batch / `id` (UUID)** — the BookWorm audit trail.
 
 ---
 
@@ -422,7 +435,7 @@ submit: `getattr(self, policy_for(detect_patch_kind(record)).apply)(record)`. Th
 
 ---
 
-## 15. ImportBot and `/api/import` (the legacy door) [CURRENT + OPEN]
+## 15. ImportBot and `/api/import` (the legacy door) [CURRENT + DECIDED]
 
 `/api/import` is the existing single-record book import (ImportBot, partners, the affiliate
 server, feed registry all use it). It runs `add_book.load` directly. Going forward it **must not**
@@ -430,16 +443,36 @@ be a bypass: the same **anti-spam, provenance, validation, and access checks** (
 apply to `/api/import`, not only to `/api/import/patches` — otherwise the gate is theater.
 
 **[DECIDED] v1 vs v2 routing at this door (Mek 2026-12-15):** a record arriving at `/api/import`
-is **normalized into a v2 typed `create` and goes through the one engine.** Every system moves to
-v2; there is no parallel v1 write path. End-state: **one apply engine, many front doors.** v1
-`import_item` is **drain-only** — the Courier reads existing queued rows until they are gone, but
-nothing new is ever written as v1.
+is **normalized into a v2 typed `create` and goes through the one engine.** New writes flow to v2;
+v1 `import_item` is **drain-only** — the Courier reads existing queued rows until they are gone,
+but nothing new is written as v1. End-state: **one apply engine, many front doors.**
 
-**Versioning (the mechanism):** the spec is versioned, and **an unversioned request resolves
-("symlinks") to the latest version, currently v2.** Legacy callers that name no version therefore
-land on v2 automatically via normalization — no caller has to change its wire format to be moved
-onto the current engine. When a future v3 ships, "latest" advances and unversioned callers follow,
-while a caller may still pin an explicit version.
+**[DECIDED] Versioning & deprecation policy (Mek 2026-12-15).** The one-way-door risk is *silent*
+reinterpretation — a caller keeps hitting the same door and gets new semantics underneath it with
+no notice. The policy forbids that:
+
+1. **Unversioned pins to the version current when the integration was written** (legacy semantics
+   preserved) — it is **not** floated to "latest." New behavior is **opt-in**: a caller gets it by
+   pinning a newer version or by moving to the new `/api/import/patches` door.
+2. **Breaking changes ship as an explicit deprecation + sunset** of a *named* endpoint/version with
+   an announced end-of-life, and its callers are migrated deliberately — **never** by silently
+   advancing "latest" under existing callers. Explicit, announced breaking is fine (good, even, at
+   low usage); silent breaking is the trap.
+3. The two legacy doors are treated **differently** because they are different:
+   - **`/batch/new`** → **deprecate, announce, and sunset** in favor of the typed schema. Low usage
+     makes this cheap and clean. This is the **first planned sunset** — the one intended breaking
+     change.
+   - the high-volume **`/api/import`** book door → **kept working via normalization** into a v2
+     typed `create`. It is *normalized, not silently reinterpreted*, and not sunset (yet); it can
+     get its own deprecation track later, on its *own announced timeline*, never as a side effect
+     of a version default moving.
+
+**[DECIDED] Synchronous contract preserved.** `/api/import` answers **synchronously** today
+(`add_book.load` returns a created/matched result inline; partners depend on it). Normalizing it to
+a v2 typed `create` **must preserve that synchronous response** — normalize-then-apply inline, not
+enqueue-and-return. The queue/`import_item` path (§1) is for *batch* submissions; the single-record
+legacy door stays request-synchronous. (Resolves the §1-diagram vs §15 wording contradiction: the
+single `/api/import` record is applied synchronously, not drained from the queue.)
 
 ---
 
@@ -513,6 +546,10 @@ whole pipeline — not the simulated hand-off of §19. The harness must verify:
 - **Delete:** `delete` Patches are properly **staged for review**, never auto-applied.
 - **Catalog:** the Catalog handles the resulting books correctly (match-or-create, provenance,
   no duplication).
+- **Parity (legacy-door normalization):** the same legacy record, run through today's
+  `add_book.load` **vs** normalized-to-v2-typed-`create`, produces an **identical catalog result**
+  — a differential assertion, because the v2 path *can* diverge (§1.5's title-only-Work always-create
+  is proof). This is the gate that makes "normalize `/api/import` into v2" safe to flip.
 - **Edit conflicts:** stale/conflicting edits are caught (the `test`/precondition path) and held,
   not clobbered.
 - **Errors:** error and partial-failure cases are handled sensibly and return the right status

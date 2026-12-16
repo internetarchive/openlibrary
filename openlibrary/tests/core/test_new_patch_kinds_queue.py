@@ -31,19 +31,37 @@ CREATE TABLE IF NOT EXISTS import_item (
 );
 """
 
+IMPORT_BATCH_DDL: Final = """
+CREATE TABLE IF NOT EXISTS import_batch (
+    id integer primary key,
+    name text,
+    submitter text,
+    project_id integer default null,
+    submit_time timestamp
+);
+"""
+
+#: batch_id the queued rows belong to: a Project-scoped Batch (project_id set), so the
+#: Courier's legacy-row guard classifies them as v1 Patches rather than forcing create.
+_PROJECT_BATCH_ID: Final = 1
+
 
 @pytest.fixture
 def queue_db():
     web.config.db_parameters = {"dbn": "sqlite", "db": ":memory:"}
     db = get_db()
     db.query("DROP TABLE IF EXISTS import_item;")
+    db.query("DROP TABLE IF EXISTS import_batch;")
+    db.query(IMPORT_BATCH_DDL)
     db.query(IMPORT_ITEM_DDL)
+    db.insert("import_batch", seqname=False, id=_PROJECT_BATCH_ID, name="patches:test", project_id=1)
     yield db
     db.query("DROP TABLE IF EXISTS import_item;")
+    db.query("DROP TABLE IF EXISTS import_batch;")
 
 
 def _queue(queue_db, record, row_id=1):
-    queue_db.insert("import_item", seqname=False, id=row_id, batch_id=1, ia_id=f"patch:{row_id}", data=json.dumps(record), status="pending")
+    queue_db.insert("import_item", seqname=False, id=row_id, batch_id=_PROJECT_BATCH_ID, ia_id=f"patch:{row_id}", data=json.dumps(record), status="pending")
     row = queue_db.select("import_item", where="id=$row_id", vars={"row_id": row_id})[0]
     return ImportItem(row)
 

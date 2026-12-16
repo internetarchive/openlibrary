@@ -1,0 +1,20 @@
+{
+  "@context": "https://openlibrary.org/schemata/v2/context.jsonld",
+  "conformsTo": "https://openlibrary.org/schemata/v2/ops/delete.schema.json",
+  "version": "2",
+  "op": "delete",
+  "id": "c3d5e7f9-1a2b-4c3d-9e4f-5061728394a5",
+  "source_records": [
+    "dedup:merge-report:2026-12-15"
+  ],
+  "record": {
+    "type": {
+      "key": "/type/work"
+    },
+    "key": "/works/OL999W"
+  },
+  "reason": {
+    "code": "duplicate",
+    "note": "Merged into /works/OL123W"
+  }
+}

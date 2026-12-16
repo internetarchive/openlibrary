@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library v2 Patch — shared operation definitions",
+  "description": "Value shapes reused by the per-operation Patch schemas (create/edit/delete). Resolved through the same filename-keyed registry the v1 schemata use; $refs are by bare filename, not on-disk path.",
+  "definitions": {
+    "spec_version": {
+      "description": "The spec version this Patch targets (currently 2). Unversioned requests resolve to the current stable default version, which is only ever advanced across behavior-preserving changes; see ../README.md.",
+      "type": "string",
+      "enum": ["2"]
+    },
+    "patch_id": {
+      "description": "The Patch identity and idempotency key: a UUID. Cross-database-safe (no serial, no foreign key); the key-string-only boundary between BookWorm and the Catalog.",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "context": {
+      "description": "A JSON-LD context: the published context IRI, an inline context object, or an array mixing both.",
+      "type": ["string", "object", "array"]
+    },
+    "conforms_to": {
+      "description": "The IRI of the per-operation schema this Patch declares itself valid against (self-describing dispatch). Must be consistent with the resolved version.",
+      "type": "string"
+    },
+    "source_records": {
+      "$ref": "edition.schema.json#/properties/source_records"
+    },
+    "disposition": {
+      "description": "Server-controlled moderation state, orthogonal to the lifecycle status. Not a client input (set only by the gate or a privileged review action).",
+      "type": "string",
+      "enum": ["none", "flagged", "rejected"]
+    },
+    "reason": {
+      "description": "Why a disposition was applied, or a client's justification for a delete. Its own field; never overloaded onto `error` (which carries import-failure reasons only).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": ["spam", "security", "low_quality", "duplicate", "policy", "other"]
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "rfc6902_operation": {
+      "description": "One RFC 6902 operation. Standard positional ops (add/remove/replace/move/copy/test) are accepted as-is. Set-like list fields use the OL profile's value-addressed form (path ending `/-` plus `value`); see ops/README.md. The profile is an apply-time rule, so the wire shape here stays standard RFC 6902.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path"],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": ["add", "remove", "replace", "move", "copy", "test"]
+        },
+        "path": {
+          "type": "string"
+        },
+        "value": {},
+        "from": {
+          "type": "string"
+        }
+      }
+    },
+    "work_target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "key"],
+      "properties": {
+        "type": { "$ref": "create.definitions.json#/definitions/type_work" },
+        "key": { "$ref": "shared_definitions.json#/work_key" }
+      }
+    },
+    "edition_target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "key"],
+      "properties": {
+        "type": { "$ref": "create.definitions.json#/definitions/type_edition" },
+        "key": { "$ref": "shared_definitions.json#/edition_key" }
+      }
+    },
+    "author_target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "key"],
+      "properties": {
+        "type": { "$ref": "create.definitions.json#/definitions/type_author" },
+        "key": { "$ref": "shared_definitions.json#/author_key" }
+      }
+    },
+    "target": {
+      "description": "A reference to the existing Work/Edition/Author an edit or delete acts on.",
+      "oneOf": [
+        { "$ref": "#/definitions/work_target" },
+        { "$ref": "#/definitions/edition_target" },
+        { "$ref": "#/definitions/author_target" }
+      ]
+    }
+  }
+}

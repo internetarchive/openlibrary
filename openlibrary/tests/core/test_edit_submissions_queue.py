@@ -46,9 +46,14 @@ CREATE TABLE IF NOT EXISTS import_batch (
     id integer primary key,
     name text,
     submitter text,
+    project_id integer default null,
     submit_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 """
+
+#: batch_id the dispatched edit rows belong to: a Project-scoped Batch (project_id set),
+#: so the Courier's legacy-row guard classifies them as v1 Patches, not forced to create.
+_PROJECT_BATCH_ID: Final = 1
 
 
 @pytest.fixture
@@ -64,6 +69,7 @@ def queue_db():
     db.query("DROP TABLE IF EXISTS import_batch;")
     db.query(IMPORT_ITEM_DDL)
     db.query(IMPORT_BATCH_DDL)
+    db.insert("import_batch", seqname=False, id=_PROJECT_BATCH_ID, name="patches:test", project_id=1)
     yield db
     db.query("DROP TABLE IF EXISTS import_item;")
     db.query("DROP TABLE IF EXISTS import_batch;")
@@ -116,7 +122,7 @@ class TestSingleImportDispatchesEdits:
             "import_item",
             seqname=False,
             id=row_id,
-            batch_id=1,
+            batch_id=_PROJECT_BATCH_ID,
             ia_id=f"edit:{edit_target_key(record)}:{row_id}",
             data=json.dumps(record),
             status="pending",

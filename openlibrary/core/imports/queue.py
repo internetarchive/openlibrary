@@ -35,6 +35,17 @@ IMPORT_ITEM_STATUSES: Final = (
 )
 """Every status an ``import_item`` row can have."""
 
+TYPED_CREATE_ROW_STATUS: Final = {
+    "created": "created",
+    "modified": "modified",
+    "matched": "found",
+    "referenced": "found",
+}
+"""Typed-create node outcomes (``typed_creates.ResolvedNode.status``) mapped onto
+:data:`IMPORT_ITEM_STATUSES`. A match or a by-key reference links the row to an
+existing record -- the ``found`` terminal status -- so no outside-vocabulary value
+is ever persisted (which ``Batch.list_summaries`` would reject)."""
+
 BATCH_SORT_COLUMNS: Final = {"added_time": "b.submit_time", "batch_id": "b.id"}
 """Sort keys accepted by :meth:`Batch.list_summaries`, mapped to SQL columns."""
 
@@ -537,8 +548,9 @@ class ImportItem(web.storage):
         """Apply a queued typed create Patch; map the root node's outcome to the row.
 
         The whole typed tree is matched-or-created and saved atomically, so a failure
-        leaves no partial tree. The row takes the root node's key and status
-        (created/modified/matched). (See :mod:`openlibrary.core.imports.typed_creates`.)
+        leaves no partial tree. The row takes the root node's key, and its status
+        mapped to the canonical vocabulary via :data:`TYPED_CREATE_ROW_STATUS`.
+        (See :mod:`openlibrary.core.imports.typed_creates`.)
         """
         from openlibrary.core.imports.typed_creates import apply_typed_create
 
@@ -550,7 +562,7 @@ class ImportItem(web.storage):
             return None
 
         if result.success and result.root:
-            self.set_status(result.root.status, ol_key=result.root.key)
+            self.set_status(TYPED_CREATE_ROW_STATUS.get(result.root.status, "found"), ol_key=result.root.key)
             return site.get().get(result.root.key)
         self.set_status("failed", error="create-typed-invalid")
         return None
@@ -594,18 +606,30 @@ class ImportItem(web.storage):
         db.update("import_item", where="id=$id", vars=self, **d)
         self.update(d)
 
+    def _is_project_scoped(self) -> bool:
+        """Whether this row's Batch belongs to an Imports Project (a v1 Patches submission).
+
+        A legacy/non-project batch has a NULL ``project_id`` (infobase_schema.sql);
+        only a Patches submission routes through a Project. Kind classification (and
+        the alpha-gated apply paths it can reach) is confined to these rows, so a
+        legacy queue row can never be misread as an edit/typed/delete at apply time.
+        """
+        rows = db.select("import_batch", what="project_id", where="id=$batch_id", vars={"batch_id": self.batch_id})
+        return bool(rows) and rows[0].project_id is not None
+
     def single_import(self) -> Edition | None:
         """Apply the queued Patch via the policy-chosen path; swallow errors into status.
 
         The policy module owns the kind vocabulary and names the apply method for each
         kind (see #13775 / #14750), so the Courier dispatches by data rather than a
-        per-kind ``if`` ladder. A non-JSON body (MARC/XML) is a public Book Record
-        create. Delete returns no Edition; every other kind returns the saved record.
+        per-kind ``if`` ladder. A non-JSON body (MARC/XML), and every legacy
+        (non-Project) row, is a public Book Record create. Delete returns no Edition;
+        every other kind returns the saved record.
         """
         from openlibrary.core.imports.policy import KIND_CREATE, detect_patch_kind, policy_for
 
         record = self._load_record()
-        kind = detect_patch_kind(record) if record is not None else KIND_CREATE
+        kind = detect_patch_kind(record) if record is not None and self._is_project_scoped() else KIND_CREATE
         policy = policy_for(kind) if kind is not None else None
         if policy is None or not policy.implemented:
             self.set_status("failed", error="unsupported-kind")

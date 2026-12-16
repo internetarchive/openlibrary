@@ -201,8 +201,8 @@ def _count_needs_review_batches_sync() -> int:
 
 
 def cached_needs_review_batch_count() -> int:
-    """Memcached ``needs_review`` Batch count for the admin header bubble."""
-    return cache.memcache_memoize(
+    """Cached ``needs_review`` Batch count for the admin header bubble."""
+    return cache.background_memoize(
         _count_needs_review_batches_sync,
         "imports_needs_review_batch_count",
         timeout=dateutil.MINUTE_SECS,
