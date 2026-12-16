@@ -47,61 +47,7 @@
     "pages": 351,
     "level": {
         "lexile": 870,
-        "fk": "8.6",
-        "fkTag": "text",
-        "band": "Sentence measure typical of grades 4 to 6; the 1813 vocabulary and irony make it read harder.",
-        "time": "About 8 hours",
-        "timeNote": "122,195 words at 250 words a minute",
-        "timeTag": "text",
-        "meters": [
-            {
-                "k": "Sentence length",
-                "n": 4,
-                "note": "17.4 words on average",
-                "tag": "text"
-            },
-            {
-                "k": "Vocabulary",
-                "n": 3,
-                "note": "Period English: felicity, entail, chaise",
-                "tag": "sample"
-            },
-            {
-                "k": "Structure",
-                "n": 1,
-                "note": "Linear, one heroine's point of view",
-                "tag": "sample"
-            },
-            {
-                "k": "Background needed",
-                "n": 2,
-                "note": "Inheritance law and Regency manners help",
-                "tag": "sample"
-            }
-        ]
-    },
-    "fit": {
-        "yes": ["You like dry humour and sharp dialogue. 45% of the text is speech.", "You want a love story with real obstacles and a satisfying end."],
-        "ready": ["Long sentences and 1813 social rules.", "Very little physical action."]
-    },
-    "pulse": {
-        "line": "M0.0 43.9L10.3 41.8L20.6 45.3L31.0 39.7L41.3 34.2L51.6 25.8L61.9 31.4L72.3 28.6L82.6 32.8L92.9 35.6L103.2 38.3L113.5 34.2L123.9 36.9L134.2 38.3L144.5 39.7L154.8 35.6L165.2 38.3L175.5 36.9L185.8 39.0L196.1 34.2L206.5 36.2L216.8 34.9L227.1 37.6L237.4 31.4L247.7 34.2L258.1 32.8L268.4 35.6L278.7 30.0L289.0 31.4L299.4 30.0L309.7 27.2L320.0 13.3",
-        "area": "M0.0 43.9L10.3 41.8L20.6 45.3L31.0 39.7L41.3 34.2L51.6 25.8L61.9 31.4L72.3 28.6L82.6 32.8L92.9 35.6L103.2 38.3L113.5 34.2L123.9 36.9L134.2 38.3L144.5 39.7L154.8 35.6L165.2 38.3L175.5 36.9L185.8 39.0L196.1 34.2L206.5 36.2L216.8 34.9L227.1 37.6L237.4 31.4L247.7 34.2L258.1 32.8L268.4 35.6L278.7 30.0L289.0 31.4L299.4 30.0L309.7 27.2L320.0 13.3L320 84L0 84Z",
-        "notes": [
-            {
-                "n": 1,
-                "left": 16.13,
-                "top": 30.75,
-                "label": "Spring 2020: lockdown reading"
-            },
-            {
-                "n": 2,
-                "left": 87.1,
-                "top": 35.71,
-                "label": "Late 2025: 250 years since Austen's birth"
-            }
-        ],
-        "trend": "Steady for years, with a lift around the anniversary."
+        "time": "About 8 hours"
     },
     "best": 3,
     "bestWhy": "Complete text in English, public domain, and the scan reads cleanly.",

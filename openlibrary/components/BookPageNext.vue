@@ -5,7 +5,6 @@ import { formatNumber, TOGGLE_PARAM } from './BookPageNext/book.js';
 import CastTab from './BookPageNext/components/CastTab.vue';
 import DetailsTab from './BookPageNext/components/DetailsTab.vue';
 import EditionsTab from './BookPageNext/components/EditionsTab.vue';
-import ForMe from './BookPageNext/components/ForMe.vue';
 import HeroSection from './BookPageNext/components/HeroSection.vue';
 import InsideTab from './BookPageNext/components/InsideTab.vue';
 import MoreTab from './BookPageNext/components/MoreTab.vue';
@@ -152,8 +151,6 @@ onMounted(() => {
                 <HeroSection />
                 <WaysToGet />
             </section>
-
-            <ForMe />
 
             <section class="bpn-tabs">
                 <div class="bpn-tablist" role="tablist" :aria-label="S.sections" @keydown="onTabKey">
@@ -306,12 +303,6 @@ onMounted(() => {
     gap: var(--spacing-3xl) var(--spacing-4xl);
 }
 
-.bpn-section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-lg);
-}
-
 .bpn-grid {
     display: flex;
     flex-wrap: wrap;
@@ -343,14 +334,6 @@ onMounted(() => {
     border: var(--border-card);
     border-radius: var(--border-radius-card);
     background: var(--color-surface);
-}
-
-.bpn-card--wide {
-    flex: 2 1 520px;
-}
-
-.bpn-card--narrow {
-    flex: 1 1 340px;
 }
 
 .bpn-card__head {

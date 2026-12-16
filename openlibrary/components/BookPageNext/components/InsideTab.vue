@@ -3,6 +3,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue';
 
 import { bucketPages, pageHref, readerSearchHref, searchInside } from '../searchInside.js';
 import { F, S } from '../strings.js';
+import OpeningLines from './OpeningLines.vue';
 import ProvTag from './ProvTag.vue';
 
 const BUCKETS = 60;
@@ -169,46 +170,50 @@ watch(scan, () => run());
             <p v-if="scan && !restricted" class="bpn-sub">{{ F.searchingScan(scan.year || S.undated, scan.publisher || scan.title) }}</p>
         </div>
 
-        <div v-if="contents" class="bpn-card bpn-col">
-            <div class="bpn-card__head">
-                <div>
-                    <h3>{{ book.demo ? S.contentsSummaries : S.contents }}</h3>
-                    <span class="bpn-sub">{{ contents.note }}</span>
+        <div v-if="book.taste || contents" class="bpn-stack bpn-col">
+            <OpeningLines v-if="book.taste" />
+
+            <div v-if="contents" class="bpn-card">
+                <div class="bpn-card__head">
+                    <div>
+                        <h3>{{ book.demo ? S.contentsSummaries : S.contents }}</h3>
+                        <span class="bpn-sub">{{ contents.note }}</span>
+                    </div>
+                    <ProvTag :kind="contents.tag" />
                 </div>
-                <ProvTag :kind="contents.tag" />
+                <div v-if="contents.groups.length > 1 || contents.place !== null" class="bpn-card__head">
+                    <ol-segmented-control
+                        v-if="contents.groups.length > 1"
+                        size="small"
+                        :value="String(group)"
+                        :accessible-label="S.contents"
+                        @ol-segmented-control-change="group = Number($event.detail.value)"
+                    >
+                        <ol-segment v-for="(g, i) in contents.groups" :key="g.label" :value="String(i)">{{ g.label }}</ol-segment>
+                    </ol-segmented-control>
+                    <ol-toggle
+                        v-if="contents.place !== null"
+                        size="small"
+                        :label="S.hideSpoilers"
+                        :checked="hideSpoilers || null"
+                        @ol-toggle-change="hideSpoilers = $event.detail.checked"
+                    />
+                </div>
+                <ol class="bpn-rows bpn-contents">
+                    <li v-for="row in rows" :key="row.idx" class="bpn-contents__row">
+                        <span v-if="row.n" class="bpn-contents__n">{{ row.n }}</span>
+                        <div class="bpn-get__rowbody">
+                            <div v-if="row.title" class="bpn-get__title">{{ row.title }}</div>
+                            <div :class="{ 'bpn-contents__hidden': row.hidden }">{{ row.hidden ? S.hidden : row.sum }}</div>
+                            <span v-if="row.here" class="bpn-badge bpn-badge--info">{{ S.youAreHere }}</span>
+                        </div>
+                        <div v-if="row.mins" class="bpn-contents__time">
+                            <span class="bpn-sub">{{ F.minutes(row.mins) }}</span>
+                            <span class="bpn-contents__track" aria-hidden="true"><span :style="{ width: `${row.share}%` }" /></span>
+                        </div>
+                    </li>
+                </ol>
             </div>
-            <div v-if="contents.groups.length > 1 || contents.place !== null" class="bpn-card__head">
-                <ol-segmented-control
-                    v-if="contents.groups.length > 1"
-                    size="small"
-                    :value="String(group)"
-                    :accessible-label="S.contents"
-                    @ol-segmented-control-change="group = Number($event.detail.value)"
-                >
-                    <ol-segment v-for="(g, i) in contents.groups" :key="g.label" :value="String(i)">{{ g.label }}</ol-segment>
-                </ol-segmented-control>
-                <ol-toggle
-                    v-if="contents.place !== null"
-                    size="small"
-                    :label="S.hideSpoilers"
-                    :checked="hideSpoilers || null"
-                    @ol-toggle-change="hideSpoilers = $event.detail.checked"
-                />
-            </div>
-            <ol class="bpn-rows bpn-contents">
-                <li v-for="row in rows" :key="row.idx" class="bpn-contents__row">
-                    <span v-if="row.n" class="bpn-contents__n">{{ row.n }}</span>
-                    <div class="bpn-get__rowbody">
-                        <div v-if="row.title" class="bpn-get__title">{{ row.title }}</div>
-                        <div :class="{ 'bpn-contents__hidden': row.hidden }">{{ row.hidden ? S.hidden : row.sum }}</div>
-                        <span v-if="row.here" class="bpn-badge bpn-badge--info">{{ S.youAreHere }}</span>
-                    </div>
-                    <div v-if="row.mins" class="bpn-contents__time">
-                        <span class="bpn-sub">{{ F.minutes(row.mins) }}</span>
-                        <span class="bpn-contents__track" aria-hidden="true"><span :style="{ width: `${row.share}%` }" /></span>
-                    </div>
-                </li>
-            </ol>
         </div>
     </div>
 </template>

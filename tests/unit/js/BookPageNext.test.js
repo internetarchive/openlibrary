@@ -3,9 +3,10 @@ import {
     accessFor,
     availFromStatus,
     deriveTraits,
+    difficultyOf,
     fitCount,
-    openHref,
     marcLanguage,
+    openHref,
     partnerFor,
     pickBestEdition,
     publicDomainDate,
@@ -47,7 +48,6 @@ describe('print-disabled access', () => {
     });
 });
 
-describe('pickBestEdition', () => {
 describe('marcLanguage', () => {
     test.each([
         ['pl', 'pol'],
@@ -60,6 +60,7 @@ describe('marcLanguage', () => {
     });
 });
 
+describe('pickBestEdition', () => {
     const edition = (idx, avail, lang, extra = {}) => ({ idx, avail, lang, year: 2000, cover: 1, ...extra });
 
     test('prefers an edition in the reader language over one in another that can be opened', () => {
@@ -207,6 +208,19 @@ describe('cleanDescription', () => {
     });
 });
 
+describe('difficultyOf', () => {
+    test.each([
+        [499, 'beginner'],
+        [500, 'easy'],
+        [799, 'easy'],
+        [800, 'moderate'],
+        [1099, 'moderate'],
+        [1100, 'challenging']
+    ])('%iL is %s', (lexile, expected) => {
+        expect(difficultyOf(lexile)).toBe(expected);
+    });
+});
+
 describe('yearOf', () => {
     test.each([
         ['March 1813', 1813],
@@ -287,20 +301,6 @@ describe('cover', () => {
     });
 });
 
-describe('an edition opened on its own page', () => {
-    const edition = (idx, avail, lang = 'eng') => ({ idx, key: `OL${idx}M`, avail, lang });
-    const storeWith = (editions, { opened = 0, best = 1 } = {}) => {
-        const store = createStore({ workKey: '/works/OL1W' });
-        store.liveBook = { id: 'live', opened, best, editions: { list: editions } };
-        return store;
-    };
-
-    test('stays on offer when a readable one is in the reader language', () => {
-        const store = storeWith([edition(0, 'read', 'fre'), edition(1, 'borrow')], { best: 0 });
-        expect(store.routedEdition).toBe(1);
-        expect(store.edition.idx).toBe(0);
-        expect(store.betterEdition).toBeNull();
-    });
 describe('title', () => {
     const WORK_TITLE = 'Le Tour du Monde en Quatre-Vingts Jours';
     const storeWith = (title, workTitle = WORK_TITLE) => {
@@ -333,6 +333,20 @@ describe('title', () => {
     });
 });
 
+describe('an edition opened on its own page', () => {
+    const edition = (idx, avail, lang = 'eng') => ({ idx, key: `OL${idx}M`, avail, lang });
+    const storeWith = (editions, { opened = 0, best = 1 } = {}) => {
+        const store = createStore({ workKey: '/works/OL1W' });
+        store.liveBook = { id: 'live', opened, best, editions: { list: editions } };
+        return store;
+    };
+
+    test('stays on offer when a readable one is in the reader language', () => {
+        const store = storeWith([edition(0, 'read', 'fre'), edition(1, 'borrow')], { best: 0 });
+        expect(store.routedEdition).toBe(1);
+        expect(store.edition.idx).toBe(0);
+        expect(store.betterEdition).toBeNull();
+    });
 
     test('points to a readable one when it cannot be read', () => {
         expect(storeWith([edition(0, 'none'), edition(1, 'borrow')]).betterEdition.idx).toBe(1);

@@ -47,61 +47,7 @@
     "pages": 336,
     "level": {
         "lexile": 1340,
-        "fk": "12.5",
-        "fkTag": "sample",
-        "band": "Upper secondary to college level. She explains the chemistry as she goes.",
-        "time": "About 6½ hours",
-        "timeNote": "Estimated from 336 pages",
-        "timeTag": "catalog",
-        "meters": [
-            {
-                "k": "Sentence length",
-                "n": 4,
-                "note": "Long, carefully built sentences",
-                "tag": "sample"
-            },
-            {
-                "k": "Vocabulary",
-                "n": 4,
-                "note": "Chemical names: chlorinated hydrocarbons, organic phosphates",
-                "tag": "sample"
-            },
-            {
-                "k": "Structure",
-                "n": 2,
-                "note": "17 chapters that each stand alone",
-                "tag": "sample"
-            },
-            {
-                "k": "Background needed",
-                "n": 2,
-                "note": "No chemistry needed",
-                "tag": "sample"
-            }
-        ]
-    },
-    "fit": {
-        "yes": ["You want clear science writing for non-specialists.", "You are curious where modern environmentalism began."],
-        "ready": ["The science is from 1962; later findings are not in it.", "Many case studies in a row."]
-    },
-    "pulse": {
-        "line": "M0.0 49.7L10.3 37.6L20.6 51.2L31.0 52.7L41.3 46.7L51.6 28.5L61.9 43.6L72.3 46.7L82.6 48.2L92.9 34.5L103.2 49.7L113.5 51.2L123.9 43.6L134.2 13.3L144.5 25.5L154.8 40.6L165.2 46.7L175.5 33.0L185.8 46.7L196.1 49.7L206.5 45.2L216.8 31.5L227.1 46.7L237.4 48.2L247.7 46.7L258.1 30.0L268.4 45.2L278.7 48.2L289.0 43.6L299.4 28.5L309.7 43.6L320.0 46.7",
-        "area": "M0.0 49.7L10.3 37.6L20.6 51.2L31.0 52.7L41.3 46.7L51.6 28.5L61.9 43.6L72.3 46.7L82.6 48.2L92.9 34.5L103.2 49.7L113.5 51.2L123.9 43.6L134.2 13.3L144.5 25.5L154.8 40.6L165.2 46.7L175.5 33.0L185.8 46.7L196.1 49.7L206.5 45.2L216.8 31.5L227.1 46.7L237.4 48.2L247.7 46.7L258.1 30.0L268.4 45.2L278.7 48.2L289.0 43.6L299.4 28.5L309.7 43.6L320.0 46.7L320 84L0 84Z",
-        "notes": [
-            {
-                "n": 1,
-                "left": 41.94,
-                "top": 15.87,
-                "label": "2022: 60 years since publication"
-            },
-            {
-                "n": 2,
-                "left": 93.55,
-                "top": 33.91,
-                "label": "Every spring: Earth Day"
-            }
-        ],
-        "trend": "A small bump every April, around Earth Day."
+        "time": "About 6½ hours"
     },
     "best": 8,
     "bestWhy": "The 40th anniversary edition, in paperback.",

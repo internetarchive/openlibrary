@@ -8527,6 +8527,22 @@ msgid "First edition"
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "Beginner"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Easy"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Moderate"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "Challenging"
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Read free"
 msgstr ""
 
@@ -8611,11 +8627,11 @@ msgid "Reading level"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Lexile"
+msgid "Time to read"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Time to read"
+msgid "at an average pace"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8723,63 +8739,12 @@ msgid "Buy a copy"
 msgstr ""
 
 #: BookPageNext/strings.js
+#, python-format
+msgid "When you buy books using these links the Internet Archive may earn a %(link_start)ssmall commission%(link_end)s."
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Other languages"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Is it for me?"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "How it begins"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Reading level and difficulty"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Lexile measure"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Flesch-Kincaid"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Early reader"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Middle grades"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Adult"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Scholarly"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Will you like it?"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "A good fit if"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Be ready for"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Reader pulse"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Readers logging this book each quarter, 2019 to 2026"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8856,6 +8821,10 @@ msgstr ""
 
 #: BookPageNext/strings.js
 msgid "Open in the reader"
+msgstr ""
+
+#: BookPageNext/strings.js
+msgid "How it begins"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9066,7 +9035,17 @@ msgstr ""
 
 #: BookPageNext/strings.js
 #, python-format
+msgid "Lexile %(measure)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
 msgid "Cover of %(title)s"
+msgstr ""
+
+#: BookPageNext/strings.js
+#, python-format
+msgid "An edition of %(title)s"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9192,21 +9171,6 @@ msgstr ""
 #: BookPageNext/strings.js
 #, python-format
 msgid "See the editions in %(language)s"
-msgstr ""
-
-#: BookPageNext/strings.js
-#, python-format
-msgid "Grade %(grade)s"
-msgstr ""
-
-#: BookPageNext/strings.js
-#, python-format
-msgid "%(time)s to read"
-msgstr ""
-
-#: BookPageNext/strings.js
-#, python-format
-msgid "Line chart of readers per quarter. %(trend)s"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9416,11 +9380,6 @@ msgid "About %(count)s hour"
 msgid_plural "About %(count)s hours"
 msgstr[0] ""
 msgstr[1] ""
-
-#: BookPageNext/strings.js
-#, python-format
-msgid "Estimated from %(pages)s pages"
-msgstr ""
 
 #: BookPageNext/strings.js
 msgid "In your language and free to read now."

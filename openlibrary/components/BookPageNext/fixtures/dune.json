@@ -47,61 +47,7 @@
     "pages": 605,
     "level": {
         "lexile": 800,
-        "fk": "6.5",
-        "fkTag": "sample",
-        "band": "Short sentences keep the measure low; the invented vocabulary is the real hurdle.",
-        "time": "About 12 hours",
-        "timeNote": "Estimated from 605 pages",
-        "timeTag": "catalog",
-        "meters": [
-            {
-                "k": "Sentence length",
-                "n": 2,
-                "note": "Short and declarative",
-                "tag": "sample"
-            },
-            {
-                "k": "Vocabulary",
-                "n": 4,
-                "note": "Hundreds of invented terms; a glossary is included",
-                "tag": "sample"
-            },
-            {
-                "k": "Structure",
-                "n": 3,
-                "note": "Shifting viewpoints, epigraphs, three parts",
-                "tag": "sample"
-            },
-            {
-                "k": "Background needed",
-                "n": 2,
-                "note": "None, but the first 100 pages ask for patience",
-                "tag": "sample"
-            }
-        ]
-    },
-    "fit": {
-        "yes": ["You want a deep, fully imagined world with its own ecology and religions.", "You enjoy court politics and long games."],
-        "ready": ["Invented words from page one; the glossary is at the back.", "Viewpoints that shift within a scene."]
-    },
-    "pulse": {
-        "line": "M0.0 66.7L10.3 65.8L20.6 66.2L31.0 64.0L41.3 62.2L51.6 60.4L61.9 56.9L72.3 54.2L82.6 53.3L92.9 50.7L103.2 43.6L113.5 17.8L123.9 31.1L134.2 42.7L144.5 48.9L154.8 50.7L165.2 52.4L175.5 51.6L185.8 48.9L196.1 42.7L206.5 13.3L216.8 26.7L227.1 40.0L237.4 44.4L247.7 48.0L258.1 49.8L268.4 51.6L278.7 50.7L289.0 52.4L299.4 53.3L309.7 54.2L320.0 52.9",
-        "area": "M0.0 66.7L10.3 65.8L20.6 66.2L31.0 64.0L41.3 62.2L51.6 60.4L61.9 56.9L72.3 54.2L82.6 53.3L92.9 50.7L103.2 43.6L113.5 17.8L123.9 31.1L134.2 42.7L144.5 48.9L154.8 50.7L165.2 52.4L175.5 51.6L185.8 48.9L196.1 42.7L206.5 13.3L216.8 26.7L227.1 40.0L237.4 44.4L247.7 48.0L258.1 49.8L268.4 51.6L278.7 50.7L289.0 52.4L299.4 53.3L309.7 54.2L320.0 52.9L320 84L0 84Z",
-        "notes": [
-            {
-                "n": 1,
-                "left": 35.48,
-                "top": 21.16,
-                "label": "Oct 2021: the film Dune is released"
-            },
-            {
-                "n": 2,
-                "left": 64.52,
-                "top": 15.87,
-                "label": "Mar 2024: Dune: Part Two"
-            }
-        ],
-        "trend": "Each film sent readers back to the book."
+        "time": "About 12 hours"
     },
     "best": 1,
     "bestWhy": "English, complete and unabridged, with the clearest scan of the copies you can borrow.",

@@ -32,6 +32,13 @@ export const TRAITS = {
     'First edition': _('First edition')
 };
 
+export const DIFFICULTY = {
+    beginner: _('Beginner'),
+    easy: _('Easy'),
+    moderate: _('Moderate'),
+    challenging: _('Challenging')
+};
+
 export const AVAIL = {
     read: _('Read free'),
     borrow: _('Borrow'),
@@ -68,8 +75,8 @@ export const S = {
     showLess: _('Show less'),
 
     factLevel: _('Reading level'),
-    factLexile: _('Lexile'),
     factTime: _('Time to read'),
+    factTimePace: _('at an average pace'),
     factLength: _('Length'),
     factMedian: _('median edition'),
     factEditions: _('Editions'),
@@ -109,23 +116,8 @@ export const S = {
     findInLibraryDetail: _('See nearby copies on WorldCat.'),
     searchAction: _('Search'),
     buy: _('Buy a copy'),
-    otherLanguages: _('Other languages'),
-
-    forMe: _('Is it for me?'),
-    howItBegins: _('How it begins'),
-    levelHeading: _('Reading level and difficulty'),
-    lexileMeasure: _('Lexile measure'),
-    fleschKincaid: _('Flesch-Kincaid'),
     commission: aroundLink(_('When you buy books using these links the Internet Archive may earn a %(link_start)ssmall commission%(link_end)s.')),
-    scaleEarly: _('Early reader'),
-    scaleMiddle: _('Middle grades'),
-    scaleAdult: _('Adult'),
-    scaleScholarly: _('Scholarly'),
-    likeIt: _('Will you like it?'),
-    goodFit: _('A good fit if'),
-    beReady: _('Be ready for'),
-    pulse: _('Reader pulse'),
-    pulseSub: _('Readers logging this book each quarter, 2019 to 2026'),
+    otherLanguages: _('Other languages'),
 
     sections: _('Sections'),
     tabInside: _('Inside the book'),
@@ -149,6 +141,8 @@ export const S = {
     onePart: _('Showing one part of the book.'),
     showAll: _('Show all'),
     openInReader: _('Open in the reader'),
+
+    howItBegins: _('How it begins'),
 
     contents: _('Contents'),
     contentsSummaries: _('Contents and chapter summaries'),
@@ -224,10 +218,11 @@ export const F = {
     waitlistSize: count => fmt(_('Readers in line: %(count)s'), { count }),
     publicDomain: date => fmt(_('Public domain on %(date)s'), { date }),
     publicDomainWhy: year => fmt(_('First published in %(year)s, so its US copyright will have ended by then.'), { year }),
+    lexile: measure => fmt(_('Lexile %(measure)s'), { measure }),
     coverAlt: title => fmt(_('Cover of %(title)s'), { title }),
+    editionOf: around(_('An edition of %(title)s'), 'title'),
     byAuthor: around(_('by %(author)s'), 'author'),
     firstPublished: year => fmt(_('first published %(year)s'), { year }),
-    editionOf: around(_('An edition of %(title)s'), 'title'),
     seriesPosition: (position, total) => (total ? fmt(_('Book %(position)s of %(total)s'), { position, total }) : fmt(_('Book %(position)s'), { position })),
     /** @param {string|number} position As a librarian typed it: "3", "2.5", "1-7" or free text, which can't follow a "#". */
     seriesPlace: (series, position, total) => {
@@ -261,9 +256,6 @@ export const F = {
         ),
     routeNone: language => fmt(_('Your browser is set to %(language)s. No edition in %(language)s is listed here yet.'), { language }),
     routeCta: language => fmt(_('See the editions in %(language)s'), { language }),
-    grade: grade => fmt(_('Grade %(grade)s'), { grade }),
-    timeToRead: time => fmt(_('%(time)s to read'), { time }),
-    pulseChart: trend => fmt(_('Line chart of readers per quarter. %(trend)s'), { trend }),
     searchingScan: (year, publisher) => fmt(_('Searching the %(year)s %(publisher)s scan.'), { year, publisher }),
     matches: (n, count, query) => fmt(ngettext('%(count)s match for “%(query)s”', '%(count)s matches for “%(query)s”', n), { count, query }),
     noMatch: query => fmt(_('No matches for “%(query)s”. Try a different spelling or a shorter phrase.'), { query }),
@@ -362,7 +354,6 @@ export const LIVE = {
     page: page => fmt(_('Page %(page)s'), { page }),
     contentsNote: year => fmt(_('From the catalog record of the %(year)s edition.'), { year }),
     aboutHours: n => fmt(ngettext('About %(count)s hour', 'About %(count)s hours', n), { count: n }),
-    fromPages: pages => fmt(_('Estimated from %(pages)s pages'), { pages }),
     bestWhy: (inLanguage, avail) => {
         if (avail === 'read') return inLanguage ? _('In your language and free to read now.') : _('Free to read now.');
         if (avail === 'listen') return inLanguage ? _('In your language and free to listen to now.') : _('Free to listen to now.');

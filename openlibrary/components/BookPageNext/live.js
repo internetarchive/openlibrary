@@ -348,12 +348,7 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', pa
         tagGroups: subjectGroups(work),
         tagsTag: 'catalog',
         badges: [],
-        level:
-            lexile || hours
-                ? { lexile, time: hours ? LIVE.aboutHours(hours) : '', timeNote: hours ? LIVE.fromPages(pages) : '', timeTag: 'catalog', meters: [] }
-                : null,
-        fit: null,
-        pulse: null,
+        level: lexile || hours ? { lexile, time: hours ? LIVE.aboutHours(hours) : '' } : null,
         best,
         opened: opened?.idx ?? null,
         bestWhy: bestEdition ? LIVE.bestWhy(bestEdition.lang === readerLang, bestEdition.avail) : '',

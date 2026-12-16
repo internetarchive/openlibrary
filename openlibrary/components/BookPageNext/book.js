@@ -26,6 +26,19 @@ export function languageName(code, uiLang) {
     }
 }
 
+/**
+ * How hard the prose is, from a Lexile measure. Not an age or a school grade: Lexile ignores
+ * subject matter, so horror and adult romance often measure the same as children's books.
+ *
+ * @returns {'beginner'|'easy'|'moderate'|'challenging'}
+ */
+export function difficultyOf(lexile) {
+    if (lexile < 500) return 'beginner';
+    if (lexile < 800) return 'easy';
+    if (lexile < 1100) return 'moderate';
+    return 'challenging';
+}
+
 export function formatNumber(n, uiLang) {
     return new Intl.NumberFormat(uiLang || 'en').format(n);
 }

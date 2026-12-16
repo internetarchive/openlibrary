@@ -43,8 +43,8 @@ const counts = computed(() => {
 const facts = computed(() => {
     const b = book.value;
     const facts = [];
-    if (b.level?.lexile) facts.push({ k: S.factLevel, v: `${b.level.lexile}L`, sub: S.factLexile });
-    if (b.level?.time) facts.push({ k: S.factTime, v: b.level.time, sub: b.level.timeNote });
+    if (b.level?.lexile) facts.push({ k: S.factLevel, v: DIFFICULTY[difficultyOf(b.level.lexile)], sub: F.lexile(`${b.level.lexile}L`) });
+    if (b.level?.time) facts.push({ k: S.factTime, v: b.level.time, sub: S.factTimePace });
     if (b.pages) facts.push({ k: S.factLength, v: F.pages(b.pages, num(b.pages)), sub: S.factMedian });
     if (b.editions.total) facts.push({ k: S.factEditions, v: num(b.editions.total), sub: F.inLanguages(b.editions.nlang, num(b.editions.nlang)) });
     return facts;
