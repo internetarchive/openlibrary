@@ -60,41 +60,25 @@ SALT_PREFIX = "pv:salt:"
 
 DROPPED = PrometheusCounter("ol_page_views_dropped_total", "Page views counted in a process but not sent to Valkey.")
 
-_PAGES = (
-    ("work", re.compile(r"/works/(OL\d+W)(?:/[^/]*)?")),
-    ("edition", re.compile(r"/books/(OL\d+M)(?:/[^/]*)?")),
-    ("author", re.compile(r"/authors/(OL\d+A)(?:/[^/]*)?")),
-    ("list", re.compile(r"(?:/people/[^/]+)?/lists/(OL\d+L)(?:/[^/]*)?")),
-    ("subject", re.compile(r"/subjects/([^/]+)")),
-)
-# Path parts after a key that are other pages, not a title
-_NOT_TITLES = {
-    "edit",
-    "borrow",
-    "daisy",
-    "lists",
-    "editions",
-    "widget",
-    "history",
-    "observations",
-    "notes",
-    "add-cover",
-    "add-photo",
-    "cover",
-    "photo",
-    "delete",
-    "export",
-    "seeds",
-    "subjects",
+# Route templates (as http_requests_total's handler label names them) of the pages counted as a record's view
+_PAGE_TYPES = {
+    "/works/OL{work_id}W/{title}": "work",
+    "/books/OL{edition_id}M/{title}": "edition",
+    "/authors/OL{author_id}A/{title}": "author",
+    "/lists/{list_id}/{title}": "list",
+    "/people/{username}/lists/{list_id}/{title}": "list",
+    "/series/{list_id}/{title}": "list",
+    "/subjects/{key}": "subject",
 }
+_OLID = re.compile(r"/(OL\d+[WMAL])(?:/|$)")
 _EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d{1,12}M)")
 _SEARCH_ENGINES = re.compile(
     r"(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org"
     r"|qwant\.com|search\.brave\.com|startpage\.com|naver\.com|seznam\.cz|yahoo\.co\.jp)$"
 )
 _FRAMES = {"iframe", "frame", "embed", "object"}
-_SAFE = ":/{}"
-# Keys taken from the URL are capped so made-up URLs can't grow Valkey much.
+_SAFE = ":/{}?="
+# Subject keys come from the URL, so they are capped to keep made-up URLs from growing Valkey much
 _MAX_KEY = 100
 
 
@@ -109,25 +93,24 @@ def is_page_view(method: str, status: str, content_type: str, path: str, headers
 
 
 def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
-    """``(page_type, page_key, work_key, edition_key)``."""
-    if path == "/":
+    """``(page_type, page_key, work_key, edition_key)``. ``handler`` is the request's route template."""
+    if handler == "/":
         return "home", "", "", ""
-    if path == "/search" or path.startswith("/search/"):
-        return "search", quote(path.removeprefix("/search").strip("/")[:_MAX_KEY], safe=_SAFE), "", ""
+    if handler == "/search" or handler.startswith("/search/"):
+        return "search", handler.removeprefix("/search").strip("/"), "", ""
     params = parse_qs(query)
-    # ?m=history, ?m=diff and ?v=N show a record's history or an old revision, not the record
-    if "m" in params or "v" in params:
+    # ?v=N shows an old revision of a record under the record's own template
+    if (page_type := _PAGE_TYPES.get(handler)) is None or "v" in params:
         return "other", quote(handler, safe=_SAFE), "", ""
-    for page_type, pattern in _PAGES:
-        if (match := pattern.fullmatch(path)) and (page_type == "subject" or path.rsplit("/", 1)[-1] not in _NOT_TITLES):
-            key = match.group(1)
-            if page_type == "work":
-                edition = params.get("edition", [""])[0]
-                return "work", key, key, (m.group(1) if (m := _EDITION_PARAM.fullmatch(edition)) else "")
-            if page_type == "edition":
-                return "edition", key, "", key
-            return page_type, quote(key[:_MAX_KEY], safe=_SAFE), "", ""
-    return "other", quote(handler, safe=_SAFE), "", ""
+    if page_type == "subject":
+        return "subject", quote(path.removeprefix("/subjects/")[:_MAX_KEY], safe=_SAFE), "", ""
+    key = _OLID.findall(path)[0]
+    if page_type == "work":
+        edition = params.get("edition", [""])[0]
+        return "work", key, key, (m.group(1) if (m := _EDITION_PARAM.fullmatch(edition)) else "")
+    if page_type == "edition":
+        return "edition", key, "", key
+    return page_type, key, "", ""
 
 
 def agent(user_agent: str | None, hhcl: str | None, protocol: str | None) -> str:
@@ -194,33 +177,36 @@ class _Buffer:
         if not counts or client is None:
             return
         try:
-            totals: Counter[tuple[str, str]] = Counter()
-            unique = []
-            for (key, field, visitor), n in counts.items():
-                if visitor is None:
-                    totals[key, field] += n
-                else:
-                    unique.append((key, field, visitor))
-            if unique:
-                salt = self._salt(client)
-                pipe = client.pipeline(transaction=False)
-                for key, _, visitor in unique:
-                    pipe.sadd(SEEN_PREFIX + key.removeprefix(KEY_PREFIX), hmac.new(salt, visitor.encode(), "sha256").hexdigest()[:16])
-                for key in {key for key, _, _ in unique}:
-                    pipe.expire(SEEN_PREFIX + key.removeprefix(KEY_PREFIX), SEEN_TTL_SECS)
-                for (key, field, _), added in zip(unique, pipe.execute(), strict=False):
-                    totals[key, field] += added
-            pipe = client.pipeline(transaction=False)
-            for (key, field), n in totals.items():
-                if n:
-                    pipe.hincrby(key, field, n)
-            for key in {key for key, _ in totals}:
-                pipe.expire(key, TTL_SECS, nx=True)
-            pipe.execute()
+            self._send(client, counts)
         except (redis.RedisError, OSError) as e:
             dropped = sum(counts.values())
             DROPPED.inc(dropped)
             logger.warning("Couldn't send %d page views to Valkey (%s: %s); dropped them", dropped, type(e).__name__, e)
+
+    def _send(self, client: redis.Redis, counts: Counter[tuple[str, str, str | None]]) -> None:
+        totals: Counter[tuple[str, str]] = Counter()
+        unique = []
+        for (key, field, visitor), n in counts.items():
+            if visitor is None:
+                totals[key, field] += n
+            else:
+                unique.append((key, field, visitor))
+        if unique:
+            salt = self._salt(client)
+            pipe = client.pipeline(transaction=False)
+            for key, _, visitor in unique:
+                pipe.sadd(SEEN_PREFIX + key.removeprefix(KEY_PREFIX), hmac.new(salt, visitor.encode(), "sha256").hexdigest()[:16])
+            for key in {key for key, _, _ in unique}:
+                pipe.expire(SEEN_PREFIX + key.removeprefix(KEY_PREFIX), SEEN_TTL_SECS)
+            for (key, field, _), added in zip(unique, pipe.execute(), strict=False):
+                totals[key, field] += added
+        pipe = client.pipeline(transaction=False)
+        for (key, field), n in totals.items():
+            if n:
+                pipe.hincrby(key, field, n)
+        for key in {key for key, _ in totals}:
+            pipe.expire(key, TTL_SECS, nx=True)
+        pipe.execute()
 
     def _salt(self, client: redis.Redis) -> bytes:
         """Today's salt, shared by every process through Valkey."""

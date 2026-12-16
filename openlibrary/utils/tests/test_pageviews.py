@@ -11,34 +11,55 @@ from openlibrary.utils.sentry import InfogamiRoute
 BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
+WORK, EDITION = "/works/OL{work_id}W/{title}", "/books/OL{edition_id}M/{title}"
+
+
 @pytest.mark.parametrize(
-    ("path", "query", "expected"),
+    ("path", "query", "handler", "expected"),
     [
-        ("/", "", ("home", "", "", "")),
-        ("/search", "q=secret+query", ("search", "", "", "")),
-        ("/search/inside", "q=x", ("search", "inside", "", "")),
-        ("/search/a|b", "", ("search", "a%7Cb", "", "")),
-        ("/works/OL1W", "", ("work", "OL1W", "OL1W", "")),
-        ("/works/OL1W/The_Title", "edition=key%3A%2Fbooks%2FOL2M", ("work", "OL1W", "OL1W", "OL2M")),
-        ("/works/OL1W/The_Title", "edition=ia%3Afoo00bar", ("work", "OL1W", "OL1W", "")),
-        ("/works/OL1W/The_Title", "edition=/books/OL" + "1" * 50 + "M", ("work", "OL1W", "OL1W", "")),
-        ("/books/OL2M/The_Title", "", ("edition", "OL2M", "", "OL2M")),
-        ("/authors/OL3A/Someone", "", ("author", "OL3A", "", "")),
-        ("/people/alice/lists/OL4L/Favourites", "", ("list", "OL4L", "", "")),
-        ("/subjects/place:paris", "", ("subject", "place:paris", "", "")),
-        ("/subjects/a|b", "", ("subject", "a%7Cb", "", "")),
-        ("/subjects/history", "", ("subject", "history", "", "")),
-        ("/subjects/" + "x" * 500, "", ("subject", "x" * 100, "", "")),
+        ("/", "", "/", ("home", "", "", "")),
+        ("/search", "q=secret+query", "/search", ("search", "", "", "")),
+        ("/search/inside", "q=x", "/search/inside", ("search", "inside", "", "")),
+        ("/works/OL1W/The_Title", "", WORK, ("work", "OL1W", "OL1W", "")),
+        ("/works/OL1W/The_Title", "edition=key%3A%2Fbooks%2FOL2M", WORK, ("work", "OL1W", "OL1W", "OL2M")),
+        ("/works/OL1W/The_Title", "edition=ia%3Afoo00bar", WORK, ("work", "OL1W", "OL1W", "")),
+        ("/works/OL1W/The_Title", "edition=/books/OL" + "1" * 50 + "M", WORK, ("work", "OL1W", "OL1W", "")),
+        ("/books/OL2M/The_Title", "", EDITION, ("edition", "OL2M", "", "OL2M")),
+        ("/authors/OL3A/Someone", "", "/authors/OL{author_id}A/{title}", ("author", "OL3A", "", "")),
+        ("/people/alice/lists/OL4L/Favourites", "", "/people/{username}/lists/{list_id}/{title}", ("list", "OL4L", "", "")),
+        ("/series/OL5L/Harry_Potter", "", "/series/{list_id}/{title}", ("list", "OL5L", "", "")),
+        ("/subjects/place:paris", "", "/subjects/{key}", ("subject", "place:paris", "", "")),
+        ("/subjects/a|b", "", "/subjects/{key}", ("subject", "a%7Cb", "", "")),
+        ("/subjects/" + "x" * 500, "", "/subjects/{key}", ("subject", "x" * 100, "", "")),
         # other pages of a record
-        ("/works/OL1W/The_Title/edit", "", ("other", "/trending/{key}", "", "")),
-        ("/works/OL1W/editions", "", ("other", "/trending/{key}", "", "")),
-        ("/books/OL2M/add-cover", "", ("other", "/trending/{key}", "", "")),
-        ("/works/OL1W/The_Title", "m=history", ("other", "/trending/{key}", "", "")),
-        ("/books/OL2M/The_Title", "v=3", ("other", "/trending/{key}", "", "")),
+        ("/works/OL1W/The_Title/edit", "", WORK + "/edit", ("other", WORK + "/edit", "", "")),
+        ("/works/OL1W/The_Title", "m=history", WORK + "?m=history", ("other", WORK + "?m=history", "", "")),
+        ("/books/OL2M/The_Title", "v=3", EDITION, ("other", EDITION, "", "")),
     ],
 )
-def test_page(path, query, expected):
-    assert pageviews.page(path, query, "/trending/{key}") == expected
+def test_page(path, query, handler, expected):
+    assert pageviews.page(path, query, handler) == expected
+
+
+LIST_PAGE = r"((?:/people/[^/]+)?/(?:lists|series)/OL\d+L)"
+SUBJECT_PAGE = "(/subjects/[^/]+)"
+
+
+@pytest.mark.parametrize(
+    ("route", "requested_path", "expected"),
+    [
+        (InfogamiRoute("<other>", path="/works/OL1W"), "/works/OL1W/Title", "work"),
+        (InfogamiRoute("<other>", path="/books/OL2M"), "/books/OL2M/Title", "edition"),
+        (InfogamiRoute("<other>", path="/authors/OL3A"), "/authors/OL3A/Name", "author"),
+        (InfogamiRoute(LIST_PAGE, path="/people/alice/lists/OL4L"), "/people/alice/lists/OL4L/Favourites", "list"),
+        (InfogamiRoute(LIST_PAGE, path="/series/OL5L"), "/series/OL5L/Harry_Potter", "list"),
+        (InfogamiRoute(SUBJECT_PAGE, path="/subjects/history"), "/subjects/history", "subject"),
+        (InfogamiRoute("<other>", mode="history", path="/works/OL1W"), "/works/OL1W/Title", "other"),
+    ],
+)
+def test_page_types_match_the_route_templates_web_py_reports(monkeypatch, route, requested_path, expected):
+    monkeypatch.setattr(prometheus.infogami_app, "pages", {LIST_PAGE: {}, SUBJECT_PAGE: {}})
+    assert pageviews.page(requested_path, "", prometheus.infogami_route_name(route, requested_path))[0] == expected
 
 
 @pytest.mark.parametrize(
