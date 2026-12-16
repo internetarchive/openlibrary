@@ -28,7 +28,7 @@ from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
-from openlibrary.core.models import Edition
+from openlibrary.core.models import Edition, ThingKey
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
@@ -1568,6 +1568,40 @@ def validate_search_json_query(q: str | None) -> str | None:
         return (f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}",)
 
     return None
+
+
+def get_solr_edition_keys_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> list[ThingKey]:
+    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+    if not work_key:
+        return []
+
+    work_olid = work_key.removeprefix("/works/")
+    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    if ebooks_only:
+        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+
+    rows = limit if limit is not None else 10000
+
+    response = run_solr_query(
+        EditionSearchScheme(),
+        {"q": "*:*"},
+        offset=0,
+        rows=rows,
+        fields=["key"],
+        sort=sort,
+        facet=False,
+        extra_params=extra_params,
+        request_label="WORK_EDITIONS_TABLE",
+    )
+    if response.error or response.num_found is None:
+        raise RuntimeError(response.error or "Solr edition key query failed")
+    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
 
 
 def setup():
