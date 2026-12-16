@@ -10,6 +10,12 @@ function around(template, name) {
     return { before, after };
 }
 
+/** A sentence with one link in it, marked by %(link_start)s and %(link_end)s. */
+function aroundLink(template) {
+    const [before, link = '', after = ''] = template.split(/%\(link_(?:start|end)\)s/);
+    return { before, link, after };
+}
+
 export const TAGS = {
     catalog: _('Catalog'),
     text: _('From the text'),
@@ -110,6 +116,7 @@ export const S = {
     levelHeading: _('Reading level and difficulty'),
     lexileMeasure: _('Lexile measure'),
     fleschKincaid: _('Flesch-Kincaid'),
+    commission: aroundLink(_('When you buy books using these links the Internet Archive may earn a %(link_start)ssmall commission%(link_end)s.')),
     scaleEarly: _('Early reader'),
     scaleMiddle: _('Middle grades'),
     scaleAdult: _('Adult'),

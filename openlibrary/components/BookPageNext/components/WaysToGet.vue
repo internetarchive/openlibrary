@@ -92,11 +92,13 @@ const listen = computed(() => {
 
 const library = computed(() => (book.value.libs.length ? book.value.libs[store.library % book.value.libs.length] : null));
 
-const shopQuery = computed(() => encodeURIComponent(edition.value?.isbn || `${book.value.title} ${book.value.author}`));
+const shopQuery = computed(() => encodeURIComponent(edition.value?.isbn || `${store.title} ${book.value.author}`));
+// The server's links carry the Archive's affiliate codes. Plain searches stand in until they load, and for the demo books.
+const shopLinks = computed(() => store.actions[edition.value?.key]?.shops);
 const shops = computed(() => [
-    { name: 'Bookshop.org', href: `https://bookshop.org/search?keywords=${shopQuery.value}` },
-    { name: 'Better World Books', href: `https://www.betterworldbooks.com/search/results?q=${shopQuery.value}` },
-    { name: 'Amazon', href: `https://www.amazon.com/s?k=${shopQuery.value}` }
+    { name: 'Bookshop.org', href: shopLinks.value?.['bookshop-org'] || `https://bookshop.org/search?keywords=${shopQuery.value}` },
+    { name: 'Better World Books', href: shopLinks.value?.betterworldbooks || `https://www.betterworldbooks.com/search/results?q=${shopQuery.value}` },
+    { name: 'Amazon', href: shopLinks.value?.amazon || `https://www.amazon.com/s?k=${shopQuery.value}` }
 ]);
 const worldcatHref = computed(() => `https://search.worldcat.org/search?q=${shopQuery.value}`);
 
@@ -176,6 +178,9 @@ function showLanguage(code) {
                 <div class="bpn-get__detail bpn-get__links">
                     <a v-for="shop in shops" :key="shop.name" :href="shop.href">{{ shop.name }}</a>
                 </div>
+                <p v-if="shopLinks" class="bpn-get__detail bpn-sub">
+                    {{ S.commission.before }}<a href="/help/faq/about#selling">{{ S.commission.link }}</a>{{ S.commission.after }}
+                </p>
             </div>
 
             <div v-if="book.langs.length" class="bpn-get__row">

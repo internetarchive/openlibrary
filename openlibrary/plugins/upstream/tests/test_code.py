@@ -12,6 +12,7 @@ from infogami.utils.app import modes
 from openlibrary.core import db, lending
 from openlibrary.core.jinja import get_jinja_env
 from openlibrary.plugins.upstream import code, recentchanges, utils
+from openlibrary.plugins.upstream.book_markup import BookMarkup
 
 
 def make_edition(key, ocaid=None, availability=None, **extra):
@@ -410,11 +411,16 @@ class TestViewModeRoutingIsolation:
         monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: "")
         monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": "", "demo": "dune"}))
         monkeypatch.setattr(web.ctx, "lang", "es", raising=False)
+        for name, value in {"host": "openlibrary.org", "path": path, "query": "?next"}.items():
+            monkeypatch.setattr(web.ctx, name, value, raising=False)
         monkeypatch.delitem(code.context, "robots", raising=False)
         monkeypatch.delitem(code.context, "bodyclass", raising=False)
         monkeypatch.delitem(code.context, "cssfile", raising=False)
+        monkeypatch.delitem(code.context, "metatags", raising=False)
         mock_component = Mock(return_value=Markup("<ol-book-page-next></ol-book-page-next>"))
+        markup = BookMarkup(title="A <Book>", description="About it", open_graph={"og:title": 'A "Book"'}, structured_data={"name": "</script>"})
         with (
+            patch.object(code.book_markup, "build", return_value=markup) as mock_build,
             patch.object(code.core.db, "get_version", return_value=page),
             patch.object(code, "prepare_book_page") as mock_prepare,
             patch.object(code, "vue_component_html", mock_component),
@@ -426,9 +432,15 @@ class TestViewModeRoutingIsolation:
         mock_component.assert_called_once_with(
             "BookPageNext", {**expected, "lang": "es", "print-disabled": print_disabled, "demo": "dune", "catalog-labels": {"sources": {}}}
         )
+        work, edition, url = mock_build.call_args.args
+        assert url == f"https://openlibrary.org{path}"
+        assert (work.key, edition.key if edition else "") == (expected["work-key"], expected["edition-key"])
         assert "<ol-book-page-next>" in str(result)
         assert "data-book-fill-drawer" in str(result)
-        assert result.title == str(code.escape(page.title))
+        assert '<script type="application/ld+json">{"name": "\\u003c/script\\u003e"}</script>' in str(result)
+        assert result.title == "A &lt;Book&gt;"
+        assert code.context["description"] == "About it"
+        assert [str(tag) for tag in code.context["metatags"]] == ['<meta property="og:title" content="A &quot;Book&quot;" />']
         assert code.context["robots"] == "noindex,nofollow"
         assert code.context["cssfile"] == "book-next"
         assert code.context["bodyclass"] == ["full-width"]

@@ -16,6 +16,15 @@ class FakeEdition(web.storage):
     def wp_citation_fields(self):
         return {"author": "Jane Austen", "date": None, "title": "Emma"}
 
+    def get_isbn13(self):
+        return self.get("isbn_13")
+
+    def get_isbn10(self):
+        return self.get("isbn_10")
+
+    def get_authors(self):
+        return [web.storage(name="Jane Austen")]
+
 
 class FakeUser:
     key = "/people/testuser"
@@ -107,6 +116,32 @@ def test_partner_copies_open_on_the_partners_site(get_actions, identifiers, kind
 def test_an_edition_with_nothing_to_open(get_actions):
     access = get_actions({"ocaid": None})["access"]
     assert access == {"kind": None, "href": None, "provider": None, "loan": None, "waitlist": None}
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        (
+            {"isbn_13": "9780241980354", "isbn_10": "0241980356"},
+            {
+                "betterworldbooks": "https://www.betterworldbooks.com/product/detail/9780241980354",
+                "amazon": "https://www.amazon.com/dp/0241980356/?tag=amazon-code",
+                "bookshop-org": "https://bookshop.org/a/bookshop-org-code/9780241980354",
+            },
+        ),
+        (
+            {"identifiers": {"amazon": ["B00I78Q9N4"]}},
+            {
+                "betterworldbooks": "https://www.betterworldbooks.com/search/results?q=Emma+Jane+Austen",
+                "amazon": "https://www.amazon.com/dp/B00I78Q9N4/?tag=amazon-code",
+                "bookshop-org": "https://bookshop.org/beta-search?keywords=Emma+Jane+Austen&affiliate=bookshop-org-code",
+            },
+        ),
+    ],
+)
+def test_shop_links_carry_the_affiliate_codes(get_actions, fields, expected):
+    with patch("openlibrary.plugins.openlibrary.partials.affiliate_id", side_effect=lambda shop: f"{shop}-code"):
+        assert get_actions(fields)["shops"] == expected
 
 
 def test_signed_in_reader_can_fill_the_open_fields(get_actions):

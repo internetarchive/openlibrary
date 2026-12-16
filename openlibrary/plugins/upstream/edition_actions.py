@@ -2,7 +2,7 @@
 
 The page picks the edition to show in the browser, so it asks for each one here
 instead of having it rendered. The answers come from the same places as the current
-book page's: LoanStatus, wp_citation_fields and the Tasks fields.
+book page's: LoanStatus, build_stores, wp_citation_fields and the Tasks fields.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from openlibrary.contribute import book_page
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core.helpers import datetimestr_utc
+from openlibrary.plugins.openlibrary.partials import AffiliateStoreBuildContext, build_stores
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.utils.request_context import site
 
@@ -53,6 +54,8 @@ class EditionAccess(BaseModel):
 
 class EditionActions(BaseModel):
     access: EditionAccess
+    # Each shop's link to this edition, with the Archive's affiliate codes, by AffiliateStore.key
+    shops: dict[str, str]
     # The {{cite book}} template for Wikipedia
     citation: str
     # The empty fields this reader can fill in, each with its button's accessible name
@@ -87,6 +90,22 @@ def _describe_partner(button: ProviderReadButton, edition_key: str | None) -> Ed
     return EditionAccess(kind=kind, href=f"/books/{edition_key}/-/borrow?action={action}", provider=button.provider_name)
 
 
+def shop_links(edition: Any) -> dict[str, str]:
+    amazon_ids = (edition.identifiers or {}).get("amazon")
+    authors = edition.get_authors()
+    stores = build_stores(
+        AffiliateStoreBuildContext(
+            title=edition.title or "",
+            isbn=edition.get_isbn13() or None,
+            asin=amazon_ids[0] if amazon_ids else edition.get_isbn10() or None,
+            bwb_metadata=None,
+            amz_metadata=None,
+            author=(authors[0].name or None) if authors else None,
+        )
+    )
+    return {store.key: store.link for store in stores}
+
+
 def wikipedia_citation(edition: Any) -> str:
     if not edition.works:
         return ""
@@ -103,6 +122,7 @@ def build(edition: Any, user: User | None) -> EditionActions:
     guides = get_field_guides()
     return EditionActions(
         access=describe_access(status),
+        shops=shop_links(edition),
         citation=wikipedia_citation(edition),
         fill={field: guides[field].action for field in book_page.open_fields(edition, site.get(), user.key)} if user else {},
         can_sync_ocaid=bool(user and user.is_super_librarian_or_higher()),

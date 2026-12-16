@@ -36,6 +36,7 @@ from openlibrary.core.source_records import SOURCE_NAMES
 from openlibrary.plugins.upstream import (
     addbook,
     addtag,
+    book_markup,
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
@@ -50,6 +51,8 @@ from openlibrary.plugins.upstream import (
     yearly_reading_goals,
 )  # TODO: unused imports?
 from openlibrary.plugins.upstream.utils import (
+    Request,
+    add_metatag,
     get_identifier_config,
     has_unsafe_url_scheme,
     is_safe_redirect,
@@ -394,21 +397,25 @@ def catalog_labels() -> dict[str, dict]:
 def render_book_page_next(page) -> web.template.TemplateResult | None:
     """The prototype book page for a work or edition, or None for an edition that has no work.
 
-    The component loads the book's data itself, so nothing is looked up here.
+    The component loads the book's data itself, so only what search engines and link previews read is looked up here.
     """
     if page.type.key == "/type/work":
-        work_key, edition_key = page.key, ""
+        work, edition = page, None
     elif page.works:
-        work_key, edition_key = page.works[0].key, page.key
+        work, edition = page.works[0], page
     else:
         return None
 
+    markup = book_markup.build(work, edition, Request().canonical_url)
+    for name, content in markup.open_graph.items():
+        add_metatag(property=name, content=content)
+    context["description"] = markup.description
     context["robots"] = "noindex,nofollow"
     context["cssfile"] = "book-next"
     context.setdefault("bodyclass", []).append("full-width")
     attrs = {
-        "work-key": work_key,
-        "edition-key": edition_key,
+        "work-key": work.key,
+        "edition-key": edition.key if edition else "",
         "lang": web.ctx.get("lang") or "en",
         # Signed in as well, as lending.get_lending_state requires.
         "print-disabled": "1" if get_print_disabled() and context.get("user") else "",
@@ -416,9 +423,15 @@ def render_book_page_next(page) -> web.template.TemplateResult | None:
         "demo": web.input(demo="").demo,
         "catalog-labels": catalog_labels(),
     }
-    body = render_jinja_template("books/book_page_next.html.jinja", vue_component_html=vue_component_html, attrs=attrs, fill_url=book_page.URL)
+    body = render_jinja_template(
+        "books/book_page_next.html.jinja",
+        vue_component_html=vue_component_html,
+        attrs=attrs,
+        fill_url=book_page.URL,
+        structured_data=markup.structured_data,
+    )
     # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-    return web.template.TemplateResult(__body__=body, title=escape(page.title or ""))
+    return web.template.TemplateResult(__body__=body, title=escape(markup.title))
 
 
 def prepare_book_page(page, query_params, user=None) -> BookPageContext:
