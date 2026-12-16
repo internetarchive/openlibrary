@@ -12,5 +12,5 @@ defineProps({
 </script>
 
 <template>
-    <span v-if="store.showSources" class="bpn-tag" :class="`bpn-tag--${kind}`">{{ TAGS[kind] }}</span>
+    <span v-if="store.showSources || kind === 'sample'" class="bpn-tag" :class="`bpn-tag--${kind}`">{{ TAGS[kind] }}</span>
 </template>

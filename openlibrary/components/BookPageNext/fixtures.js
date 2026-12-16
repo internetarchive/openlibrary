@@ -11,11 +11,6 @@ import silent from './fixtures/silent.json';
 export const DEMOS = { pride, dune, silent };
 export const DEMO_ORDER = ['pride', 'dune', 'silent'];
 
-/** The demo to show on a book page for one of the demo works, if it is one. */
-export function demoForWork(workKey) {
-    return DEMO_ORDER.find(id => DEMOS[id].workKey === workKey) || null;
-}
-
 /** Spanish labels for the demo's language routing, shown when the ribbon is switched to Español. */
 export const DEMO_ES = {
     edition: 'Edición en español',

@@ -7,7 +7,7 @@ import { computed, reactive } from 'vue';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
 import { setRating, SHELF, SHELF_EVENT, trackError } from '../lit/utils/books-api.js';
 import { accessFor, editionForReader, isReadable, marcLanguage, opensNow, pickBestEdition } from './book.js';
-import { demoForWork, DEMOS } from './fixtures.js';
+import { DEMOS } from './fixtures.js';
 import { fetchActions, fetchLists, fetchReading, loadLiveBook } from './live.js';
 
 export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels = {}, printDisabled = false }) {
@@ -19,14 +19,14 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         // Names and links for identifiers, classifications and record sources, from the server's config.
         catalogLabels,
         // Which demo fixture is showing; null shows the page's own book from the live catalog.
-        demoId: DEMOS[demo] ? demo : demoForWork(workKey),
+        demoId: DEMOS[demo] ? demo : null,
         liveBook: null,
         loading: false,
         failed: false,
         // The ribbon's reader-language switch: 'en' or 'es'.
         lang: (uiLang || 'en').startsWith('es') ? 'es' : 'en',
         tab: 'details',
-        // The ribbon's switch for the tags that say where each piece of content comes from.
+        // The ribbon's switch for the tags that say where each piece of content comes from. Sample content is always tagged.
         showSources: false,
         // The ribbon's switch for the "Notify me" buttons, which save nothing yet.
         showNotify: false,

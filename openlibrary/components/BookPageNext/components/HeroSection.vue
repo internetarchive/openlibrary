@@ -132,7 +132,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
                 :items="group.items"
                 :href-for="book.tagsTag === 'catalog' ? subjectHref : null"
             />
-            <div v-if="book.tagGroups.length && store.showSources" class="bpn-hero__note">
+            <div v-if="book.tagGroups.length && (book.tagsTag === 'sample' || store.showSources)" class="bpn-hero__note">
                 <ProvTag :kind="book.tagsTag" />
             </div>
         </div>

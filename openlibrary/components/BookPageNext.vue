@@ -135,9 +135,11 @@ onMounted(() => {
                     @ol-toggle-change="store.showNotify = $event.detail.checked"
                 />
                 <ol-toggle size="small" :label="S.tintSwitch" :checked="store.tintOffer || null" @ol-toggle-change="store.tintOffer = $event.detail.checked" />
-                <ProvTag kind="catalog" />
-                <ProvTag kind="text" />
-                <ProvTag kind="sample" />
+                <template v-if="store.showSources">
+                    <ProvTag kind="catalog" />
+                    <ProvTag kind="text" />
+                    <ProvTag kind="sample" />
+                </template>
                 <a v-if="store.workKey" :href="currentPageHref">{{ S.backToCurrent }}</a>
             </div>
         </div>

@@ -12,7 +12,7 @@ import {
 } from '../../../openlibrary/components/BookPageNext/book.js';
 import { applyFill } from '../../../openlibrary/components/BookPageNext/bookFill.js';
 import { buildDetails, sourceRecord } from '../../../openlibrary/components/BookPageNext/details.js';
-import { DEMOS, DEMO_ORDER, demoForWork } from '../../../openlibrary/components/BookPageNext/fixtures.js';
+import { DEMOS, DEMO_ORDER } from '../../../openlibrary/components/BookPageNext/fixtures.js';
 import { cleanDescription, fetchLists, seriesOrder, yearOf } from '../../../openlibrary/components/BookPageNext/live.js';
 import { bucketPages, splitMatches } from '../../../openlibrary/components/BookPageNext/searchInside.js';
 import { createStore } from '../../../openlibrary/components/BookPageNext/store.js';
@@ -227,16 +227,17 @@ describe('bucketPages', () => {
 });
 
 describe('demo fixtures', () => {
-    test('each demo is found by its work key and offers an edition from its own list', () => {
+    test('each demo offers an edition from its own list', () => {
         for (const id of DEMO_ORDER) {
             const book = DEMOS[id];
-            expect(demoForWork(book.workKey)).toBe(id);
             expect(book.editions.list.map(e => e.idx)).toContain(book.best);
         }
     });
 
-    test('other works have no demo', () => {
-        expect(demoForWork('/works/OL1W')).toBeNull();
+    test('a demo shows only when asked for, even on its own work', () => {
+        const { workKey } = DEMOS.dune;
+        expect(createStore({ workKey }).demoId).toBeNull();
+        expect(createStore({ workKey, demo: 'dune' }).demoId).toBe('dune');
     });
 });
 
