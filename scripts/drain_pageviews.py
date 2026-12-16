@@ -104,8 +104,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "store", help="a folder, or an s3://bucket URI (no trailing slash) with credentials in AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL"
     )
-    parser.add_argument("ol_config", nargs="?", help="path to openlibrary.yml; without it, settings come from OL_* env vars")
-    args = parser.parse_args()
-    client = redis.Redis.from_url(load_settings(args.ol_config).async_cache_url)
+    store = parser.parse_args().store
+    client = redis.Redis.from_url(load_settings(None).async_cache_url)
     with JobMetrics("pageviews-drain") as metrics:
-        drain(args.store, client, datetime.now(UTC), metrics)
+        drain(store, client, datetime.now(UTC), metrics)
