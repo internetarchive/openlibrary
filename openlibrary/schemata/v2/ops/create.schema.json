@@ -17,9 +17,9 @@
     "record": {
       "description": "The typed object to create. One of the v1 typed-create shapes, reused unchanged.",
       "oneOf": [
-        { "$ref": "create.work.schema.json" },
-        { "$ref": "create.edition.schema.json" },
-        { "$ref": "create.author.schema.json" }
+        { "$ref": "../../create.work.schema.json" },
+        { "$ref": "../../create.edition.schema.json" },
+        { "$ref": "../../create.author.schema.json" }
       ]
     }
   }

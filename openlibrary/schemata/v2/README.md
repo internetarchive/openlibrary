@@ -28,9 +28,13 @@ is the right long-lived contract id given the versioning policy below.
 | `ops/definitions.json` | Shared value shapes (the Patch fields, RFC 6902 op, target reference). |
 | `ops/examples/` | One worked Patch per operation. |
 
-`$ref`s are by **bare filename** and resolve through the same filename-keyed registry the
-v1 schemata already use (see `core/imports/typed_creates.py`), not by on-disk path — so the
-refs to the frozen flat v1 schemas keep resolving unchanged despite the deeper folder.
+`$ref`s resolve by **on-disk relative path**: the schemas in this folder reference each
+other by bare filename (siblings), and the frozen flat v1 schemas one level up via `../../`.
+So the shipped examples validate against the shipped schemas with any plain path-resolving
+validator — **no external registry assumed** (`test_v2_patch_schemata.py` resolves every ref
+straight off disk). The frozen v1 files stay exactly where they are; their own bare-filename
+refs keep resolving among themselves as siblings, as the v1 loader
+(`core/imports/typed_creates.py`) already relies on.
 
 ## The Patch: field contract
 
