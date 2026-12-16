@@ -11,6 +11,14 @@ fastapiRoutes:
     - GET POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
     - GET /explore
+    - GET /imports/feeds
+    - POST /imports/feeds/register
+    - POST /imports/feeds/{feed_id}/cursor
+    - POST /imports/feeds/{feed_id}/harvest
+    - POST /imports/feeds/{feed_id}/preview
+    - POST /imports/feeds/{feed_id}/reimport
+    - POST /imports/feeds/{feed_id}/status
+    - POST /imports/feeds/{feed_id}/url
     - GET /languages
     - GET /lists
     - GET /people/{username}/followers

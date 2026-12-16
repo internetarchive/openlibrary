@@ -21,6 +21,7 @@ GET /docs/oauth2-redirect
 GET /explore
 GET /health
 GET /import/preview.json
+GET /imports/feeds
 GET /languages
 GET /languages.json
 GET /lists
@@ -94,6 +95,7 @@ POST /authors/merge.json
 POST /availability/v2
 POST /hide_banner
 POST /import/preview.json
+POST /imports/feeds/register
 POST /reading-goal.json
 POST /search/status.json
 POST /tasks/admin/new

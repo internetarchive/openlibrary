@@ -480,7 +480,8 @@ def _submit(feed: FeedRegistry, records: list[dict[str, Any]]) -> dict[str, int]
     if not records:
         return {}
     _warn_on_duplicate_ids(feed, records)
-    kept = _drop_unchanged(feed, records)
+    # A forced re-import has to restage records whose acquisitions are unchanged too.
+    kept = records if feed.force_full_reimport else _drop_unchanged(feed, records)
     # Report what the durable gate dropped as "unchanged" too, so a run where
     # nothing changed says so rather than reporting silence.
     dropped = {"unchanged": len(records) - len(kept)}
@@ -550,7 +551,7 @@ def _harvest_native(
         return {"feed": feed.provider_name, "records": total, "dry_run": True}
 
     _merge_counts(staged, _submit(feed, records))
-    FeedRegistry.advance(feed.id, last_updated=now.replace(tzinfo=None))
+    FeedRegistry.advance(feed.id, last_updated=now.replace(tzinfo=None), clear_force_full_reimport=feed.force_full_reimport)
     logger.info("harvested %s: %d records (%s)", feed.provider_name, total, _describe(staged))
     return {"feed": feed.provider_name, "records": total, **staged, **page_state}
 
@@ -613,7 +614,7 @@ def _harvest_by_full_crawl(
     # entire back-catalogue ends up below the cursor and is never harvested
     # again, with no error and a zero exit.
     new_cursor = min(max_modified, now) if max_modified > since else now
-    FeedRegistry.advance(feed.id, last_updated=new_cursor.replace(tzinfo=None))
+    FeedRegistry.advance(feed.id, last_updated=new_cursor.replace(tzinfo=None), clear_force_full_reimport=feed.force_full_reimport)
     logger.info("harvested %s (full crawl): %d records (%s)", feed.provider_name, total, _describe(staged))
     return {"feed": feed.provider_name, "records": total, **staged, **page_state}
 
