@@ -103,10 +103,7 @@ const ocaid = computed(() => records.value?.[0].ocaid);
 
         <div class="bpn-card">
             <div class="bpn-card__head">
-                <div>
-                    <h3>{{ D.allEditions }}</h3>
-                    <span class="bpn-sub">{{ D.allEditionsSub }}</span>
-                </div>
+                <h3>{{ D.allEditions }}</h3>
                 <div class="bpn-filters">
                     <ProvTag kind="catalog" />
                     <ol-button size="small" :href="`${workHref}?m=history`">{{ D.history }}</ol-button>

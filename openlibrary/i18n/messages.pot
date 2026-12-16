@@ -9357,10 +9357,6 @@ msgid "All editions"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Recorded for the book as a whole."
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "Publication"
 msgstr ""
 

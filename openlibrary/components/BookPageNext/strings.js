@@ -305,7 +305,6 @@ export const D = {
     history: _('History'),
     edit: _('Edit'),
     allEditions: _('All editions'),
-    allEditionsSub: _('Recorded for the book as a whole.'),
     publication: _('Publication'),
     physical: _('The Physical Object'),
     classifications: _('Classifications'),
