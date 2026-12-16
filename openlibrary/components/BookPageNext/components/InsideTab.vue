@@ -110,10 +110,7 @@ watch(scan, () => run());
     <div class="bpn-grid bpn-grid--top">
         <div class="bpn-card bpn-col">
             <div class="bpn-card__head">
-                <div>
-                    <h3>{{ S.searchInside }}</h3>
-                    <span class="bpn-sub">{{ S.searchInsideSub }}</span>
-                </div>
+                <h3>{{ S.searchInside }}</h3>
                 <ProvTag kind="text" />
             </div>
             <form v-if="scan && !restricted" class="bpn-search__form" @submit.prevent="run()">

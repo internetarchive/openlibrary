@@ -8815,10 +8815,6 @@ msgid "More like this"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "See where a word or phrase falls across the whole book"
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "Search inside this book"
 msgstr ""
 

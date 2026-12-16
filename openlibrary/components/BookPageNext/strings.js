@@ -144,7 +144,6 @@ export const S = {
     tabMore: _('More like this'),
 
     searchInside: _('Search inside'),
-    searchInsideSub: _('See where a word or phrase falls across the whole book'),
     searchLabel: _('Search inside this book'),
     searchPlaceholder: _('A word, a name, a phrase'),
     tryLabel: _('Try'),
