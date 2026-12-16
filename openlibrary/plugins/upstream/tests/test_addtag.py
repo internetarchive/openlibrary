@@ -132,6 +132,44 @@ def test_tag_edit_delete_skips_form_validation(monkeypatch):
     }
 
 
+@pytest.mark.parametrize(
+    ("redir", "expected"),
+    [
+        ("/subjects/horror", "/subjects/horror"),
+        ("https://example.com/", "/tags/OL1T"),
+        ("//example.com/", "/tags/OL1T"),
+        (None, "/tags/OL1T"),
+    ],
+)
+def test_tag_edit_redirects_only_within_the_site(monkeypatch, redir, expected):
+    key = "/tags/OL1T"
+
+    class FakeTag(web.storage):
+        def _save(self, comment=None, action=None):
+            pass
+
+    tag = FakeTag(key=key, tag_type="subject")
+
+    class FakeSite:
+        def get(self, k):
+            return tag
+
+    class Redirect(Exception):
+        pass
+
+    monkeypatch.setattr(web.ctx, "site", FakeSite(), raising=False)
+    site_context.set(web.ctx.site)
+    monkeypatch.setattr(web, "input", lambda **kw: web.storage(kw, name="Horror", slugs="", tag_type="subject", redir=redir))
+    monkeypatch.setattr(tag_edit, "has_permission", lambda self, tag: True)
+    monkeypatch.setattr(tag_edit, "validate", lambda self, data, tag_type: True)
+    monkeypatch.setattr(addtag, "safe_seeother", Redirect)
+
+    with pytest.raises(Redirect) as exc_info:
+        tag_edit().POST(key)
+
+    assert exc_info.value.args == (expected,)
+
+
 @pytest.fixture(autouse=True)
 def restore_site_context():
     token = site_context.set(site_context.get(None))

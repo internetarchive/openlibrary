@@ -184,6 +184,26 @@ def test_edit_form_fills_in_the_tag_and_its_delete_button(request_context_fixtur
     assert "By saving a change to this wiki" in body
 
 
+@pytest.mark.parametrize("is_editing", [False, True])
+def test_tag_form_requires_a_page_body(request_context_fixture, is_editing):
+    """The server answers an empty body with a bare 400, so the browser has to stop it first."""
+    request_context_fixture(lang="en")
+    body = addtag.render_tag_form(is_editing=is_editing, key="/tags/OL1T")
+
+    assert re.search(r'<textarea id="page_body" name="body" required>', body)
+
+
+def test_delete_button_skips_the_form_validation(request_context_fixture):
+    """A tag made outside this form can have no Page Body, and the server deletes one without validating the form."""
+    request_context_fixture(lang="en")
+    body = addtag.render_tag_form(name="Horror", tag_type="genre", is_editing=True, key="/tags/OL1T", can_delete=True)
+
+    delete_button = re.search(r'<button[^>]*name="_delete"[^>]*>', body).group()
+    save_button = re.search(r'<button[^>]*name="_save"[^>]*>', body).group()
+    assert "formnovalidate" in delete_button
+    assert "formnovalidate" not in save_button
+
+
 def test_webpy_tags_index_renders_the_same_body(monkeypatch, request_context_fixture):
     request_context_fixture(lang="en")
     current_site = MagicMock()

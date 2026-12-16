@@ -56,6 +56,7 @@ from openlibrary.core.lending import get_availability
 from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary import processors
 from openlibrary.plugins.openlibrary.stats import increment_error_count
+from openlibrary.utils import csp
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
 
@@ -80,6 +81,8 @@ def setup_contextvars(handler):
 # Infogami has already initialized web.ctx.site and language. Set ContextVars
 # before any OL processor can read them; leave them available for layout rendering.
 delegate.app.add_processor(setup_contextvars)
+# Before any processor that can answer without calling the rest, such as CORS preflight.
+delegate.app.add_processor(web.loadhook(lambda: web.header(csp.HEADER, csp.POLICY)))
 delegate.app.add_processor(processors.ReadableUrlProcessor())
 delegate.app.add_processor(processors.ProfileProcessor())
 delegate.app.add_processor(
@@ -609,7 +612,7 @@ class BatchImportApprove(delegate.page):
     following (CSRF). The GET is inert and redirects to the batch view, where
     Approve is rendered as a POST form.
 
-    CSRF protection rests on the auth cookie (``config.login_cookie_name`` ->
+    CSRF protection rests on the auth cookie (``LOGIN_COOKIE_NAME`` ->
     ``session``) being ``SameSite=Lax``, so a forged cross-site POST arrives
     without the admin's session and fails the admin check below.
     ``test_session_cookie_is_samesite_lax`` is the tripwire that fails loudly if

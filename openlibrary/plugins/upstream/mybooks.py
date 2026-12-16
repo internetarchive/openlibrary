@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import re
@@ -20,7 +21,7 @@ from openlibrary.accounts.model import (
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
-from openlibrary.core.cache import memcache_memoize
+from openlibrary.core.cache import background_memoize
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
@@ -450,10 +451,10 @@ class MyBooksTemplate:
     def __init__(self, username: str, key: str) -> None:
         """The following is data required by every My Books sub-template (e.g. sidebar)"""
         self.username = username
-        self.user = site.get().get("/people/%s" % self.username)
+        self.user = site.get().get("/people/%s" % html.escape(self.username))
 
         if not self.user:
-            raise web.notfound("User %s" % self.username)
+            raise web.notfound("User %s" % html.escape(self.username))
 
         self.is_public = self.user.preferences().get("public_readlog", "no") == "yes"
         self.user_itemname = self.user.get_account().get("internetarchive_itemname")
@@ -870,7 +871,7 @@ class ActivityFeed:
     @classmethod
     def get_cached_pub_sub_feed(cls, username):
         five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
+        mc = background_memoize(
             cls.get_pub_sub_feed,
             key_prefix="mybooks.pubsub.feed",
             timeout=five_minutes,
@@ -914,7 +915,7 @@ class ActivityFeed:
     @classmethod
     def get_cached_trending_feed(cls, username):
         five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
+        mc = background_memoize(
             cls.get_trending_feed,
             key_prefix="mybooks.trending.feed",
             timeout=five_minutes,

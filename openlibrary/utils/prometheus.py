@@ -43,7 +43,7 @@ from infogami.utils import app as infogami_app
 from infogami.utils import types
 from openlibrary.utils import server_timing
 from openlibrary.utils.prometheus_multiprocess import metrics_registry
-from openlibrary.utils.request_context import visitor
+from openlibrary.utils.request_context import AI_AGENT_KINDS, visitor
 from openlibrary.utils.sentry import InfogamiRoute, find_infogami_route
 
 if TYPE_CHECKING:
@@ -81,12 +81,24 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
     ``response_type`` (see ``response_type``) labels on the request count and per-route latency.
     ``metrics.default``'s labels can only have fixed values, and per-request ones aren't planned:
     https://github.com/trallnag/prometheus-fastapi-instrumentator/discussions/256
+
+    Also counts requests from known AI agents in ``ol_ai_agent_requests_total``, labelled ``agent``, ``kind``, ``server`` and
+    ``response_type``; other requests add nothing.
+
+    Also labels this process's ``ol_backend_call_seconds`` with ``server``.
     """
+    server_timing.set_server(server)
     try:
         total = Counter(
             "http_requests_total",
             "Total number of requests by method, status and handler.",
             ("method", "status", "handler", "server", "visitor", "response_type"),
+            registry=registry,
+        )
+        ai_agent_total = Counter(
+            "ol_ai_agent_requests_total",
+            "Requests from known AI agents, by agent and kind (user, search or training).",
+            ("agent", "kind", "server", "response_type"),
             registry=registry,
         )
         in_size = Summary("http_request_size_bytes", "Content length of incoming requests by handler.", ("handler", "server"), registry=registry)
@@ -111,6 +123,8 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
         label = v.label if (v := visitor.get()) else "anonymous"
         kind = response_type(info.modified_status, info.response.headers.get("content-type", "") if info.response else "")
         total.labels(info.method, info.modified_status, handler, server, label, kind).inc()
+        if (v := visitor.get()) and v.ai_agent:
+            ai_agent_total.labels(v.ai_agent, AI_AGENT_KINDS[v.ai_agent], server, kind).inc()
         in_size.labels(handler, server).observe(int(info.request.headers.get("Content-Length", 0)))
         out_size.labels(handler, server).observe(int(info.response.headers.get("Content-Length", 0)) if info.response else 0)
         latency_highr.observe(info.modified_duration)
@@ -136,17 +150,17 @@ def response_type(status: str, content_type: str) -> Literal["redirect", "html",
 
 
 def backend(name: str) -> str | None:
-    """The backend service a timing is for: ``infobase``, ``memcache``, ``db``, ``solr`` or ``ia``; None if it isn't one.
+    """The backend service a timing is for: ``infobase``, ``memcache``, ``valkey``, ``db``, ``solr`` or ``ia``; None if it isn't one.
 
     ``name`` is a web.py infogami stat (``memcache.get``, ``infobase``, ``db``) or a Server-Timing metric
-    (``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
+    (``valkey``, ``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
     request as ``ia-metadata`` too. So is ``db-checkout``, waiting for a pool connection, which isn't a query.
 
     >>> backend("memcache.get_multi"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
     ('memcache', 'db', 'ia', None)
     """
     name = name.split(".", maxsplit=1)[0]
-    if name in ("infobase", "memcache", "solr", "db"):
+    if name in ("infobase", "memcache", "valkey", "solr", "db"):
         return name
     if name == "db-legacy":
         return "db"

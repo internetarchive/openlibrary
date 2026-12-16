@@ -164,6 +164,12 @@ export async function init(root) {
         const edits = trimmedSeries('book_edits');
         const orZero = (/** @type {(number | null)[]} */ values) => values.map((v, i) => (edits[i] === null ? null : (v ?? 0)));
         const tasksSaves = orZero(trimmedSeries('tasks_saves_1d'));
+        // By door. A day before the book page's drawer existed had no saves there.
+        const bookPageSaves = orZero(trimmedSeries('book_page_saves_1d'));
+        const tasksPageSaves = subtract(tasksSaves, bookPageSaves);
+        const notFound = { tasks_page: orZero(trimmedSeries('tasks_page_not_found_1d')), book_page: orZero(trimmedSeries('book_page_not_found_1d')) };
+        const doorSaves = () => (state.door === 'book_page' ? bookPageSaves : state.door === 'tasks_page' ? tasksPageSaves : tasksSaves);
+        const doorEditors = () => (state.door === 'all' ? 'tasks_editors' : `${state.door}_editors`);
 
         /**
          * People can't be added up across days, so week and month views of them take the stored 7- or 28-day window ending on
@@ -180,6 +186,22 @@ export async function init(root) {
                 const values = parts.map(p => p.buckets[i].value);
                 return { ...b, value: values.every(v => v === null) ? null : values.reduce((a, v) => /** @type {number} */ (a) + (v ?? 0), 0) };
             });
+
+        /**
+         * A Tasks count for the chosen door: both doors stacked, or the one chosen.
+         * @param {(number | null)[]} tasksPage
+         * @param {(number | null)[]} bookPage
+         * @param {number} size
+         * @returns {Metric}
+         */
+        const byDoor = (tasksPage, bookPage, size) => {
+            if (state.door !== 'all') return single(sum(state.door === 'book_page' ? bookPage : tasksPage, size), 'count');
+            const parts = [
+                { label: _('Tasks page'), color: colors.bar, buckets: sum(tasksPage, size) },
+                { label: _('Book page'), color: colors.accent, buckets: sum(bookPage, size) }
+            ];
+            return { parts, total: stackTotal(parts), format: 'count' };
+        };
 
         /** @type {Record<string, (size: number) => Metric>} */
         const METRICS = {
@@ -202,15 +224,17 @@ export async function init(root) {
             edits: size => {
                 const parts = [
                     { label: _('Outside Tasks'), color: colors.bar, buckets: sum(subtract(edits, tasksSaves), size) },
-                    { label: _('Tasks'), color: colors.accent, buckets: sum(tasksSaves, size) }
+                    { label: _('Tasks page'), color: colors.accent, buckets: sum(tasksPageSaves, size) },
+                    { label: _('Book page'), color: colors.previous, buckets: sum(bookPageSaves, size) }
                 ];
                 return { parts, total: stackTotal(parts), format: 'count', complete: [edits] };
             },
             new_editors: size => single(people('new_book_editors', size), 'count', colors.accent),
             tasks_share: size => ({ ...single(ratio(sum(tasksSaves, size), sum(edits, size), 100), 'percent'), complete: [edits] }),
-            saves: size => single(sum(trimmedSeries('tasks_saves_1d'), size), 'count'),
-            tasks_editors: size => single(people('tasks_editors', size), 'count'),
-            saves_per_editor: size => single(ratio(sum(trimmedSeries('tasks_saves_1d'), size), people('tasks_editors', size), 1), 'decimal')
+            saves: size => byDoor(tasksPageSaves, bookPageSaves, size),
+            tasks_editors: size => single(people(doorEditors(), size), 'count'),
+            saves_per_editor: size => single(ratio(sum(doorSaves(), size), people(doorEditors(), size), 1), 'decimal'),
+            not_found: size => byDoor(notFound.tasks_page, notFound.book_page, size)
         };
         return { METRICS, edits, tasksSaves };
     }
@@ -230,6 +254,8 @@ export async function init(root) {
 
     const state = {
         scope: root.dataset.scope || 'all',
+        // Which way into Tasks the Through Tasks view counts: `all`, `tasks_page` or `book_page`
+        door: root.dataset.door || 'all',
         days: 90,
         granularity: 'day',
         metric: '',
@@ -480,8 +506,18 @@ export async function init(root) {
 
         // Each line is a share of the 28 days to that day, left out where fewer than `minSample` saves stand behind it.
         const minSample = Number(root.dataset.minSample) || 0;
+        // A Tasks page's own are both doors' less the book page's; before the drawer existed, the book page had none.
+        const book = (/** @type {(number | null)[]} */ values, /** @type {(number | null)[]} */ like) =>
+            values.map((v, i) => (like[i] === null ? null : (v ?? 0)));
+        const [allUndone, allTotal] = ['tasks_saves_undone_28d', 'tasks_saves_28d'].map(key => series(key));
+        const [bookUndone, bookTotal] = [book(series('book_page_saves_undone_28d'), allUndone), book(series('book_page_saves_28d'), allTotal)];
+        const doorRate = {
+            all: { undone: allUndone, total: allTotal },
+            tasks_page: { undone: subtract(allUndone, bookUndone), total: subtract(allTotal, bookTotal) },
+            book_page: { undone: bookUndone, total: bookTotal }
+        }[state.door];
         const rates = [
-            { undone: series('tasks_saves_undone_28d'), total: series('tasks_saves_28d'), label: _('Tasks: %(share)s undone, %(undone)s of %(total)s saves') },
+            { ...doorRate, label: _('Tasks: %(share)s undone, %(undone)s of %(total)s saves') },
             {
                 undone: series('other_fills_undone_28d'),
                 total: series('other_fills_28d'),
@@ -571,6 +607,14 @@ export async function init(root) {
         drawPanels();
     }
 
+    // The panels the server renders once per door, of which the chosen one shows.
+    function showDoor() {
+        root.dataset.door = state.door;
+        root.querySelectorAll('[data-door]').forEach(el => {
+            /** @type {HTMLElement} */ (el).hidden = /** @type {HTMLElement} */ (el).dataset.door !== state.door;
+        });
+    }
+
     cards.forEach(card => card.addEventListener('click', () => choose(card)));
     root.querySelector('.tasks-stats__scope')?.addEventListener('ol-segmented-control-change', event => {
         const scope = /** @type {CustomEvent} */ (event).detail.value;
@@ -578,6 +622,17 @@ export async function init(root) {
         url.searchParams.set('scope', scope);
         history.replaceState(null, '', url);
         showScope(scope);
+    });
+    root.querySelector('.tasks-stats__door')?.addEventListener('ol-segmented-control-change', event => {
+        state.door = /** @type {CustomEvent} */ (event).detail.value;
+        const url = new URL(window.location.href);
+        if (state.door === 'all') url.searchParams.delete('door');
+        else url.searchParams.set('door', state.door);
+        history.replaceState(null, '', url);
+        showDoor();
+        updateCards();
+        drawMain();
+        drawPanels();
     });
     root.querySelector('.tasks-stats__range')?.addEventListener('ol-segmented-control-change', event => {
         state.days = Number(/** @type {CustomEvent} */ (event).detail.value);
@@ -627,7 +682,10 @@ export async function init(root) {
                     : '',
             saves: (s => s && fmt(_('%(share)s of all edits'), { share: s }))(share(value.saves, value.edits)),
             tasks_editors: (s => s && fmt(_('%(share)s of all editors'), { share: s }))(share(value.tasks_editors, value.editors)),
-            saves_per_editor: perEditor && fmt(_('vs ≈ %(count)s edits per editor overall'), { count: perEditor })
+            saves_per_editor: perEditor && fmt(_('vs ≈ %(count)s edits per editor overall'), { count: perEditor }),
+            not_found: (s => s && fmt(_('%(share)s of answers'), { share: s }))(
+                share(value.not_found, value.not_found !== null && value.saves !== null ? value.not_found + value.saves : null)
+            )
         };
         cards.forEach(card => {
             const name = card.dataset.metric || '';
@@ -655,6 +713,8 @@ export async function init(root) {
         });
     }
 
+    // The server renders the cards for both doors.
+    if (state.door !== 'all') updateCards();
     showScope(state.scope);
 }
 

@@ -6,7 +6,7 @@ let nextListId = 0;
  * Enhance an editor's existing input and keep its native form association.
  * Selections use the ol-autocomplete-select event from #14598 with an extra catalog key.
  */
-export function initCatalogCombobox(input, { query, select, searchOnFocus = false }) {
+export function initCatalogCombobox(input, { query, select, searchOnFocus = false, searchOnArrowDown = false }) {
     const list = document.createElement('ul');
     list.className = 'ac_results';
     list.id = `catalog-options-${nextListId++}`;
@@ -98,6 +98,8 @@ export function initCatalogCombobox(input, { query, select, searchOnFocus = fals
                 if (current === request) show(results);
             } catch {
                 // This lookup is optional. The field stays editable when it fails.
+            } finally {
+                if (current === request) request = undefined;
             }
         }, delay);
     }
@@ -155,6 +157,9 @@ export function initCatalogCombobox(input, { query, select, searchOnFocus = fals
             event.preventDefault();
             const index = event.key === 'ArrowDown' ? (active + 1) % items.length : active <= 0 ? items.length - 1 : active - 1;
             setActive(index)?.scrollIntoView?.({ block: 'nearest' });
+        } else if (searchOnArrowDown && event.key === 'ArrowDown' && input.value.trim().length >= 2) {
+            event.preventDefault();
+            if (!request && !event.repeat) search(0);
         } else if (active >= 0 && (event.key === 'Enter' || event.key === 'Tab')) {
             if (event.key === 'Enter') event.preventDefault();
             pick(active);

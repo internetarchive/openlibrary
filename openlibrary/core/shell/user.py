@@ -41,7 +41,7 @@ def load_shell_user() -> ShellUser | None:
     in a worker thread.
     """
     # TODO: Make this async so FastAPI pages need no worker thread. It blocks on infobase
-    # (the session's user, the usergroup lookups, the account store) and memcache. The
+    # (the session's user, the usergroup lookups, the account store) and Valkey. The
     # usergroup lookups can use openlibrary.core.infobase_async.things() today; the user
     # and the account store need async readers there, plus checking the session cookie
     # locally. Then SitePageRoute awaits it and web.py calls it through async_bridge.run.
