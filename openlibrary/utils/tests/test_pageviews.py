@@ -32,6 +32,9 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
         # other pages of a record
         ("/works/OL1W/The_Title/edit", "", ("other", "/trending/{key}", "", "")),
         ("/works/OL1W/editions", "", ("other", "/trending/{key}", "", "")),
+        ("/books/OL2M/add-cover", "", ("other", "/trending/{key}", "", "")),
+        ("/works/OL1W/The_Title", "m=history", ("other", "/trending/{key}", "", "")),
+        ("/books/OL2M/The_Title", "v=3", ("other", "/trending/{key}", "", "")),
     ],
 )
 def test_page(path, query, expected):

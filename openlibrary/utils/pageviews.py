@@ -58,7 +58,25 @@ _PAGES = (
     ("subject", re.compile(r"/subjects/([^/]+)")),
 )
 # Path parts after a key that are other pages, not a title
-_NOT_TITLES = {"edit", "borrow", "daisy", "lists", "editions", "widget", "history", "observations", "notes"}
+_NOT_TITLES = {
+    "edit",
+    "borrow",
+    "daisy",
+    "lists",
+    "editions",
+    "widget",
+    "history",
+    "observations",
+    "notes",
+    "add-cover",
+    "add-photo",
+    "cover",
+    "photo",
+    "delete",
+    "export",
+    "seeds",
+    "subjects",
+}
 _EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d{1,12}M)")
 _SEARCH_ENGINES = re.compile(
     r"(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org"
@@ -86,11 +104,15 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
         return "home", "", "", ""
     if path == "/search" or path.startswith("/search/"):
         return "search", quote(path.removeprefix("/search").strip("/")[:_MAX_KEY], safe=_SAFE), "", ""
+    params = parse_qs(query)
+    # ?m=history, ?m=diff and ?v=N show a record's history or an old revision, not the record
+    if "m" in params or "v" in params:
+        return "other", quote(handler, safe=_SAFE), "", ""
     for page_type, pattern in _PAGES:
         if (match := pattern.fullmatch(path)) and (page_type == "subject" or path.rsplit("/", 1)[-1] not in _NOT_TITLES):
             key = match.group(1)
             if page_type == "work":
-                edition = parse_qs(query).get("edition", [""])[0]
+                edition = params.get("edition", [""])[0]
                 return "work", key, key, (m.group(1) if (m := _EDITION_PARAM.fullmatch(edition)) else "")
             if page_type == "edition":
                 return "edition", key, "", key
