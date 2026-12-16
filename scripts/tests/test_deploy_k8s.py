@@ -110,3 +110,11 @@ def test_ask_reads_the_answer_and_falls_back_to_the_default(monkeypatch, answer,
     typed(answer, monkeypatch)
 
     assert deploy_k8s.ask("Push? ", default) is expected
+
+
+@pytest.mark.parametrize("default", ["y", "n"])
+def test_ask_takes_the_default_without_asking_in_auto(monkeypatch, default):
+    monkeypatch.setenv("AUTO", "1")
+    typed("n\n" if default == "y" else "y\n", monkeypatch)
+
+    assert deploy_k8s.ask("Push? ", default) is (default == "y")

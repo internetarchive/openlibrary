@@ -24,12 +24,11 @@ from infogami.utils.context import context
 from infogami.utils.view import public, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
-from openlibrary.core.models import Edition
+from openlibrary.core.models import Edition, ThingKey
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
@@ -51,6 +50,7 @@ from openlibrary.plugins.worksearch.schemes.works import (
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
+from openlibrary.settings import get_settings
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from openlibrary.accounts.model import User
     from openlibrary.core.reading_state import ReadingState
     from openlibrary.fastapi.search import SearchNav
+    from openlibrary.fastapi.status import SearchStatus
     from openlibrary.plugins.worksearch.schemes import SearchScheme
     from openlibrary.solr.solr_types import SolrDocument
     from openlibrary.utils.solr import SolrRequestLabel
@@ -986,6 +987,8 @@ class WorkSearchPageData:
     has_solr_editions_enabled: bool
     debug: bool
     debug_fulltext: bool
+    # Only FastAPI fills it; the notice above the results needs it.
+    search_status: SearchStatus | None = None
 
 
 def render_work_search_body(data: WorkSearchPageData) -> str:
@@ -1022,6 +1025,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         has_solr_editions_enabled=data.has_solr_editions_enabled,
         debug=data.debug,
         debug_fulltext=data.debug_fulltext,
+        search_status=data.search_status,
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),
@@ -1055,7 +1059,7 @@ class search(delegate.page):
         sort = param.get("sort")
         rows = SEARCH_ROWS
 
-        if get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS:
+        if get_settings().expose_solr_internals_params:
             solr_internals_params = SolrInternalsParams.model_validate(dict(params))
         else:
             solr_internals_params = None
@@ -1450,7 +1454,7 @@ def rewrite_list_query(q: str, page, offset, limit, params: dict):
 
     if list_key_match := re.match(r"^(/people/[^/]+)?/lists/OL\d+L", q):
         # we're making an assumption that q is just a list key
-        book_keys = cache.memcache_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
+        book_keys = cache.background_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
 
         # {!terms} avoids parsing every key as a BooleanQuery clause; an
         # empty list must match nothing. Append rather than overwrite so any
@@ -1564,6 +1568,40 @@ def validate_search_json_query(q: str | None) -> str | None:
         return (f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}",)
 
     return None
+
+
+def get_solr_edition_keys_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> list[ThingKey]:
+    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+    if not work_key:
+        return []
+
+    work_olid = work_key.removeprefix("/works/")
+    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    if ebooks_only:
+        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+
+    rows = limit if limit is not None else 10000
+
+    response = run_solr_query(
+        EditionSearchScheme(),
+        {"q": "*:*"},
+        offset=0,
+        rows=rows,
+        fields=["key"],
+        sort=sort,
+        facet=False,
+        extra_params=extra_params,
+        request_label="WORK_EDITIONS_TABLE",
+    )
+    if response.error or response.num_found is None:
+        raise RuntimeError(response.error or "Solr edition key query failed")
+    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
 
 
 def setup():

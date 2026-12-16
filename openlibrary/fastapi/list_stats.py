@@ -84,11 +84,24 @@ def series_series(days: DaysParam = 90) -> ActivitySeries:
 
 
 @dataclass(frozen=True)
+class Part:
+    "One layer of a card's stacked chart."
+
+    key: str
+    """Its daily series in the page's JSON."""
+    label: str
+    color: str
+    """A CSS colour, such as `var(--token)`."""
+
+
+@dataclass(frozen=True)
 class Card:
     metric: str
     label: str
     note: str
     value: str
+    parts: list[Part] = field(default_factory=list)
+    """The layers its chart is stacked from, bottom up; none for a plain bar."""
 
 
 @dataclass(frozen=True)
@@ -167,7 +180,9 @@ def top_rows(counts: list, type_key: str, limit: int) -> list[TopRow]:
     for key, count in counts:
         if (thing := things.get(key)) and thing.type.key == type_key:
             owner = key.split("/")[2] if key.startswith("/people/") else None
-            rows.append(TopRow(str(thing.name or "") or _("Untitled"), key, count, owner))
+            # Works have a title; lists and series a name.
+            name = getattr(thing, "title", None) or thing.name
+            rows.append(TopRow(str(name or "") or _("Untitled"), key, count, owner))
     return rows[:limit]
 
 

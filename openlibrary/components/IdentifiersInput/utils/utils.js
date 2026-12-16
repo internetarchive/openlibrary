@@ -87,3 +87,20 @@ export function validateIdentifiers(name, value, entries, error_output) {
     }
     return validId;
 }
+
+/**
+ * Replace the contents of `output` with hidden inputs, one per [name, value] pair.
+ * @param {Element} output
+ * @param {Array<[string, string]>} fields
+ */
+export function setHiddenInputs(output, fields) {
+    output.replaceChildren(
+        ...fields.map(([name, value]) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            return input;
+        })
+    );
+}
