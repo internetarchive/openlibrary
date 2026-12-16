@@ -103,6 +103,27 @@ def test_subjects_page_results(client):
     assert 'current-page="1"' in html
 
 
+def test_subjects_page_encodes_special_characters_in_links(client):
+    with ExitStack() as stack:
+        patched_search(
+            stack,
+            _solr_response(
+                {"name": "C#", "subject_type": "subject", "work_count": 10},
+                {"name": "C++", "subject_type": "subject", "work_count": 20},
+                {"name": "Rock & Roll", "subject_type": "subject", "work_count": 5},
+                {"name": "Sci-Fi / Fantasy, etc?", "subject_type": "subject", "work_count": 3},
+            ),
+        )
+        response = client.get("/search/subjects?q=c")
+
+    assert response.status_code == 200
+    html = response.text
+    assert '<a href="/subjects/c%23">C#</a>' in html
+    assert '<a href="/subjects/c%2B%2B">C++</a>' in html
+    assert '<a href="/subjects/rock_%26_roll">Rock &amp; Roll</a>' in html
+    assert '<a href="/subjects/sci-fi__fantasy_etc">Sci-Fi / Fantasy, etc?</a>' in html
+
+
 def test_subjects_page_respects_page_param(client):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(num_found=250))
