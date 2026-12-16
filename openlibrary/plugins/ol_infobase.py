@@ -314,19 +314,13 @@ def get_object_data(site, thing):
     return d
 
 
-# openlibrary.utils can't be imported directly because
-# openlibrary.plugins.openlibrary masks openlibrary module
-olmemcache = __import__("openlibrary.utils.olmemcache", None, None, ["x"])
+def document_cache(servers=None):
+    # An older deployment may still supply cache.type=memcache and a servers list.
+    return infobase_cache.Client()
 
 
-def MemcachedDict(servers=None):
-    servers = servers or []
-    """Cache implementation with OL customized memcache client."""
-    client = infobase_cache.Client(olmemcache.Client(servers))
-    return _ib_cache.MemcachedDict(memcache_client=client)
-
-
-_ib_cache.register_cache("memcache", MemcachedDict)
+_ib_cache.register_cache("valkey", document_cache)
+_ib_cache.register_cache("memcache", document_cache)
 
 
 def _process_key(key):
