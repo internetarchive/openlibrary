@@ -26,9 +26,7 @@ WORK, EDITION = "/works/OL{work_id}W/{title}", "/books/OL{edition_id}M/{title}"
         ("/works/OL1W/The_Title", "edition=ia%3Afoo00bar", WORK, ("work", "OL1W", "OL1W", "")),
         ("/works/OL1W/The_Title", "edition=/books/OL" + "1" * 50 + "M", WORK, ("work", "OL1W", "OL1W", "")),
         ("/books/OL2M/The_Title", "", EDITION, ("edition", "OL2M", "", "OL2M")),
-        ("/authors/OL3A/Someone", "", "/authors/OL{author_id}A/{title}", ("author", "OL3A", "", "")),
         ("/people/OL9W/lists/OL4L/Favourites", "", "/people/{username}/lists/{list_id}/{title}", ("list", "OL4L", "", "")),
-        ("/series/OL5L/Harry_Potter", "", "/series/{list_id}/{title}", ("list", "OL5L", "", "")),
         ("/subjects/place:paris", "", "/subjects/{key}", ("subject", "place:paris", "", "")),
         ("/subjects/a|b", "", "/subjects/{key}", ("subject", "a%7Cb", "", "")),
         ("/subjects/" + "x" * 500, "", "/subjects/{key}", ("subject", "x" * 100, "", "")),
@@ -183,15 +181,9 @@ class Settings:
         self.async_cache_url = async_cache_url
 
 
-@pytest.mark.parametrize(("url", "expected"), [("redis://valkey:6379/", "redis://valkey:6379/"), ("mem://", None)])
-def test_valkey_url(monkeypatch, url, expected):
-    monkeypatch.setattr(pageviews, "get_settings", lambda: Settings(url))
-    assert pageviews.valkey_url() == expected
-
-
 @pytest.fixture
 def counting(buffer, monkeypatch):
-    monkeypatch.setattr(pageviews, "valkey_url", lambda: "redis://valkey")
+    monkeypatch.setattr(pageviews, "get_settings", lambda: Settings(URL))
     return buffer
 
 

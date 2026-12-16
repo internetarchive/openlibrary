@@ -210,28 +210,19 @@ class _Buffer:
     def _salt(self, client: redis.Redis) -> bytes:
         """Today's salt, shared by every process through Valkey."""
         if self.salt[0] != (today := datetime.now(UTC).strftime("%Y%m%d")):
-            pipe = client.pipeline(transaction=False)
-            pipe.set(SALT_PREFIX + today, os.urandom(16).hex(), nx=True, ex=2 * 24 * 3600)
-            pipe.get(SALT_PREFIX + today)
-            self.salt = (today, pipe.execute()[1])
+            salt = os.urandom(16)
+            self.salt = (today, client.set(SALT_PREFIX + today, salt, nx=True, get=True, ex=2 * 24 * 3600) or salt)
         return self.salt[1]
 
 
 _buffer = _Buffer()
 
 
-def valkey_url() -> str | None:
-    """``async_cache_url`` if it's a Valkey server, else None."""
-    try:
-        url = get_settings().async_cache_url
-    except RuntimeError:  # e.g. a script
-        return None
-    return url if async_cache.is_redis_url(url) else None
-
-
 def count(request: Request, status: str, content_type: str, handler: str, logged_in: bool) -> None:
     path, headers = request.scope["path"], request.headers
-    if not is_page_view(request.method, status, content_type, path, headers) or not (url := valkey_url()):
+    if not is_page_view(request.method, status, content_type, path, headers):
+        return
+    if not async_cache.is_redis_url(url := get_settings().async_cache_url):
         return
     page_type, *keys = page(path, request.scope.get("query_string", b"").decode("latin-1"), handler)
     agent_type = agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol"))
