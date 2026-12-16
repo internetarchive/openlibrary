@@ -40,7 +40,7 @@ SINCE_DAYS: dict[str, int | None] = {
 }
 
 
-@cache.memoize("memcache", "stats.reading_log_summary", expires=dateutil.HOUR_SECS)
+@cache.memoize("valkey", "stats.reading_log_summary", expires=dateutil.HOUR_SECS)
 def reading_log_summary():
     # enable to work w/ cached
     if "env" not in web.ctx:
@@ -66,8 +66,8 @@ TRENDING_NOW_CACHE_SECS = 10
 
 
 @cache.memoize(
-    "memcache",
-    key=lambda limit=TRENDING_NOW_LIMIT, page=1: cache.build_memcache_key("stats.trending_now", limit=int(limit), page=int(page)),
+    "valkey",
+    key=lambda limit=TRENDING_NOW_LIMIT, page=1: cache.build_cache_key("stats.trending_now", limit=int(limit), page=int(page)),
     expires=TRENDING_NOW_CACHE_SECS,
 )
 def _cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[dict]:

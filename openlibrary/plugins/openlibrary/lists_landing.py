@@ -82,7 +82,7 @@ class CardCover(TypedDict):
 
 
 class ListCard(TypedDict):
-    """A list as the landing page draws it. JSON-safe, so a section of them can sit in memcache."""
+    """A list as the landing page draws it. JSON-safe, so a section of them can sit in Valkey."""
 
     key: str
     name: str

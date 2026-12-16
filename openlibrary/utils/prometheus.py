@@ -150,17 +150,17 @@ def response_type(status: str, content_type: str) -> Literal["redirect", "html",
 
 
 def backend(name: str) -> str | None:
-    """The backend service a timing is for: ``infobase``, ``memcache``, ``db``, ``solr`` or ``ia``; None if it isn't one.
+    """The backend service a timing is for: ``infobase``, ``valkey``, ``db``, ``solr`` or ``ia``; None if it isn't one.
 
-    ``name`` is a web.py infogami stat (``memcache.get``, ``infobase``, ``db``) or a Server-Timing metric
-    (``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
+    ``name`` is a web.py infogami stat (``infobase``, ``db``) or a Server-Timing metric
+    (``valkey``, ``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
     request as ``ia-metadata`` too. So is ``db-checkout``, waiting for a pool connection, which isn't a query.
 
-    >>> backend("memcache.get_multi"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
-    ('memcache', 'db', 'ia', None)
+    >>> backend("valkey"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
+    ('valkey', 'db', 'ia', None)
     """
     name = name.split(".", maxsplit=1)[0]
-    if name in ("infobase", "memcache", "solr", "db"):
+    if name in ("infobase", "valkey", "solr", "db"):
         return name
     if name == "db-legacy":
         return "db"
@@ -183,8 +183,8 @@ def record_backend_times(server: Literal["fastapi", "webpy"], timings: Iterable[
 
 
 def webpy_backend_times(timings: server_timing.RequestTimings) -> list[tuple[str, int, float]]:
-    """A web.py request's timings: infogami's stats (infobase, memcache, legacy DB) in ``web.ctx.stats``,
-    and the Server-Timing ones (Solr, the async DB pool, archive.org), which record into ``timings``."""
+    """A web.py request's timings: infogami's stats (Infobase, legacy DB) in ``web.ctx.stats``,
+    and the Server-Timing ones (Valkey, Solr, the async DB pool, archive.org), which record into ``timings``."""
     stats = [(s.name, 1, s.time) for s in web.ctx.get("stats", [])]
     return stats + [(name, calls, seconds) for name, (calls, seconds, _) in timings.snapshot().items()]
 

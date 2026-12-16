@@ -9,7 +9,6 @@ import web
 
 from infogami.infobase import client
 from openlibrary import i18n
-from openlibrary.core.cache import _get_cache
 from openlibrary.mocks.mock_infobase import MockSite
 from openlibrary.utils.request_context import RequestContextVars, req_context
 from openlibrary.utils.request_context import site as site_context
@@ -136,7 +135,6 @@ class TestGetAvatarUrl:
     def setup_method(self, method):
         web.ctx.site = MockSite()
         site_context.set(web.ctx.site)
-        _get_cache("memcache").memcache.flush_all()
 
     def test_returns_correct_avatar_url(self):
         site_context.get().save({"key": "/people/testuser", "type": {"key": "/type/user"}})
