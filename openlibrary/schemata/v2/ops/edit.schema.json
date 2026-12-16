@@ -4,7 +4,7 @@
   "description": "An edit Patch (op=edit): applies RFC 6902 operations to an existing record. The `record` references the target by key; `operations` is the RFC 6902 patch. Set-like list fields use the OL profile's value-addressed, idempotent, sequentially-composed semantics (see ops/README.md).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["op", "id", "source_records", "record", "operations"],
+  "required": ["op", "version", "id", "source_records", "record", "operations"],
   "properties": {
     "@context": { "$ref": "definitions.json#/definitions/context" },
     "conformsTo": { "$ref": "definitions.json#/definitions/conforms_to" },

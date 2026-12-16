@@ -25,33 +25,38 @@ is the right long-lived contract id given the versioning policy below.
 | `context.jsonld` | The JSON-LD context: fields → schema.org + the OL namespace. |
 | `ops/patch.schema.json` | The top-level Patch a submitter validates against; `op` selects the shape. |
 | `ops/create.schema.json` · `ops/edit.schema.json` · `ops/delete.schema.json` | The per-operation schemas. |
-| `ops/definitions.json` | Shared value shapes (the Patch's header fields, RFC 6902 op, target reference). |
+| `ops/definitions.json` | Shared value shapes (the Patch fields, RFC 6902 op, target reference). |
 | `ops/examples/` | One worked Patch per operation. |
 
-`$ref`s are by **bare filename** and resolve through the same filename-keyed registry the
-v1 schemata already use (see `core/imports/typed_creates.py`), not by on-disk path — so the
-refs to the frozen flat v1 schemas keep resolving unchanged despite the deeper folder.
+`$ref`s resolve by **on-disk relative path**: the schemas in this folder reference each
+other by bare filename (siblings), and the frozen flat v1 schemas one level up via `../../`.
+So the shipped examples validate against the shipped schemas with any plain path-resolving
+validator — **no external registry assumed** (`test_v2_patch_schemata.py` resolves every ref
+straight off disk). The frozen v1 files stay exactly where they are; their own bare-filename
+refs keep resolving among themselves as siblings, as the v1 loader
+(`core/imports/typed_creates.py`) already relies on.
 
 ## The Patch: field contract
 
-Every Patch carries a set of shared **header** fields plus an **operation payload** (the
-`record`, and for an edit the `operations`). The whole submission is the Patch; it has no
-separate wrapper object — these are the Patch's own top-level fields.
+A Patch is its own set of top-level fields — `op`, `version`, `id`, `source_records`, and
+(server-set) `disposition` / `reason` — plus a payload (the `record`, and for an edit the
+`operations`). The Patch **is** the submission: there is no separate wrapper object it
+carries, so these are simply the Patch's own fields.
 
 | Field | Ops | Who sets it | Meaning |
 |---|---|---|---|
 | `op` | all | client | **Required.** `create` \| `edit` \| `delete`. Explicit in v2 — no shape-sniffing. |
 | `id` | all | client / server | **Required.** A **UUID**: the Patch's identity and idempotency key. Cross-database-safe (no serial, no foreign key) — the key-string-only boundary to the Catalog. Client-supplied makes retries idempotent; otherwise server-minted. |
-| `source_records` | all | client | **Required.** Provenance (→ `prov:wasDerivedFrom`). A Patch header field on every op, so provenance is uniform and always present. On a create the engine **stamps it onto every created record** (see Provenance). |
+| `source_records` | all | client | **Required.** Provenance (→ `prov:wasDerivedFrom`). A Patch-level field on every op, so provenance is uniform and always present. On a create the engine **stamps it onto every created record** (see Provenance). |
 | `record` | all | client | The subject. For **create** it is the full new typed object; for **edit**/**delete** it is a `{type, key}` reference to an existing record. One field answers "what" across all ops. |
 | `operations` | edit | client | **Required for edit.** The RFC 6902 patch (see the edit model below). |
-| `version` | all | client | Optional. The spec version (`"2"`). Unversioned requests resolve to the current stable default version (see Versioning). |
+| `version` | all | client | **Required.** The spec version (`"2"`), declared explicitly on every native v2 Patch — the server never infers it from shape. (Legacy versionless requests are normalized at the compatibility door; see Versioning.) |
 | `@context` | all | client | Optional, recommended. The JSON-LD context (IRI or inline). Ignorable by a plain-JSON reader. |
 | `conformsTo` | all | client | Optional. The per-op schema IRI this Patch declares; must agree with the resolved version. |
 | `disposition` | all | **server** | Moderation state, orthogonal to the lifecycle status: `none` \| `flagged` \| `rejected`. Not a client input — set only by the gate or a privileged review action. Appears on the Patch when read. |
 | `reason` | all | server / client | `{code, note}`, `code` ∈ `spam`/`security`/`low_quality`/`duplicate`/`policy`/`other`. The reason paired with a `disposition`, or a client's justification for a `delete`. **Its own field — never overloaded onto `error`**, which carries import-failure reasons only. |
 
-There is **no top-level `type` field**: the dispatch type is the `record`'s type (a shallow
+There is **no Patch-level `type` field**: the dispatch type is the `record`'s type (a shallow
 `record.type` read), so the contract has no field that can disagree with the record.
 
 ## The edit model: RFC 6902 + the OL list profile
@@ -105,21 +110,23 @@ parses with standard tooling; only the set-field *apply* rule is Open Library's.
 
 ## Versioning
 
-- A Patch MAY pin `version` (currently `"2"`). Clients SHOULD pin it. The resolved version
-  selects the schema/context set used to validate and dispatch. `conformsTo`, when present,
-  names the exact schema and must be consistent with the resolved version.
-- **An unversioned request resolves to the current stable default version.** That default is
-  **only ever advanced across behavior-preserving changes** — legacy semantics are preserved
-  and existing callers are **never silently reinterpreted**. New behavior is always opt-in: pin
-  a newer version, or use `/api/import/patches` directly.
+- **A native v2 Patch declares `version` explicitly** (currently `"2"`) — it is required and
+  never inferred from shape. The resolved version selects the schema/context set used to
+  validate and dispatch. `conformsTo`, when present, names the exact schema and must be
+  consistent with the resolved version.
+- **A legacy request that carries no version** (the v1 compatibility doors) is normalized to
+  the **current stable default version** before it becomes a v2 Patch. That default is **only
+  ever advanced across behavior-preserving changes** — legacy semantics are preserved and
+  existing callers are **never silently reinterpreted**. New behavior is always opt-in: send a
+  Patch pinned to a newer version.
 - **A genuinely breaking change ships as a new version that is _not_ made the default**, paired
   with an **explicit deprecation and an announced sunset** of the old named endpoint/version.
   (This is why "resolve to current stable default" is safe where a floating "latest" would not
   be — latest could silently reinterpret an unmaintained high-volume caller on a breaking
   release.)
 - Planned first sunset: `/batch/new` (low usage). The legacy `/api/import` door is kept via
-  **behavior-preserving normalization** into a v2 typed `create` (an unversioned request, so it
-  resolves to the current stable default). Mirrors `core/imports/README.md` §15.
+  **behavior-preserving normalization** into a v2 typed `create` (a legacy request with no
+  version, so it resolves to the current stable default). Mirrors `core/imports/README.md` §15.
 
 ## The JSON-LD mapping
 
@@ -132,17 +139,17 @@ Full mapping and the field-by-field rationale: `context.jsonld` and the per-op s
 
 ## Provenance
 
-`source_records` is **required on every Patch** (a header field) and is the one true one-way
-door of the contract: it cannot be backfilled. A staged Patch is transient, so on a create the
-engine **copies the header `source_records` onto every record it mints** — lineage has to live
-on the durable record, not only on the Patch that is about to disappear. This also means an
-edition-less create (a bare work or author) still carries a provenance anchor, because the
-header always has one.
+`source_records` is **required on every Patch** (a Patch-level field) and is the one true
+one-way door of the contract: it cannot be backfilled. A staged Patch is transient, so on a
+create the engine **copies the Patch's `source_records` onto every record it mints** — lineage
+has to live on the durable record, not only on the Patch that is about to disappear. This also
+means an edition-less create (a bare work or author) still carries a provenance anchor, because
+the Patch always has one.
 
 ## Engine adoption (not in this PR)
 
 This PR is the **spec only** — no tables, no endpoints, no engine changes. Adopting it
 downstream means: validate submissions against these schemas; dispatch on `op` + the
 shallow `record.type`; apply edits with the RFC 6902 profile above; carry `id`,
-`disposition`, `reason`, and `source_records` as their own columns in the v2 store. The v1
+`disposition`, `reason`, and the Patch-level `source_records` as their own columns in the v2 store. The v1
 path is untouched.
