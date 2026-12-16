@@ -650,10 +650,10 @@ def test_auto_runs_every_default_step_without_announcing(run):
     assert calls == [
         "git checkout",
         "git pull",
+        "k8s --push",
         "olsystem",
         "openlibrary TAG_DEPLOY=1",
         "in-sync",
-        "k8s --push",
         "restart",
         "k8s --watch",
     ]
@@ -667,6 +667,22 @@ def test_auto_stops_on_a_failed_preflight_check(run):
     assert rc == 1, out
     assert "Stopping the unattended deploy" in out
     assert "olsystem" not in calls
+
+
+def test_wizard_deploys_olsystem_while_olbase_builds(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "check_olbase_image_built() { return 1; }; request_olbase_build() { step build; }; yes n | deploy_wizard")
+    assert rc == 0, out
+    assert calls == [
+        "git checkout",
+        "git pull",
+        "build",
+        "olsystem",
+        "k8s --push",
+        "openlibrary TAG_DEPLOY=1",
+        "in-sync",
+        "restart",
+        "k8s --watch",
+    ]
 
 
 def test_auto_does_not_overwrite_changes_on_the_servers(run):
@@ -705,7 +721,8 @@ def test_auto_fails_when_kubernetes_does(failing, run):
     rc, out, calls = run("AUTO=1" + WIZARD_STEPS + f'deploy_k8s() {{ step "k8s $2"; [ "$2" != {failing} ]; }}; yes n | deploy_wizard')
     assert rc == 1, out
     assert "didn't finish on Kubernetes" in out
-    assert ("restart" in calls) == (failing == "--watch")
+    assert "restart" in calls
+    assert ("k8s --watch" in calls) == (failing == "--watch")
 
 
 # For tests of wait_for_olbase_image: Docker Hub has the image after $BUILT_AFTER sleeps.
