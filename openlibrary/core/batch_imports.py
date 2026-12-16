@@ -15,6 +15,10 @@ from openlibrary.catalog.add_book import (
     validate_record,
 )
 from openlibrary.core.imports import Batch
+from openlibrary.core.imports.edit_submissions import (
+    is_edit_submission,
+    validate_edit_submission,
+)
 from openlibrary.plugins.importapi.import_edition_builder import import_edition_builder
 
 if TYPE_CHECKING:
@@ -71,6 +75,17 @@ class BatchResult:
     errors: list[BatchImportError] | None = None
 
 
+def _edit_ia_id(record: dict) -> str:
+    """Synthetic ``edit:{key}:{hash}`` id for an edit (it has no ``source_records``).
+
+    The hash keeps two distinct patches to the same record unique per batch.
+    """
+    from openlibrary.core.imports.edit_submissions import edit_target_key
+
+    patch_hash = generate_hash(json.dumps(record, sort_keys=True).encode("utf-8"), length=12)
+    return f"edit:{edit_target_key(record)}:{patch_hash}"
+
+
 def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
     """
     This processes raw byte data from a JSONL POST to the batch import endpoint.
@@ -98,6 +113,17 @@ def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
 
         try:
             raw_record = json.loads(line)
+
+            # An edit submission is a value-based IR on an existing record, not a
+            # new-record import, so validate its edit shape rather than run it
+            # through the import edition builder (edit_submissions, #14750).
+            if is_edit_submission(raw_record):
+                if edit_errors := validate_edit_submission(raw_record):
+                    errors.extend(BatchImportError(line_number=index + 1, error_message=msg) for msg in edit_errors)
+                else:
+                    raw_import_records.append(raw_record)
+                continue
+
             # Validate the JSON + convert to import rec format and use validation from load().
             edition_builder = import_edition_builder(init_dict=raw_record)
             validate_record(edition_builder.get_dict())
@@ -119,10 +145,11 @@ def batch_import(raw_data: bytes, import_status: str) -> BatchResult:
     if errors:
         return BatchResult(errors=errors)
 
-    # Format data for queueing via batch import.
+    # Key each row for the queue: new-record imports by their first source record,
+    # edits by a synthetic `edit:{key}:{hash}` ia_id (they have no source record).
     batch_data = [
         {
-            "ia_id": item["source_records"][0],
+            "ia_id": _edit_ia_id(item) if is_edit_submission(item) else item["source_records"][0],
             "data": item,
             "submitter": username,
             "status": import_status,

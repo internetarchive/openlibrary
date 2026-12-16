@@ -31,7 +31,16 @@ DRAFT = {"slug": "winter-covers", "title": "Winter <Covers>", "description": "Co
 
 
 def shell_user(is_super_librarian: bool) -> ShellUser:
-    return ShellUser(key="/people/u", created=None, ia_id=None, is_librarian=True, is_super_librarian=is_super_librarian, open_merges_count=0)
+    return ShellUser(
+        key="/people/u",
+        created=None,
+        ia_id=None,
+        is_librarian=True,
+        is_super_librarian=is_super_librarian,
+        is_admin=is_super_librarian,
+        open_merges_count=0,
+        needs_review_count=0,
+    )
 
 
 @pytest.fixture

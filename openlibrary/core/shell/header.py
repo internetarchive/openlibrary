@@ -29,8 +29,10 @@ class HeaderUser:
     ia_id: str | None
     account_title: str
     is_privileged_user: bool
+    is_admin: bool
     shows_merge_count: bool
     open_merges_count: int
+    needs_review_count: int
 
 
 def _extract_header_user(user: ShellUser | None) -> HeaderUser | None:
@@ -50,8 +52,10 @@ def _extract_header_user(user: ShellUser | None) -> HeaderUser | None:
         ia_id=user.ia_id,
         account_title=account_title,
         is_privileged_user=user.is_librarian,
+        is_admin=user.is_admin,
         shows_merge_count=user.is_super_librarian,
         open_merges_count=user.open_merges_count,
+        needs_review_count=user.needs_review_count,
     )
 
 

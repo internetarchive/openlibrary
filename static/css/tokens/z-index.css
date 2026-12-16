@@ -30,9 +30,8 @@
  *    top layer.
  * 3. Component internals set `isolation: isolate` and use --z-index-local-*.
  *
- * The bands above `fixed` are legacy, for pre-top-layer overlays (jQuery UI,
- * autocomplete, dropper, nav-bar menus, toasts). Add no new
- * consumers. Anything in the top layer paints above even `toast`.
+ * The bands above `fixed` are legacy, for pre-top-layer overlays (catalog autocomplete,
+ * dropper, nav-bar menus, toasts). Add no new consumers. Anything in the top layer paints above even `toast`.
  *
  * Rules:
  *   1. No raw z-index numbers and no --z-index-level-* primitives.
@@ -42,7 +41,7 @@
  * Layer hierarchy (high → low):
  *
  *   toast      --z-index-toast      999999  ← ol-toast-region
- *   overlay    --z-index-overlay    99999   ← legacy: jQuery autocomplete, manage-covers
+ *   overlay    --z-index-overlay    99999   ← legacy: catalog autocomplete, manage-covers
  *   modal      --z-index-modal      9999    ← legacy: OTP overlay scrim
  *   dropdown   --z-index-dropdown   999     ← legacy: language selector, nav-bar, compact-title;
  *                                             popover/tooltip fallback without the Popover API

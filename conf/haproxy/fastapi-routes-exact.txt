@@ -8,6 +8,8 @@ GET /account/loans.json
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
+GET /api/import/batches
+GET /api/import/patches
 GET /api/monthly_logins.json
 GET /authors
 GET /availability/v2
@@ -58,12 +60,15 @@ GET /search/inside.json
 GET /search/lists
 GET /search/lists.json
 GET /search/publishers
+GET /search/status.json
 GET /search/subjects
 GET /search/subjects.json
 GET /snippets
 GET /stats/lists
 GET /stats/lists.json
 GET /stats/merges
+GET /stats/readinglog
+GET /stats/readinglog.json
 GET /stats/series
 GET /stats/series.json
 GET /stats/tasks.json
@@ -81,6 +86,9 @@ GET /verify_human
 POST /account/anonymize.json
 POST /account/login
 POST /account/logout
+POST /api/import/batches
+POST /api/import/patches
+POST /api/import/projects
 POST /api/link
 POST /api/unlink
 POST /authors/merge.json
@@ -89,5 +97,6 @@ POST /bookworm/feeds/register
 POST /hide_banner
 POST /import/preview.json
 POST /reading-goal.json
+POST /search/status.json
 POST /tasks/admin/new
 POST /verify_human

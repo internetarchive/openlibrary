@@ -527,12 +527,15 @@ CREATE TABLE import_batch (
     id serial primary key,
     name text,
     submitter text,
+    -- Reverse link to import_projects (#14961); NULL = legacy/non-project batch.
+    project_id integer default null,
     submit_time timestamp without time zone default (current_timestamp at time zone 'utc')
 );
 
 CREATE INDEX import_batch_name ON import_batch(name);
 CREATE INDEX import_batch_submitter_idx ON import_batch(submitter);
 CREATE INDEX import_batch_submit_time_idx ON import_batch(submit_time);
+CREATE INDEX import_batch_project_id_idx ON import_batch(project_id);
 
 CREATE TABLE import_item (
     id serial primary key,

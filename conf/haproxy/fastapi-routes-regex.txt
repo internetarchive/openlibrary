@@ -3,6 +3,9 @@
 # HAProxy pattern file: the method and path pairs to send to FastAPI, matched against the request's method and path.
 ^DELETE /check-ins/[^/]+$
 ^DELETE /snippets/[^/]+$
+^GET /api/import/batches/[^/]+$
+^GET /api/import/patches/[^/]+$
+^GET /api/import/projects/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+\.json$
 ^GET /api/volumes/[^/]+/json/[^/]+$
@@ -46,6 +49,7 @@
 ^GET /subjects/.+/lists\.json$
 ^GET /subjects/.+\.json$
 ^GET /tasks/admin/[^/]+$
+^GET /tasks/fill/[^/]+/[^/]+$
 ^GET /trending/[^/]+$
 ^GET /trending/[^/]+\.json$
 ^GET /works/OL[^/]+W/bookshelves\.json$
@@ -76,6 +80,8 @@
 ^POST /tasks/admin/[^/]+/hide$
 ^POST /tasks/admin/[^/]+/stop$
 ^POST /tasks/admin/[^/]+/unhide$
+^POST /tasks/fill/[^/]+/[^/]+$
+^POST /tasks/fill/[^/]+/[^/]+/undo$
 ^POST /works/OL[^/]+W/awards\.json$
 ^POST /works/OL[^/]+W/bookshelves\.json$
 ^POST /works/OL[^/]+W/check-ins$
@@ -84,3 +90,4 @@
 ^POST /works/OL[^/]+W/notes\.json$
 ^POST /works/OL[^/]+W/ratings\.json$
 ^POST /works/[^/]+/covers\.json$
+^PUT /api/import/projects/[^/]+$

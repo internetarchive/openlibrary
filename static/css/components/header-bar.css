@@ -158,6 +158,23 @@
   font-weight: var(--font-weight-bold);
 }
 
+/* Imports awaiting review, pinned to the top-left corner so it never overlaps the
+   merge count (top-right). Physical `left` mirrors that sibling's physical pin, so
+   the two stay apart under RTL too. --color-destructive is the red that pairs with
+   --color-on-primary. */
+.header-bar .header-dropdown .review-notifications,
+.header-bar .hamburger-component .review-notifications {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  background: var(--color-destructive);
+  color: var(--color-on-primary);
+  border-radius: var(--border-radius-notification);
+  padding: 1px var(--spacing-inset-xs);
+  font-size: var(--font-size-label-medium);
+  font-weight: var(--font-weight-bold);
+}
+
 /* Chrome reset for controls inside a header dropdown (the drawer's logout
    button). No `display` or `color`: this outranks the nav items, which need their
    own inline-flex centering, and the drawer's rows get theirs from above. */
@@ -845,6 +862,11 @@
   padding: 2px 6px 1px;
   border-radius: var(--border-radius-badge);
   text-transform: uppercase;
+}
+
+/* The imports-review badge mirrors the merge badge in red. */
+.drawer-menu__badge--review {
+  background-color: var(--color-destructive);
 }
 
 /* Keep the label clear of the badge now that it no longer displaces text. */

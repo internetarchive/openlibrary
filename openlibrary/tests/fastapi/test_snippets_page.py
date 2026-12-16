@@ -41,7 +41,9 @@ def english_request():
 
 @pytest.fixture
 def super_librarian(monkeypatch):
-    user = ShellUser(key="/people/admin", created=None, ia_id=None, is_librarian=True, is_super_librarian=True, open_merges_count=0)
+    user = ShellUser(
+        key="/people/admin", created=None, ia_id=None, is_librarian=True, is_super_librarian=True, is_admin=True, open_merges_count=0, needs_review_count=0
+    )
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: user)
 
 

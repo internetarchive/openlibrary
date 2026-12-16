@@ -16,7 +16,7 @@ $def sort_link(field, label):
 <div id="contentBody" class="batchImportList">
   $:macros.BatchImportNavigation()
   $# A GET form starts from page 1 and keeps the other filters as hidden fields.
-  <form class="olform pagesearchbox batch-name-search" method="get" action="/import/batch" role="search">
+  <form class="olform pagesearchbox batch-name-search" method="get" action="/imports/batches" role="search">
     $:render_template("search/searchbox", q=name_query or '', placeholder='new-scans-*', param='name')
     $if status:
       <input type="hidden" name="status" value="$status">
@@ -55,8 +55,8 @@ $def sort_link(field, label):
       $for row in rows:
         $ total = sum(row.status_counts.values())
         <tr>
-          <td><a href="/import/batch/$row.batch_id">$row.batch_id</a></td>
-          <td><a href="/import/batch/$row.batch_id">$(row.name or "—")</a></td>
+          <td><a href="/imports/batches/$row.batch_id">$row.batch_id</a></td>
+          <td><a href="/imports/batches/$row.batch_id">$(row.name or "—")</a></td>
           <td>$(row.submitter or "")</td>
           <td>$datestr(row.added_time)</td>
           <td class="batch-table__progress">

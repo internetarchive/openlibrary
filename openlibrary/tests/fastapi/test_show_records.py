@@ -129,6 +129,20 @@ def test_marc_page_escapes_the_filename(client):
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in response.text
 
 
+def test_ia_error_page_escapes_the_item(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"<html>"))
+    response = TestClient(site_page_app(pages)).get(f"/show-records/ia:{quote('<img src=x>')}")
+    assert "<img src=x>" not in response.text
+    assert "ERROR reading MARC for &lt;img src=x&gt;" in response.text
+
+
+def test_marc_error_page_escapes_the_filename(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"<html>"))
+    response = TestClient(site_page_app(pages)).get(f"/show-records/{quote('<img src=x>')}.mrc:0:100")
+    assert "<img src=x>" not in response.text
+    assert "ERROR reading MARC for &lt;img src=x&gt;.mrc" in response.text
+
+
 def test_marc_length_mismatch_redirects_to_the_real_length(client):
     response = client.get("/show-records/marc_test/records.mrc:0:100", follow_redirects=False)
     assert response.status_code == 303
@@ -273,7 +287,9 @@ def super_librarian_client(site_page_app) -> TestClient:
         ia_id=None,
         is_librarian=True,
         is_super_librarian=True,
+        is_admin=True,
         open_merges_count=0,
+        needs_review_count=0,
     )
     return TestClient(app)
 

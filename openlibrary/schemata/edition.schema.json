@@ -45,14 +45,14 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^[a-z]{,3}[0-9]+$"
+        "pattern": "^[a-z]{0,3}[0-9]+$"
       }
     },
     "ocaid": {
       "title": "Internet Archive OCAID",
       "description": "Links to the Internet Archive record via https://archive.org/details/<ocaid>",
       "type": "string",
-      "pattern": "^[^ ]{,50}$"
+      "pattern": "^[^ ]{0,50}$"
     },
     "oclc_numbers": {
       "description": "OCLC Online Computer Library Center / WorldCat id, linkable via https://www.worldcat.org/oclc/<oclc_number>",

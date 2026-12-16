@@ -1,15 +1,15 @@
 """Regression tests for the batch-import view authorization fix (GHSA-w6f5-2h26-x83f).
 
 Two batch-import views had NO authorization and were readable by anyone:
-- ``/import/batch/<id>`` (BatchImportView) exposed a batch's import rows and the
+- ``/imports/batches/<id>`` (BatchImportView) exposed a batch's import rows and the
   submitter's identity;
-- ``/import/batch/pending`` (BatchImportPendingView) listed every pending batch
+- ``/imports/batches/pending`` (BatchImportPendingView) listed every pending batch
   and its submitter.
 
 The fix:
 - a single batch is viewable by its submitter or an admin; everyone else gets an
   identical 403 whether or not the batch exists (no existence oracle);
-- the batch list is admin-only (``/import/batch/pending`` now redirects to it).
+- the batch list is admin-only (``/imports/batches/pending`` now redirects to it).
 
 Written to FAIL against the unfixed source, which renders for anyone (and
 IndexErrors on a missing batch).
@@ -86,7 +86,7 @@ def _exit(ps):
         p.stop()
 
 
-# --- single batch view: /import/batch/<id> ---------------------------------
+# --- single batch view: /imports/batches/<id> ---------------------------------
 
 
 def test_single_batch_anonymous_is_forbidden():
@@ -158,7 +158,7 @@ def test_single_batch_admin_missing_is_notfound_not_forbidden():
         _exit(ps)
 
 
-# --- batch list: /import/batch ----------------------------------------------
+# --- batch list: /imports/batches ----------------------------------------------
 
 
 def test_batch_list_anonymous_is_forbidden():

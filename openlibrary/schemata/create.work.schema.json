@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Open Library typed create \u2014 Work",
+  "description": "Create a new Work (op=create, type=/type/work). May nest new or existing Authors (credited on the work) and new or existing Editions (which reference the work). Alpha; always needs_review.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "title"
+  ],
+  "properties": {
+    "op": {
+      "enum": [
+        "create"
+      ]
+    },
+    "type": {
+      "$ref": "create.definitions.json#/definitions/type_work"
+    },
+    "title": {
+      "$ref": "work.schema.json#/properties/title"
+    },
+    "subtitle": {
+      "$ref": "work.schema.json#/properties/subtitle"
+    },
+    "covers": {
+      "$ref": "work.schema.json#/properties/covers"
+    },
+    "links": {
+      "$ref": "work.schema.json#/properties/links"
+    },
+    "subjects": {
+      "$ref": "work.schema.json#/properties/subjects"
+    },
+    "genres": {
+      "$ref": "work.schema.json#/properties/genres"
+    },
+    "lc_classifications": {
+      "$ref": "work.schema.json#/properties/lc_classifications"
+    },
+    "first_publish_date": {
+      "$ref": "work.schema.json#/properties/first_publish_date"
+    },
+    "description": {
+      "$ref": "work.schema.json#/properties/description"
+    },
+    "notes": {
+      "$ref": "work.schema.json#/properties/notes"
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "$ref": "create.definitions.json#/definitions/author_node"
+      }
+    },
+    "editions": {
+      "type": "array",
+      "items": {
+        "$ref": "create.definitions.json#/definitions/edition_node"
+      }
+    }
+  }
+}

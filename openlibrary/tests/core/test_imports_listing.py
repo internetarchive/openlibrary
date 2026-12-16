@@ -1,4 +1,4 @@
-"""Tests for Batch.list_summaries, which backs the /import/batch listing."""
+"""Tests for Batch.list_summaries, which backs the /imports/batches listing."""
 
 from typing import Final
 

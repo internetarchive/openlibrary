@@ -262,6 +262,16 @@
   /* The part of a stacked stats bar worth watching (first-time editors, Tasks saves), and a quiet one beside it. */
   --color-stats-chart-accent: var(--blue-400);
   --color-stats-chart-muted: var(--neutral-300);
+  /* Reading log stats: one hue per shelf, and stars from pale (1) to deep (5) gold. */
+  --color-stats-shelf-want-to-read: var(--blue-400);
+  --color-stats-shelf-currently-reading: var(--amber-400);
+  --color-stats-shelf-already-read: var(--green-500);
+  --color-stats-shelf-stopped-reading: var(--neutral-400);
+  --color-stats-star-1: var(--amber-200);
+  --color-stats-star-2: var(--amber-400);
+  --color-stats-star-3: var(--amber-500);
+  --color-stats-star-4: var(--amber-600);
+  --color-stats-star-5: var(--amber-700);
 
   /* Segments of a batch import's progress bar, one per import_item status, in
      pipeline order: waiting is grey and blue, done is green, failed is red. */

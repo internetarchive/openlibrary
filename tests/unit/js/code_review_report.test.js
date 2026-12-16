@@ -55,6 +55,16 @@ test('summarizeRuns: counts by conclusion, job medians, failures, and only runs 
     assert.equal(s.jobs.resolve, undefined, 'skipped jobs are not counted');
     assert.deepEqual(s.failures, [{ workflow: 'a', job: 'analyze', cause: 'turn_limit', message: '', run_url: 'u', at: IN }]);
 });
+test('summarizeRuns: a run that failed with no failed job gets a failure; a run still going is left out', () => {
+    const runs = [
+        { workflow: 'a', conclusion: 'startup_failure', created_at: IN, html_url: 'u', jobs: [] },
+        { workflow: 'a', conclusion: null, created_at: IN, jobs: [job('analyze', null, 0)] }
+    ];
+    const s = stats.summarizeRuns(runs, W);
+    assert.equal(s.total, 1);
+    assert.equal(s.failure, 1);
+    assert.deepEqual(s.failures, [{ workflow: 'a', job: '(none)', cause: 'startup_failure', message: '', run_url: 'u', at: IN }]);
+});
 
 test('parseFindingHeader: reads the bot header', () => {
     assert.deepEqual(stats.parseFindingHeader('**MEDIUM · Test coverage — No test for x**\n\nbody'), {

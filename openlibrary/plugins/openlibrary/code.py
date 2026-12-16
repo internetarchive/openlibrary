@@ -56,6 +56,7 @@ from openlibrary.core.lending import get_availability
 from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary import processors
 from openlibrary.plugins.openlibrary.stats import increment_error_count
+from openlibrary.utils import csp
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
 
@@ -80,6 +81,8 @@ def setup_contextvars(handler):
 # Infogami has already initialized web.ctx.site and language. Set ContextVars
 # before any OL processor can read them; leave them available for layout rendering.
 delegate.app.add_processor(setup_contextvars)
+# Before any processor that can answer without calling the rest, such as CORS preflight.
+delegate.app.add_processor(web.loadhook(lambda: web.header(csp.HEADER, csp.POLICY)))
 delegate.app.add_processor(processors.ReadableUrlProcessor())
 delegate.app.add_processor(processors.ProfileProcessor())
 delegate.app.add_processor(
@@ -468,7 +471,7 @@ class batch_imports(delegate.page):
     The batch import endpoint. Expects a JSONL file POSTed with multipart/form-data.
     """
 
-    path = "/import/batch/new"
+    path = "/imports/batches/new"
 
     def GET(self):
         return render_template("batch_import.html", batch_result=None)
@@ -508,7 +511,7 @@ def _require_admin():
 
 
 class BatchImportView(delegate.page):
-    path = r"/import/batch/(\d+)"
+    path = r"/imports/batches/(\d+)"
 
     def GET(self, batch_id):
         # A batch view exposes its import rows and the submitter's identity, so
@@ -609,7 +612,7 @@ class BatchImportApprove(delegate.page):
     following (CSRF). The GET is inert and redirects to the batch view, where
     Approve is rendered as a POST form.
 
-    CSRF protection rests on the auth cookie (``config.login_cookie_name`` ->
+    CSRF protection rests on the auth cookie (``LOGIN_COOKIE_NAME`` ->
     ``session``) being ``SameSite=Lax``, so a forged cross-site POST arrives
     without the admin's session and fails the admin check below.
     ``test_session_cookie_is_samesite_lax`` is the tripwire that fails loudly if
@@ -617,12 +620,12 @@ class BatchImportApprove(delegate.page):
     not the Open Library session, so it is not what protects this endpoint.)
     """
 
-    path = r"/import/batch/approve/(\d+)"
+    path = r"/imports/batches/approve/(\d+)"
 
     def GET(self, batch_id):
         # Inert: never changes state. Send the admin to the batch view, where
         # the Approve action is a POST form.
-        return web.seeother(f"/import/batch/{batch_id}")
+        return web.seeother(f"/imports/batches/{batch_id}")
 
     def POST(self, batch_id):
         user_key = delegate.context.user and delegate.context.user.key
@@ -638,7 +641,7 @@ class BatchImportApprove(delegate.page):
             vars=locals(),
         )
 
-        return web.seeother(f"/import/batch/{batch_id}")
+        return web.seeother(f"/imports/batches/{batch_id}")
 
 
 class BatchImportList(delegate.page):
@@ -647,7 +650,7 @@ class BatchImportList(delegate.page):
     and those whose name matches `name` (see `Batch.list_summaries`).
     """
 
-    path = r"/import/batch"
+    path = r"/imports/batches"
 
     DEFAULT_SORT = "added_time desc"
     MAX_LIMIT = 100
@@ -692,7 +695,7 @@ class BatchImportList(delegate.page):
 class BatchImportRetryFailed(delegate.page):
     """Re-queue the failed items of `batch_id` as `pending`. Admins only."""
 
-    path = r"/import/batch/retry_failed/(\d+)"
+    path = r"/imports/batches/retry_failed/(\d+)"
 
     def POST(self, batch_id):
         _require_admin()
@@ -703,13 +706,13 @@ class BatchImportRetryFailed(delegate.page):
 
         count = Batch(batch[0]).retry_failed()
         add_flash_message("success", ungettext("Re-queued %(count)d failed item.", "Re-queued %(count)d failed items.", count, count=count))
-        return web.seeother(f"/import/batch/{batch_id}")
+        return web.seeother(f"/imports/batches/{batch_id}")
 
 
 class BatchImportPause(delegate.page):
     """Move the pending items of `batch_id` to `needs_review`; approving resumes them. Admins only."""
 
-    path = r"/import/batch/pause/(\d+)"
+    path = r"/imports/batches/pause/(\d+)"
 
     def POST(self, batch_id):
         _require_admin()
@@ -720,7 +723,7 @@ class BatchImportPause(delegate.page):
 
         count = Batch(batch[0]).pause()
         add_flash_message("success", ungettext("Paused %(count)d pending item.", "Paused %(count)d pending items.", count, count=count))
-        return web.seeother(f"/import/batch/{batch_id}")
+        return web.seeother(f"/imports/batches/{batch_id}")
 
 
 class BatchImportPendingView(delegate.page):
@@ -728,11 +731,52 @@ class BatchImportPendingView(delegate.page):
     Old URL for the list of batches awaiting review.
     """
 
-    path = r"/import/batch/pending"
+    path = r"/imports/batches/pending"
 
     def GET(self):
         query = [(k, v) for k, v in parse_qsl(web.ctx.query.lstrip("?"), keep_blank_values=True) if k != "status"]
-        raise web.redirect("/import/batch?" + urlencode([("status", "needs_review"), *query]))
+        raise web.redirect("/imports/batches?" + urlencode([("status", "needs_review"), *query]))
+
+
+class LegacyImportHomeRedirect(delegate.page):
+    """
+    Permanently redirect the retired ``/import`` landing to ``/imports`` (#14960),
+    matching the ``/tasks`` and ``/merges`` naming. Only the UI landing moves; the
+    import API at ``/api/import*`` is a different path prefix and is untouched.
+    """
+
+    path = r"/import"
+
+    def GET(self):
+        raise web.redirect("/imports" + (web.ctx.query or ""), "301 Moved Permanently")
+
+
+class LegacyImportBatchRedirect(delegate.page):
+    """
+    Permanently redirect the retired ``/import/batch*`` UI paths to their new
+    ``/imports/batches*`` homes (#14960). ``rest`` is whatever follows
+    ``/import/batch`` (``""`` for the bare list, ``/new``, ``/5``,
+    ``/approve/5``, ...), so every sub-path moves with a single rule.
+
+    A GET uses 301; a POST (the approve/pause/retry_failed/new forms) uses 308 so
+    the method and body survive the redirect for any external caller still hitting
+    the old path. Internal templates already point at the new paths.
+
+    This matches only ``/import/batch*`` -- the ``/api/import*`` API surface is a
+    different prefix and is deliberately not touched.
+    """
+
+    path = r"/import/batch(/.*)?"
+
+    def GET(self, rest):
+        raise self._redirect(rest)
+
+    def POST(self, rest):
+        raise self._redirect(rest, status="308 Permanent Redirect")
+
+    def _redirect(self, rest, status="301 Moved Permanently"):
+        target = "/imports/batches" + (rest or "") + (web.ctx.query or "")
+        return web.redirect(target, status)
 
 
 class isbn_lookup(delegate.page):
@@ -1315,6 +1359,7 @@ def setup():
         design,
         events,
         home,
+        imports_portal,
         partials,
         sentry,
         stats,
@@ -1332,6 +1377,7 @@ def setup():
     sentry.setup()
     home.setup()
     design.setup()
+    imports_portal.setup()
     contribute.setup()
     stats.setup()
     events.setup()

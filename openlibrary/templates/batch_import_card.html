@@ -2,9 +2,9 @@ $def with (batch, statuses)
 $# batch: batch_id, name, submitter, added_time, comments, and status_counts ({status: count}).
 $ total = sum(batch.status_counts.values())
 <div class="batch-card">
-  <a class="batch-card__id" href="/import/batch/$batch.batch_id">#$batch.batch_id</a>
+  <a class="batch-card__id" href="/imports/batches/$batch.batch_id">#$batch.batch_id</a>
   <div class="batch-card__main">
-    <a class="batch-card__name" href="/import/batch/$batch.batch_id">$(batch.name or "—")</a>
+    <a class="batch-card__name" href="/imports/batches/$batch.batch_id">$(batch.name or "—")</a>
     <div class="batch-card__meta">
       $if batch.submitter:
         $batch.submitter &bull;

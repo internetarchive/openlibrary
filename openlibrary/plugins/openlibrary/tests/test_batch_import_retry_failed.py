@@ -32,4 +32,4 @@ def test_retry_failed_flash_message_is_pluralised(request_context_fixture, count
         result = BatchImportRetryFailed().POST("5")
 
     flash.assert_called_once_with("success", message)
-    assert result == ("seeother", "/import/batch/5")
+    assert result == ("seeother", "/imports/batches/5")

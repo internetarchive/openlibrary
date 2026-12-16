@@ -527,6 +527,7 @@ CREATE TABLE public.import_batch (
     id integer NOT NULL,
     name text,
     submitter text,
+    project_id integer,
     submit_time timestamp without time zone DEFAULT timezone('utc'::text, now())
 );
 
@@ -9135,6 +9136,13 @@ CREATE INDEX feed_registry_provider_name ON public.feed_registry USING btree (pr
 --
 
 CREATE INDEX import_batch_name ON public.import_batch USING btree (name);
+
+
+--
+-- Name: import_batch_project_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
+--
+
+CREATE INDEX import_batch_project_id_idx ON public.import_batch USING btree (project_id);
 
 
 --

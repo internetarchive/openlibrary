@@ -1,5 +1,3 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
@@ -13,9 +11,6 @@ import { initRecentValues } from './recent-values-boot.js';
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
 exposeGlobally();
-
-window.jQuery = $;
-window.$ = $;
 
 // Global listener for login intent buttons
 document.addEventListener(
@@ -50,11 +45,15 @@ initServiceWorker();
 // because it sends the initial pageview to analytics.
 initAnalytics();
 
-// Initialise some things
-$(function () {
+function initPage() {
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
+    }
+
+    // Empty fields a reader can fill in from the book page
+    if (document.querySelector('[data-book-fill-drawer]')) {
+        import('./book-fill').then(module => module.init());
     }
 
     // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
@@ -347,6 +346,16 @@ $(function () {
         import('./design-system/cookbook').then(module => module.initCookbookBuilder(cookbookBuilder));
     }
 
+    const importsPlaygrounds = document.querySelectorAll('[data-imports-playground]');
+    if (importsPlaygrounds.length) {
+        import('./imports-portal').then(module => importsPlaygrounds.forEach(module.initImportsPlayground));
+    }
+
+    const importsCallout = document.querySelector('[data-imports-callout]');
+    if (importsCallout) {
+        import('./imports-portal').then(module => module.initImportsCallout(importsCallout));
+    }
+
     // Author-suggestion avatars request photos with ?default=false, so a missing
     // photo 404s; hide the broken <img> to reveal the placeholder icon behind it
     // (mirrors the header search modal's _onAvatarError).
@@ -383,10 +392,6 @@ $(function () {
                     });
                 });
             });
-        // Import ile then the datatable to apply clickable classes to all listed editions
-        if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
-            import('./editions-table').then(module => module.initEditionsTable());
-        }
     }
     // conditionally load functionality based on what's in the page
     if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
@@ -659,4 +664,12 @@ $(function () {
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }
-});
+}
+
+// Keep page initialization asynchronous when the DOM is already ready.
+const schedulePageInit = () => setTimeout(initPage, 0);
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', schedulePageInit, { once: true });
+} else {
+    schedulePageInit();
+}

@@ -1,0 +1,23 @@
+{#
+  Operations — the four verbs the Import API defines (create, edit, move,
+  delete), as a quick overview that links down to each operation's detailed
+  Patch cards under Patches. Merge is not an operation; it runs through the
+  separate Librarian Merge Queue (the footnote, and the Merges tab). Built from
+  OPERATIONS in imports_portal.py.
+#}
+{% import "imports/_macros.html.jinja" as m with context %}
+{% macro body() %}
+    <section class="ds-section">
+        <p class="ds-section__blurb">The Import API defines four<sup>†</sup> <em>operations</em>:</p>
+        <ol class="ds-prose-list ds-prose-list--numbered">
+            {% for op in operations %}
+                <li><a href="#{{ op.anchor }}"><code>{{ op.verb }}</code></a> — {{ op.summary }}</li>
+            {% endfor %}
+        </ol>
+        <p class="ds-section__blurb imports-footnote">
+            <sup>†</sup> Work and Author <strong>Merges</strong> are submitted for librarian review through the separate
+            <a href="{{ merges_doc_url }}">Librarian Merge Queue</a> (its own UI &amp; API), not the Imports API — see the
+            <a href="{{ merges_doc_url }}">Merges</a> tab. We may fold Merge in as a fifth operation in the future.
+        </p>
+    </section>
+{% endmacro %}

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_internet_archive_id
 from openlibrary.core.edits import cached_get_counts_by_mode
+from openlibrary.core.imports.batches import cached_needs_review_batch_count
 from openlibrary.core.shell._util import _safe
 
 if TYPE_CHECKING:
@@ -27,8 +28,9 @@ class ShellUser:
     ia_id: str | None
     is_librarian: bool  # librarian, super-librarian or admin
     is_super_librarian: bool  # super-librarian or admin
+    is_admin: bool  # /usergroup/admin -- gates the admin batch list and its header bubble
     open_merges_count: int  # only looked up for super-librarians, who see it in the header
-    is_admin: bool = False  # admin usergroup only (narrower than is_super_librarian)
+    needs_review_count: int  # Batches awaiting review; only looked up for admins, who see it in the header
 
 
 def load_shell_user() -> ShellUser | None:
@@ -39,7 +41,7 @@ def load_shell_user() -> ShellUser | None:
     in a worker thread.
     """
     # TODO: Make this async so FastAPI pages need no worker thread. It blocks on infobase
-    # (the session's user, the usergroup lookups, the account store) and memcache. The
+    # (the session's user, the usergroup lookups, the account store) and Valkey. The
     # usergroup lookups can use openlibrary.core.infobase_async.things() today; the user
     # and the account store need async readers there, plus checking the session cookie
     # locally. Then SitePageRoute awaits it and web.py calls it through async_bridge.run.
@@ -47,6 +49,7 @@ def load_shell_user() -> ShellUser | None:
     if not user or not (key := str(getattr(user, "key", "") or "")):
         return None
     is_super_librarian = _safe(lambda: bool(user.is_super_librarian_or_higher()), False)
+    is_admin = _safe(lambda: bool(user.is_admin()), False)
     return ShellUser(
         key=key,
         created=getattr(user, "created", None),
@@ -54,6 +57,7 @@ def load_shell_user() -> ShellUser | None:
         # Also records the librarian flag for the request metrics (User.is_librarian_or_higher).
         is_librarian=_safe(lambda: bool(user.is_librarian_or_higher()), False),
         is_super_librarian=is_super_librarian,
+        is_admin=is_admin,
         open_merges_count=_safe(lambda: int(cached_get_counts_by_mode(mode="open") or 0), 0) if is_super_librarian else 0,
-        is_admin=_safe(lambda: bool(user.is_admin()), False),
+        needs_review_count=_safe(cached_needs_review_batch_count, 0) if is_admin else 0,
     )

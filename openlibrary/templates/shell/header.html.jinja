@@ -94,6 +94,9 @@
                 {% if layout.header.user.shows_merge_count and layout.header.user.open_merges_count > 0 %}
                     <span class="mr-notifications">{{ layout.header.user.open_merges_count }}</span>
                 {% endif %}
+                {% if layout.header.user.is_admin and layout.header.user.needs_review_count > 0 %}
+                    <span class="review-notifications">{{ layout.header.user.needs_review_count }}</span>
+                {% endif %}
             {% endif %}
             {# Decorative — the button carries the accessible name. #}
             {{ icon('menu', size="lg", extra_class='hamburger__icon') }}
@@ -124,6 +127,15 @@
                     {% endif %}
                     <a href="{{ layout.header.homepath }}/merges"
                        data-ol-link-track="Hamburger|MyRequests">{{ _("Pending Merge Requests") }}</a>
+                </li>
+            {% endif %}
+            {% if layout.header.user.is_admin %}
+                <li class="drawer-menu__item">
+                    {% if layout.header.user.needs_review_count > 0 %}
+                        <div class="drawer-menu__badge drawer-menu__badge--review">{{ layout.header.user.needs_review_count }}</div>
+                    {% endif %}
+                    <a href="{{ layout.header.homepath }}/imports/batches?status=needs_review"
+                       data-ol-link-track="Hamburger|ImportsReview">{{ _("Imports Awaiting Review") }}</a>
                 </li>
             {% endif %}
             <li class="drawer-menu__item">
