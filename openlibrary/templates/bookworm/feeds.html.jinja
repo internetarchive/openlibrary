@@ -1,4 +1,5 @@
-{# BookWorm feed-registry admin page. Takes `feeds` (list[FeedView]), `cursor_styles`,
+{# BookWorm feed-registry admin page. Takes `nav` (for the batch import tabs),
+   `feeds` (list[FeedView]), `statuses` (import_item statuses, in order), `cursor_styles`,
    `active_status`, `pending_status`; all built in openlibrary/fastapi/bookworm.py.
    Admin-gated upstream. Shows only the auth config-key NAME, never a secret. #}
 <style>
@@ -15,6 +16,8 @@
   .bw-feeds .bw-inline-form { margin-top: 0.4em; display: flex; gap: 0.35em; flex-wrap: wrap; align-items: center; }
   .bw-feeds .bw-muted { color: var(--grey, #767676); }
   .bw-feeds .bw-error { color: var(--red, #e74848); }
+  .bw-feeds .bw-batch { margin-top: 0.4em; }
+  .bw-feeds .bw-batch .batch-progress { max-width: 220px; margin-top: 0.2em; }
   .bw-register { margin-top: 2em; padding: 1em; border: 1px solid var(--grey-fa, #e7e7e7); }
   .bw-register label { display: inline-block; min-width: 9em; }
   .bw-register .formElement { margin-bottom: 0.5em; }
@@ -23,6 +26,7 @@
     <h1>{{ _("BookWorm Feed Registry") }}</h1>
 </div>
 <div id="contentBody" class="bw-feeds">
+    {% include "BatchImportNavigation.html.jinja" %}
     <p class="bw-muted">
         {{ _("Provider feeds the BookWorm harvester ingests. A %(pending)s feed is registered but NOT harvested by the scheduled cron; only %(active)s feeds are.", pending=pending_status, active=active_status) }}
     </p>
@@ -61,7 +65,7 @@
                                 <summary>{{ _("Edit URL") }}</summary>
                                 <form class="bw-inline-form"
                                       method="post"
-                                      action="/bookworm/feeds/{{ feed.id }}/url">
+                                      action="/imports/feeds/{{ feed.id }}/url">
                                     <input type="url" name="url" value="{{ feed.url }}" size="50" required>
                                     <button type="submit">{{ _("Move URL") }}</button>
                                 </form>
@@ -77,7 +81,7 @@
                             {% endif %}
                             <form class="bw-inline-form"
                                   method="post"
-                                  action="/bookworm/feeds/{{ feed.id }}/status">
+                                  action="/imports/feeds/{{ feed.id }}/status">
                                 {% if feed.is_active %}
                                     <input type="hidden" name="feed_status" value="{{ pending_status }}">
                                     <button type="submit">{{ _("Deactivate") }}</button>
@@ -97,7 +101,7 @@
                                 <summary>{{ _("Reseed") }}</summary>
                                 <form class="bw-inline-form"
                                       method="post"
-                                      action="/bookworm/feeds/{{ feed.id }}/cursor">
+                                      action="/imports/feeds/{{ feed.id }}/cursor">
                                     <input type="text"
                                            name="cursor"
                                            value=""
@@ -121,6 +125,13 @@
                                 {% if s.last_error %}
                                     <div class="bw-error">{{ _("last error") }}: {{ s.last_error }}</div>
                                 {% endif %}
+                                {% if s.batch_id %}
+                                    {% set batch = {"batch_id": s.batch_id, "status_counts": s.by_status} %}
+                                    <div class="bw-batch">
+                                        <a href="/imports/batches/{{ s.batch_id }}">{{ _("Batch #%(id)s", id=s.batch_id) }}</a>
+                                        {% include "batch_import_progress.html.jinja" %}
+                                    </div>
+                                {% endif %}
                             {% else %}
                                 <span class="bw-muted">{{ _("no items staged yet") }}</span>
                             {% endif %}
@@ -128,15 +139,25 @@
                         <td>
                             <form class="bw-inline-form"
                                   method="post"
-                                  action="/bookworm/feeds/{{ feed.id }}/preview">
+                                  action="/imports/feeds/{{ feed.id }}/preview">
                                 <button type="submit">{{ _("Preview (dry run)") }}</button>
                             </form>
                             <form class="bw-inline-form"
                                   method="post"
-                                  action="/bookworm/feeds/{{ feed.id }}/harvest">
+                                  action="/imports/feeds/{{ feed.id }}/harvest">
                                 <button type="submit">{{ _("Harvest now") }}</button>
                             </form>
                             <p class="bw-muted">{{ _("Harvest runs in the background and does NOT add the feed to cron.") }}</p>
+                            {% if feed.force_full_reimport %}
+                                <p class="bw-muted">{{ _("A full re-import is queued; it runs on this feed's next harvest.") }}</p>
+                            {% else %}
+                                <form class="bw-inline-form"
+                                      method="post"
+                                      action="/imports/feeds/{{ feed.id }}/reimport">
+                                    <button type="submit">{{ _("Force full re-import") }}</button>
+                                </form>
+                                <p class="bw-muted">{{ _("Clears this feed's batch and cursor, then re-imports every record (even unchanged ones) on its next harvest.") }}</p>
+                            {% endif %}
                         </td>
                     </tr>
                 {% endfor %}
@@ -146,7 +167,7 @@
     <div class="bw-register">
         <h2>{{ _("Register a new feed") }}</h2>
         <p class="bw-muted">{{ _("New feeds start as %(pending)s and are not harvested until activated.", pending=pending_status) }}</p>
-        <form method="post" action="/bookworm/feeds/register">
+        <form method="post" action="/imports/feeds/register">
             <div class="formElement">
                 <label for="bw-provider">{{ _("Provider name") }}</label>
                 <input type="text" id="bw-provider" name="provider_name" required>

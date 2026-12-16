@@ -18,7 +18,7 @@ from openlibrary.bookworm.registry import FeedRegistry
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import bookworm
 
-FEEDS = "/bookworm/feeds"
+FEEDS = "/imports/feeds"
 # Same-origin headers a browser form POST carries; TestClient's host is "testserver".
 SAME_ORIGIN = {"origin": "http://testserver"}
 
@@ -168,6 +168,25 @@ def test_monitor_lists_feeds_with_status_and_cursor(client, monkeypatch):
     assert "2026-01-02" in html  # updated
 
 
+def test_monitor_shows_nav_tab_and_batch_progress(client, monkeypatch):
+    """The import-admin tabs include a selected Feeds tab, and a harvested feed links to its batch bar."""
+    monkeypatch.setattr(bookworm.FeedRegistry, "all", staticmethod(lambda: [fake_feed(id=1, provider_name="lenny")]))
+
+    async def _stats(batch_names):
+        return {"lenny-opds": FeedRunStats(by_status={"created": 1200, "failed": 3}, total=1203, batch_id=77)}
+
+    monkeypatch.setattr(bookworm.admin, "feed_run_stats", _stats)
+
+    html = client.get(FEEDS).text
+    # The shared import-admin tabs, with Feeds selected.
+    assert '<a data-ol-link-track="BatchImportNav|Feeds" href="/imports/feeds">' in html
+    assert '<li class="selected">' in html
+    # The feed links to its batch, and the bar's segments to the batch filtered by status.
+    assert '<a href="/imports/batches/77">Batch #77</a>' in html
+    assert 'href="/imports/batches/77?status=created"' in html
+    assert 'href="/imports/batches/77?status=failed"' in html
+
+
 def test_auth_config_key_name_shows_but_secret_never_does(client, monkeypatch):
     """Only the config-key NAME is rendered; the blob's secret-looking fields never are (S2)."""
     feed = fake_feed(data={"username_from_config": "standard_ebooks_feed", "password": "SUPERSECRETVALUE", "token": "tok_live_abc123"})
@@ -305,6 +324,37 @@ def test_reseed_rejects_bad_date(client, monkeypatch):
     assert "YYYY-MM-DD" in _flash(response)
 
 
+# --- force full re-import (W6) ---------------------------------------------
+
+
+def test_reimport_resets_the_feed(client, monkeypatch):
+    monkeypatch.setattr(bookworm.FeedRegistry, "get_by_id", staticmethod(lambda feed_id: fake_feed(id=feed_id, provider_name="gutenberg")))
+    seen = {}
+
+    async def _reset_feed(feed):
+        seen["id"] = feed.id
+        return 1203
+
+    monkeypatch.setattr(bookworm.admin, "reset_feed", _reset_feed)
+
+    response = client.post(f"{FEEDS}/5/reimport", headers=SAME_ORIGIN)
+    assert response.status_code == 303
+    assert response.headers["location"] == FEEDS
+    assert seen["id"] == 5
+    assert "Cleared 1203 records from gutenberg" in _flash(response)
+
+
+def test_reimport_of_unknown_feed_is_404(client, monkeypatch):
+    monkeypatch.setattr(bookworm.FeedRegistry, "get_by_id", staticmethod(lambda feed_id: None))
+    response = client.post(f"{FEEDS}/9/reimport", headers=SAME_ORIGIN)
+    assert response.status_code == 404
+
+
+def test_reimport_is_cross_origin_refused(client):
+    response = client.post(f"{FEEDS}/5/reimport")
+    assert response.status_code == 403
+
+
 # --- preview (W5): dry-run, bounded, no cursor move ------------------------
 
 
@@ -434,10 +484,11 @@ async def test_feed_run_stats_aggregates_rows(monkeypatch):
     async def _fetch_all(query, params=None):
         if "'failed'" in query:
             return [{"batch_name": "lenny-opds", "error": "no-author"}]
+        # batch_id is the min(b.id) per (name, status); the oldest batch of that name wins overall.
         return [
-            {"batch_name": "lenny-opds", "status": "pending", "n": 5, "last_import_time": t1},
-            {"batch_name": "lenny-opds", "status": "created", "n": 2, "last_import_time": t2},
-            {"batch_name": "lenny-opds", "status": "failed", "n": 1, "last_import_time": None},
+            {"batch_name": "lenny-opds", "batch_id": 42, "status": "pending", "n": 5, "last_import_time": t1},
+            {"batch_name": "lenny-opds", "batch_id": 42, "status": "created", "n": 2, "last_import_time": t2},
+            {"batch_name": "lenny-opds", "batch_id": 99, "status": "failed", "n": 1, "last_import_time": None},
         ]
 
     monkeypatch.setattr(admin_mod.async_db, "fetch_all", _fetch_all)
@@ -448,6 +499,31 @@ async def test_feed_run_stats_aggregates_rows(monkeypatch):
     assert stats.total == 8
     assert stats.last_harvest == t2  # the newest import_time across statuses
     assert stats.last_error == "no-author"
+    assert stats.batch_id == 42  # the oldest batch of the name
+
+
+@pytest.mark.asyncio
+async def test_reset_feed_clears_the_batch_and_flags_a_full_reimport(monkeypatch):
+    """reset_feed empties the feed's batch, rewinds the cursor, and sets the one-shot flag -- in one statement."""
+    captured = {}
+
+    async def _fetch_val(query, params=None):
+        captured["query"] = query
+        captured["params"] = params
+        return 1203
+
+    monkeypatch.setattr(admin_mod.async_db, "fetch_val", _fetch_val)
+
+    cleared = await admin_mod.reset_feed(fake_feed(id=3, provider_name="gutenberg"))
+    assert cleared == 1203
+    query, params = captured["query"], captured["params"]
+    # The oldest batch of the feed's name; the batch row itself is kept (only its items are cleared).
+    assert "SELECT id FROM import_batch WHERE name = %(batch_name)s ORDER BY id LIMIT 1" in query
+    assert "DELETE FROM import_item WHERE batch_id IN (SELECT id FROM batch)" in query
+    assert "DELETE FROM import_batch" not in query
+    # Merged into data (``||``), so the connector config is kept.
+    assert "last_updated = NULL, data = data || %(flag)s" in query
+    assert (params["batch_name"], params["id"], params["flag"].obj) == ("gutenberg-opds", 3, {"force_full_reimport": True})
 
 
 @pytest.mark.asyncio

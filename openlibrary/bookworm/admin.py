@@ -22,7 +22,10 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
+from openlibrary.bookworm.harvest import batch_name
+from openlibrary.bookworm.registry import FORCE_FULL_REIMPORT, FeedRegistry
 from openlibrary.core import async_db
 
 
@@ -55,6 +58,7 @@ class FeedRunStats:
     total: int = 0
     last_harvest: dt.datetime | None = None
     last_error: str | None = None
+    batch_id: int | None = None
 
     @property
     def staged(self) -> int:
@@ -84,6 +88,7 @@ async def feed_run_stats(batch_names: list[str]) -> dict[str, FeedRunStats]:
     rows = await async_db.fetch_all(
         """
         SELECT b.name AS batch_name,
+               min(b.id) AS batch_id,
                i.status AS status,
                count(*) AS n,
                max(i.import_time) AS last_import_time
@@ -98,10 +103,15 @@ async def feed_run_stats(batch_names: list[str]) -> dict[str, FeedRunStats]:
     by_status: dict[str, dict[str, int]] = {}
     totals: dict[str, int] = {}
     last_harvest: dict[str, dt.datetime | None] = {}
+    # The oldest batch of each name: the one harvesting writes to, so its page is
+    # where the per-feed progress bar links. (In practice a {provider}-opds name
+    # is unique, but import_batch.name is not constrained to be.)
+    batch_id: dict[str, int] = {}
     for row in rows:
         name = row["batch_name"]
         by_status.setdefault(name, {})[row["status"] or "unknown"] = row["n"]
         totals[name] = totals.get(name, 0) + row["n"]
+        batch_id[name] = min(batch_id.get(name, row["batch_id"]), row["batch_id"])
         if row["last_import_time"] is not None:
             current = last_harvest.get(name)
             if current is None or row["last_import_time"] > current:
@@ -127,6 +137,7 @@ async def feed_run_stats(batch_names: list[str]) -> dict[str, FeedRunStats]:
             total=totals.get(name, 0),
             last_harvest=last_harvest.get(name),
             last_error=last_error.get(name),
+            batch_id=batch_id.get(name),
         )
         for name in by_status
     }
@@ -183,4 +194,26 @@ async def set_feed_cursor(feed_id: int, last_updated: dt.datetime | None) -> Non
     await async_db.execute(
         "UPDATE feed_registry SET last_updated = %(ts)s, updated = %(now)s WHERE id = %(id)s",
         {"ts": last_updated, "now": dt.datetime.now(dt.UTC).replace(tzinfo=None), "id": feed_id},
+    )
+
+
+async def reset_feed(feed: FeedRegistry) -> int:
+    """Queue a full re-import of ``feed``; returns how many import items were cleared.
+
+    Empties the feed's batch (kept, so its id and link survive) and rewinds the
+    cursor, so the next harvest fetches the whole feed and re-stages every record.
+    The :data:`~openlibrary.bookworm.registry.FORCE_FULL_REIMPORT` flag makes that
+    harvest skip the unchanged-acquisitions gate, which would otherwise drop every
+    record already in the catalog. One statement, so it applies all or nothing.
+    """
+    return await async_db.fetch_val(
+        "WITH batch AS ("
+        "  SELECT id FROM import_batch WHERE name = %(batch_name)s ORDER BY id LIMIT 1"
+        "), cleared AS ("
+        "  DELETE FROM import_item WHERE batch_id IN (SELECT id FROM batch) RETURNING 1"
+        ")"
+        " UPDATE feed_registry SET last_updated = NULL, data = data || %(flag)s,"
+        " updated = (current_timestamp at time zone 'utc')"
+        " WHERE id = %(id)s RETURNING (SELECT count(*) FROM cleared)",
+        {"batch_name": batch_name(feed), "flag": Jsonb({FORCE_FULL_REIMPORT: True}), "id": feed.id},
     )

@@ -116,7 +116,7 @@ Open Library is a catalog of every book: each unique **work** (the parent) has o
 
 The target system has five moving parts:
 
-1. **Feed Registry** (`tbp_feed_registry`, main OL psql) — the source of truth for which partner feeds OL ingests, each row holding the feed URL, an incremental **cursor** (`last_updated`), the connector type, and an open-ended `data` blob (trust level, polling cadence, record caps, cover-import flag). Feeds are added two ways: partners self-enlist via `POST /api/import/feeds/register` (recorded `status="pending"`, awaiting maintainer promotion — mirroring the account-linking policy for Lenny lending instances), or maintainers manage them through an `/admin/imports/registry` CRUD surface.
+1. **Feed Registry** (`tbp_feed_registry`, main OL psql) — the source of truth for which partner feeds OL ingests, each row holding the feed URL, an incremental **cursor** (`last_updated`), the connector type, and an open-ended `data` blob (trust level, polling cadence, record caps, cover-import flag). Feeds are added two ways: partners self-enlist via `POST /api/import/feeds/register` (recorded `status="pending"`, awaiting maintainer promotion — mirroring the account-linking policy for Lenny lending instances), or maintainers register them with the `bookworm.cli register` command. The admin page at `/imports/feeds` lists and manages them (activate/deactivate, move or clear the cursor, preview, off-cron harvest, and force full re-import).
 
 2. **Registry-driven adapters** — instead of one script per source, the registry parameterizes a small set of **connector types**: `opds2` (the near-term focus — a generic OPDS 2.0 adapter at `openlibrary/catalog/opds2.py`), plus planned `jsonl_url`, `marc_bulk`, and `api`. Per-source quirks (e.g. BWB's specific fields) become centrally-maintained special-cases rather than forked scripts. The existing bespoke BWB importer is the reference implementation that will collapse into the generic `opds2` adapter.
 
@@ -139,7 +139,8 @@ The target system has five moving parts:
 | `mockservices` synthetic BWB OPDS 2.0 feed | **Built** | `docker/mockservices/main.py` → `/services/bwb/opds` |
 | Generic `opds2` adapter (`openlibrary/catalog/opds2.py`); BWB collapses into it | **Planned** | today the BWB importer is bespoke; `importapi/import_opds.py` is a separate OPDS **1.x XML** parser |
 | `link_acquisition_for_edition` post-import hook **wiring** | **Planned wiring** | the function EXISTS but is called by nothing except its own test — not wired into `manage-imports`/`add_book` |
-| `/admin/imports/registry` view + feed CRUD + manual harvest + per-feed lock + multi-feed cron | **Planned** | operator surface |
+| `/imports/feeds` admin page: feed list + status/cursor/URL management + preview + off-cron harvest + force full re-import | **Built** | operator surface (#14977); `openlibrary/fastapi/bookworm.py` |
+| Per-feed lock + multi-feed cron | **Planned** | operator surface |
 | `bookworm` container + `staging-db` + `staged_record` buffer + its own import tables | **Planned** | Option B of #12655; owns harvest cron; runs on dev too |
 | `manage-imports` dual-source drain (legacy + bookworm staging-db) | **Planned** | today it drains only the legacy main-schema import tables |
 | Solr surfacing of acquisitions (query-time DB fetch) | **Planned (docs-only)** | no code yet |
@@ -168,7 +169,7 @@ flowchart TB
 
     %% ---- Feed registration ----
     POST["POST /api/import/feeds/register<br/>auth-gated, status=pending"]:::built
-    ADMIN["/admin/imports/registry<br/>feed CRUD + manual harvest trigger"]:::planned
+    ADMIN["/imports/feeds<br/>feed list + manage + force full re-import"]:::built
     REGTBL[("tbp_feed_registry<br/>url + cursor + connector cfg<br/>(main OL psql)")]:::built
     POST --> REGTBL
     ADMIN -.-> REGTBL

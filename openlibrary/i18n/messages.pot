@@ -89,7 +89,7 @@ msgstr ""
 msgid "Batch Imports"
 msgstr ""
 
-#: BatchImportNavigation.html batch_import.html
+#: BatchImportNavigation.html.jinja batch_import.html
 msgid "New Batch Import"
 msgstr ""
 
@@ -189,16 +189,16 @@ msgstr ""
 msgid "Added Time"
 msgstr ""
 
-#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html batch_import_view.html bookworm/feeds.html.jinja contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja
+#: account/import.html account/loans.html admin/imports.html admin/imports_by_date.html admin/loans_table.html admin/menu.html batch_import_list.html batch_import_progress.html.jinja batch_import_view.html bookworm/feeds.html.jinja contribute/admin/index.html.jinja librarian_dashboard/data_quality_table.html.jinja
 msgid "Status"
 msgstr ""
 
-#: batch_import_view.html
+#: batch_import_view.html bookworm/feeds.html.jinja
 #, python-format
 msgid "Batch #%(id)s"
 msgstr ""
 
-#: BatchImportNavigation.html batch_import_view.html
+#: BatchImportNavigation.html.jinja batch_import_view.html
 msgid "All Batches"
 msgstr ""
 
@@ -4200,6 +4200,18 @@ msgid "Harvest runs in the background and does NOT add the feed to cron."
 msgstr ""
 
 #: bookworm/feeds.html.jinja
+msgid "A full re-import is queued; it runs on this feed's next harvest."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Force full re-import"
+msgstr ""
+
+#: bookworm/feeds.html.jinja
+msgid "Clears this feed's batch and cursor, then re-imports every record (even unchanged ones) on its next harvest."
+msgstr ""
+
+#: bookworm/feeds.html.jinja
 msgid "Register a new feed"
 msgstr ""
 
@@ -7964,6 +7976,10 @@ msgstr ""
 
 #: AffiliateLinks.html.jinja
 msgid "When you buy books using these links the Internet Archive may earn a <a class=\"nostyle\" href=\"/help/faq/about#selling\">small commission</a>."
+msgstr ""
+
+#: BatchImportNavigation.html.jinja
+msgid "Feeds"
 msgstr ""
 
 #: BookByline.html.jinja
@@ -12104,6 +12120,13 @@ msgstr ""
 #, python-format
 msgid "Set the cursor for %(name)s to %(date)s."
 msgstr ""
+
+#: openlibrary/fastapi/bookworm.py
+#, python-format
+msgid "Cleared %(n)s record from %(name)s; its next harvest re-imports the whole feed."
+msgid_plural "Cleared %(n)s records from %(name)s; its next harvest re-imports the whole feed."
+msgstr[0] ""
+msgstr[1] ""
 
 #: openlibrary/fastapi/bookworm.py
 #, python-format

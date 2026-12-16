@@ -1,16 +1,17 @@
 """Admin UI for the BookWorm feed registry (#14977).
 
 A single ``pages`` router (``SitePageRoute``), gated for admins, serving the
-monitor page (``GET /bookworm/feeds``) and the mutating POSTs that manage a feed:
+monitor page (``GET /imports/feeds``) and the mutating POSTs that manage a feed:
 register, activate/deactivate, edit the URL, move/clear the cursor, preview
-(dry-run), and trigger a single off-cron harvest. Each mutation does its work and
-returns a 303 back to the monitor page with the outcome in a flash banner, the
-way ``openlibrary/fastapi/tasks.py`` runs the community-projects admin pages.
+(dry-run), trigger a single off-cron harvest, and force a full re-import. Each
+mutation does its work and returns a 303 back to the monitor page with the
+outcome in a flash banner, the way ``openlibrary/fastapi/tasks.py`` runs the
+community-projects admin pages.
 
-Why ``/bookworm`` and not ``/admin/bookworm``: web.py owns ``/admin(?:/.*)?`` as a
-catch-all delegate, so a FastAPI route under ``/admin`` would collide with it.
-The *gate* still matches the ``/admin`` pages' gate -- membership of the ``admin``
-usergroup -- it is only the URL prefix that differs.
+The page sits with the other ``/imports/*`` admin surfaces (``/imports/batches``);
+``conf/generate_fastapi_routes`` lists these FastAPI routes so the gateway sends
+``/imports/feeds*`` to FastAPI rather than web.py. The *gate* matches the
+``/admin`` pages' gate -- membership of the ``admin`` usergroup.
 
 Two safety rules this module enforces explicitly:
 
@@ -44,6 +45,7 @@ from openlibrary.bookworm.registry import (
     STATUS_PENDING,
     FeedRegistry,
 )
+from openlibrary.core.imports import IMPORT_ITEM_STATUSES
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
@@ -57,7 +59,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("openlibrary.fastapi.bookworm")
 
-FEEDS_PATH = "/bookworm/feeds"
+FEEDS_PATH = "/imports/feeds"
 
 # How many pages a dry-run preview fetches. Bounded so the request returns
 # quickly -- and, being a dry run, it never advances the cursor regardless.
@@ -130,6 +132,7 @@ class FeedView:
     id_strategy: str
     cursor_style: str
     auth_config_key: str | None
+    force_full_reimport: bool
     stats: admin.FeedRunStats
 
 
@@ -152,6 +155,7 @@ async def _load_feed_views() -> list[FeedView]:
             id_strategy=feed.id_strategy,
             cursor_style=feed.cursor_style,
             auth_config_key=feed.auth_config_key,
+            force_full_reimport=feed.force_full_reimport,
             stats=stats.get(batch_by_feed[feed.id], admin.FeedRunStats()),
         )
         for feed in feeds
@@ -164,12 +168,14 @@ async def feeds_page() -> SitePage:
     feeds = await _load_feed_views()
     body = render_jinja_template(
         "bookworm/feeds.html.jinja",
+        nav={"path": FEEDS_PATH, "is_admin": True},
         feeds=feeds,
+        statuses=IMPORT_ITEM_STATUSES,
         cursor_styles=[CURSOR_MODIFIED_SINCE, CURSOR_CLIENT],
         active_status=STATUS_ACTIVE,
         pending_status=STATUS_PENDING,
     )
-    return SitePage(body, page=PageMeta(title=_("BookWorm Feed Registry")))
+    return SitePage(body, page=PageMeta(title=_("BookWorm Feed Registry"), cssfile="admin", robots="noindex"))
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +196,7 @@ async def _get_feed_or_404(feed_id: int) -> FeedRegistry:
     return feed
 
 
-@pages.post("/bookworm/feeds/register")
+@pages.post("/imports/feeds/register")
 async def register_feed(
     _csrf: CsrfGuard,
     provider_name: Annotated[str, Form()],
@@ -233,7 +239,7 @@ async def register_feed(
     return _redirect_with_flash("note", _("Registered %(name)s (#%(id)s) as pending.") % {"name": provider_name, "id": feed.id})
 
 
-@pages.post("/bookworm/feeds/{feed_id}/status")
+@pages.post("/imports/feeds/{feed_id}/status")
 async def set_feed_status(
     _csrf: CsrfGuard,
     feed_id: int,
@@ -249,7 +255,7 @@ async def set_feed_status(
     return _redirect_with_flash("note", _("Deactivated %(name)s; scheduled runs will skip it.") % {"name": feed.provider_name})
 
 
-@pages.post("/bookworm/feeds/{feed_id}/url")
+@pages.post("/imports/feeds/{feed_id}/url")
 async def edit_feed_url(
     _csrf: CsrfGuard,
     feed_id: int,
@@ -277,7 +283,7 @@ async def edit_feed_url(
     return _redirect_with_flash("note", _("Updated the URL for %(name)s (cursor preserved).") % {"name": feed.provider_name})
 
 
-@pages.post("/bookworm/feeds/{feed_id}/cursor")
+@pages.post("/imports/feeds/{feed_id}/cursor")
 async def edit_feed_cursor(
     _csrf: CsrfGuard,
     feed_id: int,
@@ -297,7 +303,34 @@ async def edit_feed_cursor(
     return _redirect_with_flash("note", _("Set the cursor for %(name)s to %(date)s.") % {"name": feed.provider_name, "date": parsed.date().isoformat()})
 
 
-@pages.post("/bookworm/feeds/{feed_id}/preview")
+@pages.post("/imports/feeds/{feed_id}/reimport")
+async def reimport_feed(
+    _csrf: CsrfGuard,
+    feed_id: int,
+) -> Response:
+    """Force a full re-import: clear the feed's batch and cursor, flag the next run.
+
+    Distinct from clearing the cursor: that re-fetches from the start, but the
+    unchanged-acquisitions gate still drops every record already in the catalog.
+    This also empties the feed's import batch and sets
+    :data:`~openlibrary.bookworm.registry.FORCE_FULL_REIMPORT`, so the next
+    harvest re-stages every record and then clears the flag.
+    """
+    feed = await _get_feed_or_404(feed_id)
+    cleared = await admin.reset_feed(feed)
+    return _redirect_with_flash(
+        "note",
+        ungettext(
+            "Cleared %(n)s record from %(name)s; its next harvest re-imports the whole feed.",
+            "Cleared %(n)s records from %(name)s; its next harvest re-imports the whole feed.",
+            cleared,
+            n=cleared,
+            name=feed.provider_name,
+        ),
+    )
+
+
+@pages.post("/imports/feeds/{feed_id}/preview")
 async def preview_feed(
     _csrf: CsrfGuard,
     feed_id: int,
@@ -322,7 +355,7 @@ async def preview_feed(
     )
 
 
-@pages.post("/bookworm/feeds/{feed_id}/harvest")
+@pages.post("/imports/feeds/{feed_id}/harvest")
 async def trigger_feed_harvest(
     _csrf: CsrfGuard,
     feed_id: int,
