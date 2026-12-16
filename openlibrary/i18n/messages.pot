@@ -7496,7 +7496,7 @@ msgstr ""
 msgid "Add this tag now"
 msgstr ""
 
-#: openlibrary/fastapi/tags.py openlibrary/plugins/upstream/addtag.py type/tag/index.html.jinja
+#: openlibrary/fastapi/tags.py type/tag/index.html.jinja
 msgid "Tags"
 msgstr ""
 
