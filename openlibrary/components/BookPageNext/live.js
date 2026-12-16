@@ -286,7 +286,13 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', pa
     const doc = search.docs[0] || {};
     const authorKey = doc.author_key?.[0] || work.authors?.[0]?.author?.key?.split('/').pop() || '';
 
-    const editions = editionPage.entries.map((raw, i) => normalizeEdition(raw, i, uiLang, partners)).sort((a, b) => (a.year || 9999) - (b.year || 9999));
+    const { entries } = editionPage;
+    // A work with more editions than one request returns may leave out the one the page was opened on.
+    if (editionKey && !entries.some(raw => raw.key === editionKey)) {
+        const raw = await getJsonOr(`${base}${editionKey}.json`, null);
+        if (raw) entries.push(raw);
+    }
+    const editions = entries.map((raw, i) => normalizeEdition(raw, i, uiLang, partners)).sort((a, b) => (a.year || 9999) - (b.year || 9999));
     editions.forEach((edition, idx) => {
         edition.idx = idx;
     });
@@ -303,25 +309,22 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', pa
     const total = doc.edition_count || editionPage.size || editions.length;
     const langs = languageCounts(editions, uiLang);
     const readerLang = marcLanguage(uiLang);
-    const opened = editionKey ? editions.find(e => `/books/${e.key}` === editionKey) : null;
-    const best = opened
-        ? opened.idx
-        : pickBestEdition(
-              editions.map(e => editionForReader(e, printDisabled)),
-              readerLang
-          );
-    const bestEdition = best === null ? null : editionForReader(editions[best], printDisabled);
+    const readerEditions = editions.map(e => editionForReader(e, printDisabled));
+    const opened = readerEditions.find(e => `/books/${e.key}` === editionKey) || null;
+    const best = pickBestEdition(readerEditions, readerLang);
+    const bestEdition = readerEditions[best] || null;
+    const offered = opened || bestEdition;
     const description = cleanDescription(work.description);
     const firstSentence =
-        text(work.first_sentence) || bestEdition?.firstSentence || editions.find(e => e.lang === readerLang && e.firstSentence)?.firstSentence || '';
-    const pages = doc.number_of_pages_median || bestEdition?.pages || null;
+        text(work.first_sentence) || offered?.firstSentence || editions.find(e => e.lang === readerLang && e.firstSentence)?.firstSentence || '';
+    const pages = doc.number_of_pages_median || offered?.pages || null;
     const lexile = doc.lexile?.[0] || null;
     const hours = pages ? Math.max(1, Math.round((pages * 275) / 250 / 60)) : null;
     const dist = ratings?.counts || null;
     const ratingCount = ratings?.summary?.count || doc.ratings_count || 0;
     const counts = shelves?.counts || {};
     const librivox = doc.id_librivox?.[0];
-    const readable = bestEdition && isReadable(bestEdition);
+    const readable = offered && isReadable(offered);
 
     return {
         id: 'live',
@@ -333,7 +336,7 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', pa
         authorYears: '',
         year: doc.first_publish_year || editions.find(e => e.year)?.year || null,
         kindLine: '',
-        cover: work.covers?.find(id => id > 0) || doc.cover_i || bestEdition?.cover || null,
+        cover: work.covers?.find(id => id > 0) || doc.cover_i || offered?.cover || null,
         pages,
         rating: ratingCount ? { avg: Math.round((ratings?.summary?.average || doc.ratings_average || 0) * 100) / 100, count: ratingCount, dist } : null,
         counts: {
@@ -352,7 +355,8 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en', pa
         fit: null,
         pulse: null,
         best,
-        bestWhy: opened ? LIVE.openedEdition : bestEdition ? LIVE.bestWhy(bestEdition.lang === readerLang, bestEdition.avail) : '',
+        opened: opened?.idx ?? null,
+        bestWhy: bestEdition ? LIVE.bestWhy(bestEdition.lang === readerLang, bestEdition.avail) : '',
         route: {},
         listen: librivox
             ? { title: LIVE.listenFree, detail: LIVE.librivoxDetail, action: LIVE.play, href: `https://librivox.org/${librivox}`, tag: 'catalog' }

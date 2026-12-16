@@ -53,6 +53,7 @@ export const S = {
     readerLanguage: _('Reader language'),
     provenance: _('Show where each piece comes from'),
     notifySwitch: _('Show “Notify me” (not connected yet)'),
+    tintSwitch: _('Blue edition card'),
     backToCurrent: _('Back to the current page'),
 
     iOwn: _('I own this'),
@@ -82,9 +83,7 @@ export const S = {
     borrow: _('Borrow'),
     readSub: _('Public domain. No account and no waitlist.'),
     borrowSub: _('Free with an Open Library account. One-hour loan, renewable.'),
-    cannotRead: _('This edition cannot be read here yet.'),
     cannotWait: _('Every copy of this edition is on loan right now.'),
-    cannotNone: _('This edition is in the catalog but has not been scanned.'),
     noEditions: _('No editions of this book are in the catalog yet.'),
     readLoan: _('Read'),
     listen: _('Listen free'),
@@ -110,10 +109,6 @@ export const S = {
 
     forMe: _('Is it for me?'),
     howItBegins: _('How it begins'),
-    lockedNote: _(
-        'For books in copyright the page shows the opening sentence only. The rest of the first page appears here for public-domain books, and once you have the book on loan.'
-    ),
-    firstSentenceNote: _('The highlighted line is the first sentence.'),
     levelHeading: _('Reading level and difficulty'),
     lexileMeasure: _('Lexile measure'),
     fleschKincaid: _('Flesch-Kincaid'),
@@ -363,7 +358,6 @@ export const LIVE = {
     contentsNote: year => fmt(_('From the catalog record of the %(year)s edition.'), { year }),
     aboutHours: n => fmt(ngettext('About %(count)s hour', 'About %(count)s hours', n), { count: n }),
     fromPages: pages => fmt(_('Estimated from %(pages)s pages'), { pages }),
-    openedEdition: _('This is the edition you opened.'),
     bestWhy: (inLanguage, avail) => {
         if (avail === 'read') return inLanguage ? _('In your language and free to read now.') : _('Free to read now.');
         if (avail === 'listen') return inLanguage ? _('In your language and free to listen to now.') : _('Free to listen to now.');

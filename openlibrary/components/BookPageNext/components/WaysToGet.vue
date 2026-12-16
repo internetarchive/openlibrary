@@ -1,9 +1,9 @@
 <script setup>
 import { computed, inject } from 'vue';
 
-import { canOpen, coverUrl, formatNumber, isReadable, languageName, openHref, publicDomainDate } from '../book.js';
+import { canOpen, coverUrl, formatNumber, isReadable, languageName, openHref, publicDomainDate, workHref } from '../book.js';
 import { DEMO_ES } from '../fixtures.js';
-import { F, S } from '../strings.js';
+import { F, LIVE, S } from '../strings.js';
 import EditionAccess from './EditionAccess.vue';
 import NotifyMe from './NotifyMe.vue';
 import ProvTag from './ProvTag.vue';
@@ -14,6 +14,7 @@ const edition = computed(() => store.edition);
 const canRead = computed(() => !!edition.value && isReadable(edition.value));
 const num = n => formatNumber(n, store.uiLang);
 
+const opened = computed(() => store.showsOpened);
 const picked = computed(() => store.pickedEdition !== null);
 const routed = computed(() => !picked.value && store.routedEdition !== null);
 // The demo books carry hand-written Spanish for the language-routing story.
@@ -21,21 +22,34 @@ const authoredRoute = computed(() => book.value.route[store.readerMarc] || null)
 const spanishDemo = computed(() => !!authoredRoute.value && store.readerMarc === 'spa');
 
 const label = computed(() => {
+    if (opened.value) return '';
     if (picked.value) return S.yourEdition;
     if (routed.value) return spanishDemo.value ? DEMO_ES.edition : S.languageEdition;
     return S.bestEdition;
 });
 
 const why = computed(() => {
+    if (opened.value) return '';
     if (picked.value) return S.whyPicked;
     if (routed.value) return S.whyLanguage;
     return book.value.bestWhy;
 });
 
-const title = computed(() => {
-    const e = edition.value;
+function titleOf(e) {
     if (e.publisher && e.year) return F.editionTitle(e.publisher, e.year);
     return e.publisher || (e.year ? String(e.year) : e.title);
+}
+
+const better = computed(() => {
+    const e = store.betterEdition;
+    if (!e) return null;
+    const inLanguage = e.lang === store.readerMarc;
+    return {
+        title: titleOf(e),
+        href: workHref(`/books/${e.key}`, { demo: book.value.demo }),
+        language: inLanguage ? '' : e.langName,
+        why: LIVE.bestWhy(inLanguage, e.avail)
+    };
 });
 
 const meta = computed(() => {
@@ -52,7 +66,7 @@ const publicDomain = computed(() => {
 const route = computed(() => {
     const code = store.readerMarc;
     const best = store.editions[book.value.best];
-    if (code === 'eng' || !best || best.lang === code) return null;
+    if (code === 'eng' || !best || best.lang === code || (opened.value && edition.value.lang === code)) return null;
     const language = languageName(code, store.uiLang);
     const inLanguage = store.editions.filter(e => e.lang === code);
     const readable = inLanguage.filter(isReadable).length;
@@ -112,17 +126,24 @@ function showLanguage(code) {
         </div>
 
         <p v-if="!edition" class="bpn-sub">{{ S.noEditions }}</p>
-        <div v-else class="bpn-get__main">
+        <div v-else class="bpn-get__main" :class="{ 'bpn-get__main--tinted': store.tintOffer }">
             <div class="bpn-get__edition">
-                <img v-if="edition.cover" class="bpn-cover bpn-get__cover" :src="coverUrl(edition.cover)" alt="" />
+                <!-- The hero shows this same cover. -->
+                <img v-if="edition.cover && !opened" class="bpn-cover bpn-get__cover" :src="coverUrl(edition.cover)" alt="" />
                 <div>
-                    <div class="bpn-overline bpn-get__label">{{ label }}</div>
-                    <div class="bpn-get__title">{{ title }}</div>
+                    <div v-if="label" class="bpn-overline bpn-get__label">{{ label }}</div>
+                    <div class="bpn-get__title">{{ titleOf(edition) }}</div>
                     <div class="bpn-meta">{{ meta }}</div>
                 </div>
             </div>
             <p class="bpn-meta">{{ why }} <button class="bpn-link" @click="store.showEditions()">{{ S.changeEdition }}</button></p>
             <EditionAccess :edition="edition" large />
+            <div v-if="better" class="bpn-get__better">
+                <div class="bpn-overline bpn-get__label">{{ S.bestEdition }}</div>
+                <a :href="better.href">{{ better.title }}</a>
+                <div v-if="better.language" class="bpn-meta">{{ better.language }}</div>
+                <div v-if="better.why" class="bpn-meta">{{ better.why }}</div>
+            </div>
             <div v-if="publicDomain" class="bpn-get__domain">
                 <div class="bpn-get__title"><ol-icon name="calendar" size="sm" /> {{ F.publicDomain(publicDomain) }}</div>
                 <p class="bpn-meta">{{ F.publicDomainWhy(book.year) }}</p>
@@ -223,6 +244,9 @@ function showLanguage(code) {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-md);
+}
+
+.bpn-get__main--tinted {
     padding: var(--spacing-lg);
     border-radius: var(--border-radius-card);
     background: var(--color-primary-subtle);
@@ -249,6 +273,7 @@ function showLanguage(code) {
     color: var(--color-text-heading);
 }
 
+.bpn-get__better,
 .bpn-get__domain {
     display: flex;
     flex-direction: column;

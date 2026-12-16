@@ -181,11 +181,11 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--spacing-2xs) var(--spacing-xs);
+    gap: var(--spacing-xs);
 }
 
 .bpn-hero__kind .bpn-overline {
-    margin-inline-end: var(--spacing-2xs);
+    flex-basis: 100%;
 }
 
 .bpn-series {

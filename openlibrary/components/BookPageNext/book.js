@@ -124,6 +124,9 @@ export function accessFor(edition, actions, options) {
     return { kind, href: kind && openHref(edition, options), provider: edition.partner || null, loan: null, waitlist: null };
 }
 
+/** Whether accessFor's answer lets the reader have the whole book now, which a preview or a checked-out copy doesn't. */
+export const opensNow = access => access.kind in OPENED_KIND;
+
 /** Full calendar years a US copyright lasts for a book of this age, after the year it was published. */
 const US_COPYRIGHT_YEARS = 95;
 

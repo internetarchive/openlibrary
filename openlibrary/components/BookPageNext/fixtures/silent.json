@@ -115,7 +115,7 @@
     },
     "listen": {
         "title": "Audiobook, about 10½ hours",
-        "detail": "Nothing to stream here yet. Your library has the audiobook.",
+        "detail": "Your library has the audiobook.",
         "action": "Find it",
         "tag": "sample"
     },

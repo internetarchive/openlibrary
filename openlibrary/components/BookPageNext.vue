@@ -134,6 +134,7 @@ onMounted(() => {
                     :checked="store.showNotify || null"
                     @ol-toggle-change="store.showNotify = $event.detail.checked"
                 />
+                <ol-toggle size="small" :label="S.tintSwitch" :checked="store.tintOffer || null" @ol-toggle-change="store.tintOffer = $event.detail.checked" />
                 <ProvTag kind="catalog" />
                 <ProvTag kind="text" />
                 <ProvTag kind="sample" />
@@ -191,7 +192,7 @@ onMounted(() => {
     box-sizing: border-box;
     max-width: calc(1240px + 2 * var(--spacing-page-gutter));
     margin-inline: auto;
-    padding: var(--spacing-lg) var(--spacing-page-gutter) var(--spacing-6xl);
+    padding: var(--spacing-3xl) var(--spacing-page-gutter) var(--spacing-6xl);
     font-family: var(--font-family-body);
     font-size: var(--font-size-body-medium);
     font-weight: var(--font-weight-regular);
@@ -200,6 +201,12 @@ onMounted(() => {
     text-align: start;
     /* A step up from the site's medium, so the small caps hold their own beside the serif figures. */
     --font-weight-overline: var(--font-weight-semibold);
+}
+
+@media (max-width: 767px) {
+    .bpn {
+        padding-block-start: var(--spacing-2xl);
+    }
 }
 
 .bpn *,

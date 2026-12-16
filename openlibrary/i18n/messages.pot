@@ -8587,6 +8587,10 @@ msgid "Show “Notify me” (not connected yet)"
 msgstr ""
 
 #: BookPageNext/strings.js
+msgid "Blue edition card"
+msgstr ""
+
+#: BookPageNext/strings.js
 msgid "Back to the current page"
 msgstr ""
 
@@ -8675,15 +8679,7 @@ msgid "Free with an Open Library account. One-hour loan, renewable."
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "This edition cannot be read here yet."
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "Every copy of this edition is on loan right now."
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "This edition is in the catalog but has not been scanned."
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -8740,14 +8736,6 @@ msgstr ""
 
 #: BookPageNext/strings.js
 msgid "How it begins"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "For books in copyright the page shows the opening sentence only. The rest of the first page appears here for public-domain books, and once you have the book on loan."
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "The highlighted line is the first sentence."
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9440,10 +9428,6 @@ msgstr[1] ""
 #: BookPageNext/strings.js
 #, python-format
 msgid "Estimated from %(pages)s pages"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "This is the edition you opened."
 msgstr ""
 
 #: BookPageNext/strings.js

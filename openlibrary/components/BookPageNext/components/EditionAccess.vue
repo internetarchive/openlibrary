@@ -44,15 +44,11 @@ const inLine = computed(() => {
     return size ? F.waitlistSize(num(size)) : S.waitlistEmpty;
 });
 
-const closedNote = computed(() => {
-    if (waitlist.value || access.value.kind === 'checked_out') return S.cannotWait;
-    if (props.edition.avail === 'wait') return S.cannotWait;
-    return props.edition.ocaid ? S.cannotRead : S.cannotNone;
-});
+const onLoan = computed(() => !!waitlist.value || access.value.kind === 'checked_out' || props.edition.avail === 'wait');
 </script>
 
 <template>
-    <div class="bpn-access">
+    <div v-if="opening || onLoan" class="bpn-access">
         <template v-if="opening">
             <ol-button
                 variant="primary"
@@ -76,7 +72,7 @@ const closedNote = computed(() => {
         </template>
 
         <template v-else>
-            <p class="bpn-meta">{{ closedNote }}</p>
+            <p class="bpn-meta">{{ S.cannotWait }}</p>
             <template v-if="waitlist">
                 <ol-button v-if="!signedIn" full-width :href="loginHref">{{ S.joinWaitlist }}</ol-button>
                 <form v-else method="post" :action="waitlist.url">

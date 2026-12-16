@@ -259,6 +259,47 @@ describe('cover', () => {
     });
 });
 
+describe('an edition opened on its own page', () => {
+    const edition = (idx, avail, lang = 'eng') => ({ idx, key: `OL${idx}M`, avail, lang });
+    const storeWith = (editions, { opened = 0, best = 1 } = {}) => {
+        const store = createStore({ workKey: '/works/OL1W' });
+        store.liveBook = { id: 'live', opened, best, editions: { list: editions } };
+        return store;
+    };
+
+    test('stays on offer when a readable one is in the reader language', () => {
+        const store = storeWith([edition(0, 'read', 'fre'), edition(1, 'borrow')], { best: 0 });
+        expect(store.routedEdition).toBe(1);
+        expect(store.edition.idx).toBe(0);
+        expect(store.betterEdition).toBeNull();
+    });
+
+    test('points to a readable one when it cannot be read', () => {
+        expect(storeWith([edition(0, 'none'), edition(1, 'borrow')]).betterEdition.idx).toBe(1);
+    });
+
+    test.each([
+        ['it can be read too', [edition(0, 'borrow'), edition(1, 'read')]],
+        ['the best one cannot be read either', [edition(0, 'none'), edition(1, 'wait')]]
+    ])('points nowhere when %s', (_name, editions) => {
+        expect(storeWith(editions).betterEdition).toBeNull();
+    });
+
+    test('points nowhere when the reader has it on loan', () => {
+        const store = storeWith([edition(0, 'wait'), edition(1, 'borrow')]);
+        store.actions.OL0M = { access: { kind: 'read', loan: {} } };
+        expect(store.betterEdition).toBeNull();
+    });
+
+    test('gives way to one the reader picks', () => {
+        const store = storeWith([edition(0, 'none'), edition(1, 'borrow')]);
+        store.myEdition.live = 1;
+        expect(store.edition.idx).toBe(1);
+        expect(store.showsOpened).toBe(false);
+        expect(store.betterEdition).toBeNull();
+    });
+});
+
 describe('reading state', () => {
     const KEY = '/works/OL1W';
     const answer = (body, ok = true) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, status: ok ? 200 : 500, json: async () => body }));

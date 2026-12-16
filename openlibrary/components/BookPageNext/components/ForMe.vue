@@ -7,7 +7,12 @@ import ProvTag from './ProvTag.vue';
 
 const store = inject('bookPage');
 const book = computed(() => store.book);
-const shown = computed(() => !!(book.value.taste || book.value.level || book.value.fit || book.value.pulse));
+// Reading time alone doesn't earn the card: the hero's facts row already shows it.
+const hasLevel = computed(() => {
+    const level = book.value.level;
+    return !!(level && (level.lexile || level.fk || level.meters.length));
+});
+const shown = computed(() => !!(book.value.taste || hasLevel.value || book.value.fit || book.value.pulse));
 const tasteHref = computed(() => (store.edition && isReadable(store.edition) ? openHref(store.edition, { demo: book.value.demo }) : null));
 // The Lexile scale runs from about 200L to 1600L.
 const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.level.lexile - 200) / 1400) * 100)));
@@ -25,27 +30,20 @@ const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.leve
                 <div class="bpn-taste bpn-serif">
                     <p v-if="book.taste.epigraph" class="bpn-taste__epigraph">{{ book.taste.epigraph }}</p>
                     <template v-if="book.taste.mode === 'full'">
-                        <p>
-                            <span class="bpn-taste__first">{{ book.taste.first }}</span>
-                        </p>
+                        <p>{{ book.taste.first }}</p>
                         <p v-for="(paragraph, i) in book.taste.rest" :key="i" class="bpn-taste__rest">{{ paragraph }}</p>
                     </template>
-                    <template v-else>
-                        <p class="bpn-taste__solo">
-                            <span class="bpn-taste__first">{{ book.taste.first }}</span>
-                        </p>
-                        <p class="bpn-taste__locked">{{ S.lockedNote }}</p>
-                    </template>
+                    <p v-else class="bpn-taste__solo">{{ book.taste.first }}</p>
                 </div>
                 <div class="bpn-card__head">
-                    <span class="bpn-sub">{{ book.taste.source }}. {{ S.firstSentenceNote }}</span>
+                    <span class="bpn-sub">{{ book.taste.source }}</span>
                     <ol-button v-if="book.taste.cta && tasteHref" :href="tasteHref">{{ book.taste.cta }}</ol-button>
                 </div>
             </div>
 
-            <div v-if="book.level" class="bpn-card bpn-card--narrow">
+            <div v-if="hasLevel" class="bpn-card bpn-card--narrow">
                 <h3>{{ S.levelHeading }}</h3>
-                <div class="bpn-level__figures">
+                <div v-if="book.level.lexile || book.level.fk" class="bpn-level__figures">
                     <div v-if="book.level.lexile" class="bpn-level__figure">
                         <span class="bpn-figure">{{ book.level.lexile }}L</span>
                         <span class="bpn-sub">{{ S.lexileMeasure }}</span>
@@ -166,13 +164,6 @@ const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.leve
     color: var(--color-text-secondary);
 }
 
-.bpn-taste__first {
-    padding-block: var(--spacing-3xs);
-    background: var(--color-warning-bg);
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-}
-
 .bpn-taste__rest {
     text-indent: 1.4em;
 }
@@ -180,16 +171,6 @@ const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.leve
 .bpn-taste__solo {
     font-size: var(--font-size-title-large);
     line-height: var(--line-height-normal);
-}
-
-.bpn-taste__locked {
-    margin-block-start: auto;
-    padding-block-start: var(--spacing-lg);
-    border-block-start: 1px dashed var(--color-border-muted);
-    font-family: var(--font-family-body);
-    font-size: var(--font-size-body-small);
-    line-height: var(--line-height-normal);
-    color: var(--color-text-secondary);
 }
 
 .bpn-level__figures {
@@ -259,7 +240,6 @@ const lexilePercent = computed(() => Math.max(0, Math.min(100, ((book.value.leve
     display: flex;
     align-items: center;
     gap: var(--spacing-sm);
-    margin-block-start: auto;
     padding-block-start: var(--spacing-md);
     border-block-start: var(--border-divider);
     color: var(--color-text-secondary);
