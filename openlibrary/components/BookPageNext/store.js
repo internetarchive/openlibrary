@@ -21,7 +21,7 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
         failed: false,
         // The ribbon's reader-language switch: 'en' or 'es'.
         lang: (uiLang || 'en').startsWith('es') ? 'es' : 'en',
-        tab: 'inside',
+        tab: 'details',
         // Per-book choices, keyed by book id so switching demos keeps them apart.
         myEdition: {},
         owned: {},

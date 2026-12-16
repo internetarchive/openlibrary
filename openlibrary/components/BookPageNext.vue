@@ -46,12 +46,12 @@ const tabs = computed(() => {
     const b = book.value;
     if (!b) return [];
     return [
+        { id: 'details', label: D.tab, show: b.editions.list.length > 0 },
         { id: 'inside', label: S.tabInside, show: true },
         { id: 'cast', label: b.cast?.tabLabel, show: !!b.cast },
         { id: 'editions', label: S.tabEditions, show: b.editions.list.length > 0 },
         { id: 'reception', label: S.tabReception, show: !!(b.rating?.dist || b.honours || b.reviews || b.quotes) },
-        { id: 'more', label: S.tabMore, show: !!(b.series.length || b.recs.items.length || store.lists[b.workKey]?.items.length || b.adaptations) },
-        { id: 'details', label: D.tab, show: b.editions.list.length > 0 }
+        { id: 'more', label: S.tabMore, show: !!(b.series.length || b.recs.items.length || store.lists[b.workKey]?.items.length || b.adaptations) }
     ].filter(tab => tab.show);
 });
 
