@@ -29,7 +29,6 @@ from openlibrary import accounts  # noqa: F401 side effects may be needed
 from openlibrary.contribute import book_page
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import lending
-from openlibrary.core.experiments import BOOK_PAGE_NEXT
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.upstream import (
     addbook,
@@ -144,7 +143,7 @@ class view(core.view):
         if not path.startswith(("/works/", "/books/")):
             return core.view.GET(self, path)
 
-        i = web.input(v=None)
+        i = web.input(v=None, next=None)
         if i.v is not None and safeint(i.v, None) is None:
             raise web.seeother(web.changequery(v=None))
 
@@ -152,7 +151,8 @@ class view(core.view):
         if p is None or p.type.key not in ("/type/work", "/type/edition"):
             return core.view.GET(self, path)
 
-        if web.ctx.get("experiments", {}).get(BOOK_PAGE_NEXT) == "treatment" and (next_page := render_book_page_next(p)):
+        # ?next, with or without a value, is the only way in to the prototype book page.
+        if i.next is not None and (next_page := render_book_page_next(p)):
             return next_page
 
         # context.user avoids a second, non-memoized get_user() round-trip.

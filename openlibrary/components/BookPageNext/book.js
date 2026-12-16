@@ -5,8 +5,7 @@
 import CONFIGS from '../configs.js';
 
 /** The query parameter that switches a book page to this view. */
-export const TOGGLE_PARAM = 'experiment_Book_Page_Next';
-export const TOGGLE_VALUE = 'treatment';
+export const TOGGLE_PARAM = 'next';
 
 /** Open Library's interface language codes mapped to the MARC codes editions carry. */
 const MARC_LANGUAGE = {
@@ -60,7 +59,7 @@ export function coverUrl(id, size = 'M') {
 export function workHref(key, { demo = false } = {}) {
     const local = /(^|\.)openlibrary\.org$/.test(location.hostname) || !demo;
     const base = local ? CONFIGS.OL_BASE_BOOKS : `https://${CONFIGS.OL_BASE_PUBLIC}`;
-    return `${base}${key}?${TOGGLE_PARAM}=${TOGGLE_VALUE}`;
+    return `${base}${key}?${TOGGLE_PARAM}`;
 }
 
 export function readerHref(ocaid) {

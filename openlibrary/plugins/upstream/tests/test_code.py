@@ -402,9 +402,8 @@ class TestViewModeRoutingIsolation:
             ),
         ],
     )
-    def test_book_page_next_treatment_renders_the_prototype(self, path, page, expected, monkeypatch):
-        monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "demo": "dune"}))
-        monkeypatch.setattr(web.ctx, "experiments", {"Book_Page_Next": "treatment"}, raising=False)
+    def test_next_param_renders_the_prototype(self, path, page, expected, monkeypatch):
+        monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": "", "demo": "dune"}))
         monkeypatch.setattr(web.ctx, "lang", "es", raising=False)
         monkeypatch.delitem(code.context, "robots", raising=False)
         mock_component = Mock(return_value=Markup("<ol-book-page-next></ol-book-page-next>"))
@@ -421,9 +420,8 @@ class TestViewModeRoutingIsolation:
         assert result.title == str(code.escape(page.title))
         assert code.context["robots"] == "noindex,nofollow"
 
-    def test_book_page_next_treatment_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
-        self._mock_web_input(monkeypatch)
-        monkeypatch.setattr(web.ctx, "experiments", {"Book_Page_Next": "treatment"}, raising=False)
+    def test_next_param_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
+        monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": ""}))
         page = web.storage(key="/books/OL1M", type=web.storage(key="/type/edition"), title="Orphan", works=[])
         mock_render = Mock(return_value="rendered")
         monkeypatch.setattr(code.render, "viewpage", mock_render, raising=False)
