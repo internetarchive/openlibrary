@@ -70,7 +70,7 @@ const reasons = computed(() => {
     const access = isReadable(e) ? S.readableNow : { listen: S.listenNow, wait: S.onLoanNow }[e.avail] || S.libraryOnly;
     return [
         { text: inLanguage ? S.inYourLanguage : F.inLanguage(e.langName), good: inLanguage },
-        e.partner ? null : { text: e.ocaid ? S.scannedYes : S.scannedNo, good: !!e.ocaid },
+        e.ocaid && !e.partner ? { text: S.scannedYes, good: true } : null,
         { text: access, good: canOpen(e) }
     ].filter(Boolean);
 });
@@ -203,7 +203,7 @@ function setFilter(key, value) {
                             <td>{{ e.format || S.notRecorded }}</td>
                             <td>{{ e.pages || S.notRecorded }}</td>
                             <td>
-                                <span class="bpn-badge" :class="{ 'bpn-badge--ok': canOpen(e) }">{{ AVAIL[e.avail] }}</span>
+                                <span v-if="AVAIL[e.avail]" class="bpn-badge" :class="{ 'bpn-badge--ok': canOpen(e) }">{{ AVAIL[e.avail] }}</span>
                             </td>
                         </tr>
                     </tbody>

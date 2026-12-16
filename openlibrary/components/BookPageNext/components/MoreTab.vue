@@ -16,8 +16,7 @@ const seriesNote = series =>
         .filter(Boolean)
         .join(' ');
 const hasSpecial = access => store.printDisabled && access === 'printdisabled';
-const canGet = access => access === 'public' || access === 'borrowable' || hasSpecial(access);
-const accessLabel = access => (hasSpecial(access) ? S.special : ACCESS[access] || ACCESS.no_ebook);
+const accessLabel = access => (hasSpecial(access) ? S.special : ACCESS[access]);
 </script>
 
 <template>
@@ -41,7 +40,7 @@ const accessLabel = access => (hasSpecial(access) ? S.special : ACCESS[access] |
                         <span class="bpn-serif bpn-more__title">{{ item.title }}</span>
                         <span class="bpn-sub">{{ item.year }}</span>
                         <span v-if="item.here" class="bpn-badge bpn-badge--info">{{ S.youAreHere }}</span>
-                        <span v-else class="bpn-badge" :class="{ 'bpn-badge--ok': canGet(item.access) }">{{ accessLabel(item.access) }}</span>
+                        <span v-else-if="accessLabel(item.access)" class="bpn-badge bpn-badge--ok">{{ accessLabel(item.access) }}</span>
                     </a>
                 </div>
             </div>
@@ -62,8 +61,8 @@ const accessLabel = access => (hasSpecial(access) ? S.special : ACCESS[access] |
                         <span class="bpn-serif bpn-more__title">{{ rec.title }}</span>
                         <span class="bpn-sub">{{ [rec.author, rec.year].filter(Boolean).join(', ') }}</span>
                         <span v-if="rec.why" class="bpn-more__why">{{ rec.why }}</span>
-                        <span class="bpn-more__meta">
-                            <span class="bpn-badge" :class="{ 'bpn-badge--ok': canGet(rec.access) }">{{ accessLabel(rec.access) }}</span>
+                        <span v-if="accessLabel(rec.access) || rec.rating" class="bpn-more__meta">
+                            <span v-if="accessLabel(rec.access)" class="bpn-badge bpn-badge--ok">{{ accessLabel(rec.access) }}</span>
                             <span v-if="rec.rating" class="bpn-sub">{{ F.ratedShort(rec.rating.toFixed(1)) }}</span>
                         </span>
                     </span>

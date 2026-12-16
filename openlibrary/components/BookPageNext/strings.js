@@ -31,16 +31,12 @@ export const AVAIL = {
     borrow: _('Borrow'),
     listen: _('Listen free'),
     wait: _('On loan'),
-    special: _('Special Access'),
-    pd: _('Not yet readable'),
-    none: _('Catalog record only')
+    special: _('Special Access')
 };
 
 export const ACCESS = {
     public: _('Read free'),
-    borrowable: _('Borrow'),
-    printdisabled: _('Not yet readable'),
-    no_ebook: _('Not scanned')
+    borrowable: _('Borrow')
 };
 
 export const S = {
@@ -176,7 +172,6 @@ export const S = {
     undated: _('Undated'),
     inYourLanguage: _('In your language'),
     scannedYes: _('Scanned, with searchable text'),
-    scannedNo: _('Not scanned yet'),
     readableNow: _('Readable now'),
     listenNow: _('Free to listen to now'),
     onLoanNow: _('On loan right now'),

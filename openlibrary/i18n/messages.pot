@@ -8543,18 +8543,6 @@ msgid "Special Access"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Not yet readable"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Catalog record only"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Not scanned"
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "Loading the book…"
 msgstr ""
 
@@ -8944,10 +8932,6 @@ msgstr ""
 
 #: BookPageNext/strings.js
 msgid "Scanned, with searchable text"
-msgstr ""
-
-#: BookPageNext/strings.js
-msgid "Not scanned yet"
 msgstr ""
 
 #: BookPageNext/strings.js
