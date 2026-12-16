@@ -452,7 +452,7 @@ class TestIntegratedBookPageRendering:
             return 0
 
         monkeypatch.setattr("openlibrary.core.observations.fetch_val", fake_fetch_observation_count)
-        monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", lambda **kw: [])
+        monkeypatch.setattr(upstream_models.Work, "_solr_data", {})
 
     def test_work_page_renders_open_lending_state_after_groundtruth_fallback(self, monkeypatch, mock_site, render_template, request_context_fixture):
         request_context_fixture(lang="en")

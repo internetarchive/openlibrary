@@ -25,7 +25,10 @@ from openlibrary.plugins.worksearch.code import (
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.solr.solr_types import SolrDocument
-from openlibrary.utils import dateutil  # noqa: F401 side effects may be needed
+from openlibrary.utils import (
+    dateutil,  # noqa: F401 side effects may be needed
+    uniq,
+)
 from openlibrary.utils.isbn import (
     isbn_10_to_isbn_13,
     isbn_13_to_isbn_10,
@@ -724,32 +727,36 @@ class Work(models.Work):
     ) -> list[Edition]:
         """Get this work's editions sorted by publication year.
 
-        Uses Solr (backed by a 5-minute Valkey cache) to filter and sort
-        edition keys, then hydrates full Edition records via a single DB get_many
-        lookup, falling back to Infogami DB queries if Solr returns no keys or fails.
+        Uses Solr to filter and sort edition keys when the work is indexed,
+        then hydrates full Edition records via a single DB get_many lookup,
+        falling back to Infogami DB queries if the work is not in Solr or Solr fails.
 
         :param bool ebooks_only: filter to editions with readable/borrowable ebooks
         :param int | None limit: max editions to return (None returns all up to 10,000)
         :param list[str] keys: ensure specific edition keys are included
         """
         edition_keys: list[str] = []
+        query_db = False
         try:
-            edition_keys = list(
-                get_solr_edition_keys_for_work(
+            if self._solr_data:  # Confirms the record is in solr
+                edition_keys = get_solr_edition_keys_for_work(
                     work_key=self.key,
                     ebooks_only=ebooks_only,
                     limit=limit,
                 )
-            )
+            else:
+                query_db = True
         except Exception:
             logger.exception("Failed to fetch Solr edition keys for work %s, falling back to DB", self.key)
+            query_db = True
 
-        if not edition_keys:
+        if query_db:
             edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=limit)
 
         edition_keys.extend(keys or [])
-        editions = site.get().get_many(list(dict.fromkeys(edition_keys)))
-        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+        editions = site.get().get_many(uniq(edition_keys))
+        if query_db:
+            editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
 
         # 2022-03 Once we know the availability-type of editions (e.g. open)
         # via editions-search, we can sidestep get_availability to only
@@ -770,25 +777,30 @@ class Work(models.Work):
         db_query = {"type": "/type/edition", "works": self.key}
         db_query["limit"] = limit or 10000  # type: ignore[assignment]
 
+        try:
+            solr_data = self._solr_data
+        except Exception:
+            solr_data = None
+
         edition_keys: list[str] = []
         if ebooks_only:
-            if self._solr_data:
+            if solr_data:
                 from openlibrary.book_providers import get_book_providers
 
                 # Always use solr data whether it's up to date or not
                 # to determine which providers this book has
                 # We only make additional queries when a
                 # trusted book provider identifier is present
-                for provider in get_book_providers(self._solr_data):
+                for provider in get_book_providers(solr_data):
                     query = {**db_query, **provider.editions_query}
                     edition_keys += site.get().things(query)
             else:
                 db_query["ocaid~"] = "*"
 
         if not edition_keys:
-            solr_is_up_to_date = self._solr_data and self._solr_data.get("edition_key") and len(self._solr_data.get("edition_key")) == self.edition_count
+            solr_is_up_to_date = solr_data and solr_data.get("edition_key") and len(solr_data.get("edition_key")) == self.edition_count
             if solr_is_up_to_date:
-                edition_keys += ["/books/" + olid for olid in self._solr_data.get("edition_key")]
+                edition_keys += ["/books/" + olid for olid in solr_data.get("edition_key")]
             else:
                 # given librarians are probably doing this, show all editions
                 edition_keys += site.get().things(db_query)

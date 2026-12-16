@@ -10,16 +10,13 @@ from infogami.utils import delegate, macro
 from openlibrary.core import db, lending
 from openlibrary.plugins.upstream import code as upstream_code
 from openlibrary.plugins.upstream import utils as upstream_utils
-from openlibrary.plugins.worksearch.code import (
-    _fetch_work_edition_keys_solr,
-    get_solr_edition_keys_for_work,
-)
+from openlibrary.plugins.worksearch.code import get_solr_edition_keys_for_work
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.utils.request_context import site as req_site
 
 
-class TestFetchWorkEditionKeysSolr:
-    """Unit tests for _fetch_work_edition_keys_solr."""
+class TestGetSolrEditionKeysForWork:
+    """Unit tests for get_solr_edition_keys_for_work."""
 
     @patch("openlibrary.plugins.worksearch.code.run_solr_query")
     def test_query_params_and_key_extraction(self, mock_run_solr):
@@ -29,7 +26,7 @@ class TestFetchWorkEditionKeysSolr:
             error=None,
         )
 
-        keys = _fetch_work_edition_keys_solr("/works/OL82536W/", ebooks_only=False, limit=10)
+        keys = get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=10)
 
         assert keys == ["/books/OL1M", "/books/OL2M"]
         args, kwargs = mock_run_solr.call_args
@@ -40,24 +37,24 @@ class TestFetchWorkEditionKeysSolr:
         assert kwargs["sort"] == "new"
         assert kwargs["facet"] is False
         assert kwargs["request_label"] == "WORK_EDITIONS_TABLE"
-        assert ("fq", 'work_key:"OL82536W"') in kwargs["extra_params"]
+        assert ("fq", "work_key:OL82536W") in kwargs["extra_params"]
 
     @patch("openlibrary.plugins.worksearch.code.run_solr_query")
     def test_ebooks_only_adds_filter_query(self, mock_run_solr):
         mock_run_solr.return_value = MagicMock(docs=[], num_found=0, error=None)
 
-        _fetch_work_edition_keys_solr("OL82536W", ebooks_only=True, limit=10)
+        get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=True, limit=10)
 
         _, kwargs = mock_run_solr.call_args
         fqs = kwargs["extra_params"]
-        assert ("fq", 'work_key:"OL82536W"') in fqs
-        assert ("fq", "(has_fulltext:true OR ebook_access:(public OR borrowable OR printdisabled))") in fqs
+        assert ("fq", "work_key:OL82536W") in fqs
+        assert ("fq", "ebook_access:[printdisabled TO *]") in fqs
 
     @patch("openlibrary.plugins.worksearch.code.run_solr_query")
     def test_unbounded_limit_sets_high_rows_fixing_1000_cap(self, mock_run_solr):
         mock_run_solr.return_value = MagicMock(docs=[], num_found=0, error=None)
 
-        _fetch_work_edition_keys_solr("OL82536W", ebooks_only=False, limit=None)
+        get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=None)
 
         _, kwargs = mock_run_solr.call_args
         assert kwargs["rows"] == 10000
@@ -71,44 +68,16 @@ class TestFetchWorkEditionKeysSolr:
         ],
     )
     @patch("openlibrary.plugins.worksearch.code.run_solr_query")
-    def test_solr_failure_raises_to_prevent_cache_poisoning(self, mock_run_solr, num_found, error):
+    def test_solr_failure_raises_on_error_response(self, mock_run_solr, num_found, error):
         mock_run_solr.return_value = MagicMock(docs=[], num_found=num_found, error=error)
 
         with pytest.raises(RuntimeError):
-            _fetch_work_edition_keys_solr("OL82536W", ebooks_only=False, limit=10)
+            get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=10)
 
-
-class TestGetSolrEditionKeysForWork:
-    """Unit tests for cache routing in get_solr_edition_keys_for_work."""
-
-    @patch("openlibrary.plugins.worksearch.code._fetch_work_edition_keys_solr")
-    @patch("openlibrary.plugins.worksearch.code.get_cached_work_edition_keys")
-    def test_bounded_query_uses_cache(self, mock_cached, mock_direct):
-        mock_cached.return_value = ["/books/OL1M"]
-
-        keys = get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=True, limit=10)
-
-        assert keys == ["/books/OL1M"]
-        mock_cached.assert_called_once_with("OL82536W", True, 10, "new")
-        mock_direct.assert_not_called()
-
-    @patch("openlibrary.plugins.worksearch.code._fetch_work_edition_keys_solr")
-    @patch("openlibrary.plugins.worksearch.code.get_cached_work_edition_keys")
-    def test_unbounded_query_bypasses_cache(self, mock_cached, mock_direct):
-        mock_direct.return_value = ["/books/OL1M", "/books/OL2M"]
-
-        keys = get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=None)
-
-        assert keys == ["/books/OL1M", "/books/OL2M"]
-        mock_direct.assert_called_once_with("OL82536W", False, None, "new")
-        mock_cached.assert_not_called()
-
-    @patch("openlibrary.plugins.worksearch.code._fetch_work_edition_keys_solr")
-    @patch("openlibrary.plugins.worksearch.code.get_cached_work_edition_keys")
-    def test_empty_work_key_short_circuits(self, mock_cached, mock_direct):
+    @patch("openlibrary.plugins.worksearch.code.run_solr_query")
+    def test_empty_work_key_short_circuits(self, mock_run_solr):
         assert get_solr_edition_keys_for_work("", ebooks_only=False, limit=10) == []
-        mock_cached.assert_not_called()
-        mock_direct.assert_not_called()
+        mock_run_solr.assert_not_called()
 
 
 class TestWorkGetSortedEditionsRewire:
@@ -143,10 +112,11 @@ class TestWorkGetSortedEditionsRewire:
 
         token = req_site.set(mock_site)
         try:
+            work._solr_data = {"key": work.key}
             work._get_sorted_edition_keys_db = MagicMock()
             monkeypatch.setattr(
                 "openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work",
-                lambda **kw: ["/books/OL1M", "/books/OL2M"],
+                lambda **kw: ["/books/OL2M", "/books/OL1M"],
             )
             monkeypatch.setattr(
                 lending,
@@ -154,33 +124,54 @@ class TestWorkGetSortedEditionsRewire:
                 lambda kind, ids: {i: {"status": "open", "identifier": i, "is_readable": True} for i in ids},
             )
 
-            editions = work.get_sorted_editions(limit=10, keys=["/books/OL3M"])
+            editions = work.get_sorted_editions(limit=10, keys=["/books/OL3M", "/books/OL2M"])
         finally:
             req_site.reset(token)
 
         work._get_sorted_edition_keys_db.assert_not_called()
-        assert [e.key for e in editions] == ["/books/OL3M", "/books/OL2M", "/books/OL1M"]
+        assert [e.key for e in editions] == ["/books/OL2M", "/books/OL1M", "/books/OL3M"]
         by_key = {e.key: e for e in editions}
         # Full Infogami Edition attributes & non-IA identifiers remain intact
         assert by_key["/books/OL1M"].number_of_pages == 250
         assert by_key["/books/OL1M"].availability == {"status": "open", "identifier": "oldia01", "is_readable": True}
         assert by_key["/books/OL2M"].identifiers.get("librivox") == ["12345"]
 
-    def test_falls_back_to_db_when_solr_returns_empty(self, mock_site, monkeypatch):
-        work = mock_site.quicksave("/works/OL82536W", "/type/work", title="Test Work", edition_count=1)
-        mock_site.quicksave("/books/OL2M", "/type/edition", title="DB Edition", works=[{"key": work.key}])
+    def test_does_not_fall_back_to_db_when_work_is_in_solr_and_returns_empty(self, mock_site, monkeypatch):
+        work = mock_site.quicksave("/works/OL82536W", "/type/work", title="Test Work", edition_count=2)
 
         token = req_site.set(mock_site)
         try:
-            work._get_sorted_edition_keys_db = MagicMock(return_value=["/books/OL2M"])
+            work._solr_data = {"key": work.key}
+            work._get_sorted_edition_keys_db = MagicMock(return_value=["/books/OL1M"])
             monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", lambda **kw: [])
+            monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
+
+            editions = work.get_sorted_editions(ebooks_only=True, limit=10)
+        finally:
+            req_site.reset(token)
+
+        assert editions == []
+        work._get_sorted_edition_keys_db.assert_not_called()
+
+    def test_falls_back_to_db_when_work_is_not_in_solr(self, mock_site, monkeypatch):
+        work = mock_site.quicksave("/works/OL82536W", "/type/work", title="Test Work", edition_count=2)
+        mock_site.quicksave("/books/OL1M", "/type/edition", title="Older DB Edition", works=[{"key": work.key}], publish_date="2005")
+        mock_site.quicksave("/books/OL2M", "/type/edition", title="Newer DB Edition", works=[{"key": work.key}], publish_date="2020")
+
+        token = req_site.set(mock_site)
+        try:
+            work._solr_data = None
+            work._get_sorted_edition_keys_db = MagicMock(return_value=["/books/OL1M", "/books/OL2M"])
+            mock_solr = MagicMock()
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", mock_solr)
             monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
 
             editions = work.get_sorted_editions(limit=10)
         finally:
             req_site.reset(token)
 
-        assert [e.key for e in editions] == ["/books/OL2M"]
+        mock_solr.assert_not_called()
+        assert [e.key for e in editions] == ["/books/OL2M", "/books/OL1M"]
         work._get_sorted_edition_keys_db.assert_called_once_with(ebooks_only=False, limit=10)
 
     def test_falls_back_to_db_when_solr_raises_exception(self, mock_site, monkeypatch):
@@ -189,6 +180,7 @@ class TestWorkGetSortedEditionsRewire:
 
         token = req_site.set(mock_site)
         try:
+            work._solr_data = {"key": work.key}
             work._get_sorted_edition_keys_db = MagicMock(return_value=["/books/OL3M"])
 
             def fail_solr(**kw):
@@ -203,6 +195,22 @@ class TestWorkGetSortedEditionsRewire:
 
         assert [e.key for e in editions] == ["/books/OL3M"]
         work._get_sorted_edition_keys_db.assert_called_once_with(ebooks_only=False, limit=10)
+
+    def test_falls_back_to_db_cleanly_when_solr_outage_also_breaks_solr_data(self, mock_site, monkeypatch):
+        work = mock_site.quicksave("/works/OL82536W", "/type/work", title="Test Work", edition_count=1)
+        mock_site.quicksave("/books/OL3M", "/type/edition", title="DB Fallback Edition", works=[{"key": work.key}], ocaid="ia3")
+
+        token = req_site.set(mock_site)
+        try:
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", MagicMock(side_effect=RuntimeError("Solr down")))
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr", MagicMock(side_effect=RuntimeError("Solr down")))
+            monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
+
+            editions = work.get_sorted_editions(ebooks_only=True, limit=10)
+        finally:
+            req_site.reset(token)
+
+        assert [e.key for e in editions] == ["/books/OL3M"]
 
     def test_work_page_renders_solr_key_hydrated_editions_through_real_templates(self, monkeypatch, mock_site, render_template, request_context_fixture):
         from openlibrary.plugins.upstream import models as upstream_models
@@ -248,6 +256,7 @@ class TestWorkGetSortedEditionsRewire:
         monkeypatch.setattr("openlibrary.core.observations.fetch_val", fake_fetch_observation_count)
         monkeypatch.setattr(upstream_code.context, "user", None, raising=False)
         monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {i: {"status": "open", "identifier": i, "is_readable": True} for i in ids})
+        monkeypatch.setattr(upstream_models.Work, "_solr_data", {"key": "/works/OL1W"})
         monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", lambda **kw: ["/books/OL1M"])
 
         html = str(upstream_code.view().GET("/works/OL1W"))
