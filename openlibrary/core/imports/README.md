@@ -494,6 +494,36 @@ The suite is large (~3k lines) and some is real Postgres integration. But:
 - Rule for this system: **a green suite is not proof; check the invariant.** (This file exists
   partly because that lesson was learned the hard way.)
 
+### 19.1 BookWorm v2 acceptance harness — the definition of done [PLANNED]
+
+Unit tests are not how we decide the v2 system works. When we believe it does, the acceptance
+step (Mek 2026-12-15) is: **spin up a dedicated worktree and run a script that submits, end to
+end, many complicated Patches of varied types against the real BookWorm API**, and asserts the
+whole pipeline — not the simulated hand-off of §19. The harness must verify:
+
+- **Landing:** submitted Patches land in the **new `bookworm` database** (not the legacy
+  `import_item` tables).
+- **Objects:** Projects, Batches, and Patches all create/read/update correctly end to end.
+- **Permissions:** the access/review matrix is enforced (alpha gating, exempt-create, anonymous =
+  always needs_review, delete = always review).
+- **Validation:** schema validation from the v2 schemata is actually enforced (bad Patches
+  rejected with the right error).
+- **Abuse:** spam and security-exploit inputs are detected and gated.
+- **Priority & flagging:** the priority (0–5) and flag/disposition rules are honoured.
+- **Delete:** `delete` Patches are properly **staged for review**, never auto-applied.
+- **Catalog:** the Catalog handles the resulting books correctly (match-or-create, provenance,
+  no duplication).
+- **Edit conflicts:** stale/conflicting edits are caught (the `test`/precondition path) and held,
+  not clobbered.
+- **Errors:** error and partial-failure cases are handled sensibly and return the right status
+  codes and bodies.
+- **API coverage:** the new BookWorm endpoints are broadly covered and match the published
+  **OpenAPI** spec.
+- **Limits:** batch-size limits hold — a single Batch cannot exceed ~**1M items**.
+
+This harness is the gate for the Catalog/internal-API components (§0 parts 5–6) and the last step
+before we call v2 done. It is run from its own worktree, not the unit suite.
+
 ---
 
 ## 20. Gap Register (the handoff checklist)
