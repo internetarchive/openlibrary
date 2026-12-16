@@ -4065,7 +4065,7 @@ msgstr ""
 msgid "Add to this edition"
 msgstr ""
 
-#: book-state.js books/fill/drawer.html.jinja lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js signup.js
+#: BookPageNext/strings.js book-state.js books/fill/drawer.html.jinja lists/ListViewBody.js lit/OlBookLists.js lit/OlShelfActions.js modals/index.js signup.js
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -8743,10 +8743,6 @@ msgid "How it begins"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "For books in copyright the page shows the opening sentence only. The rest of the first page appears here for public-domain books, and once you have the book on loan."
-msgstr ""
-
-#: BookPageNext/strings.js
 msgid "The highlighted line is the first sentence."
 msgstr ""
 
@@ -9006,6 +9002,14 @@ msgstr ""
 msgid "Written from memory for this prototype. In production these come from Wikidata and bestseller archives, and each would link to its source."
 msgstr ""
 
+#: BookPageNext/strings.js lit/OlShelfActions.js
+msgid "Rate this book"
+msgstr ""
+
+#: BookPageNext/strings.js lit/OlShelfActions.js
+msgid "Clear rating"
+msgstr ""
+
 #: BookPageNext/strings.js
 msgid "Reader ratings"
 msgstr ""
@@ -9111,9 +9115,14 @@ msgstr ""
 msgid "#%(position)s in %(series)s"
 msgstr ""
 
+#: BookPageNext/strings.js lit/OlShelfActions.js
+#, python-format
+msgid "Rate %(rating)s of 5"
+msgstr ""
+
 #: BookPageNext/strings.js
 #, python-format
-msgid "Rated %(rating)s out of 5"
+msgid "You rated it %(rating)s"
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -10754,19 +10763,6 @@ msgstr ""
 
 #: lit/OlShelfActions.js
 msgid "Add date"
-msgstr ""
-
-#: lit/OlShelfActions.js
-msgid "Rate this book"
-msgstr ""
-
-#: lit/OlShelfActions.js
-#, python-format
-msgid "Rate %(rating)s of 5"
-msgstr ""
-
-#: lit/OlShelfActions.js
-msgid "Clear rating"
 msgstr ""
 
 #: lit/OlShelfActions.js

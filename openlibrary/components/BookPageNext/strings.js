@@ -110,9 +110,6 @@ export const S = {
 
     forMe: _('Is it for me?'),
     howItBegins: _('How it begins'),
-    lockedNote: _(
-        'For books in copyright the page shows the opening sentence only. The rest of the first page appears here for public-domain books, and once you have the book on loan.'
-    ),
     firstSentenceNote: _('The highlighted line is the first sentence.'),
     levelHeading: _('Reading level and difficulty'),
     lexileMeasure: _('Lexile measure'),
@@ -199,6 +196,9 @@ export const S = {
     honoursNote: _(
         'Written from memory for this prototype. In production these come from Wikidata and bestseller archives, and each would link to its source.'
     ),
+    rateThisBook: _('Rate this book'),
+    clearRating: _('Clear rating'),
+    ratingError: _('Something went wrong. Please try again.'),
     readerRatings: _('Reader ratings'),
     critics: _('What critics said'),
     quotes: _('Most-quoted passages'),
@@ -235,7 +235,8 @@ export const F = {
             ? fmt(_('#%(position)s of %(total)s in %(series)s'), { position, total, series })
             : fmt(_('#%(position)s in %(series)s'), { position, series });
     },
-    rated: rating => fmt(_('Rated %(rating)s out of 5'), { rating }),
+    rateStar: rating => fmt(_('Rate %(rating)s of 5'), { rating }),
+    youRated: rating => fmt(_('You rated it %(rating)s'), { rating }),
     fromRatings: (n, count) => fmt(ngettext('from %(count)s rating', 'from %(count)s ratings', n), { count }),
     ratings: (n, count) => fmt(ngettext('%(count)s rating', '%(count)s ratings', n), { count }),
     wantCount: n => around(ngettext('%(count)s wants to read', '%(count)s want to read', n), 'count'),
@@ -359,7 +360,6 @@ export const LIVE = {
     contentsNote: year => fmt(_('From the catalog record of the %(year)s edition.'), { year }),
     aboutHours: n => fmt(ngettext('About %(count)s hour', 'About %(count)s hours', n), { count: n }),
     fromPages: pages => fmt(_('Estimated from %(pages)s pages'), { pages }),
-    openedEdition: _('This is the edition you opened.'),
     bestWhy: (inLanguage, avail) => {
         if (avail === 'read') return inLanguage ? _('In your language and free to read now.') : _('Free to read now.');
         if (avail === 'listen') return inLanguage ? _('In your language and free to listen to now.') : _('Free to listen to now.');

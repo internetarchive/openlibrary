@@ -4,6 +4,7 @@ import { computed, inject, watch } from 'vue';
 import { coverUrl, formatNumber } from '../book.js';
 import { F, S } from '../strings.js';
 import ProvTag from './ProvTag.vue';
+import RatingStars from './RatingStars.vue';
 import TagRow from './TagRow.vue';
 
 const store = inject('bookPage');
@@ -101,16 +102,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 
             <div v-if="book.rating || counts.length" class="bpn-hero__social">
                 <span v-if="book.rating" class="bpn-hero__rating">
-                    <span class="bpn-stars" role="img" :aria-label="F.rated(book.rating.avg)">
-                        <span class="bpn-stars__row">
-                            <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
-                        </span>
-                        <span class="bpn-stars__row bpn-stars__row--on" :style="{ width: `${(book.rating.avg / 5) * 100}%` }">
-                            <ol-icon v-for="n in 5" :key="n" name="star" size="sm" filled />
-                        </span>
-                    </span>
-                    <strong>{{ book.rating.avg.toFixed(2) }}</strong>
-                    <span class="bpn-hero__muted">{{ F.fromRatings(book.rating.count, num(book.rating.count)) }}</span>
+                    <RatingStars />
                     <ProvTag kind="catalog" />
                 </span>
                 <span v-if="counts.length" class="bpn-hero__counts">
@@ -182,7 +174,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 .bpn-hero__identity {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-md);
+    gap: var(--spacing-sm);
 }
 
 .bpn-hero__kind {
@@ -190,7 +182,6 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
     flex-wrap: wrap;
     align-items: center;
     gap: var(--spacing-2xs) var(--spacing-xs);
-    margin-block-end: calc(var(--spacing-2xs) - var(--spacing-md));
 }
 
 .bpn-hero__kind .bpn-overline {
@@ -234,8 +225,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 }
 
 .bpn-hero__dates,
-.bpn-hero__counts,
-.bpn-hero__muted {
+.bpn-hero__counts {
     color: var(--color-text-secondary);
 }
 
@@ -256,24 +246,6 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
     display: inline-flex;
     align-items: center;
     gap: var(--spacing-sm);
-}
-
-.bpn-stars {
-    position: relative;
-    display: inline-flex;
-    color: var(--color-neutral-object);
-}
-
-.bpn-stars__row {
-    display: inline-flex;
-}
-
-.bpn-stars__row--on {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    overflow: hidden;
-    color: var(--color-warning-object);
 }
 
 .bpn-hero__summary,

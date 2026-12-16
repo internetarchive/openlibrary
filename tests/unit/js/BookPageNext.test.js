@@ -259,6 +259,47 @@ describe('cover', () => {
     });
 });
 
+describe('an edition opened on its own page', () => {
+    const edition = (idx, avail, lang = 'eng') => ({ idx, key: `OL${idx}M`, avail, lang });
+    const storeWith = (editions, { opened = 0, best = 1 } = {}) => {
+        const store = createStore({ workKey: '/works/OL1W' });
+        store.liveBook = { id: 'live', opened, best, editions: { list: editions } };
+        return store;
+    };
+
+    test('stays on offer when a readable one is in the reader language', () => {
+        const store = storeWith([edition(0, 'read', 'fre'), edition(1, 'borrow')], { best: 0 });
+        expect(store.routedEdition).toBe(1);
+        expect(store.edition.idx).toBe(0);
+        expect(store.betterEdition).toBeNull();
+    });
+
+    test('points to a readable one when it cannot be read', () => {
+        expect(storeWith([edition(0, 'none'), edition(1, 'borrow')]).betterEdition.idx).toBe(1);
+    });
+
+    test.each([
+        ['it can be read too', [edition(0, 'borrow'), edition(1, 'read')]],
+        ['the best one cannot be read either', [edition(0, 'none'), edition(1, 'wait')]]
+    ])('points nowhere when %s', (_name, editions) => {
+        expect(storeWith(editions).betterEdition).toBeNull();
+    });
+
+    test('points nowhere when the reader has it on loan', () => {
+        const store = storeWith([edition(0, 'wait'), edition(1, 'borrow')]);
+        store.actions.OL0M = { access: { kind: 'read', loan: {} } };
+        expect(store.betterEdition).toBeNull();
+    });
+
+    test('gives way to one the reader picks', () => {
+        const store = storeWith([edition(0, 'none'), edition(1, 'borrow')]);
+        store.myEdition.live = 1;
+        expect(store.edition.idx).toBe(1);
+        expect(store.showsOpened).toBe(false);
+        expect(store.betterEdition).toBeNull();
+    });
+});
+
 describe('reading state', () => {
     const KEY = '/works/OL1W';
     const answer = (body, ok = true) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, status: ok ? 200 : 500, json: async () => body }));
@@ -279,6 +320,29 @@ describe('reading state', () => {
         const store = createStore({ workKey: KEY });
         await store.loadReading(KEY);
         expect(store.reading[KEY]).toBeUndefined();
+    });
+
+    const rated = async (shelf, ok) => {
+        answer({}, ok);
+        const store = createStore({ workKey: KEY });
+        store.liveBook = { workKey: KEY, best: null, editions: { list: [] } };
+        store.reading[KEY] = { shelf, rating: null };
+        const error = await store.rate(4).catch(e => e);
+        return { error, reading: store.reading[KEY] };
+    };
+
+    test.each([
+        ['an unshelved book', null, 3],
+        ['a wanted book', 1, 3],
+        ['a book being read', 2, 2]
+    ])('rating %s leaves it on the shelf the server picks', async (_name, shelf, expected) => {
+        expect((await rated(shelf, true)).reading).toMatchObject({ rating: 4, shelf: expected });
+    });
+
+    test('a rating that fails to save is taken back', async () => {
+        const { error, reading } = await rated(1, false);
+        expect(error.status).toBe(500);
+        expect(reading).toEqual({ shelf: 1, rating: null });
     });
 });
 
