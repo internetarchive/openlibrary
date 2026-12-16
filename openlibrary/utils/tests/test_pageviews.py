@@ -27,7 +27,7 @@ WORK, EDITION = "/works/OL{work_id}W/{title}", "/books/OL{edition_id}M/{title}"
         ("/works/OL1W/The_Title", "edition=/books/OL" + "1" * 50 + "M", WORK, ("work", "OL1W", "OL1W", "")),
         ("/books/OL2M/The_Title", "", EDITION, ("edition", "OL2M", "", "OL2M")),
         ("/authors/OL3A/Someone", "", "/authors/OL{author_id}A/{title}", ("author", "OL3A", "", "")),
-        ("/people/alice/lists/OL4L/Favourites", "", "/people/{username}/lists/{list_id}/{title}", ("list", "OL4L", "", "")),
+        ("/people/OL9W/lists/OL4L/Favourites", "", "/people/{username}/lists/{list_id}/{title}", ("list", "OL4L", "", "")),
         ("/series/OL5L/Harry_Potter", "", "/series/{list_id}/{title}", ("list", "OL5L", "", "")),
         ("/subjects/place:paris", "", "/subjects/{key}", ("subject", "place:paris", "", "")),
         ("/subjects/a|b", "", "/subjects/{key}", ("subject", "a%7Cb", "", "")),

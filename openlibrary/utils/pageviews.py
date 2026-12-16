@@ -70,7 +70,6 @@ _PAGE_TYPES = {
     "/series/{list_id}/{title}": "list",
     "/subjects/{key}": "subject",
 }
-_OLID = re.compile(r"/(OL\d+[WMAL])(?:/|$)")
 _EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d{1,12}M)")
 _SEARCH_ENGINES = re.compile(
     r"(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org"
@@ -104,7 +103,7 @@ def page(path: str, query: str, handler: str) -> tuple[str, str, str, str]:
         return "other", quote(handler, safe=_SAFE), "", ""
     if page_type == "subject":
         return "subject", quote(path.removeprefix("/subjects/")[:_MAX_KEY], safe=_SAFE), "", ""
-    key = _OLID.findall(path)[0]
+    key = path.split("/")[-2]  # every record template ends in /<key>/{title}
     if page_type == "work":
         edition = params.get("edition", [""])[0]
         return "work", key, key, (m.group(1) if (m := _EDITION_PARAM.fullmatch(edition)) else "")
