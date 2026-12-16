@@ -8,6 +8,7 @@ A page view is a GET of an HTML page that answered 200, other than a prefetch, a
 * ``page_key``: percent-encoded, e.g. ``OL1W`` or ``place:paris``; the kind of search for ``search`` (never the
   query); the route template for ``other``.
 * ``work_key``, ``edition_key``: the page's own key, and on a work page the edition ``?edition=`` names.
+* The three keys are empty for spiders, which visit so many pages that keys would fill the windows.
 * ``agent``: ``u`` (user), ``a`` (automated: crawler trap or HTTP/1) or ``s`` (spider), as Wikimedia's ``agent_type``.
 * ``logged_in``, ``js``: ``1`` or ``0``; ``js`` is the ``ol_js`` cookie the site's JavaScript sets.
 * ``referer``: ``n`` (none), ``i`` (internal), ``s`` (search engine), ``e`` (external) or ``x`` (unreadable).
@@ -210,9 +211,14 @@ def count(request: Request, status: str, content_type: str, handler: str, logged
     path, headers = request.scope["path"], request.headers
     if not is_page_view(request.method, status, content_type, path, headers) or not (url := valkey_url()):
         return
+    page_type, *keys = page(path, request.scope.get("query_string", b"").decode("latin-1"), handler)
+    agent_type = agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol"))
+    if agent_type == "s":
+        keys = ["", "", ""]
     field = (
-        *page(path, request.scope.get("query_string", b"").decode("latin-1"), handler),
-        agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol")),
+        page_type,
+        *keys,
+        agent_type,
         "1" if logged_in else "0",
         "1" if request.cookies.get("ol_js") else "0",
         referer(headers.get("referer"), headers.get("host", "").split(":")[0].lower()),

@@ -212,10 +212,11 @@ def test_webpy_counts_page_views(app, counting):
     }
     app.request("/works/OL1W/Title?edition=key%3A%2Fbooks%2FOL2M", env=env)
     app.request("/works/OL1W/Title?edition=key%3A%2Fbooks%2FOL2M", env=env)
+    app.request("/works/OL1W/Title", env={**env, "HTTP_USER_AGENT": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"})
     app.request("/data", env=env)
     app.request("/works/OL1W/Title", method="POST", env=env)
 
-    assert counted(counting) == {"work|OL1W|OL1W|OL2M|u|0|1|s": 2}
+    assert counted(counting) == {"work|OL1W|OL1W|OL2M|u|0|1|s": 2, "work||||s|0|1|s": 1}
 
 
 def test_fastapi_counts_its_own_pages_but_not_those_it_proxies(counting):
