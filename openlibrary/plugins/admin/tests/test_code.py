@@ -11,7 +11,7 @@ from openlibrary.accounts.model import (
 )
 from openlibrary.mocks.mock_infobase import MockSite
 from openlibrary.plugins.admin import code as admin_code
-from openlibrary.plugins.admin.code import LIST_CREATE_ACTIONS, RevertProgress, revert_all_user_edits
+from openlibrary.plugins.admin.code import LIST_CREATE_ACTIONS, RevertProgress, revert_accounts, revert_all_user_edits
 from openlibrary.utils.request_context import site
 
 
@@ -372,6 +372,31 @@ class TestRevertLargeAccount:
         monkeypatch.setattr(mock_site, "get_change", Mock(side_effect=AssertionError("one request per changeset")))
 
         assert revert_all_user_edits(spam_account).next_offset is None
+
+
+class TestRevertAccounts:
+    @pytest.fixture
+    def accounts(self, mock_site, monkeypatch):
+        """Three accounts that added 25, 5 and 5 works."""
+        monkeypatch.setattr(admin_code, "REVERT_BATCH_SIZE", 10)
+        accounts = [make_test_account(name) for name in ("large", "small", "other")]
+        first = 0
+        for account, count in zip(accounts, (25, 5, 5), strict=True):
+            for n in range(first, first + count):
+                mock_site.save(author=account.get_user(), query=make_thing(f"/works/OL{n}W", "Spam Book"), action="add-book")
+            first += count
+        return accounts
+
+    def test_adds_up_every_account(self, mock_site, accounts):
+        assert revert_accounts(accounts) == (RevertProgress(deleted=35), {})
+        assert all(mock_site.get(f"/works/OL{n}W").type.key == "/type/delete" for n in range(35))
+
+    def test_accounts_share_one_time_budget(self, mock_site, monkeypatch, accounts):
+        monkeypatch.setattr(admin_code, "REVERT_TIME_BUDGET_SECONDS", 0)
+
+        # The first account gets its one batch; the others aren't started.
+        assert revert_accounts(accounts) == (RevertProgress(deleted=10), {"large": 10, "small": 0, "other": 0})
+        assert all(mock_site.get(f"/works/OL{n}W").type.key == "/type/work" for n in range(25, 35))
 
 
 def is_blocked(username: str) -> bool:

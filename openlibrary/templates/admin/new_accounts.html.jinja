@@ -1,4 +1,4 @@
-{#- /admin/new-accounts, "Spam review": a queue of accounts a few days old, ranked by signs of spam. Blocking or trusting one moves it to Reviewed. Takes `report` (plugins/admin/new_accounts.Report).
+{#- /admin/new-accounts, "Spam review": a queue of accounts a few days old, ranked by signs of spam. Blocking or trusting one moves it to Reviewed. Takes `report` (plugins/admin/new_accounts.Report) and `unfinished`, the (username, offset) pairs a bulk revert ran out of time for.
     Titles, comments and names are user text: escaped by Jinja, never marked safe and never turned into links. -#}
 <div id="contentHead">
     {{ render_templetor_template("admin/menu") }}
@@ -6,6 +6,14 @@
 </div>
 <div id="contentBody" class="new-accounts">
     {%- set base_url = "?days=%s" % report.days -%}
+    {% if unfinished %}
+        <p class="new-accounts__notice" role="status">
+            {{ ngettext("Ran out of time: %(count)d blocked account still has edits to revert. Open it to continue:", "Ran out of time: %(count)d blocked accounts still have edits to revert. Open each one to continue:", unfinished | length, count=unfinished | length) }}
+            {% for username, offset in unfinished %}
+                <a href="/admin/people/{{ username | urlencode }}{{ '?revert_offset=%d' % offset if offset else '' }}">{{ username }}</a>{% if not loop.last %},{% endif %}
+            {% endfor %}
+        </p>
+    {% endif %}
     <p class="new-accounts__lede">
         {% if report.changes_loaded %}
             {{ _("Accounts under %(age)s old in the newest %(count)s edits, back to %(time)s. Blocked and trusted accounts move to Reviewed. Times are in UTC.", age=report.age_label, count=report.changes_loaded, time=report.loaded_back_to_label) }}

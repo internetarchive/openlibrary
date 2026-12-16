@@ -9,6 +9,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import batched
+from urllib.parse import parse_qsl, urlencode
 
 import web
 
@@ -130,6 +131,30 @@ def revert_all_user_edits(account: Account, offset: int = 0, time_budget: float 
         if time.monotonic() >= deadline:
             progress.next_offset = offset
             return progress
+
+
+def revert_accounts(accounts: list[Account]) -> tuple[RevertProgress, dict[str, int]]:
+    """
+    Reverts several accounts within one REVERT_TIME_BUDGET_SECONDS, shared between them.
+
+    :return: the totals, and for each account that isn't finished its username and the offset to continue from
+    """
+    totals = RevertProgress()
+    unfinished: dict[str, int] = {}
+    deadline = time.monotonic() + REVERT_TIME_BUDGET_SECONDS
+    for n, account in enumerate(accounts):
+        time_left = max(deadline - time.monotonic(), 0)
+        # The first account always runs, so every request makes progress.
+        if n and not time_left:
+            unfinished[account.username] = 0
+            continue
+        progress = revert_all_user_edits(account, time_budget=time_left)
+        totals.reverted += progress.reverted
+        totals.deleted += progress.deleted
+        totals.lists_deleted += progress.lists_deleted
+        if progress.next_offset is not None:
+            unfinished[account.username] = progress.next_offset
+    return totals, unfinished
 
 
 def revert_changesets(changeset_ids: Iterable[int], comment: str):
@@ -415,11 +440,17 @@ class people_edits:
 NEW_ACCOUNT_ACTIONS = ("block_account", "block_account_and_revert", "mark_trusted")
 
 
+def parse_unfinished(values: list[str]) -> list[tuple[str, int]]:
+    """The (username, offset) pairs in the `unfinished=username:offset` params of the Spam review page."""
+    pairs = (value.rsplit(":", 1) for value in values if ":" in value)
+    return [(username, max(safeint(offset, 0), 0)) for username, offset in pairs if username]
+
+
 class new_accounts_view:
     """Spam review: young accounts ranked by signs of spam, blocked or marked trusted in bulk."""
 
     def GET(self):
-        i = web.input(days=None, show=None)
+        i = web.input(days=None, show=None, unfinished=[])
         report = new_accounts.build_report(
             site.get(),
             days=new_accounts.clamp_param(i.days, new_accounts.MAX_ACCOUNT_AGE_DAYS, new_accounts.MAX_ACCOUNT_AGE_DAYS_LIMIT),
@@ -427,11 +458,12 @@ class new_accounts_view:
             show=i.show if i.show in new_accounts.SHOW_CHOICES else new_accounts.LIKELY,
             spam_words=spamcheck.get_spam_words(),
         )
-        body = render_jinja_template("admin/new_accounts.html.jinja", report=report)
+        body = render_jinja_template("admin/new_accounts.html.jinja", report=report, unfinished=parse_unfinished(i.unfinished))
         return web.template.TemplateResult(__body__=body, title=_("[Admin Center] Spam review"))
 
     def POST(self):
         i = web.input(username=[], action="")
+        unfinished: dict[str, int] = {}
         if i.action not in NEW_ACCOUNT_ACTIONS:
             raise web.badrequest()
         found = [account for name in dict.fromkeys(i.username) if name and (account := accounts.find(username=name))]
@@ -442,19 +474,20 @@ class new_accounts_view:
                 account.add_tag(new_accounts.TRUSTED_TAG)
             add_flash_message("info", ungettext("Marked %(count)d account trusted.", "Marked %(count)d accounts trusted.", len(found), count=len(found)))
         else:
-            edits = deleted = 0
+            # Block them all first, so every account is stopped even if the reverts don't finish.
             for account in found:
                 if not account.is_blocked():
                     account.block()
-                if i.action == "block_account_and_revert":
-                    reverted, removed = revert_all_user_edits(account)
-                    edits, deleted = edits + reverted, deleted + removed
             message = ungettext("Blocked %(count)d account.", "Blocked %(count)d accounts.", len(found), count=len(found))
             if i.action == "block_account_and_revert":
-                message += " " + _("Reverted %(edits)d edits and deleted %(deleted)d records.", edits=edits, deleted=deleted)
+                totals, unfinished = revert_accounts(found)
+                message += " " + _("Reverted %(edits)d edits and deleted %(deleted)d records.", edits=totals.reverted, deleted=totals.deleted)
             add_flash_message("info", message)
-        # fullpath keeps ?days= and ?show=
-        raise web.seeother(web.ctx.fullpath)
+        # Keeps ?days= and ?show=, and replaces the unfinished accounts of an earlier run.
+        path, _sep, query = web.ctx.fullpath.partition("?")
+        params = [(name, value) for name, value in parse_qsl(query) if name != "unfinished"]
+        params += [("unfinished", f"{username}:{offset}") for username, offset in unfinished.items()]
+        raise web.seeother(f"{path}?{urlencode(params, safe=':')}" if params else path)
 
 
 class ipaddress_view:
