@@ -51,9 +51,7 @@ def _validator(schema_path: Path) -> jsonschema.Draft4Validator:
     # Anchor the schema's base URI at its real file location so its relative $refs
     # (siblings by bare name; the frozen v1 schemata via ../../) resolve on disk.
     contents = _load(schema_path) | {"id": base}
-    registry = Registry(retrieve=_retrieve).with_resource(
-        uri=base, resource=Resource.from_contents(contents, default_specification=DRAFT4)
-    )
+    registry = Registry(retrieve=_retrieve).with_resource(uri=base, resource=Resource.from_contents(contents, default_specification=DRAFT4))
     return jsonschema.Draft4Validator(contents, registry=registry)
 
 
