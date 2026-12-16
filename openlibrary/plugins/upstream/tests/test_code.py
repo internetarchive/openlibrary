@@ -420,7 +420,7 @@ class TestViewModeRoutingIsolation:
         assert "<ol-book-page-next>" in str(result)
         assert result.title == str(code.escape(page.title))
         assert code.context["robots"] == "noindex,nofollow"
-        assert code.context["bodyclass"] == ["full-width"]
+        assert code.context["bodyclass"] == ["full-width", "off-white"]
 
     def test_next_param_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
         monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": ""}))

@@ -382,7 +382,7 @@ def render_book_page_next(page) -> web.template.TemplateResult | None:
         return None
 
     context["robots"] = "noindex,nofollow"
-    context.setdefault("bodyclass", []).append("full-width")
+    context.setdefault("bodyclass", []).extend(("full-width", "off-white"))
     attrs = {
         "work-key": work_key,
         "edition-key": edition_key,
