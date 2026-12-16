@@ -29,8 +29,9 @@ from openlibrary.catalog.add_book import load
 from openlibrary.core.async_db import execute as async_execute
 from openlibrary.core.async_db import fetch_val
 from openlibrary.core.db import get_db
-from openlibrary.core.imports import ImportItem
+from openlibrary.core.imports import IMPORT_ITEM_STATUSES, ImportItem
 from openlibrary.core.imports import typed_creates as tc
+from openlibrary.core.imports.queue import TYPED_CREATE_ROW_STATUS
 from openlibrary.fastapi.imports.errors import ImportsProblem, imports_problem_handler
 from openlibrary.fastapi.imports.patches import ImportAccount, require_import_account
 from openlibrary.fastapi.imports.patches import router as patches_router
@@ -79,6 +80,20 @@ CREATE TABLE IF NOT EXISTS import_item (
 );
 """
 
+_SQLITE_IMPORT_BATCH_DDL: Final = """
+CREATE TABLE IF NOT EXISTS import_batch (
+    id serial primary key,
+    name text,
+    submitter text,
+    project_id integer default null,
+    submit_time timestamp
+);
+"""
+
+#: batch_id the apply fixture routes its rows through: a Project-scoped Batch, so the
+#: Courier's legacy-row guard classifies them as v1 Patches (not forced to create).
+_PROJECT_BATCH_ID: Final = 1
+
 
 @pytest_asyncio.fixture
 async def import_pg(pg_db):
@@ -90,13 +105,21 @@ async def import_pg(pg_db):
 
 @pytest.fixture
 def apply_db():
-    """The sync ``import_item`` the Courier reads/writes when applying a queued row."""
+    """The sync ``import_item``/``import_batch`` the Courier reads/writes when applying a queued row.
+
+    Seeds one Project-scoped Batch (``project_id`` set) that ``_apply`` routes rows
+    through, so the Courier's legacy-row guard treats them as v1 Patches.
+    """
     web.config.db_parameters = {"dbn": "sqlite", "db": ":memory:"}
     db = get_db()
     db.query("DROP TABLE IF EXISTS import_item;")
+    db.query("DROP TABLE IF EXISTS import_batch;")
+    db.query(_SQLITE_IMPORT_BATCH_DDL)
     db.query(_SQLITE_IMPORT_ITEM_DDL)
+    db.insert("import_batch", seqname=False, id=_PROJECT_BATCH_ID, name="patches:test", project_id=1)
     yield db
     db.query("DROP TABLE IF EXISTS import_item;")
+    db.query("DROP TABLE IF EXISTS import_batch;")
 
 
 def _app(*, alpha: bool = False) -> FastAPI:
@@ -121,7 +144,7 @@ async def _submit(patch: dict, uuid: str, *, alpha: bool) -> dict:
 
 def _apply(apply_db, envelope: dict, row_id: int = 1) -> web.Storage:
     """Apply a queued envelope through the REAL Courier path; return the updated row."""
-    apply_db.insert("import_item", seqname=False, id=row_id, batch_id=1, ia_id=f"patch:{row_id}", data=json.dumps(envelope), status="pending")
+    apply_db.insert("import_item", seqname=False, id=row_id, batch_id=_PROJECT_BATCH_ID, ia_id=f"patch:{row_id}", data=json.dumps(envelope), status="pending")
     ImportItem(apply_db.select("import_item", where="id=$row_id", vars={"row_id": row_id})[0]).single_import()
     return apply_db.select("import_item", where="id=$row_id", vars={"row_id": row_id})[0]
 
@@ -205,7 +228,10 @@ class TestTypedCreateEndToEnd:
 
         assert tc.apply_typed_create(envelope, save=False).root.status == "matched"
         row = _apply(apply_db, envelope)
-        assert row.status == "matched"
+        # The engine's "matched" node outcome maps to the canonical "found" row status;
+        # an outside-vocabulary value here is defect #1 (list_summaries would 500 on it).
+        assert row.status == "found"
+        assert row.status in IMPORT_ITEM_STATUSES
         assert row.ol_key == "/authors/OL1A"  # linked to the seeded author, not a new one
         assert mock_site.get("/authors/OL2A") is None  # no duplicate minted
 
@@ -351,3 +377,112 @@ class TestDeleteEndToEnd:
         row = _apply(apply_db, envelope)
         assert row.status == "modified"
         assert mock_site.get("/works/OL1W").type.key == "/type/delete"
+
+
+def _complete_record(title: str = "A Public Book") -> dict:
+    """A Book Record that passes the endpoint's up-front import_validator gate."""
+    return {
+        "title": title,
+        "source_records": ["bookservice:9781111111111"],
+        "authors": [{"name": "Public Author"}],
+        "publishers": ["Methuen"],
+        "publish_date": "1908",
+    }
+
+
+async def _post(patch: dict, uuid: str, *, alpha: bool = False) -> dict:
+    """POST one Patch through the real endpoint; return the receipt JSON."""
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app(alpha=alpha)), base_url="http://testserver") as client:
+        resp = await client.post("/api/import/patches", json={"patch": patch, "uuid": uuid})
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+class TestAppliedStatusVocabulary:
+    """Defect #1: the Courier must only ever persist a canonical import_item status."""
+
+    def test_every_typed_create_outcome_maps_into_the_canonical_vocabulary(self):
+        # Every status a typed-create node can carry (typed_creates.ResolvedNode).
+        engine_statuses = {"created", "modified", "matched", "referenced"}
+        assert engine_statuses <= set(TYPED_CREATE_ROW_STATUS)
+        # A mapped status is always one list_summaries accepts (no 500 on the review queue).
+        assert set(TYPED_CREATE_ROW_STATUS.values()) <= set(IMPORT_ITEM_STATUSES)
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("mock_site")
+class TestDeleteAtomicity:
+    """Defect #2: a multi-record delete is all-or-nothing."""
+
+    @pytest.mark.asyncio
+    async def test_a_mid_delete_failure_tombstones_nothing(self, apply_db, mock_site, monkeypatch):
+        mock_site.save({"key": "/works/OL1W", "type": {"key": "/type/work"}, "title": "First"})
+        mock_site.save({"key": "/works/OL2W", "type": {"key": "/type/work"}, "title": "Second"})
+
+        # The second write fails mid-operation (a permission / infobase / network error).
+        real_save_doc = mock_site._save_doc
+
+        def failing_save_doc(query, timestamp):
+            if query.get("key") == "/works/OL2W":
+                raise RuntimeError("infobase write failed")
+            return real_save_doc(query, timestamp)
+
+        monkeypatch.setattr(mock_site, "_save_doc", failing_save_doc)
+
+        row = _apply(apply_db, {"op": "delete", "keys": ["/works/OL1W", "/works/OL2W"]})
+
+        assert row.status == "failed"
+        # Neither target is half-tombstoned: the whole delete rolled back.
+        assert mock_site.get("/works/OL1W").type.key == "/type/work"
+        assert mock_site.get("/works/OL2W").type.key == "/type/work"
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("mock_site")
+class TestIdempotencyAcrossBatchRotation:
+    """Defect #3: a client uuid retried after the daily batch cycle must not duplicate."""
+
+    @pytest.mark.asyncio
+    async def test_same_uuid_after_rotation_is_not_duplicated(self, import_pg, mock_site):
+        first = await _post(_complete_record(), "idem-1")
+
+        # Age the Project's cycle past its window so the next submit opens a NEW batch.
+        await async_execute(
+            "UPDATE import_projects SET current_cycle_started ="
+            " (current_timestamp at time zone 'utc') - make_interval(secs => batch_cycle_seconds + 1)"
+            " WHERE owner = %(owner)s AND name = 'default'",
+            {"owner": "bookservice"},
+        )
+
+        second = await _post(_complete_record(), "idem-1")
+
+        # One Patch for the uuid despite the rotation; the retry echoes the original receipt.
+        count = await fetch_val("SELECT count(*) FROM import_item WHERE ia_id = %(u)s", {"u": "idem-1"})
+        assert count == 1
+        assert second["patch_id"] == first["patch_id"]
+        assert second["batch_id"] == first["batch_id"]
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("mock_site")
+class TestLegacyRowRouting:
+    """Defect #4: a legacy (non-Project) queue row always routes to create."""
+
+    @pytest.mark.asyncio
+    async def test_legacy_non_project_row_never_takes_the_delete_path(self, apply_db, mock_site):
+        mock_site.save({"key": "/works/OL1W", "type": {"key": "/type/work"}, "title": "Legacy Target"})
+        # A legacy batch has a NULL project_id; its delete-shaped body must NOT be applied.
+        apply_db.insert("import_batch", seqname=False, id=2, name="legacy", project_id=None)
+        apply_db.insert(
+            "import_item",
+            seqname=False,
+            id=50,
+            batch_id=2,
+            ia_id="legacy:1",
+            data=json.dumps({"op": "delete", "keys": ["/works/OL1W"]}),
+            status="pending",
+        )
+        ImportItem(apply_db.select("import_item", where="id=$id", vars={"id": 50})[0]).single_import()
+
+        # Forced to the create path, the delete never runs: the target survives.
+        assert mock_site.get("/works/OL1W").type.key == "/type/work"

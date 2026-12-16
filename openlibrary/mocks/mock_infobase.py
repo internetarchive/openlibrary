@@ -95,7 +95,16 @@ class MockSite:
         timestamp = timestamp or datetime.now()
         # Mirrors client.Site.save_many, which sends the query as JSON
         json.dumps(query)
-        docs = [self._save_doc(doc, timestamp) for doc in query]
+        # Infobase saves the whole batch in one transaction; model that atomicity so a
+        # failure part-way leaves no document written (snapshot, write, roll back on error).
+        docs_before = dict(self.docs)
+        historical_before = dict(self.docs_historical)
+        try:
+            docs = [self._save_doc(doc, timestamp) for doc in query]
+        except Exception:
+            self.docs = docs_before
+            self.docs_historical = historical_before
+            raise
 
         if author:
             author = {"key": author.key}

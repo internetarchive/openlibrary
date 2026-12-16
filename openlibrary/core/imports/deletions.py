@@ -49,7 +49,9 @@ def validate_delete(record: dict) -> list[str]:
 def apply_delete(record: dict) -> DeleteResult:
     """Retire every targeted record as ``/type/delete``, or fail if any is missing.
 
-    Checks all keys exist first, then tombstones each, so a delete is all-or-nothing.
+    Checks all keys exist first, then tombstones them in one ``save_many`` -- a single
+    transaction -- so a delete is all-or-nothing: a mid-flight failure leaves no record
+    half-tombstoned.
     """
     if errors := validate_delete(record):
         return DeleteResult(False, message="; ".join(errors))
@@ -59,7 +61,10 @@ def apply_delete(record: dict) -> DeleteResult:
     if missing := [key for key in keys if s.get(key) is None]:
         return DeleteResult(False, message=f"no record at {', '.join(missing)}")
 
-    for key in keys:
-        s.save({"key": key, "type": {"key": "/type/delete"}}, comment="BookWorm delete submission", action="delete")
+    s.save_many(
+        [{"key": key, "type": {"key": "/type/delete"}} for key in keys],
+        comment="BookWorm delete submission",
+        action="delete",
+    )
     logger.info("delete applied: %s", ", ".join(keys))
     return DeleteResult(True, keys=keys, message=f"deleted {len(keys)} record(s)")

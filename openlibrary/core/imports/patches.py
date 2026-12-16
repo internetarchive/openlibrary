@@ -94,16 +94,17 @@ def _mint_batch(submitter: str):
     return mint
 
 
-async def resolve_batch(submitter: str, *, conn: AsyncConnection[Any] | None = None) -> tuple[Batch, str]:
-    """Pick the Batch a submit lands in; return ``(batch, project_label)``.
+async def resolve_batch(submitter: str, *, conn: AsyncConnection[Any] | None = None) -> tuple[Batch, int, str]:
+    """Pick the Batch a submit lands in; return ``(batch, project_id, project_label)``.
 
     Routes into the account's default Project's current open Batch (lazy-creating
     the Project), per :meth:`ImportProjects.resolve_current_batch` (#14961). Pass
     ``conn`` to run on the caller's transaction (so the Batch mint rolls back with
-    the submit); without it, routing commits on its own connection.
+    the submit); without it, routing commits on its own connection. ``project_id``
+    scopes idempotency across the Project's rotating Batches (see :func:`create_patch`).
     """
-    batch_id, _project = await ImportProjects.resolve_current_batch(submitter, _mint_batch(submitter), conn=conn)
-    return Batch({"id": batch_id}), project_label(submitter)
+    batch_id, project = await ImportProjects.resolve_current_batch(submitter, _mint_batch(submitter), conn=conn)
+    return Batch({"id": batch_id}), project.id, project_label(submitter)
 
 
 def _normalise_record(record: Any, uuid: str | None) -> str:
@@ -120,16 +121,41 @@ async def create_patch(
     submitter: str,
     uuid: str | None = None,
     status: str = REVIEW_STATUS,
+    project_id: int | None = None,
 ) -> dict:
     """Create one Patch in ``batch`` on ``conn`` at ``status`` and return its receipt.
 
     ``status`` is the per-kind, per-account landing status the policy resolved
     (``needs_review`` for almost everything; ``pending`` for an exempt create).
-    Idempotent on ``(batch_id, uuid)``: ``uuid`` becomes the row's ``ia_id`` (the
-    queue's per-batch dedup key); absent, a random one is minted.
+
+    Idempotent on a client-supplied ``uuid`` across the Project's Batches (passed
+    as ``project_id``), not just the current Batch: Batches rotate (daily by
+    default), so a ``(batch_id, uuid)`` dedup alone would let the same ``uuid``
+    retried after a new Batch opens duplicate the Patch. The dedup is race-free
+    because the submit holds the Project row ``FOR UPDATE`` for its whole
+    transaction. Reusing one ``uuid`` across different Projects is a client error
+    and is not deduped. Absent a ``uuid`` a random ``ia_id`` is minted (never
+    deduped).
     """
-    ia_id = uuid or f"patch:{uuid_lib.uuid4()}"
     data = _normalise_record(record, uuid)
+
+    if uuid is not None and project_id is not None:
+        cursor = await conn.execute(
+            "SELECT i.id, i.batch_id, i.status FROM import_item i"
+            " JOIN import_batch b ON b.id = i.batch_id"
+            " WHERE b.project_id = %(project_id)s AND i.ia_id = %(ia_id)s"
+            " ORDER BY i.id LIMIT 1",
+            {"project_id": project_id, "ia_id": uuid},
+        )
+        if existing := await cursor.fetchone():
+            return {
+                "patch_id": str(existing["id"]),
+                "batch_id": existing["batch_id"],
+                "status": existing["status"],
+                "uuid": uuid,
+            }
+
+    ia_id = uuid or f"patch:{uuid_lib.uuid4()}"
 
     await conn.execute(
         "INSERT INTO import_item (batch_id, ia_id, status, data, submitter)"
@@ -168,9 +194,9 @@ async def submit_patches(submitter: str, patches: list[tuple[dict, str | None, s
     """
     receipts: list[dict] = []
     async with connection() as conn:
-        batch, project = await resolve_batch(submitter, conn=conn)
+        batch, project_id, project = await resolve_batch(submitter, conn=conn)
         for record, uuid, status in patches:
-            receipt = await create_patch(conn, batch, record, submitter=submitter, uuid=uuid, status=status)
+            receipt = await create_patch(conn, batch, record, submitter=submitter, uuid=uuid, status=status, project_id=project_id)
             receipt["project"] = project
             receipts.append(receipt)
     return receipts

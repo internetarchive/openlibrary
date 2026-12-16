@@ -80,8 +80,8 @@ def _complete_record(title: str = "The Wind in the Willows") -> dict:
 class TestResolveBatchSwap:
     @pytest.mark.asyncio
     async def test_same_cycle_submits_join_the_same_batch(self, import_pg):
-        batch_1, project_1 = await import_patches.resolve_batch("bookservice")
-        batch_2, project_2 = await import_patches.resolve_batch("bookservice")
+        batch_1, _pid_1, project_1 = await import_patches.resolve_batch("bookservice")
+        batch_2, _pid_2, project_2 = await import_patches.resolve_batch("bookservice")
 
         assert batch_1.id == batch_2.id  # the bug fix: NOT a fresh Batch per submit
         assert project_1 == project_2 == "bookservice-default"
@@ -103,7 +103,7 @@ class TestResolveBatchSwap:
 
     @pytest.mark.asyncio
     async def test_next_cycle_opens_a_new_batch(self, import_pg):
-        batch_1, _ = await import_patches.resolve_batch("bookservice")
+        batch_1, _pid, _ = await import_patches.resolve_batch("bookservice")
         project = await ImportProjects.get_by_owner_and_name("bookservice", "default")
         assert project is not None
 
@@ -115,7 +115,7 @@ class TestResolveBatchSwap:
             {"id": project.id},
         )
 
-        batch_2, _ = await import_patches.resolve_batch("bookservice")
+        batch_2, _pid, _ = await import_patches.resolve_batch("bookservice")
         assert batch_2.id != batch_1.id
 
         # Both batches are enumerable as the project's history via the reverse link.
@@ -124,20 +124,20 @@ class TestResolveBatchSwap:
 
     @pytest.mark.asyncio
     async def test_different_accounts_do_not_share_a_batch(self, import_pg):
-        alice_batch, _ = await import_patches.resolve_batch("alice")
-        bob_batch, _ = await import_patches.resolve_batch("bob")
+        alice_batch, _pid_a, _ = await import_patches.resolve_batch("alice")
+        bob_batch, _pid_b, _ = await import_patches.resolve_batch("bob")
         assert alice_batch.id != bob_batch.id
 
     @pytest.mark.asyncio
     async def test_create_patch_lands_items_in_the_routed_batch(self, import_pg):
-        batch, _ = await import_patches.resolve_batch("bookservice")
+        batch, _pid, _ = await import_patches.resolve_batch("bookservice")
         async with connection() as conn:
             receipt = await import_patches.create_patch(conn, batch, _book_record(), submitter="bookservice", uuid="u-1")
         assert receipt["batch_id"] == batch.id
         assert receipt["status"] == "needs_review"
 
         # A second same-cycle submit lands in the SAME batch.
-        batch2, _ = await import_patches.resolve_batch("bookservice")
+        batch2, _pid2, _ = await import_patches.resolve_batch("bookservice")
         assert batch2.id == batch.id
         async with connection() as conn:
             await import_patches.create_patch(conn, batch2, _book_record("A Second Title"), submitter="bookservice", uuid="u-2")
@@ -175,11 +175,11 @@ class TestSubmitPatchesTransaction:
         real_create = import_patches.create_patch
         calls = {"n": 0}
 
-        async def flaky_create(conn, batch, record, submitter, uuid=None, status="needs_review"):
+        async def flaky_create(conn, batch, record, submitter, uuid=None, status="needs_review", **kwargs):
             calls["n"] += 1
             if calls["n"] == 2:
                 raise RuntimeError("write blew up on row 2")
-            return await real_create(conn, batch, record, submitter=submitter, uuid=uuid, status=status)
+            return await real_create(conn, batch, record, submitter=submitter, uuid=uuid, status=status, **kwargs)
 
         monkeypatch.setattr(import_patches, "create_patch", flaky_create)
 
@@ -257,11 +257,11 @@ class TestSubmitPatchesEndpoint:
         real_create = import_patches.create_patch
         calls = {"n": 0}
 
-        async def flaky_create(conn, batch, record, submitter, uuid=None):
+        async def flaky_create(conn, batch, record, submitter, uuid=None, status="needs_review", **kwargs):
             calls["n"] += 1
             if calls["n"] == 2:
                 raise RuntimeError("write blew up on row 2")
-            return await real_create(conn, batch, record, submitter=submitter, uuid=uuid)
+            return await real_create(conn, batch, record, submitter=submitter, uuid=uuid, status=status, **kwargs)
 
         monkeypatch.setattr(import_patches, "create_patch", flaky_create)
 
