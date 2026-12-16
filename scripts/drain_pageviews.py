@@ -94,7 +94,7 @@ def drain(store: str, client: redis.Redis, now: datetime, metrics: JobMetrics) -
         write(con.sql(_DAY_ROWS, params=[f"{store}/hourly/{day}/*.parquet"]), f"{store}/daily/{day}.parquet")
         metrics.inc("files", kind="daily")
     monthly = {Path(path).stem for path in files if path.startswith("monthly/")}
-    for month in {day[:7] for day in days} | {day[:7] for day in daily} - monthly:
+    for month in {day[:7] for day in days} | ({day[:7] for day in daily} - monthly):
         write(con.sql("FROM read_parquet(?) ORDER BY page_type, page_key, date", params=[f"{store}/daily/{month}-*.parquet"]), f"{store}/monthly/{month}.parquet")
         metrics.inc("files", kind="monthly")
 
@@ -104,7 +104,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "store", help="a folder, or an s3://bucket URI (no trailing slash) with credentials in AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL"
     )
-    store = parser.parse_args().store
-    client = redis.Redis.from_url(load_settings(None).async_cache_url)
+    parser.add_argument("ol_config", nargs="?", help="path to openlibrary.yml; without it, settings come from OL_* env vars")
+    args = parser.parse_args()
+    client = redis.Redis.from_url(load_settings(args.ol_config).async_cache_url)
     with JobMetrics("pageviews-drain") as metrics:
-        drain(store, client, datetime.now(UTC), metrics)
+        drain(args.store, client, datetime.now(UTC), metrics)
