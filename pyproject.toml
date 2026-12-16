@@ -198,7 +198,6 @@ max-statements = 70
 "openlibrary/solr/solr_types.py" = ["UP007"]
 "openlibrary/utils/retry.py" = ["BLE001"]
 "openlibrary/utils/open_syllabus_project.py" = ["BLE001"]
-"openlibrary/utils/schema.py" = ["PERF402"]
 "openlibrary/utils/tests/test_retry.py" = ["PT012", "PT017"]
 "scripts/affiliate_server*.py" = ["SIM105", "PLC0415"]
 "scripts/copydocs.py" = ["BLE001", "PYI024"]
