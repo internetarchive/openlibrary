@@ -97,3 +97,31 @@ def test_rolling_counts_compare_with_four_weeks_earlier(monkeypatch):
     assert counts["editors"]["latest"] == 39
     assert counts["editors"]["earlier"] == 11
     assert len(counts["editors"]["chart"]["bars"]) == 36
+
+
+def _raise_from_fake_template(exc: BaseException) -> BaseException:
+    """Raise `exc` from a frame whose file looks like infogami's template.py, and return it with its traceback."""
+    code = compile("raise exc", "/openlibrary/infogami/utils/template.py", "exec")
+    try:
+        exec(code, {"exc": exc})
+    except BaseException as e:  # noqa: BLE001 the test needs whatever was raised
+        return e
+    raise AssertionError("exception was not raised")
+
+
+def test_find_topmost_useful_file_runtime_error_in_template():
+    # Runtime errors raised while rendering a template usually carry a single argument
+    e = _raise_from_fake_template(TypeError("__template__() takes 1 positional argument but 3 were given"))
+    assert stats.find_topmost_useful_file(e, e.__traceback__) == "/openlibrary/infogami/utils/template.py"
+
+
+def test_find_topmost_useful_file_template_error_naming_its_file():
+    # Errors whose second argument names the failing template are attributed to that template
+    e = _raise_from_fake_template(Exception("invalid syntax", "File '/openlibrary/templates/books/show.html', line 3"))
+    assert stats.find_topmost_useful_file(e, e.__traceback__) == "/openlibrary/templates/books/show.html"
+
+
+def test_find_topmost_useful_file_non_string_second_arg():
+    # SyntaxError's second argument is a (filename, lineno, offset, text) tuple, not a string
+    e = _raise_from_fake_template(SyntaxError("invalid syntax", ("show.html", 3, 1, "$if")))
+    assert stats.find_topmost_useful_file(e, e.__traceback__) == "/openlibrary/infogami/utils/template.py"

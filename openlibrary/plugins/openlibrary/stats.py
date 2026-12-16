@@ -232,8 +232,10 @@ def find_topmost_useful_file(exception: BaseException, tback: TracebackType | No
             file_path = cur_file
         tback = tback.tb_next
 
-    if file_path.endswith("template.py") and hasattr(exception, "args"):
-        m = TEMPLATE_SYNTAX_ERROR_RE.search(exception.args[1])
+    # Only some template errors name the failing template in their second argument
+    args = exception.args
+    if file_path.endswith("template.py") and len(args) > 1 and isinstance(args[1], str):
+        m = TEMPLATE_SYNTAX_ERROR_RE.search(args[1])
         if m:
             file_path = m.group(1)
 
