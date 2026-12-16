@@ -779,7 +779,7 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py verify_human.html.jinja
+#: openlibrary/fastapi/account.py verify_human.html.jinja
 msgid "Human Verification"
 msgstr ""
 
