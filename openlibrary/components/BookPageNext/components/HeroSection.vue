@@ -115,7 +115,7 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
         </div>
 
         <div v-if="book.summary" class="bpn-hero__summary">
-            <ol-read-more v-if="book.summary.text.length > 700" :more-text="S.showMore" :less-text="S.showLess">
+            <ol-read-more v-if="book.summary.text.length > 700" background-color="var(--color-surface-sunken)" :more-text="S.showMore" :less-text="S.showLess">
                 <p class="bpn-hero__lede">{{ book.summary.text }}</p>
             </ol-read-more>
             <p v-else class="bpn-hero__lede">{{ book.summary.text }}</p>
