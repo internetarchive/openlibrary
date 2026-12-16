@@ -595,7 +595,7 @@ export class OlSocialFeed extends LitElement {
             </div>`;
         } else if (!this._items.length && this._page > 1) {
             inner = html`
-                <div class="state">${_('No more activity.')}</div>
+                <div class="state" aria-live="polite">${_('No more activity.')}</div>
                 ${this._renderControls()}
             `;
         } else if (!this._items.length) {
