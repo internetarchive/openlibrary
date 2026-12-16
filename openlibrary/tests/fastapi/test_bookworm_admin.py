@@ -32,6 +32,7 @@ def shell_user(is_admin: bool) -> ShellUser:
         is_super_librarian=is_admin,
         open_merges_count=0,
         is_admin=is_admin,
+        needs_review_count=0,
     )
 
 
