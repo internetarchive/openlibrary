@@ -36,16 +36,6 @@ export const AVAIL = {
     none: _('Catalog record only')
 };
 
-export const AVAIL_SHORT = {
-    read: _('Read free'),
-    borrow: _('Borrow'),
-    listen: _('Listen free'),
-    wait: _('On loan'),
-    special: _('Special Access'),
-    pd: _('Not yet readable'),
-    none: _('Not scanned')
-};
-
 export const ACCESS = {
     public: _('Read free'),
     borrowable: _('Borrow'),

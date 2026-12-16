@@ -2,7 +2,7 @@
 import { computed, inject } from 'vue';
 
 import { canOpen, coverUrl, formatNumber, isReadable, siteFor } from '../book.js';
-import { AVAIL, AVAIL_SHORT, F, S, TRAITS } from '../strings.js';
+import { AVAIL, F, S, TRAITS } from '../strings.js';
 import EditionAccess from './EditionAccess.vue';
 import NotifyMe from './NotifyMe.vue';
 import ProvTag from './ProvTag.vue';
@@ -173,8 +173,8 @@ function setFilter(key, value) {
                         <span class="bpn-ed__rail" :class="{ 'bpn-ed__rail--ok': canOpen(e) }" aria-hidden="true"><span /></span>
                         <span class="bpn-ed__year">{{ e.year || S.undated }}</span>
                         <span class="bpn-ed__publisher bpn-sub">{{ e.publisher }}</span>
-                        <span>{{ e.langName }}</span>
-                        <span class="bpn-badge" :class="{ 'bpn-badge--ok': canOpen(e) }">{{ AVAIL_SHORT[e.avail] }}</span>
+                        <span v-if="e.lang !== 'und'">{{ e.langName }}</span>
+                        <span v-if="canOpen(e)" class="bpn-badge bpn-badge--ok">{{ AVAIL[e.avail] }}</span>
                     </button>
                 </div>
             </div>
