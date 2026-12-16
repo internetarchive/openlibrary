@@ -1,8 +1,8 @@
 <script setup>
 import { computed, inject, watch } from 'vue';
 
-import { coverUrl, formatNumber } from '../book.js';
-import { F, S } from '../strings.js';
+import { coverUrl, difficultyOf, formatNumber, workHref } from '../book.js';
+import { DIFFICULTY, F, S } from '../strings.js';
 import ProvTag from './ProvTag.vue';
 import RatingStars from './RatingStars.vue';
 import TagRow from './TagRow.vue';
@@ -55,12 +55,12 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
 
 <template>
     <div class="bpn-hero__aside">
-        <img v-if="store.cover" class="bpn-cover bpn-hero__cover" :src="coverUrl(store.cover, 'L')" :alt="F.coverAlt(book.title)" />
+        <img v-if="store.cover" class="bpn-cover bpn-hero__cover" :src="coverUrl(store.cover, 'L')" :alt="F.coverAlt(store.title)" />
         <ol-shelf-button
             variant="split"
             :work-key="book.workKey"
             :edition-key="store.edition?.key"
-            :book-title="book.title"
+            :book-title="store.title"
             :user-key="userKey"
             :pending.attr="userKey && !reading ? '' : null"
             :shelf.attr="reading?.shelf"
@@ -90,7 +90,11 @@ const subjectHref = name => `/subjects/${encodeURIComponent(name.toLowerCase().r
             </div>
 
             <div>
-                <h1 class="bpn-hero__title">{{ book.title }}</h1>
+                <p v-if="store.workTitle" class="bpn-sub">
+                    {{ F.editionOf.before }}<a v-if="store.showsOpened" :href="workHref(book.workKey, { demo: book.demo })">{{ store.workTitle }}</a
+                    ><template v-else>{{ store.workTitle }}</template>{{ F.editionOf.after }}
+                </p>
+                <h1 class="bpn-hero__title">{{ store.title }}</h1>
                 <p v-if="book.author" class="bpn-hero__byline">
                     {{ F.byAuthor.before }}<a :href="authorHref">{{ book.author }}</a>{{ F.byAuthor.after }}
                     <span class="bpn-hero__dates">

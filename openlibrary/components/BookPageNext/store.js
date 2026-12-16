@@ -83,6 +83,16 @@ export function createStore({ workKey, editionKey, uiLang, demo, catalogLabels =
     /** The work's own cover can be of any edition, in any language, so it only stands in for a missing one. */
     store.cover = computed(() => store.edition?.cover || store.book?.cover || null);
 
+    /** The work can be filed under its title in any language, so the edition's own title comes first, as with the cover. */
+    store.title = computed(() => store.edition?.title || store.book?.title || '');
+
+    /** The work's title, when it says something the edition's doesn't; empty otherwise. */
+    store.workTitle = computed(() => {
+        const title = store.book?.title || '';
+        const same = title.localeCompare(store.title, undefined, { sensitivity: 'base', ignorePunctuation: true }) === 0;
+        return same ? '' : title;
+    });
+
     store.loadActions = async key => {
         if (store.book.demo || store.actions[key]) return;
         try {

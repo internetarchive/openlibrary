@@ -220,6 +220,7 @@ export const F = {
     coverAlt: title => fmt(_('Cover of %(title)s'), { title }),
     byAuthor: around(_('by %(author)s'), 'author'),
     firstPublished: year => fmt(_('first published %(year)s'), { year }),
+    editionOf: around(_('An edition of %(title)s'), 'title'),
     seriesPosition: (position, total) => (total ? fmt(_('Book %(position)s of %(total)s'), { position, total }) : fmt(_('Book %(position)s'), { position })),
     /** @param {string|number} position As a librarian typed it: "3", "2.5", "1-7" or free text, which can't follow a "#". */
     seriesPlace: (series, position, total) => {

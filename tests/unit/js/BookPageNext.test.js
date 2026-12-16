@@ -301,6 +301,38 @@ describe('an edition opened on its own page', () => {
         expect(store.edition.idx).toBe(0);
         expect(store.betterEdition).toBeNull();
     });
+describe('title', () => {
+    const WORK_TITLE = 'Le Tour du Monde en Quatre-Vingts Jours';
+    const storeWith = (title, workTitle = WORK_TITLE) => {
+        const store = createStore({ workKey: '/works/OL1W' });
+        store.liveBook = { id: 'live', title: workTitle, best: 0, editions: { list: [{ idx: 0, key: 'OL1M', lang: 'eng', avail: 'none', title }] } };
+        return store;
+    };
+
+    test("is the edition's, with the work's alongside when they differ", () => {
+        const store = storeWith('Around the World in Eighty Days');
+        expect(store.title).toBe('Around the World in Eighty Days');
+        expect(store.workTitle).toBe(WORK_TITLE);
+    });
+
+    test("is the work's alone when the edition has none", () => {
+        const store = storeWith('');
+        expect(store.title).toBe(WORK_TITLE);
+        expect(store.workTitle).toBe('');
+    });
+
+    test("leaves out a work's title that differs only in case or punctuation", () => {
+        expect(storeWith('Pride and prejudice.', 'Pride and Prejudice').workTitle).toBe('');
+    });
+
+    test('follows the edition the reader picks', () => {
+        const store = storeWith('Around the World in Eighty Days');
+        store.liveBook.editions.list.push({ idx: 1, key: 'OL2M', lang: 'ger', avail: 'none', title: 'Reise um die Erde in 80 Tagen' });
+        store.myEdition.live = 1;
+        expect(store.title).toBe('Reise um die Erde in 80 Tagen');
+    });
+});
+
 
     test('points to a readable one when it cannot be read', () => {
         expect(storeWith([edition(0, 'none'), edition(1, 'borrow')]).betterEdition.idx).toBe(1);
