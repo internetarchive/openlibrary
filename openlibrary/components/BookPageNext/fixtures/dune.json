@@ -115,8 +115,8 @@
     },
     "listen": {
         "title": "Audiobook, about 21 hours",
-        "detail": "Nothing to stream here yet. Borrow it and the reader can read it aloud, or find the audiobook at your library.",
-        "action": "Read aloud",
+        "detail": "Nothing to stream here yet. Borrow it and an automated voice can read it to you, or find the audiobook at your library.",
+        "action": "Listen",
         "tag": "sample"
     },
     "libs": [

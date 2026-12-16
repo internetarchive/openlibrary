@@ -115,7 +115,7 @@
     },
     "listen": {
         "title": "Listen free",
-        "detail": "LibriVox volunteer recording, about 11½ hours. Or let the reader read it aloud.",
+        "detail": "LibriVox volunteer recording, about 11½ hours. Or have an automated voice read it to you.",
         "action": "Play",
         "tag": "sample"
     },

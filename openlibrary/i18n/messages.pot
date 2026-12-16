@@ -3034,7 +3034,7 @@ msgstr ""
 msgid "Listen to a reading from %(provider)s"
 msgstr ""
 
-#: ReadingOptionsMenu.html.jinja add_provider.js book_providers/read_button.html.jinja
+#: BookPageNext/strings.js ReadingOptionsMenu.html.jinja add_provider.js book_providers/read_button.html.jinja
 msgid "Listen"
 msgstr ""
 
@@ -5665,7 +5665,7 @@ msgstr ""
 msgid "View reviewer and submitter statistics"
 msgstr ""
 
-#: BookPageNext/strings.js merge_request_table/table_header.html
+#: merge_request_table/table_header.html
 msgid "Open"
 msgstr ""
 
@@ -8707,7 +8707,7 @@ msgid "Find in a library"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Search library catalogs near you on WorldCat."
+msgid "See nearby copies on WorldCat."
 msgstr ""
 
 #: BookPageNext/strings.js
@@ -9373,11 +9373,11 @@ msgid "Play"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "Read aloud"
+msgid "Listen to this edition"
 msgstr ""
 
 #: BookPageNext/strings.js
-msgid "The reader can read this edition aloud."
+msgid "Read aloud by an automated voice."
 msgstr ""
 
 #: BookPageNext/strings.js

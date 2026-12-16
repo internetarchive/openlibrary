@@ -328,7 +328,7 @@ export async function loadLiveBook({ workKey, editionKey = '', uiLang = 'en' }) 
         listen: librivox
             ? { title: LIVE.listenFree, detail: LIVE.librivoxDetail, action: LIVE.play, href: `https://librivox.org/${librivox}`, tag: 'catalog' }
             : readable
-              ? { title: LIVE.readAloud, detail: LIVE.readAloudDetail, action: LIVE.open, href: null, tag: 'catalog' }
+              ? { title: LIVE.readAloud, detail: LIVE.readAloudDetail, action: LIVE.readAloudAction, href: null, tag: 'catalog' }
               : null,
         libs: [],
         langs: langs.filter(l => l.code !== readerLang).slice(0, 4),

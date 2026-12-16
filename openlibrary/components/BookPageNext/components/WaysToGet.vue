@@ -76,7 +76,7 @@ const route = computed(() => {
 const listen = computed(() => {
     const l = book.value.listen;
     if (!l) return null;
-    return { ...l, href: l.href || (canRead.value ? readerHref(edition.value.ocaid) : null) };
+    return { ...l, href: l.href || (canRead.value ? `${readerHref(edition.value.ocaid)}&_autoReadAloud=show` : null) };
 });
 
 const library = computed(() => (book.value.libs.length ? book.value.libs[store.library % book.value.libs.length] : null));
