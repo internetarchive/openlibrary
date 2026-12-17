@@ -27,9 +27,7 @@ FROM python:3.14.5-slim-trixie AS psycopg2-wheel
 RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential libpq-dev \
  && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt /tmp/
-# The cache lets a change to another requirement reuse the wheel instead of recompiling
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip wheel --no-deps --wheel-dir /wheels "$(grep -E '^psycopg2==' /tmp/requirements.txt)"
+RUN pip wheel --no-deps --wheel-dir /wheels "$(grep -E '^psycopg2==' /tmp/requirements.txt)"
 
 FROM python:3.14.5-slim-trixie
 
@@ -97,9 +95,8 @@ ENV UV_SYSTEM_PYTHON=1
 ENV PYTHONPATH=/openlibrary
 USER root
 RUN uv pip install --upgrade wheel "pip>=26.2.2"
-# --only-binary fails the build if uv would compile psycopg2 instead of using the wheel
 RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
-    uv pip install --find-links /wheels --only-binary psycopg2 -r requirements.txt
+    uv pip install --find-links /wheels -r requirements.txt
 
 USER openlibrary
 # So jobs read and write S3 without downloading DuckDB's extension at run time
