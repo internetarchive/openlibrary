@@ -4,7 +4,7 @@ fastapiRoutes:
   default:
     # Pages (SitePageRoute)
     - GET HEAD /about/team
-    - GET HEAD /account/email/forgot-ia
+    - GET HEAD POST /account/email/forgot-ia
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner

@@ -117,6 +117,7 @@ HEAD /tasks/faq
 HEAD /trending
 HEAD /verify_human
 POST /account/anonymize.json
+POST /account/email/forgot-ia
 POST /account/login
 POST /account/login.json
 POST /account/login/otp/issue

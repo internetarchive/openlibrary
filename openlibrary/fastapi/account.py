@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from openlibrary import accounts
-from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
+from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
@@ -886,6 +886,40 @@ async def verify_human_challenge() -> Response:
 
 @pages.get("/account/email/forgot-ia")
 async def account_email_forgot_ia() -> SitePage:
-    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup.
     body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+class _LookupFailed(Exception):
+    """Why no archive.org email can be shown; the message is shown on the form."""
+
+
+def _linked_ia_email(email: str, password: str) -> str:
+    """The archive.org email linked to this Open Library login."""
+    if not valid_email(email):
+        raise _LookupFailed("Please enter a valid Open Library email")
+    if not (ol_account := OpenLibraryAccount.get_by_email(email)):
+        raise _LookupFailed("Sorry, this Open Library account does not exist")
+    if OpenLibraryAccount.authenticate(email, password) != "ok":
+        raise _LookupFailed("Incorrect password")
+    if not (ia_account := ol_account.get_linked_ia_account()):
+        raise _LookupFailed("Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account")
+    return ia_account.email
+
+
+@pages.post("/account/email/forgot-ia")
+def account_email_forgot_ia_lookup(
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+) -> SitePage:
+    """Show the archive.org email linked to an Open Library account, once its password checks out.
+
+    Both fields come from the form body only, so a password never travels in the URL.
+    Every failure re-renders the form with its message.
+    """
+    page = "account/email/forgot-ia.html.jinja"
+    try:
+        body = render_jinja_template(page, email=_linked_ia_email(email, password), err="")
+    except _LookupFailed as e:
+        body = render_jinja_template(page, email="", err=str(e))
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))

@@ -11,7 +11,6 @@ from urllib.parse import urlparse
 from warnings import deprecated
 
 import web
-from markupsafe import escape
 
 import infogami.core.code as core  # noqa: F401 side effects may be needed
 from infogami import config
@@ -29,7 +28,6 @@ from openlibrary.accounts import (
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
-    valid_email,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
@@ -39,7 +37,6 @@ from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
 from openlibrary.core.follows import PubSub
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
@@ -667,37 +664,6 @@ class account_verify(delegate.page):
         if i.redirect:
             kwargs["redirect"] = i.redirect
         return account_login().login(**kwargs)
-
-
-class account_ia_email_forgot(delegate.page):
-    path = "/account/email/forgot-ia"
-
-    @staticmethod
-    def render_page(email="", err=""):
-        body = render_jinja_template("account/email/forgot-ia.html.jinja", email=email, err=err)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
-
-    def POST(self):
-        i = web.input(email="", password="")
-        err = ""
-
-        if valid_email(i.email):
-            act = OpenLibraryAccount.get_by_email(i.email)
-            if act:
-                if OpenLibraryAccount.authenticate(i.email, i.password) == "ok":
-                    ia_act = act.get_linked_ia_account()
-                    if ia_act:
-                        return self.render_page(email=ia_act.email)
-                    else:
-                        err = "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
-                else:
-                    err = "Incorrect password"
-            else:
-                err = "Sorry, this Open Library account does not exist"
-        else:
-            err = "Please enter a valid Open Library email"
-        return self.render_page(err=err)
 
 
 class account_audit(delegate.page):
