@@ -3,17 +3,18 @@
 {% from "SearchResultsWork.html.jinja" import search_result %}
 {% set lens = "popular" if period in periods else period %}
 {% set lenses = [
-  ("rising", "/trending/rising", _("Rising"), "flame"),
-  ("breakouts", "/trending/breakouts", _("Breakouts"), "rocket"),
-  ("popular", "/trending/weekly", _("Most Shelved"), "library"),
-  ("now", "/trending/now", _("Live"), "radio"),
+    ("rising", "/trending/rising", _("Rising"), "flame"),
+    ("breakouts", "/trending/breakouts", _("Breakouts"), "rocket"),
+    ("popular", "/trending/weekly", _("Most Shelved"), "library"),
+    ("now", "/trending/now", _("Live"), "radio"),
 ] %}
 <div id="contentBody">
     <h1 class="trending-title">
         {{ icon("trending-up", size="lg", extra_class="trending-title__icon") }} {{ _("Trending Books") }}
     </h1>
     {# Each tab is its own page, so this is the tab look on plain navigation (see ol-tabs.css). #}
-    <nav class="ol-tab-nav ol-tab-nav--padded trending-tabs" aria-label="{{ _('Trending views') }}">
+    <nav class="ol-tab-nav ol-tab-nav--padded trending-tabs"
+         aria-label="{{ _('Trending views') }}">
         {% for key, href, label, icon_name in lenses %}
             <a href="{{ href }}" {% if key == lens %}aria-current="page"{% endif %}>{{ icon(icon_name, size="sm", extra_class="ol-tab-nav__icon") }}{{ label }}</a>
         {% endfor %}
