@@ -2,8 +2,6 @@
 
 The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the same values
 web.py's handler passes, so both servers render the same page while both serve the path.
-The result rows still render through web.py's ``SearchResultsWork`` macro; ``render_search_rows``
-in that module is the one place that bridges them.
 """
 
 from __future__ import annotations
@@ -16,11 +14,11 @@ from fastapi.responses import RedirectResponse, Response
 
 from infogami.utils.view import safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.fastapi.search import SearchNavDep, SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.status import search_status
 from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
 from openlibrary.plugins.upstream.mybooks import get_reading_states_async
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
@@ -35,6 +33,7 @@ from openlibrary.plugins.worksearch.code import (
     search_param,
     search_q_list,
 )
+from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import req_context
 
 pages = APIRouter(route_class=SitePageRoute)
@@ -68,7 +67,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     sort = param.get("sort")
 
     # Exposes the Solr query internals to admins debugging a search; off outside local dev.
-    solr_internals_params = SolrInternalsParams.model_validate(dict(params)) if get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS else None
+    solr_internals_params = SolrInternalsParams.model_validate(dict(params)) if get_settings().expose_solr_internals_params else None
 
     if param:
         search_response, works, readable_count = await _run_work_search_async(
@@ -87,16 +86,14 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     reading_states = await get_reading_states_async(user, works)
 
     # ShellUser.is_librarian is librarian-or-higher, the same check the dashboard, the
-    # Solr editions toggle and the row extras need. Only the admin-only blocks need the
-    # full user, and only super-librarians or admins can be admins, so others skip that
-    # second lookup.
+    # Solr editions toggle and the row extras need. Only super-librarians or admins
+    # can be admins, so only they get the admin check.
     is_librarian = bool(user and user.is_librarian)
-    full_user = await run_in_threadpool(get_current_user) if user and user.is_super_librarian else None
-    is_admin = bool(full_user and full_user.is_admin())
+    # The page's one blocking lookup: an infobase request for the full reader. With it
+    # loaded, building and rendering the rows look nothing up (search rows don't check loans).
+    reader = get_current_user() if user else None
+    is_admin = bool(user and user.is_super_librarian and reader and reader.is_admin())
 
-    # Rendering is purely in-memory (`CurrentUserDep` already cached the user on
-    # `site.get()`, and `check_loan_status` is False on search rows), so no thread
-    # hop is needed.
     body = render_work_search_body(
         WorkSearchPageData(
             q=str(params.get("q") or ""),
@@ -109,6 +106,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             readable_count=readable_count,
             author_suggestions=author_suggestions,
             reading_states=reading_states,
+            user=reader,
             layout=layout if (layout := request.query_params.get("layout")) is not None else (request.cookies.get("LBL") or "details"),
             nav=nav,
             sort_menu=sort_links.menu(search_response.sort, scheme="works"),
@@ -118,6 +116,8 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             has_solr_editions_enabled=req_context.get().solr_editions,
             debug=bool(params.get("debug")),
             debug_fulltext=bool(params.get("debug_fulltext")),
+            # Librarians are the ones who notice when an edit is slow to reach search.
+            search_status=await search_status() if is_librarian else None,
         )
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))

@@ -38,6 +38,8 @@ def mock_user_factory(monkeypatch):
     ):
         user = MagicMock()
         user.is_librarian_or_higher.return_value = is_admin or is_librarian or is_super_librarian
+        # Super-librarian gate (admins are super-librarian-or-higher too).
+        user.is_super_librarian_or_higher.return_value = is_admin or is_super_librarian
         monkeypatch.setattr(
             "openlibrary.fastapi.auth.get_current_user",
             lambda: user,
@@ -198,7 +200,7 @@ class TestMergeAuthorsJson:
         )
         assert response.status_code == 403
 
-    def test_merge_allowed_for_librarian(
+    def test_merge_forbidden_for_plain_librarian(
         self,
         fastapi_client,
         mock_authenticated_user,
@@ -206,7 +208,13 @@ class TestMergeAuthorsJson:
         mock_merge_engine,
         mock_merge_queue_update,
     ):
-        """Librarian (not admin) can merge authors."""
+        """A plain librarian (not super-librarian/admin) cannot execute author merges.
+
+        Regression test for GHSA-76ph-mjgc-3wrf (CWE-862): author merge execution
+        must be gated on super-librarian-or-higher, mirroring the edition merge
+        path. Plain librarians only *request* merges; they must not execute them.
+        The call is rejected with 403 before the merge engine runs.
+        """
         mock_user_factory(
             is_admin=False,
             is_librarian=True,
@@ -220,7 +228,9 @@ class TestMergeAuthorsJson:
                 "duplicates": ["/authors/OL2A"],
             },
         )
-        assert response.status_code == 200
+        assert response.status_code == 403
+        mock_merge_engine.merge.assert_not_called()
+        mock_merge_queue_update.assert_not_called()
 
     def test_merge_allowed_for_super_librarian(
         self,

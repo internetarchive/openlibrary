@@ -2,7 +2,7 @@ const DRAG_THRESHOLD = 5;
 const SCROLL_EDGE = 56;
 const SCROLL_STEP = 14;
 
-export function initEditorRowReorder(container, getRows, updateIndices) {
+export function initEditorRowReorder(container, getRows, updateIndices, rowDropPlaceholder = false) {
     let drag;
     let frame;
 
@@ -11,6 +11,7 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
     }
 
     function showDropPosition() {
+        if (drag.placeholder) drag.row.style.setProperty('--mia-drag-top', `${drag.top + drag.y - drag.startY}px`);
         const rows = getRows().filter(row => row !== drag.row);
         const next = rows.find(row => {
             const { top, height } = row.getBoundingClientRect();
@@ -21,7 +22,12 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
         clearMarker();
         drag.next = next;
         drag.marker = marker;
-        marker?.classList.add(next ? 'mia__drop-before' : 'mia__drop-after');
+        if (drag.placeholder) {
+            if (next) marker.before(drag.placeholder);
+            else marker?.after(drag.placeholder);
+        } else {
+            marker?.classList.add(next ? 'mia__drop-before' : 'mia__drop-after');
+        }
     }
 
     function updateDrag() {
@@ -41,8 +47,15 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
         cancelAnimationFrame(frame);
         frame = undefined;
         clearMarker();
-        const { row, marker, next, pointerId } = drag;
+        const { row, marker, next, pointerId, placeholder } = drag;
         drag = undefined;
+        if (placeholder) {
+            placeholder.remove();
+            row.classList.remove('mia__drag-helper');
+            row.style.removeProperty('--mia-drag-top');
+            row.style.removeProperty('--mia-drag-left');
+            row.style.removeProperty('--mia-drag-width');
+        }
         row.classList.remove('mia__dragging');
         if (container.hasPointerCapture(pointerId)) container.releasePointerCapture(pointerId);
         document.removeEventListener('keydown', cancelOnEscape);
@@ -75,6 +88,21 @@ export function initEditorRowReorder(container, getRows, updateIndices) {
         if (!drag.started) {
             if (Math.abs(drag.y - drag.startY) < DRAG_THRESHOLD) return;
             drag.started = true;
+            if (rowDropPlaceholder) {
+                const { top, left, width, height } = drag.row.getBoundingClientRect();
+                const placeholder = document.createElement('div');
+                placeholder.className = 'mia__drop-placeholder';
+                placeholder.style.height = `${height}px`;
+                placeholder.style.width = `${width}px`;
+                placeholder.setAttribute('aria-hidden', 'true');
+                drag.placeholder = placeholder;
+                drag.top = top;
+                drag.row.style.setProperty('--mia-drag-top', `${top}px`);
+                drag.row.style.setProperty('--mia-drag-left', `${left}px`);
+                drag.row.style.setProperty('--mia-drag-width', `${width}px`);
+                drag.row.before(placeholder);
+                drag.row.classList.add('mia__drag-helper');
+            }
             drag.row.classList.add('mia__dragging');
         }
         if (frame === undefined) frame = requestAnimationFrame(updateDrag);

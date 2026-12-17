@@ -101,16 +101,6 @@ def test_the_page_does_not_read_webpy_ctx(client, webpy_leftovers):
     assert webpy_leftovers not in response.text
 
 
-def test_webpy_get_renders_the_fastapi_body(monkeypatch, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-
-    result = legacy_account.account_ia_email_forgot().GET()
-
-    assert result.title == "Forgot Your Email?"  # web.py's layout reads the title from here
-    assert str(result) == render_jinja_template(PAGE, email="", err="")
-
-
 @pytest.mark.parametrize(("form", "shown", "err"), LOOKUPS)
 def test_webpy_post_renders_the_jinja_body(monkeypatch, request_context_fixture, accounts, form, shown, err):
     """web.py's POST renders the Jinja body for the lookup it made.

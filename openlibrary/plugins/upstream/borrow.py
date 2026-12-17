@@ -24,13 +24,15 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
+    cache,
     lending,
     models,  # noqa: F401 side effects may be needed
     stats,
-    vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -256,8 +258,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
-        lending.get_cached_loans_of_user.memcache_delete(user.key, {})  # invalidate cache for user loans
-        home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
+        await cache.in_shared_cache(lambda: lending.get_cached_loans_of_user.cache_delete_by_args(user.key))
+        await cache.in_shared_cache(lambda: home_member.invalidate_cache(user.key.split("/")[-1]))  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
         return_path = f"{edition_redirect}/borrow?action={action}"
         redirect_url = f"/account/login?redirect={urllib.parse.quote(return_path, safe='')}"
@@ -272,26 +274,26 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         title = edition.title or _("this book")
 
         flash: tuple[FlashType, str]
-        if user.has_borrowed(edition):
+        if await user.has_borrowed_async(edition):
             flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
         else:
             stats.increment("ol.loans.return")
             flash = ("success", _("%s has been returned.") % title)
         return BorrowRedirect(edition_redirect, flash=flash)
     elif action == "join-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
         stats.increment("ol.loans.joinWaitlist")
         # 303, not 301: this is the result of a POST, so the redirect is
         # per-request and must not be cached against the borrow URL.
         return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
 
-    elif action in ("borrow", "browse") and not user.has_borrowed(edition):
+    elif action in ("borrow", "browse") and not await user.has_borrowed_async(edition):
         borrow_access = await user_can_borrow_edition_async(user, edition)
 
         if not (s3_keys and borrow_access):
@@ -318,7 +320,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             bookPath += "?_autoReadAloud=show"
 
         # Look for loans for this book
-        loans = lending.get_loans_of_user(user.key)
+        loans = await lending.get_loans_of_user_async(user.key)
         for loan in loans:
             if loan["book"] == edition.key:
                 return BorrowRedirect(
@@ -370,7 +372,7 @@ class borrow(delegate.page):
                 raise web.notfound()
             case BorrowRedirect():
                 if result.clear_login_cookie:
-                    web.setcookie(config.login_cookie_name, "", expires=-1)
+                    web.setcookie(LOGIN_COOKIE_NAME, "", expires=-1)
                 if result.flash:
                     add_flash_message(*result.flash)
                 raise (web.redirect if result.permanent else web.seeother)(result.url)
@@ -386,6 +388,8 @@ class borrow_status(delegate.page):
     def GET(self, key):
 
         i = web.input(callback=None)
+        if i.callback and not JS_CALLBACK_RE.match(i.callback):
+            raise web.badrequest("Invalid callback")
 
         edition = site.get().get(key)
 
@@ -414,6 +418,7 @@ class borrow_status(delegate.page):
         if i.callback:
             content_type = "text/javascript"
             output_text = f"{i.callback} ( {output_text} );"
+            web.header("X-Content-Type-Options", "nosniff")
 
         return delegate.RawText(output_text, content_type=content_type)
 
@@ -540,4 +545,3 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
 
 
 lending.setup(config)
-vendors.setup(config)

@@ -10,6 +10,10 @@ WORKDIR /openlibrary
 
 COPY --chown=openlibrary:openlibrary requirements*.txt ./
 USER root
+# olbase has no node: it only ships the built frontend
+COPY scripts/install_nodejs.sh ./
+RUN ./install_nodejs.sh && rm ./install_nodejs.sh
+
 RUN uv pip install -r requirements_test.txt
 
 # For i18n scripts, which run as root (to modify the host filesystem) and need these packages.
