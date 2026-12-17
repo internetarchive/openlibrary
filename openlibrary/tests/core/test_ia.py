@@ -1,5 +1,5 @@
 import asyncio
-import datetime
+import datetime as dt
 import importlib
 
 import httpx
@@ -76,10 +76,10 @@ async def test_get_metadata_async_keeps_the_cached_value_when_a_refresh_fails(mo
     cached = await ia.get_metadata_async("async03bar")
     assert cached["identifier"] == "async03bar"
 
-    class SixMinutesLater(datetime.datetime):
+    class SixMinutesLater(dt.datetime):
         @classmethod
         def now(cls, tz=None):
-            return datetime.datetime.now(tz) + datetime.timedelta(minutes=6)
+            return dt.datetime.now(tz) + dt.timedelta(minutes=6)
 
     monkeypatch.setattr(importlib.import_module("cashews.decorators.cache.early"), "datetime", SixMinutesLater)
     requested = mock_archive_org(monkeypatch, lambda request: httpx.Response(503))
