@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 from warnings import deprecated
 
-import requests
 import web
 from markupsafe import escape
 
@@ -52,7 +51,6 @@ from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 
@@ -697,50 +695,6 @@ class account_logout(delegate.page):
         from infogami.core.code import logout as infogami_logout
 
         return infogami_logout().POST()
-
-
-class account_validation(delegate.page):
-    path = "/account/validate"
-
-    @staticmethod
-    def ia_username_exists(username):
-        url = "https://archive.org/metadata/@%s" % username
-        try:
-            with server_timing.timed("ia-username") as call:
-                response = requests.get(url)
-                call.failed = response.status_code >= 500
-            return bool(response.json())
-        except (OSError, ValueError):  # fmt: skip
-            return
-
-    @staticmethod
-    def validate_username(username):
-        ol_account = OpenLibraryAccount.get_by_username(username)
-        if ol_account:
-            return _("Username unavailable")
-
-        ia_account = account_validation.ia_username_exists(username)
-        if ia_account:
-            return _("Username unavailable")
-
-    @staticmethod
-    def validate_email(email):
-        ol_account = OpenLibraryAccount.get_by_email(email)
-        if ol_account:
-            return _("Email already registered")
-
-        ia_account = InternetArchiveAccount.get(email=email)
-        if ia_account:
-            return _("An Internet Archive account already exists with this email")
-
-    def GET(self):
-        i = web.input()
-        errors = {"email": None, "username": None}
-        if i.get("email") is not None:
-            errors["email"] = self.validate_email(i.email)
-        if i.get("username") is not None:
-            errors["username"] = self.validate_username(i.username)
-        return delegate.RawText(json.dumps(errors), content_type="application/json")
 
 
 class account_verify(delegate.page):

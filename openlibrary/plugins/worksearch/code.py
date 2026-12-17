@@ -10,24 +10,19 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from math import ceil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, cast
 from unicodedata import normalize
 
 import web
-from markupsafe import Markup, escape
+from markupsafe import Markup
 
 from infogami import config
 from infogami.infobase.client import storify
-from infogami.utils import delegate
-from infogami.utils.context import context
-from infogami.utils.view import public, safeint
-from openlibrary.accounts import get_current_user
+from infogami.utils.view import public
 from openlibrary.core.fulltext import is_passage_query
-from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
 from openlibrary.core.models import Edition, ThingKey
-from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.upstream.utils import (
@@ -36,18 +31,14 @@ from openlibrary.plugins.upstream.utils import (
     safeget,
     urlencode,
 )
-from openlibrary.plugins.worksearch.author_suggestion import derive_authors
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
-from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
-from openlibrary.plugins.worksearch.schemes.subjects import SubjectSearchScheme
 from openlibrary.plugins.worksearch.schemes.works import (
     WorkSearchScheme,
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.settings import get_settings
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
@@ -59,6 +50,7 @@ if TYPE_CHECKING:
 
     from openlibrary.accounts.model import User
     from openlibrary.core.reading_state import ReadingState
+    from openlibrary.fastapi.models import SolrInternalsParams
     from openlibrary.fastapi.search import SearchNav
     from openlibrary.fastapi.status import SearchStatus
     from openlibrary.plugins.worksearch.schemes import SearchScheme
@@ -848,7 +840,7 @@ def edition_path(isbn_param: str | None) -> str | None:
 
 
 def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[dict[str, Any], str | None]:
-    """Normalise /search's input as web.py's handler always has, for either server.
+    """Normalise /search's input for the page.
 
     Returns the cleaned params and, when the request should be redirected before rendering,
     the URL to send instead: in order, the q/q2 merge, the full-text checkbox, the wisbn
@@ -877,7 +869,7 @@ def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[d
 
     cleaned, changed = clean_search_input(params)
     if changed:
-        # web.py redirects with the params it found values for, so an absent repeated param
+        # The redirect keeps the params it found values for, so an absent repeated param
         # doesn't leave a trailing "?". The params are passed rather than read from web.input().
         query = {k: v for k, v in cleaned.items() if v != []}
         return {}, changequery(query={}, _path=path, **query)
@@ -948,7 +940,7 @@ def build_search_rows(
 
 @dataclass(frozen=True)
 class WorkSearchPageData:
-    """Everything /search's page body renders, built by either server's handler."""
+    """Everything /search's page body renders, built by the /search route."""
 
     q: str
     q_param: str
@@ -975,7 +967,7 @@ class WorkSearchPageData:
 
 
 def render_work_search_body(data: WorkSearchPageData) -> str:
-    """Render /search's page body from its results, for either server.
+    """Render /search's page body from its results.
 
     Every request-derived value is in `data`: the template reads none itself, and the
     facet partials get the path and query they build their links from.
@@ -1026,76 +1018,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         urlsafe=urlsafe,
         coverstore_url=get_coverstore_public_url(),
     )
-
-
-class search(delegate.page):
-    """Retire once production routes /search to FastAPI (``openlibrary/fastapi/work_search.py``)."""
-
-    def GET(self):
-        params, redirect = prepare_search_input(web.input(**{key: [] for key in SEARCH_LIST_PARAMS}))
-        if redirect is not None:
-            raise web.seeother(redirect)
-
-        param = search_param(params)
-        # web.py 500s on ?page=abc; the page renders its first page instead.
-        page = max(safeint(param.get("page", 1), 1), 1)
-        sort = param.get("sort")
-        rows = SEARCH_ROWS
-
-        if get_settings().expose_solr_internals_params:
-            solr_internals_params = SolrInternalsParams.model_validate(dict(params))
-        else:
-            solr_internals_params = None
-
-        if param:
-            search_response, works, readable_count = async_bridge.run(
-                _run_work_search_async(param, rows=rows, page=page, sort=sort, solr_internals_params=solr_internals_params)
-            )
-        else:
-            search_response = SearchResponse(facet_counts=None, sort="", docs=[], num_found=0, solr_select="")
-            works, readable_count = [], None
-
-        # Surface an author row above the results when the query names the author
-        # of one of the top works (see author_suggestion.derive_authors). No extra
-        # Solr round-trip: it reuses the docs this same search already returned.
-        q_param = " ".join(search_q_list(params))
-        author_suggestions = derive_authors(search_response.docs, q_param)
-        user = context.get("user")
-        is_librarian = bool(user and user.is_librarian_or_higher())
-        is_admin = bool(user and user.is_admin())
-
-        # Local imports: openlibrary.fastapi.search imports this module, and the
-        # librarian dashboard is only reached from the pages that show it.
-        from openlibrary.fastapi.search import SearchNav
-        from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
-        from openlibrary.plugins.upstream.mybooks import get_reading_states
-
-        body = render_work_search_body(
-            WorkSearchPageData(
-                q=str(params.get("q") or ""),
-                q_param=q_param,
-                search_response=search_response,
-                works=works,
-                param=param,
-                page=page,
-                rows=rows,
-                readable_count=readable_count,
-                author_suggestions=author_suggestions,
-                reading_states=get_reading_states(user, works),
-                user=user,
-                layout=get_remembered_layout(),
-                nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-                sort_menu=sort_menu(search_response.sort),
-                quality_criteria=get_quality_criteria() if is_librarian else [],
-                is_librarian=is_librarian,
-                is_admin=is_admin,
-                has_solr_editions_enabled=req_context.get().solr_editions,
-                debug=bool(params.get("debug")),
-                debug_fulltext=bool(params.get("debug_fulltext")),
-            )
-        )
-        context.setdefault("bodyclass", []).append("search-page")
-        return web.template.TemplateResult(__body__=body)
 
 
 async def works_by_author_async(
@@ -1156,155 +1078,6 @@ def top_books_from_author(akey: str, rows=5) -> SearchResponse:
     )
 
 
-class advancedsearch(delegate.page):
-    """Retire once production routes /advancedsearch to FastAPI (``openlibrary/fastapi/search.py``)."""
-
-    path = "/advancedsearch"
-
-    def GET(self):
-        # Local imports: openlibrary.fastapi.search imports this module, and this handler is temporary.
-        from markupsafe import escape
-
-        from openlibrary.fastapi.search import AdvancedSearchForm, SearchNav
-
-        params = web.input(_method="get")
-        form = AdvancedSearchForm.model_validate(dict(params))
-        body = render_jinja_template("search/advancedsearch.html.jinja", form=form, nav=SearchNav.from_query(web.ctx.path, params))
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Advanced Search")))
-
-
-@dataclass
-class ListSearchRequest:
-    q: str
-    offset: int
-    limit: int
-    page: int
-    fields: str
-    sort: str
-    api: Literal["", "next"]
-    list_type: str = "all"
-
-    @staticmethod
-    def from_web_input(i: web.storage) -> ListSearchRequest:
-        offset = safeint(i.get("offset", 0), 0)
-        limit = safeint(i.get("limit", 20), 20)
-        fields = i.get("fields", "")
-        if i.get("api") != "next":
-            limit = min(1000, limit)
-            fields = "key"  # Just need the key since the old API fetches from DB
-            if i.get("sort"):
-                raise ValueError("sort not supported in the old API")
-
-        if i.get("page"):
-            page = safeint(i.page, 1)
-            offset = limit * (page - 1)
-        else:
-            page = offset // limit + 1
-
-        return ListSearchRequest(
-            q=i.get("q", ""),
-            offset=offset,
-            limit=limit,
-            page=page,
-            fields=fields,
-            sort=i.get("sort", ""),
-            api=i.get("api", ""),
-            list_type=i.get("type", "all"),
-        )
-
-
-# searches for lists and returns results in html format
-class list_search(delegate.page):
-    path = "/search/lists"
-
-    def GET(self):
-        req = ListSearchRequest.from_web_input(web.input(api="next"))
-        # Can't set fields when rendering html
-        req.fields = "key"
-        resp = self.get_results(req, "LIST_SEARCH")
-        lists = list(site.get().get_many([doc["key"] for doc in resp.docs]))
-
-        # Local import: openlibrary.fastapi.search imports this module.
-        from openlibrary.fastapi.search import SearchNav, lists_search_title
-
-        body = render_jinja_template(
-            "search/lists.html.jinja",
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            q=req.q,
-            sort_menu=sort_menu(req.sort, scheme="lists"),
-            type_menu=sort_menu(req.list_type, scheme="list_types", param="type", default_sort="all"),
-            search_response=resp,
-            previews=[lst.card(user.key if (user := get_current_user()) else None) for lst in lists],
-            commified_num_found=commify(resp.num_found),
-            page=req.page,
-            total_pages=ceil(resp.num_found / req.limit),
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(lists_search_title(req.q)))
-
-    def get_results(
-        self,
-        req: ListSearchRequest,
-        request_label: Literal["LIST_SEARCH", "LIST_SEARCH_API"],
-    ):
-        return run_solr_query(
-            ListSearchScheme(),
-            # A type picked without a query browses every list of that type
-            {"q": req.q or ("*:*" if req.list_type != "all" else ""), "type": req.list_type},
-            offset=req.offset,
-            rows=req.limit,
-            fields=req.fields,
-            sort=req.sort,
-            request_label=request_label,
-        )
-
-
-class subject_search(delegate.page):
-    path = "/search/subjects"
-
-    def GET(self):
-        i = web.input(q="", page=None)
-        q = i.q.strip()
-        results_per_page = 100
-        page = safeint(i.page, 1) if i.page else 1
-        offset = (page - 1) * results_per_page
-        response = self.get_results(q, offset=offset, limit=results_per_page, request_label="SUBJECT_SEARCH") if q else None
-
-        # Local import: openlibrary.fastapi.search imports this module.
-        from openlibrary.fastapi.search import SearchNav, subjects_search_title
-
-        body = render_jinja_template(
-            "search/subjects.html.jinja",
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            q=q,
-            search_response=response,
-            commified_num_found=commify(response.num_found) if response and response.num_found is not None else "",
-            page=page,
-            total_pages=ceil((response.num_found or 0) / results_per_page) if response else 0,
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(subjects_search_title(q)))
-
-    def get_results(
-        self,
-        q,
-        request_label: Literal["SUBJECT_SEARCH", "SUBJECT_SEARCH_API"],
-        offset=0,
-        limit=100,
-    ):
-        response = run_solr_query(
-            SubjectSearchScheme(),
-            {"q": q},
-            offset=offset,
-            rows=limit,
-            sort="work_count desc",
-            request_label=request_label,
-        )
-
-        return response
-
-
 @public
 def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
     """The sort menu for the web.py page being served; Templetor renders it with search/sort_options.html.jinja.
@@ -1321,73 +1094,6 @@ def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
         is_bot=req_context.get().is_bot,
         **kwargs,
     )
-
-
-class author_search(delegate.page):
-    path = "/search/authors"
-
-    def GET(self):
-        i = web.input(q="", page=None, sort=None)
-        q = i.q.strip()
-        results_per_page = 100
-        page = safeint(i.page, 1) if i.page else 1
-        offset = (page - 1) * results_per_page
-        sort = i.sort or ""
-        resp = (
-            self.get_results(
-                q,
-                offset=offset,
-                limit=results_per_page,
-                sort=sort,
-                request_label="AUTHOR_SEARCH",
-            )
-            if q
-            else None
-        )
-        # An empty query renders the bare search form, so there is no response to read;
-        # num_found is None when Solr errors.
-        num_found = (resp.num_found or 0) if resp else 0
-        user = site.get().get_user()
-
-        # Local import: openlibrary.fastapi.search imports this module.
-        from openlibrary.fastapi.search import SearchNav, authors_search_title
-
-        body = render_jinja_template(
-            "search/authors.html.jinja",
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            q=q,
-            sort_menu=sort_menu(sort, scheme="authors"),
-            search_response=resp,
-            can_merge=bool(user and user.is_librarian_or_higher()),
-            urlsafe=urlsafe,
-            coverstore_url=get_coverstore_public_url(),
-            commified_num_found=commify(num_found),
-            page=page,
-            total_pages=ceil(num_found / results_per_page),
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(authors_search_title(q)))
-
-    def get_results(
-        self,
-        q,
-        request_label: Literal["AUTHOR_SEARCH", "AUTHOR_SEARCH_API"],
-        offset=0,
-        limit=100,
-        fields="*",
-        sort="",
-    ):
-        resp = run_solr_query(
-            AuthorSearchScheme(),
-            {"q": q},
-            offset=offset,
-            rows=limit,
-            fields=fields,
-            sort=sort,
-            request_label=request_label,
-        )
-
-        return resp
 
 
 async def random_author_search_async(limit=10) -> SearchResponse:
@@ -1572,13 +1278,11 @@ def get_solr_edition_keys_for_work(
 def setup():
     from openlibrary.plugins.worksearch import (
         autocomplete,
-        bulk_search,
         languages,
         publishers,
         subjects,
     )
 
-    bulk_search.setup()
     autocomplete.setup()
     subjects.setup()
     publishers.setup()
