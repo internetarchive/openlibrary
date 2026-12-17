@@ -655,9 +655,9 @@ start_nexus_warm_early() { :; }
 preflight_checks() { return 0; }
 deploy_olsystem() { step olsystem; }
 wait_for_olbase_image() { :; }
-deploy_openlibrary() { step "openlibrary TAG_DEPLOY=$TAG_DEPLOY"; }
-check_servers_in_sync() { step in-sync; }
+deploy_openlibrary() { step openlibrary; }
 deploy_k8s() { step "k8s $2"; }
+tag_deploy() { step tag; }
 recreate_services() { step restart; }
 tag_release() { step release; }
 """
@@ -670,9 +670,9 @@ def test_auto_runs_every_default_step_without_announcing(run):
         "git checkout",
         "git pull",
         "k8s --push",
+        "tag",
         "olsystem",
-        "openlibrary TAG_DEPLOY=1",
-        "in-sync",
+        "openlibrary",
         "restart",
         "k8s --watch",
     ]
@@ -688,6 +688,45 @@ def test_auto_stops_on_a_failed_preflight_check(run):
     assert "olsystem" not in calls
 
 
+def test_wizard_tags_the_deploy_even_if_a_vm_step_stops_it(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "deploy_openlibrary() { step openlibrary; clean_exit; }; yes n | deploy_wizard")
+    assert rc == 1, out
+    assert calls[calls.index("k8s --push") + 1] == "tag"
+
+
+def test_auto_fails_when_tagging_does(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "tag_deploy() { step tag; return 1; }; yes n | deploy_wizard")
+    assert rc == 1, out
+    assert "couldn't tag" in out
+    assert calls[-1] == "k8s --watch"
+
+
+def test_tag_deploy_pushes_the_deploy_commit_without_a_clone(run):
+    rc, out, calls = run(
+        r"""
+        DEPLOY_TAG=deploy-test
+        git() { echo "git $*" >> "$SSH_LOG"; [ "$1" != ls-remote ]; }  # ls-remote: the tag doesn't exist yet
+        tag_deploy
+        """
+    )
+    assert rc == 0, out
+    pushes = [c.split(" push ")[1] for c in calls if " push " in c]
+    assert pushes == [
+        f"-q git@github.com:internetarchive/openlibrary.git {SHA}:refs/tags/deploy-test",
+        f"-q -f git@github.com:internetarchive/openlibrary.git {SHA}:refs/tags/production",
+    ]
+    assert any(f"fetch -q --depth=1 https://github.com/internetarchive/openlibrary.git {SHA}" in c for c in calls)
+
+
+def test_tag_deploy_keeps_an_existing_deploy_tag(run):
+    rc, out, calls = run('DEPLOY_TAG=deploy-test; git() { echo "git $*" >> "$SSH_LOG"; }; tag_deploy')
+    assert rc == 0, out
+    assert "already exists" in out
+    pushes = [c for c in calls if " push " in c]
+    assert len(pushes) == 1
+    assert "refs/tags/production" in pushes[0]
+
+
 def test_wizard_deploys_olsystem_while_olbase_builds(run):
     rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "check_olbase_image_built() { return 1; }; request_olbase_build() { step build; }; yes n | deploy_wizard")
     assert rc == 0, out
@@ -697,8 +736,8 @@ def test_wizard_deploys_olsystem_while_olbase_builds(run):
         "build",
         "olsystem",
         "k8s --push",
-        "openlibrary TAG_DEPLOY=1",
-        "in-sync",
+        "tag",
+        "openlibrary",
         "restart",
         "k8s --watch",
     ]
@@ -724,9 +763,8 @@ def test_auto_gives_up_on_image_pulls_after_three_tries(run):
         """
         AUTO=1
         deploy_images() { echo pull >> "$SSH_LOG"; return 1; }
-        SKIP_OL_TRANSFER_IMAGES=0
         # Just deploy_openlibrary's image pull loop, as a function so its `local` works.
-        eval "pull_loop() { $(declare -f deploy_openlibrary | sed -n '/local pull_attempts/,/^        done/p') }"
+        eval "pull_loop() { $(declare -f deploy_openlibrary | sed -n '/local pull_attempts/,/^    done/p') }"
         pull_loop
         """
     )
