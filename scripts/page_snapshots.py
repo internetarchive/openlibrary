@@ -1,0 +1,452 @@
+"""Snapshot GET pages from one server and compare them with another's.
+
+Built for checking that a page is unchanged after it moves from web.py to FastAPI, and for
+comparing testing.openlibrary.org with production. A capture saves, per path:
+
+- the server's HTML, diffed after normalizing (whitespace, attribute order and per-deploy
+  values such as asset hashes and the footer's commit are ignored);
+- the page's accessibility tree (roles, names, links) as Playwright reports it;
+- a full-page screenshot, with animations frozen and the donation banner hidden.
+
+A comparison writes text diffs, an image per path (before | after | changed pixels, with
+boxes around each changed region) for a pull request, and report.html with a slider.
+
+    S="uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py"
+    $S capture --label before /authors /lists       # on master: FastAPI proxies these to web.py
+    $S capture --label after /authors /lists        # on your branch, after restarting
+    $S compare before after
+
+Snapshots go to .page-snapshots/ (gitignored). Screenshots use the installed Google Chrome,
+or Playwright's Chromium if there is none (`uv run --with playwright playwright install chromium`).
+"""
+
+import argparse
+import difflib
+import html
+import json
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+import httpx
+from lxml import etree
+from lxml import html as lxml_html
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(".page-snapshots")
+USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+VIEWPORT = {"width": 1280, "height": 900}
+
+# Every Open Library host is the same site; web:8080 is left out on purpose, since it leaking into a page is a bug.
+SITE_ORIGINS = ("https://openlibrary.org", "https://testing.openlibrary.org", "https://staging.openlibrary.org", "http://localhost:8080")
+DROPPED_META_NAMES = {"sentry-trace", "baggage", "robots"}
+# The shell leaves these out when it takes the request for a bot, which production decides
+# per client IP (nginx's crawler-link tagging), so one side of a comparison may lack them.
+BOT_DEPENDENT = '//div[@id="donato"] | //script[contains(@src, "/cdn/archive.org/")] | //script[contains(@src, "matomoSetup")] | //link[@rel="preconnect"]'
+DROPPED_ATTRIBUTES = {"nonce"}
+CSRF_INPUT_NAME = re.compile(r"csrf|formkey|token", re.IGNORECASE)
+ASSET_VERSION = re.compile(r"([?&])v=[0-9a-f]{6,}&?")
+COMMIT = re.compile(r"(/commit/)[0-9a-f]{7,40}")
+SHA_TEXT = re.compile(r"^[0-9a-f]{7,40}$")
+ENV_CLASS = re.compile(r"^logo-txt--env-")
+ENV_ICON = re.compile(r"openlibrary-(testing|dev|staging)-")
+
+# Hidden before every screenshot: they load at random times or differ per deploy.
+DEFAULT_HIDE = ["#donato", 'a[href*="/openlibrary/commit/"]']
+STABILIZE_CSS = "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }"
+# Lazy images below the fold never load in a screenshot that doesn't scroll, and the rest
+# arrive at different times on each server, so load them all and wait (up to 20 seconds).
+LOAD_IMAGES_JS = """async () => {
+  document.querySelectorAll('img[loading="lazy"]').forEach(img => img.loading = 'eager');
+  const pending = [...document.images].filter(img => !img.complete).map(img => new Promise(done => { img.onload = img.onerror = done; }));
+  await Promise.race([Promise.all(pending), new Promise(done => setTimeout(done, 20000))]);
+}"""
+STRIP_ENV_BADGE_JS = "document.querySelectorAll('[class*=\"logo-txt--env-\"]').forEach(e => e.className = e.className.replace(/logo-txt--env-\\S+/g, ''))"
+
+# A pixel counts as changed when R+G+B differ by more than this. Changes thinner than
+# OPENING_SIZE pixels (anti-aliased text edges, subpixel shifts) are dropped before counting.
+PIXEL_THRESHOLD = 48
+OPENING_SIZE = 3
+# Changed pixels are grouped into regions on a grid of this many pixels.
+REGION_CELL = 24
+
+
+@dataclass
+class Result:
+    path: str
+    a: dict
+    b: dict
+    html_lines: int
+    aria_lines: int
+    pixels: float | None
+    regions: int
+
+    @property
+    def same(self) -> bool:
+        return self.a["status"] == self.b["status"] and self.a["final_path"] == self.b["final_path"] and not self.html_lines and not self.aria_lines
+
+
+def slug(path: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", path.strip("/")) or "_root"
+
+
+def read_paths(paths: list[str], paths_file: str | None) -> list[str]:
+    if paths_file:
+        for line in Path(paths_file).read_text().splitlines():
+            if (line := line.strip()) and not line.startswith("#"):
+                paths.append(line)
+    if not paths:
+        sys.exit("No paths given.")
+    return [p if p.startswith("/") else "/" + p for p in paths]
+
+
+def parse_cookie(cookie: str) -> dict[str, str]:
+    pairs = (part.split("=", 1) for part in cookie.split(";") if "=" in part)
+    return {name.strip(): value.strip() for name, value in pairs}
+
+
+def clean_text(value: str) -> str:
+    for origin in SITE_ORIGINS:
+        value = value.replace(origin, "{origin}").replace(quote(origin, safe=""), "{origin}")
+    value = ASSET_VERSION.sub(r"\1", value).rstrip("?&")
+    value = COMMIT.sub(r"\1{sha}", value)
+    return ENV_ICON.sub("openlibrary-", value)
+
+
+def clean_attribute(name: str, value: str) -> str:
+    value = clean_text(value)
+    if name == "class":
+        value = " ".join(sorted(c for c in value.split() if not ENV_CLASS.match(c)))
+    return value
+
+
+def drop_noise(root, structure_only: bool) -> None:
+    for el in root.iter(etree.Comment):
+        el.getparent().remove(el)
+    for el in root.xpath(BOT_DEPENDENT):
+        el.getparent().remove(el)
+    for meta in root.xpath("//meta[@name]"):
+        if meta.get("name") in DROPPED_META_NAMES:
+            meta.getparent().remove(meta)
+    for script in root.xpath("//script[not(@src)]"):
+        if '"dsn"' in (script.text or "") or structure_only:
+            script.getparent().remove(script)
+    for el in root.xpath("//input[@name]"):
+        if CSRF_INPUT_NAME.search(el.get("name", "")):
+            el.set("value", "")
+
+
+def render_lines(el, structure_only: bool, depth: int = 0) -> list[str]:
+    """One line per tag and per text run, so a diff ignores how the source was laid out."""
+    pad = "  " * depth
+    attrs = [
+        f'{name}="{clean_attribute(name, el.get(name))}"'
+        for name in sorted(el.attrib)
+        if name not in DROPPED_ATTRIBUTES and not (structure_only and name not in ("class", "id"))
+    ]
+    lines = [f"{pad}<{' '.join([el.tag, *attrs])}>"]
+    for text, child in [(el.text, None)] + [(child.tail, child) for child in el]:
+        if child is not None:
+            lines.extend(render_lines(child, structure_only, depth + 1))
+        if not structure_only and text and (text := " ".join(text.split())):
+            lines.append(f"{pad}  {'{sha}' if SHA_TEXT.match(text) else clean_text(text)}")
+    return lines
+
+
+def normalize_html(page_html: str, structure_only: bool = False) -> list[str]:
+    root = lxml_html.document_fromstring(page_html)
+    drop_noise(root, structure_only)
+    return [line + "\n" for line in render_lines(root, structure_only)]
+
+
+def normalize_aria(aria: str) -> list[str]:
+    return [clean_text(line) + "\n" for line in aria.splitlines()]
+
+
+def fetch_html(base: str, path: str, cookies: dict[str, str]) -> tuple[int, str, str]:
+    with httpx.Client(follow_redirects=True, timeout=60, cookies=cookies, headers={"User-Agent": USER_AGENT}) as client:
+        response = client.get(base + path)
+    final = urlsplit(str(response.url))
+    return response.status_code, final.path + (f"?{final.query}" if final.query else ""), response.text
+
+
+def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, hide: list[str], masks: list[str], screenshots: bool) -> dict[str, dict]:
+    """Load each page in Chrome; save its accessibility tree and, unless turned off, a screenshot."""
+    hide_css = "".join(f"{selector} {{ display: none !important; }}" for selector in hide)
+    host = urlsplit(base).hostname
+    saved: dict[str, dict] = {}
+    with sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(channel="chrome")
+        except PlaywrightError:
+            browser = pw.chromium.launch()
+        context = browser.new_context(viewport=VIEWPORT, user_agent=USER_AGENT, reduced_motion="reduce", device_scale_factor=1)
+        context.add_cookies([{"name": n, "value": v, "domain": host, "path": "/"} for n, v in cookies.items()])
+        page = context.new_page()
+        for path in paths:
+            try:
+                page.goto(base + path, wait_until="networkidle", timeout=60_000)
+                page.add_style_tag(content=STABILIZE_CSS + hide_css)
+                page.evaluate(STRIP_ENV_BADGE_JS)
+                page.evaluate(LOAD_IMAGES_JS)
+                page.evaluate("document.fonts.ready")
+            except PlaywrightError as e:
+                print(f"  browser couldn't load {path}: {e.message.splitlines()[0]}")
+                continue
+            files = {"aria": f"{slug(path)}.aria.yml"}
+            (out_dir / files["aria"]).write_text(page.locator("body").aria_snapshot())
+            if screenshots:
+                files["screenshot"] = f"{slug(path)}.png"
+                page.screenshot(path=out_dir / files["screenshot"], full_page=True, animations="disabled", caret="hide", mask=[page.locator(m) for m in masks])
+            saved[path] = files
+        browser.close()
+    return saved
+
+
+def capture(args) -> None:
+    paths = read_paths(args.paths, args.paths_file)
+    base = args.base.rstrip("/")
+    cookies = parse_cookie(args.cookie or "")
+    out_dir = ROOT / args.label
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    index = {}
+    for path in paths:
+        status, final_path, body = fetch_html(base, path, cookies)
+        (out_dir / f"{slug(path)}.raw.html").write_text(body)
+        index[path] = {"status": status, "final_path": final_path}
+        print(f"  {status} {path}" + (f" -> {final_path}" if final_path != path else ""))
+
+    for path, files in browse(base, paths, cookies, out_dir, DEFAULT_HIDE + args.hide, args.mask, not args.no_screenshots).items():
+        index[path].update(files)
+
+    (out_dir / "index.json").write_text(json.dumps({"base": base, "pages": index}, indent=2))
+    print(f"Saved {len(paths)} pages to {out_dir}/")
+
+
+def load(label: str) -> dict:
+    index_file = ROOT / label / "index.json"
+    if not index_file.exists():
+        sys.exit(f"No snapshots labelled {label!r}; run capture first.")
+    return json.loads(index_file.read_text())["pages"]
+
+
+def font(size: int):
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def pad_to(img: Image.Image, width: int, height: int) -> Image.Image:
+    canvas = Image.new("RGB", (width, height), "white")
+    canvas.paste(img, (0, 0))
+    return canvas
+
+
+def changed_regions(mask: Image.Image) -> list[tuple[int, int, int, int]]:
+    """Bounding boxes of the groups of changed pixels, joining cells that touch."""
+    grid = mask.resize((-(-mask.width // REGION_CELL), -(-mask.height // REGION_CELL)), Image.Resampling.BOX)
+    cols, rows = grid.size
+    pixels = grid.load()
+    seen: set[tuple[int, int]] = set()
+    boxes = []
+    for start in ((x, y) for y in range(rows) for x in range(cols)):
+        if start in seen or not pixels[start]:
+            continue
+        stack, seen_here = [start], {start}
+        while stack:
+            x, y = stack.pop()
+            for nx in range(max(x - 1, 0), min(x + 2, cols)):
+                for ny in range(max(y - 1, 0), min(y + 2, rows)):
+                    if (nx, ny) not in seen_here and pixels[nx, ny]:
+                        seen_here.add((nx, ny))
+                        stack.append((nx, ny))
+        seen |= seen_here
+        xs, ys = [c[0] for c in seen_here], [c[1] for c in seen_here]
+        boxes.append((min(xs) * REGION_CELL, min(ys) * REGION_CELL, (max(xs) + 1) * REGION_CELL, (max(ys) + 1) * REGION_CELL))
+    return boxes
+
+
+def compare_images(a_file: Path, b_file: Path, labels: tuple[str, str], target: Path) -> tuple[float, int]:
+    """Write a | b | changed pixels side by side; return the share of pixels changed and the number of changed regions."""
+    a, b = Image.open(a_file).convert("RGB"), Image.open(b_file).convert("RGB")
+    width, height = max(a.width, b.width), max(a.height, b.height)
+    a, b = pad_to(a, width, height), pad_to(b, width, height)
+
+    raw = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v * 3 > PIXEL_THRESHOLD else 0)
+    mask = raw.filter(ImageFilter.MinFilter(OPENING_SIZE)).filter(ImageFilter.MaxFilter(OPENING_SIZE))
+    changed = mask.histogram()[255] / (width * height)
+    boxes = changed_regions(mask)
+
+    faded = Image.blend(b.convert("L").convert("RGB"), Image.new("RGB", b.size, "white"), 0.7)
+    overlay = Image.composite(Image.new("RGB", b.size, (255, 190, 0)), faded, raw)
+    overlay = Image.composite(Image.new("RGB", b.size, (230, 0, 160)), overlay, mask)
+    draw = ImageDraw.Draw(overlay)
+    for box in boxes:
+        draw.rectangle(box, outline=(230, 0, 160), width=3)
+
+    gap, header = 16, 48
+    sheet = Image.new("RGB", (width * 3 + gap * 2, height + header), (245, 245, 245))
+    draw = ImageDraw.Draw(sheet)
+    titles = [labels[0], labels[1], f"changed: {changed:.2%} in {len(boxes)} regions (yellow: ignored as anti-aliasing)"]
+    for i, (panel, title) in enumerate(zip((a, b, overlay), titles)):
+        x = i * (width + gap)
+        sheet.paste(panel, (x, header))
+        draw.text((x + 8, 12), title, fill="black", font=font(24))
+
+    # Long pages make huge sheets; GitHub shows them scaled down anyway.
+    if sheet.width > 2400:
+        sheet = sheet.resize((2400, round(sheet.height * 2400 / sheet.width)), Image.Resampling.LANCZOS)
+    sheet.save(target, optimize=True)
+    return changed, len(boxes)
+
+
+def write_diff(a_lines: list[str], b_lines: list[str], names: tuple[str, str], target: Path) -> int:
+    diff = list(difflib.unified_diff(a_lines, b_lines, *names, n=3))
+    if diff:
+        target.write_text("".join(diff))
+    elif target.exists():
+        target.unlink()
+    return sum(1 for line in diff if line[:1] in "+-" and not line.startswith(("+++", "---")))
+
+
+def compare(args) -> None:
+    a_pages, b_pages = load(args.a), load(args.b)
+    a_dir, b_dir = ROOT / args.a, ROOT / args.b
+    out_dir = ROOT / f"compare-{args.a}-vs-{args.b}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    results = []
+    for path in [p for p in a_pages if p in b_pages]:
+        a, b, name = a_pages[path], b_pages[path], slug(path)
+        names = (f"{args.a}{path}", f"{args.b}{path}")
+        html_lines = write_diff(
+            normalize_html((a_dir / f"{name}.raw.html").read_text(), args.structure_only),
+            normalize_html((b_dir / f"{name}.raw.html").read_text(), args.structure_only),
+            names,
+            out_dir / f"{name}.diff",
+        )
+        aria_lines = 0
+        if a.get("aria") and b.get("aria"):
+            aria_lines = write_diff(
+                normalize_aria((a_dir / a["aria"]).read_text()), normalize_aria((b_dir / b["aria"]).read_text()), names, out_dir / f"{name}.aria.diff"
+            )
+        pixels, regions = None, 0
+        if a.get("screenshot") and b.get("screenshot"):
+            pixels, regions = compare_images(a_dir / a["screenshot"], b_dir / b["screenshot"], names, out_dir / f"{name}.png")
+
+        result = Result(path, a, b, html_lines, aria_lines, pixels, regions)
+        results.append(result)
+        pixel_note = f", {pixels:.2%} of pixels in {regions} regions" if pixels is not None else ""
+        print(f"{'✓' if result.same else '✗'} {path}: {a['status']}/{b['status']}, HTML {html_lines} lines, accessibility tree {aria_lines} lines{pixel_note}")
+        if args.show_diff and (out_dir / f"{name}.diff").exists():
+            print((out_dir / f"{name}.diff").read_text())
+
+    write_summary(out_dir, args, results)
+    write_report(out_dir, args, results)
+    print(f"Open {out_dir}/report.html; summary.md and the per-path images are for the pull request.")
+
+
+def write_summary(out_dir: Path, args, results: list[Result]) -> None:
+    mode = " (structure only)" if args.structure_only else ""
+    lines = [
+        f"Compared `{args.a}` with `{args.b}`{mode} using `scripts/page_snapshots.py`.",
+        "",
+        "| Path | Status | HTML lines changed | Accessibility tree lines changed | Pixels changed |",
+        "|---|---|---|---|---|",
+    ]
+    for r in results:
+        status = str(r.a["status"]) if r.a["status"] == r.b["status"] else f"{r.a['status']} → {r.b['status']}"
+        pixel_cell = f"{r.pixels:.2%} ({r.regions} regions)" if r.pixels is not None else "n/a"
+        lines.append(f"| `{r.path}` | {status} | {r.html_lines} | {r.aria_lines} | {pixel_cell} |")
+    (out_dir / "summary.md").write_text("\n".join(lines) + "\n")
+
+
+REPORT_STYLE = """
+body { font: 14px system-ui, sans-serif; margin: 24px; color: #222; }
+table { border-collapse: collapse; margin-bottom: 32px; } td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+.slider { position: relative; display: inline-block; border: 1px solid #ccc; }
+.slider img { display: block; max-width: 100%; }
+.slider .top { position: absolute; inset: 0; overflow: hidden; }
+.compare input { width: 100%; }
+pre { background: #f6f6f6; padding: 8px; overflow: auto; max-height: 400px; }
+.del { color: #b00; } .add { color: #070; }
+"""
+REPORT_SCRIPT = """
+document.querySelectorAll('.compare').forEach(c => {
+  const top = c.querySelector('.top'), range = c.querySelector('input');
+  const set = () => top.style.clipPath = `inset(0 ${100 - range.value}% 0 0)`;
+  range.addEventListener('input', set); set();
+});
+"""
+
+
+def diff_html(file: Path) -> str:
+    if not file.exists():
+        return "<p>No differences.</p>"
+    rows = []
+    for line in file.read_text().splitlines():
+        css = "del" if line.startswith("-") and not line.startswith("---") else "add" if line.startswith("+") and not line.startswith("+++") else ""
+        rows.append(f'<span class="{css}">{html.escape(line)}</span>')
+    return "<pre>" + "\n".join(rows) + "</pre>"
+
+
+def write_report(out_dir: Path, args, results: list[Result]) -> None:
+    """A page to look through locally: a slider over each pair of screenshots, then the diffs."""
+    a_rel, b_rel = Path("..") / args.a, Path("..") / args.b
+    title = f"{html.escape(args.a)} vs {html.escape(args.b)}"
+    headings = "".join(f"<th>{h}</th>" for h in ("Path", "Status", "HTML", "Accessibility tree", "Pixels"))
+    parts = [f"<h1>{title}</h1><table><tr>{headings}</tr>"]
+    for r in results:
+        pixels = f"{r.pixels:.2%} in {r.regions} regions" if r.pixels is not None else "n/a"
+        status = f"{r.a['status']} / {r.b['status']}"
+        cells = [f'<a href="#{slug(r.path)}">{html.escape(r.path)}</a>', status, r.html_lines, r.aria_lines, pixels]
+        parts.append("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>")
+    parts.append("</table>")
+    for r in results:
+        name = slug(r.path)
+        parts.append(f'<h2 id="{name}">{html.escape(r.path)}</h2>')
+        if r.a.get("screenshot") and r.b.get("screenshot"):
+            parts.append(
+                f'<p>Slide: left is {html.escape(args.a)}, right is {html.escape(args.b)}.</p><div class="compare"><div class="slider">'
+                f'<img src="{b_rel / r.b["screenshot"]}"><div class="top"><img src="{a_rel / r.a["screenshot"]}"></div></div>'
+                f'<input type="range" min="0" max="100" value="50"></div><p><a href="{name}.png">Side-by-side image</a></p>'
+            )
+        parts.append(f"<h3>HTML</h3>{diff_html(out_dir / f'{name}.diff')}<h3>Accessibility tree</h3>{diff_html(out_dir / f'{name}.aria.diff')}")
+    page = f"<!DOCTYPE html><meta charset=utf-8><title>{title}</title><style>{REPORT_STYLE}</style>{''.join(parts)}<script>{REPORT_SCRIPT}</script>"
+    (out_dir / "report.html").write_text(page)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    cap = sub.add_parser("capture", help="snapshot pages from one server under a label")
+    cap.add_argument("paths", nargs="*", help="paths such as /authors or '/tags?type=subject'")
+    cap.add_argument("--label", required=True, help="name for this snapshot, such as before, after, prod or testing")
+    cap.add_argument("--base", default="http://localhost:8080", help="server to fetch from (default: %(default)s)")
+    cap.add_argument("-f", "--paths-file", help="file with one path per line; # starts a comment")
+    cap.add_argument("--cookie", help="Cookie header to send, such as 'testing_access_key=...'")
+    cap.add_argument("--hide", action="append", default=[], help="CSS selector to remove before the screenshot (repeatable)")
+    cap.add_argument("--mask", action="append", default=[], help="CSS selector to black out in the screenshot, keeping its space (repeatable)")
+    cap.add_argument("--no-screenshots", action="store_true", help="skip screenshots; still saves HTML and the accessibility tree")
+    cap.set_defaults(func=capture)
+
+    cmp_ = sub.add_parser("compare", help="diff two labels' snapshots")
+    cmp_.add_argument("a", help="label of the snapshot to compare from (before)")
+    cmp_.add_argument("b", help="label of the snapshot to compare to (after)")
+    cmp_.add_argument("--structure-only", action="store_true", help="compare HTML tags, ids and classes only, for pages whose text changes on every load")
+    cmp_.add_argument("--show-diff", action="store_true", help="also print each HTML diff")
+    cmp_.set_defaults(func=compare)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

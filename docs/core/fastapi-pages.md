@@ -84,9 +84,24 @@ Each argument has one job:
 
    Before you delete it, check what else web.py answered under that handler: `/advancedsearch` also serves `/advancedsearch.json` (the HTML page) and redirects `/advancedsearch/`. Those 404 once the handler is gone, unless the FastAPI route answers them (see step 7).
 
+## Compare the page with web.py's
+
+`scripts/page_snapshots.py` checks that the FastAPI page matches the one web.py served. It saves each page's normalized HTML, its accessibility tree and a full-page screenshot, then diffs two sets. The diff ignores whitespace, attribute order, asset hashes, the deploy's commit and the per-environment parts of the shell. Snapshot on master first, where FastAPI's dev server proxies the path to web.py, then on your branch:
+
+```bash
+S="uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py"
+git switch master          # restart the stack
+$S capture --label before /your/path '/your/path?q=dune'
+git switch your-branch     # restart the stack
+$S capture --label after /your/path '/your/path?q=dune'
+$S compare before after
+```
+
+`compare` prints a line per path and writes `.page-snapshots/compare-before-vs-after/`: `summary.md` (a table for the Testing section), a side-by-side image per path that marks the changed pixels, and `report.html`, which has a slider over each pair of screenshots. Pass `--structure-only` for pages whose text changes on every load, such as random authors. The same commands compare testing with production: capture with `--base https://openlibrary.org` and with `--base https://testing.openlibrary.org --cookie "testing_access_key=..."`.
+
 ## Tests to copy
 
-`openlibrary/tests/fastapi/test_advancedsearch.py` has the two tests that every port needs. Its third, `test_webpy_handler_renders_the_fastapi_body`, compares the page with web.py's handler; a port that deletes the handler has nothing to compare against, so skip it. The fixtures they use are in `openlibrary/tests/fastapi/conftest.py`:
+`openlibrary/tests/fastapi/test_advancedsearch.py` has the two tests that every port needs. Its third, `test_webpy_handler_renders_the_fastapi_body`, compares the page with web.py's handler; a port that deletes the handler has nothing to compare against, so skip it and compare with `scripts/page_snapshots.py` instead. The fixtures they use are in `openlibrary/tests/fastapi/conftest.py`:
 
 - `site_page_app(*routers)` builds an app with your page router, logged in as the `x-user` header's user and with no infobase.
 - `webpy_leftovers` fills `web.ctx` and infogami's `context` with another request's state, every value containing `LEFTOVER`.
@@ -101,7 +116,7 @@ The two tests:
 
 - Port one path per pull request. Name it "Serve /path from FastAPI".
 - Write "Closes #N" when the pull request moves the whole path, and "Part of #N" when the issue covers several paths.
-- In the Testing section, say how you compared your page with web.py, and list any differences you found.
+- In the Testing section, paste the `summary.md` from `scripts/page_snapshots.py`, attach the image for any page that changed, and explain each difference.
 - Put each fix in its own commit, and explain it in the description (see [A port changes nothing the user can see](#a-port-changes-nothing-the-user-can-see)).
 - Keep it in draft until it's ready for review.
 - After you merge master, regenerate `messages.pot`.
