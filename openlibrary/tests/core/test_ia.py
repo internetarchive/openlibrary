@@ -81,6 +81,8 @@ async def test_get_metadata_async_keeps_the_cached_value_when_a_refresh_fails(mo
         def now(cls, tz=None):
             return dt.datetime.now(tz) + dt.timedelta(minutes=6)
 
+    # cashews has no public clock to move, so this patches the `datetime` its `early` decorator reads; if a cashews
+    # upgrade fails this test, check that the module still does `from datetime import datetime`.
     monkeypatch.setattr(importlib.import_module("cashews.decorators.cache.early"), "datetime", SixMinutesLater)
     requested = mock_archive_org(monkeypatch, lambda request: httpx.Response(503))
 
