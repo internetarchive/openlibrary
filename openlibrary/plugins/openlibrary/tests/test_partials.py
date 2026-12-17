@@ -409,6 +409,20 @@ class TestCarouselLayout:
         assert ('<div class="loan-overlay-badge" slot="overlay">' in html) is in_cover
         assert "Not yet downloaded." in html
 
+    @pytest.mark.parametrize(("layout", "size"), [("carousel", "small"), ("grid", "medium")])
+    def test_the_card_sizes_and_names_its_call_to_action(self, request_context_fixture, layout, size):
+        request_context_fixture(lang="en")
+        book = web.storage(key="/books/OL1M", title="T")
+        with (
+            patch("openlibrary.plugins.openlibrary.partials._carousel_card_loan_status", return_value=_learn_more()),
+            patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""),
+            patch("openlibrary.plugins.openlibrary.partials._carousel_card_format", return_value=""),
+        ):
+            data = get_carousel_card_data(book, False, layout, "trending", "/", user=None)
+        button = BeautifulSoup(render_jinja_template("books/custom_carousel_card.html.jinja", **data), "html.parser").select_one(".ol-macro-wrapper ol-button")
+
+        assert (button["size"], button["data-ol-link-track"]) == (size, "BookCarousel|LearnMoreClick|trending")
+
     @pytest.mark.parametrize(
         ("authors", "label"),
         [(["Ann Leckie"], "Ancillary Justice by Ann Leckie"), (["A", "B"], "Ancillary Justice by A, B"), ([], "Ancillary Justice")],
