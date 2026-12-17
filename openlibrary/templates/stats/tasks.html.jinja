@@ -39,6 +39,7 @@
 <div id="contentBody"
      class="tasks-stats"
      data-scope="{{ page.scope }}"
+     data-door="{{ page.door }}"
      data-min-sample="{{ page.guardrail.min_sample }}">
     <div class="tasks-stats__toolbar">
         <ol-segmented-control class="tasks-stats__scope" value="{{ page.scope }}" accessible-label="{{ _('Scope') }}">
@@ -48,6 +49,13 @@
             <ol-segment value="tasks">
                 {{ _("Through Tasks") }}
             </ol-segment>
+        </ol-segmented-control>
+        <ol-segmented-control class="tasks-stats__door" size="small" value="{{ page.door }}" accessible-label="{{ _('Where the edit was made') }}" data-scope="tasks" {% if page.scope != "tasks" %}hidden{% endif %}>
+            {% for door in page.doors %}
+                <ol-segment value="{{ door.value }}">
+                    {{ door.label }}
+                </ol-segment>
+            {% endfor %}
         </ol-segmented-control>
         <ol-segmented-control class="tasks-stats__window" size="small" value="28" accessible-label="{{ _('Period') }}">
             <ol-segment value="7">
@@ -159,58 +167,71 @@
         </section>
         <section class="tasks-stats__panel">
             <h2>{{ _("Saves by field, last 28 days") }}</h2>
-            {% if page.saves_by_field %}
-                <table class="tasks-stats__fields no-table-collapse">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ _("Field") }}</th>
-                            <th scope="col" class="tasks-stats__fields-count">{{ _("Saves") }}</th>
-                            <th scope="col">{{ _("Share") }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in page.saves_by_field %}
-                            <tr>
-                                <td>{{ row.label }}</td>
-                                <td class="tasks-stats__fields-count">{{ row.count }}</td>
-                                <td>
-                                    <span class="tasks-stats__fields-share">
-                                        <span class="tasks-stats__fields-bar" style="width: {{ row.width }}%"></span>
-                                        {{ row.share }}
-                                    </span>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            {% else %}
-                <p>{{ _("No Tasks saves in the last 28 days.") }}</p>
-            {% endif %}
+            {#- One table per door; the script shows the chosen one -#}
+            {% for door in page.doors %}
+                {% set rows = page.saves_by_field[door.value] %}
+                <div data-door="{{ door.value }}"
+                     {% if page.door != door.value %}hidden{% endif %}>
+                    {% if rows %}
+                        <table class="tasks-stats__fields no-table-collapse">
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ _("Field") }}</th>
+                                    <th scope="col" class="tasks-stats__fields-count">{{ _("Saves") }}</th>
+                                    <th scope="col">{{ _("Share") }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rows %}
+                                    <tr>
+                                        <td>{{ row.label }}</td>
+                                        <td class="tasks-stats__fields-count">{{ row.count }}</td>
+                                        <td>
+                                            <span class="tasks-stats__fields-share">
+                                                <span class="tasks-stats__fields-bar" style="width: {{ row.width }}%"></span>
+                                                {{ row.share }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    {% else %}
+                        <p>{{ _("No Tasks saves in the last 28 days.") }}</p>
+                    {% endif %}
+                </div>
+            {% endfor %}
         </section>
         <section class="tasks-stats__panel">
             <h2>{{ _("Guardrail") }}</h2>
             <p class="tasks-stats__note">
                 {{ _("Saves whose value is no longer on the record: undone, reverted or changed by a later edit, over the 28 days to each day. The dashed line is the same check on the same fields filled outside Tasks, by people editing a record directly.") }}
             </p>
-            <p class="tasks-stats__figures">
-                <span class="tasks-stats__legend-tasks">
-                    {% if page.guardrail.tasks.share %}
-                        <b>{{ page.guardrail.tasks.share }}</b> {{ _("of Tasks saves undone") }}
-                    {% else %}
-                        {{ _("Tasks saves: too few to compare yet") }}
-                    {% endif %}
-                </span>
-                <span class="tasks-stats__legend-previous">
-                    {% if page.guardrail.other.share %}
-                        <b>{{ page.guardrail.other.share }}</b> {{ _("of fills outside Tasks undone") }}
-                    {% else %}
-                        {{ _("Fills outside Tasks: too few to compare yet") }}
-                    {% endif %}
-                </span>
-            </p>
-            <p class="tasks-stats__note">
-                {{ _("Last 28 days: %(tasks_undone)s of %(tasks)s Tasks saves and %(other_undone)s of %(other)s fills outside Tasks. A share shows once there are %(min)s.", tasks_undone=page.guardrail.tasks.undone, tasks=page.guardrail.tasks.total, other_undone=page.guardrail.other.undone, other=page.guardrail.other.total, min=page.guardrail.min_sample) }}
-            </p>
+            {% for door in page.doors %}
+                {% set tasks = page.guardrail.tasks[door.value] %}
+                <div data-door="{{ door.value }}"
+                     {% if page.door != door.value %}hidden{% endif %}>
+                    <p class="tasks-stats__figures">
+                        <span class="tasks-stats__legend-tasks">
+                            {% if tasks.share %}
+                                <b>{{ tasks.share }}</b> {{ _("of Tasks saves undone") }}
+                            {% else %}
+                                {{ _("Tasks saves: too few to compare yet") }}
+                            {% endif %}
+                        </span>
+                        <span class="tasks-stats__legend-previous">
+                            {% if page.guardrail.other.share %}
+                                <b>{{ page.guardrail.other.share }}</b> {{ _("of fills outside Tasks undone") }}
+                            {% else %}
+                                {{ _("Fills outside Tasks: too few to compare yet") }}
+                            {% endif %}
+                        </span>
+                    </p>
+                    <p class="tasks-stats__note">
+                        {{ _("Last 28 days: %(tasks_undone)s of %(tasks)s Tasks saves and %(other_undone)s of %(other)s fills outside Tasks. A share shows once there are %(min)s.", tasks_undone=tasks.undone, tasks=tasks.total, other_undone=page.guardrail.other.undone, other=page.guardrail.other.total, min=page.guardrail.min_sample) }}
+                    </p>
+                </div>
+            {% endfor %}
             <div class="tasks-stats__canvas">
                 <canvas data-chart="undone"
                         role="img"
@@ -223,5 +244,8 @@
         <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on.") }}</li>
         <li>{{ _("Community project progress is counted nightly.") }}</li>
         <li>{{ _("Edit and editor totals start on the day they were first counted, so longer ranges may begin partway through.") }}</li>
+        <li>
+            {{ _("Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s.", link_start='<a href="' ~ (page.matomo_events_url | e) ~ '">', link_end="</a>") | safe }}
+        </li>
     </ul>
 </div>

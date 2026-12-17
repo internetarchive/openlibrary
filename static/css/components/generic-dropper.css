@@ -1,5 +1,5 @@
 /* Split CTA: a Read/Borrow/Waitlist button fused with a caret that opens the
-   reading options popover (macros/ReadingOptionsMenu.html) */
+   reading options popover (macros/ReadingOptionsMenu.html.jinja) */
 .cta-dropper {
   display: flex;
   transition: transform var(--duration-press);

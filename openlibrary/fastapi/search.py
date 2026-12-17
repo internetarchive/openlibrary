@@ -19,6 +19,7 @@ from pydantic import (
     model_validator,
 )
 
+from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_acquisitions
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.fulltext import fulltext_search_async, resolve_language
@@ -102,7 +103,7 @@ class PublicQueryOptions(BaseModel):
     # Availability filters. These are not facet_fields — they're handled by
     # WorkSearchScheme.facet_rewrites, which maps (`public_scan`, "true") and
     # (`print_disabled`, "true") to `ebook_access:*` fq clauses. Mirrors the
-    # explicit whitelist in the web.py /search handler (worksearch/code.py);
+    # explicit whitelist in SEARCH_QUERY_PARAMS (worksearch/code.py);
     # without declaring them here, FastAPI silently drops the params and the
     # header search modal's availability filters do nothing.
     public_scan: Literal["true", "false"] | None = None
@@ -652,7 +653,7 @@ class EditionSearchRequestParams(Pagination):
 
 # NOT @nonblocking: opting into availability/acquisitions/price (or the
 # `availability` filter) hydrates results from the availability service (sync
-# memcache) and infobase (sync get_many) -- both block the event loop. Work-search
+# Valkey) and infobase (sync get_many) -- both block the event loop. Work-search
 # hydrates the same way and is likewise not nonblocking. The pure-Solr default path
 # still never blocks; the tag is conservative because the route *can* block.
 @router.get("/search/editions.json", tags=["search"])
@@ -754,7 +755,7 @@ async def search_editions_json(
 
 # Not @nonblocking: WorkSearchScheme reads the language list (convert_iso_to_marc -> get_languages), which is cached
 # per process but loaded from infobase on first use, so a process's first request blocks the event loop on infobase
-# and memcache (~60ms, seen in Server-Timing). Mark it once that list is loaded at startup or without infobase.
+# and Valkey (~60ms, seen in Server-Timing). Mark it once that list is loaded at startup or without infobase.
 @router.get(
     "/search/facets.json",
     tags=["internal"],
@@ -904,8 +905,6 @@ async def search_lists(
     sort: ListSortOption = "",  # type: ignore[valid-type]
     list_type: Annotated[Literal["all", "user_list", "community_list", "series"], Query(alias="type")] = "all",
 ) -> SitePage:
-    # TODO: Retire the web.py `list_search` handler (it still serves /search/lists
-    # in production) once production routes /search/lists here.
     page = max(1, page)
     limit = 20  # Can't set fields or limit when rendering html
     response = await run_solr_query_async(
@@ -937,8 +936,6 @@ async def search_lists(
 
 @pages.get("/search/bulk")
 async def bulk_search() -> SitePage:
-    # TODO: Retire the web.py `bulk_search` handler (it still serves /search/bulk
-    # in production) once production routes /search/bulk here.
     body = render_jinja_template("bulk_search/bulk_search.html.jinja", vue_component_html=vue_component_html)
     return SitePage(body, page=PageMeta(title=_("Bulk Search (beta)")))
 
@@ -946,8 +943,8 @@ async def bulk_search() -> SitePage:
 class InsideSearchParams(BaseModel):
     """Query params for /search/inside.
 
-    Plain `str` flags, not `Literal`: web.py answers `readable=yes` by reading it
-    as false, and the page has to render that rather than return a 422.
+    Plain `str` flags, not `Literal`: legacy links use `readable=yes`, which the
+    page reads as false rather than returning a 422.
     """
 
     q: str = ""
@@ -958,6 +955,7 @@ class InsideSearchParams(BaseModel):
     )
     readable: str = Field("", description="'true' keeps only hits on readable (public or borrowable) scans.")
     phrase: str = Field("true", description="'false' searches all the words instead of the exact phrase.")
+    debug: str = Field("", description="Any value shows how long each row's loan lookups took.")
 
 
 @dataclass(frozen=True)
@@ -991,8 +989,6 @@ def inside_search_title(q: str) -> str:
 
 @pages.get("/search/inside")
 async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: SearchNavDep, inside_nav: InsideNavDep, user: CurrentUserDep) -> SitePage:
-    # TODO: Retire the web.py `search_inside` handler (it still serves /search/inside
-    # in production) once production routes /search/inside here.
     query = params.q
     page = max(1, params.page)
     readable = params.readable == "true"
@@ -1019,6 +1015,7 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
     # get_reading_states() waits on async_bridge's loop thread, which stalls every
     # other request this worker is serving for the round trip.
     reading_states = await get_reading_states_async(user, hit_editions(data))
+    reader = get_current_user() if user else None
 
     body = render_inside_body(
         nav=nav,
@@ -1030,6 +1027,8 @@ async def search_inside(params: Annotated[InsideSearchParams, Query()], nav: Sea
         phrase=phrase,
         data=data,
         reading_states=reading_states,
+        user=reader,
+        debug=bool(params.debug),
     )
     # The search pages size their covers and rows differently, so they set bodyclass just as the Templetor page did.
     return SitePage(body, page=PageMeta(title=inside_search_title(query), bodyclass=("search-page",)))
@@ -1042,8 +1041,6 @@ def subjects_search_title(q: str) -> str:
 
 @pages.get("/search/subjects")
 async def search_subjects(nav: SearchNavDep, q: str = "", page: int = 1) -> SitePage:
-    # TODO: Retire the web.py `subject_search` handler (it still serves /search/subjects
-    # in production) once production routes /search/subjects here.
     q = q.strip()
     page = max(1, page)
     limit = 100
@@ -1082,9 +1079,7 @@ class PublisherResult:
 
 
 def publisher_search_query(q: str) -> dict[str, Any]:
-    """The facet-only Solr query behind /search/publishers, shared with web.py's handler.
-    ``select`` and ``select_async`` take the same arguments, so this splats into either.
-    """
+    """The facet-only Solr query behind /search/publishers."""
     return {
         "query": {"publisher": q, "type": "work"},
         "facets": ["publisher_facet"],
@@ -1109,8 +1104,6 @@ def publisher_search_title(q: str) -> str:
 
 @pages.get("/search/publishers")
 async def search_publishers(q: str = "") -> SitePage:
-    # TODO: Retire the web.py `publisher_search` handler (it still serves
-    # /search/publishers in production) once production routes it here.
     result = await get_solr().select_async(**publisher_search_query(q))
     body = render_jinja_template(
         "search/publishers.html.jinja",
@@ -1127,11 +1120,9 @@ def authors_search_title(q: str) -> str:
 
 @pages.get("/search/authors")
 async def search_authors(nav: SearchNavDep, sort_links: SortLinksDep, user: CurrentUserDep, q: str = "", page: int = 1, sort: AuthorSortOption = "") -> SitePage:  # type: ignore[valid-type]
-    # TODO: Retire the web.py `author_search` handler (it still serves /search/authors
-    # in production) once production routes /search/authors here.
     q = q.strip()
     page = max(1, page)
-    limit = 100  # Matches web.py's author_search results_per_page
+    limit = 100
     response = (
         await run_solr_query_async(
             AuthorSearchScheme(),

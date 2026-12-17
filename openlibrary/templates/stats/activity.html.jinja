@@ -1,4 +1,4 @@
-{#- The parts /stats/lists and /stats/series share. The charts are drawn by openlibrary/plugins/openlibrary/js/activity_stats.js. -#}
+{#- The parts /stats/lists, /stats/series and /stats/readinglog share. The charts are drawn by openlibrary/plugins/openlibrary/js/activity_stats.js. -#}
 {% macro cards_and_chart(cards) %}
     <div class="tasks-stats__controls">
         <span class="tasks-stats__note">{{ _("Last 28 days") }}</span>
@@ -13,6 +13,12 @@
                     aria-pressed="{{ 'true' if loop.first else 'false' }}">
                 <span class="tasks-stats__card-label">{{ card.label }}</span>
                 <span class="tasks-stats__card-note" hidden>{{ card.note }}</span>
+                {% for part in card.parts %}
+                    <span class="tasks-stats__card-part"
+                          data-key="{{ part.key }}"
+                          data-color="{{ part.color }}"
+                          hidden>{{ part.label }}</span>
+                {% endfor %}
                 <span class="tasks-stats__card-value">{{ card.value }}</span>
             </button>
         {% endfor %}
@@ -21,6 +27,9 @@
         <div class="tasks-stats__chart-head">
             <h2 class="tasks-stats__chart-title">{{ cards[0].label }}</h2>
             <span class="tasks-stats__chart-unit">{{ _("Per day") }}</span>
+            <span class="tasks-stats__legend tasks-stats__parts"
+                  role="group"
+                  aria-label="{{ _('Show or hide each part of the chart') }}"></span>
         </div>
         <div class="tasks-stats__controls">
             <ol-segmented-control class="tasks-stats__range" size="small" value="90" accessible-label="{{ _('Date range') }}">

@@ -1,9 +1,14 @@
+import datetime as dt
 from datetime import datetime
 
 import pytest
 
+from openlibrary.utils.job_metrics import JobMetrics
+
 from ..partner_batch_imports import (
     Biblio,
+    batch_import,
+    get_batch_name,
     is_low_quality_book,
     is_published_in_future_year,
 )
@@ -139,3 +144,54 @@ def test_is_published_in_future_year() -> None:
     # No publication year
     no_year_book = {"publish_date": "0"}
     assert is_published_in_future_year(no_year_book) is False
+
+
+class FakeBatch:
+    def add_items(self, items):
+        # As if the first item were already in import_item.
+        return len(items) - 1
+
+
+def test_batch_import_counts(tmp_path):
+    rows = [
+        csv_row,
+        csv_row,
+        csv_row.replace("Heng-ching, Shih", "Holo"),
+        csv_row.replace("|20060531|Heng", "|29990531|Heng"),
+        non_books[0],
+        "too|short",
+    ]
+    (tmp_path / "bettworldbksUSA.000").write_text("\n".join(rows) + "\n")
+    metrics = JobMetrics("test")
+
+    batch_import(str(tmp_path), FakeBatch(), metrics)
+
+    summary = dict(field.split("=") for field in metrics.summary_line().split()[2:])
+    assert summary == {
+        "lines": "6",
+        "queued": "1",
+        "skipped_already_queued": "1",
+        "skipped_low_quality": "1",
+        "skipped_future": "1",
+        "skipped_invalid": "2",
+    }
+
+
+@pytest.mark.parametrize(
+    ("month", "today", "expected"),
+    [
+        ("2026-11", None, "bwb-202611"),
+        ("2026-01", dt.date(2026, 12, 17), "bwb-202601"),
+        (None, dt.date(2026, 12, 17), "bwb-202612"),
+        (None, dt.date(2026, 12, 14), "bwb-202611"),
+        (None, dt.date(2027, 1, 10), "bwb-202612"),
+    ],
+)
+def test_get_batch_name(month, today, expected):
+    assert get_batch_name(month, today) == expected
+
+
+@pytest.mark.parametrize("month", ["2026-13", "202611", "Nov 2026"])
+def test_get_batch_name_rejects_bad_month(month):
+    with pytest.raises(ValueError, match=r"does not match format|unconverted data remains"):
+        get_batch_name(month)

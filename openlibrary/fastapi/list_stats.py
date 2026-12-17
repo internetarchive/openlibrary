@@ -15,6 +15,7 @@ from openlibrary.core.admin import get_count_docs
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.stats import MAX_DAYS, _count_docs_by_day
 from openlibrary.i18n import gettext as _
@@ -68,19 +69,31 @@ def _dates(days: int) -> list[str]:
     return [(today - dt.timedelta(days=i)).isoformat() for i in reversed(range(days))]
 
 
-# Plain defs: the count docs are read with blocking I/O, so these routes run in the threadpool.
+@nonblocking
 @router.get("/stats/lists.json", response_model=ActivitySeries)
-def lists_series(days: DaysParam = 90) -> ActivitySeries:
+async def lists_series(days: DaysParam = 90) -> ActivitySeries:
     """The counts behind /stats/lists as aligned daily series."""
-    docs, dates = _count_docs_by_day(), _dates(days)
+    docs, dates = await _count_docs_by_day(), _dates(days)
     return ActivitySeries(dates=dates, series=daily_series(docs, dates, "list") | growth_series(docs, dates))
 
 
+@nonblocking
 @router.get("/stats/series.json", response_model=ActivitySeries)
-def series_series(days: DaysParam = 90) -> ActivitySeries:
+async def series_series(days: DaysParam = 90) -> ActivitySeries:
     """The counts behind /stats/series as aligned daily series."""
-    docs, dates = _count_docs_by_day(), _dates(days)
+    docs, dates = await _count_docs_by_day(), _dates(days)
     return ActivitySeries(dates=dates, series=daily_series(docs, dates, "series"))
+
+
+@dataclass(frozen=True)
+class Part:
+    "One layer of a card's stacked chart."
+
+    key: str
+    """Its daily series in the page's JSON."""
+    label: str
+    color: str
+    """A CSS colour, such as `var(--token)`."""
 
 
 @dataclass(frozen=True)
@@ -89,6 +102,8 @@ class Card:
     label: str
     note: str
     value: str
+    parts: list[Part] = field(default_factory=list)
+    """The layers its chart is stacked from, bottom up; none for a plain bar."""
 
 
 @dataclass(frozen=True)
@@ -167,7 +182,9 @@ def top_rows(counts: list, type_key: str, limit: int) -> list[TopRow]:
     for key, count in counts:
         if (thing := things.get(key)) and thing.type.key == type_key:
             owner = key.split("/")[2] if key.startswith("/people/") else None
-            rows.append(TopRow(str(thing.name or "") or _("Untitled"), key, count, owner))
+            # Works have a title; lists and series a name.
+            name = getattr(thing, "title", None) or thing.name
+            rows.append(TopRow(str(name or "") or _("Untitled"), key, count, owner))
     return rows[:limit]
 
 

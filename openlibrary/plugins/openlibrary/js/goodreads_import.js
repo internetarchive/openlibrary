@@ -20,9 +20,9 @@ async function postImport(path, body, json = false) {
 }
 
 async function importBook({ isbn, shelf, rating, readDate }) {
-    if (!isbn) return [_('No ISBN')];
+    if (!isbn) return { imported: false, failures: [_('No ISBN')] };
     const shelfId = shelves.get(shelf);
-    if (!shelfId) return [_('Custom shelves are not supported')];
+    if (!shelfId) return { imported: false, failures: [_('Custom shelves are not supported')] };
 
     let edition;
     try {
@@ -31,7 +31,7 @@ async function importBook({ isbn, shelf, rating, readDate }) {
         edition = await response.json();
         if (!edition.key || !edition.works?.[0]?.key) throw new Error('ISBN has no work');
     } catch {
-        return [_('Book not in collection')];
+        return { imported: false, failures: [_('Book not in collection')] };
     }
 
     const work = edition.works[0].key;
@@ -39,7 +39,7 @@ async function importBook({ isbn, shelf, rating, readDate }) {
     try {
         await postImport(`${work}/bookshelves.json`, { ...fields, dont_remove: true });
     } catch {
-        return [_('Failed to add book to reading log')];
+        return { imported: false, failures: [_('Failed to add book to reading log')] };
     }
 
     const failures = [];
@@ -58,7 +58,69 @@ async function importBook({ isbn, shelf, rating, readDate }) {
             failures.push(_('Failed to set the read date'));
         }
     }
-    return failures;
+    return { imported: true, failures };
+}
+
+/**
+ * Quotes one CSV field when it needs it (RFC 4180): a field holding a comma, a double quote or a
+ * line break is wrapped in double quotes, with every double quote inside it doubled.
+ * @param {string} value
+ * @returns {string}
+ */
+export function toCsvField(value) {
+    // A field starting with one of these is read as a formula by spreadsheet apps, so it gets a
+    // leading apostrophe, which they show as plain text (OWASP's advice for CSV injection).
+    const field = ['=', '+', '-', '@', '\t', '\r'].includes(value[0]) ? `'${value}` : value;
+    // No regex literal with a quote in it here: Babel's JavaScript extractor, which builds
+    // messages.pot, reads that quote as the start of a string and skips every _() after it.
+    const needsQuotes = ['"', ',', '\r', '\n'].some(ch => field.includes(ch));
+    return needsQuotes ? `"${field.replaceAll('"', '""')}"` : field;
+}
+
+/**
+ * The rows of the import table that could not be imported: the ones the import marked as failed,
+ * and the ones without an ISBN, which are never sent.
+ * @param {HTMLTableElement} table
+ * @returns {HTMLTableRowElement[]}
+ */
+export function getFailedRows(table) {
+    return [...table.tBodies[0].rows].filter(row => row.classList.contains('import-failure') || row.querySelector('td.books-wo-isbn') !== null);
+}
+
+/**
+ * Builds a CSV of the books that could not be imported, with the table's own columns (ISBN,
+ * Title, My Rating, Exclusive Shelf, Date Read) followed by the reason, so the patron can add
+ * those books by hand.
+ * @param {HTMLTableElement} table
+ * @returns {string}
+ */
+export function buildFailuresCsv(table) {
+    const headers = [...table.tHead.rows[0].cells].map(th => th.textContent.trim());
+    // The first column is the checkbox, the last two are the import status and its reason
+    const columns = headers.slice(1, -2);
+    const lines = [[...columns, headers[headers.length - 1]]];
+    for (const row of getFailedRows(table)) {
+        const cells = [...row.cells].map(td => td.textContent.trim());
+        lines.push([...cells.slice(1, 1 + columns.length), cells[cells.length - 1]]);
+    }
+    return lines.map(fields => fields.map(toCsvField).join(',')).join('\r\n');
+}
+
+/**
+ * Shows how many books were imported and how many were not, and offers the ones that were not as
+ * a CSV. Called once every row has its outcome. The summary box is a status region that is on the
+ * page from the start, and only its contents appear here: screen readers announce a change to a
+ * live region that is already in the accessibility tree, not one that is revealed and filled at once.
+ * @param {HTMLTableElement} table
+ */
+function showImportSummary(table) {
+    const summary = document.querySelector('.import-summary');
+    const imported = table.querySelectorAll('td.success-imported').length;
+    const failed = getFailedRows(table).length;
+    const text = summary.querySelector('.import-summary-text');
+    text.textContent = fmt(_('%(imported)s imported, %(failed)s could not be imported'), { imported, failed });
+    text.classList.remove('hidden');
+    summary.querySelector('.download-failures').classList.toggle('hidden', failed === 0);
 }
 
 export function initGoodreadsImport() {
@@ -94,7 +156,20 @@ export function initGoodreadsImport() {
     });
     for (const input of inputs) input.addEventListener('change', syncSelection);
     syncSelection();
-    if (!inputs.length) showStatuses();
+    if (!inputs.length) {
+        showStatuses();
+        showImportSummary(table);
+    }
+
+    document.querySelector('.download-failures').addEventListener('click', () => {
+        // The byte order mark lets spreadsheet apps read non-ASCII titles as UTF-8
+        const url = URL.createObjectURL(new Blob([`\uFEFF${buildFailuresCsv(table)}`], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'goodreads-import-failures.csv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+    });
 
     cancel.addEventListener('click', () => window.location.reload());
     submit.addEventListener('click', async () => {
@@ -112,16 +187,17 @@ export function initGoodreadsImport() {
         for (const input of books) {
             const row = input.closest('tr');
             row.classList.add('selected');
-            const failures = await importBook(input.dataset);
+            const { imported, failures } = await importBook(input.dataset);
             row.classList.remove('selected');
-            row.classList.toggle('import-failure', Boolean(failures.length));
+            row.classList.toggle('import-failure', !imported);
             const status = row.insertCell();
-            status.className = failures.length ? 'error-imported' : 'success-imported';
-            status.textContent = failures.length ? _('Error') : _('Imported');
+            status.className = imported ? 'success-imported' : 'error-imported';
+            status.textContent = imported ? _('Imported') : _('Error');
             const reason = row.insertCell();
             if (failures.length) {
-                reason.className = 'error-imported';
-                reason.textContent = failures.join(', ');
+                const details = failures.join(', ');
+                reason.className = imported ? 'warning-imported' : 'error-imported';
+                reason.textContent = imported ? fmt(_('Warning: %(details)s'), { details }) : details;
             }
             completed++;
             bar.style.width = `${(completed / books.length) * 100}%`;
@@ -133,6 +209,7 @@ export function initGoodreadsImport() {
         link.textContent = _('Go to your Reading Log');
         bar.replaceChildren(link);
         cancel.classList.add('hidden');
+        showImportSummary(table);
     });
 }
 

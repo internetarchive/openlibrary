@@ -22,8 +22,9 @@ from openlibrary.core.tags import GENRES, get_tags_of_type, work_tag_keys
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import spamcheck, utils
+from openlibrary.plugins.upstream.covers import copy_scan_cover
 from openlibrary.plugins.upstream.table_of_contents import TocParseError
-from openlibrary.plugins.upstream.utils import fuzzy_find, render_template
+from openlibrary.plugins.upstream.utils import fuzzy_find, is_http_url, render_template
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils.dateutil import DAY_SECS
 from openlibrary.utils.request_context import site
@@ -304,6 +305,12 @@ class addbook(delegate.page):
             )
 
         i = utils.unflatten(i)
+        # create_authors_from_form_data zips these two lists, so they must be filtered together.
+        author_rows = [
+            (author, name) for author, name in zip(i.get("authors") or [], i.get("author_names") or []) if author.get("author", {}).get("key", "").strip()
+        ]
+        i.authors = [author for author, _ in author_rows]
+        i.author_names = [name for _, name in author_rows]
         saveutil = DocSaveHelper()
         created_author = saveutil.create_authors_from_form_data(i.authors, i.author_names, _test=i._test == "true")
         match = None if created_author else self.find_matches(i)
@@ -349,7 +356,7 @@ class addbook(delegate.page):
         """
 
         i.publish_year = i.publish_date and self.extract_year(i.publish_date)
-        author_key = i.authors and i.authors[0].author.key
+        author_key = i.authors[0].author.key if i.authors else ""
 
         # work is set from the templates/books/check.html page.
         work_key = i.get("work")
@@ -489,6 +496,7 @@ class addbook(delegate.page):
         saveutil.save(edition)
         comment = utils.get_message("comment_add_book")
         saveutil.commit(comment=comment, action="add-book")
+        copy_scan_cover(edition, user=accounts.get_current_user())
 
         raise safe_seeother(edition.url("/edit?mode=add-book"))
 
@@ -508,7 +516,10 @@ class addbook(delegate.page):
         """
         # Any new author has been created and added to
         # saveutil, and author_key added to i
-        work = new_doc("/type/work", title=i.title, authors=i.authors)
+        work_data = {"title": i.title}
+        if i.authors:
+            work_data["authors"] = i.authors
+        work = new_doc("/type/work", **work_data)
 
         edition = self._make_edition(work, i)
 
@@ -517,6 +528,7 @@ class addbook(delegate.page):
 
         comment = utils.get_message("comment_add_book")
         saveutil.commit(action="add-book", comment=comment)
+        copy_scan_cover(edition, user=accounts.get_current_user())
 
         raise safe_seeother(edition.url("/edit?mode=add-work"))
 
@@ -597,6 +609,11 @@ def edit_form_input() -> web.Storage:
     return i
 
 
+def validate_links(links) -> None:
+    if any(link.get("url") and not is_http_url(link.get("url")) for link in links or []):
+        raise ValidationException(_("Links must be web addresses that start with http:// or https://."))
+
+
 class SaveBookHelper:
     """Helper to save edition and work using the form data coming from edition edit and work edit pages.
 
@@ -624,6 +641,7 @@ class SaveBookHelper:
         work_data, edition_data = self.process_input(formdata)
 
         saveutil = DocSaveHelper()
+        had_ocaid = bool(self.edition and self.edition.get("ocaid"))
 
         if delete:
             if self.edition:
@@ -717,6 +735,8 @@ class SaveBookHelper:
             saveutil.save(self.edition)
 
         saveutil.commit(comment=comment, action="edit-book")
+        if self.edition and edition_data and not had_ocaid:
+            copy_scan_cover(self.edition, user=user)
 
     @staticmethod
     def new_work(edition: Edition) -> Work:
@@ -760,6 +780,7 @@ class SaveBookHelper:
         for k in ["roles", "identifiers", "classifications"]:
             edition[k] = edition.get(k) or []
 
+        validate_links(edition.get("links"))
         self._prevent_ocaid_deletion(edition)
         return edition
 
@@ -811,6 +832,7 @@ class SaveBookHelper:
 
         for k in ["excerpts", "links", "identifiers"]:
             work[k] = work.get(k, {})
+        validate_links(work.links)
 
         # ignore empty authors
         work.authors = [a for a in work.get("authors", []) if a.get("author", {}).get("key", "").strip()]
@@ -1013,6 +1035,7 @@ class author_edit(delegate.page):
             if not formdata:
                 raise web.badrequest()
             elif "_save" in i:
+                validate_links(formdata.links)
                 author.update(formdata)
                 author._save(comment=i._comment)
                 raise safe_seeother(key)

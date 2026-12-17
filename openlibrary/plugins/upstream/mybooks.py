@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import re
@@ -20,7 +21,7 @@ from openlibrary.accounts.model import (
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
-from openlibrary.core.cache import memcache_memoize
+from openlibrary.core.cache import background_memoize
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
@@ -450,10 +451,10 @@ class MyBooksTemplate:
     def __init__(self, username: str, key: str) -> None:
         """The following is data required by every My Books sub-template (e.g. sidebar)"""
         self.username = username
-        self.user = site.get().get("/people/%s" % self.username)
+        self.user = site.get().get("/people/%s" % html.escape(self.username))
 
         if not self.user:
-            raise web.notfound("User %s" % self.username)
+            raise web.notfound("User %s" % html.escape(self.username))
 
         self.is_public = self.user.preferences().get("public_readlog", "no") == "yes"
         self.user_itemname = self.user.get_account().get("internetarchive_itemname")
@@ -701,6 +702,7 @@ def shelf_button_for(
     async_load: bool = False,
     size: str | None = None,
     slot: str | None = None,
+    user_key: str | None = None,
 ) -> str:
     """The `<ol-shelf-button>` for a doc, Solr or Infogami: a work or an edition to shelve, or an
     author or orphaned edition that can only join a list (`lists-only`). Empty for anything else.
@@ -710,13 +712,20 @@ def shelf_button_for(
     per-reader (carousel cards, which are cached or fetched lazily); book-state.js fills both in.
     `size="large"` is the `icon` badge for a book page's big cover.
     `slot` places the button in a host's named slot, e.g. `<ol-book-cover>`'s "overlay".
+    `user_key` is the reader's key ("" for a visitor), for a caller that already has the
+    reader; left out, the button looks the reader up. A visitor has no reading states to look up.
     """
     work_key = work_key_of(doc)
     seed_key = work_key or list_seed_of(doc)
     if not seed_key:
         return ""
-    user = None if async_load else accounts.get_current_user()
-    user_key = user.key if user else ""
+    user = None
+    if async_load:
+        user_key = ""
+    elif user_key is None or (reading_states is None and user_key):
+        user = accounts.get_current_user()
+        if user_key is None:
+            user_key = user.key if user else ""
     state: ReadingState | dict[str, Any] = {}
     if work_key and not async_load:
         states = reading_states if reading_states is not None else get_reading_states(user, [doc])
@@ -862,7 +871,7 @@ class ActivityFeed:
     @classmethod
     def get_cached_pub_sub_feed(cls, username):
         five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
+        mc = background_memoize(
             cls.get_pub_sub_feed,
             key_prefix="mybooks.pubsub.feed",
             timeout=five_minutes,
@@ -884,7 +893,7 @@ class ActivityFeed:
                 return user and user.preferences().get("public_readlog", "no") == "yes"
             return False
 
-        logged_books = Bookshelves.get_recently_logged_books(
+        logged_books = Bookshelves.get_recently_logged_books_sync(
             shelf_ids=[
                 Bookshelves.PRESET_BOOKSHELVES["Want to Read"],
                 Bookshelves.PRESET_BOOKSHELVES["Currently Reading"],
@@ -906,7 +915,7 @@ class ActivityFeed:
     @classmethod
     def get_cached_trending_feed(cls, username):
         five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
+        mc = background_memoize(
             cls.get_trending_feed,
             key_prefix="mybooks.trending.feed",
             timeout=five_minutes,

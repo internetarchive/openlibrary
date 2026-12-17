@@ -131,8 +131,8 @@ test('a DRAFT PR does not fire even with the right team requested', () => {
 });
 
 // pull_request_target runs the base branch's copy of the workflow, so on a PR stacked on another PR's
-// branch an automatic review would run that branch's unmerged bot. Only `stacked` runs, to say how to ask.
-test('a review request on a PR stacked on another branch starts no review; `stacked` replies instead', () => {
+// branch an automatic review would run that branch's unmerged bot. Only `stacked` runs, to dispatch the default branch's copy.
+test('a review request on a PR stacked on another branch starts no review here; `stacked` dispatches one instead', () => {
     const stackedIf = reviewWf.jobs.stacked.if;
     const pendingIf = reviewWf.jobs.pending.if;
     for (const requested of [{ requested_team: { slug: TEAM_SLUG } }, { requested_reviewer: { login: 'openlibrary-bot' }, requested_team: { slug: null } }]) {
@@ -151,7 +151,7 @@ test('a review request on a PR stacked on another branch starts no review; `stac
         event_name: 'pull_request_target',
         event: { action: 'review_requested', requested_team: { slug: TEAM_SLUG }, pull_request: { draft: true, base: { ref: 'x' } } }
     });
-    assert.equal(evalIf(stackedIf, draft), false, 'a draft gets no reply');
+    assert.equal(evalIf(stackedIf, draft), false, 'a draft is not dispatched');
     const otherTeam = ctx({
         event_name: 'pull_request_target',
         event: { action: 'review_requested', requested_team: { slug: 'other' }, pull_request: { base: { ref: 'x' } } }

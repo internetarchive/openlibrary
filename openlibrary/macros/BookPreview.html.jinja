@@ -1,11 +1,13 @@
-{# Takes `ocaid`; without one there is nothing to preview. #}
-{%- if ocaid -%}
-    <div class="cta-button-group">
-        <a class="cta-btn cta-btn--preview"
-           href="#bookPreview"
-           data-book-preview
-           data-iframe-src="https://archive.org/details/{{ ocaid }}?view=theater&wrapper=false"
-           data-iframe-link="https://archive.org/details/{{ ocaid }}"
-           data-ol-link-track="CTAClick|Preview">{{ icon("book-open", size="sm") }}<span class="cta-btn__label">{{ _("Preview") }}</span></a>
-    </div>
-{%- endif -%}
+{# A search row's Preview button for an Internet Archive scan. #}
+{% macro book_preview(ocaid) %}
+    {% if ocaid %}
+        <div class="cta-button-group">
+            <a class="cta-btn cta-btn--preview"
+               href="#bookPreview"
+               data-book-preview
+               data-iframe-src="https://archive.org/details/{{ ocaid }}?view=theater&wrapper=false"
+               data-iframe-link="https://archive.org/details/{{ ocaid }}"
+               data-ol-link-track="CTAClick|Preview">{{ icon("book-open", size="sm") }}<span class="cta-btn__label">{{ _("Preview") }}</span></a>
+        </div>
+    {% endif %}
+{% endmacro %}

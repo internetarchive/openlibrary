@@ -14,6 +14,7 @@ import httpx
 from fastapi import APIRouter, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
+from markupsafe import escape
 from pymarc.exceptions import PymarcException
 
 from openlibrary.catalog.marc import html
@@ -50,13 +51,13 @@ def archive_org_error(error: httpx.HTTPError) -> SitePage:
     if isinstance(error, httpx.HTTPStatusError):
         response = error.response
         kind = "Server" if response.status_code >= 500 else "Client"
-        return SitePage(f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}")
+        return SitePage(escape(f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}"))
     return SitePage("ERROR: could not reach archive.org")
 
 
 async def fetch_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
     """GET an archive.org URL, following its redirect to a storage node."""
-    response = await get_async_session().get(url, headers=headers, timeout=TIMEOUT, follow_redirects=True)
+    response = await get_async_session().get(url, headers=headers, timeout=TIMEOUT, follow_redirects=True, extensions={"server_timing": "ia-download"})
     response.raise_for_status()
     return response.content
 
@@ -127,7 +128,7 @@ async def show_marc(
     try:
         len_in_rec = int(result[:5])
     except ValueError:
-        return SitePage("ERROR reading MARC for " + filename)
+        return SitePage(escape("ERROR reading MARC for " + filename))
     if len_in_rec != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -164,7 +165,7 @@ async def show_ia(ia: str) -> Response:
     try:
         leader_len = int(data[:5])
     except ValueError:
-        return SitePage("ERROR reading MARC for " + ia)
+        return SitePage(escape("ERROR reading MARC for " + ia))
 
     if len(data) != leader_len:
         data = data.decode("utf-8").encode("raw_unicode_escape")

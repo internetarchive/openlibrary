@@ -1,27 +1,26 @@
-"""`/search` HTML page on FastAPI, and the body web.py's handler renders from the same values.
+"""`/search` HTML page on FastAPI.
 
 The shell around the page (user, flash messages, language) is tested in ``test_site_page.py``;
 these test the page's own body, its inputs and its redirects.
 """
 
-import asyncio
 from contextlib import ExitStack
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
-from fastapi import Request
 from fastapi.testclient import TestClient
-from markupsafe import Markup
 
 from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
-from openlibrary.fastapi.search import SearchNav, SortLinks
 from openlibrary.fastapi.shared.site_page import get_shell_user
-from openlibrary.fastapi.work_search import pages, search_page
+from openlibrary.fastapi.status import SearchStatus
+from openlibrary.fastapi.work_search import pages
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
+from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.utils.request_context import site as site_context
 
 
@@ -61,13 +60,18 @@ def _response(*docs, num_found: int | None = None, facet_counts=None, sort: str 
     )
 
 
+def _row(key: str) -> SearchResultRow:
+    """A real row with no call to action, titled ROW."""
+    return build_search_result_row(web.storage(key=key, title="ROW"), user=None, cta=False)
+
+
 def patched_search(stack: ExitStack, response: SearchResponse, works=None, readable_count: int | None = 0):
-    """Patch the Solr call and the Templetor row bridge; the bridge has its own test."""
+    """Patch the Solr call and the row builder; the builder has its own test."""
     solr = stack.enter_context(patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock))
     solr.return_value = (response, works if works is not None else [_work(doc["key"]) for doc in response.docs], readable_count)
     stack.enter_context(patch("openlibrary.fastapi.work_search.get_reading_states_async", new_callable=AsyncMock, return_value={}))
-    rows = stack.enter_context(patch.object(worksearch_code, "render_search_rows", autospec=True))
-    rows.return_value = [Markup('<li class="searchResultItem">ROW</li>') for _ in response.docs]
+    rows = stack.enter_context(patch.object(worksearch_code, "build_search_rows", autospec=True))
+    rows.return_value = [_row(doc["key"]) for doc in response.docs]
     return solr, rows
 
 
@@ -149,7 +153,7 @@ def test_results_page(client):
     assert response.status_code == 200
     html = response.text
     assert rows.call_count == 1
-    assert html.count('<li class="searchResultItem">ROW</li>') == 2
+    assert html.count('class="results">ROW</a>') == 2
     assert 'class="list-books"' in html
     assert "21 - 22 of 45 results" in html
     assert 'id="searchFacets"' in html
@@ -180,7 +184,7 @@ def test_chip_links_keep_the_filters_and_drop_the_page(client):
         html = client.get("/search?q=tolkien&subject_facet=fantasy&page=2").text
 
     chips = html.split('class="selected-search-facets"', 1)[1].split("</div>", 1)[0]
-    # Clearing the chip keeps q and drops page, as web.py's changequery does.
+    # Clearing the chip keeps q and drops page, as changequery does.
     assert 'href="/search?q=tolkien"' in chips
     assert "page=2" not in chips
 
@@ -192,6 +196,18 @@ def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
 
     assert "Data quality table" in html
     assert "Solr Editions" in html
+
+
+@pytest.mark.parametrize(("is_librarian", "shown"), [(True, True), (False, False)])
+def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, is_librarian, shown):
+    when = datetime(2026, 12, 9, 7, 13, tzinfo=UTC)
+    behind = SearchStatus(state="behind", up_to_date_through=when, transactions_left=250, updater_last_seen=when)
+    monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", AsyncMock(return_value=behind))
+    with ExitStack() as stack:
+        patched_search(stack, _response(_work(), num_found=1))
+        html = _client_as(site_page_app, is_librarian=is_librarian).get("/search?q=tolkien").text
+
+    assert ('<ol-search-status variant="notice" state="behind"' in html) == shown
 
 
 def test_admin_debug_blocks(site_page_app):
@@ -233,41 +249,6 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert not any(f'value="query-{j}"' in html for j in range(n) if j != i)
 
 
-def _webpy_get(monkeypatch, path: str, query: str) -> None:
-    for key, value in {"path": path, "readable_path": path, "env": {"QUERY_STRING": query, "REQUEST_METHOD": "GET", "HTTP_COOKIE": ""}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-
-def _starlette_request(path: str, query: str, cookies: dict[str, str] | None = None) -> Request:
-    headers = [(b"cookie", "; ".join(f"{k}={v}" for k, v in cookies.items()).encode())] if cookies else []
-    return Request({"type": "http", "method": "GET", "path": path, "query_string": query.encode(), "headers": headers, "root_path": ""})
-
-
-@pytest.mark.parametrize("query", ["q=tolkien", "q=tolkien&page=2&sort=old", "q=tolkien&subject_facet=fantasy&layout=grid"])
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture, query):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    site_context.set(SimpleNamespace(get_user=lambda: None))
-    response = _response(_work(), num_found=1, facet_counts={"subject_facet": [("fantasy", "Fantasy", 1)]}, sort="relevance")
-
-    request = _starlette_request("/search", query)
-    with ExitStack() as stack:
-        stack.enter_context(patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(response, [_work()], 1)))
-        stack.enter_context(patch.object(worksearch_code, "render_search_rows", autospec=True))
-        worksearch_code.render_search_rows.return_value = [Markup("<li>ROW</li>")]
-        fastapi_body = asyncio.run(search_page(request, None, SearchNav.from_request(request), SortLinks.from_request(request, None))).page_body
-
-    _webpy_get(monkeypatch, "/search", query)
-    with ExitStack() as stack:
-        stack.enter_context(patch.object(worksearch_code, "_run_work_search_async", new_callable=AsyncMock, return_value=(response, [_work()], 1)))
-        stack.enter_context(patch.object(worksearch_code, "render_search_rows", autospec=True))
-        worksearch_code.render_search_rows.return_value = [Markup("<li>ROW</li>")]
-        webpy_body = str(worksearch_code.search().GET())
-
-    assert webpy_body == fastapi_body
-    assert "<li>ROW</li>" in webpy_body
-
-
 def test_search_q_list_fielded_terms():
     assert search_q_list({"q": " LOTR ", "title": " Rings ", "author": "Tolkien", "page": "2"}) == [
         "LOTR",
@@ -279,7 +260,7 @@ def test_search_q_list_fielded_terms():
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")
 def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
     macro.load_macros("openlibrary", lazy=True)
-    monkeypatch.setitem(web.template.Template.globals, "get_language_name", lambda key, lang: f"{key}:{lang}")
+    monkeypatch.setattr("openlibrary.plugins.worksearch.results.get_language_name", lambda key, lang: f"{key}:{lang}")
     work = web.storage(key="/works/OL1W", title="The Hobbit", ia=["hobbit00"], subject=[], editions=[], languages=["eng"])
     with (
         patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(work, num_found=1), [work], 0)),
@@ -295,32 +276,35 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
     macro.diskmacros.clear()
 
 
-def test_render_search_rows_bridges_the_templetor_row_with_the_page_state(monkeypatch, request_context_fixture):
-
+def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch, request_context_fixture):
+    """Every row gets the reader the route loaded, so rendering never asks infobase for it."""
     request_context_fixture(lang="en")
+    site_context.set(SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up")))
+    reader = object()
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []
 
-    def macro(name, args, **kwargs):
-        calls.append((name, args, kwargs))
-        return {"__body__": f"<li>{args[0].key}</li>"}
+    def build(work, **kwargs):
+        calls.append((work, kwargs))
+        return work
 
-    monkeypatch.setattr(worksearch_code, "render_macro", macro)
-    rows = worksearch_code.render_search_rows(
+    monkeypatch.setattr(worksearch_code, "build_search_result_row", build)
+    rows = worksearch_code.build_search_rows(
         works=[web.storage(key="/works/OL1W")],
         search_response=_response(doc, num_found=1, highlighting={"/works/OL1W": {"title": ["<em>x</em>"]}}),
         layout="grid",
         show_librarian_extras=False,
         reading_states={},
+        user=reader,
         debug=True,
     )
 
-    assert rows == [Markup("<li>/works/OL1W</li>")]
-    (name, args, kwargs) = calls[0]
-    assert name == "SearchResultsWork"
-    assert args[0].key == "/works/OL1W"
+    assert [row.key for row in rows] == ["/works/OL1W"]
+    (work, kwargs) = calls[0]
+    assert work.key == "/works/OL1W"
     assert kwargs["blur"] is True
     assert kwargs["layout"] == "grid"
     assert kwargs["highlighting"] == {"title": ["<em>x</em>"]}
     assert kwargs["debug"] is True
     assert kwargs["seq_index"] == 0
+    assert kwargs["user"] is reader
