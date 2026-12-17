@@ -20,6 +20,15 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN make frontend
 
+# psycopg2 has no Linux wheel on PyPI, so it's compiled here against Debian's libpq
+# and libssl. The final image installs this wheel and needs no compiler.
+FROM python:3.14.5-slim-trixie AS psycopg2-wheel
+
+RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential libpq-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /tmp/
+RUN pip wheel --no-deps --wheel-dir /wheels "$(grep -E '^psycopg2==' /tmp/requirements.txt)"
+
 FROM python:3.14.5-slim-trixie
 
 ENV LANG=en_US.UTF-8
@@ -42,12 +51,10 @@ RUN apt-get -qq update && apt-get install -y \
     ca-certificates \
     libbrotli1 \
     postgresql-client \
-    build-essential \
+# psycopg2 links against it
+    libpq5 \
     git \
-    libpq-dev \
-    libxml2-dev \
-    libxslt-dev \
-    libffi-dev \
+    make \
     curl \
     screen \
 # fail2ban used for monitoring nginx logs and banning abusive IPs
@@ -88,7 +95,8 @@ ENV UV_SYSTEM_PYTHON=1
 ENV PYTHONPATH=/openlibrary
 USER root
 RUN uv pip install --upgrade wheel "pip>=26.2.2"
-RUN uv pip install -r requirements.txt
+RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
+    uv pip install --find-links /wheels -r requirements.txt
 
 USER openlibrary
 # So jobs read and write S3 without downloading DuckDB's extension at run time
