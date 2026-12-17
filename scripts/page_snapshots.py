@@ -11,10 +11,10 @@ comparing testing.openlibrary.org with production. A capture saves, per path:
 A comparison writes text diffs, an image per path (before | after | changed pixels, with
 boxes around each changed region) for a pull request, and report.html with a slider.
 
-    S="uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py"
-    $S capture --label before /authors /lists       # on master: FastAPI proxies these to web.py
-    $S capture --label after /authors /lists        # on your branch, after restarting
-    $S compare before after
+    snap() { uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py "$@"; }
+    snap capture --label before /authors /lists       # on master: FastAPI proxies these to web.py
+    snap capture --label after /authors /lists        # on your branch, after restarting
+    snap compare before after
 
 Snapshots go to .page-snapshots/ (gitignored). Screenshots use the installed Google Chrome,
 or Playwright's Chromium if there is none (`uv run --with playwright playwright install chromium`).

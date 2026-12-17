@@ -89,12 +89,12 @@ Each argument has one job:
 `scripts/page_snapshots.py` checks that the FastAPI page matches the one web.py served. It saves each page's normalized HTML, its accessibility tree and a full-page screenshot, then diffs two sets. The diff ignores whitespace, attribute order, asset hashes, the deploy's commit and the per-environment parts of the shell. Snapshot on master first, where FastAPI's dev server proxies the path to web.py, then on your branch:
 
 ```bash
-S="uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py"
+snap() { uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py "$@"; }
 git switch master          # restart the stack
-$S capture --label before /your/path '/your/path?q=dune'
+snap capture --label before /your/path '/your/path?q=dune'
 git switch your-branch     # restart the stack
-$S capture --label after /your/path '/your/path?q=dune'
-$S compare before after
+snap capture --label after /your/path '/your/path?q=dune'
+snap compare before after
 ```
 
 `compare` prints a line per path and writes `.page-snapshots/compare-before-vs-after/`: `summary.md` (a table for the Testing section), a side-by-side image per path that marks the changed pixels, and `report.html`, which has a slider over each pair of screenshots. Pass `--structure-only` for pages whose text changes on every load, such as random authors. The same commands compare testing with production: capture with `--base https://openlibrary.org` and with `--base https://testing.openlibrary.org --cookie "testing_access_key=..."`.
