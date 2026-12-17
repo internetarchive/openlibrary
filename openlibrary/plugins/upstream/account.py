@@ -497,25 +497,6 @@ def _set_login_cookies(
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
 
 
-class account_login_otp_issue(delegate.page):
-    path = "/account/login/otp/issue"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        i = web.input(email="")
-        if not i.email:
-            return delegate.RawText(json.dumps({"error": "missing_email"}))
-        originating_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR") or web.ctx.ip
-        result = InternetArchiveAccount.issue_otp(i.email, originating_ip=originating_ip)
-        if result.get("success"):
-            return delegate.RawText(json.dumps({"success": True}))
-        code = result.get("code", 200)
-        if code == 429:
-            web.ctx.status = "429 Too Many Requests"
-            return delegate.RawText(json.dumps({"error": "rate_limited"}))
-        return delegate.RawText(json.dumps({"error": result.get("error", "otp_issue_failed")}))
-
-
 class account_login_otp_redeem(delegate.page):
     path = "/account/login/otp/redeem"
 

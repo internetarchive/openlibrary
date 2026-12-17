@@ -118,6 +118,7 @@ HEAD /trending
 HEAD /verify_human
 POST /account/anonymize.json
 POST /account/login
+POST /account/login/otp/issue
 POST /account/logout
 POST /api/link
 POST /api/unlink
