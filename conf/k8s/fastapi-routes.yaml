@@ -124,10 +124,6 @@ fastapiRoutes:
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
-    - GET /stats/lists.json
-    - GET /stats/readinglog.json
-    - GET /stats/series.json
-    - GET /stats/tasks.json
     - GET /status.json
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json
@@ -156,6 +152,10 @@ fastapiRoutes:
     - GET POST /reading-goal.json
     - GET /search/authors.json
     - GET /search/subjects.json
+    - GET /stats/lists.json
+    - GET /stats/readinglog.json
+    - GET /stats/series.json
+    - GET /stats/tasks.json
     - POST /verify_human
     - POST /works/OL{work_id}W/awards.json
     - GET /works/OL{work_id}W/bookshelves.json

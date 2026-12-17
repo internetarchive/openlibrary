@@ -3,6 +3,7 @@
 import datetime as dt
 from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -91,7 +92,7 @@ def test_net_change_is_the_next_days_totals_less_the_days_own():
 
 def test_json_series(fastapi_client, monkeypatch):
     docs = {TODAY.isoformat(): readinglog_docs(1)[0]}
-    monkeypatch.setattr(readinglog_stats, "_count_docs_by_day", lambda: docs)
+    monkeypatch.setattr(readinglog_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     series = fastapi_client.get("/stats/readinglog.json", params={"days": 2}).json()["series"]
     assert series["shelved"] == [None, 100]
     assert series["shelved_want_to_read"] == [None, 60]
