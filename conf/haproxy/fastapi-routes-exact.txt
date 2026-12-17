@@ -81,6 +81,7 @@ GET /tasks/rows
 GET /trending
 GET /verify_human
 POST /account/anonymize.json
+POST /account/email/forgot-ia
 POST /account/login
 POST /account/logout
 POST /api/link

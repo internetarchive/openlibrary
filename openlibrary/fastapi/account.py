@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from openlibrary import accounts
-from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
+from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
@@ -801,6 +801,39 @@ async def verify_human_challenge() -> Response:
 
 @pages.get("/account/email/forgot-ia")
 async def account_email_forgot_ia() -> SitePage:
-    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup.
     body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+@pages.post("/account/email/forgot-ia")
+def account_email_forgot_ia_lookup(
+    request: Request,
+    email: Annotated[str | None, Form()] = None,
+    password: Annotated[str | None, Form()] = None,
+) -> SitePage:
+    """Show the archive.org email linked to an Open Library account, once its password checks out.
+
+    The query string is the fallback for both fields, as web.py's web.input() merged it
+    with the form. Every failure re-renders the form with its message.
+    """
+    email = email if email is not None else request.query_params.get("email", "")
+    password = password if password is not None else request.query_params.get("password", "")
+
+    linked_email = ""
+    err = ""
+    if valid_email(email):
+        if ol_account := OpenLibraryAccount.get_by_email(email):
+            if OpenLibraryAccount.authenticate(email, password) == "ok":
+                if ia_account := ol_account.get_linked_ia_account():
+                    linked_email = ia_account.email
+                else:
+                    err = "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
+            else:
+                err = "Incorrect password"
+        else:
+            err = "Sorry, this Open Library account does not exist"
+    else:
+        err = "Please enter a valid Open Library email"
+
+    body = render_jinja_template("account/email/forgot-ia.html.jinja", email=linked_email, err=err)
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
