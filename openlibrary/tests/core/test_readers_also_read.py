@@ -73,6 +73,15 @@ async def test_get_related_work_ids_reads_one_works_rows_in_rank_order():
     assert params == {"work_id": 42, "limit": 5}
 
 
+@pytest.mark.asyncio
+async def test_a_statement_cancelled_before_the_deadline_is_not_a_timeout():
+    conn = AsyncMock()
+    conn.execute.side_effect = [None, errors.QueryCanceled()]
+
+    with pytest.raises(errors.QueryCanceled):
+        await _execute_by(conn, monotonic() + 60, "SELECT 1")
+
+
 def _readers(prefix: str, count: int, *works: int, shelf: int = ALREADY_READ) -> list[tuple[str, int, int]]:
     """``count`` readers named ``prefix0``, ``prefix1``... who each logged ``works`` on ``shelf``."""
     return [(f"{prefix}{n}", work, shelf) for n in range(count) for work in works]
@@ -483,9 +492,11 @@ class TestRebuildTimeLimit:
 
     @pytest.mark.asyncio
     async def test_cancels_a_statement_still_running_at_the_deadline(self, pg_db):
-        with pytest.raises(errors.QueryCanceled):
+        with pytest.raises(RebuildTimeoutError) as raised:
             async with async_db.connection() as conn:
                 await _execute_by(conn, monotonic() + 0.2, "SELECT pg_sleep(5)")
+
+        assert isinstance(raised.value.__cause__, errors.QueryCanceled)
 
     @pytest.mark.asyncio
     async def test_leaves_no_statement_timeout_on_the_pooled_connection(self, pg_db):

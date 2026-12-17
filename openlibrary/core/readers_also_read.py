@@ -33,6 +33,8 @@ from math import ceil
 from time import monotonic
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from psycopg import errors
+
 from openlibrary.core.async_db import connection, fetch_all
 from openlibrary.core.bookshelves import Bookshelves
 
@@ -100,6 +102,9 @@ class RebuildSummary:
 class RebuildTimeoutError(RuntimeError):
     """A rebuild ran past ``RebuildConfig.max_runtime_minutes`` and was rolled back."""
 
+    def __init__(self, message: str = "The rebuild ran past max_runtime_minutes, so it was rolled back") -> None:
+        super().__init__(message)
+
 
 async def _execute_by(
     conn: AsyncConnection[dict[str, Any]],
@@ -107,12 +112,20 @@ async def _execute_by(
     query: str,
     params: dict[str, Any] | None = None,
 ) -> AsyncCursor[dict[str, Any]]:
-    """Run ``query`` with a statement timeout of the time left before ``deadline``, a ``monotonic()`` time."""
+    """Run ``query`` with a statement timeout of the time left before ``deadline``, a ``monotonic()`` time.
+
+    Raises RebuildTimeoutError once that time is up, whether before the statement starts or while it runs.
+    """
     left = deadline - monotonic()
     if left <= 0:
-        raise RebuildTimeoutError("The rebuild ran past max_runtime_minutes, so it was rolled back")
+        raise RebuildTimeoutError
     await conn.execute("SELECT set_config('statement_timeout', %(timeout)s, true)", {"timeout": str(ceil(left * 1000))})
-    return await conn.execute(query, params)
+    try:
+        return await conn.execute(query, params)
+    except errors.QueryCanceled as e:
+        if monotonic() < deadline:
+            raise
+        raise RebuildTimeoutError from e
 
 
 class ReadersAlsoRead:
