@@ -1,0 +1,41 @@
+{# Takes `record` (a MARC record or None), `rows` (the record's details, as MetaRow(label, text, href)),
+   `edition` (or None), `next_url` (or None) and `title`. #}
+{# e.g. /show-records/marc_loc_2016/BooksAll.2016.part21.utf8:30354813:779 or /show-records/ia:isbn_9781555531799 #}
+<div id="contentHead">
+    {% if edition %}
+        <div class="breadcrumbs"><a href="{{ edition.key }}">{{ edition.title }}</a> /</div>
+    {% endif %}
+    <h1>{{ title }}</h1>
+</div>
+<div id="contentBody">
+    <div class="section">
+        <table class="meta">
+            <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td class="title"><span class="title">{{ row.label }}</span></td>
+                        {% if row.href %}
+                            <td><span class="object"><a href="{{ row.href }}">{{ row.text }}</a></span></td>
+                        {% else %}
+                            <td><span class="object">{{ row.text }}</span></td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if not record %}
+        <p>{{ _("Invalid MARC record.") }}</p>
+    {% else %}
+        <p>
+            <b>{{ _("LEADER:") }}</b> <code>{{ record.leader }}</code>
+            <br>
+            {{ record.html() }}
+        </p>
+    {% endif %}
+    {% if next_url %}
+        <div>
+            <a href="{{ next_url }}" class="adminOnly right">{{ _("Next") }}</a>
+        </div>
+    {% endif %}
+</div>

@@ -1,9 +1,16 @@
+import functools
+import re
+from gettext import c2py
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 import web
 from babel.messages.catalog import Catalog
-from babel.messages.pofile import write_po
+from babel.messages.extract import extract_javascript
+from babel.messages.mofile import write_mo
+from babel.messages.pofile import read_po, write_po
+from babel.support import Translations
 
 # The i18n module should be moved to core.
 from openlibrary import i18n
@@ -247,6 +254,67 @@ class Test_install_translations:
 
         assert i18n.install_translations(str(src), str(dest)) == {"hr": []}
 
+    def test_browser_only_strings_skip_the_percent_check(self, tmp_path):
+        # i18n.js fills these in itself and never applies `%`, so a literal % is safe.
+        src, dest = tmp_path / "src", tmp_path / "dest"
+        _write_locale(
+            src,
+            "hr",
+            '#: lit/OlScorecard.js\n#, python-brace-format\nmsgid "{name}: {percentage}%. Click to expand."\nmsgstr "{name}: {percentage}%. Kliknite."\n'
+            '#: MergeUI.vue\nmsgid "Done"\nmsgstr "Gotovo (100% )"\n' + self.GOOD,
+        )
+        dest.mkdir()
+
+        assert i18n.install_translations(str(src), str(dest)) == {"hr": []}
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param('msgid "{name}: {percentage}%. Click to expand."\nmsgstr "{nombre}: {percentage}%. Kliknite."\n', id="renamed-brace"),
+            pytest.param('msgid "%(start)s-%(end)s of %(total)s"\nmsgstr "%(start)s-%(end)s od %(ukupno)s"\n', id="renamed-named"),
+            pytest.param('msgid "one book"\nmsgid_plural "{count} books"\nmsgstr[0] "jedna knjiga"\nmsgstr[1] "{broj} knjiga"\n', id="plural-form"),
+        ],
+    )
+    def test_browser_only_strings_keep_a_placeholder_check(self, tmp_path, body):
+        # JavaScript fills a name it has no value for with '', so the label loses it.
+        src, dest = tmp_path / "src", tmp_path / "dest"
+        _write_locale(src, "hr", "#: lit/OlScorecard.js\n" + body)
+        committed = _write_locale(dest, "hr", self.GOOD)
+        before = committed.read_bytes()
+
+        assert i18n.install_translations(str(src), str(dest))["hr"]
+        assert committed.read_bytes() == before
+
+    def test_browser_only_strings_may_reorder_or_drop_placeholders(self, tmp_path):
+        # Word order differs between languages, and a singular form may drop the count.
+        src, dest = tmp_path / "src", tmp_path / "dest"
+        _write_locale(
+            src,
+            "hr",
+            '#: lit/OlCarousel.js\nmsgid "Go to page {page} of {total}"\nmsgstr "{total} stranica, idi na {page}"\n'
+            '#: lit/OlShelfActions.js\nmsgid "%(count)s item"\nmsgid_plural "%(count)s items"\nmsgstr[0] "jedna stavka"\nmsgstr[1] "%(count)s stavki"\n',
+        )
+        dest.mkdir()
+
+        assert i18n.install_translations(str(src), str(dest)) == {"hr": []}
+
+    @pytest.mark.parametrize(
+        "locations",
+        [
+            pytest.param("#: account.html\n", id="template"),
+            pytest.param("#: lit/OlShelfActions.js\n#: account.html\n", id="javascript-and-template"),
+            pytest.param("", id="no-locations"),
+        ],
+    )
+    def test_strings_python_formats_keep_the_percent_check(self, tmp_path, locations):
+        src, dest = tmp_path / "src", tmp_path / "dest"
+        _write_locale(src, "hr", locations + 'msgid "{name}: {percentage}%. Click to expand."\nmsgstr "{name}: {percentage}%. Kliknite."\n')
+        committed = _write_locale(dest, "hr", self.GOOD)
+        before = committed.read_bytes()
+
+        assert i18n.install_translations(str(src), str(dest))["hr"]
+        assert committed.read_bytes() == before
+
     def test_fuzzy_entries_do_not_block_install(self, tmp_path):
         # Fuzzy entries are never compiled into the .mo, so they cannot crash a render.
         src, dest = tmp_path / "src", tmp_path / "dest"
@@ -273,3 +341,182 @@ class Test_install_translations:
         (tmp_path / "src").mkdir()
         with pytest.raises(ValueError, match="no locales"):
             i18n.install_translations(str(tmp_path / "src"), str(tmp_path))
+
+
+def test_extract_vue_reads_the_script_block():
+    source = b"""<template>
+    <p>{{ strings.heading }}</p>
+</template>
+
+<script>
+import { gettext } from './i18n.js';
+// NOTE: The page heading.
+const heading = gettext('Scan a barcode');
+</script>
+"""
+    found = list(i18n.extract_vue(BytesIO(source), {"gettext": None}, ["NOTE:"], {}))
+
+    assert found == [(8, "gettext", "Scan a barcode", ["NOTE: The page heading."])]
+
+
+def test_extract_messages_reads_lit_templates_and_vue_scripts(tmp_path, monkeypatch):
+    """Calls inside a Lit tagged template are found, and so are a .vue file's (in any-case <script> tags)."""
+    source = tmp_path / "components"
+    source.mkdir()
+    (source / "OlThing.js").write_text("const label = gettext('Outside');\nconst t = html`<b>${gettext('In a template')}</b>`;\n")
+    (source / "Thing.vue").write_text("<template><p>{{ x }}</p></template>\n<SCRIPT>\nconst x = gettext('In a script');\n</SCRIPT >\n")
+    monkeypatch.setattr(i18n, "root", str(tmp_path))
+
+    i18n.extract_messages([str(source)], verbose=False, skip_untracked=False)
+
+    with open(tmp_path / "messages.pot", "rb") as f:
+        assert {message.id for message in read_po(f) if message.id} == {"Outside", "In a template", "In a script"}
+
+
+def test_extract_vue_rejects_calls_in_the_template():
+    """Including after a nested <template>."""
+    source = b"<template><div><template v-if='x'><p>a</p></template><p>{{ gettext('Never extracted') }}</p></div></template>\n<script>\nconst x = 1;\n</script>\n"
+
+    with pytest.raises(ValueError, match="not <template>"):
+        list(i18n.extract_vue(BytesIO(source), {"gettext": None}, [], {}))
+
+
+def test_extract_vue_reads_every_script_block():
+    source = b"<script>\nconst a = gettext('First');\n</script>\n<script setup>\nconst b = gettext('Second');\n</script>\n<template><p>{{ a }}</p></template>\n"
+
+    assert [(m[0], m[2]) for m in i18n.extract_vue(BytesIO(source), {"gettext": None}, [], {})] == [(2, "First"), (5, "Second")]
+
+
+def test_extract_vue_reads_html_strings_in_the_script():
+    source = b"<template><p>{{ x }}</p></template>\n<script>\nconst html = '</template>';\nconst x = gettext('In the script');\n</script>\n"
+
+    assert [m[2] for m in i18n.extract_vue(BytesIO(source), {"gettext": None}, [], {})] == ["In the script"]
+
+
+def test_javascript_msgids_are_the_strings_in_the_javascript_sources(tmp_path, monkeypatch):
+    (tmp_path / "openlibrary" / "i18n").mkdir(parents=True)
+    (tmp_path / "openlibrary" / "components" / "lit").mkdir(parents=True)
+    (tmp_path / "openlibrary" / "components" / "BarcodeScanner.vue").write_text("<script>\nconst a = gettext('Advanced');\n</script>\n")
+    (tmp_path / "openlibrary" / "components" / "lit" / "OlShelf.js").write_text("const n = ngettext('%(count)s list', '%(count)s lists', count);\n")
+    (tmp_path / "openlibrary" / "plugins" / "openlibrary" / "js").mkdir(parents=True)
+    (tmp_path / "openlibrary" / "plugins" / "openlibrary" / "js" / "edit.js").write_text("const a = gettext('Advanced');\n")
+    monkeypatch.setattr(i18n, "root", str(tmp_path / "openlibrary" / "i18n"))
+
+    assert sorted(i18n._javascript_msgids(), key=str) == [("%(count)s list", "%(count)s lists"), "Advanced"]
+
+
+def test_every_javascript_translation_call_passes_literal_strings():
+    # Babel's directory extraction silently drops a call whose strings aren't literals, such as
+    # ngettext(singular, plural, n) inside a helper, so those strings never reach messages.pot.
+    repo = Path(i18n.root).parents[1]
+    extractors = {".js": extract_javascript, ".vue": i18n.extract_vue}
+    keywords = {"_": None, "gettext": None, "ngettext": (1, 2)}
+    non_literal = []
+    for source in i18n.JAVASCRIPT_SOURCES:
+        for path in (repo / source).rglob("*"):
+            if path.suffix not in extractors or "node_modules" in path.parts:
+                continue
+            with path.open("rb") as fileobj:
+                for lineno, _funcname, message, _comments in extractors[path.suffix](fileobj, keywords, [], {"parse_template_string": True}):
+                    if message is None or (isinstance(message, tuple) and message[0] is None):
+                        non_literal.append(f"{path.relative_to(repo)}:{lineno}")
+
+    assert non_literal == []
+
+
+@pytest.mark.parametrize(
+    ("lang", "advanced", "list_forms", "expected_list"),
+    [
+        ("es", "Avanzado", ("%(count)s lista", "%(count)s listas"), ["%(count)s lista", "%(count)s listas"]),
+        # Japanese has a single plural form.
+        ("ja", "詳細", ("%(count)s 件のリスト",), ["%(count)s 件のリスト"]),
+    ],
+)
+def test_javascript_catalog_has_the_translated_javascript_strings(monkeypatch, lang, advanced, list_forms, expected_list):
+    catalog = Catalog(locale=lang)
+    catalog.add("Advanced", advanced)
+    catalog.add(("%(count)s list", "%(count)s lists"), list_forms)
+    catalog.add("Untranslated", "")
+    mo = BytesIO()
+    write_mo(mo, catalog)
+    mo.seek(0)
+    monkeypatch.setattr(i18n, "load_translations", lambda lang: Translations(mo))
+    msgids = ["Advanced", ("%(count)s list", "%(count)s lists"), "Untranslated"]
+
+    assert i18n.javascript_catalog(lang, msgids) == ({"Advanced": advanced}, {"%(count)s list": expected_list})
+
+
+def test_compile_translations_writes_the_javascript_catalog(tmp_path, monkeypatch):
+    i18n_root = tmp_path / "openlibrary" / "i18n"
+    (i18n_root / "es").mkdir(parents=True)
+    (tmp_path / "openlibrary" / "components").mkdir()
+    (tmp_path / "openlibrary" / "components" / "BarcodeScanner.vue").write_text("<script>\nconst a = gettext('Advanced');\n</script>\n")
+    catalog = Catalog(locale="es")
+    catalog.add("Advanced", "Avanzado")
+    catalog.add("Edit", "Editar")
+    with open(i18n_root / "es" / "messages.po", "wb") as f:
+        write_po(f, catalog)
+    monkeypatch.setattr(i18n, "root", str(i18n_root))
+    # A fresh cache, so this reads the .mo it just compiled.
+    monkeypatch.setattr(i18n, "load_translations", functools.lru_cache(i18n.load_translations.__wrapped__))
+
+    i18n.compile_translations(["es"])
+
+    assert (tmp_path / "static" / "build" / "i18n" / "es.js").read_text() == (
+        'window.OL_I18N = {"Advanced": "Avanzado"};\nwindow.OL_I18N_PLURALS = {};\nwindow.OL_I18N_PLURAL_RULE = function (n) { return Number((n != 1)); };\n'
+    )
+
+
+def _translations(plural_forms):
+    """Translations whose .mo has this Plural-Forms header, or no header when it's None."""
+    if plural_forms is None:
+        return Translations()
+    nplurals, expr = re.fullmatch(r"nplurals=(\d+); plural=(.*);", plural_forms).groups()
+    catalog = Catalog(locale="en")
+    catalog._num_plurals, catalog._plural_expr = int(nplurals), expr
+    mo = BytesIO()
+    write_mo(mo, catalog)
+    mo.seek(0)
+    return Translations(mo)
+
+
+@pytest.mark.parametrize(
+    ("plural_forms", "expected"),
+    [
+        ("nplurals=2; plural=(n != 1);", "(n != 1)"),
+        (
+            "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);",
+            "(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)",
+        ),
+        ("nplurals=1; plural=0;", "0"),
+        # No header: gettext, and so the server, falls back to n != 1.
+        (None, "n != 1"),
+    ],
+)
+def test_plural_rule_is_the_headers_expression(plural_forms, expected):
+    assert i18n.plural_rule(_translations(plural_forms)) == expected
+
+
+def test_plural_rule_refuses_anything_but_a_plural_expression():
+    # gettext already rejects such a header when it reads a .mo; this is the guard
+    # for the expression being written into a script.
+    class Header:
+        def info(self):
+            return {"plural-forms": "nplurals=2; plural=alert(1);"}
+
+    with pytest.raises(ValueError, match="Unexpected characters"):
+        i18n.plural_rule(Header())
+
+
+@pytest.mark.parametrize("locale", sorted(p.parent.name for p in Path(i18n.root).glob("*/messages.po")))
+def test_plural_rule_picks_the_servers_form(locale):
+    # The browser evaluates the same expression as JavaScript; C and JavaScript agree on it for whole numbers.
+    with open(Path(i18n.root) / locale / "messages.po", "rb") as f:
+        catalog = read_po(f, locale=locale)
+    mo = BytesIO()
+    write_mo(mo, catalog)
+    mo.seek(0)
+    translations = Translations(mo)
+    browser = c2py(i18n.plural_rule(translations))
+
+    assert [browser(n) for n in range(200)] == [translations.plural(n) for n in range(200)]

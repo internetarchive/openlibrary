@@ -1,6 +1,7 @@
 """Tests for GET /partials/SearchFacets.json — the search page's facet sidebar."""
 
 import json
+import logging
 from unittest.mock import patch
 
 import pytest
@@ -47,6 +48,34 @@ class TestSearchFacetsPartial:
         sidebar = response.json()["sidebar"]
         assert "/search?q=tolkien&amp;language=eng" in sidebar
         assert "/install" not in sidebar
+
+    def test_solr_failure_is_a_503(self, fastapi_client, mock_solr, caplog):
+        """Also covers the app registering the handler that turns SolrUnavailableError into a JSON 503."""
+        mock_solr.return_value = SearchResponse.from_solr_result(None, sort="", solr_select="/select?q=tolkien", time=0.1)
+        with caplog.at_level(logging.WARNING, logger="openlibrary.fastapi.shared.site_page"):
+            response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search", "query": "?q=tolkien"})
+
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "30"
+        assert response.headers["cache-control"] == "no-store"
+        assert "temporarily unavailable" in response.json()["detail"]
+        assert "/select?q=tolkien" in caplog.text
+
+    @pytest.mark.parametrize(
+        "facet_counts",
+        [None, {"facet_fields": {"subject_facet": ["Fiction", 10, "History", 5]}}],
+        ids=["no-facets", "some-facets"],
+    )
+    def test_partial_solr_result_is_a_503(self, fastapi_client, mock_solr, caplog, facet_counts):
+        solr_result = {"responseHeader": {"partialResults": True}, "response": {"numFound": 1234, "docs": []}}
+        if facet_counts is not None:
+            solr_result["facet_counts"] = facet_counts
+        mock_solr.return_value = SearchResponse.from_solr_result(solr_result, sort="", solr_select="/select?q=tolkien", time=10.0)
+        with caplog.at_level(logging.WARNING, logger="openlibrary.fastapi.shared.site_page"):
+            response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search", "query": "?q=tolkien"})
+
+        assert response.status_code == 503
+        assert "incomplete facet counts" in caplog.text
 
     @pytest.mark.parametrize(
         "path",

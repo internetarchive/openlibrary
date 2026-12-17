@@ -125,13 +125,31 @@ def _isbn(edition, raw: str, shared_ok: str = "") -> dict[str, list[str]]:
 EARLIEST_PUBLISH_YEAR = 1450
 
 
+def _expand_compact_date(m: re.Match) -> str:
+    """A run of digits written as YYYYMMDD or YYYYMM, split with hyphens ("2005-06-01"); any other run unchanged."""
+    digits = m.group()
+    fmt, out = ("%Y%m%d", "%Y-%m-%d") if len(digits) == 8 else ("%Y%m", "%Y-%m")
+    try:
+        return datetime.strptime(digits, fmt).strftime(out)
+    except ValueError:
+        return digits
+
+
 def _publish_date(raw: str) -> str:
-    """The date as typed, once it names a plausible year. Open Library keeps publish dates as text: "2005", "March 2005"."""
-    date = " ".join(raw.split())
-    if not (m := re.search(r"\d{4}", date)) or len(date) > 40:
-        raise InvalidAnswer(_("Enter the date with its year, for example 2005 or March 2005."))
-    if not EARLIEST_PUBLISH_YEAR <= int(m.group()) <= datetime.now(UTC).year + 1:
+    """The date as typed, once its latest year is plausible. Open Library keeps publish dates as text: "2005", "March 2005".
+
+    Tasks reads the latest year as the edition's, so only that one is range checked: an earlier year may be the original
+    work's ("2005, facsimile of 1440 ed."). A compact date such as 20050601 is stored with hyphens so its year can be read.
+    """
+    date = re.sub(r"(?<!\d)(\d{8}|\d{6})(?!\d)", _expand_compact_date, " ".join(raw.split()))
+    runs = re.findall(r"\d+", date)
+    years = [int(r) for r in runs if len(r) == 4]
+    if any(len(r) > 4 for r in runs) or (years and not EARLIEST_PUBLISH_YEAR <= max(years) <= datetime.now(UTC).year + 1):
         raise InvalidAnswer(_("That year doesn't look right. Enter the year this edition came out."))
+    if len(date) > 40 or not years:
+        raise InvalidAnswer(_("Enter the date with its year, for example 2005 or March 2005."))
+    if any(int(start) > int(end) for start, end in re.findall(r"(?<!\d)(\d{4}) ?[-\u2013] ?(\d{4})(?!\d)", date)):
+        raise InvalidAnswer(_("Put the earlier year first, for example 1998-2002."))
     return date
 
 
@@ -162,14 +180,34 @@ def change_data(fld: str, initiative: str, **more) -> dict:
     return {"source": SOURCE, "field": fld} | ({"initiative": initiative} if initiative else {}) | more
 
 
-def save_answer(edition, fld: str, raw: str, label: str, note: str = "", initiative: str = "", shared_ok: str = "") -> None:
+def save_answer(edition, fld: str, raw: str, label: str, note: str = "", initiative: str = "", shared_ok: str = "", door: str = "") -> None:
     """Write the answer to the edition as a normal edit by the current user. ``shared_ok`` is an ISBN the librarian
-    saved knowing other editions carry it; the edit names them, so the pairs can be found and merged or corrected."""
+    saved knowing other editions carry it; the edit names them, so the pairs can be found and merged or corrected.
+    ``door`` names where the answer was given when that wasn't a Tasks page (``book_page.DOOR``), and goes in the save's data."""
     doc = edition.dict() | answer_changes(edition, fld, raw, shared_ok)
-    comment = note.strip() or _("Filled in %(field)s from Open Library Tasks", field=label)
+    default = _("Filled in %(field)s from the book page", field=label) if door else _("Filled in %(field)s from Open Library Tasks", field=label)
+    comment = note.strip() or default
     shared = other_editions_with_isbn(edition, shared_ok) if fld == "isbn" and shared_ok == normalize_isbn_value(raw) else []
-    data = change_data(fld, initiative, **({"isbn_shared_with": shared} if shared else {}))
+    data = change_data(fld, initiative, **({"isbn_shared_with": shared} if shared else {}), **({"door": door} if door else {}))
     site.get().save(doc, comment=comment, action=ACTION, data=data)
+
+
+def undo_answer(edition, fld: str, raw: str, label: str, user_key: str) -> bool:
+    """Take back ``raw``, the answer ``user_key`` just gave for ``fld``, by emptying the field again. Only while that save
+    is still the edition's latest revision and the field still holds the answer; False otherwise, and nothing changes.
+    The undo carries no ``source``, so Tasks counts leave it out."""
+    latest = site.get().versions({"key": edition.key, "sort": "-created", "limit": 1})
+    if not latest or not latest[0].author or latest[0].author.key != user_key:
+        return False
+    doc = edition.dict()
+    try:
+        if doc.get(fld) != answer_value(edition, fld, raw):
+            return False
+    except InvalidAnswer:
+        return False
+    del doc[fld]
+    site.get().save(doc, comment=_("Undid filling in %(field)s", field=label), action=ACTION, data={"field": fld, "undo": True})
+    return True
 
 
 def tag_answers(fld: str, raws: list[str]) -> list[dict]:

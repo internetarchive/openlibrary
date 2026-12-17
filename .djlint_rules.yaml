@@ -1,0 +1,4 @@
+- rule:
+    name: OL001
+    message: No inline JavaScript in Jinja templates.
+    python_module: scripts.djlint_no_inline_js

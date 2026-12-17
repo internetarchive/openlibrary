@@ -42,6 +42,20 @@ def test_rail_links_only_the_initiative_s_own_filters():
     assert tag_rail["filters"][1]["url"] == "/tasks?initiative=genres-2026-11&task=genres"
 
 
+def test_one_kind_project_shows_only_its_chip_and_keeps_it_on():
+    covers = contribute.initiatives.Initiative("cover-story", 1200, contribute.initiatives.pick_most_shelved, ("covers",))
+    rail = contribute.build_filter_rail("", covers)
+    assert rail["all"] is None
+    assert [(f["track"], f["on"], f["url"]) for f in rail["filters"]] == [("covers", True, "/tasks?initiative=cover-story")]
+
+
+def test_rail_hides_once_every_task_is_done():
+    done = [["/books/OL1M", 9, [], ["covers"]]]
+    assert contribute.build_filter_rail("", contribute.initiatives.MOST_READ, done)["shown"] is False
+    # While the gaps build the counts are unknown, so the rail stays.
+    assert contribute.build_filter_rail("", contribute.initiatives.MOST_READ)["shown"] is True
+
+
 def test_filter_chips_count_the_open_tasks_in_their_fields():
     gaps = [["/books/OL1M", 9, ["covers", "languages"], []], ["/books/OL2M", 3, ["covers", "lccn"], ["publishers"]]]
     rail = contribute.build_filter_rail("covers", contribute.initiatives.MOST_READ, gaps)

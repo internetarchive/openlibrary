@@ -10,8 +10,8 @@ import web
 
 from infogami import config
 from infogami.infobase import client
-from infogami.utils import stats
-from openlibrary.core import ia
+from openlibrary.core import ia, infobase_cache
+from openlibrary.settings import get_settings
 
 logger = logging.getLogger("openlibrary")
 
@@ -111,9 +111,6 @@ class ConnectionMiddleware:
 
     def store_delete(self, sitename, path, data):
         return self.conn.request(sitename, path, "DELETE", data)
-
-
-_memcache = None
 
 
 class IAMiddleware(ConnectionMiddleware):
@@ -277,18 +274,8 @@ class IAMiddleware(ConnectionMiddleware):
         }
 
 
-class MemcacheMiddleware(ConnectionMiddleware):
-    def __init__(self, conn, memcache_servers):
-        ConnectionMiddleware.__init__(self, conn)
-        self.memcache = self.get_memcache(memcache_servers)
-
-    def get_memcache(self, memcache_servers):
-        global _memcache
-        if _memcache is None:
-            from openlibrary.utils import olmemcache
-
-            _memcache = olmemcache.Client(memcache_servers)
-        return _memcache
+class DocumentCacheMiddleware(ConnectionMiddleware):
+    cache = infobase_cache.Client()
 
     def get(self, sitename, data):
         key = data.get("key")
@@ -300,27 +287,23 @@ class MemcacheMiddleware(ConnectionMiddleware):
             return ConnectionMiddleware.get(self, sitename, data)
 
         if revision is None:
-            stats.begin("memcache.get", key=key)
-            result = self.memcache.get(key)
-            stats.end(hit=bool(result))
+            result = self.cache.get(key)
 
             return result or ConnectionMiddleware.get(self, sitename, data)
         else:
             # cache get requests with revisions for a minute
-            mc_key = "%s@%d" % (key, revision)
-            result = self.mc_get(mc_key)
+            cache_key = "%s@%d" % (key, revision)
+            result = self.cache.get(cache_key)
             if result is None:
                 result = ConnectionMiddleware.get(self, sitename, data)
                 if result:
-                    self.mc_set(mc_key, result, time=60)  # cache for a minute
+                    self.cache.set(cache_key, result, time=60)  # cache for a minute
             return result
 
     def get_many(self, sitename, data):
         keys = json.loads(data["keys"])
 
-        stats.begin("memcache.get_multi")
-        result = self.memcache.get_multi(keys)
-        stats.end(found=len(result))
+        result = self.cache.get_multi(keys)
 
         keys2 = [k for k in keys if k not in result]
         if keys2:
@@ -328,9 +311,9 @@ class MemcacheMiddleware(ConnectionMiddleware):
             result2 = ConnectionMiddleware.get_many(self, sitename, data)
             result2 = json.loads(result2)
 
-            # Memcache expects dict with (key, json) mapping and we have (key, doc) mapping.
-            # Converting the docs to json before passing to memcache.
-            self.mc_set_multi({key: json.dumps(doc) for key, doc in result2.items()})
+            # The document cache expects dict with (key, json) mapping and we have (key, doc) mapping.
+            # Converting the docs to json before caching them.
+            self.cache.set_multi({key: json.dumps(doc) for key, doc in result2.items()})
 
             result.update(result2)
 
@@ -341,45 +324,14 @@ class MemcacheMiddleware(ConnectionMiddleware):
 
         return json.dumps(result)
 
-    def mc_get(self, key):
-        stats.begin("memcache.get", key=key)
-        result = self.memcache.get(key)
-        stats.end(hit=bool(result))
-        return result
-
-    def mc_delete(self, key):
-        stats.begin("memcache.delete", key=key)
-        self.memcache.delete(key)
-        stats.end()
-
-    def mc_add(self, key, value, time=0):
-        stats.begin("memcache.add", key=key, time=time)
-        self.memcache.add(key, value)
-        stats.end()
-
-    def mc_set(self, key, value, time=0):
-        stats.begin("memcache.set", key=key)
-        self.memcache.add(key, value, time=time)
-        stats.end()
-
-    def mc_set_multi(self, mapping):
-        stats.begin("memcache.set_multi")
-        self.memcache.set_multi(mapping)
-        stats.end()
-
-    def mc_delete_multi(self, keys):
-        stats.begin("memcache.delete_multi")
-        self.memcache.delete_multi(keys)
-        stats.end()
-
     def store_get(self, sitename, path):
         # path will be "/_store/$key"
-        result = self.mc_get(path)
+        result = self.cache.get(path)
 
         if result is None:
             result = ConnectionMiddleware.store_get(self, sitename, path)
             if result:
-                self.mc_set(path, result, 3600)  # cache it only for one hour
+                self.cache.set(path, result, 3600)  # cache it only for one hour
         return result
 
     def store_put(self, sitename, path, data):
@@ -388,25 +340,25 @@ class MemcacheMiddleware(ConnectionMiddleware):
         # deleting before put to make sure the entry is deleted even if the
         # process dies immediately after put.
         # Still there is very very small chance of invalid cache if someone else
-        # updates memcache after stmt-1 and this process dies after stmt-2.
-        self.mc_delete(path)
+        # fills the cache after the first delete and this process dies after stmt-2.
+        self.cache.delete(path)
         result = ConnectionMiddleware.store_put(self, sitename, path, data)
-        self.mc_delete(path)
+        self.cache.delete(path)
         return result
 
     def store_put_many(self, sitename, datajson):
         data = json.loads(datajson)
-        mc_keys = ["/_store/" + doc["_key"] for doc in data]
-        self.mc_delete_multi(mc_keys)
+        cache_keys = ["/_store/" + doc["_key"] for doc in data]
+        self.cache.delete_multi(cache_keys)
         result = ConnectionMiddleware.store_put_many(self, sitename, datajson)
-        self.mc_delete_multi(mc_keys)
+        self.cache.delete_multi(cache_keys)
         return result
 
     def store_delete(self, sitename, key, data):
         # see comment in store_put
-        self.mc_delete(key)
+        self.cache.delete(key)
         result = ConnectionMiddleware.store_delete(self, sitename, key, data)
-        self.mc_delete(key)
+        self.cache.delete(key)
         return result
 
     def account_request(self, sitename, path, method="GET", data=None):
@@ -432,9 +384,9 @@ class MemcacheMiddleware(ConnectionMiddleware):
                 deletes.append("/_store/account-email/" + data["email"])
                 deletes.append("/_store/account-email/" + data["email"].lower())
 
-            self.mc_delete_multi(deletes)
+            self.cache.delete_multi(deletes)
             result = ConnectionMiddleware.account_request(self, sitename, path, method, data)
-            self.mc_delete_multi(deletes)
+            self.cache.delete_multi(deletes)
         else:
             result = ConnectionMiddleware.account_request(self, sitename, path, method, data)
         return result
@@ -529,36 +481,6 @@ class MigrationMiddleware(ConnectionMiddleware):
         return response
 
 
-class HybridConnection(client.Connection):
-    """Infobase connection made of both local and remote connections.
-
-    The local connection is used for reads and the remote connection is used for writes.
-
-    Some services in the OL infrastructure depends of the log written by the
-    writer, so remote connection is used, which takes care of writing logs. By
-    using a local connection for reads improves the performance by cutting
-    down the overhead of http calls present in case of remote connections.
-    """
-
-    def __init__(self, reader: client.Connection, writer: client.Connection):
-        client.Connection.__init__(self)
-        self.reader = reader
-        self.writer = writer
-
-    def set_auth_token(self, token):
-        self.reader.set_auth_token(token)
-        self.writer.set_auth_token(token)
-
-    def get_auth_token(self):
-        return self.writer.get_auth_token()
-
-    def request(self, sitename, path, method="GET", data=None):
-        if method == "GET":
-            return self.reader.request(sitename, path, method, data=data)
-        else:
-            return self.writer.request(sitename, path, method, data=data)
-
-
 @functools.cache
 def _update_infobase_config():
     """Updates infobase config when this function is called for the first time.
@@ -575,38 +497,16 @@ def _update_infobase_config():
 
 
 def OLConnection() -> client.Connection | ConnectionMiddleware:
-    """Create a connection to Open Library infobase server."""
+    """Create an in-process connection to Open Library's Infobase."""
+    _update_infobase_config()
+    conn: client.Connection | ConnectionMiddleware = cast(
+        client.LocalConnection,
+        client.connect(type="local", **web.config.db_parameters),
+    )
 
-    def create_local_connection():
-        _update_infobase_config()
-        return cast(
-            client.LocalConnection,
-            client.connect(type="local", **web.config.db_parameters),
-        )
+    if get_settings().infobase_cache_to_valkey:
+        conn = DocumentCacheMiddleware(conn)
 
-    def create_remote_connection():
-        return cast(
-            client.RemoteConnection,
-            client.connect(type="remote", base_url=config.infobase_server),
-        )
-
-    conn: client.Connection | ConnectionMiddleware
-    if config.get("connection_type") == "hybrid":
-        conn = HybridConnection(
-            reader=create_local_connection(),
-            writer=create_remote_connection(),
-        )
-    elif config.get("infobase_server"):
-        conn = create_remote_connection()
-    elif config.get("infobase", {}).get("db_parameters"):
-        conn = create_local_connection()
-    else:
-        raise Exception("db_parameters are not specified in the configuration")
-
-    if config.get("memcache_servers"):
-        conn = MemcacheMiddleware(conn, config.get("memcache_servers"))
-
-    if config.get("upstream_to_www_migration"):
-        conn = MigrationMiddleware(conn)
+    conn = MigrationMiddleware(conn)
 
     return IAMiddleware(conn)

@@ -1,0 +1,22 @@
+{# Takes `authors` (each with `key` and `name`) and the helpers `urlsafe` and `coverstore_url`. #}
+<ul class="authorList search-author-suggestion">
+    {% for author in authors %}
+        {% set olid = author['key'] %}
+        {% set name = author['name'] %}
+        <li class="searchResultItem">
+            {# The photo is requested with ?default=false so a missing photo 404s, revealing the person icon. #}
+            <span class="sas-avatar">
+                {{ icon("user", extra_class="sas-avatar__icon") }}
+                <img class="sas-avatar__photo"
+                     src="{{ coverstore_url }}/a/olid/{{ olid }}-M.jpg?default=false"
+                     alt=""
+                     loading="lazy">
+            </span>
+            <div class="details">
+                <a href="/authors/{{ olid }}/{{ urlsafe(name) }}" class="larger">{{ name }}</a>
+                <br />
+                <span class="small grey">{{ _("Author") }}</span>
+            </div>
+        </li>
+    {% endfor %}
+</ul>

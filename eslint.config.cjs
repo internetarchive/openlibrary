@@ -3,6 +3,10 @@ const prettierConfig = require('eslint-config-prettier/flat');
 const vuePlugin = require('eslint-plugin-vue');
 const globals = require('globals');
 
+// Keep this restriction in sync with no-restricted-imports in .oxlintrc.json.
+const legacyJQueryPackages = '^(?:jquery(?:-ui(?:-touch-punch)?)?(?:\\u002F|$)|datatables\\.net)';
+const legacyJQueryMessage = 'Use native DOM APIs or existing components. See Open Library issue #14831.';
+
 // ESLint is only used for Vue files (see .pre-commit-config.yaml). JS is
 // linted by oxlint (.oxlintrc.json), and JS and Vue are formatted by oxfmt
 // (.oxfmtrc.json).
@@ -54,6 +58,8 @@ module.exports = [
             eqeqeq: ['error', 'always'],
             'no-console': 'error',
             'no-redeclare': 'error',
+            'no-restricted-imports': ['error', { patterns: [{ regex: legacyJQueryPackages, message: legacyJQueryMessage }] }],
+            'no-restricted-syntax': ['error', { selector: `ImportExpression[source.value=/${legacyJQueryPackages}/]`, message: legacyJQueryMessage }],
             'no-undef': 'error',
             'no-unused-vars': [
                 'error',

@@ -1,7 +1,7 @@
 // If you change how the code review bot behaves here, update docs/code-review-bot.md to match.
 // Replies to an @openlibrary-bot comment that doesn't start a review, so nobody is left wondering.
 // `decline` answers someone who can't ask for a review; `skipped` answers someone who can, when
-// there's nothing to review. The text is fixed: only the commenter's login, a commit and the push
+// there's nothing to review; `stacked` answers a review request on a PR stacked on another branch. The text is fixed: only the commenter's login, a commit and the push
 // delay from .pr_agent.toml are filled in. Each reply is posted once (see `marker`), so repeated
 // comments can't make the bot repeat itself.
 'use strict';

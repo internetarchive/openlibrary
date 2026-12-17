@@ -1,0 +1,13 @@
+{# djlint:off H021 #}
+{# Renders the primary record a merge kept, or a dash when the merge has no master. #}
+{% set primary = change.get_master() %}
+{% if primary %}
+    {% set record_type = primary.type.key.replace("/type/", "") %}
+    {% set label = primary.name if record_type == "author" else primary.title %}
+    <div class="truncatepath">
+        <a class="datalink" href="{{ primary.url() }}">{{ label }}</a>
+        <span class="smallest sansserif"> - <a href="{{ change.url() }}" style="text-decoration: none;">{{ _("expand") }}</a></span>
+    </div>
+{% else %}
+    <div class="truncatepath">--</div>
+{% endif %}
