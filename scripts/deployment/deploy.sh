@@ -73,8 +73,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # even a `deploy.sh k8s --watch` in another terminal, delete a running deploy's clone.
 DEPLOY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/openlibrary_deploy.XXXXXX")
 
-# Note: ol-solr0 and ol-solr2 are currently excluded due to a version
-# upgrade pending full reindex
+# The Solr servers aren't deployed by this script.
 ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1"
 SERVER_SUFFIX=${SERVER_SUFFIX:-".us.archive.org"}
 
@@ -425,50 +424,53 @@ deploy_olsystem() {
     fi
 
     echo "Finished $REPO deployment at $(date)"
-    echo "[Info] To reboot the servers, please run scripts/deployments/restart_all_servers.sh"
     if [ $CLEANUP -eq 1 ]; then
         cleanup "${DEPLOY_DIR}/olsystem"
     fi
-
-    # Present follow-up options
-    echo "[Next] Run openlibrary deploy (~12m00 as of 2024-12-09):"
-    echo "time ${DEPLOY_SHA:+DEPLOY_SHA=$DEPLOY_SHA }SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh openlibrary"
 }
 
+# Tag DEPLOY_SHA on GitHub as $DEPLOY_TAG and as production. git can only push a commit it
+# has, so this fetches that one commit; it needs no clone from an earlier step.
 tag_deploy() {
-    local REPO_DIR="${DEPLOY_DIR}/openlibrary"
-    if [ ! -d "$REPO_DIR/.git" ]; then
-        REPO_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
-        local HEAD_SHA
-        HEAD_SHA="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
-        echo "$(yellow "[Warning] Deploy clone not found; fallback to local repo at $REPO_DIR")"
-        echo "          Local HEAD is $HEAD_SHA — confirm this matches what was deployed."
-        ask confirm N "Tag production as $HEAD_SHA from the local repo? [y/N]..."
+    resolve_deploy_sha || return 1
+    local repo="$DEPLOY_DIR/tag" remote="git@github.com:internetarchive/openlibrary.git"
+    rm -rf "$repo"
+    git init -q "$repo" &&
+        git -C "$repo" fetch -q --depth=1 https://github.com/internetarchive/openlibrary.git "$DEPLOY_SHA" || {
+        echo "$(red "[Error] Couldn't fetch ${DEPLOY_SHA:0:12} from GitHub to tag it.")"
+        return 1
+    }
+    if git ls-remote --exit-code --tags "$remote" "refs/tags/$DEPLOY_TAG" > /dev/null; then
+        echo "[Info] Tag '$DEPLOY_TAG' already exists. Skipping creation."
+    else
+        echo "[Info] Tagging ${DEPLOY_SHA:0:12} as $DEPLOY_TAG"
+        git -C "$repo" push -q "$remote" "$DEPLOY_SHA:refs/tags/$DEPLOY_TAG" || return 1
+    fi
+    git -C "$repo" push -q -f "$remote" "$DEPLOY_SHA:refs/tags/production" || return 1
+    echo "$(green ✓) Tagged ${DEPLOY_SHA:0:12} as $DEPLOY_TAG and production."
+}
+
+# `deploy.sh tag`. Without DEPLOY_SHA, offers the commit openlibrary.org says it runs; never
+# master's head, which tag_deploy would otherwise resolve an empty DEPLOY_SHA to.
+tag_command() {
+    if [ -z "$DEPLOY_SHA" ]; then
+        DEPLOY_SHA=$(curl -s https://openlibrary.org/status.json | jq -r '.software_version // empty')
+        if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "$(red "[Error] openlibrary.org/status.json didn't give a commit SHA ('$DEPLOY_SHA').")"
+            echo "To tag a specific commit: DEPLOY_SHA=<full sha> $0 tag"
+            return 1
+        fi
+        ask confirm N "Tag ${DEPLOY_SHA:0:12}, which openlibrary.org says it runs, as $DEPLOY_TAG and production? [y/N]..."
         if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-            echo "[Abort] Cancelled. Verify the correct commit is checked out before re-running."
+            echo "Not tagging. To tag another commit: DEPLOY_SHA=<full sha> $0 tag"
             return 1
         fi
     fi
-    if ! git -C "$REPO_DIR" rev-parse "$DEPLOY_TAG" >/dev/null 2>&1; then
-        echo "[Info] Tagging deploy as $DEPLOY_TAG"
-        git -C "$REPO_DIR" tag "$DEPLOY_TAG"
-        git -C "$REPO_DIR" push git@github.com:internetarchive/openlibrary.git "$DEPLOY_TAG"
-    else
-        echo "[Info] Tag '$DEPLOY_TAG' already exists. Skipping creation."
-    fi
-
-    # Always update and push the 'production' tag
-    git -C "$REPO_DIR" tag -f production
-    git -C "$REPO_DIR" push -f git@github.com:internetarchive/openlibrary.git production
+    tag_deploy
 }
 
 tag_release() {
-    local REPO_DIR="${DEPLOY_DIR}/openlibrary"
-    if [ ! -d "$REPO_DIR/.git" ]; then
-        REPO_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
-        echo "$(yellow "[Warning] Deploy clone not found; reading tags from local repo at $REPO_DIR")"
-    fi
-    LATEST_TAG_NAME=$(git -C "$REPO_DIR" describe --tags --abbrev=0)
+    LATEST_TAG_NAME=$(git ls-remote --tags --refs https://github.com/internetarchive/openlibrary.git 'deploy-*' | sed 's|.*refs/tags/||' | sort | tail -n 1)
     echo "$(bold "[Now] Generate release: https://github.com/internetarchive/openlibrary/releases/new?tag=$LATEST_TAG_NAME")"
 }
 
@@ -609,67 +611,63 @@ deploy_openlibrary() {
     cp openlibrary/openlibrary/utils/bot_user_agents.txt openlibrary_new/openlibrary/utils/
     COPYFILE_DISABLE=1 tar -czf openlibrary_new.tar.gz openlibrary_new
 
-    if [[ "$SKIP_OL_TRANSFER_CODE" != "1" ]]; then
-        if ! copy_to_servers "$DEPLOY_DIR/openlibrary_new.tar.gz" /opt/openlibrary_new; then
+    if ! copy_to_servers "$DEPLOY_DIR/openlibrary_new.tar.gz" /opt/openlibrary_new; then
+        cleanup "${DEPLOY_DIR}/openlibrary"
+        exit 1
+    fi
+
+    echo ""
+    echo "Final swap..."
+    for SERVER in $FQDNS; do
+        echo -n "   $SERVER ... "
+
+        # Fix file ownership, back up the current copy to openlibrary_previous, swap in the
+        # new one, then make it into a git repo so local mods are easy to track.
+        if OUTPUT=$(ssh $SERVER "
+            set -e
+            sudo chown -R root:staff /opt/openlibrary_new
+            sudo chmod -R g+rwX /opt/openlibrary_new
+
+            sudo rm -rf /opt/openlibrary_previous || true
+            if [ -d /opt/openlibrary ]; then
+                sudo mv /opt/openlibrary /opt/openlibrary_previous
+            fi
+            sudo mv /opt/openlibrary_new /opt/openlibrary
+
+            cd /opt/openlibrary
+            sudo git init 2>&1 > /dev/null
+            sudo git add . > /dev/null
+            sudo git commit -m 'Deployed openlibrary' > /dev/null
+        "); then
+            echo "$(green ✓)"
+        else
+            echo "$(yellow ⚠)"
+            echo "$OUTPUT"
             cleanup "${DEPLOY_DIR}/openlibrary"
             exit 1
         fi
+    done
 
-        echo ""
-        echo "Final swap..."
-        for SERVER in $FQDNS; do
-            echo -n "   $SERVER ... "
+    if ! prune_docker image; then
+        cleanup "${DEPLOY_DIR}/openlibrary"
+        exit 1
+    fi
 
-            # Fix file ownership, back up the current copy to openlibrary_previous, swap in the
-            # new one, then make it into a git repo so local mods are easy to track.
-            if OUTPUT=$(ssh $SERVER "
-                set -e
-                sudo chown -R root:staff /opt/openlibrary_new
-                sudo chmod -R g+rwX /opt/openlibrary_new
-
-                sudo rm -rf /opt/openlibrary_previous || true
-                if [ -d /opt/openlibrary ]; then
-                    sudo mv /opt/openlibrary /opt/openlibrary_previous
-                fi
-                sudo mv /opt/openlibrary_new /opt/openlibrary
-
-                cd /opt/openlibrary
-                sudo git init 2>&1 > /dev/null
-                sudo git add . > /dev/null
-                sudo git commit -m 'Deployed openlibrary' > /dev/null
-            "); then
-                echo "$(green ✓)"
-            else
-                echo "$(yellow ⚠)"
-                echo "$OUTPUT"
-                cleanup "${DEPLOY_DIR}/openlibrary"
-                exit 1
-            fi
-        done
-
-        if ! prune_docker image; then
-            cleanup "${DEPLOY_DIR}/openlibrary"
-            exit 1
+    echo ""
+    echo "Pull the latest docker images..."
+    local pull_attempts=1
+    until deploy_images; do
+        # Retrying can fix a dropped download, but not every time.
+        if [ -n "$AUTO" ] && [ $((pull_attempts++)) -ge 3 ]; then
+            choice=n
+        else
+            ask choice Y "Pulling images failed, retry? [Y/n] "
         fi
-    fi
-
-    if [[ "$SKIP_OL_TRANSFER_IMAGES" != "1" ]]; then
-        echo ""
-        echo "Pull the latest docker images..."
-        local pull_attempts=1
-        until deploy_images; do
-            # Retrying can fix a dropped download, but not every time.
-            if [ -n "$AUTO" ] && [ $((pull_attempts++)) -ge 3 ]; then
-                choice=n
-            else
-                ask choice Y "Pulling images failed, retry? [Y/n] "
-            fi
-            if [[ ! "$choice" =~ ^[Yy]$ ]]; then
-                echo "Aborting deployment."
-                clean_exit
-            fi
-        done
-    fi
+        if [[ ! "$choice" =~ ^[Yy]$ ]]; then
+            echo "Aborting deployment."
+            clean_exit
+        fi
+    done
 
     # Gate again, and this is not redundant with the one in deploy_olsystem.
     # docker/nginx.conf and docker/web_nginx.conf are bind-mounted out of
@@ -680,13 +678,8 @@ deploy_openlibrary() {
     # olsystem PR adding the file passes there (old conf, no include) and then
     # [emerg]s at restart. Only here do both halves exist together.
     #
-    # Runs before tag_deploy so a broken deploy is not tagged as good, and before
-    # recreate_services so the live containers are still serving the old config.
+    # Runs before recreate_services so the live containers are still serving the old config.
     check_nginx_config openlibrary
-
-    if [[ "$TAG_DEPLOY" == "1" ]]; then
-        tag_deploy
-    fi
 
     if [[ "$NGINX_CHECK_SKIPPED" == "1" ]]; then
         echo ""
@@ -696,11 +689,6 @@ deploy_openlibrary() {
     fi
 
     echo "Finished production deployment at $(date)"
-    echo "To reboot the servers, please run scripts/deployments/restart_all_servers.sh"
-
-    echo "[Info] Skipping booklending utils; see \`deploy.sh utils\`"
-    echo "[Next] Run review aka are_servers_in_sync.sh (~50s as of 2024-12-09):"
-    echo "time ./scripts/deployment/deploy.sh review"
 }
 
 SPINNER_FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
@@ -998,10 +986,8 @@ deploy_images() {
 }
 
 check_servers_in_sync() {
-    echo "$(bold "[Now] Ensuring git repo & docker images in sync across servers (~50s as of 2024-12-09):")"
+    echo "$(bold "[Now] Listing the olsystem commit and olbase image on each server; they should match:")"
     time SERVER_SUFFIX="$SERVER_SUFFIX" "$SCRIPT_DIR/are_servers_in_sync.sh"
-    echo "[Next] Run restart on all servers (~3m as of 2024-12-09):"
-    echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh rebuild"
 }
 
 # Fails a server with less than 2GB free on any of the mounts at /, /1 or /2.
@@ -1282,7 +1268,7 @@ check_nginx_config() {
 }
 
 recreate_services() {
-    echo "$(bold "[Now] Restarting services, keep an eye on sentry/grafana (~3m as of 2024-12-09)")"
+    echo "$(bold "[Now] Restarting services, keep an eye on sentry/grafana")"
     echo "- Sentry: https://sentry.archive.org/organizations/ia-ux/issues/?project=7&statsPeriod=1d"
     echo "- Grafana: https://grafana.us.archive.org/d/000000176/open-library-dev?orgId=1&refresh=1m&from=now-6h&to=now"
     time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.sh"
@@ -1347,8 +1333,6 @@ deploy_vms_olsystem() {
     PREFLIGHT_PASSED=1
     echo ""
 
-    echo "[Next] Run olsystem deploy:"
-    echo "time SERVER_SUFFIX='$SERVER_SUFFIX' ./scripts/deployment/deploy.sh olsystem"
     ask answer Y "$(bold "[Now] Run olsystem deploy now? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         # deploy_olsystem gates on `nginx -t` itself; see check_nginx_config.
@@ -1358,42 +1342,10 @@ deploy_vms_olsystem() {
 }
 
 deploy_vms_openlibrary() {
-    # Y = run every step with its default; p = pick the steps individually.
-    ask answer Y "$(bold "[Now] Run openlibrary deploy on the VMs? [Y/n/p]...")"
-    if [[ "$answer" =~ ^[YyPp]$ ]]; then
-        if [[ "$answer" =~ ^[Pp]$ ]]; then
-            ask step_answer Y "$(bold "[Now] Transfer codebase to servers? [Y/n]...")"
-            if [[ "$step_answer" =~ ^[Nn]$ ]]; then
-                SKIP_OL_TRANSFER_CODE=1
-            fi
-
-            ask step_answer Y "$(bold "[Now] Deploy Docker Images? [Y/n]...")"
-            if [[ "$step_answer" =~ ^[Nn]$ ]]; then
-                SKIP_OL_TRANSFER_IMAGES=1
-            fi
-
-            ask step_answer Y "$(bold "[Now] Tag deploy? [Y/n]...")"
-            if [[ "$step_answer" =~ ^[Yy]$ ]]; then
-                TAG_DEPLOY=1
-            fi
-        else
-            # Full deploy. TAG_DEPLOY must be set explicitly here: it is otherwise
-            # only ever set by the "Tag deploy?" sub-prompt above, so without this
-            # line tagging silently stops happening while the deploy still reports
-            # success.
-            TAG_DEPLOY=1
-        fi
-
+    ask answer Y "$(bold "[Now] Run openlibrary deploy on the VMs? [Y/n]...")"
+    if [[ "$answer" =~ ^[Yy]$ ]]; then
         time deploy_openlibrary
         echo ""
-        time check_servers_in_sync
-        echo ""
-    else
-        ask answer Y "$(bold "[Now] Check if servers in sync? [Y/n]...")"
-        if [[ "$answer" =~ ^[Yy]$ ]]; then
-            time check_servers_in_sync
-            echo ""
-        fi
     fi
 
     ask answer Y "$(bold "[Now] Restart services on the VMs? [Y/n]...")"
@@ -1463,7 +1415,7 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         echo ""
     fi
 
-    local k8s_pushed="" k8s_failed=""
+    local k8s_pushed="" k8s_failed="" tag_failed=""
     ask answer Y "$(bold "[Now] Deploy to Kubernetes? [Y/n]...")"
     if [[ "$answer" =~ ^[Yy]$ ]]; then
         # The braces keep `time` the bash keyword: bash 3.2 (macOS's /bin/bash) reads `if time`
@@ -1472,6 +1424,11 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
             k8s_pushed=1
             echo "[Info] Argo CD rolls it out while the VM steps run. If they stop the deploy, check the rollout with:"
             echo "       ./scripts/deployment/deploy.sh k8s $DEPLOY_SHA --watch"
+            echo ""
+            if ! tag_deploy; then
+                tag_failed=1
+                echo "$(yellow "[Warning] Couldn't tag the deploy (see above); \`DEPLOY_SHA=$DEPLOY_SHA deploy.sh tag\` runs it again.")"
+            fi
         else
             k8s_failed=1
             echo "$(yellow "[Warning] The Kubernetes step didn't finish (see above); \`deploy.sh k8s ${DEPLOY_SHA:-<sha>}\` runs it again.")"
@@ -1503,6 +1460,10 @@ PRs going out: $RELEASE_MERGED_PRS_URL"
         echo "$(red "[Error] The unattended deploy didn't finish on Kubernetes (see the warnings above).")"
         clean_exit
     fi
+    if [ -n "$AUTO" ] && [ -n "$tag_failed" ]; then
+        echo "$(red "[Error] The unattended deploy couldn't tag ${DEPLOY_SHA:0:12} (see the warning above).")"
+        clean_exit
+    fi
 }
 
 # See deployment documentation at https://github.com/internetarchive/olsystem/wiki/Deployments
@@ -1525,7 +1486,7 @@ elif [ "$1" == "warm" ]; then
     start_nexus_warm "$OLBASE_DIGEST"
     wait_nexus_warm
 elif [ "$1" == "tag" ]; then
-    tag_deploy
+    tag_command
 elif [ "$1" == "vms" ]; then
     deploy_vms
 elif [ "$1" == "k8s" ]; then
@@ -1548,10 +1509,7 @@ else
     echo "Usage: $0 [auto|vms|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
     echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
-    echo "Env vars: SKIP_OL_TRANSFER_CODE=1  skip SCP+git-init+prune step"
-    echo "          SKIP_OL_TRANSFER_IMAGES=1 skip docker image pull step"
-    echo "          TAG_DEPLOY=1              tag this commit as the deploy (set automatically by wizard)"
-    echo "          SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
+    echo "Env vars: SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
     echo "          DEPLOY_SHA=<full sha>     deploy this commit and its olbase image instead of master's head"
     exit 1
 fi
