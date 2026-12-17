@@ -1,8 +1,6 @@
 """Async caches (cashews) for FastAPI code, so a cached route can stay ``@nonblocking``.
 
-``cache`` is shared: an in-process "mem://" cache until ``configure()`` points it at the ``async_cache_url``
-setting, which is Valkey in Kubernetes. Processes outside Kubernetes can't reach Valkey, so anything they read,
-write or invalidate stays in memcached (``openlibrary.core.cache``).
+``cache`` uses the configured Valkey URL or a process-local backend.
 
 ``local_cache`` is always in-process: enough for a value that few processes use and that is cheap to compute
 once per process. It can also go on top of ``cache``, to keep a value served while Valkey is unreachable.
@@ -12,6 +10,7 @@ must name it, e.g. to delete it. Values in ``cache`` outlive a deploy, so change
 shape changes. Valkey evicts and restarts empty, so a cached function must be safe to recompute at any time.
 """
 
+import asyncio
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
@@ -67,6 +66,22 @@ def setup(target: Cache, url: str, *, suppress: bool = True) -> None:
     target.setup(url, middlewares=(_timed_command,), suppress=suppress, **redis_options(url))
 
 
+# The loop configure() pointed ``cache`` at Valkey on.
+_valkey_loop: asyncio.AbstractEventLoop | None = None
+
+
 def configure(url: str) -> None:
-    """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it before the first request; it connects lazily."""
+    """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it on the loop that serves requests, before
+    the first one; it connects lazily."""
+    global _valkey_loop
     setup(cache, url)
+    _valkey_loop = asyncio.get_running_loop() if is_redis_url(url) else None
+
+
+def is_valkey_here() -> bool:
+    """Whether ``cache`` is Valkey and the running loop may use it.
+
+    A Redis client's connections belong to one event loop, so only the loop ``configure()`` ran on uses ``cache``'s
+    Valkey; code on any other, e.g. ``async_bridge``'s, must reach Valkey some other way.
+    """
+    return asyncio.get_running_loop() is _valkey_loop

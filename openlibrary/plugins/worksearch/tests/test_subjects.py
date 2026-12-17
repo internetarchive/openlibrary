@@ -140,7 +140,7 @@ class TestDecorateWithNotableAuthors:
     """Tests for subjects.decorate_with_notable_authors (Phase 1, epic #13135).
 
     decorate_with_notable_authors reads from get_cached_notable_authors
-    (memcache_memoize-wrapped), which returns plain dicts (memcache
+    (background_memoize-wrapped), which returns plain dicts (memcache
     round-trips through JSON) -- so these tests check both the cache-read
     path and the rehydration back into web.storage the Templetor macro needs.
     """
@@ -263,7 +263,7 @@ class TestDecorateWithNotableAuthors:
 
 
 class TestComputeNotableAuthors:
-    """Tests for the memcache_memoize sync seam (Phase 1, epic #13135).
+    """Tests for the background_memoize sync seam (Phase 1, epic #13135).
 
     _compute_notable_authors is what actually gets cached by
     get_cached_notable_authors -- it bridges the async Solr-ranking call.

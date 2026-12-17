@@ -70,21 +70,14 @@ services:
     environment:
       - OL_CONFIG=conf/openlibrary.yml
       - OL_URL=http://web:8080/
-      - SOLR_UPDATER_SOURCE=${SOLR_UPDATER_SOURCE:-database}
-      - STATE_FILE=solr-update.offset
-      - TRENDING_OFFSET_FILE=trending-update.offset
+      - STATE_FILE=solr-update.transactions-offset.json
     volumes:
       - solr-updater-data:/solr-updater-data
     networks:
       - webnet
       - dbnet
 
-  memcached:
-    image: memcached
-    networks:
-      - webnet
-
-  # The async cache (openlibrary/core/async_cache.py), like production's Valkey in Kubernetes:
+  # Every cache (openlibrary/core/cache.py, async_cache.py), like production's Valkey in Kubernetes:
   # nothing is persisted, and the least recently used keys are evicted when it is full.
   valkey:
     image: valkey/valkey:9.1
@@ -100,22 +93,6 @@ services:
     command: docker/ol-covers-start.sh
     expose:
       - 7075
-    networks:
-      - webnet
-      - dbnet
-    logging:
-      options:
-        max-size: "512m"
-        max-file: "4"
-
-  infobase:
-    image: "${OLIMAGE:-oldev:latest}"
-    environment:
-      - INFOBASE_CONFIG=${INFOBASE_CONFIG:-/openlibrary/conf/infobase.yml}
-      - INFOBASE_OPTS=${INFOBASE_OPTS:-}
-    command: docker/ol-infobase-start.sh
-    expose:
-      - 7000
     networks:
       - webnet
       - dbnet

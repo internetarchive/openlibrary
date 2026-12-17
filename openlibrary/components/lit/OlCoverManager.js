@@ -54,7 +54,19 @@ const SHARED_STRINGS = {
     errorSize: _('Images must be 10 MB or smaller.'),
     errorTotalSize: _('New images can add up to 40 MB per save. Save these first, then add more.'),
     errorUpload: _('One of the images you added isn’t a JPG, GIF, PNG or WebP file.'),
-    errorSave: _('Your changes couldn’t be saved. Try again.')
+    errorSave: _('Your changes couldn’t be saved. Try again.'),
+    errorOffline: _('The connection dropped before your changes were saved. Check your connection and try again.'),
+    errorBusy: _('Too many requests right now. Wait a minute, then try again.'),
+    errorImageServer: _('The image server didn’t respond, so nothing was saved. Wait a few minutes and try again.'),
+    errorUnavailable: _('Open Library didn’t respond. Wait a few minutes and try again.'),
+    errorServer: _('Something went wrong on our side. Try again. If it keeps happening, please report it.'),
+    errorSignedOut: _('You’ve been signed out. Sign in again, then save.'),
+    errorGone: _('This record no longer exists. It may have been merged. Reload the page.'),
+    errorNotAllowed: _('Your account can’t change images right now.'),
+    errorBlocked: _('Our security filter blocked this save. Trying again won’t help, so please report it and include the details.'),
+    copyDetails: _('Copy details'),
+    detailsCopied: _('Details copied'),
+    detailsShown: _('The details are shown below the message. Select them to copy.')
 };
 
 /** The strings that name the image: a book has covers, an author has photos. */
@@ -72,6 +84,7 @@ export const COVER_STRINGS = {
     scanNotSaved: _('The book page shows this scan, but it isn’t saved as the cover yet.'),
     smallImage: _('This image is small and may look blurry. Covers look best at least 500 px tall.'),
     statusNoCover: _('The book will have no cover.'),
+    errorChanged: _('This book was changed while you were working on it. Reload the page and try again.'),
     guidelines: _('Cover guidelines'),
     saved: _('Cover updated'),
     scope: _('For this edition only: %(edition)s'),
@@ -100,6 +113,7 @@ export const PHOTO_STRINGS = {
     emptyHint: '',
     smallImage: _('This image is small and may look blurry. Photos look best at least 500 px tall.'),
     statusNoCover: _('The author will have no photo.'),
+    errorChanged: _('This author was changed while you were working on it. Reload the page and try again.'),
     guidelines: _('Image guidelines'),
     saved: _('Photo updated')
 };
@@ -129,6 +143,60 @@ const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && typeof navigator.
 const PASTE_SHORTCUT = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
 // The coverstore's L size fits in 500 × 500, so an image shorter than that is shown scaled up.
 const MIN_LONG_SIDE = 500;
+
+/**
+ * The message for a failed save, and whether it asks the user to report it with the copied details.
+ * Open Library answers in JSON; an error without it was sent by the proxy or the firewall in front.
+ * @param {{ status?: number, fromApp?: boolean, network?: boolean }} failure - `network` when no response arrived.
+ * @returns {{ key: string, report: boolean }}
+ */
+export function saveErrorMessage({ status, fromApp, network }) {
+    if (network) return { key: 'errorOffline', report: false };
+    if (status === 460 || (status === 403 && !fromApp)) return { key: 'errorBlocked', report: true };
+    const keys = {
+        400: 'errorChanged',
+        401: 'errorSignedOut',
+        403: 'errorNotAllowed',
+        404: 'errorGone',
+        413: 'errorTotalSize',
+        415: 'errorUpload',
+        429: 'errorBusy',
+        500: 'errorServer',
+        502: fromApp ? 'errorImageServer' : 'errorUnavailable',
+        503: 'errorUnavailable',
+        504: 'errorUnavailable'
+    };
+    const key = keys[status] ?? 'errorSave';
+    return { key, report: key === 'errorServer' || key === 'errorSave' };
+}
+
+/**
+ * What a user pastes into a bug report. Left in English: it is read by the people fixing the problem.
+ * @param {{ status?: number, fromApp?: boolean, detail?: string, message?: string }} failure - No `status` for an error in the page itself.
+ * @param {string} url - The address the save was sent to.
+ * @param {Array<{ file: File, width?: number, height?: number }>} uploads
+ */
+export function saveErrorDetails(failure, url, uploads) {
+    let origin = 'from Open Library';
+    if (!failure.status) origin = `in the page: ${failure.message}`;
+    else if (saveErrorMessage(failure).key === 'errorBlocked') origin = 'blocked before reaching Open Library';
+    // An unhandled exception in the app also answers in plain text, so this can't say which side sent it.
+    else if (!failure.fromApp) origin = 'not a JSON reply';
+    const images = uploads.map(({ file, width, height }) => {
+        const size = file.size >= 1024 * 1024 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : `${Math.round(file.size / 1024)} KB`;
+        return [file.type.split('/')[1]?.toUpperCase() ?? '?', size, width ? `${width} × ${height} px` : ''].filter(Boolean).join(', ');
+    });
+    return [
+        `Error ${failure.status ?? '(none)'} (${origin})`,
+        `POST ${url}`,
+        failure.detail ? `Server said: ${failure.detail}` : '',
+        images.length ? `New images: ${images.join('; ')}` : 'New images: none',
+        `Time: ${new Date().toISOString()}`,
+        `Browser: ${navigator.userAgent}`
+    ]
+        .filter(Boolean)
+        .join('\n');
+}
 
 /** An image's pixel size, read from the browser, or null when it can't be decoded. */
 function imageSize(url) {
@@ -186,6 +254,10 @@ export class OlCoverManager extends LitElement {
         _step: { state: true },
         _dragging: { state: true },
         _error: { state: true },
+        // A failed save's bug-report text, offered by "Copy details"; shown in place when the clipboard refuses it.
+        _errorDetails: { state: true },
+        _showErrorDetails: { state: true },
+        _detailsCopied: { state: true },
         _fileError: { state: true }
     };
 
@@ -661,11 +733,23 @@ export class OlCoverManager extends LitElement {
             }
 
             .status.error {
+                align-items: flex-start;
                 color: var(--color-error-fg);
             }
 
             .status .text-action {
                 font-size: inherit;
+            }
+
+            .error-details {
+                margin: var(--spacing-xs) 0 0;
+                color: var(--color-text-secondary);
+                font-family: var(--font-family-code);
+                font-size: var(--font-size-body-small);
+                line-height: var(--line-height-code);
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                user-select: all;
             }
 
             .actions {
@@ -909,6 +993,9 @@ export class OlCoverManager extends LitElement {
         this._step = 'pick';
         this._dragging = false;
         this._error = '';
+        this._errorDetails = '';
+        this._showErrorDetails = false;
+        this._detailsCopied = false;
         this._fileError = '';
         this._dragDepth = 0;
         this._localCount = 0;
@@ -1048,6 +1135,9 @@ export class OlCoverManager extends LitElement {
         this._reason = null;
         this._reasonNote = '';
         this._error = '';
+        this._errorDetails = '';
+        this._showErrorDetails = false;
+        this._detailsCopied = false;
         this._fileError = '';
         this._saving = false;
         this._step = 'pick';
@@ -1285,7 +1375,11 @@ export class OlCoverManager extends LitElement {
         if (!this._canSave || this._saving || (this._selected !== null && !selected)) return;
         this._saving = true;
         this._error = '';
+        this._errorDetails = '';
+        this._showErrorDetails = false;
+        this._detailsCopied = false;
         const uploads = this._added;
+        const url = `${this._endpoint}.json`;
         // A new file is picked by its place among the files sent, an image the record has by id, a suggestion by name.
         // With no selection the first image left becomes the cover, if there is one.
         let selection = {};
@@ -1302,13 +1396,23 @@ export class OlCoverManager extends LitElement {
             for (const id of this._removedIds) body.append('removed', id);
             // Send a neutral name: the firewall rejects some real ones (apostrophes, #13286), and the server only checks the extension.
             for (const { file } of uploads) body.append('files', file, `image.${file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1]}`);
-            const response = await fetch(`${this._endpoint}.json`, {
+            const response = await fetch(url, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { Accept: 'application/json' },
                 body
+            }).catch(error => {
+                throw Object.assign(error, { network: true });
             });
-            if (!response.ok) throw Object.assign(new Error(response.statusText), { status: response.status });
+            if (!response.ok) {
+                const fromApp = Boolean(response.headers?.get('content-type')?.includes('application/json'));
+                const detail = fromApp ? (await response.json().catch(() => null))?.detail : undefined;
+                throw Object.assign(new Error(response.statusText), {
+                    status: response.status,
+                    fromApp,
+                    detail: typeof detail === 'string' ? detail : detail && JSON.stringify(detail)
+                });
+            }
             const { cover_id: coverId } = await response.json();
             trackEvent(ANALYTICS, 'Save', this._saveSource(selected));
             // The question is optional, so count how often it is skipped.
@@ -1323,10 +1427,13 @@ export class OlCoverManager extends LitElement {
             this._dialog?.close('saved');
             showToast(this._t('saved'), { type: 'success' });
         } catch (e) {
-            trackEvent(ANALYTICS, 'SaveError');
-            // 415: a file the server couldn't read as an image. 413: the files were too big together.
-            const errors = { 415: 'errorUpload', 413: 'errorTotalSize' };
-            this._error = this._t(errors[e.status] ?? 'errorSave');
+            // The label tells firewall blocks ("403-proxy", "460-proxy") from the app's own errors.
+            let label = e.network ? 'network' : 'page';
+            if (e.status) label = `${e.status}${e.fromApp ? '' : '-proxy'}`;
+            trackEvent(ANALYTICS, 'SaveError', label);
+            const { key, report } = saveErrorMessage(e);
+            this._error = this._t(key);
+            if (report) this._errorDetails = saveErrorDetails(e, url, uploads);
         } finally {
             this._saving = false;
         }
@@ -1561,8 +1668,23 @@ export class OlCoverManager extends LitElement {
      */
     _renderFooter(empty = false) {
         let status;
-        if (this._error) status = html`<p class="status error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._error}</p>`;
-        else status = html`<p class="status" aria-live="polite">${empty ? nothing : this._renderStatus()}</p>`;
+        if (this._error) {
+            // The alert holds only the message: inside it, the button's label change would re-read the whole error.
+            status = html`<p class="status error">
+                    <ol-icon name="triangle-alert" size="sm"></ol-icon>
+                    <span
+                        ><span role="alert">${this._error}</span> ${
+                            this._errorDetails
+                                ? html`<button type="button" class="text-action" @click=${this._copyErrorDetails}>
+                                      ${this._t(this._detailsCopied ? 'detailsCopied' : 'copyDetails')}
+                                  </button>`
+                                : nothing
+                        }</span
+                    >
+                </p>
+                ${this._errorDetails ? html`<span class="visually-hidden" role="status">${this._detailsAnnouncement()}</span>` : nothing}
+                ${this._showErrorDetails ? html`<pre class="error-details">${this._errorDetails}</pre>` : nothing}`;
+        } else status = html`<p class="status" aria-live="polite">${empty ? nothing : this._renderStatus()}</p>`;
         const confirming = this._step === 'confirm';
         let primary = nothing;
         if (confirming) {
@@ -1624,6 +1746,25 @@ export class OlCoverManager extends LitElement {
                 </dl>
             </div>
         </div>`;
+    }
+
+    /** Read out by the status region: the link's new label and the details block appear without moving focus. */
+    _detailsAnnouncement() {
+        if (this._detailsCopied) return this._t('detailsCopied');
+        return this._showErrorDetails ? this._t('detailsShown') : '';
+    }
+
+    /**
+     * Confirmed on the link itself: a toast would sit under the modal dialog.
+     * Without clipboard access (an insecure origin, a denied permission) the details are shown for the user to select.
+     */
+    async _copyErrorDetails() {
+        try {
+            await navigator.clipboard.writeText(this._errorDetails);
+            this._detailsCopied = true;
+        } catch {
+            this._showErrorDetails = true;
+        }
     }
 
     /** A record with no image and nothing to suggest: one wide drop zone in place of the slots and the list. */

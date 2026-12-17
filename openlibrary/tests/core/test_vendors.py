@@ -15,8 +15,22 @@ from openlibrary.core.vendors import (
     get_amazon_metadata_async,
     is_dvd,
     split_amazon_title,
+    stage_bookworm_metadata,
 )
+from openlibrary.settings import Settings
 from openlibrary.tests.core.sample_amazon_record import get_sample_amazon_item
+
+
+@pytest.fixture
+def affiliate_server(monkeypatch):
+    monkeypatch.setattr("openlibrary.settings._settings", Settings(affiliate_server="affiliate.test"))
+
+
+def test_stage_bookworm_metadata_without_affiliate_server_makes_no_request(monkeypatch):
+    monkeypatch.setattr("openlibrary.settings._settings", Settings())
+    with patch("openlibrary.core.vendors.session") as session:
+        assert stage_bookworm_metadata("059035342X") is None
+    session.get.assert_not_called()
 
 
 def test_clean_amazon_metadata_for_load_non_ISBN():
@@ -256,7 +270,7 @@ def test_betterworldbooks_fmt():
 # Multiple authors
 
 
-def test_get_amazon_metadata() -> None:
+def test_get_amazon_metadata(affiliate_server) -> None:
     """
     Mock a reply from the Amazon affiliate server so we can do a basic test for
     get_amazon_metadata(), the sync async_bridge wrapper around the canonical
@@ -317,14 +331,13 @@ def test_get_amazon_metadata() -> None:
             "openlibrary.core.vendors.get_async_session",
             new=lambda: SimpleNamespace(get=mock_async_get),
         ),
-        patch("openlibrary.core.vendors.affiliate_server_url", new=True),
     ):
         got = get_amazon_metadata(id_=isbn, id_type="isbn")
         assert got == expected
 
 
 @pytest.mark.asyncio
-async def test_get_amazon_metadata_async() -> None:
+async def test_get_amazon_metadata_async(affiliate_server) -> None:
     """
     Async version of get_amazon_metadata: mock a reply from the affiliate
     server via the shared httpx async session and verify the metadata is
@@ -372,7 +385,6 @@ async def test_get_amazon_metadata_async() -> None:
             "openlibrary.core.vendors.get_async_session",
             new=lambda: SimpleNamespace(get=mock_async_get),
         ),
-        patch("openlibrary.core.vendors.affiliate_server_url", new=True),
     ):
         got = await get_amazon_metadata_async(id_=isbn, id_type="isbn", timeout=5.0)
         assert got == expected

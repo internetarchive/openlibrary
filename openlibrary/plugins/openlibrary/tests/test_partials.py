@@ -667,7 +667,7 @@ def _community_card(title: str) -> dict:
     """A card for a list with no owner, so the template needs no follow-button bridge."""
     return {
         "url": "/lists/OL1L",
-        "showcase": {"title": title, "count": 2, "covers": [False], "last_mod": ""},
+        "showcase": {"title": title, "count": 2, "covers": [False]},
         "owner": None,
         "own_list": False,
         "is_public": False,

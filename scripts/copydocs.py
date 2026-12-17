@@ -10,13 +10,13 @@ Troubleshooting.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
 from collections import namedtuple
 from collections.abc import Iterator
 
-import requests
 import web
 
 from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
@@ -25,6 +25,8 @@ sys.path.insert(0, ".")  # Enable scripts/copydocs.py to be run.
 import scripts._init_path
 import scripts.tests.test_copydocs
 from openlibrary.api import OLError, OpenLibrary, marshal
+from openlibrary.setup import setup_for_script
+from openlibrary.utils.request_context import site
 
 __version__ = "0.2"
 
@@ -306,6 +308,18 @@ def person_root_key(key: str) -> str | None:
     return None
 
 
+@functools.cache
+def _setup_dest_site(config: str) -> None:
+    setup_for_script(config)
+
+
+def create_stub_account(username: str, config: str) -> None:
+    """Register and activate an empty account in the destination's database, in-process."""
+    _setup_dest_site(config)
+    site.get().register(username=username, displayname=username, email=f"{username}@example.com", password="password")
+    site.get().activate_account(username=username)
+
+
 def main(
     keys: list[str],
     src: str = "http://openlibrary.org/",
@@ -313,7 +327,7 @@ def main(
     comment: str = "",
     recursive: bool = True,
     editions: bool = True,
-    infobase: str = "http://infobase:7000",
+    config: str = "/openlibrary/conf/openlibrary.yml",
     search: str | None = None,
     search_limit: int = 10,
 ) -> None:
@@ -338,8 +352,8 @@ def main(
     :param dest: URL of the destination open library server
     :param recursive: Recursively fetch all the referred docs
     :param editions: Also fetch all the editions of works
-    :param infobase: URL of the destination's infobase server, used only to
-        create stub accounts for /people/<username> keys
+    :param config: the destination's openlibrary.yml, used only to create stub
+        accounts for /people/<username> keys in its database
     :param search: Run a search on open library and copy docs from the results
     """
 
@@ -368,13 +382,8 @@ def main(
                 try:
                     dest_ol.get(root)
                 except OLError:
-                    username = root.rsplit("/", 1)[-1]
                     print(f"creating empty stub account for {root}")
-                    for op, data in (
-                        ("register", {"username": username, "displayname": username, "email": f"{username}@example.com", "password": "password"}),
-                        ("activate", {"username": username}),
-                    ):
-                        requests.post(f"{infobase}/openlibrary.org/account/{op}", data=data).raise_for_status()
+                    create_stub_account(root.rsplit("/", 1)[-1], config)
                 if root == key:
                     # The stub account *is* the copy; there's nothing real to fetch.
                     continue

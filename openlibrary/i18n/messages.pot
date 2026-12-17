@@ -280,7 +280,7 @@ msgstr ""
 msgid "history"
 msgstr ""
 
-#: diff.html stats/lists.html.jinja
+#: diff.html stats/lists.html.jinja stats/readinglog.html.jinja
 msgid "Added"
 msgstr ""
 
@@ -691,7 +691,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+#: openlibrary/fastapi/snippets.py snippets.html.jinja
 msgid "Snippets"
 msgstr ""
 
@@ -779,7 +779,7 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py verify_human.html.jinja
+#: openlibrary/fastapi/account.py verify_human.html.jinja
 msgid "Human Verification"
 msgstr ""
 
@@ -808,7 +808,7 @@ msgstr ""
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -922,11 +922,11 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js stats/readinglog.html.jinja work_search.html.jinja
 msgid "Books"
 msgstr ""
 
@@ -935,7 +935,7 @@ msgstr ""
 msgid "Searching solr took %(count)s seconds"
 msgstr ""
 
-#: about/index.html.jinja openlibrary/fastapi/about.py openlibrary/plugins/openlibrary/code.py
+#: about/index.html.jinja openlibrary/fastapi/about.py
 msgid "The Open Library Team"
 msgstr ""
 
@@ -1234,7 +1234,7 @@ msgstr[1] ""
 msgid "You've not checked out any books at this moment."
 msgstr ""
 
-#: account/loans.html
+#: account/loans.html stats/readinglog.html.jinja
 msgid "Book"
 msgstr ""
 
@@ -1323,21 +1323,21 @@ msgid "<a href=\"/search\">Search for a book</a> to borrow."
 msgstr ""
 
 #. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Currently Reading"
 msgstr ""
 
-#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Want to Read"
 msgstr ""
 
 #. Display name for the "already-read" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Already Read"
 msgstr ""
 
 #. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Stopped Reading"
 msgstr ""
 
@@ -1431,7 +1431,7 @@ msgstr ""
 msgid "Reviews"
 msgstr ""
 
-#: account/observations.html admin/inspect/memcache.html contribute/admin/project.html.jinja
+#: account/observations.html contribute/admin/project.html.jinja
 msgid "Delete"
 msgstr ""
 
@@ -1712,7 +1712,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -1915,7 +1915,7 @@ msgstr ""
 msgid "This Week"
 msgstr ""
 
-#: admin/graphs.html openlibrary/fastapi/trending.py stats/readinglog.html
+#: admin/graphs.html openlibrary/fastapi/trending.py
 msgid "This Month"
 msgstr ""
 
@@ -2278,7 +2278,7 @@ msgstr ""
 msgid "Admin Center"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "People"
 msgstr ""
 
@@ -2304,10 +2304,6 @@ msgstr ""
 
 #: admin/menu.html
 msgid "Inspect store"
-msgstr ""
-
-#: admin/menu.html
-msgid "Inspect memcache"
 msgstr ""
 
 #: admin/new_accounts.html.jinja
@@ -2648,38 +2644,6 @@ msgstr ""
 
 #: admin/spamwords.html
 msgid "Please enter domains to blacklist in the textarea below, one per line."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "[Admin Center] Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Add one memcache key per line in the text area. Each key must include a '-' as the last character."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "For example, <code>observations-</code> should be entered in the text area if the key is <code>observations</code>."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Keys:"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Result"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "No keys selected."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Not found."
 msgstr ""
 
 #: admin/inspect/store.html
@@ -5618,7 +5582,7 @@ msgstr ""
 msgid "Merge Works"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja stats/readinglog.html
+#: merge_request_table/merge_request_stats.html.jinja
 msgid "All time"
 msgstr ""
 
@@ -6507,6 +6471,10 @@ msgstr ""
 msgid "Per day"
 msgstr ""
 
+#: stats/activity.html.jinja
+msgid "Show or hide each part of the chart"
+msgstr ""
+
 #: stats/activity.html.jinja stats/tasks.html.jinja
 msgid "Date range"
 msgstr ""
@@ -6618,71 +6586,99 @@ msgstr ""
 msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day."
 msgstr ""
 
-#: stats/lists.html.jinja stats/series.html.jinja
+#: stats/lists.html.jinja stats/readinglog.html.jinja stats/series.html.jinja
 msgid "Counts start on the day they were first gathered, so longer ranges may begin partway through."
 msgstr ""
 
-#: stats/readinglog.html
+#: openlibrary/fastapi/readinglog_stats.py stats/readinglog.html.jinja
 msgid "Reading Log Stats"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "# Books Logged"
+#: stats/readinglog.html.jinja
+msgid "Net change by shelf"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "The total number of books logged using the Reading Log feature"
+#: stats/readinglog.html.jinja
+msgid "How much each shelf grew or shrank in a day. Unlike the counts above, this takes in books moved to another shelf and books taken off."
 msgstr ""
 
-#: stats/readinglog.html
-msgid "# Unique Users Logging Books"
+#: stats/readinglog.html.jinja
+msgid "Chart of how much each reading log shelf grew or shrank"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "The total number of unique users who have logged at least one book using the Reading Log feature"
+#: stats/readinglog.html.jinja
+msgid "Average rating"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "# Books Starred"
+#: stats/readinglog.html.jinja
+msgid "The average of the star ratings given in each period."
 msgstr ""
 
-#: stats/readinglog.html
-msgid "The total number of books which have been starred"
+#: stats/readinglog.html.jinja
+msgid "Chart of the average star rating given over time"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Total # Unique Raters (all time)"
+#: stats/readinglog.html.jinja
+msgid "Books on each shelf"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Wanted Books (This Month)"
-msgstr ""
-
-#: stats/readinglog.html
+#: stats/readinglog.html.jinja
 #, python-format
-msgid "Added %(count)d time"
-msgid_plural "Added %(count)d times"
-msgstr[0] ""
-msgstr[1] ""
-
-#: stats/readinglog.html
-msgid "Most Wanted Books (All Time)"
+msgid "People with a reading log: <b>%(count)s</b>"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Logged Books"
+#: stats/readinglog.html.jinja
+msgid "Shelf"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Read Books (All Time)"
+#: stats/readinglog.html.jinja
+msgid "All star ratings"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Rated Books"
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Ratings: <b>%(count)s</b>"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Rated Books (All Time)"
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "People rating: <b>%(count)s</b>"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Average: <b>%(average)s</b>"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "Rating"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "Ratings"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Most wanted, last %(days)s days"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Most read, last %(days)s days"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Most rated, last %(days)s days"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "The reading log keeps no history, so the daily counts are read from when each book was shelved or rated. A book moved since counts on the shelf it's on now, and one taken off isn't counted, so older days read a little low."
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. Totals and the most shelved books are counted once a day."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py stats/series.html.jinja
@@ -7502,7 +7498,7 @@ msgstr ""
 msgid "Add this tag now"
 msgstr ""
 
-#: openlibrary/fastapi/tags.py openlibrary/plugins/upstream/addtag.py type/tag/index.html.jinja
+#: openlibrary/fastapi/tags.py type/tag/index.html.jinja
 msgid "Tags"
 msgstr ""
 
@@ -9443,6 +9439,54 @@ msgid "Your changes couldn’t be saved. Try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "The connection dropped before your changes were saved. Check your connection and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Too many requests right now. Wait a minute, then try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The image server didn’t respond, so nothing was saved. Wait a few minutes and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Open Library didn’t respond. Wait a few minutes and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Something went wrong on our side. Try again. If it keeps happening, please report it."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "You’ve been signed out. Sign in again, then save."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This record no longer exists. It may have been merged. Reload the page."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your account can’t change images right now."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Our security filter blocked this save. Trying again won’t help, so please report it and include the details."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Copy details"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Details copied"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The details are shown below the message. Select them to copy."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Current cover"
 msgstr ""
 
@@ -9481,6 +9525,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "The book will have no cover."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This book was changed while you were working on it. Reload the page and try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9539,6 +9587,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "The author will have no photo."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This author was changed while you were working on it. Reload the page and try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9874,11 +9926,21 @@ msgid "Per 4 weeks"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
+#, python-format
+msgid "Total: %(count)s"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
 msgid "Today so far, updated hourly"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
 msgid "Still in progress"
+msgstr ""
+
+#: activity_stats.js
+#, python-format
+msgid "%(average)s stars"
 msgstr ""
 
 #: add-book.js
@@ -10244,11 +10306,6 @@ msgstr ""
 
 #: tasks_stats.js
 msgid "Outside Tasks"
-msgstr ""
-
-#: tasks_stats.js
-#, python-format
-msgid "Total: %(count)s"
 msgstr ""
 
 #: tasks_stats.js
@@ -11472,7 +11529,7 @@ msgstr ""
 msgid "Read ebook from Internet Archive"
 msgstr ""
 
-#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py openlibrary/plugins/upstream/code.py
+#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py
 msgid "Library Explorer"
 msgstr ""
 
@@ -11829,7 +11886,7 @@ msgstr ""
 msgid "Forgot Your Email?"
 msgstr ""
 
-#: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
+#: openlibrary/fastapi/barcodescanner.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
 
@@ -11908,6 +11965,26 @@ msgstr ""
 #: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
 #, python-format
 msgid "Publisher: %(name)s"
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Books shelved"
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Books put on a reading log shelf, by the shelf they're on now. Books taken off a shelf since aren't counted."
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Star ratings"
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Books given a star rating, by the rating they have now. Ratings cleared since aren't counted."
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "People who shelved or rated a book. Week and month views count each person once."
 msgstr ""
 
 #: openlibrary/fastapi/search.py
@@ -12932,6 +13009,26 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "We couldn't find any books with ISBNs in that file, so there's nothing to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "Choose your Goodreads export to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is empty. Export your library from Goodreads again and upload the new file."
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py

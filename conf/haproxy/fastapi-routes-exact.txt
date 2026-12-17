@@ -64,6 +64,8 @@ GET /snippets
 GET /stats/lists
 GET /stats/lists.json
 GET /stats/merges
+GET /stats/readinglog
+GET /stats/readinglog.json
 GET /stats/series
 GET /stats/series.json
 GET /stats/tasks.json

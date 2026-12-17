@@ -586,7 +586,9 @@ $jsdef render_work_autocomplete_item(item):
                         <table cellpadding="1">
                         <tbody>
                             <tr>
-                                <td rowspan="3"><img src="/static/images/dimensions.png" alt="$_('dimensions')" width="107" height="69" align="left"/></td>
+                                <td rowspan="3">
+                                    <img src="/static/images/dimensions.svg" alt="$_('dimensions')" width="107"/>
+                                </td>
                                 <td><span class="tip"><label for="dimensions-height">$_("Height:")</label> </span></td>
                                 <td><input name="edition--physical_dimensions--height" type="number" step="any" min="0"
                                            id="dimensions-height" size="6" value="$dimensions.height"/></td>

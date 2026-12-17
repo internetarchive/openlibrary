@@ -7,15 +7,12 @@ from infogami import config
 from infogami.infobase.tests.pytest_wildcard import Wildcard
 from infogami.utils import template
 from infogami.utils.view import render_template as infobase_render_template
-from openlibrary.core import helpers
+from openlibrary.core import async_cache, helpers
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext
 from openlibrary.mocks.mock_ia import mock_ia  # noqa: F401 side effects may be needed
 from openlibrary.mocks.mock_infobase import (
     mock_site,  # noqa: F401 side effects may be needed
-)
-from openlibrary.mocks.mock_memcache import (
-    mock_memcache,  # noqa: F401 side effects may be needed
 )
 from openlibrary.settings import Settings
 from openlibrary.utils.request_context import RequestContextVars, req_context
@@ -45,8 +42,16 @@ def restore_settings_defaults(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def loaded_settings(monkeypatch):
-    """Settings from the env and defaults, loaded as the app loads them at startup."""
-    monkeypatch.setattr("openlibrary.settings._settings", Settings())
+    """Load settings with a Valkey URL backed by the isolated fresh_valkey_cache fixture."""
+    test_url = "redis://valkey.test/"
+    monkeypatch.setattr("openlibrary.settings._settings", Settings(async_cache_url=test_url))
+
+    configure = async_cache.configure
+
+    def configure_test_cache(url):
+        configure("mem://" if url == test_url else url)
+
+    monkeypatch.setattr(async_cache, "configure", configure_test_cache)
 
 
 @pytest.fixture

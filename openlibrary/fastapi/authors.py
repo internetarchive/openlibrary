@@ -13,7 +13,5 @@ pages = APIRouter(route_class=SitePageRoute)
 
 @pages.get("/authors")
 async def authors(q: str = "") -> SitePage:
-    # TODO: Retire the web.py `author` handler (it still serves /authors
-    # in production) once production routes /authors here.
     body = render_jinja_template("authors/index.html.jinja", results=await random_author_search_async(), q=q)
     return SitePage(body, page=PageMeta(title=_("Authors")))

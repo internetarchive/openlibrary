@@ -27,11 +27,10 @@ services:
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
-      - OL_ASYNC_CACHE_URL=redis://valkey:6379/
     depends_on:
       db:
         condition: service_healthy
-      infobase:
+      valkey:
         condition: service_started
 
   fast_web:
@@ -60,7 +59,9 @@ services:
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
-      - OL_ASYNC_CACHE_URL=redis://valkey:6379/
+    depends_on:
+      valkey:
+        condition: service_started
 
   solr:
     environment:
@@ -75,6 +76,9 @@ services:
       - LOCAL_DEV=true
       # Local dev's index is tiny compared to prod; shrink the default 512m heap.
       - SOLR_HEAP=128m
+      # Replaces Solr's default G1 + AlwaysPreTouch flags, which are tuned for large heaps.
+      # On the dev heap, Serial GC and the C1-only JIT use ~115 MiB less with no slower searches.
+      - GC_TUNE=-XX:+UseSerialGC -XX:+PerfDisableSharedMem -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=64m
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8983/solr/openlibrary/admin/ping"]
       interval: 30s
@@ -150,30 +154,6 @@ services:
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
-
-  infobase:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.oldev
-    # Commented out because not needed for most dev work, and 7000 conflicts
-    # with OS port on Mac. Uncomment if you need to test infobase directly.
-    # Mac users can do eg "7070:7000" to change the port used on the host
-    # machine to avoid conflicts.
-    # See https://github.com/internetarchive/openlibrary/issues/6315
-    # ports:
-    #  - 7000:7000
-    volumes:
-      # nocopy to avoid initialization race conditions with other services --
-      # see comment on web.volumes
-      - type: volume
-        source: ol-vendor
-        target: /openlibrary/vendor
-        volume:
-          nocopy: true
-      - ${OL_MOUNT_DIR:-.}:/openlibrary
-    depends_on:
-      db:
-        condition: service_healthy
 
   home:
     image: "${OLIMAGE:-oldev:latest}"

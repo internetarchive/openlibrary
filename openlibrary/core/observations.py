@@ -499,7 +499,7 @@ cache_duration = config.get("observation_cache_duration") or 86400
 
 
 @public
-@cache.memoize(engine="memcache", key="observations", expires=cache_duration)
+@cache.memoize(engine="valkey", key="observations", expires=cache_duration)
 def get_observations():
     """
     Returns a dictionary of observations that are used to populate forms for patron feedback about a book.
@@ -600,7 +600,7 @@ def convert_observation_ids(id_dict):
     return {k: v for (k, v) in conversion_results.items() if len(v)}
 
 
-@cache.memoize(engine="memcache", key="all_observation_types_and_values", expires=cache_duration)
+@cache.memoize(engine="valkey", key="all_observation_types_and_values", expires=cache_duration)
 def _get_all_types_and_values():
     """
     Returns a dictionary of observation types and values mappings.  The keys for the

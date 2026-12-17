@@ -653,7 +653,7 @@ class EditionSearchRequestParams(Pagination):
 
 # NOT @nonblocking: opting into availability/acquisitions/price (or the
 # `availability` filter) hydrates results from the availability service (sync
-# memcache) and infobase (sync get_many) -- both block the event loop. Work-search
+# Valkey) and infobase (sync get_many) -- both block the event loop. Work-search
 # hydrates the same way and is likewise not nonblocking. The pure-Solr default path
 # still never blocks; the tag is conservative because the route *can* block.
 @router.get("/search/editions.json", tags=["search"])
@@ -755,7 +755,7 @@ async def search_editions_json(
 
 # Not @nonblocking: WorkSearchScheme reads the language list (convert_iso_to_marc -> get_languages), which is cached
 # per process but loaded from infobase on first use, so a process's first request blocks the event loop on infobase
-# and memcache (~60ms, seen in Server-Timing). Mark it once that list is loaded at startup or without infobase.
+# and Valkey (~60ms, seen in Server-Timing). Mark it once that list is loaded at startup or without infobase.
 @router.get(
     "/search/facets.json",
     tags=["internal"],

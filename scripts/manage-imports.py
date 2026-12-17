@@ -12,7 +12,6 @@ import time
 from openlibrary.api import OLError, OpenLibrary
 from openlibrary.config import load_config
 from openlibrary.core.env import get_ol_env
-from openlibrary.core.ia import get_candidate_ocaids
 from openlibrary.core.imports import Batch, ImportItem
 from openlibrary.utils.retry import RetryStrategy
 
@@ -139,23 +138,6 @@ def import_ocaids(*ocaids, **kwargs):
             logger.error(f"{ocaid} is not found in the import queue")
 
 
-def add_new_scans(args):
-    """Adds new scans from yesterday."""
-    if args:
-        datestr = args[0]
-        yyyy, mm, dd = datestr.split("-")
-        date = dt.date(int(yyyy), int(mm), int(dd))
-    else:
-        # yesterday
-        date = dt.date.today() - dt.timedelta(days=1)
-
-    items = list(get_candidate_ocaids(date))
-    batch_name = f"new-scans-{date.year:04}{date.month:02}"
-    batch = Batch.find(batch_name) or Batch.new(batch_name)
-    batch.add_items(items)
-    print(f"job_summary job=import-new-scans date={date} items={len(items)}", flush=True)
-
-
 def import_batch(args, **kwargs):
     servername = kwargs.get("servername")
     require_marc = not kwargs.get("no_marc", False)
@@ -243,8 +225,6 @@ def main():
         return import_ocaids(*args, **flags)
     if cmd == "add-items":
         return add_items(*args)
-    elif cmd == "add-new-scans":
-        return add_new_scans(args)
     elif cmd == "import-batch":
         return import_batch(args, **flags)
     elif cmd == "import-all":

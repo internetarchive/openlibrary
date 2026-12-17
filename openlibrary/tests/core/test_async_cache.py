@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from openlibrary.core import async_cache
@@ -37,3 +39,18 @@ async def test_valkey_commands_are_timed_even_when_it_is_down(query):
         assert valkey_calls() > before
     finally:
         async_cache.configure("mem://")
+
+
+@pytest.mark.asyncio
+async def test_valkey_is_used_only_on_the_loop_that_configured_it():
+    async_cache.configure("redis://127.0.0.1:1/")
+    try:
+        assert async_cache.is_valkey_here()
+        assert not await asyncio.to_thread(lambda: asyncio.run(_is_valkey_here()))
+    finally:
+        async_cache.configure("mem://")
+    assert not async_cache.is_valkey_here()
+
+
+async def _is_valkey_here() -> bool:
+    return async_cache.is_valkey_here()
