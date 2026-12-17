@@ -1,27 +1,26 @@
 """Code for handling /data/*.txt.gz URLs."""
 
-import requests
 import web
 
 from infogami.utils import delegate
 from infogami.utils.view import public  # noqa: F401 side effects may be needed
-from openlibrary.core.ia import IA_BASE_URL
-from openlibrary.utils import server_timing
+from openlibrary.core import async_cache
+from openlibrary.core.ia import IA_BASE_URL, get_async_session
+from openlibrary.utils.async_utils import async_bridge
 
 
-def get_ol_dumps():
+# As before, keep the last successful result while refreshing it after 30 minutes.
+@async_cache.local_cache.early(ttl=None, early_ttl="30m")
+async def get_ol_dumps_async() -> list[str]:
     """Get list of all archive.org items in the ol_exports collection uploaded by archive.org staff."""
     url = IA_BASE_URL + "/advancedsearch.php?q=collection:ol_exports+AND+(ol_dump+OR+ol_cdump)&fl[]=identifier&output=json&rows=1000"
-    with server_timing.timed("ia-search") as call:
-        response = requests.get(url)
-        call.failed = response.status_code >= 500
+    response = await get_async_session().get(url, timeout=30, follow_redirects=True, extensions={"server_timing": "ia-search"})
+    response.raise_for_status()
     docs = response.json()["response"]["docs"]
     return sorted(doc["identifier"] for doc in docs)
 
 
-# cache the result for half an hour
-get_ol_dumps = web.memoize(get_ol_dumps, 30 * 60, background=True)
-# public(get_ol_dumps)
+get_ol_dumps = async_bridge.wrap(get_ol_dumps_async)
 
 
 def download_url(item, filename):
