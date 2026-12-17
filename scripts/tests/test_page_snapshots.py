@@ -1,8 +1,10 @@
+import json
 from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
 
+from scripts import page_snapshots
 from scripts.page_snapshots import REGION_CELL, changed_regions, clean_text, normalize_aria, normalize_html, slug, write_diff
 
 
@@ -63,7 +65,19 @@ def test_normalize_html_ignores_deploy_and_bot_dependent_parts():
         '<div id="donato"></div><script src="/cdn/archive.org/donate.js"></script>',
         head='<meta name="sentry-trace" content="2"><meta name="robots" content="noindex"><link rel="stylesheet" href="/static/build/css/a.css?v=bbbbbbbb">',
     )
-    assert normalize_html(prod) == normalize_html(testing)
+    assert normalize_html(prod) == normalize_html(testing, non_production=True)
+
+
+def test_normalize_html_ignores_per_request_values():
+    a = page('<div class="analytics-stats-time-calculator" data-time="12"></div><script type="application/json" id="ol-sentry-config">{"dsn": "a"}</script>')
+    b = page('<div class="analytics-stats-time-calculator" data-time="340"></div><script type="application/json" id="ol-sentry-config">{"dsn": "b"}</script>')
+    assert normalize_html(a) == normalize_html(b)
+
+
+def test_normalize_html_keeps_robots_between_production_captures():
+    indexed = page("", head='<meta name="robots" content="index">')
+    hidden = page("", head='<meta name="robots" content="noindex">')
+    assert normalize_html(indexed) != normalize_html(hidden)
 
 
 @pytest.mark.parametrize(
@@ -74,6 +88,7 @@ def test_normalize_html_ignores_deploy_and_bot_dependent_parts():
         ('<div class="a b"></div>', '<div class="a"></div>'),
         ("<p>One</p>", "<p>One</p><p>Two</p>"),
         ('<link rel="canonical" href="https://openlibrary.org/x">', '<link rel="canonical" href="https://web:8080/x">'),
+        ('<script>const config = {"dsn": 1};</script>', '<script>const config = {"dsn": 2};</script>'),
     ],
 )
 def test_normalize_html_keeps_real_differences(before, after):
@@ -121,3 +136,47 @@ def test_write_diff_counts_changed_lines_and_cleans_up(tmp_path: Path):
     assert target.exists()
     assert write_diff(["a\n"], ["a\n"], ("before", "after"), target) == 0
     assert not target.exists()
+
+
+def snapshot(root: Path, label: str, pages: dict[str, str], base: str = "http://localhost:8080") -> None:
+    folder = root / label
+    folder.mkdir(parents=True)
+    for path, body in pages.items():
+        (folder / f"{slug(path)}.raw.html").write_text(page(body))
+    index = {path: {"status": 200, "final_path": path} for path in pages}
+    (folder / "index.json").write_text(json.dumps({"base": base, "pages": index}))
+
+
+def run_compare(monkeypatch, root: Path, *argv: str) -> int | str:
+    monkeypatch.setattr(page_snapshots, "ROOT", root)
+    monkeypatch.setattr("sys.argv", ["page_snapshots.py", "compare", *argv])
+    try:
+        page_snapshots.main()
+    except SystemExit as e:
+        return e.code or 0
+    return 0
+
+
+def test_compare_exits_0_when_every_page_matches(tmp_path, monkeypatch):
+    snapshot(tmp_path, "before", {"/a": "<p>x</p>"})
+    snapshot(tmp_path, "after", {"/a": "<p>x</p>"})
+    assert run_compare(monkeypatch, tmp_path, "before", "after") == 0
+    summary = json.loads((tmp_path / "compare-before-vs-after" / "summary.json").read_text())
+    assert summary["pages"][0]["same"] is True
+
+
+def test_compare_exits_1_and_reports_differences_and_missing_paths(tmp_path, monkeypatch):
+    snapshot(tmp_path, "before", {"/a": "<p>x</p>", "/gone": "<p>y</p>"})
+    snapshot(tmp_path, "after", {"/a": "<p>changed</p>"})
+    assert run_compare(monkeypatch, tmp_path, "before", "after") == 1
+    out = tmp_path / "compare-before-vs-after"
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["pages"][0]["html_lines_changed"] == 2
+    assert summary["not_captured"] == {"before": [], "after": ["/gone"]}
+    assert (out / "a.diff").exists()
+
+
+def test_a_changed_screenshot_region_alone_is_a_difference():
+    side = {"status": 200, "final_path": "/a", "aria": "a.aria.yml", "screenshot": "a.png"}
+    assert page_snapshots.Result("/a", side, side, html_lines=0, aria_lines=0, pixels=0.0, regions=0).same
+    assert not page_snapshots.Result("/a", side, side, html_lines=0, aria_lines=0, pixels=0.02, regions=1).same

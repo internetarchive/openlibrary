@@ -10,11 +10,25 @@ comparing testing.openlibrary.org with production. A capture saves, per path:
 
 A comparison writes text diffs, an image per path (before | after | changed pixels, with
 boxes around each changed region) for a pull request, and report.html with a slider.
+Only GET requests are compared; forms and other POSTs are not.
 
     snap() { uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py "$@"; }
     snap capture --label before /authors /lists       # on master: FastAPI proxies these to web.py
     snap capture --label after /authors /lists        # on your branch, after restarting
     snap compare before after
+
+    snap capture --label prod --base https://openlibrary.org /tags
+    snap capture --label testing --base https://testing.openlibrary.org /tags
+    snap compare prod testing
+
+    snap capture --label me --cookie "session=$SESSION" /account/books   # logged in
+
+Reading the result: `compare` prints ✓ or ✗ per path and exits 1 if any path differs or
+was captured on one side only. For a ✗, look in .page-snapshots/compare-A-vs-B/ at
+<path>.diff (HTML), <path>.aria.diff (accessibility tree) and <path>.png (screenshots).
+summary.md is a table for a pull request; summary.json has the same numbers for scripts.
+Pixel changes thinner than 3 pixels are ignored as anti-aliasing, so a moved 1-2px border
+shows only in the HTML diff.
 
 Snapshots go to .page-snapshots/ (gitignored). Screenshots use the installed Google Chrome,
 or Playwright's Chromium if there is none (`uv run --with playwright playwright install chromium`).
@@ -41,7 +55,11 @@ VIEWPORT = {"width": 1280, "height": 900}
 
 # Every Open Library host is the same site; web:8080 is left out on purpose, since it leaking into a page is a bug.
 SITE_ORIGINS = ("https://openlibrary.org", "https://testing.openlibrary.org", "https://staging.openlibrary.org", "http://localhost:8080")
-DROPPED_META_NAMES = {"sentry-trace", "baggage", "robots"}
+DROPPED_META_NAMES = {"sentry-trace", "baggage"}
+# testing and staging add a robots noindex to every page, so it's ignored only for captures from them.
+NON_PRODUCTION_HOSTS = {"testing.openlibrary.org", "staging.openlibrary.org"}
+# Differ on every request: the server time spent on the page, and Sentry's sampling config.
+VOLATILE = '//div[contains(@class, "analytics-stats-time-calculator")] | //script[@id="ol-sentry-config"]'
 # The shell leaves these out when it takes the request for a bot, which production decides
 # per client IP (nginx's crawler-link tagging), so one side of a comparison may lack them.
 BOT_DEPENDENT = '//div[@id="donato"] | //script[contains(@src, "/cdn/archive.org/")] | //script[contains(@src, "matomoSetup")] | //link[@rel="preconnect"]'
@@ -87,6 +105,8 @@ class Result:
     @property
     def same(self) -> bool:
         same_files = all(bool(self.a.get(key)) == bool(self.b.get(key)) for key in ("aria", "screenshot"))
+        if self.regions:
+            return False
         return (
             same_files and self.a["status"] == self.b["status"] and self.a["final_path"] == self.b["final_path"] and not self.html_lines and not self.aria_lines
         )
@@ -126,16 +146,14 @@ def clean_attribute(name: str, value: str) -> str:
     return value
 
 
-def drop_noise(root, structure_only: bool) -> None:
-    for el in root.iter(etree.Comment):
-        el.getparent().remove(el)
-    for el in root.xpath(BOT_DEPENDENT):
+def drop_noise(root, structure_only: bool, non_production: bool) -> None:
+    for el in [*root.iter(etree.Comment), *root.xpath(BOT_DEPENDENT), *root.xpath(VOLATILE)]:
         el.getparent().remove(el)
     for meta in root.xpath("//meta[@name]"):
-        if meta.get("name") in DROPPED_META_NAMES:
+        if meta.get("name") in DROPPED_META_NAMES or (non_production and meta.get("name") == "robots"):
             meta.getparent().remove(meta)
-    for script in root.xpath("//script[not(@src)]"):
-        if '"dsn"' in (script.text or "") or structure_only:
+    if structure_only:
+        for script in root.xpath("//script[not(@src)]"):
             script.getparent().remove(script)
     for el in root.xpath("//input[@name]"):
         if CSRF_INPUT_NAME.search(el.get("name", "")):
@@ -159,9 +177,9 @@ def render_lines(el, structure_only: bool, depth: int = 0) -> list[str]:
     return lines
 
 
-def normalize_html(page_html: str, structure_only: bool = False) -> list[str]:
+def normalize_html(page_html: str, structure_only: bool = False, non_production: bool = False) -> list[str]:
     root = lxml_html.document_fromstring(page_html)
-    drop_noise(root, structure_only)
+    drop_noise(root, structure_only, non_production)
     return [line + "\n" for line in render_lines(root, structure_only)]
 
 
@@ -170,13 +188,16 @@ def normalize_aria(aria: str) -> list[str]:
 
 
 def fetch_html(base: str, path: str, cookies: dict[str, str]) -> tuple[int, str, str]:
-    with httpx.Client(follow_redirects=True, timeout=60, cookies=cookies, headers={"User-Agent": USER_AGENT}) as client:
-        response = client.get(base + path)
+    try:
+        with httpx.Client(follow_redirects=True, timeout=60, cookies=cookies, headers={"User-Agent": USER_AGENT}) as client:
+            response = client.get(base + path)
+    except httpx.HTTPError as e:
+        sys.exit(f"Can't reach {base}{path}: {e!r}. Is the server running?")
     final = urlsplit(str(response.url))
     return response.status_code, final.path + (f"?{final.query}" if final.query else ""), response.text
 
 
-def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, hide: list[str], masks: list[str], screenshots: bool) -> dict[str, dict]:
+def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, hide: list[str], screenshots: bool) -> dict[str, dict]:
     """Load each page in Chrome; save its accessibility tree and, unless turned off, a screenshot."""
     # Imported here so the tests, which don't install Playwright, can import this module.
     from playwright.sync_api import Error as PlaywrightError  # noqa: PLC0415
@@ -207,7 +228,7 @@ def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, 
             (out_dir / files["aria"]).write_text(page.locator("body").aria_snapshot())
             if screenshots:
                 files["screenshot"] = f"{slug(path)}.png"
-                page.screenshot(path=out_dir / files["screenshot"], full_page=True, animations="disabled", caret="hide", mask=[page.locator(m) for m in masks])
+                page.screenshot(path=out_dir / files["screenshot"], full_page=True, animations="disabled", caret="hide")
             saved[path] = files
         browser.close()
     return saved
@@ -227,18 +248,23 @@ def capture(args) -> None:
         index[path] = {"status": status, "final_path": final_path}
         print(f"  {status} {path}" + (f" -> {final_path}" if final_path != path else ""))
 
-    for path, files in browse(base, paths, cookies, out_dir, DEFAULT_HIDE + args.hide, args.mask, not args.no_screenshots).items():
+    browsed = browse(base, paths, cookies, out_dir, DEFAULT_HIDE + args.hide, not args.no_screenshots)
+    for path, files in browsed.items():
         index[path].update(files)
 
     (out_dir / "index.json").write_text(json.dumps({"base": base, "pages": index}, indent=2))
     print(f"Saved {len(paths)} pages to {out_dir}/")
+    if failed := len(paths) - len(browsed):
+        sys.exit(f"The browser couldn't load {failed} of {len(paths)} pages, so they have no screenshot or accessibility tree.")
 
 
-def load(label: str) -> dict:
+def load(label: str) -> tuple[dict, bool]:
+    """A label's pages, and whether they came from a non-production server."""
     index_file = ROOT / label / "index.json"
     if not index_file.exists():
         sys.exit(f"No snapshots labelled {label!r}; run capture first.")
-    return json.loads(index_file.read_text())["pages"]
+    index = json.loads(index_file.read_text())
+    return index["pages"], urlsplit(index["base"]).hostname in NON_PRODUCTION_HOSTS
 
 
 def pad_to(img: Image.Image, width: int, height: int) -> Image.Image:
@@ -315,7 +341,7 @@ def write_diff(a_lines: list[str], b_lines: list[str], names: tuple[str, str], t
 
 
 def compare(args) -> None:
-    a_pages, b_pages = load(args.a), load(args.b)
+    (a_pages, a_non_production), (b_pages, b_non_production) = load(args.a), load(args.b)
     a_dir, b_dir = ROOT / args.a, ROOT / args.b
     out_dir = ROOT / f"compare-{args.a}-vs-{args.b}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -330,8 +356,8 @@ def compare(args) -> None:
         a, b, name = a_pages[path], b_pages[path], slug(path)
         names = (f"{args.a}{path}", f"{args.b}{path}")
         html_lines = write_diff(
-            normalize_html((a_dir / f"{name}.raw.html").read_text(), args.structure_only),
-            normalize_html((b_dir / f"{name}.raw.html").read_text(), args.structure_only),
+            normalize_html((a_dir / f"{name}.raw.html").read_text(), args.structure_only, a_non_production),
+            normalize_html((b_dir / f"{name}.raw.html").read_text(), args.structure_only, b_non_production),
             names,
             out_dir / f"{name}.diff",
         )
@@ -347,13 +373,20 @@ def compare(args) -> None:
         result = Result(path, a, b, html_lines, aria_lines, pixels, regions)
         results.append(result)
         pixel_note = f", {pixels:.2%} of pixels in {regions} regions" if pixels is not None else ""
+        for label, files in ((args.a, a), (args.b, b)):
+            if not files.get("aria"):
+                pixel_note += f" (no screenshot or accessibility tree under {label!r})"
         print(f"{'✓' if result.same else '✗'} {path}: {a['status']}/{b['status']}, HTML {html_lines} lines, accessibility tree {aria_lines} lines{pixel_note}")
         if args.show_diff and (out_dir / f"{name}.diff").exists():
             print((out_dir / f"{name}.diff").read_text())
 
     write_summary(out_dir, args, results, missing)
     write_report(out_dir, args, results)
-    print(f"Open {out_dir}/report.html; summary.md and the per-path images are for the pull request.")
+    not_captured = sum(len(paths) for paths in missing.values())
+    differ = sum(not r.same for r in results) + not_captured
+    print(f"{differ} of {len(results) + not_captured} pages differ. In {out_dir}/: <path>.diff, <path>.aria.diff and <path>.png per page; report.html to browse.")
+    if differ:
+        sys.exit(1)
 
 
 def write_summary(out_dir: Path, args, results: list[Result], missing: dict[str, list[str]]) -> None:
@@ -371,6 +404,21 @@ def write_summary(out_dir: Path, args, results: list[Result], missing: dict[str,
     for label, paths in missing.items():
         lines.extend(f"| `{path}` | not captured under `{label}` | | | |" for path in paths)
     (out_dir / "summary.md").write_text("\n".join(lines) + "\n")
+
+    pages = [
+        {
+            "path": r.path,
+            "same": r.same,
+            "status": [r.a["status"], r.b["status"]],
+            "final_path": [r.a["final_path"], r.b["final_path"]],
+            "html_lines_changed": r.html_lines,
+            "aria_lines_changed": r.aria_lines,
+            "pixels_changed": r.pixels,
+            "regions": r.regions,
+        }
+        for r in results
+    ]
+    (out_dir / "summary.json").write_text(json.dumps({"a": args.a, "b": args.b, "pages": pages, "not_captured": missing}, indent=2) + "\n")
 
 
 REPORT_STYLE = """
@@ -439,7 +487,6 @@ def main() -> None:
     cap.add_argument("-f", "--paths-file", help="file with one path per line; # starts a comment")
     cap.add_argument("--cookie", help="Cookie header to send, such as 'testing_access_key=...'")
     cap.add_argument("--hide", action="append", default=[], help="CSS selector to remove before the screenshot (repeatable)")
-    cap.add_argument("--mask", action="append", default=[], help="CSS selector to black out in the screenshot, keeping its space (repeatable)")
     cap.add_argument("--no-screenshots", action="store_true", help="skip screenshots; still saves HTML and the accessibility tree")
     cap.set_defaults(func=capture)
 

@@ -97,7 +97,14 @@ snap capture --label after /your/path '/your/path?q=dune'
 snap compare before after
 ```
 
-`compare` prints a line per path and writes `.page-snapshots/compare-before-vs-after/`: `summary.md` (a table for the Testing section), a side-by-side image per path that marks the changed pixels, and `report.html`, which has a slider over each pair of screenshots. Pass `--structure-only` for pages whose text changes on every load, such as random authors. The same commands compare testing with production: capture with `--base https://openlibrary.org` and with `--base https://testing.openlibrary.org --cookie "testing_access_key=..."`.
+`compare` prints ✓ or ✗ per path, then "N of M pages differ", and exits 1 if any page differs or was captured under only one label. For each ✗, read `.page-snapshots/compare-before-vs-after/<path>.diff` (the HTML), `<path>.aria.diff` (the accessibility tree) and `<path>.png` (both screenshots, with the changed regions boxed), and fix the page or explain the difference in the pull request. `summary.md` is the table for the Testing section, `summary.json` has the same numbers for a script, and `report.html` has a slider over each pair of screenshots.
+
+- Only GET requests are compared. Check forms and other POSTs by hand.
+- For a page that needs a login, pass the session cookie: `--cookie "session=..."` (see "Testing Authenticated Endpoints with curl" in `AGENTS.md` for getting one).
+- Pass `--structure-only` to `compare` for pages whose text changes on every load, such as random authors: it compares tags, ids and classes only. Run without it first, so you see the real text differences.
+- Pass `--hide '<css selector>'` to both captures to drop something else that loads at random from the screenshots.
+- Screenshot changes thinner than 3 pixels are ignored as anti-aliasing, so a 1-2px border change shows only in the HTML diff.
+- The same commands compare testing with production: capture with `--base https://openlibrary.org` and with `--base https://testing.openlibrary.org` (add `--cookie "testing_access_key=..."` off the VPN).
 
 ## Tests to copy
 
