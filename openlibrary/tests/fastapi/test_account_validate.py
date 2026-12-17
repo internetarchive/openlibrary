@@ -108,6 +108,26 @@ def test_a_username_registered_on_archive_org(fastapi_client, accounts, ia_metad
     assert [str(r.url) for r in sent] == ["https://archive.org/metadata/@olduser"]
 
 
+@pytest.mark.parametrize("username", ["a/b?c", "x/../../details/y", "dots..name", "ab", "a" * 21, "élève", "name\n"])
+def test_a_username_signup_would_reject_is_not_looked_up_on_archive_org(fastapi_client, accounts, ia_metadata, username):
+    ol, _ = accounts
+    _, sent = ia_metadata
+
+    response = fastapi_client.get("/account/validate", params={"username": username})
+
+    assert response.json() == {"email": None, "username": None}
+    ol.get_by_username.assert_called_once_with(username)
+    assert sent == []
+
+
+def test_a_username_with_every_allowed_character_is_looked_up(fastapi_client, accounts, ia_metadata):
+    _, sent = ia_metadata
+
+    fastapi_client.get("/account/validate", params={"username": "Ab_9-z"})
+
+    assert [str(r.url) for r in sent] == ["https://archive.org/metadata/@Ab_9-z"]
+
+
 def _raise(error: Exception):
     def handler(request: httpx.Request) -> httpx.Response:
         raise error

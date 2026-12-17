@@ -49,6 +49,7 @@ from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
+from openlibrary.plugins.upstream.forms import vlogin
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils.dateutil import current_year
@@ -660,7 +661,8 @@ async def _ia_username_exists(username: str) -> bool | None:
 async def _validate_username(username: str) -> str | None:
     if await run_in_threadpool(OpenLibraryAccount.get_by_username, username):
         return _("Username unavailable")
-    if await _ia_username_exists(username):
+    # Only usernames signup accepts go into the archive.org URL: a "/", "?" or ".." would change the path it requests.
+    if vlogin.rexp.fullmatch(username) and await _ia_username_exists(username):
         return _("Username unavailable")
     return None
 
