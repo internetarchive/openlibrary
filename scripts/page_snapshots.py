@@ -34,8 +34,6 @@ import httpx
 from lxml import etree
 from lxml import html as lxml_html
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import sync_playwright
 
 ROOT = Path(".page-snapshots")
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
@@ -67,9 +65,10 @@ LOAD_IMAGES_JS = """async () => {
 }"""
 STRIP_ENV_BADGE_JS = "document.querySelectorAll('[class*=\"logo-txt--env-\"]').forEach(e => e.className = e.className.replace(/logo-txt--env-\\S+/g, ''))"
 
-# A pixel counts as changed when R+G+B differ by more than this. Changes thinner than
+# A pixel counts as changed when the brightness (luma, which weights green most and blue
+# least) of its per-channel difference exceeds this, out of 255. Changes thinner than
 # OPENING_SIZE pixels (anti-aliased text edges, subpixel shifts) are dropped before counting.
-PIXEL_THRESHOLD = 48
+PIXEL_THRESHOLD = 16
 OPENING_SIZE = 3
 # Changed pixels are grouped into regions on a grid of this many pixels.
 REGION_CELL = 24
@@ -87,7 +86,10 @@ class Result:
 
     @property
     def same(self) -> bool:
-        return self.a["status"] == self.b["status"] and self.a["final_path"] == self.b["final_path"] and not self.html_lines and not self.aria_lines
+        same_files = all(bool(self.a.get(key)) == bool(self.b.get(key)) for key in ("aria", "screenshot"))
+        return (
+            same_files and self.a["status"] == self.b["status"] and self.a["final_path"] == self.b["final_path"] and not self.html_lines and not self.aria_lines
+        )
 
 
 def slug(path: str) -> str:
@@ -176,6 +178,10 @@ def fetch_html(base: str, path: str, cookies: dict[str, str]) -> tuple[int, str,
 
 def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, hide: list[str], masks: list[str], screenshots: bool) -> dict[str, dict]:
     """Load each page in Chrome; save its accessibility tree and, unless turned off, a screenshot."""
+    # Imported here so the tests, which don't install Playwright, can import this module.
+    from playwright.sync_api import Error as PlaywrightError  # noqa: PLC0415
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
     hide_css = "".join(f"{selector} {{ display: none !important; }}" for selector in hide)
     host = urlsplit(base).hostname
     saved: dict[str, dict] = {}
@@ -235,13 +241,6 @@ def load(label: str) -> dict:
     return json.loads(index_file.read_text())["pages"]
 
 
-def font(size: int):
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:
-        return ImageFont.load_default()
-
-
 def pad_to(img: Image.Image, width: int, height: int) -> Image.Image:
     canvas = Image.new("RGB", (width, height), "white")
     canvas.paste(img, (0, 0))
@@ -278,7 +277,7 @@ def compare_images(a_file: Path, b_file: Path, labels: tuple[str, str], target: 
     width, height = max(a.width, b.width), max(a.height, b.height)
     a, b = pad_to(a, width, height), pad_to(b, width, height)
 
-    raw = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v * 3 > PIXEL_THRESHOLD else 0)
+    raw = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > PIXEL_THRESHOLD else 0)
     mask = raw.filter(ImageFilter.MinFilter(OPENING_SIZE)).filter(ImageFilter.MaxFilter(OPENING_SIZE))
     changed = mask.histogram()[255] / (width * height)
     boxes = changed_regions(mask)
@@ -297,7 +296,7 @@ def compare_images(a_file: Path, b_file: Path, labels: tuple[str, str], target: 
     for i, (panel, title) in enumerate(zip((a, b, overlay), titles)):
         x = i * (width + gap)
         sheet.paste(panel, (x, header))
-        draw.text((x + 8, 12), title, fill="black", font=font(24))
+        draw.text((x + 8, 12), title, fill="black", font=ImageFont.load_default(size=24))
 
     # Long pages make huge sheets; GitHub shows them scaled down anyway.
     if sheet.width > 2400:
@@ -320,6 +319,11 @@ def compare(args) -> None:
     a_dir, b_dir = ROOT / args.a, ROOT / args.b
     out_dir = ROOT / f"compare-{args.a}-vs-{args.b}"
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    missing = {args.a: [p for p in b_pages if p not in a_pages], args.b: [p for p in a_pages if p not in b_pages]}
+    for label, paths in missing.items():
+        for path in paths:
+            print(f"✗ {path}: not captured under {label!r}, so not compared")
 
     results = []
     for path in [p for p in a_pages if p in b_pages]:
@@ -347,12 +351,12 @@ def compare(args) -> None:
         if args.show_diff and (out_dir / f"{name}.diff").exists():
             print((out_dir / f"{name}.diff").read_text())
 
-    write_summary(out_dir, args, results)
+    write_summary(out_dir, args, results, missing)
     write_report(out_dir, args, results)
     print(f"Open {out_dir}/report.html; summary.md and the per-path images are for the pull request.")
 
 
-def write_summary(out_dir: Path, args, results: list[Result]) -> None:
+def write_summary(out_dir: Path, args, results: list[Result], missing: dict[str, list[str]]) -> None:
     mode = " (structure only)" if args.structure_only else ""
     lines = [
         f"Compared `{args.a}` with `{args.b}`{mode} using `scripts/page_snapshots.py`.",
@@ -364,6 +368,8 @@ def write_summary(out_dir: Path, args, results: list[Result]) -> None:
         status = str(r.a["status"]) if r.a["status"] == r.b["status"] else f"{r.a['status']} → {r.b['status']}"
         pixel_cell = f"{r.pixels:.2%} ({r.regions} regions)" if r.pixels is not None else "n/a"
         lines.append(f"| `{r.path}` | {status} | {r.html_lines} | {r.aria_lines} | {pixel_cell} |")
+    for label, paths in missing.items():
+        lines.extend(f"| `{path}` | not captured under `{label}` | | | |" for path in paths)
     (out_dir / "summary.md").write_text("\n".join(lines) + "\n")
 
 
