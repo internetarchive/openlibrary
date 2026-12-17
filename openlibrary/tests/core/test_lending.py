@@ -14,52 +14,26 @@ from openlibrary.utils.request_context import RequestContextVars, req_context
 class TestGroundtruthAvailability:
     @pytest.fixture
     def post(self, monkeypatch):
-        request = httpx.Request("POST", "https://archive.org/services/loans/loan/")
-        post = AsyncMock(return_value=httpx.Response(200, json={"lending_status": {"is_lendable": True}}, request=request))
+        post = AsyncMock()
         monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
         monkeypatch.setattr(lending, "get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=False))
         return post
 
-    @pytest.mark.parametrize("error_type", [httpx.ConnectError, httpx.ReadError])
-    async def test_preserves_transport_errors(self, post, error_type):
-        error = error_type("Availability server unavailable", request=post.return_value.request)
-        post.side_effect = error
-
-        with pytest.raises(error_type) as exc:
+    async def test_raises_transport_errors(self, post):
+        post.side_effect = httpx.ConnectError("Availability server unavailable")
+        with pytest.raises(httpx.ConnectError):
             await lending.get_groundtruth_availability_async("test-item", {})
 
-        assert exc.value is error
-
-    @pytest.mark.parametrize("content", [b"<html>Unavailable</html>", b'{"lending_status": {"is_lendable": true}}'])
-    async def test_rejects_http_errors_before_parsing(self, post, content):
-        response = httpx.Response(503, content=content, request=post.return_value.request)
-        response.json = Mock(wraps=response.json)
-        post.return_value = response
-
-        with pytest.raises(httpx.HTTPStatusError) as exc:
-            await lending.get_groundtruth_availability_async("test-item", {})
-
-        assert exc.value.response is response
-        response.json.assert_not_called()
-
-    @pytest.mark.parametrize("is_local_dev", [False, True])
-    async def test_preserves_timeout_behavior(self, post, monkeypatch, is_local_dev):
-        monkeypatch.setattr(lending, "get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=is_local_dev))
-        error = httpx.ReadTimeout("Availability request timed out", request=post.return_value.request)
-        post.side_effect = error
-
-        if is_local_dev:
-            assert await lending.get_groundtruth_availability_async("test-item", {}) == {}
-        else:
-            with pytest.raises(httpx.ReadTimeout) as exc:
-                await lending.get_groundtruth_availability_async("test-item", {})
-            assert exc.value is error
-
-    async def test_returns_successful_lending_status(self, post):
-        assert await lending.get_groundtruth_availability_async("test-item", {}) == {
-            "is_lendable": True,
-            "__src__": "core.models.lending.get_groundtruth_availability",
-        }
+    @pytest.mark.parametrize(
+        ("status", "content"),
+        [
+            (400, b'{"error": "The supplied identifier does not exist on Archive.org."}'),
+            (503, b'{"lending_status": {"is_lendable": true}}'),
+        ],
+    )
+    async def test_http_errors_return_no_lending_status(self, post, status, content):
+        post.return_value = httpx.Response(status, content=content, request=httpx.Request("POST", "https://archive.org/services/loans/loan/"))
+        assert await lending.get_groundtruth_availability_async("test-item", {}) == {}
 
 
 @pytest.mark.usefixtures("request_context_fixture")

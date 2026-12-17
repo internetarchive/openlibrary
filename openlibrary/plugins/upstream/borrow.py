@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
-import httpx
 import web
 from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
@@ -470,11 +469,7 @@ async def user_can_borrow_edition_async(user, edition) -> Literal["borrow", "bro
     patron is not eligible.
 
     """
-    try:
-        lending_st = await lending.get_groundtruth_availability_async(edition.ocaid, {})
-    except httpx.HTTPStatusError as exc:
-        logger.warning("Ground-truth availability failed for %s: HTTP %s", edition.ocaid, exc.response.status_code)
-        return False
+    lending_st = await lending.get_groundtruth_availability_async(edition.ocaid, {})
 
     book_is_lendable = lending_st.get("is_lendable", False)
     book_is_waitlistable = lending_st.get("available_to_waitlist", False)
