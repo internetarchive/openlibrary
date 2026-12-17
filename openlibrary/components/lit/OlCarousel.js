@@ -35,6 +35,8 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  *                                        page change, use {page} and {total} as placeholders
  *                                        (default: "Page {page} of {total}")
  * @prop {Boolean} showIndicators - When present, shows the page indicator bar (default: false)
+ * @prop {Number} startItem - Index of an item whose page the carousel opens on, without scrolling
+ *                             there or reporting a page change. Read once, on first render. Default: 0
  *
  * @fires ol-carousel-page-change - Fired once the scroller settles on a new page. detail:
  *     { page: Number, previousPage: Number, totalPages: Number } — previousPage lets
@@ -100,6 +102,7 @@ export class OlCarousel extends LitElement {
         labelGoToPage: { type: String, attribute: 'label-go-to-page' },
         labelPageAnnouncement: { type: String, attribute: 'label-page-announcement' },
         showIndicators: { type: Boolean, attribute: 'show-indicators' },
+        startItem: { type: Number, attribute: 'start-item' },
         _page: { type: Number, state: true },
         _totalPages: { type: Number, state: true },
         _columns: { type: Number, state: true },
@@ -421,6 +424,7 @@ export class OlCarousel extends LitElement {
         this.labelGoToPage = _('Go to page {page} of {total}');
         this.labelPageAnnouncement = _('Page {page} of {total}');
         this.showIndicators = false;
+        this.startItem = 0;
         this._page = 0;
         this._totalPages = 1;
         this._columns = 6;
@@ -525,6 +529,11 @@ export class OlCarousel extends LitElement {
         this._recalculate();
         this._applyTrackLayout();
         this._refreshGeometry();
+        if (this.startItem > 0) {
+            this._restoreAnchor(this.startItem);
+            // Opening on a page is not a move to it: nothing to announce or report.
+            this._lastEmittedPage = this._page;
+        }
         this._observeItems();
         // Capture phase (not a template binding) so a post-drag click dies
         // before it reaches a book link. Lives on our own shadow node, so it

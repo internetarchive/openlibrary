@@ -1,0 +1,35 @@
+{# The book page's Series section: one block per series that has other books to show. `work_series` is a list of WorkSeries. #}
+{% set shown = work_series | selectattr("has_other_books") | list %}
+{% if shown %}
+    <section class="work-series" aria-labelledby="work-series-title">
+        <h2 class="work-series__title" id="work-series-title">{{ _("Series") }}</h2>
+        {% for series in shown %}
+            <div class="work-series__block">
+                <div class="work-series__head">
+                    <h3 class="work-series__name">
+                        <a href="{{ series.edge.url }}">{{ series.edge.name }}</a>
+                    </h3>
+                    <span class="work-series__count">{{ ngettext("%(count)s book", "%(count)s books", series.books | length, count=series.books | length) }}</span>
+                    <a class="work-series__all" href="{{ series.edge.url }}">{{ _("See all") }}</a>
+                </div>
+                <ol-carousel label="{{ _('Books in %(series)s', series=series.edge.name) }}" gap="16" start-item="{{ series.current_index }}">
+                    {% for book in series.books %}
+                        {% set current = book.key == series.work_key %}
+                        <div class="work-series__book"
+                             {% if current %}aria-current="true"{% endif %}>
+                            <ol-book-cover deferred no-tip src="{{ book.cover_url or '' }}" book-title="{{ book.title }}" authors="{{ book.authors | join(', ') }}" href="{{ book.url }}">
+                                {{ book.shelf_button() }}
+                            </ol-book-cover>
+                            {% if book.position %}
+                                <span class="work-series__position">#{{ book.position }}</span>
+                            {% endif %}
+                            <a class="work-series__book-title"
+                               href="{{ book.url }}"
+                               title="{{ book.title }}">{{ book.short_title(series.edge.name) }}</a>
+                        </div>
+                    {% endfor %}
+                </ol-carousel>
+            </div>
+        {% endfor %}
+    </section>
+{% endif %}
