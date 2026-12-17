@@ -134,7 +134,7 @@ class TestListSeedsPost:
         assert response.status_code == int(status.split()[0])
         assert response.json() == {"detail": expected_detail}
 
-    @pytest.mark.parametrize("add", [["OL1X"], ["ol1w"], ["/works/OL1W", "OL1X"]])
+    @pytest.mark.parametrize("add", [["OL1X"], ["fooW"], ["/works/OL1W", "OL1X"]])
     def test_post_seeds_invalid_olid_returns_bad_request(self, fastapi_client, mock_authenticated_user, add):
         with patch("openlibrary.fastapi.lists.site") as mock_site_context:
             mock_list = MagicMock()

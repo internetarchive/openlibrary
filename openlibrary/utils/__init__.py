@@ -134,6 +134,10 @@ def find_olid_in_string(s: str, olid_suffix: str | None = None) -> str | None:
     return olid
 
 
+_OLID_KEY_PREFIXES = {"A": "authors", "W": "works", "M": "books", "L": "lists"}
+_olid_with_key_prefix_re = re.compile(r"OL\d+[AWML]")
+
+
 def olid_to_key(olid: str) -> str:
     """
     >>> olid_to_key('OL123W')
@@ -144,16 +148,13 @@ def olid_to_key(olid: str) -> str:
     '/books/OL123M'
     >>> olid_to_key("OL123L")
     '/lists/OL123L'
+    >>> olid_to_key(" ol123w ")
+    '/works/OL123W'
     """
-    typ = {
-        "A": "authors",
-        "W": "works",
-        "M": "books",
-        "L": "lists",
-    }.get(olid[-1:])
-    if not typ:
+    normalized = olid.strip().upper()
+    if not _olid_with_key_prefix_re.fullmatch(normalized):
         raise ValueError(f"Invalid olid: {olid}")
-    return f"/{typ}/{olid}"
+    return f"/{_OLID_KEY_PREFIXES[normalized[-1]]}/{normalized}"
 
 
 def extract_numeric_id_from_olid(olid):

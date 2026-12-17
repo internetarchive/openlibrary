@@ -228,7 +228,7 @@ class TestListsJsonPost:
         assert response.status_code == 409
         assert response.json() == {"detail": "Duplicate list"}
 
-    @pytest.mark.parametrize("seeds", [["OL1X"], ["ol1w"], [""], [{"foo": "bar"}], ["/works/OL1W", "OL1X"]])
+    @pytest.mark.parametrize("seeds", [["OL1X"], ["fooW"], [""], [{"foo": "bar"}], ["/works/OL1W", "OL1X"]])
     def test_invalid_seed_returns_bad_request(self, fastapi_client, mock_authenticated_user, seeds):
         current_site = Mock()
         current_site.get.return_value = object()
