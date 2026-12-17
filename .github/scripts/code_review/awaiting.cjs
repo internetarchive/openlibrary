@@ -48,15 +48,10 @@ async function mergesOnlyBase({ github, owner, repo, payload }) {
     return cmp.status === 'ahead' || cmp.status === 'identical';
 }
 
-// A PR into a branch other than the default one, such as another PR's branch.
-const stacked = payload => Boolean(payload.repository && payload.pull_request.base.ref !== payload.repository.default_branch);
-
 // Whether this push should start a review after the quiet period, and why not if it shouldn't.
 async function pushReview({ github, owner, repo, payload, settings, reviewedBefore }) {
     const cfg = settings.github_action_config;
     if (payload.action !== 'synchronize' || !cfg.handle_push_trigger) return 'push reviews are off';
-    // A review request on a stacked PR starts nothing (see code_review_action.yml's analyze job).
-    if (stacked(payload)) return 'the PR is stacked on another branch';
     // The first review is a maintainer's call (or auto_assign_reviewer.yml's): it is the spend gate.
     if (!reviewedBefore) return 'the PR has not been reviewed yet';
     if ((payload.pull_request.labels || []).some(l => l.name === 'Bot: No Automation')) return 'the PR has the Bot: No Automation label';
@@ -104,7 +99,6 @@ async function markAwaiting({ github, context, core, settings, runUrl, now = Dat
 
     let description = 'Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer.';
     if (!skip) description = waitingText(minutes, now);
-    else if (stacked(payload)) description = 'Stacked on another branch. Comment @openlibrary-bot review to review it.';
     else if (reviewedBefore) description = 'New commits since the last review. Re-request review from openlibrary-bot to review them.';
     await github.rest.repos.createCommitStatus({
         owner,
@@ -144,4 +138,18 @@ async function requestAfterQuiet({ github, context, core, minutes, sleep = ms =>
     core.info(`Requested a review from ${TEAM}.`);
 }
 
-module.exports = { markAwaiting, requestAfterQuiet, mergesOnlyBase };
+// Starts code_review_action.yml on the default branch for a PR stacked on another branch, so the
+// review runs the default branch's copy of the bot rather than the base branch's.
+async function dispatchStackedReview({ github, context, core }) {
+    const pr = context.payload.pull_request;
+    await github.rest.actions.createWorkflowDispatch({
+        owner: context.repo.owner,
+        repo: context.repo.repo,
+        workflow_id: 'code_review_action.yml',
+        ref: context.payload.repository.default_branch,
+        inputs: { pr_number: String(pr.number) }
+    });
+    core.info(`Dispatched a review of #${pr.number} on ${context.payload.repository.default_branch}.`);
+}
+
+module.exports = { markAwaiting, requestAfterQuiet, mergesOnlyBase, dispatchStackedReview };

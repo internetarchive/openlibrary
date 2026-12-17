@@ -25,10 +25,11 @@ from urllib.parse import quote, unquote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
 from openlibrary.accounts.model import HUMAN_CHECK_EXEMPT_PATHS, check_human_cookies
+from openlibrary.core import stats
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
@@ -114,6 +115,12 @@ def _human_check_response(request: Request) -> Response | None:
     nginx challenges suspicious requests only when they carry no cookies, and
     leaves checking the cookies to the app, so without this a bot skips the
     challenge by sending any ``vf`` cookie. A signature check, no I/O.
+
+    An unverifiable cookie fails open to the challenge rather than a hard 403: a
+    bad signature can't be told from a stale or mis-signed genuine one, so a 403
+    would lock the patron out permanently. Clearing the bad cookie (host-only, the
+    only scope the app sets it at) and re-challenging lets it degrade to
+    "re-verify" (recoverable), while still never serving it past the challenge.
     """
     if request.url.path in HUMAN_CHECK_EXEMPT_PATHS or req_context.get().is_recognized_bot:
         return None
@@ -121,13 +128,14 @@ def _human_check_response(request: Request) -> Response | None:
     check = check_human_cookies({name: unquote(value) for name, value in request.cookies.items()})
     if check.verified:
         return None
-    if check.spoofed:
-        response = PlainTextResponse("Forbidden", status_code=403, headers={"X-Abuse": "spoofed-cookie"})
-        response.delete_cookie(check.spoofed, secure=True, httponly=True)
-        return response
-    if request.headers.get("x-ol-verify-human") == "1":
+    if check.spoofed or request.headers.get("x-ol-verify-human") == "1":
         next_url = request.headers.get("x-request-uri") or request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        return RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
+        response = RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
+        if check.spoofed:
+            # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
+            stats.increment("ol.verify_human.spoofed_cookie")
+            response.delete_cookie(check.spoofed, secure=True, httponly=True)
+        return response
     return None
 
 
@@ -162,8 +170,9 @@ def _copy_headers(sub_response: Response, response: Response) -> None:
 class SitePageRoute(APIRoute):
     """Wraps a ``SitePage`` returned by the route in the site shell.
 
-    Before the route runs, it rejects forged ``vf`` and session cookies, as
-    web.py does for every page. After, it loads the user for the shell only if
+    Before the route runs, a forged ``vf`` or session cookie fails open: the
+    bad cookie is cleared and the request is 303-redirected to ``/verify_human``
+    rather than rejected, as web.py does for every page. After, it loads the user for the shell only if
     the route returned a ``SitePage`` (a redirect or an error needs none) and
     the request has a session, reusing ``CurrentUserDep``'s if the route took it. Headers and cookies set on
     FastAPI's injected ``Response`` are added to whatever the route returns (see

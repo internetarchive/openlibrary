@@ -1,0 +1,196 @@
+{# /search body. For the FastAPI endpoint (openlibrary/fastapi/work_search.py) and temporarily
+   the web.py handler (openlibrary/plugins/worksearch/code.py) until ops routes /search there in
+   production. Both render this file through render_work_search_body() in
+   openlibrary/plugins/worksearch/code.py, so the two pages can't drift.
+
+   Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
+   the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
+   quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
+   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None from web.py and for non-librarians),
+   passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
+   of them raises.
+#}
+{% from "search/searchbox.html.jinja" import searchbox %}
+{% from "search/sort_options.html.jinja" import sort_options %}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+{% from "LoadingIndicator.html.jinja" import loading_indicator %}
+{% from "SearchResultsWork.html.jinja" import search_result %}
+{% from "search/search_status.html.jinja" import search_status as search_status_notice %}
+{# Lazy-loaded Search Inside band. `exclude` holds ocaids already listed on the page, so the
+   band only adds books the results above don't show. #}
+{% macro fulltext_rescue(query, exclude=none) %}
+    <div id="fulltext-search-suggestion"
+         data-query="{{ query }}"
+         data-exclude="{{ ','.join(exclude or []) }}">
+        {{ loading_indicator(_("Checking Search Inside matches")) }}
+    </div>
+{% endmacro %}
+<div>
+    <div id="contentHead">
+        <h1>{{ _("Search Books") }}</h1>
+    </div>
+    <div id="contentBody">
+        {% if is_librarian %}
+            {% with total_books=search_response.num_found, criteria=quality_criteria %}
+                {% include "librarian_dashboard/data_quality_table.html.jinja" %}
+            {% endwith %}
+        {% endif %}
+        {% include "SearchNavigation.html.jinja" %}
+        <div class="search-controls">
+            <form method="get" action="/search" class="siteSearch search-row olform">
+                <label for="q" class="hidden">{{ _("Keywords") }}</label>
+                {{ searchbox(q=q_param, autofocus=True) }}
+                {% if is_librarian %}
+                    {# djlint:off H021 #}
+                    <div style="display: flex;
+                                justify-content: flex-end"
+                         title="{{ _('This is only visible to super librarians.') }}">
+                        <label style="padding: 4px; display: inline-block">
+                            <input type="checkbox"
+                                   data-solr-editions-toggle
+                                   {% if has_solr_editions_enabled %} checked="checked"{% endif %} />
+                            {{ _("Solr Editions") }}
+                        </label>
+                    </div>
+                    {# djlint:on #}
+                {% endif %}
+                {# `sticky` params are re-sent on submit, so a new query keeps the filters. #}
+                {% set sticky = [
+                    "sort",
+                    "author_facet",
+                    "language",
+                    "first_publish_year",
+                    "publisher_facet",
+                    "subject_facet",
+                    "person_facet",
+                    "place_facet",
+                    "time_facet",
+                    "public_scan_b",
+                    "has_fulltext",
+                    "public_scan",
+                    "print_disabled"
+                ] %}
+                {% for k, values in param.items() if k in sticky %}
+                    {% for v in (values if values is not string else [values]) %}
+                        <input type="hidden" name="{{ k }}" value="{{ v }}" />
+                    {% endfor %}
+                {% endfor %}
+            </form>
+            {# Current selections are wired client-side by SearchFilterBar.js, which seeds the
+               toggle/popover from the URL query so they stay in sync with the sidebar facets
+               across page loads. The readable-results count is computed server-side and rendered
+               into the sublabel here, so it's present on first paint with no async flash-in or
+               layout shift. Empty when there's nothing to count. #}
+            <div class="search-filter-row" id="search-filter-row">
+                <ol-toggle variant="button" label="{{ _('Readable Only') }}" accessible-label="{{ _('Filter by availability') }}" sublabel="{{ readable_count | commify if readable_count is not none else '' }}">
+                </ol-toggle>
+                <ol-select-popover label="{{ _('Language') }}" placeholder="{{ _('Search languages…') }}" unselected-heading="{{ _('Languages') }}" aria-label="{{ _('Filter by language') }}">
+                </ol-select-popover>
+                {# Result-shaping tools, not filters: same row, but pushed right. #}
+                {% if param and not search_response.error and search_response.docs %}
+                    <div class="search-filter-row__tools">
+                        {% if search_response.num_found > 1 %}
+                            {{ sort_options(sort_menu) }}
+                        {% endif %}
+                        {% if search_response.num_found > 0 %}
+                            {% with selected_layout=layout %}
+                                {% include "search/layout_options.html.jinja" %}
+                            {% endwith %}
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+            {# Availability and language chips are rendered server-side on the first paint; the
+               rest appear once the async facets request populates the bar. #}
+            <span class="selected-search-facets-container">{{ selected_facets_html }}</span>
+            {# num_found_exact is false only when Solr stopped counting early, making the total a
+               lower bound — say "over" rather than quote it. #}
+            {% if param and not search_response.error and search_response.docs %}
+                {# Count the docs actually rendered rather than assuming a full page: exact
+                   either way when num_found is, and still right when it isn't. #}
+                {% set range_start = (page - 1) * rows + 1 %}
+                {% set range_end = range_start + search_response.docs | length - 1 %}
+                {% set range_total = search_response.num_found | commify %}
+                {% if search_response.num_found_exact %}
+                    {% set results_stats = ngettext('%(start)s - %(end)s of %(total)s result', '%(start)s - %(end)s of %(total)s results', search_response.num_found, start=range_start, end=range_end, total=range_total) %}
+                {% else %}
+                    {% set results_stats = ngettext('%(start)s - %(end)s of over %(total)s result', '%(start)s - %(end)s of over %(total)s results', search_response.num_found, start=range_start, end=range_end, total=range_total) %}
+                {% endif %}
+                {# With author suggestions the count moves onto the "Books" heading row, where it
+                   sits next to the group it actually counts. #}
+                {% if not author_suggestions %}
+                    <div class="search-results-stats">{{ results_stats }}</div>
+                {% endif %}
+            {% endif %}
+        </div>
+        {# Only when edits are slow to reach search, so on a normal day nothing shows. #}
+        {% if param and search_status and search_status.state in ("behind", "stalled") %}
+            {{ search_status_notice(search_status, "notice") }}
+        {% endif %}
+        <!-- results -->
+        {% if search_response.error %}
+            {# The shell renders flash messages from the request's cookie, so a route can't add one
+               to its own response; the banner is part of the body instead. #}
+            <div class="flash-messages">
+                <div class="error"><span>{{ _("The search engine returned an error.") }}</span></div>
+            </div>
+            {% if is_admin and debug %}
+                <div class="ol-message ol-message--warning">
+                    <h3>{{ _("Solr Debugging:") }}</h3>
+                    {{ search_response.error.msg if search_response.error is mapping else search_response.error }}
+                    <hr>
+                    {{ _("Full URL:") }} <a href="{{ search_response.solr_select }}"
+    target="_blank"
+    rel="noopener noreferrer">{{ search_response.solr_select }}</a>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% if param and not search_response.docs %}
+            <div class="search-no-direct-match">
+                <p class="search-no-direct-match__message">{{ _("No matching books or authors") }}</p>
+                <ol-button variant="secondary" href="/books/add">
+                    {{ _("Add a new book") }}
+                </ol-button>
+            </div>
+            {{ fulltext_rescue(q) }}
+        {% elif param and not search_response.error and search_response.docs %}
+            <div class="resultsContainer search-results-container">
+                <div id="searchResults">
+                    {# When the query names an author, label the two result groups so the author row
+                       and the work list read as distinct sections. #}
+                    {% if author_suggestions %}
+                        <h2 class="search-results-section-label">{{ _("Authors") }}</h2>
+                        {% with authors=author_suggestions, urlsafe=urlsafe, coverstore_url=coverstore_url %}
+                            {% include "SearchAuthorSuggestion.html.jinja" %}
+                        {% endwith %}
+                        <h2 class="search-results-section-label">
+                            {{ _("Books") }}
+                            <span class="search-results-section-label__count">{{ results_stats }}</span>
+                        </h2>
+                    {% endif %}
+                    <ul class="list-books{% if layout == 'grid' %} list-books--grid{% endif %}">
+                        {% for result_row in result_rows %}{{ search_result(result_row) }}{% endfor %}
+                    </ul>
+                    {{ ol_pagination(page, total_pages) }}
+                    {# Only for weak results or passage-shaped queries (mirrors the modal's
+                       isPassageQuery), to bound FTS load. ?debug_fulltext=true forces it on. #}
+                    {% if q and (search_response.num_found <= 3 or passage_query or debug_fulltext) %}
+                        {{ fulltext_rescue(q, exclude=fulltext_exclude) }}
+                    {% endif %}
+                </div>
+                <!-- /results -->
+                <!-- facets -->
+                {{ facets_html }}
+                <!-- /facets -->
+            </div>
+            {% if search_response.time and is_admin %}
+                <div id="adminTiming" class="small sansserif clearfix">
+                    <a class="adminOnly"
+                       href="{{ search_response.solr_select }}"
+                       target="_blank"
+                       rel="noopener noreferrer">{{ _('Searching solr took %(count)s seconds', count="%.2f" % search_response.time) }}</a>
+                </div>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>

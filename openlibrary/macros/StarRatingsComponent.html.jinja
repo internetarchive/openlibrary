@@ -1,0 +1,14 @@
+{# A book's star rating and rating count. #}
+{% macro star_ratings(ratings_count, ratings_average, cls='', microdata=true) %}
+    {% set stats_decimal = ratings_average | float - ratings_average | int %}
+    <span {% if cls %} class="{{ cls }}"{% endif %}
+          {% if microdata %} itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating"{% endif %}>
+        {% if microdata %}
+            <meta itemprop="ratingValue" content="{{ ratings_average }}" />
+            <meta itemprop="ratingCount" content="{{ ratings_count }}" />
+        {% endif %}
+        {% for _star in range(ratings_average | int) %}<span class="star star--small" aria-hidden="true">★</span>{% endfor %}
+        {% if stats_decimal >= 0.5 and stats_decimal < 1 %}<span class="star star--half star--small" aria-hidden="true">★</span>{% endif %}
+        <span>{{ ngettext('%(average)s (%(count)s rating)', '%(average)s (%(count)s ratings)', ratings_count, average=ratings_average | format_decimal, count=ratings_count | commify) }}</span>
+    </span>
+{% endmacro %}

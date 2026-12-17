@@ -131,7 +131,7 @@ def test_layout_context_is_frozen():
             links=[],
             metatags=[],
             icon_sprite_url="",
-            days_registered_json='"visitor"',
+            days_registered="visitor",
             sentry=None,
             javascript_catalog_url=None,
         ),
@@ -314,7 +314,7 @@ def test_layout_build_head_defaults(request_context_fixture):
     assert head.description == ""
     assert head.links == []
     assert head.metatags == []
-    assert head.days_registered_json == '"visitor"'
+    assert head.days_registered == "visitor"
     assert head.sentry is None
     assert isinstance(head.canonical_url, str)
     assert isinstance(head.domain, str)

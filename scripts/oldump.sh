@@ -251,3 +251,5 @@ then
     # Remove the tmp sort dir after dump generation
 fi
 log "Done."
+# key=value, so log searches and dashboards can read it.
+log "job_summary job=monthly-data-dumps date=$yyyymmdd"

@@ -55,14 +55,16 @@ The files are kept for 90 days, the most GitHub allows on a public repo.
 ## Clearing them
 
 While a held-back part blocks, the PR's `code-review` check fails with "Feedback withheld for
-maintainer review." Once you've read it and decided it's fine, or dealt with it:
+maintainer review." and the PR has the `Needs: Held-back Review` label, so a label search lists
+every PR waiting on one. Once you've read it and decided it's fine, or dealt with it:
 
 ```sh
 scripts/show_held_back_findings.mjs 14858 --dismiss "Checked: the token is a test fixture"
 ```
 
 It dismisses each of the bot's reviews that still blocks on a held-back part, with your reason, and
-comments `@openlibrary-bot review` so the bot refreshes the check without reviewing again. You need
+comments `@openlibrary-bot review` so the bot refreshes the check and removes the label without
+reviewing again. You need
 permission to dismiss reviews, which maintainers have. The reason is public, so don't describe the
 concern in it. Dismissing the review on GitHub and commenting `@openlibrary-bot review` yourself does
 the same.

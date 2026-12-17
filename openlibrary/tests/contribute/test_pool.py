@@ -8,7 +8,7 @@ KEY = "contribute.test_pool"
 
 def use_memory_cache(monkeypatch):
     mc = MemoryCache()
-    monkeypatch.setattr(pool.olcache, "get_memcache", lambda: mc)
+    monkeypatch.setattr(pool.olcache, "shared_cache", lambda: mc)
     return mc
 
 

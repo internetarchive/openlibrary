@@ -57,7 +57,6 @@ describe('author merge page', () => {
     beforeEach(() => {
         global.fetch = vi.fn(() => Promise.resolve({ ok: true }));
         confirmFromTemplate.mockClear();
-        // jQuery's trigger('submit') ends in the native form.submit().
         submitForm = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     });
 
@@ -114,4 +113,21 @@ describe('author merge page', () => {
         await vi.waitFor(() => expect(submitForm).toHaveBeenCalledTimes(1));
         expect(global.fetch).not.toHaveBeenCalled();
     });
+});
+
+test('selecting a new primary updates the selected author rows', () => {
+    mount();
+    const rows = document.querySelectorAll('.entry.author');
+    const [previous, current, duplicate] = rows;
+    current.querySelector('input[name=master]').click();
+    expect(previous.classList.contains('master')).toBe(false);
+    expect(previous.querySelector('input[name=merge_key]').checked).toBe(false);
+    expect(current.classList.contains('master')).toBe(true);
+    expect(current.querySelector('input[name=merge_key]').checked).toBe(true);
+    const checkbox = duplicate.querySelector('input[name=merge_key]');
+    checkbox.click();
+    checkbox.click();
+    expect(duplicate.classList.contains('mergeSelection')).toBe(true);
+    checkbox.click();
+    expect(duplicate.classList.contains('mergeSelection')).toBe(false);
 });

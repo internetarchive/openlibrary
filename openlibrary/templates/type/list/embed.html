@@ -37,7 +37,7 @@ $def render_seed_count(seed_count):
                 <a href="$a.url()" class="results">$a.name</a>$cond(loop.last, "", ", ")
 
     $if list.description:
-        $:format(list.description)
+        $:format_user_text(list.description)
 
     <div class="mybooks-list"><ul id="listResults" class="list-books">
     $for seed in list.get_seeds(sort=True)[page*page_size:page*page_size+page_size]:

@@ -1,8 +1,6 @@
-"""`/tags` and `/tag/add` on FastAPI, and their web.py handlers.
+"""`/tags` and `/tag/add` on FastAPI.
 
-Both servers render the same Jinja templates until ops routes these paths to
-FastAPI in production. The shell around the pages is tested in
-`test_site_page.py`.
+The shell around the pages is tested in `test_site_page.py`.
 """
 
 import re
@@ -13,7 +11,6 @@ import pytest
 import web
 from fastapi.testclient import TestClient
 
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.tags import pages
 from openlibrary.plugins.upstream import addtag
 
@@ -184,24 +181,21 @@ def test_edit_form_fills_in_the_tag_and_its_delete_button(request_context_fixtur
     assert "By saving a change to this wiki" in body
 
 
-def test_webpy_tags_index_renders_the_same_body(monkeypatch, request_context_fixture):
+@pytest.mark.parametrize("is_editing", [False, True])
+def test_tag_form_requires_a_page_body(request_context_fixture, is_editing):
+    """The server answers an empty body with a bare 400, so the browser has to stop it first."""
     request_context_fixture(lang="en")
-    current_site = MagicMock()
-    current_site.things.return_value = ["/tags/OL1T"]
-    current_site.get_many.return_value = [tag_doc()]
-    monkeypatch.setattr(addtag, "site", MagicMock(get=MagicMock(return_value=current_site)))
-    for key, value in {"path": "/tags", "env": {"QUERY_STRING": "", "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
+    body = addtag.render_tag_form(is_editing=is_editing, key="/tags/OL1T")
 
-    result = addtag.tags_index().GET()
+    assert re.search(r'<textarea id="page_body" name="body" required>', body)
 
-    assert str(result) == render_jinja_template(
-        "type/tag/index.html.jinja",
-        tags=[tag_doc()],
-        page=1,
-        has_next=False,
-        tag_type=None,
-        tag_types=addtag.TAG_TYPES,
-        subject_tag_types=addtag.SUBJECT_SUB_TYPES,
-    )
-    assert result.title == "Tags"
+
+def test_delete_button_skips_the_form_validation(request_context_fixture):
+    """A tag made outside this form can have no Page Body, and the server deletes one without validating the form."""
+    request_context_fixture(lang="en")
+    body = addtag.render_tag_form(name="Horror", tag_type="genre", is_editing=True, key="/tags/OL1T", can_delete=True)
+
+    delete_button = re.search(r'<button[^>]*name="_delete"[^>]*>', body).group()
+    save_button = re.search(r'<button[^>]*name="_save"[^>]*>', body).group()
+    assert "formnovalidate" in delete_button
+    assert "formnovalidate" not in save_button

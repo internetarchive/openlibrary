@@ -27,8 +27,9 @@ $ asin = isbn_10 or None
 
 $ url = book.get_cover_url("S") or "/static/images/icons/avatar_book-sm.png"
 
-    <td class="book">
-      <span class="hidden sort-key">$edition_sort_key</span>
+$ filter_isbns = ' '.join(isbn for isbn in list(book.get('isbn_10') or []) + list(book.get('isbn_13') or []) + [isbn_10, isbn_13] if isbn)
+
+    <td class="book" data-sort="$edition_sort_key" data-isbns="$filter_isbns">
       <div class="cover">
           <a href="$book.url()"><img
             src="$url"
@@ -75,10 +76,6 @@ $ url = book.get_cover_url("S") or "/static/images/icons/avatar_book-sm.png"
             - $book.edition_name
         </div>
 
-	<div class="hidden">
-		$isbn_10 $isbn_13
-	</div>
-
       </div>
     </td>
 
@@ -90,8 +87,7 @@ $ url = book.get_cover_url("S") or "/static/images/icons/avatar_book-sm.png"
     $ else 'eeee')
     $ active = not (availability_class == 'zzzz')
 
-    <td class="icon read $('inact' if not active else '')">
-      <div class="hidden">$availability_class</div>
+    <td class="icon read $('inact' if not active else '')" data-sort="$availability_class">
       <div class="links">
         <ul class="read">
           $# render_first is only true on the book page for an edition.
