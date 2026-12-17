@@ -80,43 +80,27 @@ Each argument has one job:
    - **Every URL shape.** Work, edition and author pages redirect to a slug URL (`/works/OL1W` → `/works/OL1W/Title`), so the route must take `{id}/{slug}` too, and keep the redirects. The same applies to a trailing slash (`/advancedsearch/` redirects today).
    - **Every processor exemption.** Some web.py processors skip some paths. For example, web.py doesn't run the human-cookie check on `/verify_human`. `SitePageRoute` must skip the same paths. If web.py has a helper for a check (such as `is_safe_redirect`), call that helper instead of writing a second one.
 
-8. **The web.py handler: delete it now if you're sure, or leave it for a later sweep.** Production takes the path from the generated route list, which ships with the app (`conf/k8s/fastapi-routes.yaml`, `conf/haproxy/fastapi-routes-*.txt`; see #14384), so FastAPI serves it in the same deploy. You can delete the handler and the Templetor template in this change if you're confident the path can take the few minutes of a rolling deploy that may still send it to the old code. Leaving them is equally valid: they're small, they keep the page served through that window, and they can be swept up in one go later, once the path has run on FastAPI for a while. Until then, the web.py handler builds the same inputs and renders the same template, with the same title:
+8. **Delete the web.py handler in the same pull request.** Production takes the path from the generated route list, which ships with the app (`conf/k8s/fastapi-routes.yaml`, `conf/haproxy/fastapi-routes-*.txt`; see #14384). The deploy that ships the FastAPI route also points the gateway at it, so from then on web.py never receives the path and its handler is dead code. Delete the handler, its Templetor template, and anything only they used (sync wrappers, imports, `setup()` calls) in this change; don't leave them for a later sweep. If only some methods move (a page's GET, with its form's POST staying on web.py), delete only those methods.
 
-   ```python
-   def GET(self):
-       # Local imports: openlibrary.fastapi.search imports this module, and this handler is temporary.
-       from markupsafe import escape
-
-       from openlibrary.core.jinja import render_jinja_template
-       from openlibrary.fastapi.search import AdvancedSearchForm, SearchNav
-
-       params = web.input(_method="get")
-       form = AdvancedSearchForm.model_validate(dict(params))
-       body = render_jinja_template("search/advancedsearch.html.jinja", form=form, nav=SearchNav.from_query(web.ctx.path, params))
-       # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-       return web.template.TemplateResult(__body__=body, title=escape(_("Advanced Search")))
-   ```
-
-   A dependency that web.py also needs gets a second constructor taking plain values (`SearchNav.from_query(path, params)`), which `from_request` calls. When you delete the handler, delete the Templetor template with it. Check what else web.py answered under that handler first: it serves `/advancedsearch.json` (the HTML page) and redirects `/advancedsearch/`. Those 404 once it's gone, unless the haproxy entry matches the path as a prefix or the FastAPI route answers them.
+   Before you delete it, check what else web.py answered under that handler: `/advancedsearch` also serves `/advancedsearch.json` (the HTML page) and redirects `/advancedsearch/`. Those 404 once the handler is gone, unless the FastAPI route answers them (see step 7).
 
 ## Tests to copy
 
-`openlibrary/tests/fastapi/test_advancedsearch.py` has the three tests that every port needs. The fixtures they use are in `openlibrary/tests/fastapi/conftest.py`:
+`openlibrary/tests/fastapi/test_advancedsearch.py` has the two tests that every port needs. Its third, `test_webpy_handler_renders_the_fastapi_body`, compares the page with web.py's handler; a port that deletes the handler has nothing to compare against, so skip it. The fixtures they use are in `openlibrary/tests/fastapi/conftest.py`:
 
 - `site_page_app(*routers)` builds an app with your page router, logged in as the `x-user` header's user and with no infobase.
 - `webpy_leftovers` fills `web.ctx` and infogami's `context` with another request's state, every value containing `LEFTOVER`.
 - `fetch_concurrently(app, requests)` sends requests at once, so they interleave.
 
-The three tests:
+The two tests:
 
 - **Isolation.** Run interleaved requests with `webpy_leftovers` set, and check each page shows only its own query and never `LEFTOVER`. This proves the page body reads nothing from the thread-locals. Don't stub any part of the page body here, or the test can't see what it reads. The shell's own isolation (user, flash messages, language) is tested once, in `openlibrary/tests/fastapi/test_site_page.py`.
-- **Parity.** While the web.py handler exists and renders the same page body as FastAPI, the two bodies for the same query are identical (`test_webpy_handler_renders_the_fastapi_body` in `test_advancedsearch.py`). Skip this test when the pull request deletes the web.py handler, or when the handler keeps rendering its own template, so the two bodies can't be compared by calling it. Say in the Testing section how you compared the page with web.py instead.
 - **Inputs.** Escaping, fallbacks, repeated and unknown params.
 
 ## Pull requests
 
 - Port one path per pull request. Name it "Serve /path from FastAPI".
-- Write "Closes #N" when the pull request moves the whole path, and "Part of #N" when the issue covers several paths. A later sweep that deletes leftover web.py handlers doesn't reopen anything.
+- Write "Closes #N" when the pull request moves the whole path, and "Part of #N" when the issue covers several paths.
 - In the Testing section, say how you compared your page with web.py, and list any differences you found.
 - Put each fix in its own commit, and explain it in the description (see [A port changes nothing the user can see](#a-port-changes-nothing-the-user-can-see)).
 - Keep it in draft until it's ready for review.
