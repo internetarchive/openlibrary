@@ -1,19 +1,14 @@
 """`/lists` HTML landing page on FastAPI.
 
-It renders `lists/home.html.jinja`, as does the web.py handler until ops routes
-/lists to FastAPI in production. The shell around the page is tested in
+It renders `lists/home.html.jinja`. The shell around the page is tested in
 `test_site_page.py`; these test the page's own body.
 """
 
 import pytest
 from fastapi.testclient import TestClient
 
-from infogami.utils.context import context
-from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.fastapi.lists import pages
-from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary import lists_landing
-from openlibrary.plugins.openlibrary.lists_landing import landing_context
 
 BLURB = "One book for each month of the year."
 
@@ -74,23 +69,6 @@ def test_lists_page_tells_a_member_without_lists_how_to_start(client, sections, 
 
     assert "made a list yet." in html
     assert '<a class="ol-section__link" href="/people/ada/lists">' not in html
-
-
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, sections, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    # web.py's request sets up the icon macro; outside it, stub what the page draws with.
-    monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: "")
-    monkeypatch.setitem(context, "bodyclass", [])
-    monkeypatch.delitem(context, "cssfile", raising=False)  # unset, as at the start of a request
-    monkeypatch.setattr(legacy_lists, "get_current_user", lambda: None)
-
-    result = legacy_lists.lists_home().GET()
-
-    assert result.title == "Lists"  # web.py's layout reads the title from here
-    assert context.cssfile == "lists-home"
-    assert context.bodyclass == ["full-width"]
-    assert str(result) == render_jinja_template("lists/home.html.jinja", **landing_context(None))
 
 
 def test_lists_page_does_not_read_webpy_ctx(client, sections, webpy_leftovers):

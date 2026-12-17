@@ -374,9 +374,9 @@ def _otp_error(operation: str, code: str, service_ip: str = "", email: str = "",
     on top.
 
     The log line is the point. Requests to these endpoints fan out across
-    ol-web0..3 behind haproxy, so without a greppable record naming the
-    `service_ip` the request actually presented, there is no way to tell which
-    head served a given call or why it was refused.
+    many web pods, so without a greppable record naming the `service_ip` the
+    request actually presented, there is no way to tell which pod served a
+    given call or why it was refused.
     """
     web.ctx.status = OTP_ERROR_STATUS.get(code, "400 Bad Request")
     logger.warning(
@@ -436,7 +436,7 @@ class otp_service_issue(delegate.page):
         # Logged so an issue can be correlated with its later redeem. `service_ip`
         # is an ingredient of the OTP's HMAC, so when a redeem fails with
         # otp_mismatch, comparing this value against the redeem's is the first
-        # thing worth checking — and requests fan across ol-web0..3, so without a
+        # thing worth checking — and requests fan across many web pods, so without a
         # log line there is nothing to compare.
         logger.info(
             "otp issue ok: service_ip=%r email=%s ip=%r sendmail=%s",
@@ -796,9 +796,6 @@ class account_ia_email_forgot(delegate.page):
         body = render_jinja_template("account/email/forgot-ia.html.jinja", email=email, err=err)
         # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
         return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
-
-    def GET(self):
-        return self.render_page()
 
     def POST(self):
         i = web.input(email="", password="")
@@ -1368,54 +1365,6 @@ class account_waitlist(delegate.page):
 #
 #     def GET(self, path):
 #         return render.notfound(path, create=False)
-
-
-class account_verify_human(delegate.page):
-    """Endpoint for human verification challenge.
-
-    GET renders the challenge page; POST sets a signed cookie and returns JSON.
-    TODO: Retire once production routes /verify_human to FastAPI (``openlibrary/fastapi/account.py``).
-    """
-
-    path = "/verify_human"
-
-    # Cookie expires in 30 days
-    VERIFICATION_COOKIE_EXPIRES_SECONDS = 30 * 24 * 60 * 60
-
-    def GET(self):
-        # Local imports: this handler is temporary.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-        from openlibrary.core.jinja import render_jinja_template
-
-        next_url = web.input(next="/").next
-        # Only allow same-origin redirects
-        if not is_safe_redirect(next_url):
-            next_url = "/"
-        stats.increment("ol.verify_human.challenged")
-        context.disable_analytics = True
-        body = render_jinja_template("verify_human.html.jinja", next_url=next_url)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Human Verification")))
-
-    def POST(self):
-        from openlibrary.accounts.model import create_verification_cookie_value
-
-        cookie_value = create_verification_cookie_value()
-
-        web.setcookie(
-            "vf",
-            cookie_value,
-            expires=self.VERIFICATION_COOKIE_EXPIRES_SECONDS,
-            secure=True,
-            httponly=True,
-        )
-
-        stats.increment("ol.verify_human.verified")
-
-        web.header("Content-Type", "application/json")
-        return json.dumps({"success": True})
 
 
 def as_admin(f):

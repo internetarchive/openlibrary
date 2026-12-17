@@ -401,8 +401,7 @@ def _get_changes_v1_raw(query: dict[str, str | int], revision: int | None = None
         v.created = v.created.isoformat()
         v.author = v.author and v.author.key
 
-        # XXX-Anand: hack to avoid too big data to be stored in memcache.
-        # v.changes is not used and it contributes to memcache bloat in a big way.
+        # Omit unused change data to keep cached history entries small.
         v.changes = "[]"
 
     return versions
@@ -433,7 +432,7 @@ def _get_changes_v2_raw(query: dict[str, str | int], revision: int | None = None
     return [c.dict() for c in changes]
 
 
-# XXX-Anand: disabled temporarily to avoid too much memcache usage.
+# XXX-Anand: disabled temporarily to avoid too much cache usage.
 # _get_changes_v2_raw = cache.background_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
 
 
@@ -1257,55 +1256,6 @@ def websafe(text: str) -> str:
         return web.safestr(text)
     else:
         return _websafe(text)
-
-
-import memcache
-
-from openlibrary.plugins.upstream import adapter
-from openlibrary.utils import olmemcache
-from openlibrary.utils.olcompress import OLCompressor
-
-
-class UpstreamMemcacheClient:
-    """Wrapper to memcache Client to handle upstream specific conversion and OL specific compression.
-    Compatible with memcache Client API.
-    """
-
-    def __init__(self, servers):
-        self._client = memcache.Client(servers)
-        compressor = OLCompressor()
-        self.compress = compressor.compress
-
-        def decompress(*args, **kw) -> str:
-            d = json.loads(compressor.decompress(*args, **kw))
-            return json.dumps(adapter.unconvert_dict(d))
-
-        self.decompress = decompress
-
-    def get(self, key: str | None):
-        key = adapter.convert_key(key)
-        if key is None:
-            return None
-
-        try:
-            value = self._client.get(web.safestr(key))
-        except memcache.Client.MemcachedKeyError:
-            return None
-
-        return value and self.decompress(value)
-
-    def get_multi(self, keys):
-        keys = [adapter.convert_key(k) for k in keys]
-        keys = [web.safestr(k) for k in keys]
-
-        d = self._client.get_multi(keys)
-        return {str(adapter.unconvert_key(k)): self.decompress(v) for k, v in d.items()}
-
-
-if config.get("upstream_memcache_servers"):
-    olmemcache.Client = UpstreamMemcacheClient  # type: ignore[assignment, misc]
-    # set config.memcache_servers only after olmemcache.Client is updated
-    config.memcache_servers = config.upstream_memcache_servers  # type: ignore[attr-defined]
 
 
 def _get_recent_changes():

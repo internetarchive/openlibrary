@@ -23,8 +23,7 @@ infobase_config_file: infobase.yml
 
 ia_access_secret: foobar
 
-# No memcached, as in production: every cache is in the valkey service.
-memcache_servers: []
+# Local Valkey is shared by the web processes and scripts.
 async_cache_url: redis://valkey:6379/
 infobase_cache_to_valkey: true
 
