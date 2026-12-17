@@ -718,6 +718,20 @@ def test_tag_deploy_pushes_the_deploy_commit_without_a_clone(run):
     assert any(f"fetch -q --depth=1 https://github.com/internetarchive/openlibrary.git {SHA}" in c for c in calls)
 
 
+@pytest.mark.parametrize("software_version", ["", "unknown", "0123456789ab"])
+def test_tag_command_refuses_a_missing_running_commit(software_version, run):
+    rc, out, calls = run('DEPLOY_SHA=""; tag_deploy() { step tag; }; step() { echo "$*" >> "$SSH_LOG"; }; yes | tag_command', jq_answer=software_version)
+    assert rc == 1, out
+    assert "didn't give a commit SHA" in out
+    assert "tag" not in calls
+
+
+def test_tag_command_tags_the_running_commit_once_confirmed(run):
+    rc, out, calls = run('DEPLOY_SHA=""; tag_deploy() { echo "tag $DEPLOY_SHA" >> "$SSH_LOG"; }; yes | tag_command', jq_answer=SHA)
+    assert rc == 0, out
+    assert calls == [f"tag {SHA}"]
+
+
 def test_tag_deploy_keeps_an_existing_deploy_tag(run):
     rc, out, calls = run('DEPLOY_TAG=deploy-test; git() { echo "git $*" >> "$SSH_LOG"; }; tag_deploy')
     assert rc == 0, out

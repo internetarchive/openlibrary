@@ -450,6 +450,25 @@ tag_deploy() {
     echo "$(green ✓) Tagged ${DEPLOY_SHA:0:12} as $DEPLOY_TAG and production."
 }
 
+# `deploy.sh tag`. Without DEPLOY_SHA, offers the commit openlibrary.org says it runs; never
+# master's head, which tag_deploy would otherwise resolve an empty DEPLOY_SHA to.
+tag_command() {
+    if [ -z "$DEPLOY_SHA" ]; then
+        DEPLOY_SHA=$(curl -s https://openlibrary.org/status.json | jq -r '.software_version // empty')
+        if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "$(red "[Error] openlibrary.org/status.json didn't give a commit SHA ('$DEPLOY_SHA').")"
+            echo "To tag a specific commit: DEPLOY_SHA=<full sha> $0 tag"
+            return 1
+        fi
+        ask confirm N "Tag ${DEPLOY_SHA:0:12}, which openlibrary.org says it runs, as $DEPLOY_TAG and production? [y/N]..."
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            echo "Not tagging. To tag another commit: DEPLOY_SHA=<full sha> $0 tag"
+            return 1
+        fi
+    fi
+    tag_deploy
+}
+
 tag_release() {
     LATEST_TAG_NAME=$(git ls-remote --tags --refs https://github.com/internetarchive/openlibrary.git 'deploy-*' | sed 's|.*refs/tags/||' | sort | tail -n 1)
     echo "$(bold "[Now] Generate release: https://github.com/internetarchive/openlibrary/releases/new?tag=$LATEST_TAG_NAME")"
@@ -1467,15 +1486,7 @@ elif [ "$1" == "warm" ]; then
     start_nexus_warm "$OLBASE_DIGEST"
     wait_nexus_warm
 elif [ "$1" == "tag" ]; then
-    if [ -z "$DEPLOY_SHA" ]; then
-        DEPLOY_SHA=$(curl -s https://openlibrary.org/status.json | jq -r '.software_version // empty')
-        ask confirm N "Tag ${DEPLOY_SHA:0:12}, which openlibrary.org says it runs, as $DEPLOY_TAG and production? [y/N]..."
-        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-            echo "Not tagging. To tag another commit: DEPLOY_SHA=<full sha> $0 tag"
-            exit 1
-        fi
-    fi
-    tag_deploy
+    tag_command
 elif [ "$1" == "vms" ]; then
     deploy_vms
 elif [ "$1" == "k8s" ]; then
