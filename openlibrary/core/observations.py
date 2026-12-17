@@ -1,16 +1,16 @@
 """Module for handling patron observation functionality"""
 
 from collections import defaultdict, namedtuple
+from functools import cache
 from typing import Literal
 
-from infogami import config
 from infogami.utils.view import public
 from openlibrary.core.async_db import fetch_all, fetch_one, fetch_val
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import DATE_ONE_MONTH_AGO, DATE_ONE_WEEK_AGO
 
-from . import cache, db  # noqa: TID251
+from . import db  # noqa: TID251
 
 ObservationIds = namedtuple("ObservationIds", ["type_id", "value_id"])
 ObservationKeyValue = namedtuple("ObservationKeyValue", ["key", "value"])
@@ -495,11 +495,8 @@ OBSERVATIONS = {
     ]
 }
 
-cache_duration = config.get("observation_cache_duration") or 86400
-
 
 @public
-@cache.memoize(engine="valkey", key="observations", expires=cache_duration)
 def get_observations():
     """
     Returns a dictionary of observations that are used to populate forms for patron feedback about a book.
@@ -600,7 +597,7 @@ def convert_observation_ids(id_dict):
     return {k: v for (k, v) in conversion_results.items() if len(v)}
 
 
-@cache.memoize(engine="valkey", key="all_observation_types_and_values", expires=cache_duration)
+@cache
 def _get_all_types_and_values():
     """
     Returns a dictionary of observation types and values mappings.  The keys for the

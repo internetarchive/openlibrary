@@ -10,9 +10,16 @@ WORKDIR /openlibrary
 
 COPY --chown=openlibrary:openlibrary requirements*.txt ./
 USER root
-# olbase has no node: it only ships the built frontend
-COPY scripts/install_nodejs.sh ./
-RUN ./install_nodejs.sh && rm ./install_nodejs.sh
+# olbase has no node: it only ships the built frontend. Copied from the image olbase's
+# assets stage builds with, so it comes through the registry mirror, not apt, which
+# testing can't reach. Both images are Debian trixie; node also needs libatomic,
+# which olbase lacks.
+COPY --from=node:26-slim /usr/local/bin/node /usr/local/bin/
+COPY --from=node:26-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+COPY --from=node:26-slim /usr/lib/*-linux-gnu/libatomic.so.1 /usr/local/lib/
+RUN ldconfig \
+ && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 RUN uv pip install -r requirements_test.txt
 

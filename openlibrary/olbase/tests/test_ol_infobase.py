@@ -2,8 +2,9 @@ from unittest.mock import MagicMock
 
 from infogami.infobase import cache
 from openlibrary.core.infobase_cache import Client
+from openlibrary.core.legacy_docs import fix_table_of_contents
 from openlibrary.plugins import ol_infobase
-from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
+from openlibrary.plugins.ol_infobase import OLIndexer
 
 
 class TestOLIndexer:

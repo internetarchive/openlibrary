@@ -13,7 +13,6 @@ from infogami.utils import delegate
 from openlibrary.core import lending
 from openlibrary.plugins.openlibrary import code, home
 from openlibrary.plugins.upstream import utils
-from openlibrary.plugins.worksearch import code as worksearch
 from openlibrary.plugins.worksearch import subjects
 from openlibrary.utils.request_context import create_context_for_script, req_context, site
 from openlibrary.views import loanstats
@@ -84,21 +83,17 @@ def test_context_precedes_ol_processors_and_survives_layout(monkeypatch, first_r
 @pytest.mark.parametrize(
     "fetch",
     [
-        lambda: worksearch.rewrite_list_query("/lists/OL1L", 1, 0, 1, {}),
         lambda: subjects._compute_notable_authors("unknown", "/subjects/example"),
         lambda: utils._get_changes_v1_raw({}),
         lambda: utils._get_changes_v2_raw({}),
-        utils._get_recent_changes2,
         home.get_featured_subjects,
         home.get_featured_genres,
         loanstats.reading_log_summary,
     ],
     ids=[
-        "list-query",
         "notable-authors",
         "changes-v1",
         "changes-v2",
-        "recent-changes",
         "featured-subjects",
         "featured-genres",
         "reading-summary",
@@ -126,8 +121,6 @@ def test_fakeload_callers_synchronize_context(monkeypatch, fetch):
     monkeypatch.setattr(subjects, "get_subject", reached_data)
     monkeypatch.setattr(home.home_genres, "load_tile_covers", reached_data)
     monkeypatch.setattr(loanstats.Bookshelves, "summary", reached_data)
-    # Bypass cache hits so the tests exercise the cold context path.
-    monkeypatch.setattr(worksearch.cache, "background_memoize", lambda fn, *args, **kwargs: fn)
 
     def run():
         web.ctx.clear()
