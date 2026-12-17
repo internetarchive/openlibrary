@@ -3,7 +3,7 @@
 Infobase (``site.get()``) stays the only writer, and handles every read this module
 doesn't. A typed ``site.get().things()`` call runs synchronously on the event loop and
 does a lot of work before its one indexed query: two in-process JSON round trips and
-about two memcache lookups per property of the type (#14078). ``things()`` here runs
+about two cache lookups per property of the type (#14078). ``things()`` here runs
 the same query against the same tables, awaited, with the type schema and ids looked
 up once per process.
 """

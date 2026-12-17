@@ -16,7 +16,7 @@ Apache Solr 10 is Open Library's search index. It powers all search pages, the P
 OL database (postgres/infobase)
     │
     │  solr-updater daemon (scripts/solr_updater/solr_updater.py)
-    │  reads the transaction table (default) or the Infobase log → extract changed OL keys
+    │  reads the transaction table → extract changed OL keys
     ▼
 openlibrary/solr/update.py → update_keys()
     │  runs updaters in order: EditionSolrUpdater → WorkSolrUpdater → AuthorSolrUpdater → ListSolrUpdater
@@ -30,7 +30,7 @@ openlibrary/solr/utils.py → solr_update()
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```
 
-**solr-updater state files**: the Infobase source stores its log offset (`YYYY-MM-DD:N`) in `STATE_FILE`; the database source (`--source database`) stores its offset (last transaction id and admin force-update request) next to it with a `.transactions-offset.json` suffix. On startup the daemon resumes from its own file, or replays from the beginning of the other source's day if that ran more recently. See [the solr-updater section of index.md](index.md#the-solr-updater-daemon).
+**solr-updater state file**: the daemon saves its offset (last transaction id and admin force-update request) as JSON in `STATE_FILE` (`solr-update.transactions-offset.json`; `solr-next-update.offset` for `solr-next-updater`) and resumes from it on startup. A date written there by hand sets where it starts. See [the solr-updater section of index.md](index.md#the-solr-updater-daemon).
 
 **End-to-end latency**: solr-updater polls with 0–5s latency; Solr's `autoSoftCommit.maxTime` is **60000ms in production**. Combined: **~60–65 seconds** from an OL edit to appearing in search in the happy path.
 
@@ -207,7 +207,7 @@ curl "http://localhost:8983/solr/openlibrary/select?q=frankenstein&rows=3&wt=jso
 
 ### solr-updater daemon
 
-`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (default, `scripts/solr_updater/transaction_log.py`) or the Infobase `/log/{offset}` (`--source infobase`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
+`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (`scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts it.
 
 **OSP data**: `osp_totals.db` (Open Syllabus Project citation counts) is used by `WorkSolrBuilder` to populate `osp_count`. It is opt-in: when `OSP_DUMP=1` is set (production does), the solr-updater and `make reindex-solr` download it from IA to `/solr-updater-data/osp_totals.db`. Local dev leaves it unset, so `osp_count` stays empty and startup skips the download. To work on OSP sorting or notable authors locally, run `docker compose run --rm -e OSP_DUMP=1 home make reindex-solr`.
 
@@ -289,10 +289,9 @@ Editions are nested Solr documents within their parent work. To access them:
 
 ### Trending fields
 
-Written by `trending_updater.py` (parallel daemon):
-- `trending_score_hourly_0` through `_23` — pageviews per hour (rolling 24h)
-- `trending_score_daily_0` through `_6` — daily scores (rolling 7 days)
-- `trending_z_score` — Z-score for trend detection
+Written hourly by `trending_updater.py`, from user views in the page view store:
+- `trending_score_hourly_sum` — views in the last 24 hours
+- `trending_z_score` — how far that is above the work's usual day over the last 7 days
 - `weekly_demand` — demand weight per edition, computed by Trending code for [core-vitals](../analytics/core-vitals.md) CVS
 - `weighted_usefulness` — demand × usefulness, used in CVS numerator
 - `trending_score_weekly_sum` — summed to produce `total_demand` for CVS denominator
@@ -327,10 +326,10 @@ All are `indexed=false, stored=false` — not searchable or retrievable, used on
 | `openlibrary/plugins/worksearch/schemes/authors.py` | `AuthorSearchScheme` |
 | `openlibrary/plugins/worksearch/schemes/editions.py` | `EditionSearchScheme` |
 | `openlibrary/fastapi/search.py` | FastAPI endpoint definitions: `/search.json`, `/search/carousels.json`, etc. |
-| `scripts/solr_updater/solr_updater.py` | solr-updater daemon — reads the Infobase log or the `transaction` table |
+| `scripts/solr_updater/solr_updater.py` | solr-updater daemon — reads the `transaction` table |
 | `scripts/solr_updater/trending_updater.py` | Writes trending scores into Solr |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker) |
-| `docker/ol-solr-updater-start.sh` | Entrypoint for `solr-updater` container; starts both daemons |
+| `docker/ol-solr-updater-start.sh` | Entrypoint for `solr-updater` container; starts `solr_updater.py` |
 
 ---
 
@@ -405,7 +404,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 ## Related Processes
 
 - **solr-updater** — long-running daemon; see [[infrastructure]] for deployment and supervision
-- **trending_updater** — parallel daemon writing trending scores; also managed by [[infrastructure]]
+- **trending_updater** — hourly job writing trending scores from the page view store
 - **Full reindex** — Jenkins job using `scripts/solr_builder/`; production uses ReplicationHandler leader/follower (followers poll leader every 60s post-commit)
 - **Imports** — newly created/updated editions from [imports](../imports/README.md) must propagate through the solr-updater to appear in search
 - **Lending** — `ebook_access` enum values come from [lending](../lending/README.md) availability data embedded at index time
@@ -458,7 +457,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 
 - **`AVAILABILITY_TO_PARAMS` and `constants.js` must stay in sync** — both encode the mapping from UI filter names to Solr `fq` clauses. Editing one without the other causes availability filters to silently mismatch between front-end and back-end.
 
-- **solr-updater offset file loss** — if `/solr-updater-data/solr_state` is lost or corrupted, the updater must restart from scratch or a manually-specified known offset. This has happened during container restarts where the volume was not persisted.
+- **solr-updater offset file loss** — if the offset file in `/solr-updater-data` is lost or corrupted, the updater restarts from the beginning of today. To choose where it starts, write a date (`2026-11-03`) to the offset file before starting it. This has happened during container restarts where the volume was not persisted.
 
 - **Schema changes require a full reindex** — adding a new field to `managed-schema.xml` doesn't backfill existing documents. The new field only appears on newly indexed documents until a full reindex runs.
 
@@ -504,7 +503,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 - [lending](../lending/README.md) — `ebook_access` enum values reflect availability data from the lending system
 - [imports](../imports/README.md) — new editions created by imports must be indexed by solr-updater to appear in search
 - [[tags]] — Work subjects → Solr `subject_facet`, `person_facet`, etc.
-- [[infrastructure]] — solr-updater and trending_updater are supervised processes; production Solr cluster is IA-managed
+- [[infrastructure]] — solr-updater is a supervised process; production Solr cluster is IA-managed
 
 **Depended on by:**
 - All search pages (HTML and JSON API)

@@ -1,8 +1,6 @@
 """Async caches (cashews) for FastAPI code, so a cached route can stay ``@nonblocking``.
 
-``cache`` is shared: an in-process "mem://" cache until ``configure()`` points it at the ``async_cache_url``
-setting, which is Valkey in Kubernetes. Processes outside Kubernetes can't reach Valkey, so anything they read,
-write or invalidate stays in memcached (``openlibrary.core.cache``).
+``cache`` uses the configured Valkey URL or a process-local backend.
 
 ``local_cache`` is always in-process: enough for a value that few processes use and that is cheap to compute
 once per process. It can also go on top of ``cache``, to keep a value served while Valkey is unreachable.

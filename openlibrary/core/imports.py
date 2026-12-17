@@ -264,8 +264,8 @@ class Batch(web.storage):
         ]
 
     @staticmethod
-    def _insert_items(items: list[dict]) -> None:
-        """Insert normalized rows in one statement, leaving duplicate keys alone."""
+    def _insert_items(items: list[dict]) -> int:
+        """Insert normalized rows in one statement, leaving duplicate keys alone, and return how many were inserted."""
         columns = ("batch_id", "ia_id", "status", "data", "submitter")
         values = []
         params = {}
@@ -275,7 +275,7 @@ class Batch(web.storage):
             params.update({f"{column}_{index}": item.get(column, "pending" if column == "status" else None) for column in columns})
 
         oldb = db.get_db()
-        oldb.query(
+        return oldb.query(
             f"""
             INSERT INTO import_item ({", ".join(columns)})
             VALUES {", ".join(values)}
@@ -284,25 +284,25 @@ class Batch(web.storage):
             vars=params,
         )
 
-    def add_items(self, items: list[str] | list[dict]) -> None:
+    def add_items(self, items: list[str] | list[dict]) -> int:
         """
         :param items: either a list of `ia_id`  (legacy) or a list of dicts
             containing keys `ia_id` and book `data`. In the case of
             the latter, `ia_id` will be of form e.g. "isbn:1234567890";
             i.e. of a format id_type:value which cannot be a valid IA id.
+        :return: how many were added; items already in import_item are skipped
         """
         if not items:
-            return None
+            return 0
 
         logger.info("batch %s: adding %d items", self.name, len(items))
 
         items = self.dedupe_items(self.normalize_items(items))
-        if items:
-            self._insert_items(items)
-
-            logger.info("batch %s: added %d items", self.name, len(items))
-
-        return None
+        if not items:
+            return 0
+        added = self._insert_items(items)
+        logger.info("batch %s: added %d items", self.name, added)
+        return added
 
     def retry_failed(self) -> int:
         """Re-queue this batch's failed items, returning how many were re-queued.
@@ -581,7 +581,7 @@ class Stats:
     @classmethod
     def get_count(cls, status=None, use_cache=False):
         return (
-            cache.memcache_memoize(
+            cache.background_memoize(
                 cls._get_count,
                 "imports.get_count",
                 timeout=5 * 60,
@@ -618,13 +618,13 @@ class Stats:
     @classmethod
     def get_count_by_date_status(cls, ndays=10, use_cache=False):
         if use_cache:
-            date_counts = cache.memcache_memoize(
+            date_counts = cache.background_memoize(
                 cls._get_count_by_date_status,
                 "imports.get_count_by_date_status",
                 timeout=60 * 60,
             )(ndays=ndays)
             # Don't cache today
-            date_counts[0] = cache.memcache_memoize(
+            date_counts[0] = cache.background_memoize(
                 cls._get_count_by_date_status,
                 "imports.get_count_by_date_status_today",
                 timeout=60 * 3,
@@ -652,7 +652,7 @@ class Stats:
     @classmethod
     def get_books_imported_per_day(cls, use_cache=False):
         return (
-            cache.memcache_memoize(
+            cache.background_memoize(
                 cls._get_books_imported_per_day,
                 "import_stats.get_books_imported_per_day",
                 timeout=60 * 60,

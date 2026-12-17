@@ -600,7 +600,7 @@ class AmazonCreatorsAPI:
 
 
 @cache.memoize(
-    engine="memcache",
+    engine="valkey",
     key="get_amazon_metadata_async",
     expires=dateutil.WEEK_SECS,
     cacheable=lambda key, value: value is not None,
@@ -619,7 +619,7 @@ async def get_amazon_metadata_async(
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
     server with a shared per-loop httpx client (see ``get_async_session``) so
-    it never blocks the event loop. Results are cached for a week (in memcache, or Valkey per ``memoize_to_valkey``);
+    it never blocks the event loop. Results are cached for a week in Valkey;
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
     not cached, so the next call retries — matching the historical "only the
     value None will cause re-cache" behaviour.

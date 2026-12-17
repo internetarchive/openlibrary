@@ -57,7 +57,7 @@ async def get_top_languages(
 # so the Solr queries never run for every request at once (#14427).
 @async_cache.local_cache.early(ttl="2h", early_ttl="1h")
 async def get_language_summary() -> dict[str, Any]:
-    """The language counts, and each language's ``(name, {ui_lang: translated_name})``, read without memcache or infobase."""
+    """The language counts, and each language's ``(name, {ui_lang: translated_name})``, read without Valkey or infobase."""
     work_counts, ebook_counts, languages = await asyncio.gather(
         get_all_language_counts("work"),
         get_all_language_counts("edition", ebook_access="borrowable"),

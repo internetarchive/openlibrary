@@ -33,8 +33,7 @@ def nonblocking[F: Callable[..., Any]](endpoint: F) -> F:
 
     and none of these, which block:
 
-    - memcache, including ``cache.memoize`` (an async one too, unless ``memoize_to_valkey`` routes it to Valkey),
-      ``get_memcache()`` and ``shared_cache()`` (the clients are sync)
+    - synchronous cache calls such as ``shared_cache().get()`` or sync ``cache.memoize``
     - infobase: ``site.get()`` and web.py's site object, ``get_current_user()``, ``accounts.find``
     - the legacy database (``db.get_db()``) and ``async_bridge.run``
     - template rendering (Jinja or Templetor), file reads, ``requests``

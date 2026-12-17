@@ -1,0 +1,74 @@
+{#- /stats/readinglog. Takes `page` (ReadingLogPage) and `top_days`. Built in openlibrary/fastapi/readinglog_stats.py. -#}
+{% from "stats/activity.html.jinja" import bars_table, cards_and_chart, top_table with context %}
+<div id="contentHead" class="tasks-stats__head">
+    <h1>{{ _("Reading Log Stats") }}</h1>
+</div>
+<div id="contentBody"
+     class="tasks-stats"
+     data-activity-url="/stats/readinglog.json">
+    {{ cards_and_chart(page.cards) }}
+    <div class="tasks-stats__panels">
+        <section class="tasks-stats__panel tasks-stats__panel--wide">
+            <h2>{{ _("Net change by shelf") }}</h2>
+            <p class="tasks-stats__note">
+                {{ _("How much each shelf grew or shrank in a day. Unlike the counts above, this takes in books moved to another shelf and books taken off.") }}
+            </p>
+            <p class="tasks-stats__figures tasks-stats__net-legend"></p>
+            <div class="tasks-stats__canvas">
+                <canvas data-chart="net"
+                        role="img"
+                        aria-label="{{ _('Chart of how much each reading log shelf grew or shrank') }}"></canvas>
+            </div>
+        </section>
+        <section class="tasks-stats__panel tasks-stats__panel--wide">
+            <h2>{{ _("Average rating") }}</h2>
+            <p class="tasks-stats__note">{{ _("The average of the star ratings given in each period.") }}</p>
+            <div class="tasks-stats__canvas">
+                <canvas data-chart="average"
+                        role="img"
+                        aria-label="{{ _('Chart of the average star rating given over time') }}"></canvas>
+            </div>
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("Books on each shelf") }}</h2>
+            <p class="tasks-stats__figures">
+                <span>{{ _("People with a reading log: <b>%(count)s</b>", count=page.readers) | safe }}</span>
+            </p>
+            {{ bars_table(page.shelves, _("Shelf"), _("Books")) }}
+        </section>
+        <section class="tasks-stats__panel">
+            <h2>{{ _("All star ratings") }}</h2>
+            <p class="tasks-stats__figures">
+                <span>{{ _("Ratings: <b>%(count)s</b>", count=page.ratings) | safe }}</span>
+                <span>{{ _("People rating: <b>%(count)s</b>", count=page.raters) | safe }}</span>
+                <span>{{ _("Average: <b>%(average)s</b>", average=page.average) | safe }}</span>
+            </p>
+            {{ bars_table(page.stars, _("Rating"), _("Ratings")) }}
+        </section>
+        {% if page.top.want_to_read %}
+            <section class="tasks-stats__panel">
+                <h2>{{ _("Most wanted, last %(days)s days", days=top_days) }}</h2>
+                {{ top_table(page.top.want_to_read, _("Book"), _("Added")) }}
+            </section>
+        {% endif %}
+        {% if page.top.already_read %}
+            <section class="tasks-stats__panel">
+                <h2>{{ _("Most read, last %(days)s days", days=top_days) }}</h2>
+                {{ top_table(page.top.already_read, _("Book"), _("Added")) }}
+            </section>
+        {% endif %}
+        {% if page.top.rated %}
+            <section class="tasks-stats__panel">
+                <h2>{{ _("Most rated, last %(days)s days", days=top_days) }}</h2>
+                {{ top_table(page.top.rated, _("Book"), _("Ratings")) }}
+            </section>
+        {% endif %}
+    </div>
+    <ul class="tasks-stats__note tasks-stats__fine-print">
+        <li>
+            {{ _("The reading log keeps no history, so the daily counts are read from when each book was shelved or rated. A book moved since counts on the shelf it's on now, and one taken off isn't counted, so older days read a little low.") }}
+        </li>
+        <li>{{ _("Counts are gathered every hour, so today's figures fill in as the day goes on. Totals and the most shelved books are counted once a day.") }}</li>
+        <li>{{ _("Counts start on the day they were first gathered, so longer ranges may begin partway through.") }}</li>
+    </ul>
+</div>

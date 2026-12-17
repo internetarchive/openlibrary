@@ -83,7 +83,7 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 `openlibrary/fastapi/` — 20 files, active migration. Covers: account, lists, books, search, importapi, checkins, reading goals, partials, merge_authors, internal APIs. Most traffic still flows through web.py.
 
 ### Background jobs
-No async job queue. All background work is cron scripts in `scripts/`, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic; a failed cron fails silently unless cron_wrapper catches it. See [[infrastructure]].
+No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and [[infrastructure]].
 
 ### Bots
 `internetarchive/openlibrary-bots` — separate repo of cleanup bots built on [[ol-client]].
@@ -94,8 +94,8 @@ No async job queue. All background work is cron scripts in `scripts/`, wrapped b
 
 **What it does:**
 1. Receives `GET /isbn/{identifier}` (ISBN-10, ISBN-13, or B* ASIN) from the main OL app
-2. Checks Memcache for `amazon_product_{isbn_13}` — returns `{"status": "success", "hit": {...}}` if found
-3. On cache miss: enqueues the identifier in a `PriorityQueue`; background `AmazonLookupWorker` thread batches up to 10 items, calls `AmazonCreatorsAPI.get_products()`, stores results in Memcache (1-week TTL)
+2. Checks its on-disk product cache (in-memory if the disk path can't be opened) for `amazon_product_{isbn_13}` — returns `{"status": "success", "hit": {...}}` if found
+3. On cache miss: enqueues the identifier in a `PriorityQueue`; background `AmazonLookupWorker` thread batches up to 10 items, calls `AmazonCreatorsAPI.get_products()`, stores results in that cache (1-week TTL)
 4. Falls back to Google Books API for ISBN-13-only identifiers that Amazon misses
 5. Also stages found books for import via `Batch.add_items(name="amz")`
 
@@ -163,7 +163,7 @@ make test                # All tests
 
 ## Performance
 
-Infogami object reads go through `openlibrary/core/cache.py` (Memcache). FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
+Infobase document reads use the Valkey document cache when `infobase_cache_to_valkey` is enabled. They read from Postgres on a cache miss or when document caching is disabled. FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
 
 ## Related Processes
 
@@ -185,7 +185,7 @@ Infogami object reads go through `openlibrary/core/cache.py` (Memcache). FastAPI
 
 ## Dependencies
 
-**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Memcache — see [[infrastructure]]
+**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Valkey — see [[infrastructure]]
 **Depended on by:** all other domains — they all sit on top of this routing and type system.
 
 ## Provisioning / Services

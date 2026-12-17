@@ -8,14 +8,16 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 from openlibrary.config import load_config
 from openlibrary.core.ia import get_candidate_ocaids
 from openlibrary.core.imports import Batch
+from openlibrary.utils.job_metrics import JobMetrics
 
 
-def add_new_scans(date: dt.date) -> None:
+def add_new_scans(date: dt.date, metrics: JobMetrics) -> None:
     items = list(get_candidate_ocaids(date))
     batch_name = f"new-scans-{date.year:04}{date.month:02}"
     batch = Batch.find(batch_name) or Batch.new(batch_name)
     batch.add_items(items)
-    print(f"job_summary job=import-new-scans date={date} items={len(items)}", flush=True)
+    metrics.inc("items", len(items))
+    metrics.summary(date=date)
 
 
 if __name__ == "__main__":
@@ -25,4 +27,5 @@ if __name__ == "__main__":
     parser.add_argument("--date", type=dt.date.fromisoformat, default=yesterday, help="Day the scans were finalized (YYYY-MM-DD); default yesterday")
     args = parser.parse_args()
     load_config(args.openlibrary_config)
-    add_new_scans(args.date)
+    with JobMetrics("import-new-scans") as metrics:
+        add_new_scans(args.date, metrics)

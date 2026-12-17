@@ -31,8 +31,26 @@ def test_connect_to_pg_uses_infobase_settings_and_swaps_the_database(monkeypatch
     assert connected == [infobase, infobase | {"db": "coverstore"}]
 
 
-def test_write_to_statsd_without_a_server_sends_nothing(monkeypatch):
+def test_participation_scores_become_labelled_values():
     from openlibrary.admin import vitals
+    from openlibrary.utils.job_metrics import JobMetrics
 
-    monkeypatch.setattr(vitals, "create_stats_client", lambda: False)
-    vitals.write_to_statsd({"star_ratings": 1})
+    metrics = JobMetrics("test")
+    vitals.record_participation(
+        {
+            "star_ratings": 4,
+            "distinct_star_ratings": 3,
+            "list_counts": 2,
+            "reading_logs": {"want_to_read": 7},
+            "distinct_reading_logs": {"want_to_read": 5},
+        },
+        metrics,
+    )
+
+    assert metrics.render().splitlines() == [
+        'ol_job_value{cronjob="test",name="participation",distinct="false",kind="star_ratings"} 4',
+        'ol_job_value{cronjob="test",name="participation",distinct="true",kind="star_ratings"} 3',
+        'ol_job_value{cronjob="test",name="participation",distinct="false",kind="lists"} 2',
+        'ol_job_value{cronjob="test",name="participation",distinct="false",kind="reading_logs",shelf="want_to_read"} 7',
+        'ol_job_value{cronjob="test",name="participation",distinct="true",kind="reading_logs",shelf="want_to_read"} 5',
+    ]

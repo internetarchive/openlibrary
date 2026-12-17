@@ -12,7 +12,5 @@ pages = APIRouter(route_class=SitePageRoute)
 
 @pages.get("/about/team")
 async def team() -> SitePage:
-    # TODO: Retire the web.py `team` handler (it still serves /about/team in
-    # production) once production routes /about/team here.
     body = render_jinja_template("about/index.html.jinja")
     return SitePage(body, page=PageMeta(title=_("The Open Library Team"), cssfile="team"))

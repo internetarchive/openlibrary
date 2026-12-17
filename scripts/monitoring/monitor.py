@@ -65,7 +65,7 @@ def submit_promoted_counts(
     GraphiteEvent.submit_many(events, GRAPHITE_URL)
 
 
-@limit_server(["ol-web*", "ol-covers1"], scheduler)
+@limit_server(["ol-covers1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 def log_workers_cur_fn():
     """Logs the state of the gunicorn workers."""

@@ -8,7 +8,6 @@ from bs4 import BeautifulSoup
 from infogami.utils import macro
 from openlibrary.core import cache, lending
 from openlibrary.core.jinja import render_jinja_macro
-from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
@@ -60,12 +59,9 @@ class TestGetAvailability:
         # Cleanup
         req_context.reset(token)
 
-    @pytest.fixture(params=["memcache", "valkey"])
-    def availability_cache(self, request, monkeypatch):
-        if request.param == "valkey":
-            monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
-            monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
-        return {"memcache": cache.memcache_cache, "valkey": cache.valkey_cache}[request.param]
+    @pytest.fixture
+    def availability_cache(self):
+        return cache.valkey_cache
 
     def test_cache(self, availability_cache):
         mock_get = AsyncMock()
@@ -118,10 +114,10 @@ class TestGetAvailability:
             assert mock_get.call_count == 2
             assert mock_get.call_args[1]["params"]["identifier"] == "bar"
             assert r3 == {"foo": foo_expected, "bar": bar_expected}
-            assert availability_cache.get(cache.build_memcache_key("lending.get_availability", "identifier", "bar")) == bar_expected
+            assert availability_cache.get(cache.build_cache_key("lending.get_availability", "identifier", "bar")) == bar_expected
 
     def test_an_async_caller_off_the_bridge_reads_the_cache(self, availability_cache):
-        key = cache.build_memcache_key("lending.get_availability", "identifier", "foo")
+        key = cache.build_cache_key("lending.get_availability", "identifier", "foo")
         availability_cache.set(key, {"status": "open", "identifier": "foo"})
         with patch("openlibrary.core.ia.get_async_session") as session:
             assert asyncio.run(lending.get_availability_async("identifier", ["foo"])) == {"foo": {"status": "open", "identifier": "foo"}}
@@ -249,6 +245,33 @@ def test_get_loan_queries_ia_once(monkeypatch):
 
     assert lending.get_loan("foo00bar") == ("loan", {"identifier": "foo00bar"})
     mock_api.get_loan.assert_called_once_with("foo00bar")
+
+
+@pytest.mark.asyncio
+async def test_find_loans_async_posts_with_the_async_client(monkeypatch):
+    response = Mock()
+    response.json.return_value = {"result": [{"identifier": "foo00bar"}]}
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
+    monkeypatch.setattr(lending.ia.session, "post", Mock(side_effect=AssertionError("sync client used")))
+
+    assert await lending.ia_lending_api.find_loans_async(userid="@reader") == [{"identifier": "foo00bar"}]
+    assert post.await_args.kwargs["data"]["method"] == "loan.query"
+    assert post.await_args.kwargs["data"]["userid"] == "@reader"
+
+
+@pytest.mark.asyncio
+async def test_get_loans_of_user_async_rehydrates_the_cache(monkeypatch):
+    monkeypatch.setattr(lending.OpenLibraryAccount, "get_by_username", Mock(return_value=SimpleNamespace(itemname="@reader")))
+    find_loans = AsyncMock(return_value=[{"identifier": "foo00bar"}])
+    monkeypatch.setattr(lending.ia_lending_api, "find_loans_async", find_loans)
+    monkeypatch.setattr(lending.Loan, "from_ia_loan", staticmethod(lambda d: {"ocaid": d["identifier"]}))
+    cache_set = Mock()
+    monkeypatch.setattr(lending.get_cached_loans_of_user, "cache_set", cache_set)
+
+    assert await lending.get_loans_of_user_async("/people/reader") == [{"ocaid": "foo00bar"}]
+    find_loans.assert_awaited_once_with(userid="@reader")
+    assert cache_set.call_args.args[:3] == (("/people/reader",), {}, [{"ocaid": "foo00bar"}])
 
 
 @pytest.mark.usefixtures("request_context_fixture")

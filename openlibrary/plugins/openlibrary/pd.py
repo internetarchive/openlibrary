@@ -73,9 +73,9 @@ def make_pd_org_query() -> list:
 
 
 def cached_pd_org_query() -> list:
-    mc = cache.memcache_memoize(make_pd_org_query, "pd-org-query", timeout=DAY_SECS, engine="valkey")
+    mc = cache.background_memoize(make_pd_org_query, "pd-org-query", timeout=DAY_SECS)
     if not (results := mc() or []):
-        mc.memcache_delete_by_args()
+        mc.cache_delete_by_args()
         mc()
     return results
 

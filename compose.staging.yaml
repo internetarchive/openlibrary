@@ -19,6 +19,8 @@ services:
       - OL_DEPLOYMENT_NAME=testing
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
       - OL_ASYNC_CACHE_URL=redis://valkey:6379/
+      # Production edits cannot invalidate this instance of Valkey.
+      - OL_INFOBASE_CACHE_TO_VALKEY=false
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -50,6 +52,8 @@ services:
       - OL_DEPLOYMENT_NAME=testing
       - OL_CONFIG=/olsystem/etc/openlibrary.yml
       - OL_ASYNC_CACHE_URL=redis://valkey:6379/
+      # Production edits cannot invalidate this instance of Valkey.
+      - OL_INFOBASE_CACHE_TO_VALKEY=false
       - PIP_INDEX_URL=${PIP_INDEX_URL:-}
     env_file:
       - ./.env.local
@@ -59,9 +63,6 @@ services:
       - ol-build:/openlibrary/static/build
       - .:/openlibrary
 
-
-  memcached:
-    restart: unless-stopped
 
   valkey:
     restart: unless-stopped
