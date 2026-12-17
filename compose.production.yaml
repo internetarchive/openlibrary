@@ -301,7 +301,6 @@ services:
       - OL_SOLR_BASE_URL=http://ol-solr1:8983/solr/openlibrary
       - OL_SOLR_NEXT=true
       - STATE_FILE=solr-next-update.offset
-      - TRENDING_OFFSET_FILE=trending-next-update.offset
       - OSP_DUMP=1
       - OL_SENTRY_ENVIRONMENT=testing
     volumes:

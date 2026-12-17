@@ -207,7 +207,7 @@ curl "http://localhost:8983/solr/openlibrary/select?q=frankenstein&rows=3&wt=jso
 
 ### solr-updater daemon
 
-`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (`scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
+`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (`scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts it.
 
 **OSP data**: `osp_totals.db` (Open Syllabus Project citation counts) is used by `WorkSolrBuilder` to populate `osp_count`. It is opt-in: when `OSP_DUMP=1` is set (production does), the solr-updater and `make reindex-solr` download it from IA to `/solr-updater-data/osp_totals.db`. Local dev leaves it unset, so `osp_count` stays empty and startup skips the download. To work on OSP sorting or notable authors locally, run `docker compose run --rm -e OSP_DUMP=1 home make reindex-solr`.
 
@@ -289,10 +289,9 @@ Editions are nested Solr documents within their parent work. To access them:
 
 ### Trending fields
 
-Written by `trending_updater.py` (parallel daemon):
-- `trending_score_hourly_0` through `_23` — pageviews per hour (rolling 24h)
-- `trending_score_daily_0` through `_6` — daily scores (rolling 7 days)
-- `trending_z_score` — Z-score for trend detection
+Written hourly by `trending_updater.py`, from user views in the page view store:
+- `trending_score_hourly_sum` — views in the last 24 hours
+- `trending_z_score` — how far that is above the work's usual day over the last 7 days
 - `weekly_demand` — demand weight per edition, computed by Trending code for [core-vitals](../analytics/core-vitals.md) CVS
 - `weighted_usefulness` — demand × usefulness, used in CVS numerator
 - `trending_score_weekly_sum` — summed to produce `total_demand` for CVS denominator
