@@ -1,7 +1,7 @@
 """Tests for the shared /borrow logic and its legacy web.py adapter."""
 
 from contextlib import ExitStack
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
@@ -45,7 +45,7 @@ class TestMutatingActionsArePostOnly:
         """Drive handle_borrow() for a logged-in patron who holds a loan, with
         every external collaborator mocked, and return (result, s3_loan_api)."""
         user = MagicMock(key="/people/reader")
-        user.has_borrowed.return_value = False
+        user.has_borrowed_async = AsyncMock(return_value=False)
         account = MagicMock(itemname="ia_item")
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
         edition.url.return_value = "/books/OL1M/Some_Title"
@@ -104,7 +104,7 @@ class TestBorrowInvalidatesPatronCaches:
     )
     def test_the_cached_entry_is_removed(self, action, memoized_name):
         user = MagicMock(key="/people/reader")
-        user.has_borrowed.return_value = False
+        user.has_borrowed_async = AsyncMock(return_value=False)
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M", title="Some Title")
         edition.url.return_value = "/books/OL1M/Some_Title"
         memoized = cache.background_memoize(lambda user_key: [], key_prefix=f"test.{memoized_name}")
@@ -168,7 +168,7 @@ class TestBorrowPostCore:
     def test_lending_limit_hit_returns_flash_and_redirect_to_key(self):
         # A real key: the borrow clears this reader's cached home page section, keyed by username.
         user = MagicMock(key="/people/reader")
-        user.has_borrowed.return_value = False
+        user.has_borrowed_async = AsyncMock(return_value=False)
         account = MagicMock(itemname="ia_item")
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
         edition.url.return_value = "/books/OL1M/Some_Title"
@@ -193,6 +193,36 @@ class TestBorrowPostCore:
         assert result.url == "/books/OL1M"
         assert result.flash is not None
         assert result.flash[0] == "error"
+
+    def test_successful_borrow_awaits_the_loan_lookup_and_redirects_to_the_reader(self):
+        user = MagicMock(key="/people/reader")
+        user.has_borrowed_async = AsyncMock(return_value=False)
+        edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
+        edition.url.return_value = "/books/OL1M/Some_Title"
+        loans = [{"book": "/books/OL1M", "_key": "loan-ocaid123"}]
+
+        with (
+            patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
+            patch("openlibrary.book_providers.get_book_provider", return_value=None),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_availability_async", return_value={}),
+            patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=user),
+            patch("openlibrary.plugins.upstream.borrow.OpenLibraryAccount.get_by_email", return_value=MagicMock(itemname="ia_item")),
+            patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"s3_key": "x"}),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"),
+            patch("openlibrary.plugins.upstream.borrow.home_member"),
+            patch("openlibrary.plugins.upstream.borrow.stats"),
+            patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"),
+            patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", side_effect=AssertionError("sync lookup used")),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user_async", return_value=loans) as get_loans,
+            patch("openlibrary.plugins.upstream.borrow.make_bookreader_auth_link", return_value="https://archive.org/reader") as auth_link,
+        ):
+            mock_site.get.return_value.get.return_value = edition
+            result = borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
+
+        assert result == borrow.BorrowRedirect("https://archive.org/reader")
+        get_loans.assert_awaited_once_with("/people/reader")
+        assert auth_link.call_args.args[0] == "loan-ocaid123"
 
 
 class TestProviderBorrow:
