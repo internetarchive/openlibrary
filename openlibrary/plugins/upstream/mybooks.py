@@ -21,7 +21,7 @@ from openlibrary.accounts.model import (
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
-from openlibrary.core.cache import memcache_memoize
+from openlibrary.core.cache import background_memoize
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
@@ -871,7 +871,7 @@ class ActivityFeed:
     @classmethod
     def get_cached_pub_sub_feed(cls, username):
         five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
+        mc = background_memoize(
             cls.get_pub_sub_feed,
             key_prefix="mybooks.pubsub.feed",
             timeout=five_minutes,
@@ -893,7 +893,7 @@ class ActivityFeed:
                 return user and user.preferences().get("public_readlog", "no") == "yes"
             return False
 
-        logged_books = Bookshelves.get_recently_logged_books(
+        logged_books = Bookshelves.get_recently_logged_books_sync(
             shelf_ids=[
                 Bookshelves.PRESET_BOOKSHELVES["Want to Read"],
                 Bookshelves.PRESET_BOOKSHELVES["Currently Reading"],
@@ -915,7 +915,7 @@ class ActivityFeed:
     @classmethod
     def get_cached_trending_feed(cls, username):
         five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
+        mc = background_memoize(
             cls.get_trending_feed,
             key_prefix="mybooks.trending.feed",
             timeout=five_minutes,

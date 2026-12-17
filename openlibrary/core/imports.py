@@ -581,7 +581,7 @@ class Stats:
     @classmethod
     def get_count(cls, status=None, use_cache=False):
         return (
-            cache.memcache_memoize(
+            cache.background_memoize(
                 cls._get_count,
                 "imports.get_count",
                 timeout=5 * 60,
@@ -618,13 +618,13 @@ class Stats:
     @classmethod
     def get_count_by_date_status(cls, ndays=10, use_cache=False):
         if use_cache:
-            date_counts = cache.memcache_memoize(
+            date_counts = cache.background_memoize(
                 cls._get_count_by_date_status,
                 "imports.get_count_by_date_status",
                 timeout=60 * 60,
             )(ndays=ndays)
             # Don't cache today
-            date_counts[0] = cache.memcache_memoize(
+            date_counts[0] = cache.background_memoize(
                 cls._get_count_by_date_status,
                 "imports.get_count_by_date_status_today",
                 timeout=60 * 3,
@@ -652,7 +652,7 @@ class Stats:
     @classmethod
     def get_books_imported_per_day(cls, use_cache=False):
         return (
-            cache.memcache_memoize(
+            cache.background_memoize(
                 cls._get_books_imported_per_day,
                 "import_stats.get_books_imported_per_day",
                 timeout=60 * 60,

@@ -356,7 +356,7 @@ def test_cached_section_is_served_until_the_shelves_change(request_context_fixtu
 
     version = ["v1"]
     with (
-        patch.object(home_member.cache, "get_memcache", return_value=Memcache()),
+        patch.object(home_member.cache, "shared_cache", return_value=Memcache()),
         patch.object(home_member.Bookshelves, "reading_log_version", side_effect=lambda username: version[0]),
     ):
 

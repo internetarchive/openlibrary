@@ -73,11 +73,10 @@ def test_defaults_fill_gaps(config_file):
     assert config.db_parameters == {"host": "db", "dbn": "postgres", "db": "coverstore"}
 
 
-def test_ol_database_and_memcache_stay_unconfigured(config_file):
+def test_ol_database_stays_unconfigured(config_file):
     load_config(config_file("data_root: /var/lib/coverstore\n"))
 
     assert not hasattr(config, "ol_db_parameters")
-    assert not hasattr(config, "ol_memcache_servers")
     assert not oldb.is_supported()
 
 
@@ -108,14 +107,12 @@ def test_main_apps_sentry_dsn_is_not_coverstores(monkeypatch, config_file):
 
 def test_lists_and_proxy_from_env_vars(monkeypatch, config_file):
     monkeypatch.setenv("OL_HTTP_PROXY", "http://user:pass@proxy:3128")
-    monkeypatch.setenv("OL_MEMCACHE_SERVERS", '["mem0:11211", "mem1:11211"]')
     monkeypatch.setenv("COVERSTORE_NO_PROXY_ADDRESSES", '["localhost", ".archive.org"]')
     monkeypatch.setenv("COVERSTORE_BLOCKED_COVERS", "[5731973]")
 
     load_config(config_file(YAML))
 
     assert config.get("http_proxy") == "http://user:pass@proxy:3128"
-    assert config.ol_memcache_servers == ["mem0:11211", "mem1:11211"]
     assert config.no_proxy_addresses == ["localhost", ".archive.org"]
     assert config.blocked_covers == [5731973]
 

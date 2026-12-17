@@ -4,7 +4,7 @@
     <header class="ol-page-header">
         <h1 class="ol-page-header__title">{{ _("Server status") }}</h1>
     </header>
-    {# Unknown means nothing saves progress to this server's memcache, as on testing. Local dev keeps it, to work on. #}
+    {# Unknown means nothing saves progress to this server's Valkey, as on testing. Local dev keeps it, to work on. #}
     {% if search.state != "unknown" or local_dev %}
         <section class="ol-section ol-section--major" aria-labelledby="status-search">
             <div class="ol-section__header">

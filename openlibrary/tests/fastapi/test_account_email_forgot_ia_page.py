@@ -1,21 +1,19 @@
-"""`/account/email/forgot-ia` on FastAPI: the form.
+"""`/account/email/forgot-ia` on FastAPI: the form and its lookup.
 
-FastAPI serves the GET only; the form posts to the web.py handler, which does the
-lookup. Both render `account/email/forgot-ia.html.jinja`. The shell around the
-page is tested in `test_site_page.py`; these test the page's own body.
+The GET renders the empty form and the POST re-renders it with the linked
+archive.org email or an error. The shell around the page is tested in
+`test_site_page.py`; these test the page's own body.
 """
 
 from types import SimpleNamespace
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
-from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi import account as fastapi_account
 from openlibrary.fastapi.account import pages
-from openlibrary.plugins.upstream import account as legacy_account
 
-PAGE = "account/email/forgot-ia.html.jinja"
+URL = "/account/email/forgot-ia"
 
 
 class FakeAccount:
@@ -35,18 +33,15 @@ ACCOUNTS = {
     "unlinked@example.org": FakeAccount("right"),
 }
 
+NOT_LINKED = "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
+
 #: The form to post, the Archive.org email it should show, and the error when it shows none.
 LOOKUPS = [
     ({"email": "linked@example.org", "password": "right"}, "ia@archive.org", ""),
-    ({"email": "escaped@example.org", "password": "right"}, "ia<script>@archive.org", ""),
     ({"email": "not an email", "password": "right"}, "", "Please enter a valid Open Library email"),
     ({"email": "nobody@example.org", "password": "right"}, "", "Sorry, this Open Library account does not exist"),
     ({"email": "linked@example.org", "password": "wrong"}, "", "Incorrect password"),
-    (
-        {"email": "unlinked@example.org", "password": "right"},
-        "",
-        "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account",
-    ),
+    ({"email": "unlinked@example.org", "password": "right"}, "", NOT_LINKED),
 ]
 
 
@@ -65,8 +60,9 @@ class FakeOpenLibraryAccounts:
 
 @pytest.fixture
 def accounts(monkeypatch) -> None:
-    """The accounts the web.py lookup finds, in place of the store and the Internet Archive."""
-    monkeypatch.setattr(legacy_account, "OpenLibraryAccount", FakeOpenLibraryAccounts)
+    """The accounts the lookup finds, in place of the store and the Internet Archive."""
+    monkeypatch.setattr(fastapi_account, "OpenLibraryAccount", FakeOpenLibraryAccounts)
+    monkeypatch.setattr(fastapi_account, "valid_email", lambda email: "@" in email and "." in email.rsplit("@", 1)[-1])
 
 
 @pytest.fixture
@@ -75,7 +71,7 @@ def client(site_page_app) -> TestClient:
 
 
 def test_the_form_asks_for_an_open_library_email_and_password(client):
-    response = client.get("/account/email/forgot-ia")
+    response = client.get(URL)
 
     assert response.status_code == 200
     html = response.text
@@ -87,40 +83,38 @@ def test_the_form_asks_for_an_open_library_email_and_password(client):
     assert '<div class="note">' not in html  # no error yet
 
 
-def test_the_lookup_post_belongs_to_webpy(client):
-    response = client.post("/account/email/forgot-ia", data={"email": "linked@example.org", "password": "right"})
+@pytest.mark.parametrize(("form", "shown", "err"), LOOKUPS)
+def test_the_lookup_post_shows_the_email_or_the_error(client, accounts, form, shown, err):
+    response = client.post(URL, data=form)
 
-    assert response.status_code == 405
+    assert response.status_code == 200
+    html = response.text
+    assert "<title>Forgot Your Email? | Open Library</title>" in html
+    if shown:
+        assert f"<strong>{shown}</strong>" in html
+        assert 'name="password"' not in html  # the answer replaces the form
+    else:
+        assert f'<div class="note">{err}</div>' in html
+        assert 'action="/account/email/forgot-ia"' in html
 
 
-def test_the_page_does_not_read_webpy_ctx(client, webpy_leftovers):
+def test_the_linked_email_is_escaped(client, accounts):
+    response = client.post(URL, data={"email": "escaped@example.org", "password": "right"})
+
+    assert "<strong>ia&lt;script&gt;@archive.org</strong>" in response.text
+    assert "ia<script>@archive.org" not in response.text
+
+
+def test_the_query_string_is_ignored(client, accounts):
+    response = client.post(URL, params={"email": "linked@example.org", "password": "right"})
+
+    assert "ia@archive.org" not in response.text
+    assert '<div class="note">Please enter a valid Open Library email</div>' in response.text
+
+
+def test_the_lookup_does_not_read_webpy_ctx(client, accounts, webpy_leftovers):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
-    response = client.get("/account/email/forgot-ia")
+    response = client.post(URL, data={"email": "linked@example.org", "password": "right"})
 
     assert response.status_code == 200
     assert webpy_leftovers not in response.text
-
-
-def test_webpy_get_renders_the_fastapi_body(monkeypatch, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-
-    result = legacy_account.account_ia_email_forgot().GET()
-
-    assert result.title == "Forgot Your Email?"  # web.py's layout reads the title from here
-    assert str(result) == render_jinja_template(PAGE, email="", err="")
-
-
-@pytest.mark.parametrize(("form", "shown", "err"), LOOKUPS)
-def test_webpy_post_renders_the_jinja_body(monkeypatch, request_context_fixture, accounts, form, shown, err):
-    """web.py's POST renders the Jinja body for the lookup it made.
-
-    ``web.input`` is stubbed: reading the request is the one part the handler does its own way.
-    """
-    request_context_fixture(lang="en")
-    monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults | form))
-
-    result = legacy_account.account_ia_email_forgot().POST()
-
-    assert result.title == "Forgot Your Email?"
-    assert str(result) == render_jinja_template(PAGE, email=shown, err=err)

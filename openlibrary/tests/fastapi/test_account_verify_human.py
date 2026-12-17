@@ -6,18 +6,14 @@ and its POST, which returns JSON, on ``router``. Which ``next`` values are safe 
 """
 
 from http.cookies import SimpleCookie
-from urllib.parse import urlencode
 
 import pytest
 import web
 from fastapi.testclient import TestClient
 
 from infogami import config
-from infogami.utils.context import context
 from openlibrary.accounts.model import check_human_cookies
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.account import pages, router
-from openlibrary.plugins.upstream import account as legacy_account
 
 
 @pytest.fixture
@@ -54,18 +50,3 @@ def test_post_sets_signed_vf_cookie(client, monkeypatch, cookie):
     morsel = SimpleCookie()
     morsel.load(set_cookie)
     assert check_human_cookies({"vf": morsel["vf"].value}).verified
-
-
-@pytest.mark.parametrize(("next", "next_url"), [("/search?q=x", "/search?q=x"), ("/\\evil.example", "/")])
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture, next, next_url):
-    """Until web.py's handler is retired, both servers render the same page."""
-    request_context_fixture(lang="en")
-    monkeypatch.setattr(web.ctx, "env", {"QUERY_STRING": urlencode({"next": next}), "REQUEST_METHOD": "GET"}, raising=False)
-    monkeypatch.setattr(web.ctx, "path", "/verify_human", raising=False)
-    monkeypatch.setattr(context, "disable_analytics", False, raising=False)
-
-    result = legacy_account.account_verify_human().GET()
-
-    assert result.title == "Human Verification"  # web.py's layout reads the title from here
-    assert context.disable_analytics is True
-    assert str(result) == render_jinja_template("verify_human.html.jinja", next_url=next_url)

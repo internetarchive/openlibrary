@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Collection
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -31,8 +31,8 @@ def helpers():
 @pytest.fixture(autouse=True)
 def memcache():
     """A cache per test, so a shelf order cached by one test can't leak into the next."""
-    with patch("openlibrary.core.cache.get_memcache", return_value=MemoryCache()) as get_memcache:
-        yield get_memcache.return_value
+    with patch("openlibrary.core.cache.shared_cache", return_value=MemoryCache()) as shared_cache:
+        yield shared_cache.return_value
 
 
 # --- Unit tests (no postgres required) ------------------------------------------
@@ -85,6 +85,26 @@ class TestBookshelvesReadStatusIntegration:
             {"work_id": 2, "bookshelf_id": 1},
         ]
         assert await Bookshelves.get_users_read_status_of_works("nobody", [1, 2, 3]) == []
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_trending_reading_log_queries(pg_db):
+    await async_db.execute(
+        "INSERT INTO bookshelves_books (username, bookshelf_id, work_id, created, updated) VALUES "
+        "('alice', 1, 11, '2025-01-01', '2025-01-06'), "
+        "('bob', 2, 11, '2025-01-02', '2025-01-05'), "
+        "('carol', 3, 12, '2025-01-03', '2025-01-04'), "
+        "('dan', 4, 13, '2025-01-04', '2025-01-10')"
+    )
+
+    recent = await Bookshelves.get_recently_logged_books(shelf_ids=[1, 2, 3], limit=1, page=2)
+    assert [(row["work_id"], row["updated"]) for row in recent] == [(11, datetime(2025, 1, 5))]
+    assert await Bookshelves.get_recently_logged_books(shelf_ids=[1, 2, 3], limit=0) == []
+
+    assert await Bookshelves.most_logged_books(shelf_ids=[1, 2, 3], since=date(2025, 1, 1), minimum=1) == [{"work_id": 11, "cnt": 2}]
+    assert await Bookshelves.most_logged_books(shelf_ids=[1, 2, 3], since=date(2025, 1, 2), minimum=1) == []
+    assert await Bookshelves.most_logged_books(shelf_ids=[1, 2, 3], limit=1, page=2) == [{"work_id": 12, "cnt": 1}]
 
 
 # --- Public reading log -------------------------------------------------------
@@ -396,7 +416,7 @@ async def test_get_users_logged_books_rebuilds_the_order_when_the_reading_log_ve
 async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(mock_reading_log_dependencies):
     memcache = MagicMock(wraps=MemoryCache())
     with (
-        patch("openlibrary.core.cache.get_memcache", return_value=memcache),
+        patch("openlibrary.core.cache.shared_cache", return_value=memcache),
         patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])),
     ):
         await Bookshelves.get_users_logged_books("alice", bookshelf_id=1, sort="title")

@@ -176,7 +176,7 @@ def compose_ia_url(
     return base_url + "?" + urlencode(params)
 
 
-@cache.memoize(engine="memcache", key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
+@cache.memoize(engine="valkey", key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
 def get_cached_groundtruth_availability(ocaid):
     return get_groundtruth_availability(ocaid)
 
@@ -403,7 +403,7 @@ async def get_availability_async(
         return {}
 
     def key_func(_id: str) -> str:
-        return cache.build_memcache_key("lending.get_availability", id_type, _id)
+        return cache.build_cache_key("lending.get_availability", id_type, _id)
 
     cached_values = cast(dict[str, AvailabilityStatusV2], await cache.shared_get_multi([key_func(_id) for _id in ids]))
     availabilities = {_id: cached_values[key] for _id in ids if (key := key_func(_id)) in cached_values}
@@ -634,11 +634,22 @@ def get_loans_of_user(user_key: str) -> list[Loan]:
         ia_loans = ia_lending_api.find_loans(userid=account.itemname)
         loans = [Loan.from_ia_loan(d) for d in ia_loans]
     # Set patron's loans in cache w/ now timestamp
-    get_cached_loans_of_user.memcache_set((user_key,), {}, loans or [], time.time())  # rehydrate cache
+    get_cached_loans_of_user.cache_set((user_key,), {}, loans or [], time.time())  # rehydrate cache
     return loans
 
 
-get_cached_loans_of_user = cache.memcache_memoize(
+async def get_loans_of_user_async(user_key: str) -> list[Loan]:
+    account = OpenLibraryAccount.get_by_username(user_key.rsplit("/", maxsplit=1)[-1])
+
+    loans = []
+    if account and account.itemname:
+        ia_loans = await ia_lending_api.find_loans_async(userid=account.itemname)
+        loans = [Loan.from_ia_loan(d) for d in ia_loans]
+    await cache.in_shared_cache(lambda: get_cached_loans_of_user.cache_set((user_key,), {}, loans, time.time()))
+    return loans
+
+
+get_cached_loans_of_user = cache.background_memoize(
     get_loans_of_user,
     key_prefix="lending.cached_loans",
     timeout=5 * dateutil.MINUTE_SECS,  # time to live for cached loans = 5 minutes
@@ -660,13 +671,13 @@ def get_user_waiting_loans(user_key: str) -> list[WaitingLoan]:
         account = OpenLibraryAccount.get_by_key(user_key)
         itemname = account.itemname if account else None
         result = WaitingLoan.query(userid=itemname)
-        get_cached_user_waiting_loans.memcache_set((user_key,), {}, result or [], time.time())  # rehydrate cache
+        get_cached_user_waiting_loans.cache_set((user_key,), {}, result or [], time.time())  # rehydrate cache
         return result or []
     except JSONDecodeError:
         return []
 
 
-get_cached_user_waiting_loans = cache.memcache_memoize(
+get_cached_user_waiting_loans = cache.background_memoize(
     get_user_waiting_loans,
     key_prefix="waitinglist.user_waiting_loans",
     timeout=10 * dateutil.MINUTE_SECS,
@@ -746,6 +757,12 @@ class IA_Lending_API:
         except JSONDecodeError:
             return []
 
+    async def find_loans_async(self, **kw):
+        try:
+            return (await self._post_async(method="loan.query", **kw)).get("result", [])
+        except JSONDecodeError:
+            return []
+
     def create_loan(self, identifier, userid, format, ol_key):
         response = self._post(
             method="loan.create",
@@ -788,6 +805,27 @@ class IA_Lending_API:
 
         try:
             resp = ia.session.post(
+                config_ia_loan_api_url,
+                data=payload,
+                timeout=config_http_request_timeout,
+                extensions={"server_timing": "ia-loans"},
+            )
+            jsontext = resp.json()
+            logger.info("POST response: %s", jsontext)
+            return jsontext
+        except JSONDecodeError:
+            logger.exception("POST failed to openlibrary.php, no json")
+            return {}
+        except Exception:  # TODO: Narrow exception scope
+            logger.exception("POST failed")
+            raise
+
+    async def _post_async(self, **payload):
+        logger.info("POST %s %s", config_ia_loan_api_url, payload)
+        payload["token"] = config_ia_ol_shared_key
+
+        try:
+            resp = await ia.get_async_session().post(
                 config_ia_loan_api_url,
                 data=payload,
                 timeout=config_http_request_timeout,

@@ -600,7 +600,7 @@ class AmazonCreatorsAPI:
 
 
 @cache.memoize(
-    engine="memcache",
+    engine="valkey",
     key="get_amazon_metadata_async",
     expires=dateutil.WEEK_SECS,
     cacheable=lambda key, value: value is not None,
@@ -619,7 +619,7 @@ async def get_amazon_metadata_async(
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
     server with a shared per-loop httpx client (see ``get_async_session``) so
-    it never blocks the event loop. Results are cached for a week (in memcache, or Valkey per ``memoize_to_valkey``);
+    it never blocks the event loop. Results are cached for a week in Valkey;
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
     not cached, so the next call retries — matching the historical "only the
     value None will cause re-cache" behaviour.
@@ -714,7 +714,7 @@ def split_amazon_title(full_title: str) -> tuple[str, str | None]:
 
 def clean_amazon_metadata_for_load(metadata: dict) -> dict:
     """This is a bootstrapping helper method which enables us to take the
-    results of get_amazon_metadata() and create an OL book catalog record.
+    results of get_amazon_metadata_async() and create an OL book catalog record.
 
     :param dict metadata: Metadata representing an Amazon product.
     :return: A dict representing a book suitable for importing into OL.
@@ -756,23 +756,12 @@ def clean_amazon_metadata_for_load(metadata: dict) -> dict:
     return conforming_metadata
 
 
-def create_edition_from_amazon_metadata(id_: str, id_type: Literal["asin", "isbn"] = "isbn") -> str | None:
-    """Fetches Amazon metadata by id from Amazon Product Advertising API, attempts to
-    create OL edition from metadata, and returns the resulting edition key `/key/OL..M`
-    if successful or None otherwise.
-
-    :param str id_: The item id: isbn (10/13), or Amazon ASIN.
-    :param str id_type: 'isbn' or 'asin'.
-    :return: Edition key '/key/OL..M' or None
-    """
-
-    md = get_amazon_metadata(id_, id_type=id_type)
-
-    if md and md.get("product_group") == "Book":
-        with accounts.RunAs("ImportBot"):
-            reply = load(clean_amazon_metadata_for_load(md), account_key="account/ImportBot")
-            if reply and reply.get("success"):
-                return reply["edition"].get("key")
+def import_edition_from_amazon_metadata(metadata: dict[str, Any]) -> str | None:
+    """Import a book using Amazon metadata the caller has already fetched."""
+    with accounts.RunAs("ImportBot"):
+        reply = load(clean_amazon_metadata_for_load(metadata), account_key="account/ImportBot")
+        if reply and reply.get("success"):
+            return reply["edition"].get("key")
     return None
 
 

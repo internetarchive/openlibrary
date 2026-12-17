@@ -277,7 +277,7 @@ def set_context_from_legacy_web_py() -> None:
 def caching_prethread():
     """Return a callback that re-establishes request context on a worker thread.
 
-    Memcache-memoized fetches (homepage, carousels, featured subjects, cached
+    Background-memoized fetches (homepage, carousels, featured subjects, cached
     macros) can be computed on a background thread where the `web.ctx.*` globals
     are stale or unset. The returned callback copies the language, host, and bot
     flag captured on the main thread onto the worker thread before the fetch runs.

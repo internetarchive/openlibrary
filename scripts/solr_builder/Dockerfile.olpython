@@ -7,6 +7,9 @@ ARG NO_PROXY
 ENV PYTHONPATH=/openlibrary:/openlibrary/vendor/infogami
 
 USER root
+# olbase has no compiler; Cython needs one
+RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential \
+ && rm -rf /var/lib/apt/lists/*
 COPY requirements*.txt ./
 RUN uv pip install -r requirements_test.txt
 

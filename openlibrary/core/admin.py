@@ -1,13 +1,14 @@
 """Admin functionality."""
 
 import calendar
+import json
 import random
 from datetime import UTC, date, datetime, timedelta
 
 import requests
 
 from openlibrary.core import async_cache, cache
-from openlibrary.core.async_db import fetch_val
+from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.helpers import commify, format_date
 from openlibrary.utils.request_context import site as site_context
@@ -97,7 +98,7 @@ class Stats:
         return sum(x[1] for x in self.get_counts(ndays))
 
 
-@cache.memoize(engine="memcache", key="admin._get_loan_counts_from_graphite", expires=5 * 60)
+@cache.memoize(engine="valkey", key="admin._get_loan_counts_from_graphite", expires=5 * 60)
 def _get_loan_counts_from_graphite(ndays: int) -> list[list[int]]:
     try:
         r = requests.get(
@@ -142,7 +143,7 @@ class LoanStats(Stats):
             return Stats.get_counts(self, ndays, times)
 
 
-@cache.memoize(engine="memcache", key="admin._get_visitor_counts_from_graphite", expires=5 * 60)
+@cache.memoize(engine="valkey", key="admin._get_visitor_counts_from_graphite", expires=5 * 60)
 def _get_visitor_counts_from_graphite(ndays: int = 28) -> list[list[int]]:
     """
     Read the unique visitors (IP addresses) per day for the last ndays from graphite.
@@ -186,6 +187,15 @@ def read_count_docs(site, ndays: int) -> list[dict]:
     return [d for d in docs if d]
 
 
+async def read_count_docs_by_day(ndays: int) -> dict[str, dict]:
+    """Read the public daily count documents in one awaited store query."""
+    today = date.today()
+    keys = [f"counts-{today - timedelta(days=i):%Y-%m-%d}" for i in reversed(range(ndays))]
+    rows = await fetch_all("SELECT key, id, json FROM store WHERE key = ANY(%(keys)s) ORDER BY key", {"keys": keys})
+    # Infobase's store.get() adds these metadata fields to the stored JSON.
+    return {row["key"].removeprefix("counts-"): json.loads(row["json"]) | {"_key": row["key"], "_rev": str(row["id"])} for row in rows}
+
+
 # The flat keys a count doc held before the stats job counted every initiative, by the nested key that replaced each.
 LEGACY_INITIATIVE_KEYS = {
     "open": "initiative_open_gaps",
@@ -207,7 +217,7 @@ def initiative_counts(doc: dict) -> dict[str, dict[str, int]]:
     return {slug: {name: doc[key] for name, key in LEGACY_INITIATIVE_KEYS.items() if key in doc}}
 
 
-@cache.memoize(engine="memcache", key="admin._get_count_docs", expires=5 * 60)
+@cache.memoize(engine="valkey", key="admin._get_count_docs", expires=5 * 60)
 def get_count_docs(ndays: int) -> list[dict]:
     """Returns the count docs from admin stats database.
 

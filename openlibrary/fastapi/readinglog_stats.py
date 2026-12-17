@@ -28,6 +28,7 @@ from openlibrary.fastapi.list_stats import (
     top_rows,
     window_total,
 )
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.stats import _count_docs_by_day
 from openlibrary.i18n import gettext as _
@@ -68,11 +69,11 @@ def readinglog_series(docs: dict[str, dict], dates: list[str]) -> dict[str, Coun
     return series
 
 
-# Plain def: the count docs are read with blocking I/O, so the route runs in the threadpool.
+@nonblocking
 @router.get("/stats/readinglog.json", response_model=ActivitySeries)
-def readinglog_json(days: DaysParam = 90) -> ActivitySeries:
+async def readinglog_json(days: DaysParam = 90) -> ActivitySeries:
     """The counts behind /stats/readinglog as aligned daily series."""
-    docs, dates = _count_docs_by_day(), _dates(days)
+    docs, dates = await _count_docs_by_day(), _dates(days)
     return ActivitySeries(dates=dates, series=readinglog_series(docs, dates))
 
 

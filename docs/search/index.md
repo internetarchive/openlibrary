@@ -44,9 +44,9 @@ Local dev runs a single Solr container at `http://localhost:8983`. The `OL_SOLR_
 | `openlibrary/plugins/worksearch/schemes/editions.py` | `EditionSearchScheme` — for the edition block-join subquery. |
 | `openlibrary/fastapi/search.py` | FastAPI endpoint definitions: `/search.json`, `/search/carousels.json`, etc. |
 | `scripts/solr_updater/solr_updater.py` | The long-running daemon that reads edits from the `transaction` table and calls `update_keys()`. |
-| `scripts/solr_updater/trending_updater.py` | Separate daemon that writes trending scores into Solr. |
+| `scripts/solr_updater/trending_updater.py` | Hourly job that writes trending scores into Solr from the page view store. |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker). |
-| `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts both daemons. |
+| `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts `solr_updater.py`. |
 
 ## How It Works
 
@@ -73,9 +73,9 @@ Its offset is saved as JSON in its state file (`STATE_FILE`: `/solr-updater-data
 
 **Admin force-updates** (`/admin/solr`) overwrite the `solr-force-update` store document. The document also keeps the last 100 requests with an increasing `seq`, and the updater remembers the last `seq` it indexed, so it doesn't miss an overwritten request and never writes to the database.
 
-A second daemon, `trending_updater.py`, runs in parallel and writes trending scores from the OL DB into Solr periodically.
+Trending scores come from a separate hourly job, `trending_updater.py`, which reads the page view store (`scripts/drain_pageviews.py`) and writes them into Solr.
 
-The `docker/ol-solr-updater-start.sh` entrypoint starts both. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
+The `docker/ol-solr-updater-start.sh` entrypoint starts `solr_updater.py`. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
 
 ### Indexing flow
 
@@ -184,11 +184,11 @@ The enum is **sortable** — Solr can range-query it. This is how availability f
 
 ### Trending fields
 
-Trending data (written by `trending_updater.py`) uses dedicated fields:
-- `trending_score_hourly_0` through `trending_score_hourly_23` — pageviews per hour of day (rolling 24h)
-- `trending_score_daily_0` through `trending_score_daily_6` — daily scores (rolling 7 days)
-- `trending_score_hourly_sum` — sum of all 24 hourly slots
-- `trending_z_score` — Z-score for trend detection
+`trending_updater.py` writes two fields, from user views of each work's work and edition pages:
+- `trending_score_hourly_sum` — views in the last 24 hours
+- `trending_z_score` — how far that is above the work's usual day over the last 7 days
+
+The `trending_score_hourly_0`–`23` and `trending_score_daily_0`–`6` fields are left from an older updater and no longer written.
 
 All trending fields are `indexed=false, stored=false` in the schema — they are **not searchable or retrievable**. They are used only in `sort` and `function` queries (e.g. `sort=def(trending_z_score, 0) desc`).
 

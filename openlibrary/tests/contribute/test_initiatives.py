@@ -582,7 +582,7 @@ def forgotten(monkeypatch):
     """The cache keys a write clears, in place of memcache and the cache memoize reads."""
     keys: list[str] = []
     fake = web.storage(delete=keys.append)
-    monkeypatch.setattr(initiatives.cache, "get_memcache", lambda: fake)
+    monkeypatch.setattr(initiatives.cache, "shared_cache", lambda: fake)
     monkeypatch.setattr(initiatives.cache, "memoize_cache", lambda engine: fake)
     return keys
 
@@ -676,7 +676,7 @@ class FakeMemcache(dict):
 
 def test_a_stored_project_s_start_date_is_read_once_until_it_is_frozen_again(monkeypatch):
     mc = FakeMemcache()
-    monkeypatch.setattr(initiatives.cache, "get_memcache", lambda: mc)
+    monkeypatch.setattr(initiatives.cache, "shared_cache", lambda: mc)
     added = initiatives.Initiative("added", 1, None, ("covers",))
     site = FakeSite(store={added.store_key: {"frozen_at": "2026-11-01T00:00:00+00:00", "editions": [["/books/OL1M", 5]]}})
     assert initiatives.started_at(added, site) == datetime(2026, 11, 1, tzinfo=UTC)
