@@ -334,6 +334,19 @@ def test_not_found_keeps_each_persons_comment():
     assert doc["notes"] == {"/people/a": "Not in WorldCat either"}
 
 
+def test_not_found_marks_when_and_where_each_person_first_said_so():
+    site = FakeSite()
+    initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/a", door="book-page")
+    initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/b")
+    first = dict(site.store["contribute-notfound-OL1M-lccn"]["marks"])
+    initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/b", "Looked again", door="book-page")
+    marks = site.store["contribute-notfound-OL1M-lccn"]["marks"]
+    assert marks == first
+    assert marks["/people/a"]["door"] == "book-page"
+    assert "door" not in marks["/people/b"]
+    assert datetime.fromisoformat(marks["/people/a"]["at"])
+
+
 def test_not_found_note_is_capped():
     site = FakeSite()
     initiatives.record_not_found(site, "/books/OL1M", "lccn", "/people/a", "x" * 5000)
@@ -567,9 +580,11 @@ def test_an_ended_initiative_hands_out_no_tasks(monkeypatch):
 
 @pytest.fixture
 def forgotten(monkeypatch):
-    """The cache keys a write clears, in place of memcache."""
+    """The cache keys a write clears, in place of memcache and the cache memoize reads."""
     keys: list[str] = []
-    monkeypatch.setattr(initiatives.cache, "get_memcache", lambda: web.storage(delete=keys.append))
+    fake = web.storage(delete=keys.append)
+    monkeypatch.setattr(initiatives.cache, "shared_cache", lambda: fake)
+    monkeypatch.setattr(initiatives.cache, "memoize_cache", lambda engine: fake)
     return keys
 
 
@@ -662,7 +677,7 @@ class FakeMemcache(dict):
 
 def test_a_stored_project_s_start_date_is_read_once_until_it_is_frozen_again(monkeypatch):
     mc = FakeMemcache()
-    monkeypatch.setattr(initiatives.cache, "get_memcache", lambda: mc)
+    monkeypatch.setattr(initiatives.cache, "shared_cache", lambda: mc)
     added = initiatives.Initiative("added", 1, None, ("covers",))
     site = FakeSite(store={added.store_key: {"frozen_at": "2026-11-01T00:00:00+00:00", "editions": [["/books/OL1M", 5]]}})
     assert initiatives.started_at(added, site) == datetime(2026, 11, 1, tzinfo=UTC)

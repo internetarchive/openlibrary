@@ -234,22 +234,31 @@ def new_book_editors(days, **kargs):
 
 TASKS_SAVES = "SELECT tx_id FROM transaction_index WHERE key = 'source' AND value = $tasks_source"
 
+# Where a Tasks save was made. A save from the book page's drawer names its door (`openlibrary.contribute.book_page.DOOR`);
+# one from a Tasks page names none. The `tasks_*` keys count every door.
+DOORS = {
+    "book_page": " AND t.data::json->>'door' = 'book-page'",
+    "tasks_page": " AND t.data::json->>'door' IS NULL",
+}
 
-def _count_tasks_editors(db, since, end):
-    sql = f"SELECT count(DISTINCT t.author_id) AS count FROM transaction t WHERE t.created >= $since AND t.created < $end AND t.id IN ({TASKS_SAVES})"
+
+def _count_tasks_editors(db, since, end, door=""):
+    where = DOORS[door] if door else ""
+    sql = f"SELECT count(DISTINCT t.author_id) AS count FROM transaction t WHERE t.created >= $since AND t.created < $end AND t.id IN ({TASKS_SAVES}){where}"
     return db.query(sql, vars={"since": since, "end": end, "tasks_source": TASKS_SOURCE})[0].count
 
 
-def tasks_editors(days, **kargs):
-    "Accounts that saved from the Tasks page in the `days` before `end`."
-    db, since, end = _window_args(f"admin_range__tasks_editors_{days}d", kargs, days)
-    return _count_tasks_editors(db, since, end)
+def tasks_editors(days, door="", **kargs):
+    "Accounts that saved a task in the `days` before `end`, from any door or only `door`."
+    db, since, end = _window_args(f"admin_range__{door or 'tasks'}_editors_{days}d", kargs, days)
+    return _count_tasks_editors(db, since, end, door)
 
 
-def tasks_saves(days, **kargs):
-    "Saves made from the Tasks page in the `days` before `end`."
-    db, since, end = _window_args(f"admin_range__tasks_saves_{days}d", kargs, days)
-    return _count_transactions(db, since, end, f" AND t.id IN ({TASKS_SAVES})", tasks_source=TASKS_SOURCE)
+def tasks_saves(days, door="", **kargs):
+    "Tasks saves in the `days` before `end`, from any door or only `door`."
+    db, since, end = _window_args(f"admin_range__{door or 'tasks'}_saves_{days}d", kargs, days)
+    where = f" AND t.id IN ({TASKS_SAVES})" + (DOORS[door] if door else "")
+    return _count_transactions(db, since, end, where, tasks_source=TASKS_SOURCE)
 
 
 # The `_1d` keys are what a bar-per-day chart plots; the 7d and 28d windows stay for the headline numbers, and a
@@ -265,18 +274,32 @@ admin_range__tasks_editors_7d = functools.partial(tasks_editors, 7)
 admin_range__tasks_editors_28d = functools.partial(tasks_editors, 28)
 admin_range__tasks_saves_1d = functools.partial(tasks_saves, 1)
 admin_range__tasks_saves_28d = functools.partial(tasks_saves, 28)
+# Book-page saves; a Tasks page's own are the `tasks_*` count less these. Editors don't subtract, so each door has its own.
+admin_range__book_page_saves_1d = functools.partial(tasks_saves, 1, "book_page")
+admin_range__book_page_saves_28d = functools.partial(tasks_saves, 28, "book_page")
+admin_range__book_page_editors_1d = functools.partial(tasks_editors, 1, "book_page")
+admin_range__book_page_editors_7d = functools.partial(tasks_editors, 7, "book_page")
+admin_range__book_page_editors_28d = functools.partial(tasks_editors, 28, "book_page")
+admin_range__tasks_page_editors_1d = functools.partial(tasks_editors, 1, "tasks_page")
+admin_range__tasks_page_editors_7d = functools.partial(tasks_editors, 7, "tasks_page")
+admin_range__tasks_page_editors_28d = functools.partial(tasks_editors, 28, "tasks_page")
 
 
-def admin_range__tasks_saves_by_field_1d(**kargs):
-    "The day's Tasks saves by the field they filled, e.g. `{'number_of_pages': 7, 'covers': 2}`. Stored as a dict."
-    db, start, end = _range_args("admin_range__tasks_saves_by_field_1d", kargs)
+def saves_by_field(door="", **kargs):
+    "The day's Tasks saves by the field they filled, e.g. `{'number_of_pages': 7, 'covers': 2}`, from any door or only `door`."
+    db, start, end = _range_args(f"admin_range__{door or 'tasks'}_saves_by_field_1d", kargs)
     sql = f"""
         SELECT t.data::json->>'field' AS field, count(*) AS count FROM transaction t
-        WHERE t.created >= $start AND t.created < $end AND t.id IN ({TASKS_SAVES})
+        WHERE t.created >= $start AND t.created < $end AND t.id IN ({TASKS_SAVES}){DOORS[door] if door else ""}
         GROUP BY 1
     """
     rows = db.query(sql, vars={"start": start, "end": end, "tasks_source": TASKS_SOURCE})
     return {row.field: row.count for row in rows if row.field}
+
+
+# Stored as dicts.
+admin_range__tasks_saves_by_field_1d = functools.partial(saves_by_field, "")
+admin_range__book_page_saves_by_field_1d = functools.partial(saves_by_field, "book_page")
 
 
 def admin_range__tasks_saves_by_initiative_1d(**kargs):
@@ -389,6 +412,13 @@ def admin_range__tasks_saves_undone_28d(**kargs):
     return db.query(sql, vars={"since": since, "end": end, "tasks_source": TASKS_SOURCE})[0].count
 
 
+def admin_range__book_page_saves_undone_28d(**kargs):
+    "Of `book_page_saves_28d`, the values the record no longer holds, checked like `tasks_saves_undone_28d`."
+    db, since, end = _window_args("admin_range__book_page_saves_undone_28d", kargs, 28)
+    sql = f"SELECT count(*) AS count {TASKS_SAVES_UNDONE}{DOORS['book_page']}"
+    return db.query(sql, vars={"since": since, "end": end, "tasks_source": TASKS_SOURCE})[0].count
+
+
 def admin_range__tasks_saves_by_initiative_28d(**kargs):
     """Each initiative's Tasks saves in the 28 days before `end`, as `{slug: {"saves": n, "undone": n}}`: how many, and how
     many of those the record no longer holds, counted as `tasks_saves_undone_28d` does. Stored as a dict."""
@@ -447,6 +477,33 @@ def _other_fills(kargs) -> dict[str, int]:
         row = db.query(sql, vars=vars)[0]
         _cached_other_fills[(since, end)] = {"filled": row.filled, "undone": row.undone}
     return _cached_other_fills[(since, end)]
+
+
+_cached_not_found: dict[tuple[str, str], dict[str, int]] = {}
+
+
+def _not_found_by_door(kargs) -> dict[str, int]:
+    """People who said they couldn't find a detail between `start` and `end`, by door. One store scan serves both keys."""
+    _db, start, end = _range_args("admin_range__tasks_page_not_found_1d", kargs)
+    if (start, end) not in _cached_not_found:
+        counts = {"book_page": 0, "tasks_page": 0}
+        for doc in site.get().store.values(type=_initiative().NOT_FOUND_TYPE, limit=100_000):
+            for mark in (doc.get("marks") or {}).values():
+                # `at` is an ISO timestamp, so it compares as text with the window's ends.
+                if start <= mark["at"].replace("T", " ") < end:
+                    counts["book_page" if mark.get("door") == "book-page" else "tasks_page"] += 1
+        _cached_not_found[(start, end)] = counts
+    return _cached_not_found[(start, end)]
+
+
+def admin_range__book_page_not_found_1d(**kargs):
+    "The day's \"I couldn't find it\" answers given in the book page's drawer."
+    return _not_found_by_door(kargs)["book_page"]
+
+
+def admin_range__tasks_page_not_found_1d(**kargs):
+    "The day's \"I couldn't find it\" answers given on a Tasks page."
+    return _not_found_by_door(kargs)["tasks_page"]
 
 
 def admin_range__other_fills_28d(**kargs):
@@ -761,6 +818,87 @@ def admin_range__series_activity(**kargs):
             continue
         people.add(author)
     return {name: counts[name] for name in ("created", "deleted", "added", "removed")} | {"people": len(people)}
+
+
+# The reading log's preset shelves by `bookshelf_id`, as in `Bookshelves.PRESET_BOOKSHELVES_JSON`.
+SHELVES = {1: "want_to_read", 2: "currently_reading", 3: "already_read", 4: "stopped_reading"}
+STARS = ("1", "2", "3", "4", "5")
+READING_LOG_TOP_DAYS = 28
+READING_LOG_TOP = 10
+
+
+def _readinglog_people(db, since, end) -> int:
+    sql = """
+        SELECT count(DISTINCT username) AS count FROM (
+            SELECT username FROM bookshelves_books WHERE created >= $since AND created < $end AND bookshelf_id IN $shelves
+            UNION ALL
+            SELECT username FROM ratings WHERE created >= $since AND created < $end
+        ) AS people
+    """
+    return db.query(sql, vars={"since": since, "end": end, "shelves": list(SHELVES)})[0].count
+
+
+def admin_range__readinglog_activity(**kargs):
+    """Books put on each reading log shelf (`shelved`) and ratings given by star (`rated`) between `start` and `end`, and
+    how many `people` did either. Stored as a dict. Read from when each row was made: the reading log keeps no history, so a
+    book moved since counts on its shelf now, and one taken off isn't counted. A day is close to exact only while it's recent."""
+    db, start, end = _range_args("admin_range__readinglog_activity", kargs)
+    span = {"start": start, "end": end, "shelves": list(SHELVES)}
+    sql = "SELECT bookshelf_id, count(*) AS count FROM bookshelves_books WHERE created >= $start AND created < $end AND bookshelf_id IN $shelves GROUP BY 1"
+    shelved = {row.bookshelf_id: row.count for row in db.query(sql, vars=span)}
+    sql = "SELECT rating, count(*) AS count FROM ratings WHERE created >= $start AND created < $end GROUP BY 1"
+    rated = {str(row.rating): row.count for row in db.query(sql, vars=span)}
+    return {
+        "shelved": {name: shelved.get(shelf_id, 0) for shelf_id, name in SHELVES.items()},
+        "rated": {star: rated.get(star, 0) for star in STARS},
+        "people": _readinglog_people(db, start, end),
+    }
+
+
+def readinglog_people(days, **kargs):
+    "People who shelved or rated a book in the `days` before `end`."
+    db, since, end = _window_args(f"admin_range__readinglog_people_{days}d", kargs, days)
+    return _readinglog_people(db, since, end)
+
+
+admin_range__readinglog_people_7d = functools.partial(readinglog_people, 7)
+admin_range__readinglog_people_28d = functools.partial(readinglog_people, 28)
+
+
+def admin_range__readinglog_totals(**kargs):
+    """How many books are on each shelf (`shelves`) and ratings at each star (`stars`), and how many `readers` and `raters`
+    there are, as the day starts. Stored as a dict. One day's totals less the next day's is that day's net change, which
+    counts the books moved and taken off that the daily counts can't see."""
+    db, start = _today_only("admin_range__readinglog_totals", kargs)
+    _once_a_day("readinglog_totals", start)
+    shelves = {row.bookshelf_id: row.count for row in db.query("SELECT bookshelf_id, count(*) AS count FROM bookshelves_books GROUP BY 1")}
+    stars = {str(row.rating): row.count for row in db.query("SELECT rating, count(*) AS count FROM ratings GROUP BY 1")}
+    return {
+        "shelves": {name: shelves.get(shelf_id, 0) for shelf_id, name in SHELVES.items()},
+        "stars": {star: stars.get(star, 0) for star in STARS},
+        "readers": db.query("SELECT count(DISTINCT username) AS count FROM bookshelves_books")[0].count,
+        "raters": db.query("SELECT count(DISTINCT username) AS count FROM ratings")[0].count,
+    }
+
+
+def admin_range__readinglog_top(**kargs):
+    """The works put on Want to Read and Already Read most, and rated most, in the `READING_LOG_TOP_DAYS` before `end`, as
+    `[key, count]`. Stored as a dict of those three. Only keys: the page reads the titles."""
+    db, start = _today_only("admin_range__readinglog_top", kargs)
+    _once_a_day("readinglog_top", start)
+    span = {"since": kargs["end"] - timedelta(days=READING_LOG_TOP_DAYS), "limit": READING_LOG_TOP * 2}
+
+    def top(sql: str, **vars) -> list:
+        return [[f"/works/OL{row.work_id}W", row.count] for row in db.query(sql, vars=span | vars)]
+
+    shelved = (
+        "SELECT work_id, count(*) AS count FROM bookshelves_books WHERE created >= $since AND bookshelf_id = $shelf GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $limit"
+    )
+    return {
+        "want_to_read": top(shelved, shelf=1),
+        "already_read": top(shelved, shelf=3),
+        "rated": top("SELECT work_id, count(*) AS count FROM ratings WHERE created >= $since GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $limit"),
+    }
 
 
 def admin_range__covers(**kargs):

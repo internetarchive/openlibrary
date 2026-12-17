@@ -1,7 +1,8 @@
 // If you change how the code review bot behaves here, update docs/code-review-bot.md to match.
 // The bot's one summary comment on a PR, edited in place on every review: the latest result, the state
 // of its earlier findings, the linked issues and a history of its passes. Reviews carry only the
-// findings, so a push that changes nothing doesn't repeat any of this.
+// findings, so a push that changes nothing doesn't repeat any of this. A PR's first review carries
+// all of it instead, and the comment is first posted with the second review.
 //
 // `post` renders the comment from the gate's clean copy and writes it to summary-comment.json;
 // `upsertSummaryComment` runs in a later step with a token that can write issue comments, keeps the
@@ -53,9 +54,11 @@ const renderSummaryComment = ({ headSha, status, reviewUrl, stateLine, increment
     return `${parts.join('\n\n')}${ticketCompliance || ''}\n\n${HISTORY_SLOT}\n\n<sub>${footer}</sub>`;
 };
 
-// The rendered comment with `entry` added to the top of the history kept from `previous`.
-const withHistory = (rendered, entry, previous) => {
-    const lines = [entry, ...parseHistory(previous).filter(l => l !== entry)].slice(0, MAX_HISTORY);
+// The rendered comment with `entry` added to the top of the history kept from `previous`. With no
+// previous comment, the history starts from `seed`: the reviews posted before it, newest first.
+const withHistory = (rendered, entry, previous, seed = []) => {
+    const earlier = previous ? parseHistory(previous) : seed.filter(l => HISTORY_LINE.test(String(l)));
+    const lines = [entry, ...earlier.filter(l => l !== entry)].slice(0, MAX_HISTORY);
     const block = `<details>\n<summary>Review history (${lines.length})</summary>\n\n${HISTORY_START}\n${lines.join('\n')}\n${HISTORY_END}\n\n</details>`;
     return rendered.replace(HISTORY_SLOT, block);
 };
@@ -77,7 +80,7 @@ async function upsertSummaryComment({ github, context, core, require, process })
     const { owner, repo } = context.repo;
     const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: prNumber, per_page: 100 });
     const existing = comments.find(c => c && c.user && c.user.login === 'openlibrary-bot' && String(c.body || '').startsWith(SUMMARY_MARKER));
-    const body = withHistory(input.body, input.entry, existing && existing.body);
+    const body = withHistory(input.body, input.entry, existing && existing.body, Array.isArray(input.seed) ? input.seed : []);
     if (existing) {
         await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
         core.info(`Updated summary comment ${existing.id}.`);

@@ -102,7 +102,7 @@ def confirmed_cache_key(fld: str) -> str:
 
 def confirmed_works(fld: str) -> set[str]:
     """The works someone has said "yes" for. Cached, and dropped by each new "yes", so the next page already leaves the book out."""
-    mc = cache.get_memcache()
+    mc = cache.shared_cache()
     if (kept := mc.get(confirmed_cache_key(fld))) is None:
         kept = [doc["work"] for doc in site.get().store.values(type=CONFIRMED_TYPE, limit=100_000) if doc.get("field") == fld]
         mc.set(confirmed_cache_key(fld), kept, expires=CONFIRMED_TTL)
@@ -117,7 +117,7 @@ def confirm(work_key: str, fld: str, user_key: str) -> None:
     if user_key not in doc["people"]:
         doc["people"] = [*doc["people"], user_key]
         store[key] = doc
-    cache.get_memcache().delete(confirmed_cache_key(fld))
+    cache.shared_cache().delete(confirmed_cache_key(fld))
 
 
 def is_open(work, fld: str) -> bool:

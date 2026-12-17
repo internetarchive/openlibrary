@@ -49,13 +49,13 @@ def edition(key, of):
 
 @pytest.fixture(autouse=True)
 def site(monkeypatch):
-    """A site with a store and a ``save`` that records its calls, the Dictionary tag in the vocabulary, and a memcache."""
+    """A site with a store and a ``save`` that records its calls, the Dictionary tag in the vocabulary, and a shared cache."""
     saves = []
     fake = SimpleNamespace(store=FakeStore(), save=lambda doc, **kw: saves.append({"doc": doc} | kw), saves=saves)
     token = site_context.set(fake)
     monkeypatch.setattr(tag_checks, "tag_key_named", lambda fld, name: TAG if (fld, name) == ("content_formats", "Dictionary") else None)
     mc = FakeMemcache()
-    monkeypatch.setattr(tag_checks.cache, "get_memcache", lambda: mc)
+    monkeypatch.setattr(tag_checks.cache, "shared_cache", lambda: mc)
     yield fake
     site_context.reset(token)
 

@@ -227,7 +227,7 @@ def test_rewrite_list_query_for_missing_list():
         with (
             patch("web.ctx") as mock_ctx,
             patch(
-                "openlibrary.plugins.worksearch.code.cache.memcache_memoize",
+                "openlibrary.plugins.worksearch.code.cache.background_memoize",
                 side_effect=lambda func, *args, **kwargs: func,
             ),
         ):
