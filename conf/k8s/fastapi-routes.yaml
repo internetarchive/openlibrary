@@ -57,6 +57,8 @@ fastapiRoutes:
     - GET /account/loan-history.json
     - GET /account/loans.json
     - POST /account/login
+    - GET /account/validate
+    - GET /account/validate.json
     - GET /api/books
     - GET /api/books.json
     - POST /api/link

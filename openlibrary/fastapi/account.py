@@ -50,6 +50,7 @@ from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
@@ -636,6 +637,58 @@ async def logout(request: Request) -> Response:
     response.delete_cookie("vf", httponly=True, secure=_cookie_secure(), samesite="lax")
 
     return response
+
+
+class AccountValidationResponse(BaseModel):
+    """Response model for /account/validate."""
+
+    email: str | None = Field(None, description="Why the email can't be used, or null if it can")
+    username: str | None = Field(None, description="Why the username can't be used, or null if it can")
+
+
+def _ia_username_exists(username: str) -> bool | None:
+    """Whether archive.org has a patron with this username; None if it couldn't be checked."""
+    url = f"https://archive.org/metadata/@{username}"
+    try:
+        with server_timing.timed("ia-username") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
+        return bool(response.json())
+    except OSError, ValueError:
+        return None
+
+
+def _validate_username(username: str) -> str | None:
+    if OpenLibraryAccount.get_by_username(username):
+        return _("Username unavailable")
+    if _ia_username_exists(username):
+        return _("Username unavailable")
+    return None
+
+
+def _validate_email(email: str) -> str | None:
+    if OpenLibraryAccount.get_by_email(email):
+        return _("Email already registered")
+    if InternetArchiveAccount.get(email=email):
+        return _("An Internet Archive account already exists with this email")
+    return None
+
+
+@router.get("/account/validate", response_model=AccountValidationResponse)
+@router.get("/account/validate.json", response_model=AccountValidationResponse, include_in_schema=False)
+def account_validate(
+    email: Annotated[str | None, Query()] = None,
+    username: Annotated[str | None, Query()] = None,
+) -> AccountValidationResponse:
+    """Check whether a signup email or username is still available.
+
+    Each field is checked only when its query parameter is present, and its error
+    message is null when the value can be used.
+    """
+    return AccountValidationResponse(
+        email=_validate_email(email) if email is not None else None,
+        username=_validate_username(username) if username is not None else None,
+    )
 
 
 # Error code returned (as the JSON "detail") when the IA account has no linked Open Library account. Internet
