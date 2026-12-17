@@ -9,10 +9,12 @@ from __future__ import annotations
 import json
 import logging
 from collections import defaultdict
+from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal
 from warnings import deprecated
 
 import web
+from starlette.concurrency import run_in_threadpool
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.infobase.client import ClientException
@@ -47,6 +49,7 @@ if TYPE_CHECKING:
     from openlibrary.core.models import Work
 
 logger = logging.getLogger(__name__)
+_price_edition_import_lock = Lock()
 
 
 @deprecated("migrated to fastapi")
@@ -205,31 +208,35 @@ async def get_price_data_async(isbn: str, asin: str) -> dict[str, Any]:
     if id_type_short == "isbn":
         metadata["betterworldbooks"] = await get_betterworldbooks_metadata(id_)
 
-    # fetch book by isbn if it exists
-    # TODO: perform existing OL lookup by ASIN if supplied, if possible
-    id_type_long = "asin" if asin else "isbn_13" if len(id_) == 13 else "isbn_10"
+    metadata.update(await run_in_threadpool(_get_price_edition_metadata, id_, id_type_short, bool(metadata["amazon"])))
+    return metadata
+
+
+def _find_price_edition(id_: str, id_field: str) -> str | None:
     matches = site.get().things(
         {
             "type": "/type/edition",
-            id_type_long: id_,
+            id_field: id_,
         }
     )
+    return matches[0] if matches else None
 
-    book_key = matches[0] if matches else None
 
-    # if no OL edition for isbn, attempt to create
-    if (not book_key) and metadata.get("amazon"):
-        book_key = create_edition_from_amazon_metadata(id_, id_type=id_type_short)
+def _get_price_edition_metadata(id_: str, id_type: Literal["asin", "isbn"], create_if_missing: bool) -> dict[str, str]:
+    id_field = "asin" if id_type == "asin" else "isbn_13" if len(id_) == 13 else "isbn_10"
+    book_key = _find_price_edition(id_, id_field)
 
-    # include ol edition metadata in response, if available
-    if book_key:
-        ed = site.get().get(book_key)
-        if ed:
-            metadata["key"] = ed.key
-            if getattr(ed, "ocaid"):  # noqa: B009
-                metadata["ocaid"] = ed.ocaid
+    if not book_key and create_if_missing:
+        with _price_edition_import_lock:
+            # Another request may have imported the edition while this request waited.
+            book_key = _find_price_edition(id_, id_field) or create_edition_from_amazon_metadata(id_, id_type=id_type)
 
-    return metadata
+    if book_key and (edition := site.get().get(book_key)):
+        metadata = {"key": edition.key}
+        if edition.ocaid:
+            metadata["ocaid"] = edition.ocaid
+        return metadata
+    return {}
 
 
 class patrons_observations(delegate.page):
