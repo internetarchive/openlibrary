@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 
 import web
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import URL
 
 import openlibrary.core.helpers as h
@@ -1034,8 +1035,6 @@ def setup():
 
 
 async def get_lists_async(keys: list[str]):
-    # Fetches and caches the lists through Solr, rather than through the DB.
-    from openlibrary.core.lists.model import List
     from openlibrary.plugins.worksearch.code import run_solr_query_async
     from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
 
@@ -1050,8 +1049,11 @@ async def get_lists_async(keys: list[str]):
         sort="last_modified desc",
         request_label="LIST_CAROUSEL",
     )
-    lists = cast(list[List], site.get().get_many([doc["key"] for doc in response.docs]))
+    return await run_in_threadpool(_hydrate_list_results, [doc["key"] for doc in response.docs])
 
+
+def _hydrate_list_results(keys: list[str]):
+    lists = cast(list[List], site.get().get_many(keys))
     return [get_list_data(lst, None, include_cover_url=False) for lst in lists]
 
 

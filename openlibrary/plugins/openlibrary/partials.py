@@ -12,6 +12,7 @@ import web
 from cashews import NOT_NONE
 from markupsafe import Markup
 from pydantic import BaseModel, BeforeValidator, Field
+from starlette.concurrency import run_in_threadpool
 
 from infogami.utils import delegate
 from infogami.utils.view import public
@@ -743,12 +744,14 @@ class BookPageListsPartial:
 
     @classmethod
     async def get_list_card(cls, lst: Any, user: AuthenticatedUser | None) -> BookPageListCard:
-        """Build data for one card. Keep DB calls out of the template.
+        card = await run_in_threadpool(cls._get_list_card_data, lst, user)
+        if user and card["owner"] and not card["own_list"]:
+            owner_username = card["owner"].key.split("/")[-1]
+            card["is_subscribed"] = 1 if await PubSub.is_subscribed(user.username, owner_username) else 0
+        return card
 
-        ``lst`` is a web.storage from get_lists_async. Reload the full List
-        for get_url and get_patron_showcase. The public_readlog check matches
-        the old Templetor code. is_subscribed uses the async PubSub query.
-        """
+    @staticmethod
+    def _get_list_card_data(lst: Any, user: AuthenticatedUser | None) -> BookPageListCard:
         own_list = bool(user and lst.owner and lst.owner.key == user.user_key)
         converted = convert_list(lst.key)
         card: BookPageListCard = {
@@ -764,7 +767,6 @@ class BookPageListsPartial:
             owner_account = get_user_object(owner_username)
             settings = owner_account.get_users_settings()
             card["is_public"] = bool(settings and settings.get("public_readlog", "no") == "yes")
-            card["is_subscribed"] = 1 if (user and await PubSub.is_subscribed(user.username, owner_username)) else 0
         return card
 
     @classmethod
@@ -788,9 +790,11 @@ class BookPageListsPartial:
                 except Exception:  # noqa: BLE001  # one bad list shouldn't break the whole section
                     continue
             try:
-                html = render_jinja_template(
+                html = await run_in_threadpool(
+                    render_jinja_template,
                     "lists/carousel.html.jinja",
                     cards=cards,
+                    current_user_key=user.user_key if user else None,
                     has_more=len(lists) > cls.LIMIT,
                     all_url=all_url,
                 )
