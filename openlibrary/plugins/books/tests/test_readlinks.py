@@ -88,3 +88,33 @@ async def test_process_fetches_ia_metadata_off_the_event_loop(monkeypatch, mock_
     await asyncio.gather(processor.process("olid:OL1M"), run_on_loop())
 
     assert processor.iaid_to_meta == {"ia1": {"collection": ["inlibrary"]}, "ia2": {"collection": ["inlibrary"]}}
+
+
+@pytest.mark.asyncio
+async def test_get_ia_metadata_concurrently_overlaps_calls_up_to_the_cap(monkeypatch):
+    lock = threading.Lock()
+    in_flight = 0
+    peak = 0
+    all_started = threading.Barrier(3, timeout=5)
+
+    def get_metadata(iaid):
+        nonlocal in_flight, peak
+        with lock:
+            in_flight += 1
+            peak = max(peak, in_flight)
+        try:
+            # Only the first three can get past this together, so a serial implementation times out here.
+            if iaid in {"ia0", "ia1", "ia2"}:
+                all_started.wait()
+            return {"identifier": iaid}
+        finally:
+            with lock:
+                in_flight -= 1
+
+    monkeypatch.setattr(readlinks.ia, "get_metadata", get_metadata)
+
+    iaids = [f"ia{i}" for i in range(10)]
+    result = await readlinks.get_ia_metadata_concurrently([*iaids, "ia0"], max_in_flight=3)
+
+    assert result == {iaid: {"identifier": iaid} for iaid in iaids}
+    assert peak <= 3

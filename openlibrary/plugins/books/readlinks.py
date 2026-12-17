@@ -3,6 +3,7 @@ Bibliographic API, but also includes information about loans and other
 editions of the same work that might be available.
 """
 
+import asyncio
 import re
 import sys
 from collections.abc import Iterable
@@ -31,6 +32,20 @@ async def get_solr_fields_for_works(
 
     docs = await get_solr().get_many_async(wkeys, fields=["key", field], request_label="READ_API")
     return {doc["key"]: doc.get(field, [])[:clip_limit] for doc in docs}
+
+
+async def get_ia_metadata_concurrently(iaids: Iterable[str], max_in_flight: int = 6) -> dict[str, dict]:
+    """Map each archive.org identifier to its ``ia.get_metadata`` result."""
+    # ia.get_metadata makes blocking Valkey and archive.org calls, so each runs on a worker thread. The cap keeps one
+    # request for a work with hundreds of scans from taking over the shared threadpool.
+    limit = asyncio.Semaphore(max_in_flight)
+
+    async def fetch(iaid: str) -> dict:
+        async with limit:
+            return await run_in_threadpool(ia.get_metadata, iaid)
+
+    unique_iaids = list(dict.fromkeys(iaids))
+    return dict(zip(unique_iaids, await asyncio.gather(*(fetch(iaid) for iaid in unique_iaids)), strict=True))
 
 
 class ReadProcessor:
@@ -230,8 +245,7 @@ class ReadProcessor:
         # Note that it's available thru above works/docs
         self.wkey_to_iaids = await get_solr_fields_for_works("ia", self.works, 500)
         iaids = [value for sublist in self.wkey_to_iaids.values() for value in sublist]
-        # ia.get_metadata makes blocking Valkey and archive.org calls, so run them in a worker thread, not on the event loop.
-        self.iaid_to_meta = await run_in_threadpool(lambda: {iaid: ia.get_metadata(iaid) for iaid in iaids})
+        self.iaid_to_meta = await get_ia_metadata_concurrently(iaids)
         lendable_iaids = [iaid for iaid, meta in self.iaid_to_meta.items() if meta and "inlibrary" in meta.get("collection", [])]
         self.checked_out_ocaids = await lending.get_checked_out_async(lendable_iaids)
 
