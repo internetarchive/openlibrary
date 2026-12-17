@@ -607,14 +607,12 @@ async def login(
 @router.post("/account/login/otp/issue")
 def login_otp_issue(
     request: Request,
-    email: Annotated[str | None, Form()] = None,
+    email: Annotated[str, Form()] = "",
 ) -> JSONResponse:
     """Email a one-time password to the address the OTP login dialog submitted.
 
-    web.py read the email from the form or the query string, with the form winning.
     Only a 429 from archive.org changes the status; every other error is a 200.
     """
-    email = email if email is not None else request.query_params.get("email", "")
     if not email:
         return JSONResponse({"error": "missing_email"})
 

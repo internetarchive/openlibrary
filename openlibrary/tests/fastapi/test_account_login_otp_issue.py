@@ -47,20 +47,6 @@ def test_a_missing_email_is_refused_without_calling_archive_org(fastapi_client, 
     issue_otp.assert_not_called()
 
 
-def test_the_email_may_come_from_the_query_string(fastapi_client, issue_otp):
-    """web.py's web.input() merged the form with the query string."""
-    response = fastapi_client.post(URL, params={"email": "patron@example.org"})
-
-    assert response.json() == {"success": True}
-    assert issue_otp.call_args.args == ("patron@example.org",)
-
-
-def test_the_form_beats_the_query_string(fastapi_client, issue_otp):
-    fastapi_client.post(URL, params={"email": "query@example.org"}, data={"email": "form@example.org"})
-
-    assert issue_otp.call_args.args == ("form@example.org",)
-
-
 def test_rate_limiting_is_a_429(fastapi_client, issue_otp):
     issue_otp.return_value = {"error": "too many requests", "code": 429}
 
