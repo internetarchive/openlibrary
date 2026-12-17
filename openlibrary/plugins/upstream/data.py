@@ -9,7 +9,7 @@ from openlibrary.core.ia import IA_BASE_URL, get_async_session
 from openlibrary.utils.async_utils import async_bridge
 
 
-# As before, keep the last successful result while refreshing it after 30 minutes.
+# Keep the last successful listing in memory and refresh it in the background after 30 minutes.
 @async_cache.local_cache.early(ttl=None, early_ttl="30m")
 async def get_ol_dumps_async() -> list[str]:
     """Get list of all archive.org items in the ol_exports collection uploaded by archive.org staff."""
