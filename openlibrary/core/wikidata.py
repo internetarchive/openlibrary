@@ -20,6 +20,9 @@ logger = logging.getLogger("core.wikidata")
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/rest.php/wikibase/v1/entities/items/"
 WIKIDATA_CACHE_TTL_DAYS = 30
+# Wikimedia rate-limits clients whose User-Agent has no contact details to 10 requests a minute:
+# https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits
+WIKIDATA_USER_AGENT = f"OpenLibrary/1.0 (https://openlibrary.org/; openlibrary@archive.org) {requests.utils.default_user_agent()}"
 
 # TODO: Pull the icon, label, and base_url from wikidata itself
 SOCIAL_PROFILE_CONFIGS = [
@@ -195,7 +198,7 @@ def get_wikidata_entity(qid: str, bust_cache: bool = False, fetch_missing: bool 
 
 
 def _get_from_web(id: str) -> WikidataEntity | None:
-    headers = {"User-Agent": "OpenLibrary.org Wikidata Integration"}
+    headers = {"User-Agent": WIKIDATA_USER_AGENT}
     try:
         with server_timing.timed("wikidata") as call:
             response = requests.get(f"{WIKIDATA_API_URL}{id}", headers=headers)
