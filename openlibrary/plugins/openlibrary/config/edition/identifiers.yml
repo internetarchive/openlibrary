@@ -208,7 +208,7 @@ identifiers:
     website: https://www.ndl.go.jp/en/
 -   label: National Library of Australia
     name: nla
-    url: https://catalogue.nla.gov.au/Record/@@@
+    url: https://catalogue.nla.gov.au/catalog/@@@
     website: https://www.nla.gov.au/
 -   label: National Library of Ukraine
     name: nbuv
