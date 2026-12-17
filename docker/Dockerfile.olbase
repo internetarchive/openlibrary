@@ -96,8 +96,14 @@ ENV UV_SYSTEM_PYTHON=1
 ENV PYTHONPATH=/openlibrary
 USER root
 RUN uv pip install --upgrade wheel "pip>=26.2.2"
+# icukit-pyicu also ships ICU's developer kit, unused: the icu module loads its own ICU from pyicu.libs.
+# Its files are hardlinked into the uv cache, so that copy has to go too.
 RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
-    uv pip install --find-links /wheels -r requirements.txt
+    uv pip install --find-links /wheels -r requirements.txt \
+ && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
+ && test -n "$ICUKIT" \
+ && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /usr/local/bin/icukit-config \
+ && uv cache clean icukit-pyicu
 
 USER openlibrary
 # So jobs read and write S3 without downloading DuckDB's extension at run time
