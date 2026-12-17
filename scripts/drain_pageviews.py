@@ -69,7 +69,8 @@ def drain_hour(con: duckdb.DuckDBPyConnection, client: redis.Redis, hour: dateti
     return sum(views)
 
 
-def drain(store: str, client: redis.Redis, now: datetime, metrics: JobMetrics) -> None:
+def connect(store: str) -> duckdb.DuckDBPyConnection:
+    """A DuckDB connection that can read and write the store."""
     con = duckdb.connect()
     if store.startswith("s3://"):
         endpoint = urlsplit(os.environ["AWS_ENDPOINT_URL"])
@@ -77,6 +78,11 @@ def drain(store: str, client: redis.Redis, now: datetime, metrics: JobMetrics) -
             "CREATE SECRET (TYPE s3, KEY_ID ?, SECRET ?, ENDPOINT ?, USE_SSL ?, URL_STYLE 'path')",
             [os.environ["AWS_ACCESS_KEY_ID"], os.environ["AWS_SECRET_ACCESS_KEY"], endpoint.netloc, endpoint.scheme == "https"],
         )
+    return con
+
+
+def drain(store: str, client: redis.Redis, now: datetime, metrics: JobMetrics) -> None:
+    con = connect(store)
     files = {file.removeprefix(store + "/") for (file,) in con.execute("SELECT file FROM glob(?)", [store + "/**/*.parquet"]).fetchall()}
 
     hour = (now - MAX_AGE).replace(minute=0, second=0, microsecond=0) + HOUR
