@@ -1,6 +1,5 @@
 """Interface to import queue."""
 
-import asyncio
 import datetime as dt
 import functools
 import json
@@ -12,11 +11,13 @@ from typing import TYPE_CHECKING, Any, Final
 
 import web
 from cashews import Cache
+from psycopg.errors import UndefinedTable as AsyncUndefinedTable
 from psycopg2.errors import UndefinedTable  # noqa: TID251
 from pydantic import ValidationError
 
 from openlibrary.catalog import add_book
 from openlibrary.core import async_cache, cache
+from openlibrary.core.async_db import fetch_val
 from openlibrary.settings import get_settings
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import site
@@ -574,37 +575,29 @@ class Stats:
         return result[0].count
 
     @staticmethod
-    def _get_count(status=None):
-        where = "status=$status" if status else "1=1"
+    async def _get_count(status: str | None = None) -> int:
         try:
-            rows = db.select("import_item", what="count(*) as count", where=where, vars=locals())
-        except UndefinedTable:
+            if status:
+                return await fetch_val("SELECT count(*) FROM import_item WHERE status = %(status)s", {"status": status})
+            return await fetch_val("SELECT count(*) FROM import_item")
+        except AsyncUndefinedTable:
             logger.exception("Database table import_item may not exist on localhost")
             return 0
-        return rows[0].count
 
     @classmethod
     @functools.cache
     def _count_cache(cls, url: str):
-        # This client belongs to the async bridge loop that runs the dashboard's cache.
+        # The dashboard awaits this client on the async bridge loop.
         backend = Cache()
         async_cache.setup(backend, url)
-
-        @backend.early(ttl=None, early_ttl="5m")
-        async def get_count(status):
-            return await asyncio.to_thread(cls._get_count, status=status)
-
-        return get_count
+        return backend.early(ttl=None, early_ttl="5m")(cls._get_count)
 
     @classmethod
-    async def _get_cached_count(cls, status):
-        return await cls._count_cache(get_settings().async_cache_url)(status)
-
-    @classmethod
-    def get_count(cls, status=None, use_cache=False):
+    @async_bridge.wrap
+    async def get_count(cls, status: str | None = None, use_cache: bool = False) -> int:
         if use_cache and cache.shared_cache() is cache.valkey_cache:
-            return async_bridge.run(cls._get_cached_count(status))
-        return cls._get_count(status=status)
+            return await cls._count_cache(get_settings().async_cache_url)(status)
+        return await cls._get_count(status)
 
     @staticmethod
     def get_count_by_status(date=None):
