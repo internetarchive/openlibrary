@@ -602,6 +602,29 @@ async def login(
     return response
 
 
+@router.post("/account/login/otp/issue")
+def login_otp_issue(
+    request: Request,
+    email: Annotated[str | None, Form()] = None,
+) -> JSONResponse:
+    """Email a one-time password to the address the OTP login dialog submitted.
+
+    web.py read the email from the form or the query string, with the form winning.
+    Only a 429 from archive.org changes the status; every other error is a 200.
+    """
+    email = email if email is not None else request.query_params.get("email", "")
+    if not email:
+        return JSONResponse({"error": "missing_email"})
+
+    originating_ip = request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")
+    result = InternetArchiveAccount.issue_otp(email, originating_ip=originating_ip)
+    if result.get("success"):
+        return JSONResponse({"success": True})
+    if result.get("code", 200) == 429:
+        return JSONResponse({"error": "rate_limited"}, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
+    return JSONResponse({"error": result.get("error", "otp_issue_failed")})
+
+
 @nonblocking
 @router.post("/account/logout")
 async def logout(request: Request) -> Response:
