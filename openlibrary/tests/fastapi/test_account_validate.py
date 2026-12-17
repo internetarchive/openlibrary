@@ -2,9 +2,10 @@
 
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
-import requests
 
+from openlibrary.core import ia
 from openlibrary.fastapi import account as fastapi_account
 
 
@@ -18,18 +19,28 @@ def accounts(monkeypatch):
     return ol, ia
 
 
+def mock_archive_org(monkeypatch, handler) -> list[httpx.Request]:
+    """Answer ``ia.get_async_session()`` requests with ``handler``; returns the requests sent to it."""
+    sent: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return handler(request)
+
+    monkeypatch.setattr(ia, "get_async_session", lambda: httpx.AsyncClient(transport=httpx.MockTransport(record)))
+    return sent
+
+
 @pytest.fixture
 def ia_metadata(monkeypatch):
-    """A fake archive.org metadata call for usernames in the returned ``taken`` set."""
-    taken = set()
+    """A fake archive.org metadata API that knows the usernames in the returned ``taken`` set."""
+    taken: set[str] = set()
 
-    def get(url: str):
-        username = url.removeprefix("https://archive.org/metadata/@")
-        return MagicMock(status_code=200, json=lambda: {"itemname": f"@{username}"} if username in taken else {})
+    def handler(request: httpx.Request) -> httpx.Response:
+        username = request.url.path.removeprefix("/metadata/@")
+        return httpx.Response(200, json={"itemname": f"@{username}"} if username in taken else {})
 
-    mock = MagicMock(side_effect=get)
-    monkeypatch.setattr(fastapi_account.requests, "get", mock)
-    return taken, mock
+    return taken, mock_archive_org(monkeypatch, handler)
 
 
 def test_no_parameters_checks_nothing(fastapi_client, accounts):
@@ -46,13 +57,14 @@ def test_no_parameters_checks_nothing(fastapi_client, accounts):
 
 
 def test_an_available_email_and_username_are_null(fastapi_client, accounts, ia_metadata):
-    _, get = ia_metadata
+    _, sent = ia_metadata
 
     response = fastapi_client.get("/account/validate", params={"email": "new@example.org", "username": "newuser"})
 
     assert response.status_code == 200
     assert response.json() == {"email": None, "username": None}
-    get.assert_called_once_with("https://archive.org/metadata/@newuser")
+    assert [str(r.url) for r in sent] == ["https://archive.org/metadata/@newuser"]
+    assert sent[0].extensions["timeout"]["read"] == 5
 
 
 def test_a_registered_open_library_email(fastapi_client, accounts):
@@ -78,26 +90,42 @@ def test_an_email_with_an_archive_org_account(fastapi_client, accounts):
 def test_a_username_registered_on_open_library(fastapi_client, accounts, ia_metadata):
     ol, _ = accounts
     ol.get_by_username.return_value = MagicMock()
-    _, get = ia_metadata
+    _, sent = ia_metadata
 
     response = fastapi_client.get("/account/validate", params={"username": "olduser"})
 
     assert response.json() == {"email": None, "username": "Username unavailable"}
-    get.assert_not_called()
+    assert sent == []
 
 
 def test_a_username_registered_on_archive_org(fastapi_client, accounts, ia_metadata):
-    taken, get = ia_metadata
+    taken, sent = ia_metadata
     taken.add("olduser")
 
     response = fastapi_client.get("/account/validate", params={"username": "olduser"})
 
     assert response.json() == {"email": None, "username": "Username unavailable"}
-    get.assert_called_once_with("https://archive.org/metadata/@olduser")
+    assert [str(r.url) for r in sent] == ["https://archive.org/metadata/@olduser"]
 
 
-def test_a_failed_archive_org_check_leaves_the_username_available(fastapi_client, accounts, monkeypatch):
-    monkeypatch.setattr(fastapi_account.requests, "get", MagicMock(side_effect=requests.ConnectionError))
+def _raise(error: Exception):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        _raise(httpx.ConnectError("refused")),
+        _raise(httpx.ReadTimeout("timed out")),
+        lambda request: httpx.Response(502, text="<html>Bad Gateway</html>"),
+    ],
+    ids=["connection-error", "timeout", "non-json-response"],
+)
+def test_a_failed_archive_org_check_leaves_the_username_available(fastapi_client, accounts, monkeypatch, handler):
+    mock_archive_org(monkeypatch, handler)
 
     response = fastapi_client.get("/account/validate", params={"username": "someuser"})
 
@@ -117,12 +145,12 @@ def test_an_empty_email_is_still_checked(fastapi_client, accounts):
 
 
 def test_only_the_given_field_is_checked(fastapi_client, accounts, ia_metadata):
-    _, get = ia_metadata
+    _, sent = ia_metadata
 
     response = fastapi_client.get("/account/validate", params={"email": "new@example.org"})
 
     assert response.json() == {"email": None, "username": None}
-    get.assert_not_called()
+    assert sent == []
 
 
 def test_the_json_suffix_answers_the_same(fastapi_client, accounts):

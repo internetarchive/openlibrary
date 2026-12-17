@@ -13,6 +13,7 @@ from math import ceil
 from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
+import httpx
 import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
@@ -29,7 +30,7 @@ from openlibrary.accounts.model import (
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import stats
+from openlibrary.core import ia, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
@@ -50,7 +51,6 @@ from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
@@ -646,22 +646,21 @@ class AccountValidationResponse(BaseModel):
     username: str | None = Field(None, description="Why the username can't be used, or null if it can")
 
 
-def _ia_username_exists(username: str) -> bool | None:
+async def _ia_username_exists(username: str) -> bool | None:
     """Whether archive.org has a patron with this username; None if it couldn't be checked."""
     url = f"https://archive.org/metadata/@{username}"
     try:
-        with server_timing.timed("ia-username") as call:
-            response = requests.get(url)
-            call.failed = response.status_code >= 500
+        # archive.org takes about 2.5 s to answer for a username it doesn't have.
+        response = await ia.get_async_session().get(url, timeout=5, extensions={"server_timing": "ia-username"})
         return bool(response.json())
-    except OSError, ValueError:
+    except httpx.HTTPError, ValueError:
         return None
 
 
-def _validate_username(username: str) -> str | None:
-    if OpenLibraryAccount.get_by_username(username):
+async def _validate_username(username: str) -> str | None:
+    if await run_in_threadpool(OpenLibraryAccount.get_by_username, username):
         return _("Username unavailable")
-    if _ia_username_exists(username):
+    if await _ia_username_exists(username):
         return _("Username unavailable")
     return None
 
@@ -676,7 +675,7 @@ def _validate_email(email: str) -> str | None:
 
 @router.get("/account/validate", response_model=AccountValidationResponse)
 @router.get("/account/validate.json", response_model=AccountValidationResponse, include_in_schema=False)
-def account_validate(
+async def account_validate(
     email: Annotated[str | None, Query()] = None,
     username: Annotated[str | None, Query()] = None,
 ) -> AccountValidationResponse:
@@ -686,8 +685,8 @@ def account_validate(
     message is null when the value can be used.
     """
     return AccountValidationResponse(
-        email=_validate_email(email) if email is not None else None,
-        username=_validate_username(username) if username is not None else None,
+        email=await run_in_threadpool(_validate_email, email) if email is not None else None,
+        username=await _validate_username(username) if username is not None else None,
     )
 
 
