@@ -247,6 +247,33 @@ def test_get_loan_queries_ia_once(monkeypatch):
     mock_api.get_loan.assert_called_once_with("foo00bar")
 
 
+@pytest.mark.asyncio
+async def test_find_loans_async_posts_with_the_async_client(monkeypatch):
+    response = Mock()
+    response.json.return_value = {"result": [{"identifier": "foo00bar"}]}
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
+    monkeypatch.setattr(lending.ia.session, "post", Mock(side_effect=AssertionError("sync client used")))
+
+    assert await lending.ia_lending_api.find_loans_async(userid="@reader") == [{"identifier": "foo00bar"}]
+    assert post.await_args.kwargs["data"]["method"] == "loan.query"
+    assert post.await_args.kwargs["data"]["userid"] == "@reader"
+
+
+@pytest.mark.asyncio
+async def test_get_loans_of_user_async_rehydrates_the_cache(monkeypatch):
+    monkeypatch.setattr(lending.OpenLibraryAccount, "get_by_username", Mock(return_value=SimpleNamespace(itemname="@reader")))
+    find_loans = AsyncMock(return_value=[{"identifier": "foo00bar"}])
+    monkeypatch.setattr(lending.ia_lending_api, "find_loans_async", find_loans)
+    monkeypatch.setattr(lending.Loan, "from_ia_loan", staticmethod(lambda d: {"ocaid": d["identifier"]}))
+    cache_set = Mock()
+    monkeypatch.setattr(lending.get_cached_loans_of_user, "cache_set", cache_set)
+
+    assert await lending.get_loans_of_user_async("/people/reader") == [{"ocaid": "foo00bar"}]
+    find_loans.assert_awaited_once_with(userid="@reader")
+    assert cache_set.call_args.args[:3] == (("/people/reader",), {}, [{"ocaid": "foo00bar"}])
+
+
 @pytest.mark.usefixtures("request_context_fixture")
 class TestGetLoanHistoryData:
     """parse_s3_cookie() is annotated `dict | None` and legitimately returns

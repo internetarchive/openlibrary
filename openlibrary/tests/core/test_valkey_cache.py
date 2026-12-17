@@ -1,3 +1,4 @@
+import asyncio
 import functools
 import json
 import threading
@@ -203,6 +204,18 @@ class TestAsyncMemoize:
         assert asquare.__wrapped__.calls == 1
         assert in_valkey("asquare-3") == 9
         assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("asquare-3")) <= 60
+
+    @pytest.mark.asyncio
+    async def test_the_serving_loop_awaits_valkey_without_a_thread(self, monkeypatch):
+        monkeypatch.setattr(async_cache, "_valkey_loop", asyncio.get_running_loop())
+        monkeypatch.setattr(asyncio, "to_thread", lambda *a, **kw: pytest.fail("used a worker thread"))
+        asquare = self.make(cacheable=lambda key, value: value != 4)
+        assert (await asquare(3), await asquare(3)) == (9, 9)
+        assert (await asquare(2), await asquare(2)) == (4, 4)
+        assert asquare.__wrapped__.calls == 3
+        assert in_valkey("asquare-3") == 9
+        assert in_valkey("asquare-2") is None
+        assert 0 < await cache.valkey_cache.serving_backend.get_expire("asquare-3") <= 60
 
     def test_caches_in_valkey_when_run_on_the_bridge_loop(self, caplog):
         asquare = self.make()

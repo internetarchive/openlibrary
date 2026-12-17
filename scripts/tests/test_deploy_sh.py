@@ -26,7 +26,7 @@ curl() {{ echo "$CURL_ANSWER"; }}
 jq() {{ cat > /dev/null; echo "$JQ_ANSWER"; }}
 source "$DEPLOY_FUNCS"
 ssh() {{ echo "$*" >> "$SSH_LOG"; }}  # after the source, which defines its own ssh
-DEPLOY_DIR=$(mktemp -d)  # so an error exit cleans up this, not /tmp/openlibrary_deploy
+rm -rf "$DEPLOY_DIR"; DEPLOY_DIR=$(mktemp -d)  # the source made one; the EXIT trap deletes this one
 DEPLOY_SHA={SHA}  # so resolve_deploy_sha doesn't ask GitHub
 SERVER_SUFFIX=.test
 SERVERS="alpha beta"
@@ -86,6 +86,25 @@ def run(request, deploy_funcs: Path, tmp_path: Path):
         return proc.returncode, proc.stdout + proc.stderr, ssh_log.read_text().splitlines()
 
     return run
+
+
+@pytest.mark.parametrize("bash", BASHES)
+@pytest.mark.parametrize("ending", ["exit 0", "false", "clean_exit"])
+def test_each_run_deletes_only_its_own_deploy_dir(bash, ending, deploy_funcs: Path, tmp_path: Path):
+    other_run = tmp_path / "openlibrary_deploy.other"
+    (other_run / "openlibrary").mkdir(parents=True)
+    proc = subprocess.run(
+        [bash, "-c", f'gh() {{ return 1; }}; curl() {{ :; }}; jq() {{ :; }}; source "{deploy_funcs}"; echo "$DEPLOY_DIR"; {ending}'],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    own_dir = Path(proc.stdout.splitlines()[0])
+    assert own_dir.parent == tmp_path, proc.stdout + proc.stderr
+    assert not own_dir.exists()
+    assert (other_run / "openlibrary").is_dir()
 
 
 @pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
@@ -636,9 +655,9 @@ start_nexus_warm_early() { :; }
 preflight_checks() { return 0; }
 deploy_olsystem() { step olsystem; }
 wait_for_olbase_image() { :; }
-deploy_openlibrary() { step "openlibrary TAG_DEPLOY=$TAG_DEPLOY"; }
-check_servers_in_sync() { step in-sync; }
+deploy_openlibrary() { step openlibrary; }
 deploy_k8s() { step "k8s $2"; }
+tag_deploy() { step tag; }
 recreate_services() { step restart; }
 tag_release() { step release; }
 """
@@ -650,10 +669,10 @@ def test_auto_runs_every_default_step_without_announcing(run):
     assert calls == [
         "git checkout",
         "git pull",
-        "olsystem",
-        "openlibrary TAG_DEPLOY=1",
-        "in-sync",
         "k8s --push",
+        "tag",
+        "olsystem",
+        "openlibrary",
         "restart",
         "k8s --watch",
     ]
@@ -667,6 +686,75 @@ def test_auto_stops_on_a_failed_preflight_check(run):
     assert rc == 1, out
     assert "Stopping the unattended deploy" in out
     assert "olsystem" not in calls
+
+
+def test_wizard_tags_the_deploy_even_if_a_vm_step_stops_it(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "deploy_openlibrary() { step openlibrary; clean_exit; }; yes n | deploy_wizard")
+    assert rc == 1, out
+    assert calls[calls.index("k8s --push") + 1] == "tag"
+
+
+def test_auto_fails_when_tagging_does(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "tag_deploy() { step tag; return 1; }; yes n | deploy_wizard")
+    assert rc == 1, out
+    assert "couldn't tag" in out
+    assert calls[-1] == "k8s --watch"
+
+
+def test_tag_deploy_pushes_the_deploy_commit_without_a_clone(run):
+    rc, out, calls = run(
+        r"""
+        DEPLOY_TAG=deploy-test
+        git() { echo "git $*" >> "$SSH_LOG"; [ "$1" != ls-remote ]; }  # ls-remote: the tag doesn't exist yet
+        tag_deploy
+        """
+    )
+    assert rc == 0, out
+    pushes = [c.split(" push ")[1] for c in calls if " push " in c]
+    assert pushes == [
+        f"-q git@github.com:internetarchive/openlibrary.git {SHA}:refs/tags/deploy-test",
+        f"-q -f git@github.com:internetarchive/openlibrary.git {SHA}:refs/tags/production",
+    ]
+    assert any(f"fetch -q --depth=1 https://github.com/internetarchive/openlibrary.git {SHA}" in c for c in calls)
+
+
+@pytest.mark.parametrize("software_version", ["", "unknown", "0123456789ab"])
+def test_tag_command_refuses_a_missing_running_commit(software_version, run):
+    rc, out, calls = run('DEPLOY_SHA=""; tag_deploy() { step tag; }; step() { echo "$*" >> "$SSH_LOG"; }; yes | tag_command', jq_answer=software_version)
+    assert rc == 1, out
+    assert "didn't give a commit SHA" in out
+    assert "tag" not in calls
+
+
+def test_tag_command_tags_the_running_commit_once_confirmed(run):
+    rc, out, calls = run('DEPLOY_SHA=""; tag_deploy() { echo "tag $DEPLOY_SHA" >> "$SSH_LOG"; }; yes | tag_command', jq_answer=SHA)
+    assert rc == 0, out
+    assert calls == [f"tag {SHA}"]
+
+
+def test_tag_deploy_keeps_an_existing_deploy_tag(run):
+    rc, out, calls = run('DEPLOY_TAG=deploy-test; git() { echo "git $*" >> "$SSH_LOG"; }; tag_deploy')
+    assert rc == 0, out
+    assert "already exists" in out
+    pushes = [c for c in calls if " push " in c]
+    assert len(pushes) == 1
+    assert "refs/tags/production" in pushes[0]
+
+
+def test_wizard_deploys_olsystem_while_olbase_builds(run):
+    rc, out, calls = run("AUTO=1" + WIZARD_STEPS + "check_olbase_image_built() { return 1; }; request_olbase_build() { step build; }; yes n | deploy_wizard")
+    assert rc == 0, out
+    assert calls == [
+        "git checkout",
+        "git pull",
+        "build",
+        "olsystem",
+        "k8s --push",
+        "tag",
+        "openlibrary",
+        "restart",
+        "k8s --watch",
+    ]
 
 
 def test_auto_does_not_overwrite_changes_on_the_servers(run):
@@ -689,9 +777,8 @@ def test_auto_gives_up_on_image_pulls_after_three_tries(run):
         """
         AUTO=1
         deploy_images() { echo pull >> "$SSH_LOG"; return 1; }
-        SKIP_OL_TRANSFER_IMAGES=0
         # Just deploy_openlibrary's image pull loop, as a function so its `local` works.
-        eval "pull_loop() { $(declare -f deploy_openlibrary | sed -n '/local pull_attempts/,/^        done/p') }"
+        eval "pull_loop() { $(declare -f deploy_openlibrary | sed -n '/local pull_attempts/,/^    done/p') }"
         pull_loop
         """
     )
@@ -705,7 +792,8 @@ def test_auto_fails_when_kubernetes_does(failing, run):
     rc, out, calls = run("AUTO=1" + WIZARD_STEPS + f'deploy_k8s() {{ step "k8s $2"; [ "$2" != {failing} ]; }}; yes n | deploy_wizard')
     assert rc == 1, out
     assert "didn't finish on Kubernetes" in out
-    assert ("restart" in calls) == (failing == "--watch")
+    assert "restart" in calls
+    assert ("k8s --watch" in calls) == (failing == "--watch")
 
 
 # For tests of wait_for_olbase_image: Docker Hub has the image after $BUILT_AFTER sleeps.

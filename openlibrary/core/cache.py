@@ -374,8 +374,15 @@ class ValkeyCache(Cache):
         value = self._run(lambda c: c.get(key), None)
         return json.loads(value) if value else None
 
+    async def get_async(self, key: str) -> Any:
+        value = await self._run_async(lambda c: c.get(key), None)
+        return value and json.loads(value)
+
     def set(self, key: str, value: Any, expires=0) -> bool:
         return bool(self._run(lambda c: c.set(key, json.dumps(value), expire=expires or None), False))
+
+    async def set_async(self, key: str, value: Any, expires=0) -> None:
+        await self._run_async(lambda c: c.set(key, json.dumps(value), expire=expires or None), False)
 
     def add(self, key: str, value: Any, expires=0) -> bool:
         """Sets the key only if it's absent, atomically. False when Valkey is down."""
@@ -495,10 +502,10 @@ class memoize:
                 Otherwise, value from the cache is returned.
                 """
                 key = self.keyfunc(*args, **kwargs)
-                value = await self._in_cache_thread(self.cache_get, key)
+                value = await self._cache_get_async(key)
                 if value is None:
                     value = await f(*args, **kwargs)
-                    await self._in_cache_thread(self.cache_set, key, value)
+                    await self._cache_set_async(key, value)
                 return value
 
             return async_func
@@ -551,8 +558,7 @@ class memoize:
             k0, k1 = key
             cache[k0][k1] = value
         """
-        # When cacheable is provided, use it to determine whether or not the cache should be updated.
-        if self.cacheable and self.cacheable(key, value) is False:
+        if not self._is_cacheable(key, value):
             return
 
         if isinstance(key, tuple):
@@ -563,6 +569,26 @@ class memoize:
             return tuple_key_cache.set(k1, d, expires=self.expires)
         else:
             return memoize_cache(self.engine).set(key, value, expires=self.expires)
+
+    def _is_cacheable(self, key: str | tuple, value) -> bool:
+        return not (self.cacheable and self.cacheable(key, value) is False)
+
+    def _awaits_valkey(self) -> bool:
+        """Whether async code can await this cache's Valkey without a thread. A two-part key's read-modify-write stays on
+        a thread either way."""
+        return self.engine == "valkey" and _valkey_on_this_loop()
+
+    async def _cache_get_async(self, key: str | tuple):
+        if isinstance(key, str) and self._awaits_valkey():
+            return await valkey_cache.get_async(key)
+        return await self._in_cache_thread(self.cache_get, key)
+
+    async def _cache_set_async(self, key: str | tuple, value) -> None:
+        if isinstance(key, str) and self._awaits_valkey():
+            if self._is_cacheable(key, value):
+                await valkey_cache.set_async(key, value, expires=self.expires)
+        else:
+            await self._in_cache_thread(self.cache_set, key, value)
 
     async def _in_cache_thread(self, call: Callable[..., Any], *args):
         """Run ``call`` for an async function: on a worker thread when the memoized cache is Valkey, else inline.

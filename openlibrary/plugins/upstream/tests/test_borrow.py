@@ -1,7 +1,7 @@
-"""Tests for the shared /borrow logic and its legacy web.py adapter."""
+"""Tests for the shared /borrow logic and the remaining borrow status handlers."""
 
 from contextlib import ExitStack
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
@@ -41,11 +41,11 @@ class TestMutatingActionsArePostOnly:
     as a POST does (and the ``is_post`` argument does not yet exist).
     """
 
-    def _handle(self, action, *, is_post):
-        """Drive handle_borrow() for a logged-in patron who holds a loan, with
-        every external collaborator mocked, and return (result, s3_loan_api)."""
+    async def _handle(self, action, *, is_post):
+        """Drive handle_borrow_async() for a logged-in patron who holds a loan,
+        with every external collaborator mocked, and return (result, s3_loan_api)."""
         user = MagicMock(key="/people/reader")
-        user.has_borrowed.return_value = False
+        user.has_borrowed_async = AsyncMock(return_value=False)
         account = MagicMock(itemname="ia_item")
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
         edition.url.return_value = "/books/OL1M/Some_Title"
@@ -65,7 +65,7 @@ class TestMutatingActionsArePostOnly:
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
             p(patch("openlibrary.plugins.upstream.borrow.stats"))
             s3_loan_api = p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
-            result = borrow.handle_borrow(
+            result = await borrow.handle_borrow_async(
                 "/books/OL1M",
                 borrow.BorrowParams(action=action),
                 s3_cookie="s3-token",
@@ -73,21 +73,24 @@ class TestMutatingActionsArePostOnly:
             )
         return result, s3_loan_api
 
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("action", MUTATING_ACTIONS)
-    def test_get_does_not_reach_the_loan_api(self, action):
+    async def test_get_does_not_reach_the_loan_api(self, action):
         """The core CSRF fix: a GET must never call the loan/waitlist API."""
-        _result, s3_loan_api = self._handle(action, is_post=False)
+        _result, s3_loan_api = await self._handle(action, is_post=False)
         s3_loan_api.assert_not_called()
 
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("action", MUTATING_ACTIONS)
-    def test_get_bounces_to_the_edition_page(self, action):
-        result, _s3_loan_api = self._handle(action, is_post=False)
+    async def test_get_bounces_to_the_edition_page(self, action):
+        result, _s3_loan_api = await self._handle(action, is_post=False)
         assert result == borrow.BorrowRedirect("/books/OL1M/Some_Title")
 
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("action", MUTATING_ACTIONS)
-    def test_post_still_reaches_the_loan_api(self, action):
+    async def test_post_still_reaches_the_loan_api(self, action):
         """The fix must not break the legitimate POST path."""
-        _result, s3_loan_api = self._handle(action, is_post=True)
+        _result, s3_loan_api = await self._handle(action, is_post=True)
         s3_loan_api.assert_called_once()
 
 
@@ -102,9 +105,10 @@ class TestBorrowInvalidatesPatronCaches:
             ("leave-waitinglist", "get_cached_user_waiting_loans"),
         ],
     )
-    def test_the_cached_entry_is_removed(self, action, memoized_name):
+    @pytest.mark.asyncio
+    async def test_the_cached_entry_is_removed(self, action, memoized_name):
         user = MagicMock(key="/people/reader")
-        user.has_borrowed.return_value = False
+        user.has_borrowed_async = AsyncMock(return_value=False)
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M", title="Some Title")
         edition.url.return_value = "/books/OL1M/Some_Title"
         memoized = cache.background_memoize(lambda user_key: [], key_prefix=f"test.{memoized_name}")
@@ -124,30 +128,33 @@ class TestBorrowInvalidatesPatronCaches:
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
             p(patch("openlibrary.plugins.upstream.borrow.stats"))
             p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
-            borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
+            await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
 
         assert memoized.cache_get((user.key,), {}) is None
 
 
 class TestBorrowPostCore:
-    def test_not_found(self):
+    @pytest.mark.asyncio
+    async def test_not_found(self):
         with patch("openlibrary.plugins.upstream.borrow.site") as mock_site:
             mock_site.get.return_value.get.return_value = None
-            result = borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
+            result = await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
 
         assert result == borrow.BorrowNotFound()
 
-    def test_locate_action_redirects_to_worldcat(self):
+    @pytest.mark.asyncio
+    async def test_locate_action_redirects_to_worldcat(self):
         edition = _mock_edition()
         edition.get_worldcat_url.return_value = "https://search.worldcat.org/title/1"
 
         with patch("openlibrary.plugins.upstream.borrow.site") as mock_site:
             mock_site.get.return_value.get.return_value = edition
-            result = borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(action="locate"), s3_cookie=None)
+            result = await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(action="locate"), s3_cookie=None)
 
         assert result == borrow.BorrowRedirect("https://search.worldcat.org/title/1")
 
-    def test_not_logged_in_redirects_to_login_and_clears_login_cookie(self):
+    @pytest.mark.asyncio
+    async def test_not_logged_in_redirects_to_login_and_clears_login_cookie(self):
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
         edition.url.return_value = "/books/OL1M/Some_Title"
 
@@ -158,17 +165,18 @@ class TestBorrowPostCore:
             patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=None),
         ):
             mock_site.get.return_value.get.return_value = edition
-            result = borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
+            result = await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
 
         assert isinstance(result, borrow.BorrowRedirect)
         assert result.clear_login_cookie is True
         assert result.url.startswith("/account/login?redirect=")
         assert "action%3Dborrow" in result.url
 
-    def test_lending_limit_hit_returns_flash_and_redirect_to_key(self):
+    @pytest.mark.asyncio
+    async def test_lending_limit_hit_returns_flash_and_redirect_to_key(self):
         # A real key: the borrow clears this reader's cached home page section, keyed by username.
         user = MagicMock(key="/people/reader")
-        user.has_borrowed.return_value = False
+        user.has_borrowed_async = AsyncMock(return_value=False)
         account = MagicMock(itemname="ia_item")
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
         edition.url.return_value = "/books/OL1M/Some_Title"
@@ -187,18 +195,49 @@ class TestBorrowPostCore:
             ),
         ):
             mock_site.get.return_value.get.return_value = edition
-            result = borrow.handle_borrow("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
+            result = await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
 
         assert isinstance(result, borrow.BorrowRedirect)
         assert result.url == "/books/OL1M"
         assert result.flash is not None
         assert result.flash[0] == "error"
 
+    @pytest.mark.asyncio
+    async def test_successful_borrow_awaits_the_loan_lookup_and_redirects_to_the_reader(self):
+        user = MagicMock(key="/people/reader")
+        user.has_borrowed_async = AsyncMock(return_value=False)
+        edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
+        edition.url.return_value = "/books/OL1M/Some_Title"
+        loans = [{"book": "/books/OL1M", "_key": "loan-ocaid123"}]
+
+        with (
+            patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
+            patch("openlibrary.book_providers.get_book_provider", return_value=None),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_availability_async", return_value={}),
+            patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=user),
+            patch("openlibrary.plugins.upstream.borrow.OpenLibraryAccount.get_by_email", return_value=MagicMock(itemname="ia_item")),
+            patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"s3_key": "x"}),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"),
+            patch("openlibrary.plugins.upstream.borrow.home_member"),
+            patch("openlibrary.plugins.upstream.borrow.stats"),
+            patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"),
+            patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", side_effect=AssertionError("sync lookup used")),
+            patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user_async", return_value=loans) as get_loans,
+            patch("openlibrary.plugins.upstream.borrow.make_bookreader_auth_link", return_value="https://archive.org/reader") as auth_link,
+        ):
+            mock_site.get.return_value.get.return_value = edition
+            result = await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(), s3_cookie=None)
+
+        assert result == borrow.BorrowRedirect("https://archive.org/reader")
+        get_loans.assert_awaited_once_with("/people/reader")
+        assert auth_link.call_args.args[0] == "loan-ocaid123"
+
 
 class TestProviderBorrow:
     """A provider that lends its own copies (Lenny, #13686).
 
-    `handle_borrow` forwarded only `open-access` acquisitions to their
+    `handle_borrow_async` forwarded only `open-access` acquisitions to their
     provider. A `borrow` one fell through to the Internet Archive branch, which
     has no identifier to work with on a non-IA edition -- so the patron reached
     a bare `archive.org/stream/` instead of the library holding the book.
@@ -213,7 +252,7 @@ class TestProviderBorrow:
 
     BORROW_URL = "https://lennyforlibraries.org/v1/api/items/46539165/borrow"
 
-    def _handle(self, provider, action="borrow"):
+    async def _handle(self, provider, action="borrow"):
         edition = _mock_edition(ocaid=None, key="/books/OL46539165M")
         with (
             patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
@@ -221,24 +260,27 @@ class TestProviderBorrow:
             patch("openlibrary.plugins.upstream.borrow.render_jinja_template") as mock_render,
         ):
             mock_site.get.return_value.get.return_value = edition
-            borrow.handle_borrow("/books/OL46539165M", borrow.BorrowParams(action=action), s3_cookie=None)
+            await borrow.handle_borrow_async("/books/OL46539165M", borrow.BorrowParams(action=action), s3_cookie=None)
         return mock_render
 
-    def test_a_borrow_acquisition_is_forwarded_to_the_provider(self):
-        mock_render = self._handle(self._lenny("borrow", self.BORROW_URL))
+    @pytest.mark.asyncio
+    async def test_a_borrow_acquisition_is_forwarded_to_the_provider(self):
+        mock_render = await self._handle(self._lenny("borrow", self.BORROW_URL))
         mock_render.assert_called_once()
         assert mock_render.call_args.kwargs["url"] == self.BORROW_URL
 
-    def test_an_open_access_acquisition_is_still_forwarded(self):
+    @pytest.mark.asyncio
+    async def test_an_open_access_acquisition_is_still_forwarded(self):
         url = "https://lennyforlibraries.org/v1/api/items/37044817/read"
-        mock_render = self._handle(self._lenny("open-access", url), action="read")
+        mock_render = await self._handle(self._lenny("open-access", url), action="read")
         assert mock_render.call_args.kwargs["url"] == url
 
-    def test_a_sample_acquisition_is_forwarded_to_the_provider(self):
+    @pytest.mark.asyncio
+    async def test_a_sample_acquisition_is_forwarded_to_the_provider(self):
         """A "Preview" web link (#12345): read_button.html sends it here with
         action=read, and it used to fall through to a bare archive.org/stream/."""
         url = "https://gallica.bnf.fr/ark:/12148/bpt6k3398372s"
-        mock_render = self._handle(self._lenny("sample", url), action="read")
+        mock_render = await self._handle(self._lenny("sample", url), action="read")
         mock_render.assert_called_once()
         assert mock_render.call_args.kwargs["url"] == url
 
@@ -269,7 +311,7 @@ class TestMediatedProviderBorrow:
         ]
         return provider
 
-    def _handle(self, provider, mediated, action="borrow"):
+    async def _handle(self, provider, mediated, action="borrow"):
         edition = _mock_edition(ocaid=None, key="/books/OL46539165M")
         with (
             patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
@@ -278,35 +320,40 @@ class TestMediatedProviderBorrow:
             patch("openlibrary.plugins.upstream.lenny.mediated_borrow", return_value=mediated) as mock_mediated,
         ):
             mock_site.get.return_value.get.return_value = edition
-            result = borrow.handle_borrow("/books/OL46539165M", borrow.BorrowParams(action=action), s3_cookie=None)
+            result = await borrow.handle_borrow_async("/books/OL46539165M", borrow.BorrowParams(action=action), s3_cookie=None)
         return result, mock_render, mock_mediated
 
-    def test_a_configured_node_sends_the_patron_straight_to_the_handshake(self):
-        result, _render, _mediated = self._handle(self._provider(), self.MEDIATED_URL)
+    @pytest.mark.asyncio
+    async def test_a_configured_node_sends_the_patron_straight_to_the_handshake(self):
+        result, _render, _mediated = await self._handle(self._provider(), self.MEDIATED_URL)
         assert result == borrow.BorrowRedirect(self.MEDIATED_URL)
 
-    def test_a_configured_node_shows_no_interstitial(self):
+    @pytest.mark.asyncio
+    async def test_a_configured_node_shows_no_interstitial(self):
         """Asserted alongside the redirect, not instead of it: "no
         interstitial" is also true of a 404."""
-        result, mock_render, _mediated = self._handle(self._provider(), self.MEDIATED_URL)
+        result, mock_render, _mediated = await self._handle(self._provider(), self.MEDIATED_URL)
         assert isinstance(result, borrow.BorrowRedirect)
         mock_render.assert_not_called()
 
-    def test_an_unconfigured_node_still_sees_the_third_party_interstitial(self):
+    @pytest.mark.asyncio
+    async def test_an_unconfigured_node_still_sees_the_third_party_interstitial(self):
         """#13686's behaviour, unchanged: no credentials means the node's own
         sign-in, which really is a handoff."""
-        result, mock_render, _mediated = self._handle(self._provider(), None)
+        result, mock_render, _mediated = await self._handle(self._provider(), None)
         assert not isinstance(result, borrow.BorrowRedirect)
         assert mock_render.call_args.kwargs["url"] == self.BORROW_URL
 
-    def test_the_handshake_is_asked_about_by_edition_key(self):
-        _result, _render, mock_mediated = self._handle(self._provider(), self.MEDIATED_URL)
+    @pytest.mark.asyncio
+    async def test_the_handshake_is_asked_about_by_edition_key(self):
+        _result, _render, mock_mediated = await self._handle(self._provider(), self.MEDIATED_URL)
         mock_mediated.assert_called_once_with("/books/OL46539165M")
 
-    def test_an_open_access_title_is_never_routed_through_the_handshake(self):
+    @pytest.mark.asyncio
+    async def test_an_open_access_title_is_never_routed_through_the_handshake(self):
         """There is no loan to create, so there is nothing to authorize. Asking
         at all would be a database read on every Read button."""
-        result, mock_render, mock_mediated = self._handle(
+        result, mock_render, mock_mediated = await self._handle(
             self._provider("open-access"),
             self.MEDIATED_URL,
             action="read",
@@ -356,89 +403,6 @@ class TestInterstitialWording:
         html = self._render(url='https://e.test/?a="><img src=x onerror=alert(1)>')
         assert "<img src=x" not in html
         assert '<a href="https://e.test/?a=&#34;&gt;&lt;img src=x onerror=alert(1)&gt;">' in html
-
-
-class TestBorrowPostAdapter:
-    """Tests the web.py `borrow.POST` translation of outcomes into
-    raises/flash-messages/cookies. Mirrors the minimal web.ctx setup used in
-    test_account_loans.py's legacy-handler tests."""
-
-    @pytest.fixture(autouse=True)
-    def _setup_ctx(self):
-        web.ctx.headers = []
-        web.ctx.path = "/books/OL1M/borrow"
-        web.ctx.home = ""
-        web.ctx.realhome = ""
-        web.ctx.status = "200 OK"
-        web.ctx.query = ""
-        web.ctx.env = {"REQUEST_METHOD": "GET", "QUERY_STRING": ""}
-
-    def _post(self, key="/books/OL1M"):
-        return borrow.borrow().POST(key)
-
-    def test_not_found_raises_404(self):
-        with (
-            patch("openlibrary.plugins.upstream.borrow.handle_borrow", return_value=borrow.BorrowNotFound()),
-            pytest.raises(web.webapi.HTTPError),
-        ):
-            self._post()
-
-        assert web.ctx.status.startswith("404")
-
-    def test_redirect_with_flash_sets_flash_and_seeothers(self):
-        outcome = borrow.BorrowRedirect("/books/OL1M/Some_Title", flash=("success", "Returned!"))
-        with (
-            patch("openlibrary.plugins.upstream.borrow.handle_borrow", return_value=outcome),
-            patch("openlibrary.plugins.upstream.borrow.add_flash_message") as mock_flash,
-            pytest.raises(web.webapi.HTTPError),
-        ):
-            self._post()
-
-        mock_flash.assert_called_once_with("success", "Returned!")
-        assert web.ctx.status.startswith("303")
-
-    def test_permanent_redirect_uses_301(self):
-        outcome = borrow.BorrowRedirect("/books/OL1M/Some_Title", permanent=True)
-        with (
-            patch("openlibrary.plugins.upstream.borrow.handle_borrow", return_value=outcome),
-            pytest.raises(web.webapi.HTTPError),
-        ):
-            self._post()
-
-        assert web.ctx.status.startswith("301")
-
-    def test_clear_login_cookie_calls_setcookie(self):
-        outcome = borrow.BorrowRedirect("/account/login?redirect=x", clear_login_cookie=True)
-        with (
-            patch("openlibrary.plugins.upstream.borrow.handle_borrow", return_value=outcome),
-            patch("openlibrary.plugins.upstream.borrow.web.setcookie") as mock_setcookie,
-            pytest.raises(web.webapi.HTTPError),
-        ):
-            self._post()
-
-        mock_setcookie.assert_called_once()
-
-    def test_get_tells_the_core_it_is_not_a_post(self):
-        """web.py GET must report is_post=False so the core can keep its
-        state-changing actions off GET (GHSA-f6c7-fpxc-7r63)."""
-        outcome = borrow.BorrowRedirect("/books/OL1M/Some_Title")
-        with (
-            patch("openlibrary.plugins.upstream.borrow.handle_borrow", return_value=outcome) as mock_core,
-            pytest.raises(web.webapi.HTTPError),
-        ):
-            borrow.borrow().GET("/books/OL1M")
-
-        assert mock_core.call_args.kwargs["is_post"] is False
-
-    def test_post_tells_the_core_it_is_a_post(self):
-        outcome = borrow.BorrowRedirect("/books/OL1M/Some_Title")
-        with (
-            patch("openlibrary.plugins.upstream.borrow.handle_borrow", return_value=outcome) as mock_core,
-            pytest.raises(web.webapi.HTTPError),
-        ):
-            self._post()
-
-        assert mock_core.call_args.kwargs["is_post"] is True
 
 
 class TestBorrowStatusCallback:
