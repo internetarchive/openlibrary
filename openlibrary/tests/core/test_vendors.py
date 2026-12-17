@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
+from openlibrary.core import cache
 from openlibrary.core.vendors import (
     AmazonAPI,
     AmazonCreatorsAPI,
@@ -389,6 +390,22 @@ async def test_get_amazon_metadata_async(affiliate_server) -> None:
         got = await get_amazon_metadata_async(id_=isbn, id_type="isbn", timeout=5.0)
         assert got == expected
         assert captured_kwargs["timeout"] == 5.0
+
+
+@pytest.mark.asyncio
+async def test_amazon_metadata_is_cached_under_the_legacy_key_except_none(monkeypatch) -> None:
+    monkeypatch.setattr("openlibrary.settings._settings", Settings(affiliate_server="affiliate.test", async_cache_url="redis://valkey.test/"))
+    hits = [None, {"title": "A Book"}]
+
+    async def mock_async_get(*args, **kwargs):
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"hit": hits.pop(0)})
+
+    with patch("openlibrary.core.vendors.get_async_session", new=lambda: SimpleNamespace(get=mock_async_get)):
+        assert await get_amazon_metadata_async("059035342X", id_type="isbn") is None
+        assert await get_amazon_metadata_async("059035342X", id_type="isbn") == {"title": "A Book"}
+        assert await get_amazon_metadata_async("059035342X", id_type="isbn") == {"title": "A Book"}
+    assert hits == []
+    assert cache.valkey_cache.get('get_amazon_metadata_async-"059035342X"-{"id_type":"isbn"}') == {"title": "A Book"}
 
 
 @dataclass
