@@ -38,14 +38,12 @@ from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins import openlibrary as olib
 from openlibrary.plugins.openlibrary.pd import get_pd_options
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
@@ -271,58 +269,6 @@ class account_create(delegate.page):
 
 
 del delegate.pages["/account/register"]
-
-
-class account_login_json(delegate.page):
-    encoding = "json"
-    path = "/account/login"
-
-    def POST(self):
-        """Overrides `account_login` and infogami.login to prevent users from
-        logging in with Open Library username and password if the
-        payload is json. Instead, if login attempted w/ json
-        credentials, requires Archive.org s3 keys.
-        """
-
-        d = json.loads(web.data())
-        access = d.get("access", None)
-        secret = d.get("secret", None)
-        test = d.get("test", False)
-
-        # Try S3 authentication first, fallback to infogami user, pass
-        if access and secret:
-            audit = audit_accounts(
-                None,
-                None,
-                require_link=True,
-                s3_access_key=access,
-                s3_secret_key=secret,
-                test=test,
-            )
-            error = audit.get("error")
-            if error:
-                resp = {
-                    "error": error,
-                    "errorDisplayString": get_login_error(error),
-                }
-                raise olib.code.BadRequest(json.dumps(resp))
-            email = audit.get("ia_email") or audit.get("ol_email")
-            ol_account = OpenLibraryAccount.get_by_email(email) if email else None
-            _set_login_cookies(audit, ol_account)
-        # Fallback to infogami user/pass
-        else:
-            # The native-password login is for local development only (e.g.
-            # scripts and e2e tests); elsewhere JSON logins require S3 keys.
-            if not get_ol_env().LOCAL_DEV:
-                resp = {
-                    "error": "undefined_error",
-                    "errorDisplayString": get_login_error("undefined_error"),
-                }
-                raise olib.code.BadRequest(json.dumps(resp))
-
-            from infogami.plugins.api.code import login as infogami_login
-
-            infogami_login().POST()
 
 
 def _parse_low_auth_header():
