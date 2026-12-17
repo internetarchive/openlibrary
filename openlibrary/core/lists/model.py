@@ -74,6 +74,29 @@ It has the same fields as an `AnnotatedSeed`, though.
 """
 
 
+class SeedCounts(TypedDict):
+    """How many of each kind of thing are on a list. Templates word it with lists/list_count.html.jinja."""
+
+    books: int  # works and editions
+    authors: int
+    subjects: int
+    other: int
+
+
+def count_seeds(keys: Iterable[ThingKey | SeedSubjectString]) -> SeedCounts:
+    counts = SeedCounts(books=0, authors=0, subjects=0, other=0)
+    for key in keys:
+        if key.startswith(("/works/", "/books/")):
+            counts["books"] += 1
+        elif key.startswith("/authors/"):
+            counts["authors"] += 1
+        elif key.startswith("/subjects/") or not key.startswith("/"):
+            counts["subjects"] += 1
+        else:
+            counts["other"] += 1
+    return counts
+
+
 class ListDict(TypedDict):
     key: str
     name: NotRequired[str]
@@ -197,6 +220,10 @@ class List(Thing):
     @property
     def seed_count(self):
         return len(self.seeds)
+
+    @property
+    def seed_counts(self) -> SeedCounts:
+        return count_seeds(self._get_seed_strings())
 
     def preview(self):
         """Return data to preview this list.

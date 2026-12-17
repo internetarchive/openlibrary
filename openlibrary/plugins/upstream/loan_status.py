@@ -56,6 +56,8 @@ class LoanStatus:
     loan_expiry: datetime | None = None
     analytics_override: str | None = None
     cta_size: str = "medium"
+    # False where the row already links to the book's page, so a book that can't be read here gets no button
+    show_learn_more: bool = True
     redirect_to: str = ""
     timings: LoanTimings | None = None
 
@@ -73,6 +75,7 @@ class LoanStatus:
         in_carousel: bool = False,
         lending_state: str | None = None,
         cta_size: str = "medium",
+        show_learn_more: bool = True,
         debug: bool = False,
         redirect_to: str = "",
     ) -> LoanStatus:
@@ -88,6 +91,7 @@ class LoanStatus:
         :param in_carousel: a carousel card, which has no room for the reading-options menu.
         :param lending_state: the state when the caller already has it (the book page), so it is not worked out again.
         :param cta_size: the Learn More button's size; ol-carousel cards pass "small", and buttonCta.css sizes .cta-btn to match.
+        :param show_learn_more: False to leave a book that can't be read here without the Learn More button.
         :param debug: keep how long the lookups took, to print.
         :param redirect_to: where a return form comes back to.
         """
@@ -155,13 +159,15 @@ class LoanStatus:
             loan_expiry=datetime.fromisoformat(user_loan["expiry"]) if user_loan and user_loan.get("expiry") else None,
             analytics_override=analytics_override,
             cta_size=cta_size,
+            show_learn_more=show_learn_more,
             redirect_to=redirect_to,
             timings=LoanTimings(waiting_loan_secs, get_loan_secs, time.time() - started) if debug else None,
         )
 
     @property
     def cta(self) -> Cta | None:
-        return _cta(self.lending_state, is_book_page=self.is_book_page, edition_key=self.edition_key, has_partner_button=self.provider_button is not None)
+        cta = _cta(self.lending_state, is_book_page=self.is_book_page, edition_key=self.edition_key, has_partner_button=self.provider_button is not None)
+        return None if cta == "learn_more" and not self.show_learn_more else cta
 
     @property
     def show_preview(self) -> bool:

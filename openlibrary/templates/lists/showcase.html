@@ -3,7 +3,6 @@ $def with (lists, username)
 
 $def list_card(list):
     $ cached_info = list.get_patron_showcase()
-    $ count = cached_info["count"]
     <a class="list-card" href="$list.get_url()">
         <div class="list-card__covers">
             $for img_url in cached_info["covers"]:
@@ -16,7 +15,7 @@ $def list_card(list):
         <div class="list-card__name-tag">
             <div class="list-card__title">$cached_info["title"]</div>
             <div class="list-card__num-books">
-                $ungettext("%(count)d book", "%(count)d books", count, count=count)
+                $:render_jinja_template("lists/list_count.html.jinja", counts=list.seed_counts)
             </div>
         </div>
     </a>
