@@ -859,17 +859,21 @@ async def account_email_forgot_ia() -> SitePage:
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
 
 
-def _linked_ia_email(email: str, password: str) -> tuple[str, str]:
-    """The archive.org email linked to this Open Library login, and the error when there is none."""
+class _LookupFailed(Exception):
+    """Why no archive.org email can be shown; the message is shown on the form."""
+
+
+def _linked_ia_email(email: str, password: str) -> str:
+    """The archive.org email linked to this Open Library login."""
     if not valid_email(email):
-        return "", "Please enter a valid Open Library email"
+        raise _LookupFailed("Please enter a valid Open Library email")
     if not (ol_account := OpenLibraryAccount.get_by_email(email)):
-        return "", "Sorry, this Open Library account does not exist"
+        raise _LookupFailed("Sorry, this Open Library account does not exist")
     if OpenLibraryAccount.authenticate(email, password) != "ok":
-        return "", "Incorrect password"
+        raise _LookupFailed("Incorrect password")
     if not (ia_account := ol_account.get_linked_ia_account()):
-        return "", "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
-    return ia_account.email, ""
+        raise _LookupFailed("Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account")
+    return ia_account.email
 
 
 @pages.post("/account/email/forgot-ia")
@@ -882,6 +886,9 @@ def account_email_forgot_ia_lookup(
     Both fields come from the form body only, so a password never travels in the URL.
     Every failure re-renders the form with its message.
     """
-    linked_email, err = _linked_ia_email(email, password)
-    body = render_jinja_template("account/email/forgot-ia.html.jinja", email=linked_email, err=err)
+    page = "account/email/forgot-ia.html.jinja"
+    try:
+        body = render_jinja_template(page, email=_linked_ia_email(email, password), err="")
+    except _LookupFailed as e:
+        body = render_jinja_template(page, email="", err=str(e))
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
