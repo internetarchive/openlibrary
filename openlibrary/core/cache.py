@@ -34,7 +34,9 @@ __all__ = [
     "memoize",
     "memoize_cache",
     "shared_cache",
+    "shared_get",
     "shared_get_multi",
+    "shared_set",
     "shared_set_multi",
 ]
 
@@ -347,11 +349,12 @@ class ValkeyCache(Cache):
             return self._failed(e, miss)
 
     async def _run_async[R](self, command: Callable[[cashews.Cache], Coroutine[Any, Any, R]], miss: R) -> R:
-        """``_run`` for async code on the loop serving requests (``async_cache.is_valkey_here()``)."""
+        """Await a command on the request loop or on the async bridge's own loop."""
         if time.monotonic() < self.skip_until:
             return miss
+        backend = self.backend if threading.current_thread() is async_bridge._thread else self.serving_backend
         try:
-            return await command(self.serving_backend)
+            return await command(backend)
         except self.ERRORS as e:
             return self._failed(e, miss)
 
@@ -373,8 +376,15 @@ class ValkeyCache(Cache):
         value = self._run(lambda c: c.get(key), None)
         return value and json.loads(value)
 
+    async def get_async(self, key: str) -> Any:
+        value = await self._run_async(lambda c: c.get(key), None)
+        return value and json.loads(value)
+
     def set(self, key: str, value: Any, expires=0) -> bool:
         return bool(self._run(lambda c: c.set(key, json.dumps(value), expire=expires or None), False))
+
+    async def set_async(self, key: str, value: Any, expires: int) -> None:
+        await self._run_async(lambda c: c.set(key, json.dumps(value), expire=expires or None), False)
 
     def add(self, key: str, value: Any, expires=0) -> bool:
         """Sets the key only if it's absent, atomically. False when Valkey is down."""
@@ -438,6 +448,25 @@ async def in_shared_cache[R](call: Callable[[], R]) -> R:
 def _valkey_on_this_loop() -> bool:
     """Whether async code can await ``shared_cache()``'s Valkey directly, without a thread."""
     return shared_cache() is valkey_cache and async_cache.is_valkey_here()
+
+
+def _can_await_single_key() -> bool:
+    return shared_cache() is valkey_cache and (threading.current_thread() is async_bridge._thread or async_cache.is_valkey_here())
+
+
+async def shared_get(key: str) -> Any:
+    """Read the shared cache, directly awaiting Valkey when this loop owns its client."""
+    if _can_await_single_key():
+        return await valkey_cache.get_async(key)
+    return await in_shared_cache(lambda: shared_cache().get(key))
+
+
+async def shared_set(key: str, value: Any, expires: int) -> None:
+    """Write the shared cache, directly awaiting Valkey when this loop owns its client."""
+    if _can_await_single_key():
+        await valkey_cache.set_async(key, value, expires)
+    else:
+        await in_shared_cache(lambda: shared_cache().set(key, value, expires=expires))
 
 
 async def shared_get_multi(keys: list[str]) -> dict[str, Any]:

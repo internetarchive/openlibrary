@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections.abc import Callable, Coroutine
+from functools import wraps
 from types import MappingProxyType
 from typing import Any, Literal, TypedDict
 from urllib.parse import quote
@@ -599,12 +601,24 @@ class AmazonCreatorsAPI:
         return book
 
 
-@cache.memoize(
-    engine="valkey",
-    key="get_amazon_metadata_async",
-    expires=dateutil.WEEK_SECS,
-    cacheable=lambda key, value: value is not None,
-)
+def _cache_amazon_metadata[**P](
+    fetch: Callable[P, Coroutine[Any, Any, dict | None]],
+) -> Callable[P, Coroutine[Any, Any, dict | None]]:
+    @wraps(fetch)
+    async def cached(*args: P.args, **kwargs: P.kwargs) -> dict | None:
+        # Keep the key and JSON format that legacy workers use during a rolling deploy.
+        key = cache.build_cache_key("get_amazon_metadata_async", *args, **kwargs)
+        value = await cache.shared_get(key)
+        if value is None:
+            value = await fetch(*args, **kwargs)
+            if value is not None:
+                await cache.shared_set(key, value, expires=dateutil.WEEK_SECS)
+        return value
+
+    return cached
+
+
+@_cache_amazon_metadata
 async def get_amazon_metadata_async(
     id_: str,
     id_type: Literal["asin", "isbn"] = "isbn",
