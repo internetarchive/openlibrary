@@ -100,6 +100,7 @@ RUN uv pip install --upgrade wheel "pip>=26.2.2"
 RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
     uv pip install --find-links /wheels -r requirements.txt \
  && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
+ && test -n "$ICUKIT" \
  && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /usr/local/bin/icukit-config \
  && uv cache clean icukit-pyicu
 
