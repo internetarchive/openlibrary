@@ -430,8 +430,6 @@ def list_subjects_json_series(olid: ListOLID, limit: CommonSubjectsLimit = 20) -
 
 @pages.get("/lists")
 def lists_home(user: CurrentUserDep) -> SitePage:
-    # TODO: Retire the web.py `lists_home` handler (it still serves /lists
-    # in production) once production routes /lists here.
     # The shell's user carries no lists, so the "Your lists" section reads the member's own document.
     owner = site.get().get(user.key) if user else None
     body = render_jinja_template("lists/home.html.jinja", **landing_context(owner))
