@@ -51,6 +51,7 @@
             </div>
         {% endif %}
         <div class="sri__main">
+            {% if row.rank is not none %}<span class="sri__rank">{{ _("#%(rank)d", rank=row.rank) }}</span>{% endif %}
             <span class="bookcover {% if row.blur %}bookcover--blur{% endif %}">
                 <span class="book-cover-wrapper">
                     <a href="{{ row.work_edition_url }}">
@@ -119,7 +120,7 @@
                         {% endfor %}
                     </ol-read-more>
                 {% endif %}
-                {% if row.ia_previews %}
+                {% if row.show_details and row.ia_previews %}
                     <div class="search-result-item__preview-covers-container">
                         <span class="search-result-item__preview-covers {% if row.blur %}search-result-item__preview-covers--blur{% endif %}">
                             {% for preview in row.ia_previews %}
@@ -134,7 +135,7 @@
                         </span>
                         {{ _result_details(row) }}
                     </div>
-                {% else %}
+                {% elif row.show_details %}
                     {{ _result_details(row) }}
                 {% endif %}
                 {% if row.show_librarian_extras %}

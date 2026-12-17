@@ -137,6 +137,10 @@ class SearchResultRow:
     attrs: Markup | None
     blur: bool
     shelf_on_cover: bool
+    # The row's position in a ranked list, drawn large beside the cover
+    rank: int | None
+    # The publish year, edition and ebook counts under the byline
+    show_details: bool
     lazy_cover: bool
     show_librarian_extras: bool
     extra: Markup | None
@@ -253,6 +257,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     show_title_year: bool = False,
     reading_states: dict | None = None,
     layout: str | None = None,
+    rank: int | None = None,
+    show_details: bool = True,
     debug: bool = False,
 ) -> SearchResultRow:
     """One search result row's data, with every lookup done.
@@ -268,6 +274,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         queries; left out, the shelf button looks its own up.
     :param seq_index: the row's place on the page; covers after the fourth load lazily.
     :param layout: "grid" puts the shelf button on the cover.
+    :param rank: the row's position in a ranked list, drawn beside the cover.
+    :param show_details: show the publish year, edition and ebook counts under the byline.
     :param debug: keep how long the loan lookups took, to print.
     """
     doc_type = (
@@ -391,6 +399,8 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         attrs=_html(attrs),
         blur=blur,
         shelf_on_cover=layout == "grid",
+        rank=rank,
+        show_details=show_details,
         lazy_cover=seq_index is not None and seq_index > 3,
         show_librarian_extras=show_librarian_extras,
         extra=_html(extra),

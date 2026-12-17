@@ -1,23 +1,54 @@
-{# Takes `period` (one of `periods`), `periods` (the period labels by URL slug), `page`, and `rows` (the search result rows). #}
+{# Takes `period` (the tab's URL slug), `periods` (the chart period labels by URL slug), `page`, `total_pages`, and `rows` (the search result rows). #}
 {% from "OlPagination.html.jinja" import ol_pagination %}
 {% from "SearchResultsWork.html.jinja" import search_result %}
+{% set lens = "popular" if period in periods else period %}
+{% set lenses = [
+    ("rising", "/trending/rising", _("Rising"), "flame"),
+    ("breakouts", "/trending/breakouts", _("Breakouts"), "rocket"),
+    ("popular", "/trending/weekly", _("Most Shelved"), "library"),
+    ("now", "/trending/now", _("Live"), "radio"),
+] %}
 <div id="contentBody">
-    <h1>{{ _("Trending Books") }}: {{ periods[period] }}</h1>
-    <p>{{ _("See what readers from the community are adding to their bookshelves") }}</p>
-    {% if period == "forever" %}
-        <p>{{ _("Earliest trending data is from October 2017") }}</p>
-    {% endif %}
-    <ul class="nav-bar">
-        {% for slug, label in periods.items() %}
-            <li class="{{ 'selected' if slug == period else '' }}">
-                <a href="/trending/{{ slug }}">{{ label }}</a>
-            </li>
+    <h1 class="trending-title">
+        {{ icon("trending-up", size="lg", extra_class="trending-title__icon") }} {{ _("Trending Books") }}
+    </h1>
+    {# Each tab is its own page, so this is the tab look on plain navigation (see ol-tabs.css). #}
+    <nav class="ol-tab-nav ol-tab-nav--padded trending-tabs"
+         aria-label="{{ _('Trending views') }}">
+        {% for key, href, label, icon_name in lenses %}
+            <a href="{{ href }}" {% if key == lens %}aria-current="page"{% endif %}>{{ icon(icon_name, size="sm", extra_class="ol-tab-nav__icon") }}{{ label }}</a>
         {% endfor %}
-    </ul>
+    </nav>
+    <p class="trending-blurb">
+        {% if lens == "rising" %}
+            {{ _("Books getting far more attention today than they usually do. Each book is measured against its own past week, so a quiet book with a sudden spike ranks above a bestseller having an ordinary day.") }}
+        {% elif lens == "breakouts" %}
+            {{ _("This week's most shelved books, leaving out the 200 most shelved of all time. The same favorites top every list, so this is what's popular right now that isn't always popular.") }}
+        {% elif lens == "popular" %}
+            {{ _("The books readers added to their shelves most in the period. Each shows its rank, its move since the previous period, and how many periods in a row it has been in the top 200.") }}
+        {% else %}
+            {{ _("Shelvings as they happen: what readers from the community are adding to their bookshelves right now.") }}
+        {% endif %}
+    </p>
+    {% if lens == "popular" %}
+        {# Each period is its own page too; trending.js navigates on change. #}
+        <div class="trending-toolbar">
+            <ol-segmented-control class="trending-periods" size="small" value="{{ period }}" accessible-label="{{ _('Period') }}">
+                {% for slug, label in periods.items() %}<ol-segment value="{{ slug }}">{{ label }}</ol-segment>{% endfor %}
+            </ol-segmented-control>
+            {% if period == "forever" %}
+                <span class="trending-toolbar__note">{{ _("Earliest trending data is from October 2017") }}</span>
+            {% endif %}
+        </div>
+    {% endif %}
     <div class="mybooks-list">
-        <ul class="list-books">
-            {% for row in rows %}{{ search_result(row) }}{% endfor %}
-        </ul>
+        {% if rows %}
+            <ul class="list-books">
+                {% for row in rows %}{{ search_result(row) }}{% endfor %}
+            </ul>
+        {% else %}
+            <p class="trending-empty">{{ _("Nothing to show here yet. Check back soon.") }}</p>
+        {% endif %}
     </div>
-    {{ ol_pagination(page, 200 // 20) }}
+    {{ ol_pagination(page, total_pages) }}
 </div>
