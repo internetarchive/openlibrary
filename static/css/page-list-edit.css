@@ -1,123 +1,432 @@
 /**
- * Stylesheet entry point for pages with body-edit
+ * Stylesheet entry point for the list and series edit form, built from the
+ * page primitives. page-cookbook.css is the reference for this import order.
  *
  * Used in templates:
  * - openlibrary/templates/type/list/edit.html
  * Used on pages:
- * - /list/add
+ * - /lists/add, /series/add and their /edit pages
  */
-@import "legacy.css";
+@import "base/common.css";
+@import "base/headings.css";
+@import "base/helpers-common.css";
+@import "layout/index.css";
+@import "components/header-bar.css";
+@import "components/skip-link.css";
+@import "components/iaBar.css";
+@import "components/buttonGhost.css";
+@import "components/buttonBtn.css";
+@import "components/page-banner.css";
+@import "components/header.css";
+@import "components/footer.css";
+@import "components/language.css";
+@import "components/catalog-autocomplete.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
 
-#list-edit {
-  max-width: 800px;
-}
+/* ol-page first: the others refine its link colours at equal specificity. */
+@import "components/ol-page.css";
+@import "components/ol-list.css";
+@import "components/ol-field.css";
+@import "components/ol-message.css";
 
-#list-edit [name="name"] {
-  font-size: var(--font-size-headline-small);
-}
-
-#list-edit .floating-label:has([name="name"]) {
-  width: 100%;
-}
-
-#list-edit .floating-label__input {
-  width: 100%;
-}
-
-#list-edit .ac-input .floating-label {
-  margin-top: var(--spacing-stack-sm);
-}
-
-#list-edit.list-edit--series .seed--controls {
-  justify-content: center;
-}
-
-/*
-  These should ideally be unrendered at the template level, but the .multi-input-autocomplete
-  with jsdef makes it tricky, so easier to hide here for now.
-*/
-#list-edit.list-edit--list .le__position,
-#list-edit.list-edit--series .le__notes,
-#list-edit.list-edit--series .mia__reorder,
-#list-edit.list-edit--series .mia__move {
+/* The page is one type or the other, and each row is rendered for both. */
+.list-edit--list .le__position,
+.list-edit--series .le__notes,
+.list-edit--series .mia__move {
   display: none;
 }
 
-#list-edit > *:not(div),
-#list-edit textarea {
-  display: block;
-  width: 100%;
-  resize: vertical;
-}
-
-#list-edit textarea,
-#list-edit input {
-  padding: var(--spacing-inset-xs);
-  max-width: 800px;
-  resize: vertical;
-}
-
-#list-edit > *:not(:first-child) {
-  margin-top: var(--spacing-stack-xs);
-}
-
-#list-edit .multi-input-autocomplete--seeds .seed--controls {
+/* Heads the column of position fields, centred over them, past the remove button. */
+.list-edit__columns {
   display: flex;
-  gap: 10px;
+  justify-content: flex-end;
+  padding-block-end: var(--spacing-stack-xs);
 }
 
-#list-edit .multi-input-autocomplete--seeds .mia__reorder {
-  text-align: left;
+.list-edit__columns > .ol-field__label {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: var(--list-edit-position-width);
+  margin-inline-end: calc(
+    var(--spacing-inline-md) + var(--control-height-small)
+  );
 }
 
-/* Mobile: @width-breakpoint-mobile = 450px */
-@media (max-width: 450px) {
-  #list-edit .multi-input-autocomplete--seeds li.mia__input {
-    flex-direction: column;
+.list-edit__table {
+  --list-edit-position-width: 4.5rem;
+}
+
+.list-edit__items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-edit__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-inline-lg);
+  padding-block: var(--spacing-stack-sm);
+  /* The separator repeats down the list, so it takes the lightest border. */
+  border-block-end: 1px solid var(--color-border-extra-subtle);
+}
+
+.list-edit__item:first-child {
+  border-block-start: 1px solid var(--color-border-extra-subtle);
+}
+
+/* The other rows slide aside as the grabbed one passes; it follows the pointer untimed,
+   then eases into its slot once dropped. */
+.mia__sorting > .list-edit__item {
+  transition: transform var(--duration-base) var(--ease-move);
+}
+
+.list-edit__item.mia__dragging {
+  position: relative;
+  z-index: var(--z-index-level-1);
+  background: var(--color-surface);
+  box-shadow: var(--box-shadow-overlay);
+  transition: none;
+}
+
+.list-edit__item.mia__settling {
+  transition: transform var(--duration-base) var(--ease-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mia__sorting > .list-edit__item,
+  .list-edit__item.mia__settling {
+    transition: none;
   }
-  #list-edit .multi-input-autocomplete--seeds .seed--controls {
-    flex-direction: row;
-    padding-bottom: var(--spacing-inset-xs);
-    border-bottom: 1px solid var(--light-mid-grey);
-    margin-bottom: var(--spacing-stack-xs);
+}
+
+/* The grip runs the row's full height, so the whole left edge can be grabbed. */
+.list-edit__handle {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-inline-sm);
+  /* Wide enough for a three-digit index, so every row starts on one line. */
+  min-width: 4.5rem;
+  margin-block: calc(-1 * var(--spacing-stack-sm));
+  position: relative;
+  isolation: isolate;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+/* A series is ordered by its position fields, so the row number would be a second, conflicting one. */
+.list-edit--series .list-edit__handle {
+  min-width: 2.5rem;
+}
+
+.list-edit--series .list-edit__handle .mia__index {
+  display: none;
+}
+
+.list-edit__handle ol-icon {
+  color: var(--color-icon-muted);
+}
+
+/* The hover paints inside the row, clear of its dividers and edge; the grab area still runs full height. */
+.list-edit__handle::before {
+  content: "";
+  position: absolute;
+  inset: var(--spacing-2xs);
+  z-index: var(--z-index-level-negative);
+  border-radius: var(--border-radius-button);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .list-edit__handle:hover::before {
+    background: var(--color-hover-overlay);
+  }
+
+  .list-edit__handle:hover ol-icon {
+    color: var(--color-text-secondary);
+  }
+}
+
+.list-edit__item.mia__dragging .list-edit__handle {
+  cursor: grabbing;
+}
+
+.list-edit__item.mia__dragging .list-edit__handle::before {
+  background: var(--color-hover-overlay);
+}
+
+.list-edit__main {
+  display: grid;
+  gap: var(--spacing-stack-xs);
+  min-width: 0;
+}
+
+/* Once a book is chosen its preview stands in for the search field. */
+.list-edit__main .ac-input__visible.accept {
+  display: none;
+}
+
+.list-edit__main .ac-input__preview:empty {
+  display: none;
+}
+
+/* The chosen book, as a row of a book listing. */
+.list-edit__book {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-lg);
+}
+
+.list-edit__in-series {
+  margin: 0;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  color: var(--color-warning-fg);
+}
+
+/* A note on a list item is a sentence, so its field starts at one line. */
+.list-edit__main .le__notes {
+  min-height: calc(1lh + 2 * var(--spacing-xs));
+}
+
+.list-edit__in-series > span {
+  display: block;
+}
+
+/* One ink for the whole hint: the series name stands out by weight, not colour. */
+.ol-page .list-edit__in-series a:any-link {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ol-page .list-edit__in-series a:any-link:hover {
+    color: inherit;
+    text-decoration: underline;
+  }
+}
+
+.list-edit__row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+}
+
+.list-edit__position {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+  color: var(--color-text-secondary);
+}
+
+.list-edit__position .ol-input {
+  width: var(--list-edit-position-width);
+}
+
+/* The column heading says it once for the eye; each field keeps its own name. */
+/* --width-breakpoint-mobile */
+@media (min-width: 450px) {
+  .list-edit__position-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.list-edit__items .mia__add {
+  justify-self: start;
+  padding-block-start: var(--spacing-stack-sm);
+}
+
+.list-edit__license {
+  padding-block-start: var(--spacing-stack-md);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+/* --width-breakpoint-tablet */
+@media (min-width: 768px) {
+  /* Starts where the inputs do, as the buttons above it. */
+  .list-edit__license {
+    padding-inline-start: calc(
+      var(--ol-section-label-width) + var(--spacing-2xl)
+    );
+  }
+}
+
+/* --width-breakpoint-mobile */
+@media (max-width: 449px) {
+  .list-edit__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list-edit__row-actions {
     justify-content: space-between;
   }
-}
 
-/* Mobile: @width-breakpoint-mobile = 450px */
-@media (min-width: 450px) {
-  #list-edit .multi-input-autocomplete--seeds li.mia__input {
-    flex-direction: row;
-  }
-  #list-edit .multi-input-autocomplete--seeds .mia__reorder {
-    flex: 1;
-  }
-  #list-edit .multi-input-autocomplete--seeds .seed--controls {
-    flex-direction: column;
-    padding-right: var(--spacing-inset-xs);
-    border-right: 1px solid var(--light-mid-grey);
-    margin-right: var(--spacing-inline-xs);
+  /* Stacked, the fields are no longer a column, so each shows its own name. */
+  .list-edit__columns {
+    display: none;
   }
 }
 
-#list-edit .mia__input {
+/* Series already named like the one being typed: the name field's suggestions.
+   Each row is a link to that series, in the shape of a combobox option. */
+.series-similar__heading {
+  padding: var(--spacing-sm) var(--menu-row-padding-inline) var(--spacing-2xs);
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-muted);
+}
+
+.series-similar__list {
+  padding: 0;
   list-style: none;
-  width: 90%;
-  margin-top: var(--spacing-stack-xs);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--border-radius-input);
-  padding: var(--spacing-inset-sm);
-  background: var(--grey-fafafa);
 }
 
-#list-edit .mia__input .mia__main {
-  flex: 1;
+.ol-page a.series-similar__option:any-link {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  color: var(--color-text);
+  text-decoration: none;
 }
 
-#list-edit .mia__input .ac-input__visible {
+@media (hover: hover) and (pointer: fine) {
+  .ol-page a.series-similar__option:hover {
+    background: var(--color-hover-overlay);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+}
+
+.ol-page a.series-similar__option:focus-visible {
+  background: var(--color-hover-overlay);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+/* A series with no cover to show keeps the slot, so every name starts on one line. */
+.series-similar__option .ol-combobox__thumb {
+  display: block;
+}
+
+.series-similar__option ol-icon {
+  color: var(--color-icon-muted);
+}
+
+/* The way out of the list, ruled off from it across the whole panel. */
+.series-similar__footer {
+  margin: var(--menu-row-inset) calc(-1 * var(--menu-row-inset)) 0;
+  padding: var(--menu-row-inset) var(--menu-row-inset) 0;
+  border-block-start: var(--border-divider);
+}
+
+.series-similar__keep {
   width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-text);
+  text-align: start;
 }
 
-#list-edit .mia__input .ac-input__visible.accept {
-  display: none;
+/* The glyph sits in the covers' column. */
+.series-similar__keep ol-icon {
+  margin-inline: calc((28px - var(--icon-size-sm)) / 2);
+  color: var(--color-icon-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .series-similar__keep:hover {
+    background: var(--color-hover-overlay);
+  }
+}
+
+.series-similar__keep:focus-visible {
+  background: var(--color-hover-overlay);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.series-similar-note__button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .series-similar-note__button:hover {
+    color: var(--color-link-hover);
+    text-decoration: underline;
+  }
+}
+
+.series-overlap {
+  display: grid;
+  gap: var(--spacing-stack-xs);
+}
+
+.series-overlap p {
+  margin: 0;
+}
+
+/* The message paints its own ink, so its links take it with an underline. */
+.ol-page .series-overlap a:any-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* The book search's suggestions are a floating surface of menu rows, each a book
+   as the rows above show one. They hang off the body, and js-all.css brings the
+   legacy look in after this sheet, so the page vouches for them. */
+body:has(.list-edit__items) .ac_results {
+  padding: var(--menu-row-inset);
+  border: var(--border-overlay);
+  border-radius: var(--border-radius-overlay);
+  background-color: var(--color-surface);
+  box-shadow: var(--box-shadow-overlay);
+  opacity: 1;
+}
+
+body:has(.list-edit__items) .ac_results li {
+  padding: var(--spacing-inset-xs) var(--menu-row-padding-inline);
+  border: 0;
+  border-radius: var(--border-radius-menu-row);
+  font-size: var(--font-size-body-medium);
+  line-height: var(--line-height-snug);
+}
+
+/* Outside .ol-page, so the paragraph keeps the site's margins unless told. */
+.ac_results .ol-meta-line {
+  margin: 0;
+}
+
+body:has(.list-edit__items) .ac_results li.ac_over {
+  background-color: var(--color-hover-overlay);
+}
+
+.ac_results .ol-item__media {
+  width: 28px;
+}
+
+.ac_results .ol-item__title strong {
+  font-weight: var(--font-weight-semibold);
 }

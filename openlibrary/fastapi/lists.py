@@ -10,6 +10,8 @@ from openlibrary.accounts import get_current_user
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
+from openlibrary.fastapi.services.series_service import SimilarSeries, series_holding, series_named_like
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import lists as legacy_lists
@@ -145,6 +147,21 @@ def list_view_json_user_lists(
     """
     key = f"/people/{username}/lists/{list_id}"
     return _get_list_or_404(key, raw=raw)
+
+
+# Declared before /series/{list_id}.json, which would otherwise take "similar" as its id and reject it.
+@nonblocking
+@router.get("/series/similar.json")
+async def similar_series_json(
+    name: Annotated[str, Query(max_length=200, description="A series name, as typed")] = "",
+    works: Annotated[str, Query(pattern=r"^(OL\d+W(,OL\d+W){0,99})?$", description="Comma-separated work OLIDs")] = "",
+    exclude: Annotated[str | None, Query(pattern=r"^OL\d+L$", description="A series to leave out, e.g. the one being edited")] = None,
+) -> SimilarSeries:
+    """Series that may already be the one someone is creating: `by_name` are named like `name`, `by_works` hold some of `works`."""
+    return SimilarSeries(
+        by_name=await series_named_like(name, exclude),
+        by_works=await series_holding(works.split(",") if works else [], exclude),
+    )
 
 
 @router.get("/lists/{list_id}.json")

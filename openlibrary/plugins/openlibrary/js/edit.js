@@ -95,7 +95,6 @@ export function initAuthorMultiInputAutocomplete() {
             addNew: query => !/OL\d+A/i.test(query),
             requirePickMessage: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
             searchOnArrowDown: isWorkEditor,
-            rowDropPlaceholder: isWorkEditor,
             sortable: true
         });
     });
@@ -140,13 +139,23 @@ export function initWorksMultiInputAutocomplete() {
 
 export function initSeedsMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--seeds').forEach(container => {
+        // A suggestion has the typed words marked and no link; once chosen, the book is drawn again as a row.
+        const suggested = new Map();
         initMultiInputAutocomplete(container, render_seed_field, {
             endpoint: '/works/_autocomplete',
             max: 11,
-            formatItem: render_lazy_work_preview,
+            formatItem(work) {
+                suggested.set(work.key, work);
+                return render_seed_book(work, true);
+            },
             requirePickMessage: _('Please choose a book from the suggestions.'),
             allowEmpty: true,
             sortable: true
+        });
+        container.addEventListener('ol-autocomplete-select', event => {
+            const work = suggested.get(event.detail.key);
+            const preview = event.target.closest('.ac-input')?.querySelector('.ac-input__preview');
+            if (work && preview) preview.innerHTML = render_seed_book(work, false);
         });
     });
 }

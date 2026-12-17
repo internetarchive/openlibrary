@@ -53,15 +53,7 @@
   flex: 1;
 }
 
-.olform .mia__drop-placeholder {
-  box-sizing: border-box;
-  border: 1px dotted var(--color-primary);
-  background: var(--color-control-selected-bg);
-}
-
-.olform .mia__input + .mia__input,
-.olform .mia__input + .mia__drop-placeholder,
-.olform .mia__drop-placeholder + .mia__input {
+.olform .mia__input + .mia__input {
   margin-top: var(--spacing-stack-xs);
 }
 
@@ -86,28 +78,29 @@
   text-align: center;
 }
 
+/* The other rows slide aside as the grabbed one passes; it follows the pointer untimed,
+   then eases into its slot once dropped. */
+.olform .mia__sorting .mia__input {
+  transition: transform var(--duration-base) var(--ease-move);
+}
+
 .olform .mia__input.mia__dragging {
-  opacity: 0.55;
+  position: relative;
+  z-index: var(--z-index-level-1);
+  background: var(--color-surface);
+  box-shadow: var(--box-shadow-overlay);
+  transition: none;
 }
 
-.olform .mia__input.mia__drop-before {
-  box-shadow: 0 -2px var(--color-focus-ring);
+.olform .mia__input.mia__settling {
+  transition: transform var(--duration-base) var(--ease-move);
 }
 
-.olform .mia__input.mia__drop-after {
-  box-shadow: 0 2px var(--color-focus-ring);
-}
-
-.olform .mia__input.mia__drag-helper {
-  box-sizing: border-box;
-  position: fixed;
-  top: var(--mia-drag-top);
-  left: var(--mia-drag-left);
-  min-width: var(--mia-drag-width);
-  max-width: var(--mia-drag-width);
-  z-index: var(--z-index-fixed);
-  margin: 0;
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  .olform .mia__sorting .mia__input,
+  .olform .mia__input.mia__settling {
+    transition: none;
+  }
 }
 
 .olform .links-form {

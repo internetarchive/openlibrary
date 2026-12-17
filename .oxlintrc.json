@@ -136,6 +136,7 @@
         "render_series_autocomplete_item": "readonly",
         "render_subject_autocomplete_item": "readonly",
         "render_seed_field": "readonly",
+        "render_seed_book": "readonly",
         "render_language_field": "readonly",
         "render_lazy_work_preview": "readonly",
         "render_language_autocomplete_item": "readonly",
