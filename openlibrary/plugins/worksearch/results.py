@@ -159,7 +159,7 @@ def _html(value: CallerHtml) -> Markup | None:
     if not value:
         return None
     if isinstance(value, web.template.TemplateResult):
-        return Markup(str(value))
+        return Markup(str(value))  # Templetor escaped it when it rendered
     return escape(value)
 
 

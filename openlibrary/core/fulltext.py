@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 import httpx
 import web
+from markupsafe import Markup
 
 from infogami import config
 from openlibrary.core import ia
@@ -126,9 +127,9 @@ class Snippet:
     segments: list[tuple[str, bool]]
 
     @property
-    def html(self) -> str:
+    def html(self) -> Markup:
         """Escaped markup with matches in <strong>; the one place snippet text is escaped."""
-        return "".join(f"<strong>{web.websafe(text)}</strong>" if is_match else web.websafe(text) for text, is_match in self.segments)
+        return Markup("".join(f"<strong>{web.websafe(text)}</strong>" if is_match else web.websafe(text) for text, is_match in self.segments))
 
 
 @dataclass(frozen=True)
