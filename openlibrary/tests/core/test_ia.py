@@ -1,3 +1,7 @@
+import asyncio
+import datetime
+import importlib
+
 import httpx
 import pytest
 
@@ -62,4 +66,30 @@ async def test_get_metadata_async_remembers_a_failure_without_caching_it(monkeyp
     await ia.async_cache.cache.delete("ia.get_metadata_async.failed:async02bar")
     requested = mock_archive_org(monkeypatch, lambda request: httpx.Response(200, json={"metadata": {"identifier": "async02bar"}}))
     assert (await ia.get_metadata_async("async02bar"))["identifier"] == "async02bar"
+    assert len(requested) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_metadata_async_keeps_the_cached_value_when_a_refresh_fails(monkeypatch):
+    item = {"metadata": {"identifier": "async03bar"}}
+    requested = mock_archive_org(monkeypatch, lambda request: httpx.Response(200, json=item))
+    cached = await ia.get_metadata_async("async03bar")
+    assert cached["identifier"] == "async03bar"
+
+    class SixMinutesLater(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.datetime.now(tz) + datetime.timedelta(minutes=6)
+
+    monkeypatch.setattr(importlib.import_module("cashews.decorators.cache.early"), "datetime", SixMinutesLater)
+    requested = mock_archive_org(monkeypatch, lambda request: httpx.Response(503))
+
+    assert await ia.get_metadata_async("async03bar") == cached
+    # Let the background refresh run, and fail.
+    await asyncio.gather(*(task for task in asyncio.all_tasks() if task is not asyncio.current_task()))
+    assert len(requested) == 1
+
+    assert await ia.get_metadata_async("async03bar") == cached
+    await asyncio.gather(*(task for task in asyncio.all_tasks() if task is not asyncio.current_task()))
+    # The failure marker stops the second refresh from asking archive.org again.
     assert len(requested) == 1
