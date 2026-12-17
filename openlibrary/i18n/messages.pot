@@ -11939,7 +11939,7 @@ msgstr ""
 msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
 msgstr ""
 
-#: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
+#: openlibrary/fastapi/publishers.py
 #, python-format
 msgid "Publisher: %(name)s"
 msgstr ""
