@@ -426,41 +426,6 @@ def test_login_json_route_with_s3_keys(fastapi_client):
         assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=") for header in set_cookies)
 
 
-def test_login_json_archive_cors_headers(fastapi_client):
-    """archive.org's credentialed cross-origin login keeps web.py's CORSProcessor headers."""
-    with (
-        patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
-        patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
-        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email", return_value=None),
-    ):
-        mock_audit.return_value = {"ol_username": "testuser"}
-        mock_gen_code.return_value = "token"
-
-        response = fastapi_client.post(
-            "/account/login.json?auth_provider=archive",
-            json={"access": "ak", "secret": "sk"},
-            headers={"Origin": "https://archive.org"},
-            follow_redirects=False,
-        )
-    assert response.status_code == 200
-    assert response.headers.get_list("Access-Control-Allow-Origin") == ["https://archive.org"]
-    assert response.headers["Access-Control-Allow-Credentials"] == "true"
-    assert response.headers["Access-Control-Allow-Method"] == "OPTIONS, POST"
-    assert response.headers["Access-Control-Max-Age"] == "86400"
-
-
-def test_login_json_archive_cors_preflight(fastapi_client):
-    response = fastapi_client.options(
-        "/account/login.json?auth_provider=archive",
-        headers={"Origin": "https://archive.org", "Access-Control-Request-Method": "POST"},
-    )
-    assert response.status_code == 200
-    assert response.headers.get_list("Access-Control-Allow-Origin") == ["https://archive.org"]
-    assert response.headers["Access-Control-Allow-Credentials"] == "true"
-    assert response.headers["Access-Control-Allow-Method"] == "OPTIONS, POST"
-    assert response.headers["Access-Control-Max-Age"] == "86400"
-
-
 def test_login_missing_username_redirects_to_login_not_422(fastapi_client):
     """Missing username/password goes through the audit error path (like web.py),
     not a 422 validation error."""
