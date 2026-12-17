@@ -67,7 +67,8 @@ RUN apt-get -qq update && apt-get install -y \
 # automatic import pipeline dependencies
     zip \
     unzip \
-    lftp
+    lftp \
+ && rm -rf /var/lib/apt/lists/*
 
 # Install nginx
 USER root
