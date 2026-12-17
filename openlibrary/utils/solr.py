@@ -82,6 +82,7 @@ SolrRequestLabel = Literal[
     "HOME_MEMBER_EDITIONS",
     "LANGUAGE_COUNTS",
     "PUBLISHER_SEARCH",
+    "PUBLISHER_AUTOCOMPLETE",
     "ADD_BOOK_MATCH",
     "AUTOCOMPLETE",
     "AUTHOR_AUTOCOMPLETE",
@@ -315,6 +316,9 @@ class Solr:
             d.facets = {}
             for k, v in result["facet_counts"]["facet_fields"].items():
                 d.facets[k] = [facet_wrapper(k, value, count) for value, count in web.group(v, 2)]
+
+        if "facets" in result:
+            d.json_facets = result["facets"]
 
         if "highlighting" in result:
             d.highlighting = result["highlighting"]

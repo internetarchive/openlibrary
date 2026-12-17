@@ -7449,7 +7449,7 @@ msgstr ""
 msgid "Collection"
 msgstr ""
 
-#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#: contribute.js lit/OlAutocomplete.js openlibrary/contribute/initiatives.py type/page/view.html
 #, python-format
 msgid "%(count)s book"
 msgid_plural "%(count)s books"
@@ -8338,6 +8338,10 @@ msgstr ""
 
 #: contribute/parts.html.jinja
 msgid "JPG, GIF, PNG or WebP, up to 10 MB."
+msgstr ""
+
+#: contribute/parts.html.jinja
+msgid "Names already in use"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -11019,6 +11023,19 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Publisher as printed"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Pick the name printed on the title page."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+#, python-brace-format
+msgid "Add “{value}” as a new publisher"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "No other book uses this exact name. Check the spelling, or keep it if this is how the book prints it."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
