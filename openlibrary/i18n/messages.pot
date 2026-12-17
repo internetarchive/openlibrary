@@ -1185,6 +1185,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: account/import.html
+msgid "Download the books that could not be imported"
+msgstr ""
+
+#: account/import.html
 msgid "Reason"
 msgstr ""
 
@@ -4102,7 +4106,7 @@ msgstr ""
 msgid "Back to Open Library"
 msgstr ""
 
-#: bulk_search/bulk_search.html.jinja openlibrary/fastapi/search.py openlibrary/plugins/worksearch/bulk_search.py search/advancedsearch.html.jinja
+#: bulk_search/bulk_search.html.jinja openlibrary/fastapi/search.py search/advancedsearch.html.jinja
 msgid "Bulk Search (beta)"
 msgstr ""
 
@@ -6055,7 +6059,7 @@ msgstr ""
 msgid "Person"
 msgstr ""
 
-#: SearchNavigation.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/search.py openlibrary/plugins/worksearch/code.py search/advancedsearch.html.jinja
+#: SearchNavigation.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/search.py search/advancedsearch.html.jinja
 msgid "Advanced Search"
 msgstr ""
 
@@ -10153,6 +10157,11 @@ msgid "Failed to set the read date"
 msgstr ""
 
 #: goodreads_import.js
+#, python-format
+msgid "%(imported)s imported, %(failed)s could not be imported"
+msgstr ""
+
+#: goodreads_import.js
 msgid "Imported"
 msgstr ""
 
@@ -11859,6 +11868,18 @@ msgstr ""
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
 
+#: openlibrary/fastapi/account.py
+msgid "Username unavailable"
+msgstr ""
+
+#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/forms.py
+msgid "Email already registered"
+msgstr ""
+
+#: openlibrary/fastapi/account.py
+msgid "An Internet Archive account already exists with this email"
+msgstr ""
+
 #: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
 msgid "Forgot Your Email?"
 msgstr ""
@@ -11939,7 +11960,7 @@ msgstr ""
 msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
 msgstr ""
 
-#: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
+#: openlibrary/fastapi/publishers.py
 #, python-format
 msgid "Publisher: %(name)s"
 msgstr ""
@@ -12966,18 +12987,6 @@ msgstr ""
 #: openlibrary/plugins/upstream/account.py
 #, python-format
 msgid "Request failed with error code: %(error_code)s"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "Username unavailable"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py openlibrary/plugins/upstream/forms.py
-msgid "Email already registered"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "An Internet Archive account already exists with this email"
 msgstr ""
 
 #: openlibrary/plugins/upstream/account.py

@@ -139,5 +139,11 @@ def test_haproxy_patterns_match_by_method(no_exclusions):
     assert entries(patterns[HAPROXY_REGEX]) == ["^DELETE /items/[^/]+$"]
 
 
+def test_head_is_listed_where_the_route_answers_it():
+    groups = yaml.safe_load(render_routes_yaml(build_app()))["fastapiRoutes"]
+    assert "GET HEAD /search" in groups["default"]
+    assert "GET /search.json" in groups["default"]
+
+
 def test_haproxy_patterns_skip_excluded_routes():
     assert "/metrics" not in render_haproxy_patterns(build_app())[HAPROXY_EXACT]

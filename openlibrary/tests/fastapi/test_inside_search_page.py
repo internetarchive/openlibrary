@@ -1,7 +1,6 @@
 """`/search/inside` HTML page on FastAPI.
 
-It renders `search/inside.html.jinja`; the web.py handler still serves the path
-in production and renders the same body through `render_inside_body`. The shell
+It renders `search/inside.html.jinja` through `render_inside_body`. The shell
 around the page is tested in `test_site_page.py` and the JSON API in
 `test_search.py`; these test the page's own body and inputs.
 """
@@ -11,12 +10,10 @@ from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
 from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.fastapi.search import pages
-from openlibrary.plugins.inside import code as inside_code
 from openlibrary.plugins.worksearch import results
 from openlibrary.plugins.worksearch.results import FulltextHit
 
@@ -119,16 +116,12 @@ def test_inside_page_awaits_the_reading_state_lookup(client):
     with ExitStack() as stack:
         async_states = stack.enter_context(patch("openlibrary.fastapi.search.get_reading_states_async", new_callable=AsyncMock))
         async_states.return_value = states
-        blocking = stack.enter_context(
-            patch("openlibrary.plugins.inside.code.get_reading_states", side_effect=AssertionError("blocking reading-state lookup on the async path"))
-        )
         fts, rows = patched_search(stack, _fts_response("a", total=1))
         response = client.get("/search/inside?q=dogs")
 
     assert response.status_code == 200
     fts.assert_awaited_once()
     async_states.assert_awaited_once()
-    blocking.assert_not_called()
     assert rows.call_args.kwargs["reading_states"] == states
 
 
@@ -163,7 +156,7 @@ def test_inside_page_shows_the_bare_total_when_filtered(client):
     ("flag", "value", "expected"),
     [
         # Both fields are plain strings, not Literal["true", "false"], for these: a
-        # bookmark carrying readable=yes must render as false, not 422, as on web.py.
+        # bookmark carrying readable=yes must render as false, not 422.
         ("readable", "yes", False),
         ("readable", "1", False),
         ("phrase", "yes", True),  # only phrase=false opts out of the phrase search
@@ -171,7 +164,7 @@ def test_inside_page_shows_the_bare_total_when_filtered(client):
     ],
 )
 def test_inside_page_renders_flag_values_that_are_not_true_or_false(client, flag, value, expected):
-    """A legacy value for `readable` or `phrase` renders with web.py's reading of it."""
+    """A legacy value for `readable` or `phrase` renders with the page's reading of it."""
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=3))
         response = client.get(f"/search/inside?q=dogs&{flag}={value}")
@@ -201,7 +194,7 @@ def test_inside_page_clamps_page_below_one(client):
 
 
 def test_inside_page_rejects_a_non_numeric_page(client):
-    # Unlike web.py, which read it as page 1, FastAPI validates it: a clean 422, not a 500.
+    # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/inside?q=dogs&page=abc")
 
     assert response.status_code == 422
@@ -332,35 +325,3 @@ def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeyp
     assert build.call_args.kwargs["show_title_year"] is True
     assert build.call_args.kwargs["user"] is reader
     assert hits == [FulltextHit(rows[0], "built-row"), FulltextHit(rows[1], None)]
-
-
-def _webpy_get(monkeypatch, path: str, query: str) -> None:
-    for key, value in {"path": path, "query": "?" + query, "env": {"QUERY_STRING": query, "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture, client):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    query = "q=rabbit&page=2&readable=true"
-    _webpy_get(monkeypatch, "/search/inside", query)
-    # No site in this test, so neither handler has a reader to look up.
-    monkeypatch.setattr(inside_code, "get_current_user", lambda: None)
-    with ExitStack() as stack:
-        fts = stack.enter_context(patch("openlibrary.plugins.inside.code.fulltext_search_async", new_callable=AsyncMock))
-        fts.return_value = _fts_response("a", total=45)
-        stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True, return_value=_hits("row")))
-        result = inside_code.search_inside().GET()
-
-    assert result.title == "rabbit - Full-text search"  # web.py's layout reads the title from here
-    webpy_body = str(result)
-    # readable is a filter, so the total is shown bare rather than as a range
-    assert "About 45 results" in webpy_body
-    assert 'value="rabbit"' in webpy_body
-
-    with ExitStack() as stack:
-        patched_search(stack, _fts_response("a", total=45), titles=("row",))
-        response = client.get("/search/inside?" + query)
-
-    assert response.status_code == 200
-    assert webpy_body in response.text

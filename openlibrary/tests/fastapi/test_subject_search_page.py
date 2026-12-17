@@ -1,4 +1,4 @@
-"""`/search/subjects` HTML page on FastAPI, and its web.py handler while that still exists.
+"""`/search/subjects` HTML page on FastAPI.
 
 It renders `search/subjects.html.jinja`. The shell around the page (user, flash
 messages, language) is tested in `test_site_page.py` and the JSON API in
@@ -6,17 +6,12 @@ messages, language) is tested in `test_site_page.py` and the JSON API in
 """
 
 from contextlib import ExitStack
-from math import ceil
 from unittest.mock import MagicMock, patch
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
-from openlibrary.core.helpers import commify
-from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.search import SearchNav, pages
-from openlibrary.plugins.worksearch import code as worksearch_code
+from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
 
 
@@ -124,7 +119,7 @@ def test_subjects_page_clamps_page_below_one(client):
 
 
 def test_subjects_page_rejects_a_non_numeric_page(client):
-    # web.py read it as page 1; FastAPI validates it: a clean 422, not a 500.
+    # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/subjects?q=dogs&page=abc")
 
     assert response.status_code == 422
@@ -164,40 +159,6 @@ def test_subjects_page_escapes_query(client):
     # The query is escaped inside the attribute (the shell's own <script> tags are unrelated)
     assert 'data-query="&#34;&gt;&lt;script&gt;"' in response.text
     assert 'data-query="\\"><' not in response.text
-
-
-def _webpy_get(monkeypatch, path: str, query: str) -> None:
-    for key, value in {"path": path, "env": {"QUERY_STRING": query, "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    query = "q=dogs&page=2"
-    response = _solr_response(
-        {"name": "Dogs", "subject_type": "subject", "work_count": 1234},
-        num_found=250,
-    )
-    monkeypatch.setattr(worksearch_code, "run_solr_query", MagicMock(return_value=response))
-    _webpy_get(monkeypatch, "/search/subjects", query)
-
-    result = worksearch_code.subject_search().GET()
-
-    assert result.title == "dogs - Subject search"  # web.py's layout reads the title from here
-    webpy_body = str(result)
-    expected = render_jinja_template(
-        "search/subjects.html.jinja",
-        nav=SearchNav.from_query("/search/subjects", {"q": "dogs", "page": "2"}),
-        q="dogs",
-        search_response=response,
-        commified_num_found=commify(response.num_found),
-        page=2,
-        total_pages=ceil(response.num_found / 100),
-    )
-    assert webpy_body == expected
-    assert '<a href="/subjects/dogs">Dogs</a>' in webpy_body
-    assert "1234 books" in webpy_body
 
 
 def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
