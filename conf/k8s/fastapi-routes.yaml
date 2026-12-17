@@ -3,61 +3,63 @@
 fastapiRoutes:
   default:
     # Pages (SitePageRoute)
-    - GET /about/team
-    - GET /account/email/forgot-ia
-    - GET /advancedsearch
-    - GET /authors
-    - GET /barcodescanner
-    - GET POST /books/{olid}/{slug}/borrow
+    - GET HEAD /about/team
+    - GET HEAD /account/email/forgot-ia
+    - GET HEAD /advancedsearch
+    - GET HEAD /authors
+    - GET HEAD /barcodescanner
+    - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
-    - GET /explore
-    - GET /languages
-    - GET /lists
-    - GET /people/{username}/followers
-    - GET /people/{username}/following
-    - GET /publishers
-    - GET /publishers/{name}
-    - GET /recentchanges
-    - GET /search
-    - GET /search/authors
-    - GET /search/bulk
-    - GET /search/inside
-    - GET /search/lists
-    - GET /search/publishers
-    - GET /search/subjects
-    - GET /show-marc/{param:path}
-    - GET /show-records/amazon:{asin}
-    - GET /show-records/bwb:{isbn}
-    - GET /show-records/google_books:{isbn}
-    - GET /show-records/ia:{ia}
-    - GET /show-records/{filename:path}:{offset:int}:{length:int}
-    - GET /snippets
-    - GET /stats/lists
-    - GET /stats/merges
-    - GET /stats/readinglog
-    - GET /stats/series
-    - GET /status
-    - GET /tag/add
-    - GET /tags
-    - GET /tasks/admin
-    - GET POST /tasks/admin/new
-    - GET /tasks/admin/{slug}
+    - GET HEAD /explore
+    - GET HEAD /languages
+    - GET HEAD /lists
+    - GET HEAD /people/{username}/followers
+    - GET HEAD /people/{username}/following
+    - GET HEAD /publishers
+    - GET HEAD /publishers/{name}
+    - GET HEAD /recentchanges
+    - GET HEAD /search
+    - GET HEAD /search/authors
+    - GET HEAD /search/bulk
+    - GET HEAD /search/inside
+    - GET HEAD /search/lists
+    - GET HEAD /search/publishers
+    - GET HEAD /search/subjects
+    - GET HEAD /show-marc/{param:path}
+    - GET HEAD /show-records/amazon:{asin}
+    - GET HEAD /show-records/bwb:{isbn}
+    - GET HEAD /show-records/google_books:{isbn}
+    - GET HEAD /show-records/ia:{ia}
+    - GET HEAD /show-records/{filename:path}:{offset:int}:{length:int}
+    - GET HEAD /snippets
+    - GET HEAD /stats/lists
+    - GET HEAD /stats/merges
+    - GET HEAD /stats/readinglog
+    - GET HEAD /stats/series
+    - GET HEAD /status
+    - GET HEAD /tag/add
+    - GET HEAD /tags
+    - GET HEAD /tasks/admin
+    - GET HEAD POST /tasks/admin/new
+    - GET HEAD /tasks/admin/{slug}
     - POST /tasks/admin/{slug}/delete
     - POST /tasks/admin/{slug}/edit
     - POST /tasks/admin/{slug}/headline
     - POST /tasks/admin/{slug}/hide
     - POST /tasks/admin/{slug}/stop
     - POST /tasks/admin/{slug}/unhide
-    - GET /tasks/faq
-    - GET /trending
-    - GET /trending/{period}
-    - GET /verify_human
+    - GET HEAD /tasks/faq
+    - GET HEAD /trending
+    - GET HEAD /trending/{period}
+    - GET HEAD /verify_human
     # JSON / API
     - POST /account/anonymize.json
     - GET /account/loan-history.json
     - GET /account/loans.json
     - POST /account/login
     - POST /account/login.json
+    - GET /account/validate
+    - GET /account/validate.json
     - GET /api/books
     - GET /api/books.json
     - POST /api/link
@@ -76,8 +78,8 @@ fastapiRoutes:
     - GET POST /books/{olid}/covers.json
     - GET /borrow/ia/{ocaid}
     - GET /browse.json
-    - GET /docs
-    - GET /docs/oauth2-redirect
+    - GET HEAD /docs
+    - GET HEAD /docs/oauth2-redirect
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
@@ -86,7 +88,7 @@ fastapiRoutes:
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
-    - GET /openapi.json
+    - GET HEAD /openapi.json
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json
     - GET /partials/CarouselLoadMore.json
@@ -113,7 +115,7 @@ fastapiRoutes:
     - GET /prices.json
     - GET /publishers/{key:path}.json
     - GET /qrcode
-    - GET /redoc
+    - GET HEAD /redoc
     - GET /search.json
     - GET /search/editions.json
     - GET /search/facets.json

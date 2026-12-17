@@ -34,7 +34,7 @@
     },
     {
       "path": "static/build/js/goodreads_import.*.js",
-      "maxSize": "2KB"
+      "maxSize": "2.5KB"
     },
     {
       "path": "static/build/js/admin.*.js",

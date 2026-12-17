@@ -107,7 +107,7 @@ classify_workers_cur_fn() {
         else if ($1 == "s3_loan_api") print "ia.s3_loan_api";
         else if ($1 == "get_from_archive_bulk") print "ia.get_from_archive_bulk";
         else if ($1 == "get_groundtruth_availability") print "ia.get_groundtruth_availability";
-        else if ($1 == "ia_username_exists") print "ia.username_exists";
+        else if ($1 == "_ia_username_exists") print "ia.username_exists";
         else if ($1 == "is_loaned_out_on_ia") print "ia.is_loaned_out_on_ia";
         else if ($1 == "xauth") print "ia.xauth";
         else if ($1 == "_solr_data") print "solr._solr_data";

@@ -1,10 +1,9 @@
-"""`/search` HTML page on FastAPI, and the body web.py's handler renders from the same values.
+"""`/search` HTML page on FastAPI.
 
 The shell around the page (user, flash messages, language) is tested in ``test_site_page.py``;
 these test the page's own body, its inputs and its redirects.
 """
 
-import asyncio
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -12,15 +11,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
-from fastapi import Request
 from fastapi.testclient import TestClient
 
 from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
-from openlibrary.fastapi.search import SearchNav, SortLinks
 from openlibrary.fastapi.shared.site_page import get_shell_user
 from openlibrary.fastapi.status import SearchStatus
-from openlibrary.fastapi.work_search import pages, search_page
+from openlibrary.fastapi.work_search import pages
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
@@ -187,7 +184,7 @@ def test_chip_links_keep_the_filters_and_drop_the_page(client):
         html = client.get("/search?q=tolkien&subject_facet=fantasy&page=2").text
 
     chips = html.split('class="selected-search-facets"', 1)[1].split("</div>", 1)[0]
-    # Clearing the chip keeps q and drops page, as web.py's changequery does.
+    # Clearing the chip keeps q and drops page, as changequery does.
     assert 'href="/search?q=tolkien"' in chips
     assert "page=2" not in chips
 
@@ -250,39 +247,6 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert webpy_leftovers not in html
         assert f'value="query-{i}"' in html
         assert not any(f'value="query-{j}"' in html for j in range(n) if j != i)
-
-
-def _webpy_get(monkeypatch, path: str, query: str) -> None:
-    for key, value in {"path": path, "readable_path": path, "env": {"QUERY_STRING": query, "REQUEST_METHOD": "GET", "HTTP_COOKIE": ""}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-
-def _starlette_request(path: str, query: str, cookies: dict[str, str] | None = None) -> Request:
-    headers = [(b"cookie", "; ".join(f"{k}={v}" for k, v in cookies.items()).encode())] if cookies else []
-    return Request({"type": "http", "method": "GET", "path": path, "query_string": query.encode(), "headers": headers, "root_path": ""})
-
-
-@pytest.mark.parametrize("query", ["q=tolkien", "q=tolkien&page=2&sort=old", "q=tolkien&subject_facet=fantasy&layout=grid"])
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture, query):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    site_context.set(SimpleNamespace(get_user=lambda: None))
-    response = _response(_work(), num_found=1, facet_counts={"subject_facet": [("fantasy", "Fantasy", 1)]}, sort="relevance")
-
-    request = _starlette_request("/search", query)
-    with ExitStack() as stack:
-        stack.enter_context(patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(response, [_work()], 1)))
-        stack.enter_context(patch.object(worksearch_code, "build_search_rows", autospec=True, return_value=[_row("/works/OL1W")]))
-        fastapi_body = asyncio.run(search_page(request, None, SearchNav.from_request(request), SortLinks.from_request(request, None))).page_body
-
-    _webpy_get(monkeypatch, "/search", query)
-    with ExitStack() as stack:
-        stack.enter_context(patch.object(worksearch_code, "_run_work_search_async", new_callable=AsyncMock, return_value=(response, [_work()], 1)))
-        stack.enter_context(patch.object(worksearch_code, "build_search_rows", autospec=True, return_value=[_row("/works/OL1W")]))
-        webpy_body = str(worksearch_code.search().GET())
-
-    assert webpy_body == fastapi_body
-    assert 'class="results">ROW</a>' in webpy_body
 
 
 def test_search_q_list_fielded_terms():
