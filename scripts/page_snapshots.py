@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["httpx", "lxml", "pillow", "playwright"]
+# ///
 """Snapshot GET pages from one server and compare them with another's.
 
 Built for checking that a page is unchanged after it moves from web.py to FastAPI, and for
@@ -12,26 +16,27 @@ A comparison writes text diffs, an image per path (before | after | changed pixe
 boxes around each changed region) for a pull request, and report.html with a slider.
 Only GET requests are compared; forms and other POSTs are not.
 
-    snap() { uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py "$@"; }
-    snap capture --label before /authors /lists       # on master: FastAPI proxies these to web.py
-    snap capture --label after /authors /lists        # on your branch, after restarting
-    snap compare before after
+    uv run scripts/page_snapshots.py capture --label before /authors /lists   # on master: FastAPI proxies these to web.py
+    uv run scripts/page_snapshots.py capture --label after /authors /lists    # on your branch, after restarting
+    uv run scripts/page_snapshots.py compare before after
 
-    snap capture --label prod --base https://openlibrary.org /tags
-    snap capture --label testing --base https://testing.openlibrary.org /tags
-    snap compare prod testing
+    uv run scripts/page_snapshots.py capture --label prod --base https://openlibrary.org /tags
+    uv run scripts/page_snapshots.py capture --label testing --base https://testing.openlibrary.org /tags
+    uv run scripts/page_snapshots.py compare prod testing
 
-    snap capture --label me --cookie "session=$SESSION" /account/books   # logged in
+    uv run scripts/page_snapshots.py capture --label me --cookie "session=$SESSION" /account/books   # logged in
 
 Reading the result: `compare` prints ✓ or ✗ per path and exits 1 if any path differs or
-was captured on one side only. For a ✗, look in .page-snapshots/compare-A-vs-B/ at
+was captured on one side only. A path is a difference if its status, redirects, HTML,
+accessibility tree or screenshot changed. A path that fails (404) on both sides matches,
+but `capture` and `compare` flag it, since it usually means a mistyped path. For a ✗, look in .page-snapshots/compare-A-vs-B/ at
 <path>.diff (HTML), <path>.aria.diff (accessibility tree) and <path>.png (screenshots).
 summary.md is a table for a pull request; summary.json has the same numbers for scripts.
 Pixel changes thinner than 3 pixels are ignored as anti-aliasing, so a moved 1-2px border
 shows only in the HTML diff.
 
 Snapshots go to .page-snapshots/ (gitignored). Screenshots use the installed Google Chrome,
-or Playwright's Chromium if there is none (`uv run --with playwright playwright install chromium`).
+or Playwright's Chromium if there is none (`uvx playwright install chromium`).
 """
 
 import argparse
@@ -39,6 +44,7 @@ import difflib
 import html
 import json
 import re
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,7 +73,7 @@ DROPPED_ATTRIBUTES = {"nonce"}
 CSRF_INPUT_NAME = re.compile(r"csrf|formkey|token", re.IGNORECASE)
 ASSET_VERSION = re.compile(r"([?&])v=[0-9a-f]{6,}&?")
 COMMIT = re.compile(r"(/commit/)[0-9a-f]{7,40}")
-SHA_TEXT = re.compile(r"^[0-9a-f]{7,40}$")
+SHA_TEXT = re.compile(r"^(?=.*[a-f])[0-9a-f]{7,40}$")
 ENV_CLASS = re.compile(r"^logo-txt--env-")
 ENV_ICON = re.compile(r"openlibrary-(testing|dev|staging)-")
 
@@ -105,11 +111,8 @@ class Result:
     @property
     def same(self) -> bool:
         same_files = all(bool(self.a.get(key)) == bool(self.b.get(key)) for key in ("aria", "screenshot"))
-        if self.regions:
-            return False
-        return (
-            same_files and self.a["status"] == self.b["status"] and self.a["final_path"] == self.b["final_path"] and not self.html_lines and not self.aria_lines
-        )
+        same_response = all(self.a.get(key) == self.b.get(key) for key in ("status", "redirects", "final_path"))
+        return same_files and same_response and not (self.html_lines or self.aria_lines or self.regions)
 
 
 def slug(path: str) -> str:
@@ -187,14 +190,16 @@ def normalize_aria(aria: str) -> list[str]:
     return [clean_text(line) + "\n" for line in aria.splitlines()]
 
 
-def fetch_html(base: str, path: str, cookies: dict[str, str]) -> tuple[int, str, str]:
+def fetch_html(base: str, path: str, cookies: dict[str, str]) -> tuple[int, list[int], str, str]:
+    """Status, the status of each redirect followed, final path and body."""
     try:
         with httpx.Client(follow_redirects=True, timeout=60, cookies=cookies, headers={"User-Agent": USER_AGENT}) as client:
             response = client.get(base + path)
     except httpx.HTTPError as e:
         sys.exit(f"Can't reach {base}{path}: {e!r}. Is the server running?")
     final = urlsplit(str(response.url))
-    return response.status_code, final.path + (f"?{final.query}" if final.query else ""), response.text
+    redirects = [hop.status_code for hop in response.history]
+    return response.status_code, redirects, final.path + (f"?{final.query}" if final.query else ""), response.text
 
 
 def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, hide: list[str], screenshots: bool) -> dict[str, dict]:
@@ -221,14 +226,14 @@ def browse(base: str, paths: list[str], cookies: dict[str, str], out_dir: Path, 
                 page.evaluate(STRIP_ENV_BADGE_JS)
                 page.evaluate(LOAD_IMAGES_JS)
                 page.evaluate("document.fonts.ready")
+                files = {"aria": f"{slug(path)}.aria.yml"}
+                (out_dir / files["aria"]).write_text(page.locator("body").aria_snapshot())
+                if screenshots:
+                    files["screenshot"] = f"{slug(path)}.png"
+                    page.screenshot(path=out_dir / files["screenshot"], full_page=True, animations="disabled", caret="hide")
             except PlaywrightError as e:
                 print(f"  browser couldn't load {path}: {e.message.splitlines()[0]}")
                 continue
-            files = {"aria": f"{slug(path)}.aria.yml"}
-            (out_dir / files["aria"]).write_text(page.locator("body").aria_snapshot())
-            if screenshots:
-                files["screenshot"] = f"{slug(path)}.png"
-                page.screenshot(path=out_dir / files["screenshot"], full_page=True, animations="disabled", caret="hide")
             saved[path] = files
         browser.close()
     return saved
@@ -243,10 +248,12 @@ def capture(args) -> None:
 
     index = {}
     for path in paths:
-        status, final_path, body = fetch_html(base, path, cookies)
+        status, redirects, final_path, body = fetch_html(base, path, cookies)
         (out_dir / f"{slug(path)}.raw.html").write_text(body)
-        index[path] = {"status": status, "final_path": final_path}
-        print(f"  {status} {path}" + (f" -> {final_path}" if final_path != path else ""))
+        index[path] = {"status": status, "redirects": redirects, "final_path": final_path}
+        hops = "".join(f"{code} -> " for code in redirects)
+        warning = "  (an error status: is the path right?)" if status >= 400 else ""
+        print(f"  {hops}{status} {path}" + (f" -> {final_path}" if final_path != path else "") + warning)
 
     browsed = browse(base, paths, cookies, out_dir, DEFAULT_HIDE + args.hide, not args.no_screenshots)
     for path, files in browsed.items():
@@ -344,7 +351,8 @@ def compare(args) -> None:
     (a_pages, a_non_production), (b_pages, b_non_production) = load(args.a), load(args.b)
     a_dir, b_dir = ROOT / args.a, ROOT / args.b
     out_dir = ROOT / f"compare-{args.a}-vs-{args.b}"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir(parents=True)
 
     missing = {args.a: [p for p in b_pages if p not in a_pages], args.b: [p for p in a_pages if p not in b_pages]}
     for label, paths in missing.items():
@@ -372,11 +380,15 @@ def compare(args) -> None:
 
         result = Result(path, a, b, html_lines, aria_lines, pixels, regions)
         results.append(result)
-        pixel_note = f", {pixels:.2%} of pixels in {regions} regions" if pixels is not None else ""
+        notes = f", {pixels:.2%} of pixels in {regions} regions" if pixels is not None else ""
+        if a.get("redirects") != b.get("redirects"):
+            notes += f" (redirects {a.get('redirects')} vs {b.get('redirects')})"
+        if a["status"] >= 400 and b["status"] >= 400:
+            notes += " (an error on both sides: is the path right?)"
         for label, files in ((args.a, a), (args.b, b)):
             if not files.get("aria"):
-                pixel_note += f" (no screenshot or accessibility tree under {label!r})"
-        print(f"{'✓' if result.same else '✗'} {path}: {a['status']}/{b['status']}, HTML {html_lines} lines, accessibility tree {aria_lines} lines{pixel_note}")
+                notes += f" (no screenshot or accessibility tree under {label!r})"
+        print(f"{'✓' if result.same else '✗'} {path}: {a['status']}/{b['status']}, HTML {html_lines} lines, accessibility tree {aria_lines} lines{notes}")
         if args.show_diff and (out_dir / f"{name}.diff").exists():
             print((out_dir / f"{name}.diff").read_text())
 
@@ -410,6 +422,7 @@ def write_summary(out_dir: Path, args, results: list[Result], missing: dict[str,
             "path": r.path,
             "same": r.same,
             "status": [r.a["status"], r.b["status"]],
+            "redirects": [r.a.get("redirects"), r.b.get("redirects")],
             "final_path": [r.a["final_path"], r.b["final_path"]],
             "html_lines_changed": r.html_lines,
             "aria_lines_changed": r.aria_lines,

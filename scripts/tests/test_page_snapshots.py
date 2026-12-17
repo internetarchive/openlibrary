@@ -89,6 +89,8 @@ def test_normalize_html_keeps_robots_between_production_captures():
         ("<p>One</p>", "<p>One</p><p>Two</p>"),
         ('<link rel="canonical" href="https://openlibrary.org/x">', '<link rel="canonical" href="https://web:8080/x">'),
         ('<script>const config = {"dsn": 1};</script>', '<script>const config = {"dsn": 2};</script>'),
+        ("<p>9780140328721</p>", "<p>9780140328722</p>"),
+        ("<p>1234567</p>", "<p>7654321</p>"),
     ],
 )
 def test_normalize_html_keeps_real_differences(before, after):
@@ -138,12 +140,13 @@ def test_write_diff_counts_changed_lines_and_cleans_up(tmp_path: Path):
     assert not target.exists()
 
 
-def snapshot(root: Path, label: str, pages: dict[str, str], base: str = "http://localhost:8080") -> None:
+def snapshot(root: Path, label: str, pages: dict[str, str], redirects: list[int] | None = None) -> None:
     folder = root / label
     folder.mkdir(parents=True)
     for path, body in pages.items():
         (folder / f"{slug(path)}.raw.html").write_text(page(body))
-    index = {path: {"status": 200, "final_path": path} for path in pages}
+    index = {path: {"status": 200, "redirects": redirects or [], "final_path": path} for path in pages}
+    base = "http://localhost:8080"
     (folder / "index.json").write_text(json.dumps({"base": base, "pages": index}))
 
 
@@ -180,3 +183,19 @@ def test_a_changed_screenshot_region_alone_is_a_difference():
     side = {"status": 200, "final_path": "/a", "aria": "a.aria.yml", "screenshot": "a.png"}
     assert page_snapshots.Result("/a", side, side, html_lines=0, aria_lines=0, pixels=0.0, regions=0).same
     assert not page_snapshots.Result("/a", side, side, html_lines=0, aria_lines=0, pixels=0.02, regions=1).same
+
+
+def test_compare_catches_a_changed_redirect(tmp_path, monkeypatch):
+    snapshot(tmp_path, "before", {"/a": "<p>x</p>"}, redirects=[301])
+    snapshot(tmp_path, "after", {"/a": "<p>x</p>"}, redirects=[302])
+    assert run_compare(monkeypatch, tmp_path, "before", "after") == 1
+
+
+def test_compare_clears_files_from_an_earlier_run(tmp_path, monkeypatch):
+    snapshot(tmp_path, "before", {"/a": "<p>x</p>"})
+    snapshot(tmp_path, "after", {"/a": "<p>x</p>"})
+    stale = tmp_path / "compare-before-vs-after" / "a.png"
+    stale.parent.mkdir()
+    stale.write_bytes(b"old")
+    run_compare(monkeypatch, tmp_path, "before", "after")
+    assert not stale.exists()

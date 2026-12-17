@@ -89,15 +89,14 @@ Each argument has one job:
 `scripts/page_snapshots.py` checks that the FastAPI page matches the one web.py served. It saves each page's normalized HTML, its accessibility tree and a full-page screenshot, then diffs two sets. The diff ignores whitespace, attribute order, asset hashes, the deploy's commit and the per-environment parts of the shell. Snapshot on master first, where FastAPI's dev server proxies the path to web.py, then on your branch:
 
 ```bash
-snap() { uv run --with-requirements requirements_test.txt --with playwright python scripts/page_snapshots.py "$@"; }
 git switch master          # restart the stack
-snap capture --label before /your/path '/your/path?q=dune'
+uv run scripts/page_snapshots.py capture --label before /your/path '/your/path?q=dune'
 git switch your-branch     # restart the stack
-snap capture --label after /your/path '/your/path?q=dune'
-snap compare before after
+uv run scripts/page_snapshots.py capture --label after /your/path '/your/path?q=dune'
+uv run scripts/page_snapshots.py compare before after
 ```
 
-`compare` prints ✓ or ✗ per path, then "N of M pages differ", and exits 1 if any page differs or was captured under only one label. For each ✗, read `.page-snapshots/compare-before-vs-after/<path>.diff` (the HTML), `<path>.aria.diff` (the accessibility tree) and `<path>.png` (both screenshots, with the changed regions boxed), and fix the page or explain the difference in the pull request. `summary.md` is the table for the Testing section, `summary.json` has the same numbers for a script, and `report.html` has a slider over each pair of screenshots.
+`compare` prints ✓ or ✗ per path, then "N of M pages differ", and exits 1 if any page differs or was captured under only one label. A page differs if its status, redirects, HTML, accessibility tree or screenshot changed. A page that is a 404 on both sides matches but is flagged: check the path. For each ✗, read `.page-snapshots/compare-before-vs-after/<path>.diff` (the HTML), `<path>.aria.diff` (the accessibility tree) and `<path>.png` (both screenshots, with the changed regions boxed), and fix the page or explain the difference in the pull request. `summary.md` is the table for the Testing section, `summary.json` has the same numbers for a script, and `report.html` has a slider over each pair of screenshots.
 
 - Only GET requests are compared. Check forms and other POSTs by hand.
 - For a page that needs a login, pass the session cookie: `--cookie "session=..."` (see "Testing Authenticated Endpoints with curl" in `AGENTS.md` for getting one).
