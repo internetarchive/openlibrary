@@ -1,5 +1,4 @@
 import asyncio
-import threading
 
 import pytest
 
@@ -55,13 +54,9 @@ async def test_readlinks_forwards_base_url(monkeypatch, mock_site):
 
 
 @pytest.mark.asyncio
-async def test_process_fetches_ia_metadata_off_the_event_loop(monkeypatch, mock_site):
-    loop_ran = threading.Event()
-
-    def get_metadata(iaid):
-        # Waits for a coroutine that can only run if this call isn't holding the event loop.
-        assert loop_ran.wait(timeout=5), "ia.get_metadata blocked the event loop"
-        return {"collection": ["inlibrary"]}
+async def test_process_maps_each_iaid_to_its_metadata(monkeypatch, mock_site):
+    async def get_metadata_async(iaid):
+        return {"identifier": iaid, "collection": ["inlibrary"]}
 
     async def no_docs(bib_keys):
         return {}
@@ -79,12 +74,43 @@ async def test_process_fetches_ia_metadata_off_the_event_loop(monkeypatch, mock_
     monkeypatch.setattr(readlinks.dynlinks, "add_availability", same_docs)
     monkeypatch.setattr(readlinks.lending, "get_checked_out_async", nothing_checked_out)
     monkeypatch.setattr(readlinks, "get_solr_fields_for_works", get_solr_fields_for_works)
-    monkeypatch.setattr(readlinks.ia, "get_metadata", get_metadata)
-
-    async def run_on_loop():
-        loop_ran.set()
+    monkeypatch.setattr(readlinks.ia, "get_metadata_async", get_metadata_async)
 
     processor = readlinks.ReadProcessor({})
-    await asyncio.gather(processor.process("olid:OL1M"), run_on_loop())
+    await processor.process("olid:OL1M")
 
-    assert processor.iaid_to_meta == {"ia1": {"collection": ["inlibrary"]}, "ia2": {"collection": ["inlibrary"]}}
+    assert processor.iaid_to_meta == {
+        "ia1": {"identifier": "ia1", "collection": ["inlibrary"]},
+        "ia2": {"identifier": "ia2", "collection": ["inlibrary"]},
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_ia_metadata_concurrently_overlaps_calls_up_to_the_cap(monkeypatch):
+    in_flight = 0
+    peak = 0
+    calls = []
+    # Only three calls can get past this together, so fetching one at a time times out here.
+    first_three = asyncio.Barrier(3)
+
+    async def get_metadata_async(iaid):
+        nonlocal in_flight, peak
+        calls.append(iaid)
+        in_flight += 1
+        peak = max(peak, in_flight)
+        try:
+            if iaid in {"ia0", "ia1", "ia2"}:
+                await asyncio.wait_for(first_three.wait(), timeout=5)
+            await asyncio.sleep(0)
+            return {"identifier": iaid}
+        finally:
+            in_flight -= 1
+
+    monkeypatch.setattr(readlinks.ia, "get_metadata_async", get_metadata_async)
+
+    iaids = [f"ia{i}" for i in range(10)]
+    result = await readlinks.get_ia_metadata_concurrently([*iaids, "ia0"], max_in_flight=3)
+
+    assert result == {iaid: {"identifier": iaid} for iaid in iaids}
+    assert peak == 3
+    assert sorted(calls) == sorted(iaids)

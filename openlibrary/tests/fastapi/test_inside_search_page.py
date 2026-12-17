@@ -13,11 +13,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import web
 from fastapi.testclient import TestClient
-from markupsafe import Markup
 
 from openlibrary.core.fulltext import FulltextRow, Snippet
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.inside import code as inside_code
+from openlibrary.plugins.worksearch import results
+from openlibrary.plugins.worksearch.results import FulltextHit
 
 
 @pytest.fixture
@@ -40,13 +41,18 @@ def _fts_response(*ocaids: str, total: int | None = None, error: str = "", all_w
     return data
 
 
-def patched_search(stack: ExitStack, data: dict, rows: tuple[str, ...] = ('<li class="searchResultItem">ROW</li>',)) -> tuple[AsyncMock, MagicMock]:
-    """Patch the FTS call and the Templetor row bridge; the bridge has its own test."""
+def _hits(*titles: str) -> list[FulltextHit]:
+    """Hits with no Open Library edition, so they render from their scan alone."""
+    return [FulltextHit(FulltextRow(ocaid=f"scan{i}", snippets=[], title=title), None) for i, title in enumerate(titles)]
+
+
+def patched_search(stack: ExitStack, data: dict, titles: tuple[str, ...] = ("ROW",)) -> tuple[AsyncMock, MagicMock]:
+    """Patch the FTS call and the hit builder; the builder has its own test."""
     fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
     fts.return_value = data
-    rows_mock = stack.enter_context(patch("openlibrary.plugins.inside.code.render_hit_rows", autospec=True))
-    rows_mock.return_value = [Markup(row) for row in rows]
-    return fts, rows_mock
+    hits = stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True))
+    hits.return_value = _hits(*titles)
+    return fts, hits
 
 
 def test_inside_page_without_query(client):
@@ -83,7 +89,7 @@ def test_inside_page_results(client):
         fts, rows = patched_search(
             stack,
             _fts_response("a", "b", total=45),
-            rows=('<li class="searchResultItem">first</li>', '<li class="searchResultItem">second</li>'),
+            titles=("first", "second"),
         )
         response = client.get("/search/inside?q=dogs")
 
@@ -91,16 +97,16 @@ def test_inside_page_results(client):
     html = response.text
     assert "first" in html
     assert "second" in html
-    assert html.count('class="searchResultItem"') == 2
+    assert html.count('class="searchResultItem sri--w-main"') == 2
     assert "1 - 2 of about 45 results" in html
     # One page per 20 hits
     assert 'total-pages="3"' in html
     assert 'current-page="1"' in html
     fts.assert_awaited_once_with("dogs", page=1, limit=20, facets=False, readable=False, language=None, phrase=True)
     rows.assert_called_once()
-    # The snippets search for the phrase FTS was sent; no reader, so no reading states
-    assert rows.call_args.args[1] == '"dogs"'
-    assert rows.call_args.args[2] == {}
+    # The scan links search for the phrase FTS was sent; no reader, so no reading states
+    assert "?q=%22dogs%22" in html
+    assert rows.call_args.kwargs["reading_states"] == {}
 
 
 def test_inside_page_awaits_the_reading_state_lookup(client):
@@ -123,7 +129,7 @@ def test_inside_page_awaits_the_reading_state_lookup(client):
     fts.assert_awaited_once()
     async_states.assert_awaited_once()
     blocking.assert_not_called()
-    assert rows.call_args.args[2] == states
+    assert rows.call_args.kwargs["reading_states"] == states
 
 
 def test_inside_page_single_hit_uses_the_singular_form(client):
@@ -287,8 +293,8 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
     with ExitStack() as stack:
         fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
         fts.side_effect = lambda q, **kwargs: _fts_response(f"{q}-ocaid", total=1)
-        rows = stack.enter_context(patch("openlibrary.plugins.inside.code.render_hit_rows", autospec=True))
-        rows.side_effect = lambda hits, phrase, reading_states: [Markup(f"<li>{hit.ocaid}</li>") for hit in hits]
+        hits = stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True))
+        hits.side_effect = lambda rows, **kwargs: _hits(*(row.ocaid for row in rows))
         responses = fetch_concurrently(site_page_app(pages), [(f"/search/inside?q=query-{i}", {}) for i in range(n)])
 
     for i, response in enumerate(responses):
@@ -296,39 +302,36 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert response.status_code == 200
         assert webpy_leftovers not in html
         assert f'value="query-{i}"' in html
-        assert f"<li>query-{i}-ocaid</li>" in html
-        assert not any(f"<li>query-{j}-ocaid</li>" in html for j in range(n) if j != i)
+        assert f'class="results" href="https://archive.org/details/scan0?q=%22query-{i}%22">query-{i}-ocaid</a>' in html
+        assert not any(f">query-{j}-ocaid</a>" in html for j in range(n) if j != i)
 
 
-def test_render_hit_rows_bridges_the_templetor_row_with_the_readers_shelf_state(monkeypatch, request_context_fixture):
-    """The row macro stays Templetor, so this is the contract that keeps it right under FastAPI.
-
-    Rendering takes the page's reading states and looks nothing up itself, so the
+def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch, request_context_fixture):
+    """Building takes the page's reading states and looks nothing up itself, so the
     route can call it on the event loop.
     """
     request_context_fixture(lang="en")
+    monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("building looked the reader up"))
+    reader = object()
     edition = {"key": "/books/OL1M"}
     rows = [
         FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition=edition, availability={"status": "borrowable"}),
         FulltextRow(ocaid="b", snippets=[], title="No OL record"),
     ]
     states = {"/works/OL1W": {"shelf": "want_to_read"}}
-    macro = MagicMock(return_value={"__body__": "<li>edition row</li>"})
-    monkeypatch.setattr(inside_code, "render_macro", macro)
+    build = MagicMock(return_value="built-row")
+    monkeypatch.setattr(results, "build_search_result_row", build)
 
-    rendered = inside_code.render_hit_rows(rows, '"rabbit"', states)
+    hits = results.build_fulltext_hits(rows, user=reader, reading_states=states, include_dropper=True)
 
-    assert macro.call_args.args == ("SearchResultsWork", (edition,))
-    assert macro.call_args.kwargs["include_dropper"] is True
-    assert macro.call_args.kwargs["reading_states"] == states
-    assert macro.call_args.kwargs["availability"] == {"status": "borrowable"}
-    assert macro.call_args.kwargs["seq_index"] == 0
-    assert macro.call_args.kwargs["show_title_year"] is True
-    # The snippet's BookReader link searches for the phrase FTS was sent
-    assert "q=%22rabbit%22" in macro.call_args.kwargs["extra_row"]
-    assert rendered[0] == "<li>edition row</li>"
-    # A hit with no OL edition still renders, from its IA metadata
-    assert 'href="https://archive.org/details/b?' in str(rendered[1])
+    assert build.call_args.args == (edition,)
+    assert build.call_args.kwargs["include_dropper"] is True
+    assert build.call_args.kwargs["reading_states"] == states
+    assert build.call_args.kwargs["availability"] == {"status": "borrowable"}
+    assert build.call_args.kwargs["seq_index"] == 0
+    assert build.call_args.kwargs["show_title_year"] is True
+    assert build.call_args.kwargs["user"] is reader
+    assert hits == [FulltextHit(rows[0], "built-row"), FulltextHit(rows[1], None)]
 
 
 def _webpy_get(monkeypatch, path: str, query: str) -> None:
@@ -346,8 +349,7 @@ def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fix
     with ExitStack() as stack:
         fts = stack.enter_context(patch("openlibrary.plugins.inside.code.fulltext_search_async", new_callable=AsyncMock))
         fts.return_value = _fts_response("a", total=45)
-        rows = stack.enter_context(patch("openlibrary.plugins.inside.code.render_hit_rows", autospec=True))
-        rows.return_value = [Markup('<li class="searchResultItem">row</li>')]
+        stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True, return_value=_hits("row")))
         result = inside_code.search_inside().GET()
 
     assert result.title == "rabbit - Full-text search"  # web.py's layout reads the title from here
@@ -357,7 +359,7 @@ def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fix
     assert 'value="rabbit"' in webpy_body
 
     with ExitStack() as stack:
-        patched_search(stack, _fts_response("a", total=45), rows=('<li class="searchResultItem">row</li>',))
+        patched_search(stack, _fts_response("a", total=45), titles=("row",))
         response = client.get("/search/inside?" + query)
 
     assert response.status_code == 200

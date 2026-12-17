@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Literal, TypedDict
 
+import anyio
 import requests
 import web
 from validate_email import validate_email
@@ -22,6 +23,7 @@ from validate_email import validate_email
 from infogami import config
 from infogami.infobase.client import ClientException
 from infogami.utils.view import public, render_template
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers, stats
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
@@ -240,21 +242,39 @@ class HumanCookieCheck:
     """What a request's cookies say about the human-verification challenge."""
 
     verified: bool = False  # a valid ``vf`` or session cookie: let the request through
-    spoofed: str | None = None  # the name of a forged one: reject the request
+    spoofed: str | None = None  # the name of a forged one: clear it and redirect to /verify_human
 
 
 def check_human_cookies(cookies: Mapping[str, str]) -> HumanCookieCheck:
-    """Check the ``vf`` cookie, else the session cookie; the first one present decides.
+    """A valid ``vf`` or session cookie clears the human-verification challenge.
 
     nginx challenges suspicious requests only when they carry no cookies, and
     leaves checking that cookies are genuine to the app: ``CookieValidationProcessor``
     on web.py, ``SitePageRoute`` on FastAPI. A signature check, no database lookup.
+
+    ``vf`` is considered first, but an unverifiable ``vf`` does not by itself reject
+    the request: a valid session cookie is sufficient proof of humanity (a bot has
+    none, and it is signature-verified), so an authenticated patron whose ``vf`` went
+    stale -- e.g. after a key rotation -- is let through rather than bounced to the
+    challenge. Only an unverifiable cookie with no valid session is treated as spoofed.
     """
+    session_cookie_name = LOGIN_COOKIE_NAME
+    session = cookies.get(session_cookie_name)
+    session_ok = bool(session and verify_session_cookie(session))
+    # Only a genuine signed OL session overrides a failing ``vf``. An unknown-format
+    # cookie passes ``verify_session_cookie`` (we don't invalidate cookies we didn't
+    # issue), so it must not be allowed to launder a forged ``vf`` into a pass.
+    authenticated_session = bool(session and session.startswith("/people/") and session_ok)
     if vf := cookies.get("vf"):
-        return HumanCookieCheck(verified=True) if verify_verification_cookie(vf) else HumanCookieCheck(spoofed="vf")
-    session_cookie_name = config.get("login_cookie_name", "session")
-    if session := cookies.get(session_cookie_name):
-        return HumanCookieCheck(verified=True) if verify_session_cookie(session) else HumanCookieCheck(spoofed=session_cookie_name)
+        if verify_verification_cookie(vf) or authenticated_session:
+            return HumanCookieCheck(verified=True)
+        return HumanCookieCheck(spoofed="vf")
+    if session:
+        # Mirror the ``vf`` branch: only a genuine signed ``/people/...`` session clears
+        # the challenge. ``session_ok`` alone is too lenient -- ``verify_session_cookie``
+        # returns True for any unknown-format value, so gating on it would let a junk
+        # ``session=<anything>`` cookie launder itself past the human-check bot gate.
+        return HumanCookieCheck(verified=True) if authenticated_session else HumanCookieCheck(spoofed=session_cookie_name)
     return HumanCookieCheck()
 
 
@@ -303,6 +323,8 @@ def clear_cookies() -> None:
     web.setcookie("pd", "", expires=-1)
     web.setcookie("sfw", "", expires=-1)
     web.setcookie("s3", "", expires=-1, secure=True, httponly=True, samesite="Lax")
+    # Clear ``vf`` host-only, the only scope the app sets cookies at.
+    web.setcookie("vf", "", expires=-1, secure=True, httponly=True, samesite="Lax")
 
 
 class Link(web.storage):
@@ -501,14 +523,22 @@ class Account(web.storage):
 
         ``ip`` is the client IP. Infobase stamps it on the transaction that
         clears the profile page, read from the thread-local ``web.ctx.ip``,
-        which FastAPI never sets. It is set only around that synchronous
-        step, not across the awaits below, so it can't leak into other
-        requests running on the same event loop.
+        which FastAPI never sets. That synchronous step runs on a worker
+        thread with ``web.ctx.ip`` set only there, so it doesn't block the
+        event loop or leak into other requests.
         """
+        # The tables go first and the Infobase account record last: that record holds the IA
+        # link, and IA treats "no linked account" as safe to delete. If any step fails, the
+        # link is still there, so a retry finds the account and finishes the job.
+        result = await self._anonymize_tables(test)
         if not test:
-            with web_ctx_ip(ip):
-                self._delete_infobase_data()
-        return await self._anonymize_tables(test)
+            await anyio.to_thread.run_sync(self._delete_infobase_data_with_ip, ip)
+        return result
+
+    def _delete_infobase_data_with_ip(self, ip: str) -> None:
+        """Run the Infobase cleanup with ``web.ctx.ip`` set to the client IP."""
+        with web_ctx_ip(ip):
+            self._delete_infobase_data()
 
     def anonymize_sync(self, test: bool = False) -> AccountAnonymizationResult:
         """Synchronous bridge for the legacy web.py account and admin routes.
@@ -516,9 +546,11 @@ class Account(web.storage):
         The Infobase cleanup runs on the calling thread, outside the bridge:
         Infobase saves read the request's ``web.ctx.ip``, which is thread-local.
         """
+        # Tables first, link last; see anonymize()
+        result = async_bridge.run(self._anonymize_tables(test))
         if not test:
             self._delete_infobase_data()
-        return async_bridge.run(self._anonymize_tables(test))
+        return result
 
     def _delete_infobase_data(self) -> None:
         patron = self.get_user()
@@ -534,13 +566,17 @@ class Account(web.storage):
         patron.set_data(data, "delete-profile")
 
         # Remove account information from store:
-        del site.get().store[f"account/{username}"]
-        del site.get().store[f"account/{username}/verify"]
         del site.get().store[f"account/{username}/password"]
         del site.get().store[f"account-email/{email}"]
         del site.get().store[f"account-email/{email.lower()}"]
         # Delete preferences:
         del site.get().store[f"/people/{username}/preferences"]
+        # The activation link is where _anonymize_tables() gets the anonymous username, so a retry
+        # reuses the same name while it's still here.
+        del site.get().store[f"account/{username}/verify"]
+        # Last, the account record, which holds the IA link (see anonymize()). Deleting a key
+        # that is already gone is a no-op, so the steps above are safe to repeat.
+        del site.get().store[f"account/{username}"]
 
     async def _anonymize_tables(self, test: bool) -> AccountAnonymizationResult:
         # Generate new unique username for patron:

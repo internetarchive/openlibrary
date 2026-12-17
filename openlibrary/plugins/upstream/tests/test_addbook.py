@@ -108,9 +108,53 @@ class TestSaveBookHelper:
         assert i["work--title"] == "A"
         assert i.get("work--genres") == expected
 
+    @pytest.mark.parametrize("url", ["javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "//example.com/"])
+    def test_links_must_be_http_urls(self, monkeypatch, url):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url=url)]
+        helper = addbook.SaveBookHelper(None, None)
+        with pytest.raises(addbook.ValidationException):
+            helper.process_work(web.storage({"links": links}))
+        with pytest.raises(addbook.ValidationException):
+            helper.process_edition(web.storage({"links": links}))
+
+    def test_http_links_are_kept(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url="https://example.com/"), web.storage(title="Old", url="http://example.org/")]
+        helper = addbook.SaveBookHelper(None, None)
+        assert helper.process_work(web.storage({"links": links})).links == links
+        assert helper.process_edition(web.storage({"links": links})).links == links
+
     def test_genres_not_posted_are_left_alone(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
         assert "genres" not in addbook.SaveBookHelper(None, None).process_work(web.storage({"title": "A"}))
+
+    @pytest.mark.parametrize(("saved_ocaid", "copied"), [(None, True), ("homesteaders0000jose", False)])
+    def test_adding_an_ocaid_copies_the_scan_cover(self, monkeypatch, saved_ocaid, copied):
+        admin = mock_user()
+        admin.is_admin = lambda: True
+        monkeypatch.setattr(accounts, "get_current_user", lambda: admin)
+        calls = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: calls.append(edition.key))
+        site.get().save_many(
+            [
+                {"type": {"key": "/type/work"}, "key": "/works/OL1W", "title": "Homesteaders"},
+                {"type": {"key": "/type/edition"}, "key": "/books/OL1M", "title": "Homesteaders", "works": [{"key": "/works/OL1W"}]}
+                | ({"ocaid": saved_ocaid} if saved_ocaid else {}),
+            ]
+        )
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Homesteaders",
+                "edition--title": "Homesteaders",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--ocaid": "homesteaders0000jose",
+            }
+        )
+        addbook.SaveBookHelper(site.get().get("/works/OL1W"), site.get().get("/books/OL1M")).save(formdata)
+        assert site.get().get("/books/OL1M").ocaid == "homesteaders0000jose"
+        assert calls == (["/books/OL1M"] if copied else [])
 
     def test_editing_orphan_creates_work(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
@@ -1176,6 +1220,31 @@ class TestSiteContextMigration:
         assert current.changesets[-1]["kind"] == "add-book"
         assert current.changesets[-1]["comment"] == "Saved book"
         assert dict(web.ctx.headers)["Location"].endswith("/edit?mode=add-work")
+
+    @pytest.mark.parametrize("matched_work", [False, True])
+    def test_add_book_with_an_ocaid_copies_the_scan_cover(self, current, monkeypatch, matched_work):
+        form = {
+            "book_title": "New book",
+            "publisher": "Publisher",
+            "publish_date": "2020",
+            "authors--0--author--key": "/authors/OL9A",
+            "author_names--0": "Author",
+            "id_name": "ocaid",
+            "id_value": "newbook0000auth",
+        }
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, **form))
+        current.save_many(
+            [
+                {"type": {"key": "/type/author"}, "key": "/authors/OL9A", "name": "Author"},
+                {"type": {"key": "/type/work"}, "key": "/works/OL5W", "title": "New book"},
+            ]
+        )
+        monkeypatch.setattr(delegate.pages["/books/add"][None], "find_matches", lambda self, i: current.get("/works/OL5W") if matched_work else None)
+        copied = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: copied.append((edition.key, edition.ocaid)))
+        with pytest.raises(web.HTTPError, match="303 See Other"):
+            delegate.pages["/books/add"][None]().POST()
+        assert copied == [("/books/OL1M", "newbook0000auth")]
 
     @pytest.mark.parametrize(
         ("handler", "key", "type_"),
