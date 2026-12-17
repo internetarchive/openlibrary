@@ -26,7 +26,7 @@ curl() {{ echo "$CURL_ANSWER"; }}
 jq() {{ cat > /dev/null; echo "$JQ_ANSWER"; }}
 source "$DEPLOY_FUNCS"
 ssh() {{ echo "$*" >> "$SSH_LOG"; }}  # after the source, which defines its own ssh
-DEPLOY_DIR=$(mktemp -d)  # so an error exit cleans up this, not /tmp/openlibrary_deploy
+rm -rf "$DEPLOY_DIR"; DEPLOY_DIR=$(mktemp -d)  # the source made one; the EXIT trap deletes this one
 DEPLOY_SHA={SHA}  # so resolve_deploy_sha doesn't ask GitHub
 SERVER_SUFFIX=.test
 SERVERS="alpha beta"
@@ -86,6 +86,25 @@ def run(request, deploy_funcs: Path, tmp_path: Path):
         return proc.returncode, proc.stdout + proc.stderr, ssh_log.read_text().splitlines()
 
     return run
+
+
+@pytest.mark.parametrize("bash", BASHES)
+@pytest.mark.parametrize("ending", ["exit 0", "false", "clean_exit"])
+def test_each_run_deletes_only_its_own_deploy_dir(bash, ending, deploy_funcs: Path, tmp_path: Path):
+    other_run = tmp_path / "openlibrary_deploy.other"
+    (other_run / "openlibrary").mkdir(parents=True)
+    proc = subprocess.run(
+        [bash, "-c", f'gh() {{ return 1; }}; curl() {{ :; }}; jq() {{ :; }}; source "{deploy_funcs}"; echo "$DEPLOY_DIR"; {ending}'],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env={**os.environ, "TMPDIR": str(tmp_path)},
+    )
+    own_dir = Path(proc.stdout.splitlines()[0])
+    assert own_dir.parent == tmp_path, proc.stdout + proc.stderr
+    assert not own_dir.exists()
+    assert (other_run / "openlibrary").is_dir()
 
 
 @pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
