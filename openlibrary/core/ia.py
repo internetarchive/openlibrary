@@ -10,7 +10,7 @@ import web
 
 from infogami import config
 from infogami.utils import stats
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import cache_per_event_loop
 
@@ -21,13 +21,6 @@ VALID_READY_REPUB_STATES = ["4", "19", "20", "22"]
 EXEMPT_COLLECTIONS = ["collection:thoth-archiving-network"]
 session = httpx.Client(transport=server_timing.TimedSyncTransport("ia"))
 get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("ia")))
-
-
-def setup(config):
-    """Initializes this module from openlibrary config."""
-    global IA_BASE_URL
-
-    IA_BASE_URL = config.get("ia_base_url", "https://archive.org")
 
 
 def get_api_response(url: str, params: dict | None = None) -> dict:
@@ -102,7 +95,41 @@ def get_metadata_direct(itemid: str, only_metadata: bool = True, cache: bool = T
     return extract_item_metadata(full_json) if only_metadata else full_json
 
 
-get_metadata: Callable[[str], dict] = cache.memcache_memoize(get_metadata_direct, key_prefix="ia.get_metadata", timeout=5 * cache.MINUTE_SECS)
+get_metadata: Callable[[str], dict] = cache.background_memoize(get_metadata_direct, key_prefix="ia.get_metadata", timeout=5 * cache.MINUTE_SECS)
+
+
+class MetadataUnavailableError(Exception):
+    """archive.org didn't return the item's metadata in the last five minutes."""
+
+
+@async_cache.cache.early(ttl="1d", early_ttl="5m")
+async def _get_metadata_cached(itemid: str) -> dict:
+    """Raises ``MetadataUnavailableError`` rather than returning a value, so a failure doesn't replace a cached value."""
+    # Without this, while archive.org is down every request would wait out the timeout again for each of its items.
+    failed_key = f"ia.get_metadata_async.failed:{itemid}"
+    if await async_cache.cache.get(failed_key):
+        raise MetadataUnavailableError(itemid)
+    url = f"{IA_BASE_URL}/metadata/{web.safestr(itemid.strip())}"
+    try:
+        r = await get_async_session().get(url, timeout=3, extensions={"server_timing": "ia-metadata"})
+        r.raise_for_status()
+        item = r.json()
+    except (httpx.HTTPError, ValueError) as e:
+        logger.exception(f"Could not fetch archive.org metadata for {itemid}.")
+        await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
+        raise MetadataUnavailableError(itemid) from e
+    return extract_item_metadata(item)
+
+
+async def get_metadata_async(itemid: str) -> dict:
+    """``get_metadata`` for async code: the item's metadata, or {} when archive.org can't be reached.
+
+    Values more than five minutes old are returned and refreshed in the background; a failed refresh keeps them.
+    """
+    try:
+        return await _get_metadata_cached(itemid)
+    except MetadataUnavailableError:
+        return {}
 
 
 def extract_item_metadata(item_json: dict) -> dict:
@@ -247,11 +274,8 @@ class ItemEdition(dict):
                     return "no-imagecount"
 
         # items start with these prefixes are not books
-        ignore_prefixes = config.get("ia_ignore_prefixes", [])
-        for prefix in ignore_prefixes:
-            # ignore all JSTOR items
-            if itemid.startswith(prefix):
-                return "prefix-blacklisted"
+        if itemid.startswith(("jstor-", "imslp-", "nasa_techdoc_", "gov.uscourts.", "pdfymirrors")):
+            return "prefix-blacklisted"
 
         # Anand - Oct 2013
         # If an item is with noindex=true and it is not marked as

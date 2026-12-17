@@ -125,7 +125,6 @@ class TestHomeTemplates:
         mock_site.quicksave("/people/foo/lists/OL1L", "/type/list")
 
         macros = web.template.Template.globals.setdefault("macros", web.storage())
-        macros.BookPreview = lambda *args, **kwargs: '<div id="bookPreview"></div>'
         macros.BookPreviewFloater = lambda *args, **kwargs: '<div id="bookPreview"></div>'
         macros.LoadingIndicator = lambda *args, **kwargs: '<div class="loadingIndicator"></div>'
         # The Jinja row draws its button arrow through the icon global, which reads the sprite macro.

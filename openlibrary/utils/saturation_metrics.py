@@ -1,12 +1,10 @@
 """Prometheus metrics for how close FastAPI is to saturation, for sizing and autoscaling.
 
 * ``ol_event_loop_lag_seconds``: how late the event loop wakes a task that asked for a 0.1s sleep.
-  Anything blocking the loop (sync calls in ``async def`` handlers, e.g. memcache) shows up here.
+  Anything blocking the loop (sync calls in ``async def`` handlers, e.g. Valkey) shows up here.
 * ``ol_http_requests_in_flight``: requests being handled right now.
 * ``ol_threadpool_in_use``: threads busy in anyio's default thread pool, which runs FastAPI's sync handlers.
 * ``ol_async_db_pool_*``: the async DB pool's connections and the requests waiting for one.
-
-Memcache call time, ``ol_memcache_call_seconds{op}``, is recorded in ``openlibrary/utils/olmemcache.py``.
 """
 
 from __future__ import annotations

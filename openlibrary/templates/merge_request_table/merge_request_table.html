@@ -29,7 +29,7 @@ $else:
   $ page = int(input(page=1).page)
   <div class="librarian-queue-wrapper" data-username="$username">
     $:render_template('merge_request_table/table_header', total, librarians, mode, username, submitter, reviewer, status)
-    <table class="mr-table">
+    <table class="mr-table no-table-collapse">
       <tbody>
       $if not merge_requests:
         <tr>

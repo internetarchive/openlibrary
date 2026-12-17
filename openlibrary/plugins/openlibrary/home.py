@@ -168,12 +168,12 @@ def get_cached_homepage():
     if is_bot():
         key += ".bot"
 
-    mc = cache.memcache_memoize(get_homepage, key, timeout=five_minutes, prethread=caching_prethread())
+    mc = cache.background_memoize(get_homepage, key, timeout=five_minutes, prethread=caching_prethread())
     devmode = env.get_ol_env().LOCAL_DEV
     page = mc(devmode)
 
     if not page:
-        mc.memcache_delete_by_args(devmode)
+        mc.cache_delete_by_args(devmode)
         mc(devmode)
 
     return page
@@ -209,7 +209,7 @@ class home(delegate.page):
 
 
 @cache.memoize(
-    engine="memcache",
+    engine="valkey",
     key=lambda count, language=None: f"home.random_book.{language or 'all'}",
     expires=dateutil.HALF_HOUR_SECS,
 )
@@ -333,7 +333,7 @@ def get_featured_subjects():
 
 
 def get_cached_featured_subjects():
-    return cache.memcache_memoize(
+    return cache.background_memoize(
         get_featured_subjects,
         f"home.featured_subjects.{web.ctx.lang}",
         timeout=dateutil.HOUR_SECS,
@@ -372,7 +372,7 @@ def get_featured_genres():
 
 
 def get_cached_featured_genres():
-    return cache.memcache_memoize(
+    return cache.background_memoize(
         get_featured_genres,
         "home.featured_genres",
         timeout=dateutil.DAY_SECS,

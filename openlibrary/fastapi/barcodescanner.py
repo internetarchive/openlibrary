@@ -13,7 +13,5 @@ pages = APIRouter(route_class=SitePageRoute)
 
 @pages.get("/barcodescanner")
 async def barcodescanner() -> SitePage:
-    # TODO: Retire the web.py `scan` handler (it still serves /barcodescanner
-    # in production) once production routes /barcodescanner here.
     body = render_jinja_template("barcodescanner.html.jinja", vue_component_html=vue_component_html)
     return SitePage(body, page=PageMeta(title=_("Barcode Scanner (Beta)"), show_ol_shell=False))

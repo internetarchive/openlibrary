@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
-from openlibrary.core import cache
+from openlibrary.core import async_cache
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.core.snippets import delete_snippet
@@ -29,7 +29,6 @@ pages = APIRouter(route_class=SitePageRoute)
 
 @pages.get("/snippets")
 async def snippets_page(user: CurrentUserDep) -> SitePage:
-    # TODO: Retire the web.py `snippets` handler once production routes GET /snippets here.
     body = render_jinja_template(
         "snippets.html.jinja",
         can_delete=bool(user and user.is_super_librarian),
@@ -52,5 +51,5 @@ async def delete_snippet_route(snippet_id: int, _: SuperLibrarianOrHigherDep) ->
             detail="Snippet not found or could not be deleted",
         )
     # Otherwise /cdn/snippets/ keeps serving the deleted snippet's image until the TTL lapses.
-    cache.invalidate(SNIPPET_IMAGE_URLS_CACHE_KEY)
+    await async_cache.cache.delete(SNIPPET_IMAGE_URLS_CACHE_KEY)
     return {"deleted": True, "id": snippet_id}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -64,7 +64,7 @@ def test_delete_succeeds_for_super_librarian():
     with (
         patch("openlibrary.fastapi.auth.get_current_user") as mock_user,
         patcher,
-        patch.object(snippets_module.cache, "invalidate") as invalidate,
+        patch.object(snippets_module.async_cache.cache, "delete", new_callable=AsyncMock) as invalidate,
     ):
         mock_user.return_value.is_super_librarian_or_higher.return_value = True
         client = TestClient(app, raise_server_exceptions=False)
@@ -73,7 +73,7 @@ def test_delete_succeeds_for_super_librarian():
     assert response.status_code == 200
     assert response.json() == {"deleted": True, "id": 42}
     assert calls == [42]
-    invalidate.assert_called_once_with(SNIPPET_IMAGE_URLS_CACHE_KEY)
+    invalidate.assert_awaited_once_with(SNIPPET_IMAGE_URLS_CACHE_KEY)
     app.dependency_overrides.clear()
 
 
@@ -85,12 +85,12 @@ def test_delete_returns_404_when_backend_reports_not_deleted():
     with (
         patch("openlibrary.fastapi.auth.get_current_user") as mock_user,
         patcher,
-        patch.object(snippets_module.cache, "invalidate") as invalidate,
+        patch.object(snippets_module.async_cache.cache, "delete", new_callable=AsyncMock) as invalidate,
     ):
         mock_user.return_value.is_super_librarian_or_higher.return_value = True
         client = TestClient(app, raise_server_exceptions=False)
         response = client.delete("/snippets/999")
 
     assert response.status_code == 404
-    invalidate.assert_not_called()
+    invalidate.assert_not_awaited()
     app.dependency_overrides.clear()

@@ -171,7 +171,7 @@ export class OlScorecard extends LitElement {
     static styles = css`
         :host {
             display: inline-block;
-            border: var(--border-card, 1px solid #ddd);
+            border: var(--border-card);
             border-radius: var(--border-radius-pill, 9999px);
             padding: 0;
         }
@@ -338,7 +338,7 @@ export class OlScorecard extends LitElement {
 
         .check {
             font-size: var(--font-size-body-medium, 14px);
-            border-bottom: var(--border-divider, 1px solid #ddd);
+            border-bottom: var(--border-divider);
         }
 
         .check:last-child {
@@ -346,14 +346,14 @@ export class OlScorecard extends LitElement {
         }
 
         .check[open] {
-            border: var(--border-card, 1px solid #ddd);
+            border: var(--border-card);
             border-radius: var(--border-radius-md, 6px);
             margin: var(--spacing-stack-xs, 4px) 0;
             padding: 0 var(--spacing-inset-sm, 8px);
         }
 
         .check[open] + .check {
-            border-top: var(--border-divider, 1px solid #ddd);
+            border-top: var(--border-divider);
         }
 
         .check summary {

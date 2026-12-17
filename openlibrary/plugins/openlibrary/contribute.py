@@ -15,8 +15,8 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import query_param, render_template
 from openlibrary import accounts
-from openlibrary.contribute import feed, initiatives, pitch, save, supply, tasks
-from openlibrary.contribute.field_guides import AMAZON_COVER, build_link_outs, get_field_guides, is_speculative, scan_tip
+from openlibrary.contribute import book_page, feed, initiatives, pitch, save, supply, tasks
+from openlibrary.contribute.field_guides import AMAZON_COVER, book_tip, build_link_outs, get_field_guides, is_speculative
 from openlibrary.contribute.tasks import field_values, work_of
 from openlibrary.core import admin, helpers
 from openlibrary.core.tags import (
@@ -824,7 +824,7 @@ def build_task_context(
             lccn=next((str(n).strip() for n in edition.get("lccn") or [] if str(n).strip()), ""),
             speculative=field_guide.isfdb and is_speculative(genre_labels(edition)),
         ),
-        "scan_tip": scan_tip(field_guide, book["scan_url"]),
+        "book_tip": book_tip(field_guide, book["scan_url"], edition),
         # Without an ISBN the links search on the title and author, and the page says so.
         "links_by_title": not book["isbn13"],
         # Nothing to compare against when no other edition has a value.
@@ -852,6 +852,95 @@ def build_task_context(
         "note_max": initiatives.NOTE_MAX,
         # Only "Save and next" brings a receipt; the error re-render never does.
         "receipt": None,
+    }
+
+
+def build_fill_steps(current: str, open_now: Sequence[str], trail: dict[str, str]) -> list[dict]:
+    """The drawer's checklist, in page order: each field this run dealt with or can still ask for. None for a single field."""
+    shown = [f for f in book_page.FIELDS if f == current or f in trail or f in open_now]
+    if len(shown) < 2:
+        return []
+    labels = get_field_guides()
+    return [{"field": f, "label": labels[f].label, "state": "current" if f == current else trail.get(f, "todo")} for f in shown]
+
+
+def build_fill_receipt(fld: str, outcome: str, value: str = "") -> dict:
+    """What the drawer just did with ``fld``, shown above the next question."""
+    return {"field": fld, "label": get_field_guides()[fld].label, "outcome": outcome, "value": value}
+
+
+def build_fill_context(
+    edition,
+    fld: str,
+    error: str = "",
+    value: str = "",
+    note: str = "",
+    steps: Sequence[dict] = (),
+    trail: str = "",
+    receipt: dict | None = None,
+    skip_to: str = "",
+    undone: str = "",
+) -> dict:
+    """What the book page's drawer shows for one empty field: the task page's question, answer and lookups, without the
+    record around them, since the page beside the drawer is the record. ``trail`` is the run so far (``book_page.parse_trail``),
+    ``receipt`` the field just dealt with, ``skip_to`` the field "Skip" opens, and ``undone`` a field whose save was just taken back."""
+    field_guide = get_field_guides()[fld]
+    book = build_book_header(edition)
+    others = get_sibling_editions(edition) if field_guide.suggest_from_siblings else []
+    return {
+        "book": book,
+        "field": fld,
+        "url": f"{book_page.URL}/{book['olid']}/{fld}",
+        "field_guide": field_guide,
+        "scope": build_scope(fld, book["edition_line"]),
+        "link_outs": build_link_outs(
+            field_guide,
+            book["isbn13"],
+            title=book["title"],
+            authors=book["authors"],
+            lccn=next((str(n).strip() for n in edition.get("lccn") or [] if str(n).strip()), ""),
+            speculative=field_guide.isfdb and is_speculative(genre_labels(edition)),
+        ),
+        "links_by_title": not book["isbn13"],
+        "book_tip": book_tip(field_guide, book["scan_url"], edition),
+        # Quick picks for the answer, only where the other editions are good evidence for this one.
+        "suggestions": count_sibling_values(fld, others)["values"][:3],
+        "languages": save.language_options() if fld == "languages" else [],
+        "not_found_label": field_guide.not_found or _("I couldn't find it"),
+        "error": error,
+        "value": value,
+        "note": note,
+        "note_max": initiatives.NOTE_MAX,
+        "steps": steps,
+        "trail": trail,
+        "receipt": receipt,
+        "skip_to": skip_to,
+        "undone": undone,
+    }
+
+
+def format_answer(fld: str, raw: str) -> str:
+    """A just-saved answer as the page shows it. Read from the answer: the record may still come back cached from before the save."""
+    if fld == "languages":
+        wanted = raw.strip().casefold()
+        return next((o["label"] for o in save.language_options() if wanted in (o["value"].casefold(), o["label"].casefold())), raw.strip())
+    return " ".join(raw.split())
+
+
+def build_fill_done(fld: str, outcome: str, value: str, trail: dict[str, str], steps: Sequence[dict] = ()) -> dict:
+    """The drawer once nothing is left to ask in this run: what the run added and couldn't find. ``fld`` and ``outcome``
+    are the last field dealt with, so the page can show it; ``steps`` hold any skipped field still left open."""
+    labels = get_field_guides()
+    return {
+        "field": fld,
+        "outcome": outcome,
+        "value": value,
+        "receipt": build_fill_receipt(fld, outcome, value),
+        "saved": [labels[f].label for f, o in trail.items() if o == "saved"],
+        "not_found": [labels[f].label for f, o in trail.items() if o == "notfound"],
+        "complete": not any(step["state"] == "skipped" for step in steps),
+        "steps": steps,
+        "trail": book_page.format_trail(trail),
     }
 
 
