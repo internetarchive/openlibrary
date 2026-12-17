@@ -274,7 +274,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         title = edition.title or _("this book")
 
         flash: tuple[FlashType, str]
-        if user.has_borrowed(edition):
+        if await user.has_borrowed_async(edition):
             flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
         else:
             stats.increment("ol.loans.return")
@@ -293,7 +293,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
 
-    elif action in ("borrow", "browse") and not user.has_borrowed(edition):
+    elif action in ("borrow", "browse") and not await user.has_borrowed_async(edition):
         borrow_access = await user_can_borrow_edition_async(user, edition)
 
         if not (s3_keys and borrow_access):
@@ -320,7 +320,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             bookPath += "?_autoReadAloud=show"
 
         # Look for loans for this book
-        loans = lending.get_loans_of_user(user.key)
+        loans = await lending.get_loans_of_user_async(user.key)
         for loan in loans:
             if loan["book"] == edition.key:
                 return BorrowRedirect(
