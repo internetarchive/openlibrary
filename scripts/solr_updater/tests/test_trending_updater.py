@@ -21,10 +21,10 @@ def Response(data):
 
 
 class FakeSolr:
-    """Knows two works, the first with an edition, and holds a score for a third work that's no longer viewed."""
+    """Knows two works, the first with two editions, and holds a score for a third work that's no longer viewed."""
 
     def __init__(self):
-        self.docs = {"/works/OL1W": {}, "/books/OL1M": {"work_key": ["OL1W"]}, "/books/OL8M": {}, "/works/OL2W": {}}
+        self.docs = {"/works/OL1W": {}, "/books/OL1M": {"work_key": ["OL1W"]}, "/books/OL5M": {"work_key": ["OL1W"]}, "/books/OL8M": {}, "/works/OL2W": {}}
         self.updates: list[dict] = []
 
     async def raw_request(self, path, payload, _timeout=None):
@@ -70,6 +70,7 @@ def test_update(tmp_path):
     ol3w = {"key": "/works/OL3W", "trending_score_hourly_sum": {"set": 0}, "trending_z_score": {"set": 0.0}}
     assert run() == [{"key": "/works/OL1W", "trending_score_hourly_sum": {"set": 40}, "trending_z_score": {"set": 0.0}}, ol3w]
 
-    write(tmp_path / "daily/2026-12-15.parquet", "'2026-12-15'::DATE AS date, " + keys, [("edition", "", "OL1M", "user", 14)])
-    z = z_score(40, [14, 0, 0, 0, 0, 0, 0])
+    write(tmp_path / "daily/2026-12-15.parquet", "'2026-12-15'::DATE AS date, " + keys, [("edition", "", "OL1M", "user", 14), ("edition", "", "OL5M", "user", 6)])
+    # OL5M has no views in the last 24 hours, but its views still count in OL1W's past days
+    z = z_score(40, [20, 0, 0, 0, 0, 0, 0])
     assert run() == [{"key": "/works/OL1W", "trending_score_hourly_sum": {"set": 40}, "trending_z_score": {"set": z}}, ol3w]

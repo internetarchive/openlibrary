@@ -93,7 +93,7 @@ async def update(store: str, solr: Solr, now: datetime, metrics: JobMetrics, dry
         # Not "nothing is trending": the store is unreachable or the drain has stopped
         raise SystemExit(f"No hourly files in the last 24 hours in {store}")
 
-    pages = [key for (key,) in con.execute(f"SELECT DISTINCT {_KEY} FROM read_parquet(?) WHERE {_USER_VIEWS}", [hourly]).fetchall()]
+    pages = [key for (key,) in con.execute(f"SELECT DISTINCT {_KEY} FROM read_parquet(?, union_by_name = true) WHERE {_USER_VIEWS}", [hourly + daily]).fetchall()]
     works = await works_of(solr, pages)
     metrics.inc("pages", len(pages))
     metrics.inc("pages_without_work", len(pages) - len(works))

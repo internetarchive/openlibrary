@@ -329,7 +329,7 @@ All are `indexed=false, stored=false` — not searchable or retrievable, used on
 | `scripts/solr_updater/solr_updater.py` | solr-updater daemon — reads the `transaction` table |
 | `scripts/solr_updater/trending_updater.py` | Writes trending scores into Solr |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker) |
-| `docker/ol-solr-updater-start.sh` | Entrypoint for `solr-updater` container; starts both daemons |
+| `docker/ol-solr-updater-start.sh` | Entrypoint for `solr-updater` container; starts `solr_updater.py` |
 
 ---
 
@@ -404,7 +404,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 ## Related Processes
 
 - **solr-updater** — long-running daemon; see [[infrastructure]] for deployment and supervision
-- **trending_updater** — parallel daemon writing trending scores; also managed by [[infrastructure]]
+- **trending_updater** — hourly job writing trending scores from the page view store
 - **Full reindex** — Jenkins job using `scripts/solr_builder/`; production uses ReplicationHandler leader/follower (followers poll leader every 60s post-commit)
 - **Imports** — newly created/updated editions from [imports](../imports/README.md) must propagate through the solr-updater to appear in search
 - **Lending** — `ebook_access` enum values come from [lending](../lending/README.md) availability data embedded at index time
@@ -503,7 +503,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 - [lending](../lending/README.md) — `ebook_access` enum values reflect availability data from the lending system
 - [imports](../imports/README.md) — new editions created by imports must be indexed by solr-updater to appear in search
 - [[tags]] — Work subjects → Solr `subject_facet`, `person_facet`, etc.
-- [[infrastructure]] — solr-updater and trending_updater are supervised processes; production Solr cluster is IA-managed
+- [[infrastructure]] — solr-updater is a supervised process; production Solr cluster is IA-managed
 
 **Depended on by:**
 - All search pages (HTML and JSON API)

@@ -46,7 +46,7 @@ Local dev runs a single Solr container at `http://localhost:8983`. The `OL_SOLR_
 | `scripts/solr_updater/solr_updater.py` | The long-running daemon that reads edits from the `transaction` table and calls `update_keys()`. |
 | `scripts/solr_updater/trending_updater.py` | Hourly job that writes trending scores into Solr from the page view store. |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker). |
-| `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts both daemons. |
+| `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts `solr_updater.py`. |
 
 ## How It Works
 
@@ -75,7 +75,7 @@ Its offset is saved as JSON in its state file (`STATE_FILE`: `/solr-updater-data
 
 Trending scores come from a separate hourly job, `trending_updater.py`, which reads the page view store (`scripts/drain_pageviews.py`) and writes them into Solr.
 
-The `docker/ol-solr-updater-start.sh` entrypoint starts both. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
+The `docker/ol-solr-updater-start.sh` entrypoint starts `solr_updater.py`. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
 
 ### Indexing flow
 
