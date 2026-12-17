@@ -1,6 +1,6 @@
 /**
  * Stylesheet entry point for the trending pages at /trending.
- * See openlibrary/templates/trending.html
+ * See openlibrary/templates/trending.html.jinja
  *
  * Same base as the default page-user bundle, plus the Literata and Schibsted
  * Grotesk webfonts and the trending chart styles.

@@ -7,16 +7,14 @@ from infogami import config
 from infogami.infobase.tests.pytest_wildcard import Wildcard
 from infogami.utils import template
 from infogami.utils.view import render_template as infobase_render_template
-from openlibrary.core import helpers
+from openlibrary.core import async_cache, helpers
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext
 from openlibrary.mocks.mock_ia import mock_ia  # noqa: F401 side effects may be needed
 from openlibrary.mocks.mock_infobase import (
     mock_site,  # noqa: F401 side effects may be needed
 )
-from openlibrary.mocks.mock_memcache import (
-    mock_memcache,  # noqa: F401 side effects may be needed
-)
+from openlibrary.settings import Settings
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
@@ -32,6 +30,28 @@ def no_requests(monkeypatch):
 def no_stored_initiatives(monkeypatch):
     """Tasks reads its initiatives' definitions from the store on most pages; tests get the built-in ones alone."""
     monkeypatch.setattr("openlibrary.contribute.initiatives.cached_definitions", list)
+
+
+@pytest.fixture(autouse=True)
+def restore_settings_defaults(monkeypatch):
+    """Copying Settings onto infogami config sets every field that has a default; let monkeypatch undo that."""
+    for name, field in Settings.model_fields.items():
+        if field.default is not None and "__" not in name:
+            monkeypatch.setattr(config, name, getattr(config, name, field.default), raising=False)
+
+
+@pytest.fixture(autouse=True)
+def loaded_settings(monkeypatch):
+    """Load settings with a Valkey URL backed by the isolated fresh_valkey_cache fixture."""
+    test_url = "redis://valkey.test/"
+    monkeypatch.setattr("openlibrary.settings._settings", Settings(async_cache_url=test_url))
+
+    configure = async_cache.configure
+
+    def configure_test_cache(url):
+        configure("mem://" if url == test_url else url)
+
+    monkeypatch.setattr(async_cache, "configure", configure_test_cache)
 
 
 @pytest.fixture

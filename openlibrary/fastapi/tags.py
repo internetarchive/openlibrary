@@ -26,8 +26,6 @@ def tags_index(
     tag_type: Annotated[str | None, Query(alias="type")] = None,
     page: str = "1",
 ) -> SitePage:
-    # TODO: Retire the web.py `tags_index` handler (it still serves /tags in
-    # production) once production routes /tags here.
     page_num = max(1, safeint(page, 1))
     tag_type = tag_type if tag_type in TAG_TYPES else None
 
@@ -47,8 +45,6 @@ def tags_index(
 
 @pages.get("/tag/add")
 def add_tag(user: CurrentUserDep, name: str = "") -> Response:
-    # TODO: Retire the web.py `addtag.GET` handler (it still serves /tag/add in
-    # production) once production routes it here. The POST stays on web.py.
     if not user:
         return RedirectResponse("/account/login?redirect=/tag/add", status_code=status.HTTP_303_SEE_OTHER)
 

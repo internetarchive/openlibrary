@@ -8,14 +8,13 @@ List of events:
     * infobase.edit: Triggered for edits. Changeset is passed as argument.
 """
 
-import functools
 import logging
 import re
 
 import eventer
 
-from infogami.infobase import config, server
-from openlibrary.utils import olmemcache
+from infogami.infobase import server
+from openlibrary.core import cache
 
 logger = logging.getLogger("openlibrary.olbase")
 
@@ -47,17 +46,15 @@ def trigger_subevents(event):
 
 
 @eventer.bind("infobase.edit")
-def invalidate_memcache(changeset):
-    """Invalidate memcache entries effected by this change."""
-    if memcache_client := get_memcache():
-        keys = MemcacheInvalidater().find_keys(changeset)
-        if keys:
-            logger.info("invalidating %s", keys)
-            memcache_client.delete_multi(keys)
+def invalidate_memoized_entries(changeset):
+    """Invalidate memoized histories, lists, and edition counts after an edit."""
+    if keys := MemoizedEntryInvalidator().find_keys(changeset):
+        logger.info("invalidating %s", keys)
+        cache.shared_cache().delete_multi(keys)
 
 
-class MemcacheInvalidater:
-    """Class to find keys to invalidate from memcache on edit."""
+class MemoizedEntryInvalidator:
+    """Class to find keys to invalidate after an edit."""
 
     def find_keys(self, changeset):
         """Returns keys for the effected entries by this change."""
@@ -100,7 +97,7 @@ class MemcacheInvalidater:
         return {k for doc in docs for k in self.find_edition_counts_for_doc(doc)}
 
     def find_edition_counts_for_doc(self, doc):
-        """Returns the memcache keys to be invalided for edition_counts effected by editing this doc."""
+        """Return the edition-count keys invalidated by an edit to this document."""
         if doc and doc["type"]["key"] == "/type/edition":
             return ["d" + w["key"] for w in doc.get("works", [])]
         else:
@@ -109,7 +106,7 @@ class MemcacheInvalidater:
     def seed_to_key(self, seed):
         """Converts seed to key.
 
-        >>> invalidater = MemcacheInvalidater()
+        >>> invalidater = MemoizedEntryInvalidator()
         >>> invalidater.seed_to_key({"key": "/books/OL1M"})
         '/books/OL1M'
         >>> invalidater.seed_to_key("subject:love")
@@ -123,11 +120,3 @@ class MemcacheInvalidater:
             return "/subjects/" + seed[len("subject:") :]
         else:
             return "/subjects/" + seed
-
-
-@functools.cache
-def get_memcache():
-    """Returns memcache client created from infobase configuration."""
-    cache = config.get("cache", {})
-    if cache.get("type") == "memcache":
-        return olmemcache.Client(cache["servers"])

@@ -1,22 +1,16 @@
-"""`/languages` HTML page on FastAPI, and its web.py handler while that still exists.
+"""`/languages` HTML page on FastAPI.
 
-It renders `languages/index.html.jinja`, as does the web.py handler until ops
-routes /languages to FastAPI in production. The shell around the page is tested
+It renders `languages/index.html.jinja`. The shell around the page is tested
 in `test_site_page.py`; these test the page's own body and inputs.
 """
 
 from html import unescape
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
-from openlibrary.core.helpers import commify
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.languages import pages
 from openlibrary.plugins.worksearch import languages as languages_code
-from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.utils.async_utils import async_bridge
 
 NAMES = {"/languages/eng": "English", "/languages/fre": "French", "/languages/spa": "Spanish"}
 COUNTS = [("/languages/eng", 3), ("/languages/fre", 1200), ("/languages/spa", 1)]
@@ -30,13 +24,12 @@ def client(site_page_app) -> TestClient:
 
 @pytest.fixture
 def language_data(monkeypatch) -> None:
-    """The language names and counts Solr would return, without querying it."""
+    """The language names and counts Solr and the database would return, without querying them."""
 
-    async def get_counts(solr_type, ebook_access=None):
-        return EBOOK_COUNTS if solr_type == "edition" else COUNTS
+    async def get_summary():
+        return {"work": COUNTS, "ebook": EBOOK_COUNTS, "names": {key: (name, {}) for key, name in NAMES.items()}}
 
-    monkeypatch.setattr(languages_code, "get_all_language_counts", get_counts)
-    monkeypatch.setattr(languages_code, "get_language_name", lambda key, user_lang: NAMES[key])
+    monkeypatch.setattr(languages_code, "get_language_summary", get_summary)
 
 
 def test_page_lists_languages_by_work_count(client, language_data):
@@ -95,27 +88,3 @@ def test_concurrent_requests_each_get_only_their_own_sort_links(site_page_app, w
         assert webpy_leftovers not in text
         assert f'"url": "/languages?x=query-{i:02d}"' in text
         assert not any(f"x=query-{j:02d}" in text for j in range(n) if j != i)
-
-
-def test_webpy_handler_renders_the_fastapi_body(mock_site, request_context_fixture, language_data):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    query = "sort=name"
-    # Set on web.ctx directly: the mock_site fixture clears web.ctx after the test.
-    web.ctx.path = "/languages"
-    web.ctx.env = {"QUERY_STRING": query, "REQUEST_METHOD": "GET"}
-    web.ctx.lang = "en"
-
-    result = languages_code.index().GET()
-
-    assert str(result.title) == "Languages"  # web.py's layout reads the title from here
-    webpy_body = str(result)
-    expected = render_jinja_template(
-        "languages/index.html.jinja",
-        languages=async_bridge.run(languages_code.get_top_languages(500, user_lang="en", sort="name")),
-        sort_menu=SortMenu.build("name", path="/languages", params={"sort": "name"}, scheme="languages", default_sort="count"),
-        commify=commify,
-    )
-    assert webpy_body == expected
-    assert 'href="/languages/eng">English</a>' in webpy_body
-    assert 'href="/search?q=language:fre">1,200 works</a>' in webpy_body

@@ -1,4 +1,0 @@
-$def with(edition_key, acquisition, provider_name, analytics_attr, show_locate=False, provider_loan=None)
-
-$ analytics = lambda action: str(analytics_attr(action))
-$:render_jinja_template("book_providers/read_button.html.jinja", edition_key=edition_key, acquisition=acquisition, provider_name=provider_name, analytics_attr=analytics, show_locate=show_locate, provider_loan=provider_loan, redirect_to=request.fullpath, datestr=datestr, datetimestr_utc=datetimestr_utc, datetime_from_isoformat=datetime_from_isoformat)

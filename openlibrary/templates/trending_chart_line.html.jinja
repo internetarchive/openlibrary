@@ -1,0 +1,16 @@
+{# The line under a charted book on /trending. Takes `count` (text), `delta`, `streak` and `show_move`. `delta` is the places climbed since the previous period, negative for a fall and none when new; `streak` is text, or empty. #}
+<div class="trending-chart-row">
+    {% if show_move %}
+        {% if delta is none %}
+            <span class="trending-chart-row__move trending-chart-row__move--new">{{ _("New") }}</span>
+        {% elif delta > 0 %}
+            <span class="trending-chart-row__move trending-chart-row__move--up"><span class="trending-chart-row__hidden">{{ _("Up") }}</span> {{ delta }}</span>
+        {% elif delta < 0 %}
+            <span class="trending-chart-row__move trending-chart-row__move--down"><span class="trending-chart-row__hidden">{{ _("Down") }}</span> {{ -delta }}</span>
+        {% else %}
+            <span class="trending-chart-row__move trending-chart-row__move--flat"><span class="trending-chart-row__hidden">{{ _("No change") }}</span></span>
+        {% endif %}
+    {% endif %}
+    <span class="trending-chart-row__count">{{ count }}</span>
+    {% if streak %}<span class="trending-chart-row__streak">{{ streak }}</span>{% endif %}
+</div>

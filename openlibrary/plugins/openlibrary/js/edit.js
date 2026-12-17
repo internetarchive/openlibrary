@@ -86,6 +86,7 @@ export function initLanguageMultiInputAutocomplete() {
 export function initAuthorMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--author').forEach(container => {
         const config = JSON.parse(container.dataset.config);
+        const isWorkEditor = config.dict_path === 'work--authors';
         initMultiInputAutocomplete(container, render_author.bind(null, config.name_path, config.dict_path, false), {
             endpoint: '/authors/_autocomplete',
             max: 11,
@@ -93,6 +94,8 @@ export function initAuthorMultiInputAutocomplete() {
             // Don't offer to create an author when searching by key.
             addNew: query => !/OL\d+A/i.test(query),
             requirePickMessage: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
+            searchOnArrowDown: isWorkEditor,
+            rowDropPlaceholder: isWorkEditor,
             sortable: true
         });
     });

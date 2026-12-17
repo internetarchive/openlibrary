@@ -93,7 +93,11 @@ def urlsafe(name: str) -> str:
     unsafe = reserved + delims + unwise + space
     pattern = f"[{''.join(re.escape(c) for c in unsafe)}]+"
     safepath_re = re.compile(pattern)
-    return safepath_re.sub("_", name).replace(" ", "-").strip("_")[:100]
+    safe = safepath_re.sub("_", name).replace(" ", "-").strip("_")[:100]
+    # "." and ".." are dot-segments that URL resolution collapses, so they can't be slugs.
+    if safe in (".", ".."):
+        return "_"
+    return safe
 
 
 @elapsed_time("process_dump")

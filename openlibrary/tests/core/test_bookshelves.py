@@ -13,7 +13,7 @@ import web
 from openlibrary.core import async_db
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.bookshelves_events import BookshelfEvent, BookshelvesEvents
-from openlibrary.core.cache import MemoryCache, _sf_local_locks
+from openlibrary.core.cache import MemoryCache
 from openlibrary.core.ratings import Ratings
 
 READABLE_ONLY = ["ebook_access:[borrowable TO *]"]
@@ -31,8 +31,8 @@ def helpers():
 @pytest.fixture(autouse=True)
 def memcache():
     """A cache per test, so a shelf order cached by one test can't leak into the next."""
-    with patch("openlibrary.core.cache.get_memcache", return_value=MemoryCache()) as get_memcache:
-        yield get_memcache.return_value
+    with patch("openlibrary.core.cache.shared_cache", return_value=MemoryCache()) as shared_cache:
+        yield shared_cache.return_value
 
 
 # --- Unit tests (no postgres required) ------------------------------------------
@@ -418,7 +418,7 @@ async def test_get_users_logged_books_rebuilds_the_order_when_the_reading_log_ve
 async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(mock_reading_log_dependencies):
     memcache = MagicMock(wraps=MemoryCache())
     with (
-        patch("openlibrary.core.cache.get_memcache", return_value=memcache),
+        patch("openlibrary.core.cache.shared_cache", return_value=memcache),
         patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])),
     ):
         await Bookshelves.get_users_logged_books("alice", bookshelf_id=1, sort="title")
@@ -428,17 +428,6 @@ async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(
         "bookshelves.reading_log_version": Bookshelves.READING_LOG_VERSION_TTL,
         "bookshelves.shelf_order": Bookshelves.SHELF_ORDER_TTL,
     }
-
-
-@pytest.mark.asyncio
-async def test_get_users_logged_books_keeps_no_lock_per_patron(mock_reading_log_dependencies):
-    """web.py runs one long-lived event loop, so a lock kept per patron would never be freed."""
-    locks_before = dict(_sf_local_locks())
-    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])):
-        for username in ("alice", "bob", "carol"):
-            await Bookshelves.get_users_logged_books(username, bookshelf_id=1, sort="title")
-
-    assert _sf_local_locks() == locks_before
 
 
 def _connection_recording_commits(events: list[str]):

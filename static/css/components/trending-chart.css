@@ -1,7 +1,7 @@
 /**
  * The chart line under a row on /trending: move since the last period, count and streak. The
  * rank itself is the result row's own (`.sri__rank`, search-result-item.css).
- * Used in openlibrary/templates/trending.html — http://localhost:8080/trending/weekly
+ * Used in openlibrary/templates/trending.html.jinja — http://localhost:8080/trending/weekly
  */
 
 /* The title takes the serif, led by the browse menu's trending icon at the

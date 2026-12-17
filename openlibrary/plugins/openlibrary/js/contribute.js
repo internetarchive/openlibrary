@@ -20,6 +20,7 @@ import {
     parseOclc,
     isValidOclc
 } from './idValidation';
+import { focusNoteOnOpen } from './note-disclosure.js';
 import { trackEvent } from './ol.analytics.js';
 
 const SKIPPED_KEY = 'ol-contribute-skipped';
@@ -656,6 +657,14 @@ function initCreateSummary(root) {
     sync();
 }
 
+/**
+ * @param {HTMLDetailsElement} details
+ * @returns {void}
+ */
+function initNoteDisclosure(details) {
+    details.querySelector('summary').addEventListener('click', () => focusNoteOnOpen(details));
+}
+
 export function init() {
     document.querySelectorAll('[data-contribute-admin] form[data-confirm]').forEach(initConfirmForm);
     document.querySelectorAll('[data-contribute-admin] [data-clear-date]').forEach(initDateClear);
@@ -667,6 +676,7 @@ export function init() {
     document.querySelectorAll('[data-nav-loading]').forEach(initNavLoading);
     document.querySelectorAll('[data-feed]').forEach(initFeed);
     document.querySelectorAll('[data-intro-cookie]').forEach(initIntroDismiss);
+    document.querySelectorAll('details[data-note-disclosure]').forEach(initNoteDisclosure);
     document.querySelectorAll('form[data-task-form]').forEach(form => {
         initSkipButton(form);
         initSiblingSuggestions(form);

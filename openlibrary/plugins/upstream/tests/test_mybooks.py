@@ -113,6 +113,21 @@ class TestShelfButtonFor:
         assert 'rating="4"' in html
         assert 'read-date="2026-08" event-id="7"' in html
 
+    def test_a_page_that_has_the_reader_and_their_states_looks_neither_up(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), reading_states={"/works/OL1W": {}}, user_key="/people/reader")
+        assert 'user-key="/people/reader"' in html
+
+    def test_a_passed_reader_key_is_kept_when_the_button_looks_up_their_states(self):
+        html, get_state = self.render(web.storage(key="/works/OL1W", title="Dune"), user_key="/people/reader")
+        assert 'user-key="/people/reader"' in html
+        get_state.assert_called_once()
+
+    def test_a_visitor_looks_nothing_up(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), user_key="")
+        assert "user-key" not in html
+
     def test_an_orphaned_edition_from_search_can_only_join_a_list(self):
         html, get_state = self.render(web.storage(key="/works/OL7M", title="An orphan", edition_key=["OL7M"]))
         assert 'work-key="/books/OL7M"' in html
@@ -498,3 +513,11 @@ class TestPendingActionBanner:
 
         assert '<a href="/works/OL1W" class="pending-action-link"' in html
         assert 'data-ol-link-track="PreserveIntent|Continue"' in html
+
+
+class TestMyBooksTemplateUnknownUser:
+    def test_username_is_escaped_in_the_404_body(self, mock_site, monkeypatch):
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        with pytest.raises(web.HTTPError) as exc_info:
+            mybooks.MyBooksTemplate('<img src=x onerror="alert(1)">', "books")
+        assert exc_info.value.data == "User &lt;img src=x onerror=&quot;alert(1)&quot;&gt;"
