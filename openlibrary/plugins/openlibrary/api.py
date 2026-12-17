@@ -6,13 +6,11 @@ its experience. This does not include public facing APIs with LTS
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any, Literal
 from warnings import deprecated
-from weakref import WeakValueDictionary
 
 import web
 from starlette.concurrency import run_in_threadpool
@@ -27,7 +25,7 @@ from openlibrary import accounts
 from openlibrary.accounts.model import (
     OpenLibraryAccount,  # noqa: F401 side effects may be needed
 )
-from openlibrary.core import cache, infobase_async
+from openlibrary.core import async_cache, cache, infobase_async
 from openlibrary.core.auth import ExpiredTokenError, HMACToken
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.models import Booknotes
@@ -50,7 +48,6 @@ if TYPE_CHECKING:
     from openlibrary.core.models import Work
 
 logger = logging.getLogger(__name__)
-_price_edition_import_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, str, str], asyncio.Lock] = WeakValueDictionary()
 
 
 @deprecated("migrated to fastapi")
@@ -215,14 +212,12 @@ async def get_price_data_async(isbn: str, asin: str) -> dict[str, Any]:
     matches = await infobase_async.things(query)
     book_key = matches[0] if matches else None
     if not book_key and amazon and amazon.get("product_group") == "Book":
-        # Wait on the event loop and recheck after an import of the same identifier.
-        lock_key = (asyncio.get_running_loop(), id_field, id_)
-        lock = _price_edition_import_locks.setdefault(lock_key, asyncio.Lock())
-        async with lock:
+        # One import per book across processes; recheck in case another request imported it while this one waited.
+        async with async_cache.cache.lock(f"price_edition_import:{id_field}:{id_}", expire=60, check_interval=0.2):
             matches = await infobase_async.things(query)
             book_key = matches[0] if matches else await run_in_threadpool(import_edition_from_amazon_metadata, amazon)
 
-    if book_key and (edition := await infobase_async.get(book_key)) and edition.get("type") != {"key": "/type/delete"}:
+    if book_key and (edition := await infobase_async.get(book_key)):
         metadata["key"] = book_key
         if ocaid := edition.get("ocaid"):
             metadata["ocaid"] = ocaid
