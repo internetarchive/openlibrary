@@ -24,17 +24,17 @@ stderr_red() {
     fi
 }
 
-# Background jobs are stopped, and their output removed, on any exit: background jobs in
-# a script ignore Ctrl-C and would keep running. An EXIT trap, since some failures
+# On any exit, background jobs are stopped and the temporary folders removed: background
+# jobs in a script ignore Ctrl-C and would keep running. An EXIT trap, since some failures
 # `exit 1` without going through clean_exit. `jobs -p` lists only jobs still running.
 JOB_OUTPUT_DIR=$(mktemp -d)
 
-stop_background_jobs() {
+cleanup_on_exit() {
     kill $(jobs -p) 2>/dev/null || true
-    rm -rf "$JOB_OUTPUT_DIR"
+    rm -rf "$JOB_OUTPUT_DIR" "$DEPLOY_DIR"
 }
 
-trap stop_background_jobs EXIT
+trap cleanup_on_exit EXIT
 
 # Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
 # so each new connection costs two handshakes. ssh fails if the socket's path is 104
@@ -50,10 +50,7 @@ case "$OSTYPE" in
 esac
 
 clean_exit() {
-    if [ -d "$DEPLOY_DIR" ]; then
-        cleanup "$DEPLOY_DIR"
-    fi
-    exit 1
+    exit 1  # the EXIT trap cleans up
 }
 
 handle_error() {
@@ -72,9 +69,9 @@ set -e
 
 # See https://docs.openlibrary.org/advanced/deployment-scratchpad.html
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEPLOY_DIR="/tmp/openlibrary_deploy"
-
-mkdir -p $DEPLOY_DIR
+# Each run gets its own, which the EXIT trap deletes. A shared one let any other deploy.sh,
+# even a `deploy.sh k8s --watch` in another terminal, delete a running deploy's clone.
+DEPLOY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/openlibrary_deploy.XXXXXX")
 
 # Note: ol-solr0 and ol-solr2 are currently excluded due to a version
 # upgrade pending full reindex
@@ -1426,7 +1423,7 @@ deploy_wizard() {
                 echo ""
                 echo "[Info] The pull changed deploy.sh; starting it again to run the new version."
                 # exec skips the EXIT trap, so clean up what it would have.
-                stop_background_jobs
+                cleanup_on_exit
                 DEPLOY_WIZARD_RESTARTED=1 exec "$BASH" "$SCRIPT_DIR/deploy.sh"
             fi
         fi
@@ -1557,9 +1554,4 @@ else
     echo "          SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
     echo "          DEPLOY_SHA=<full sha>     deploy this commit and its olbase image instead of master's head"
     exit 1
-fi
-
-# In all cases, cleanup upon success
-if [ -d "$DEPLOY_DIR" ]; then
-    cleanup "$DEPLOY_DIR"
 fi
