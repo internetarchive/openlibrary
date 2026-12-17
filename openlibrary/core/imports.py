@@ -1,6 +1,8 @@
 """Interface to import queue."""
 
+import asyncio
 import datetime as dt
+import functools
 import json
 import logging
 import time
@@ -9,11 +11,14 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Final
 
 import web
+from cashews import Cache
 from psycopg2.errors import UndefinedTable  # noqa: TID251
 from pydantic import ValidationError
 
 from openlibrary.catalog import add_book
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache
+from openlibrary.settings import get_settings
+from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import site
 
 from . import db  # noqa: TID251
@@ -579,16 +584,27 @@ class Stats:
         return rows[0].count
 
     @classmethod
+    @functools.cache
+    def _count_cache(cls, url: str):
+        # This client belongs to the async bridge loop that runs the dashboard's cache.
+        backend = Cache()
+        async_cache.setup(backend, url)
+
+        @backend.early(ttl=None, early_ttl="5m")
+        async def get_count(status):
+            return await asyncio.to_thread(cls._get_count, status=status)
+
+        return get_count
+
+    @classmethod
+    async def _get_cached_count(cls, status):
+        return await cls._count_cache(get_settings().async_cache_url)(status)
+
+    @classmethod
     def get_count(cls, status=None, use_cache=False):
-        return (
-            cache.background_memoize(
-                cls._get_count,
-                "imports.get_count",
-                timeout=5 * 60,
-            )
-            if use_cache
-            else cls._get_count
-        )(status=status)
+        if use_cache and cache.shared_cache() is cache.valkey_cache:
+            return async_bridge.run(cls._get_cached_count(status))
+        return cls._get_count(status=status)
 
     @staticmethod
     def get_count_by_status(date=None):
