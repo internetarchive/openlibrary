@@ -5,24 +5,32 @@ FastAPI account endpoints for authentication.
 from __future__ import annotations
 
 import logging
-import os
-from typing import Annotated
+import math
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from math import ceil
+from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
+import httpx
+import requests
+import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary import accounts
-from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
+from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
     encrypt_s3_keys,
     generate_login_code_for_user,
 )
-from openlibrary.core import stats
+from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import ia, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
@@ -35,12 +43,16 @@ from openlibrary.fastapi.auth import (
     require_authenticated_user,
 )
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
+from openlibrary.plugins.upstream.forms import vlogin
+from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 logger = logging.getLogger("openlibrary.fastapi.account")
@@ -52,12 +64,6 @@ router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
 
 SHOW_INTERNAL_IN_SCHEMA = get_ol_env().LOCAL_DEV
-
-# Allow overriding ia_sync_secret via env var (for dev/test environments).
-# Legacy production config sets this value outside the repo.
-_ia_sync_secret = os.getenv("IA_SYNC_SECRET")
-if _ia_sync_secret:
-    config.ia_sync_secret = _ia_sync_secret  # type: ignore[attr-defined]
 
 
 class AnonymizeResponse(BaseModel):
@@ -83,6 +89,51 @@ def _cookie_secure() -> bool:
     # localhost), so only set Secure outside local dev. Read per request so
     # tests can override LOCAL_DEV.
     return not get_ol_env().LOCAL_DEV
+
+
+def _follows_page(username: str, key: str, page: str, request: Request) -> SitePage:
+    if not site.get().get(f"/people/{username}"):
+        return SitePage(
+            render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path),
+            page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    page_size = 25
+    follow_count = PubSub.count_followers_sync(username) if key == "followers" else PubSub.count_following_sync(username)
+    total_pages = max(1, ceil(follow_count / page_size))
+    # Out-of-range pages are clamped, and anything that isn't a number is page 1.
+    page_number = min(total_pages, max(1, int(page))) if page.isdigit() else 1
+    offset = (page_number - 1) * page_size
+    follows = PubSub.get_followers_sync(username, page_size, offset) if key == "followers" else PubSub.get_following_sync(username, page_size, offset)
+
+    mb = MyBooksTemplate(username, "following")
+    pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
+    title = _(key.capitalize())
+    body = render_jinja_template(
+        "account/follows.html.jinja",
+        mb=mb,
+        key=key,
+        follows=follows,
+        page=page_number,
+        total_pages=total_pages,
+        header_title=title,
+        request_path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+        shelf_ids=shelf_ids(),
+        year=current_year(),
+        pending_action_msg=pending_action_msg,
+    )
+    return SitePage(body, page=PageMeta(title=title))
+
+
+@pages.get("/people/{username}/followers")
+def followers(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
+    return _follows_page(username, "followers", page, request)
+
+
+@pages.get("/people/{username}/following")
+def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
+    return _follows_page(username, "following", page, request)
 
 
 class AccountLoansResponse(BaseModel):
@@ -140,7 +191,7 @@ async def check_authentication(
         curl http://localhost:8080/account/test.json
     """
 
-    cookie_name = config.get("login_cookie_name", "session")
+    cookie_name = LOGIN_COOKIE_NAME
     cookie_value = request.cookies.get(cookie_name)
 
     # Parse the cookie for debugging
@@ -288,7 +339,7 @@ def _set_login_cookies_on_response(
 
     # Session cookie (same format as web.py's Account.generate_login_code())
     response.set_cookie(
-        config.login_cookie_name,
+        LOGIN_COOKIE_NAME,
         generate_login_code_for_user(ol_username),
         max_age=expires,
         httponly=True,
@@ -334,11 +385,42 @@ def _json_login_error(error: str) -> JSONResponse:
     )
 
 
+@contextmanager
+def _web_ctx_cookies(cookie_header: str) -> Iterator[None]:
+    # web.cookies() parses web.ctx.env once and caches the result in web.ctx, which belongs to the
+    # thread. Threadpool threads are reused, so clear the cache or the last request's cookies leak in.
+    web.ctx.env = {"HTTP_COOKIE": cookie_header}
+    web.ctx.pop("_parsed_cookies", None)
+    try:
+        yield
+    finally:
+        web.ctx.pop("env", None)
+        web.ctx.pop("_parsed_cookies", None)
+
+
+def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
+    # audit_accounts can create or activate the OL account, which writes an
+    # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
+    # It reads the print-disability request ("pda" cookie) with web.cookies().
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        return audit_accounts(**kwargs)
+
+
+def _login_sync(client_ip: str, cookie_header: str, username: str, password: str) -> None:
+    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+        site.get().login(username, password)
+
+
+async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
+    # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
+    return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
+
+
 async def _login_json(request: Request, client_ip: str) -> Response:
     """Mirror web.py's account_login_json for JSON request bodies.
 
-    S3 keys (access/secret) log the user in directly; username/password falls
-    back to infogami's own login, exactly like legacy.
+    S3 keys (access/secret) log the user in directly; in local development
+    username/password falls back to infogami's own login, exactly like legacy.
     """
     body = await request.json()
     access = body.get("access")
@@ -347,17 +429,16 @@ async def _login_json(request: Request, client_ip: str) -> Response:
 
     # Try S3 authentication first, fallback to infogami user/pass
     if access and secret:
-        # audit_accounts can create or activate the OL account, which writes an
-        # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
-        with web_ctx_ip(client_ip):
-            audit = audit_accounts(
-                email=None,
-                password=None,
-                require_link=True,
-                s3_access_key=access,
-                s3_secret_key=secret,
-                test=test,
-            )
+        audit = await _audit_accounts(
+            request,
+            client_ip,
+            email=None,
+            password=None,
+            require_link=True,
+            s3_access_key=access,
+            s3_secret_key=secret,
+            test=test,
+        )
         if error := audit.get("error"):
             return _json_login_error(error)
         if not (ol_username := audit.get("ol_username")):
@@ -367,16 +448,19 @@ async def _login_json(request: Request, client_ip: str) -> Response:
         _set_login_cookies_on_response(response, audit, ol_username, email=email or "")
         return response
 
-    # Fallback to infogami user/pass (same as legacy)
+    # Fallback to infogami user/pass (same as legacy). The native-password
+    # login is for local development only; elsewhere JSON logins require S3 keys.
+    if not get_ol_env().LOCAL_DEV:
+        return _json_login_error("undefined_error")
     username = body.get("username", "")
     password = body.get("password", "")
     try:
-        site.get().login(username, password)
+        await run_in_threadpool(_login_sync, client_ip, request.headers.get("cookie", ""), username, password)
     except Exception as e:  # noqa: BLE001 - mirror web.py, which 400s on any login failure
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     response = Response(status_code=status.HTTP_200_OK)
     response.set_cookie(
-        config.login_cookie_name,
+        LOGIN_COOKIE_NAME,
         site.get()._conn.get_auth_token() or "",
         httponly=True,
         secure=_cookie_secure(),
@@ -456,17 +540,16 @@ async def login(
     test = form_data.test or q.get("test", "").lower() in ("yes", "true", "on", "1")
 
     # Call the EXACT same audit function that web.py uses
-    # audit_accounts can create or activate the OL account, which writes an
-    # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
-    with web_ctx_ip(client_ip):
-        audit = audit_accounts(
-            email="" if (access and secret) else username,
-            password=password,
-            require_link=True,
-            s3_access_key=access,
-            s3_secret_key=secret,
-            test=test,
-        )
+    audit = await _audit_accounts(
+        request,
+        client_ip,
+        email="" if (access and secret) else username,
+        password=password,
+        require_link=True,
+        s3_access_key=access,
+        s3_secret_key=secret,
+        test=test,
+    )
 
     # Authentication errors go back to the login form with a message,
     # mirroring web.py's render_error
@@ -500,6 +583,18 @@ async def login(
 
     ol_account = _set_login_cookies_on_response(response, audit, ol_username, email=email, remember=remember)
 
+    if ol_account and request.cookies.get("pda"):
+        set_flash_cookie(
+            response,
+            "info",
+            _(
+                "Thank you for registering an Open Library account and "
+                "requesting special print disability access. You should receive "
+                "an email detailing next steps in the process."
+            ),
+        )
+        response.delete_cookie("pda")
+
     # Perform any post-login action (same as web.py's perform_post_login_action)
     await _perform_post_login_action(response, action, ol_account)
 
@@ -509,6 +604,38 @@ async def login(
     return response
 
 
+@router.post("/account/login.json", include_in_schema=False)
+async def login_json(request: Request, client_ip: ClientIpDep) -> Response:
+    """Log in with S3 keys from a JSON body, as archive.org does.
+
+    web.py's ``account_login_json`` served this URL and parsed the body as JSON
+    regardless of its content type; the .json suffix keeps that contract.
+    """
+    return await _login_json(request, client_ip)
+
+
+@router.post("/account/login/otp/issue")
+def login_otp_issue(
+    request: Request,
+    email: Annotated[str, Form()] = "",
+) -> JSONResponse:
+    """Email a one-time password to the address the OTP login dialog submitted.
+
+    Only a 429 from archive.org changes the status; every other error is a 200.
+    """
+    if not email:
+        return JSONResponse({"error": "missing_email"})
+
+    originating_ip = request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")
+    result = InternetArchiveAccount.issue_otp(email, originating_ip=originating_ip)
+    if result.get("success"):
+        return JSONResponse({"success": True})
+    if result.get("code", 200) == 429:
+        return JSONResponse({"error": "rate_limited"}, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
+    return JSONResponse({"error": result.get("error", "otp_issue_failed")})
+
+
+@nonblocking
 @router.post("/account/logout")
 async def logout(request: Request) -> Response:
     """
@@ -534,18 +661,98 @@ async def logout(request: Request) -> Response:
         headers={"Location": location},
     )
 
-    # Clear all auth cookies (same as web.py does)
-    response.delete_cookie(config.login_cookie_name)
+    # Clear all auth cookies (same as web.py does), including ``vf``.
+    response.delete_cookie(LOGIN_COOKIE_NAME)
     response.delete_cookie("pd")
-    response.delete_cookie(
-        "s3",
-        httponly=True,
-        secure=_cookie_secure(),
-        samesite="lax",
-    )
+    response.delete_cookie("s3", httponly=True, secure=_cookie_secure(), samesite="lax")
     response.delete_cookie("sfw")
+    response.delete_cookie("vf", httponly=True, secure=_cookie_secure(), samesite="lax")
 
     return response
+
+
+class AccountValidationResponse(BaseModel):
+    """Response model for /account/validate."""
+
+    email: str | None = Field(None, description="Why the email can't be used, or null if it can")
+    username: str | None = Field(None, description="Why the username can't be used, or null if it can")
+
+
+async def _ia_username_exists(username: str) -> bool | None:
+    """Whether archive.org has a patron with this username; None if it couldn't be checked."""
+    url = f"https://archive.org/metadata/@{username}"
+    try:
+        # archive.org takes about 2.5 s to answer for a username it doesn't have.
+        response = await ia.get_async_session().get(url, timeout=5, extensions={"server_timing": "ia-username"})
+        return bool(response.json())
+    except httpx.HTTPError, ValueError:
+        return None
+
+
+async def _validate_username(username: str) -> str | None:
+    if await run_in_threadpool(OpenLibraryAccount.get_by_username, username):
+        return _("Username unavailable")
+    # Only usernames signup accepts go into the archive.org URL: a "/", "?" or ".." would change the path it requests.
+    if vlogin.rexp.fullmatch(username) and await _ia_username_exists(username):
+        return _("Username unavailable")
+    return None
+
+
+def _validate_email(email: str) -> str | None:
+    if OpenLibraryAccount.get_by_email(email):
+        return _("Email already registered")
+    if InternetArchiveAccount.get(email=email):
+        return _("An Internet Archive account already exists with this email")
+    return None
+
+
+@router.get("/account/validate", response_model=AccountValidationResponse)
+@router.get("/account/validate.json", response_model=AccountValidationResponse, include_in_schema=False)
+async def account_validate(
+    email: Annotated[str | None, Query()] = None,
+    username: Annotated[str | None, Query()] = None,
+) -> AccountValidationResponse:
+    """Check whether a signup email or username is still available.
+
+    Each field is checked only when its query parameter is present, and its error
+    message is null when the value can be used.
+    """
+    return AccountValidationResponse(
+        email=await run_in_threadpool(_validate_email, email) if email is not None else None,
+        username=await _validate_username(username) if username is not None else None,
+    )
+
+
+# Error code returned (as the JSON "detail") when the IA account has no linked Open Library account. Internet
+# Archive's account deletion matches on this exact value to skip the OL step, so a 404 from anything else (a
+# missing route, a proxy) is still treated as a failure and never silently skips anonymization.
+NO_LINKED_ACCOUNT = "no_linked_account"
+
+# IA signs anonymize messages to expire 60 seconds out. Refuse expiries further out than this, so a signed message
+# can't be made to live forever (float() also accepts "inf" and "nan", which never expire).
+MAX_ANONYMIZE_EXPIRY_SEC = 300
+
+
+def _parse_anonymize_msg(msg: str) -> str | None:
+    """Return the itemname that a signed anonymize message names, or None for the legacy form.
+
+    Internet Archive signs ``anonymize:<itemname>:<expiry>``, so the digest is bound to one account. The legacy form
+    ``anonymize:<expiry>`` names no account and is accepted only until IA has deployed the bound form.
+
+    Raises ValueError if the message is not an anonymize message, or its expiry is not a finite time within
+    MAX_ANONYMIZE_EXPIRY_SEC from now. (HMACToken.verify checks whether it has passed.)
+    """
+    parts = msg.split(":")
+    if parts[0] != "anonymize" or len(parts) not in (2, 3):
+        raise ValueError("Not an anonymize message")
+    expiry = float(parts[-1])
+    if not math.isfinite(expiry) or expiry > time.time() + MAX_ANONYMIZE_EXPIRY_SEC:
+        raise ValueError("Expiry too far out")
+    if len(parts) == 3:
+        if not parts[1]:
+            raise ValueError("Empty itemname")
+        return parts[1]
+    return None
 
 
 @router.post(
@@ -561,9 +768,19 @@ async def anonymize_account(
     digest: Annotated[str, Form()] = "",
     msg: Annotated[str, Form()] = "",
 ) -> AnonymizeResponse:
+    """Anonymize the Open Library account linked to an Internet Archive account.
+
+    Called server to server by Internet Archive when a patron deletes their IA account. Two factors authorize it: an
+    HMAC over ``msg`` with the shared ``ia_sync_secret``, and the patron's own S3 keys in a ``LOW`` Authorization
+    header. When ``msg`` names an itemname, it must match the account the S3 keys belong to.
+
+    Responses: 200 anonymized; 404 ``no_linked_account`` when the IA account has no OL account (nothing to do, so IA
+    may go on deleting); 400/401 bad request or credentials; 502 IA could not check the S3 keys; 500 anonymize failed.
+    """
     test_mode = test == "true"
 
     try:
+        signed_itemname = _parse_anonymize_msg(msg)
         if not HMACToken.verify(digest, msg, "ia_sync_secret", delimiter=":", unix_time=True):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     except ValueError:
@@ -582,13 +799,40 @@ async def anonymize_account(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed Authorization Header")
 
-    xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
+    try:
+        xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
+    except requests.RequestException:
+        xauthn_response = {"error": "IA s3auth could not be reached"}
     if "error" in xauthn_response:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        if xauthn_response.get("code") in (401, 403):
+            # IA rejected the keys
+            stats.increment("ol.account.anonymize.ia_auth_failed")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+        # Anything else (IA down, rate limited, an unexpected answer) means the keys weren't checked
+        stats.increment("ol.account.anonymize.ia_auth_unavailable")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Bad Gateway")
 
-    ol_account = OpenLibraryAccount.get_by_link(xauthn_response.get("itemname", ""))
+    itemname = xauthn_response.get("itemname", "")
+    if not itemname or (signed_itemname is not None and signed_itemname != itemname):
+        # The S3 keys belong to a different account than the one IA signed for
+        stats.increment("ol.account.anonymize.itemname_mismatch")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    if signed_itemname is None:
+        # TODO: refuse the legacy form once this counter stays at zero after IA deploys the bound form
+        stats.increment("ol.account.anonymize.legacy_msg")
+
+    try:
+        ol_account = OpenLibraryAccount.get_by_link(itemname)
+    except Exception as e:  # noqa: BLE001
+        # Couldn't look: never answer "no linked account" for that
+        logger.error(e)
+        stats.increment("ol.account.anonymize.failed")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
     if not ol_account:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        # No OL account, or it was already anonymized: nothing to do here. anonymize() removes the link only after
+        # everything else has succeeded, so a half-finished anonymization still has its link and is retried below.
+        stats.increment("ol.account.anonymize.no_linked_account")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_LINKED_ACCOUNT)
 
     try:
         # RunAs sets the auth token on the connection (via site ContextVar)
@@ -599,11 +843,18 @@ async def anonymize_account(
             result = await ol_account.anonymize(client_ip, test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
+        stats.increment("ol.account.anonymize.failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
+    if not test_mode:
+        stats.increment("ol.account.anonymize.success")
     return AnonymizeResponse(**result)
 
 
+# Not @nonblocking, only because it renders Jinja templates (the body and the site shell) on the event loop: the
+# FileSystemLoader stats each template file on every render and reads and compiles it on a process's first use, and
+# the language's translations are read on first use too. Everything else here is CPU only. Mark it once rendering does
+# no file I/O.
 @pages.get("/verify_human")
 async def verify_human(
     next: Annotated[str, Query()] = "/",
@@ -616,7 +867,8 @@ async def verify_human(
     )
 
 
-@pages.post("/verify_human")
+@nonblocking
+@router.post("/verify_human", include_in_schema=False)
 async def verify_human_challenge() -> Response:
     """Answer the challenge: set a signed ``vf`` cookie and confirm as JSON."""
     response = JSONResponse({"success": True})
@@ -630,3 +882,44 @@ async def verify_human_challenge() -> Response:
     )
     stats.increment("ol.verify_human.verified")
     return response
+
+
+@pages.get("/account/email/forgot-ia")
+async def account_email_forgot_ia() -> SitePage:
+    body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+class _LookupFailed(Exception):
+    """Why no archive.org email can be shown; the message is shown on the form."""
+
+
+def _linked_ia_email(email: str, password: str) -> str:
+    """The archive.org email linked to this Open Library login."""
+    if not valid_email(email):
+        raise _LookupFailed("Please enter a valid Open Library email")
+    if not (ol_account := OpenLibraryAccount.get_by_email(email)):
+        raise _LookupFailed("Sorry, this Open Library account does not exist")
+    if OpenLibraryAccount.authenticate(email, password) != "ok":
+        raise _LookupFailed("Incorrect password")
+    if not (ia_account := ol_account.get_linked_ia_account()):
+        raise _LookupFailed("Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account")
+    return ia_account.email
+
+
+@pages.post("/account/email/forgot-ia")
+def account_email_forgot_ia_lookup(
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+) -> SitePage:
+    """Show the archive.org email linked to an Open Library account, once its password checks out.
+
+    Both fields come from the form body only, so a password never travels in the URL.
+    Every failure re-renders the form with its message.
+    """
+    page = "account/email/forgot-ia.html.jinja"
+    try:
+        body = render_jinja_template(page, email=_linked_ia_email(email, password), err="")
+    except _LookupFailed as e:
+        body = render_jinja_template(page, email="", err=str(e))
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))

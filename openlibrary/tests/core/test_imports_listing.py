@@ -66,7 +66,32 @@ class TestBatchListSummaries:
         total, rows = Batch.list_summaries(status="needs_review", order="asc")
         assert total == 2
         assert [r.batch_id for r in rows] == [1, 3]
-        assert [r.status_counts for r in rows] == [{"needs_review": 2}, {"needs_review": 1}]
+        assert [r.status_counts for r in rows] == [{"created": 1, "needs_review": 2}, {"failed": 1, "needs_review": 1}]
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("MI", [2]),
+            ("n*", [3]),
+            ("*d", [1, 2]),
+            ("o*d", [1]),
+        ],
+    )
+    def test_name_filter(self, listing_db, name, expected):
+        total, rows = Batch.list_summaries(name=name, order="asc")
+        assert total == len(expected)
+        assert [r.batch_id for r in rows] == expected
+
+    def test_name_filter_treats_like_wildcards_literally(self, listing_db):
+        listing_db.insert("import_batch", id=4, name="new_scans 100%", submit_time="2026-04-01 00:00:00")
+        listing_db.insert("import_batch", id=5, name="newXscans 1000", submit_time="2026-05-01 00:00:00")
+        assert [r.batch_id for r in Batch.list_summaries(name="new_scans")[1]] == [4]
+        assert [r.batch_id for r in Batch.list_summaries(name="100%")[1]] == [4]
+
+    def test_name_and_status_filters_combine(self, listing_db):
+        total, rows = Batch.list_summaries(name="*e*", status="needs_review", order="asc")
+        assert total == 1
+        assert [r.batch_id for r in rows] == [3]
 
     def test_pagination(self, listing_db):
         total, rows = Batch.list_summaries(limit=2, offset=2)

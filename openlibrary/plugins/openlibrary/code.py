@@ -9,7 +9,6 @@ import logging
 import math
 import os
 import random
-import socket
 import sys
 from time import time
 from urllib.parse import parse_qs, parse_qsl, quote, urlencode
@@ -24,7 +23,7 @@ from openlibrary.core.batch_imports import (
 )
 from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.core.imports import BATCH_SORT_COLUMNS, IMPORT_ITEM_STATUSES, Batch
-from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.jinja import render_jinja_macro, render_jinja_template
 from openlibrary.core.shell import SiteLayoutTemplate
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
@@ -57,6 +56,7 @@ from openlibrary.core.lending import get_availability
 from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary import processors
 from openlibrary.plugins.openlibrary.stats import increment_error_count
+from openlibrary.utils import csp
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
 
@@ -81,6 +81,8 @@ def setup_contextvars(handler):
 # Infogami has already initialized web.ctx.site and language. Set ContextVars
 # before any OL processor can read them; leave them available for layout rendering.
 delegate.app.add_processor(setup_contextvars)
+# Before any processor that can answer without calling the rest, such as CORS preflight.
+delegate.app.add_processor(web.loadhook(lambda: web.header(csp.HEADER, csp.POLICY)))
 delegate.app.add_processor(processors.ReadableUrlProcessor())
 delegate.app.add_processor(processors.ProfileProcessor())
 delegate.app.add_processor(
@@ -260,13 +262,6 @@ class routes(delegate.page):
         )
 
 
-class team(delegate.page):
-    path = "/about/team"
-
-    def GET(self):
-        return render_template("about/index.html")
-
-
 class addbook(delegate.page):
     path = "/addbook"
 
@@ -406,6 +401,21 @@ class health(delegate.page):
         return web.ok("OK")
 
 
+class health_webpy(delegate.page):
+    """Health check that always reaches web.py. On Kubernetes the gateway sends /health to FastAPI,
+    so HAProxy checks web.py with this path instead (olsystem: etc/haproxy/haproxy.cfg, backend ol-web-k8s).
+    FastAPI must never register it.
+
+    Keep it until web.py is retired: removing or porting it would fail that check and move all
+    Kubernetes traffic to the VMs."""
+
+    path = "/health/webpy"
+
+    def GET(self):
+        web.header("Content-Type", "text/plain")
+        return web.ok("OK")
+
+
 def remove_high_priority(query: str) -> str:
     """
     Remove `high_priority=true` and `high_priority=false` from query parameters,
@@ -486,10 +496,17 @@ class BatchImportView(delegate.page):
         if batch is None:
             raise web.notfound()
 
-        i = web.input(page=1, limit=10, sort="added_time asc")
+        i = web.input(page=1, limit=10, sort="added_time asc", status="", error="")
         page = int(i.page)
         limit = int(i.limit)
         sort = i.sort
+        status = i.status if i.status in IMPORT_ITEM_STATUSES else None
+        error = i.error or None
+        items_where = "batch_id=$batch_id"
+        if status:
+            items_where += " AND status=$status"
+        if error:
+            items_where += " AND error=$error"
 
         valid_sort_fields = ["added_time", "import_time", "status"]
         sort_field, sort_order = sort.split()
@@ -499,22 +516,39 @@ class BatchImportView(delegate.page):
 
         offset = (page - 1) * limit
         total_rows = db.query(
-            "SELECT COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id",
+            f"SELECT COUNT(*) AS count FROM import_item WHERE {items_where}",
             vars=locals(),
         )[0].count
 
         rows = db.select(
             "import_item",
-            where="batch_id=$batch_id",
+            where=items_where,
             order=f"{sort_field} {sort_order}",
             limit=limit,
             offset=offset,
             vars=locals(),
         )
 
-        status_counts = db.query(
-            "SELECT status, COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id GROUP BY status",
-            vars=locals(),
+        status_counts = list(
+            db.query(
+                "SELECT status, COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id GROUP BY status",
+                vars=locals(),
+            )
+        )
+        error_counts = list(
+            db.query(
+                "SELECT error, COUNT(*) AS count FROM import_item WHERE batch_id=$batch_id AND status='failed' GROUP BY error ORDER BY count DESC, error",
+                vars=locals(),
+            )
+        )
+
+        summary = web.storage(
+            batch_id=batch.id,
+            name=batch.name,
+            submitter=batch.submitter,
+            added_time=batch.submit_time,
+            comments=None,
+            status_counts={sc.status: sc.count for sc in status_counts},
         )
 
         return render_template(
@@ -526,6 +560,11 @@ class BatchImportView(delegate.page):
             limit=limit,
             sort=sort,
             status_counts=status_counts,
+            error_counts=error_counts,
+            status=status,
+            error=error,
+            summary=summary,
+            statuses=IMPORT_ITEM_STATUSES,
         )
 
 
@@ -538,7 +577,7 @@ class BatchImportApprove(delegate.page):
     following (CSRF). The GET is inert and redirects to the batch view, where
     Approve is rendered as a POST form.
 
-    CSRF protection rests on the auth cookie (``config.login_cookie_name`` ->
+    CSRF protection rests on the auth cookie (``LOGIN_COOKIE_NAME`` ->
     ``session``) being ``SameSite=Lax``, so a forged cross-site POST arrives
     without the admin's session and fails the admin check below.
     ``test_session_cookie_is_samesite_lax`` is the tripwire that fails loudly if
@@ -572,7 +611,8 @@ class BatchImportApprove(delegate.page):
 
 class BatchImportList(delegate.page):
     """
-    Lists batch imports, optionally only those with items of a given `status`.
+    Lists batch imports, optionally only those with items of a given `status`
+    and those whose name matches `name` (see `Batch.list_summaries`).
     """
 
     path = r"/import/batch"
@@ -584,10 +624,11 @@ class BatchImportList(delegate.page):
         # Lists batches across all submitters, with their names -- admins only.
         _require_admin()
 
-        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="")
+        i = web.input(page=1, limit=10, sort=self.DEFAULT_SORT, status="", name="")
         page = max(1, safeint(i.page, 1))
         limit = min(max(1, safeint(i.limit, 10)), self.MAX_LIMIT)
         status = i.status if i.status in IMPORT_ITEM_STATUSES else None
+        name = i.name.strip() or None
 
         sort_field, sort_order = i.sort.partition(" ")[::2]
         if sort_field not in BATCH_SORT_COLUMNS or sort_order not in ("asc", "desc"):
@@ -595,6 +636,7 @@ class BatchImportList(delegate.page):
 
         total, rows = Batch.list_summaries(
             status=status,
+            name=name,
             sort=sort_field,
             order=sort_order,
             limit=limit,
@@ -607,6 +649,7 @@ class BatchImportList(delegate.page):
             page=page,
             total_pages=math.ceil(total / limit),
             status=status,
+            name_query=name,
             statuses=IMPORT_ITEM_STATUSES,
             sort_field=sort_field,
             sort_order=sort_order,
@@ -628,6 +671,23 @@ class BatchImportRetryFailed(delegate.page):
 
         count = Batch(batch[0]).retry_failed()
         add_flash_message("success", ungettext("Re-queued %(count)d failed item.", "Re-queued %(count)d failed items.", count, count=count))
+        return web.seeother(f"/import/batch/{batch_id}")
+
+
+class BatchImportPause(delegate.page):
+    """Move the pending items of `batch_id` to `needs_review`; approving resumes them. Admins only."""
+
+    path = r"/import/batch/pause/(\d+)"
+
+    def POST(self, batch_id):
+        _require_admin()
+
+        batch = db.select("import_batch", where="id=$batch_id", vars={"batch_id": int(batch_id)})
+        if not batch:
+            raise web.notfound()
+
+        count = Batch(batch[0]).pause()
+        add_flash_message("success", ungettext("Paused %(count)d pending item.", "Paused %(count)d pending items.", count, count=count))
         return web.seeother(f"/import/batch/{batch_id}")
 
 
@@ -1029,29 +1089,6 @@ def get_recent_changes(*a, **kw):
         return _get_recentchanges(*a, **kw)
 
 
-local_ip = None
-
-
-class invalidate(delegate.page):
-    path = "/system/invalidate"
-
-    def POST(self):
-        global local_ip
-        if local_ip is None:
-            local_ip = socket.gethostbyname(socket.gethostname())
-
-        if web.ctx.ip != "127.0.0.1" and web.ctx.ip.rsplit(".", 1)[0] != local_ip.rsplit(".", 1)[0]:
-            raise Forbidden("Allowed only in the local network.")
-
-        data = json.loads(web.data())
-        if not isinstance(data, list):
-            data = [data]
-        for d in data:
-            thing = client.Thing(site.get(), d["key"], client.storify(d))
-            client._run_hooks("on_new_version", thing)
-        return delegate.RawText("ok")
-
-
 def save_error():
     t = dt.datetime.now(dt.UTC).replace(tzinfo=None)
     name = "%04d-%02d-%02d/%02d%02d%02d%06d" % (
@@ -1123,25 +1160,46 @@ class memory(delegate.page):
 
 
 def get_supported_languages() -> dict[str, dict[str, str]]:
+    """Languages offered in the site's language menu, in menu order.
+
+    Latin-script names come first, alphabetically by native name, then the other scripts grouped together.
+
+    openlibrary/i18n/test_language_menu.py fails when a translated language is missing here;
+    add it, or list it in that test's NOT_IN_MENU with a reason.
+    """
     return {
-        "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
         "az": {"code": "az", "localized": _("Azerbaijani"), "native": "Azərbaycanca"},
+        "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
+        "ca": {"code": "ca", "localized": _("Catalan"), "native": "Català"},
         "cs": {"code": "cs", "localized": _("Czech"), "native": "Čeština"},
         "de": {"code": "de", "localized": _("German"), "native": "Deutsch"},
         "en": {"code": "en", "localized": _("English"), "native": "English"},
         "es": {"code": "es", "localized": _("Spanish"), "native": "Español"},
+        "tl": {"code": "tl", "localized": _("Filipino"), "native": "Filipino"},
         "fr": {"code": "fr", "localized": _("French"), "native": "Français"},
-        "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "hr": {"code": "hr", "localized": _("Croatian"), "native": "Hrvatski"},
         "it": {"code": "it", "localized": _("Italian"), "native": "Italiano"},
-        "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
+        "nl": {"code": "nl", "localized": _("Dutch"), "native": "Nederlands"},
+        "pl": {"code": "pl", "localized": _("Polish"), "native": "Polski"},
         "pt": {"code": "pt", "localized": _("Portuguese"), "native": "Português"},
         "ro": {"code": "ro", "localized": _("Romanian"), "native": "Română"},
         "sc": {"code": "sc", "localized": _("Sardinian"), "native": "Sardu"},
-        "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
+        "sq": {"code": "sq", "localized": _("Albanian"), "native": "Shqip"},
+        "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
+        "sv": {"code": "sv", "localized": _("Swedish"), "native": "Svenska"},
+        "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
+        "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
+        "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
+        "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
+        "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
+        "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
+        "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
+        "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
+        "kn": {"code": "kn", "localized": _("Kannada"), "native": "ಕನ್ನಡ"},
         "zh": {"code": "zh", "localized": _("Chinese"), "native": "中文"},
-        "tl": {"code": "tl", "localized": _("Filipino"), "native": "Filipino"},
+        "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
+        "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
     }
 
 
@@ -1167,6 +1225,9 @@ def setup_template_globals():
         get_book_provider_by_name,
         get_cover_url,
     )
+    from openlibrary.core.source_records import get_source_html, get_source_record
+    from openlibrary.plugins.upstream.loan_status import LoanStatus
+    from openlibrary.plugins.worksearch.results import build_search_result_row
 
     web.template.Template.globals.update(
         {
@@ -1184,8 +1245,13 @@ def setup_template_globals():
             "get_best_edition": get_best_edition,
             "get_book_provider": get_book_provider,
             "get_book_provider_by_name": get_book_provider_by_name,
+            "LoanStatus": LoanStatus,
+            "build_search_result_row": build_search_result_row,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
+            "render_jinja_macro": render_jinja_macro,
+            "get_source_record": get_source_record,
+            "get_source_html": get_source_html,
             "get_sentry": get_sentry,
             "get_ol_env": get_ol_env,
             "get_deployment_name": get_deployment_name,
@@ -1212,7 +1278,6 @@ def setup_context_defaults():
 def setup():
     from openlibrary.plugins.importapi import import_ui
     from openlibrary.plugins.openlibrary import (
-        authors,
         contribute,
         design,
         events,
@@ -1238,7 +1303,6 @@ def setup():
     stats.setup()
     events.setup()
     status.setup()
-    authors.setup()
     partials.setup()
     import_ui.setup()
 

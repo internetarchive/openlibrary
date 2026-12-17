@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Collection
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -13,7 +13,7 @@ import web
 from openlibrary.core import async_db
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.bookshelves_events import BookshelfEvent, BookshelvesEvents
-from openlibrary.core.cache import MemoryCache, _sf_local_locks
+from openlibrary.core.cache import MemoryCache
 from openlibrary.core.ratings import Ratings
 
 READABLE_ONLY = ["ebook_access:[borrowable TO *]"]
@@ -31,8 +31,8 @@ def helpers():
 @pytest.fixture(autouse=True)
 def memcache():
     """A cache per test, so a shelf order cached by one test can't leak into the next."""
-    with patch("openlibrary.core.cache.get_memcache", return_value=MemoryCache()) as get_memcache:
-        yield get_memcache.return_value
+    with patch("openlibrary.core.cache.shared_cache", return_value=MemoryCache()) as shared_cache:
+        yield shared_cache.return_value
 
 
 # --- Unit tests (no postgres required) ------------------------------------------
@@ -87,6 +87,26 @@ class TestBookshelvesReadStatusIntegration:
         assert await Bookshelves.get_users_read_status_of_works("nobody", [1, 2, 3]) == []
 
 
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_trending_reading_log_queries(pg_db):
+    await async_db.execute(
+        "INSERT INTO bookshelves_books (username, bookshelf_id, work_id, created, updated) VALUES "
+        "('alice', 1, 11, '2025-01-01', '2025-01-06'), "
+        "('bob', 2, 11, '2025-01-02', '2025-01-05'), "
+        "('carol', 3, 12, '2025-01-03', '2025-01-04'), "
+        "('dan', 4, 13, '2025-01-04', '2025-01-10')"
+    )
+
+    recent = await Bookshelves.get_recently_logged_books(shelf_ids=[1, 2, 3], limit=1, page=2)
+    assert [(row["work_id"], row["updated"]) for row in recent] == [(11, datetime(2025, 1, 5))]
+    assert await Bookshelves.get_recently_logged_books(shelf_ids=[1, 2, 3], limit=0) == []
+
+    assert await Bookshelves.most_logged_books(shelf_ids=[1, 2, 3], since=date(2025, 1, 1), minimum=1) == [{"work_id": 11, "cnt": 2}]
+    assert await Bookshelves.most_logged_books(shelf_ids=[1, 2, 3], since=date(2025, 1, 2), minimum=1) == []
+    assert await Bookshelves.most_logged_books(shelf_ids=[1, 2, 3], limit=1, page=2) == [{"work_id": 12, "cnt": 1}]
+
+
 # --- Public reading log -------------------------------------------------------
 
 
@@ -94,7 +114,7 @@ def _solr_doc(work_id: int) -> web.storage:
     return web.storage(key=f"/works/OL{work_id}W", title=f"Work {work_id}")
 
 
-def _solr_docs(keys, fields) -> list[web.storage]:
+def _solr_docs(keys, fields, request_label=None) -> list[web.storage]:
     """Stands in for get_many_async: Solr has every work asked for, and no editions."""
     return [_solr_doc(int(key[len("/works/OL") : -1])) for key in keys if key.startswith("/works/")]
 
@@ -221,6 +241,30 @@ async def test_get_users_logged_books_binds_checkin_year_as_pattern(mock_reading
     assert "e.event_date LIKE %(checkin_year)s" in query
     assert params["checkin_year"] == "2023%"
     assert result.sort == "created desc"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("sort", "order"), [("created asc", "ASC"), ("created desc", "DESC")])
+async def test_get_users_logged_books_sorts_year_by_date_added(mock_reading_log_dependencies, sort, order):
+    fetch_all, _ = mock_reading_log_dependencies
+
+    result = await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023, sort=sort)
+
+    assert f"ORDER BY b.created {order}, b.work_id {order}" in fetch_all.await_args.args[0]
+    assert result.sort == sort
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("q", "fq"), [("title", None), ("", READABLE_ONLY)])
+async def test_get_users_logged_books_searches_and_filters_only_that_year(mock_reading_log_dependencies, q, fq):
+    fetch_all, _ = mock_reading_log_dependencies
+    solr_response = MagicMock(num_found=1, docs=[_solr_doc(42)])
+    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", new_callable=AsyncMock, return_value=solr_response):
+        await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023, q=q, fq=fq)
+
+    query, params = fetch_all.await_args.args
+    assert "e.event_date LIKE %(checkin_year)s" in query
+    assert params["checkin_year"] == "2023%"
 
 
 @pytest.mark.asyncio
@@ -372,7 +416,7 @@ async def test_get_users_logged_books_rebuilds_the_order_when_the_reading_log_ve
 async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(mock_reading_log_dependencies):
     memcache = MagicMock(wraps=MemoryCache())
     with (
-        patch("openlibrary.core.cache.get_memcache", return_value=memcache),
+        patch("openlibrary.core.cache.shared_cache", return_value=memcache),
         patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])),
     ):
         await Bookshelves.get_users_logged_books("alice", bookshelf_id=1, sort="title")
@@ -382,17 +426,6 @@ async def test_get_users_logged_books_caches_orders_and_versions_with_an_expiry(
         "bookshelves.reading_log_version": Bookshelves.READING_LOG_VERSION_TTL,
         "bookshelves.shelf_order": Bookshelves.SHELF_ORDER_TTL,
     }
-
-
-@pytest.mark.asyncio
-async def test_get_users_logged_books_keeps_no_lock_per_patron(mock_reading_log_dependencies):
-    """web.py runs one long-lived event loop, so a lock kept per patron would never be freed."""
-    locks_before = dict(_sf_local_locks())
-    with patch("openlibrary.plugins.worksearch.code.run_solr_query_async", _fake_solr(["/works/OL42W"])):
-        for username in ("alice", "bob", "carol"):
-            await Bookshelves.get_users_logged_books(username, bookshelf_id=1, sort="title")
-
-    assert _sf_local_locks() == locks_before
 
 
 def _connection_recording_commits(events: list[str]):
@@ -564,7 +597,7 @@ class TestPublicReadingLogIntegration:
 
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys if key.startswith("/works/")]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)
@@ -590,7 +623,7 @@ class TestPublicReadingLogIntegration:
         await async_db.execute("INSERT INTO ratings (username, work_id, rating) VALUES ('alice', 1, 2), ('alice', 2, 5), ('bob', 3, 5), ('bob', 1, 1)")
         solr = MagicMock()
 
-        async def get_many(keys, *, fields):
+        async def get_many(keys, *, fields, request_label=None):
             return [_solr_doc(int(key.split("OL")[1].split("W")[0])) for key in keys]
 
         solr.get_many_async = AsyncMock(side_effect=get_many)

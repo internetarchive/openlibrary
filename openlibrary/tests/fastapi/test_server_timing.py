@@ -27,8 +27,8 @@ def app():
         return {}
 
     @app.get("/sync")
-    def sync_endpoint():  # runs in the threadpool, like legacy infobase/memcache code
-        stats.begin("memcache.get")
+    def sync_endpoint():  # runs in the threadpool, like synchronous Infobase code
+        stats.begin("infobase")
         stats.end()
         return {}
 
@@ -66,7 +66,7 @@ def test_async_and_threadpool_endpoints(client):
     assert float(metrics["solr"]["dur"]) >= 10
     assert float(metrics["total"]["dur"]) >= float(metrics["solr"]["dur"])
     client.get("/sync")
-    assert parse(client.get("/sync").headers["Server-Timing"])["memcache"]["desc"] == '"1 call"'  # fresh per request
+    assert parse(client.get("/sync").headers["Server-Timing"])["infobase"]["desc"] == '"1 call"'  # fresh per request
 
 
 @pytest.mark.asyncio
@@ -97,6 +97,16 @@ def test_sends_timings_to_statsd(client):
         client.get("/static/x.css")  # not an app endpoint; skipped
     assert {c.args[0] for c in put.call_args_list} == {"ol.fastapi.total", "ol.fastapi.solr"}
     assert put.call_count == 2
+
+
+def test_records_backend_times_in_prometheus(client):
+    with patch("openlibrary.utils.prometheus.record_backend_times") as record:
+        client.get("/sync")
+        client.get("/static/x.css")  # not an app endpoint; skipped
+    record.assert_called_once()
+    server, timings = record.call_args.args
+    assert server == "fastapi"
+    assert [(name, calls) for name, calls, _ in timings] == [("infobase", 1)]
 
 
 def test_real_app_on_by_default_and_can_be_turned_off(fastapi_client):

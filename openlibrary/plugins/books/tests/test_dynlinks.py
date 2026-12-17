@@ -18,7 +18,7 @@ import web
 from openlibrary.mocks import mock_infobase
 from openlibrary.plugins.books import dynlinks
 from openlibrary.utils.request_context import site as site_context
-from openlibrary.utils.solr import Solr
+from openlibrary.utils.solr import Solr, SolrRequestLabel
 
 
 def build_data0():
@@ -242,6 +242,7 @@ def monkeypatch_solr(monkeypatch, solr_overrides: list[dict] | None = None):
             keys: Iterable[str],
             fields: Iterable[str] | None = None,
             doc_wrapper: Callable[[dict], T] = web.storage,
+            request_label: SolrRequestLabel = "UNLABELLED",
         ) -> list[T]:
             keys = set(keys)
             return [doc for doc in (solr_overrides or []) if doc["key"] in keys]  # type: ignore

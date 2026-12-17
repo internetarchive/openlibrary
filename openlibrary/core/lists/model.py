@@ -17,7 +17,7 @@ from infogami.utils import (
     stats,  # noqa: F401 side effects may be needed
     types,
 )
-from openlibrary.core import cache
+from openlibrary.core import cache, infobase_async
 from openlibrary.core import helpers as h
 from openlibrary.core.models import (
     Image,
@@ -143,7 +143,7 @@ class List(Thing):
             is_owner=bool(owner and current_user_key and current_user_key == owner.key),
             item_count=len(self.seeds),
             modified=h.datestr(self.last_modified),
-            description_html=get_markdown(self.description).convert() if self.description else "",
+            description_html=get_markdown(self.description, macros=False).convert() if self.description else "",
         )
 
     def get_tags(self):
@@ -210,13 +210,6 @@ class List(Thing):
             "seed_count": self.seed_count,
             "last_update": (self.last_update and self.last_update.isoformat()) or None,
         }
-
-    def get_work_keys(self) -> Iterable[ThingKey]:
-        """
-        Gets the keys of the works in this list, or of the works of the editions in
-        this list. May return duplicates.
-        """
-        return ((seed.document.works[0].key if seed.document.works else seed.key) for seed in self.get_seeds() if seed.key.startswith(("/books/", "/works/")))
 
     def get_editions(self) -> Iterable[Edition]:
         """Returns the editions objects belonging to this list."""
@@ -292,7 +285,7 @@ class List(Thing):
 
         facet_names = ["subject_facet", "place_facet", "person_facet", "time_facet"]
         try:
-            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1)
+            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1, request_label="LIST_SUBJECT_FACETS")
         except OSError:
             logger.error("Error in finding subjects of list %s", self.key, exc_info=True)
             return []
@@ -358,8 +351,9 @@ class List(Thing):
             seed = seed["key"]
         return seed in self._get_seed_strings()
 
-    # cache the default_cover_id for 60 seconds
-    @cache.memoize("memcache", key=lambda self: ("d" + self.key, "default-cover-id"), expires=60)
+    # Expires after 60 seconds rather than being cleared on edit. Not a ("d" + key, ...) tuple key: those share one entry,
+    # and so one expiry, with the page's history and lists, which use models.DATA_ENTRY_EXPIRES.
+    @cache.memoize("valkey", key=lambda self: "default-cover-id" + self.key, expires=60)
     def _get_default_cover_id(self):
         for s in self.get_seeds():
             cover = s.get_cover()
@@ -373,7 +367,7 @@ class List(Thing):
         # These functions cache and retrieve the 'my lists' section for mybooks.
 
     @cache.memoize(
-        "memcache",
+        "valkey",
         key=lambda self: "core.patron_lists.%s" % web.safestr(self.key),
         expires=60 * 10,
     )
@@ -390,13 +384,23 @@ class List(Thing):
             else:
                 n_covers.append(False)
 
-        last_modified = self.last_update
         return {
             "title": title,
             "count": self.seed_count,
             "covers": n_covers,
-            "last_mod": (last_modified.isoformat(sep=" ", timespec="minutes") if self.seed_count != 0 else ""),
         }
+
+
+async def get_work_keys_async(list_key: str, offset: int, limit: int) -> list[ThingKey]:
+    """The keys of the works on a list, and of the works of its editions, in list order from ``offset``: at most
+    ``limit``, maybe with duplicates. Empty if ``list_key`` isn't a list."""
+    lst = await infobase_async.get(list_key)
+    if not lst or lst["type"]["key"] != "/type/list":
+        return []
+    seed_keys = [(seed.get("key") or seed["thing"]["key"]) if isinstance(seed, dict) else seed for seed in lst.get("seeds", [])]
+    book_keys = [key for key in seed_keys if key.startswith(("/books/", "/works/"))][offset : offset + limit]
+    editions = await infobase_async.get_many(key for key in book_keys if key.startswith("/books/"))
+    return [(editions.get(key, {}).get("works") or [{"key": key}])[0]["key"] for key in book_keys]
 
 
 class Seed:
@@ -539,7 +543,7 @@ class Seed:
     @cached_property
     def document(self) -> Subject | Thing:
         if isinstance(self.value, str):
-            return get_subject(self.get_subject_url(self.value))
+            return get_subject(self.get_subject_url(self.value), request_label="LIST_SEED_SUBJECT")
         else:
             return self.value
 
@@ -718,6 +722,12 @@ class Series(List):
             update_list_seed_metadata(seed_json, edge)
             seeds.append(Seed.from_json(self, seed_json))
         return seeds
+
+    def as_fake_solr_record(self):
+        return {
+            "key": self.key,
+            "name": self.name,
+        }
 
 
 def register_models():

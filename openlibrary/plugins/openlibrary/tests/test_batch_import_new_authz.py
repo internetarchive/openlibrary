@@ -6,7 +6,7 @@ endpoint: an admin's forged cross-site POST would create a batch with status
 ``needs_review`` a normal user gets.
 
 The actual CSRF control for this sink is the *same* one that protects
-``/import/batch/approve``: the auth cookie (``config.login_cookie_name`` ->
+``/import/batch/approve``: the auth cookie (``LOGIN_COOKIE_NAME`` ->
 ``session``) is ``SameSite=Lax``, so a forged cross-site POST never carries the
 admin's session -- ``user_key`` is then ``None`` and the handler raises
 ``Forbidden`` before any batch is created. That cookie attribute is guarded by

@@ -155,13 +155,11 @@ ol.worksearch_GET"""
 def test_classify_workers_cur_fn_fallback_and_special_cases():
     assert (
         _classify_lines(
-            """    _recv_value (memcache.py:12)
-render_list_preview_image (openlibrary/coverstore/code.py:507)
+            """render_list_preview_image (openlibrary/coverstore/code.py:507)
 something_else (totally/custom.py:1)
 """
         )
-        == """memcache._recv_value
-ol.render_list_preview_image
+        == """ol.render_list_preview_image
 other.other"""
     )
 

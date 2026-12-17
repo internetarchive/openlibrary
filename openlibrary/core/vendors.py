@@ -22,7 +22,8 @@ from openlibrary import accounts
 from openlibrary.catalog.add_book import load
 from openlibrary.core import cache
 from openlibrary.core import helpers as h
-from openlibrary.utils import dateutil, uniq
+from openlibrary.settings import get_settings
+from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 from openlibrary.utils.isbn import (
     isbn_10_to_isbn_13,
@@ -32,18 +33,12 @@ from openlibrary.utils.isbn import (
 
 logger = logging.getLogger("openlibrary.vendors")
 session = requests.Session()
-get_async_session = cache_per_event_loop(httpx.AsyncClient)
+get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("vendors"))
 
 BETTERWORLDBOOKS_API_URL = "https://products.bwbcontent.com/service.aspx?IncludeAmazon=True&ItemId="
-affiliate_server_url = None
 BWB_AFFILIATE_LINK = "http://www.anrdoezrs.net/links/{}/type/dlg/http://www.betterworldbooks.com/-id-%s".format(h.affiliate_id("betterworldbooks"))
 AMAZON_FULL_DATE_RE = re.compile(r"\d{4}-\d\d-\d\d")
 ISBD_UNIT_PUNCT = " : "  # ISBD cataloging title-unit separator punctuation
-
-
-def setup(config):
-    global affiliate_server_url
-    affiliate_server_url = config.get("affiliate_server")
 
 
 def get_lexile(isbn):
@@ -605,7 +600,7 @@ class AmazonCreatorsAPI:
 
 
 @cache.memoize(
-    engine="memcache",
+    engine="valkey",
     key="get_amazon_metadata_async",
     expires=dateutil.WEEK_SECS,
     cacheable=lambda key, value: value is not None,
@@ -624,7 +619,7 @@ async def get_amazon_metadata_async(
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
     server with a shared per-loop httpx client (see ``get_async_session``) so
-    it never blocks the event loop. Results are cached in memcache for a week;
+    it never blocks the event loop. Results are cached for a week in Valkey;
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
     not cached, so the next call retries — matching the historical "only the
     value None will cause re-cache" behaviour.
@@ -640,7 +635,7 @@ async def get_amazon_metadata_async(
            server call.
     :return: A single book item's metadata, or None.
     """
-    if not affiliate_server_url:
+    if not (affiliate_server := get_settings().affiliate_server):
         return None
 
     if id_type == "isbn":
@@ -658,8 +653,9 @@ async def get_amazon_metadata_async(
         priority = "true" if high_priority else "false"
         stage = "true" if stage_import else "false"
         r = await get_async_session().get(
-            f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
+            f"http://{affiliate_server}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
             timeout=timeout,
+            extensions={"server_timing": "affiliate"},
         )
         r.raise_for_status()
         if data := r.json().get("hit"):
@@ -683,10 +679,10 @@ def stage_bookworm_metadata(identifier: str | None) -> dict | None:
 
     :param str identifier: ISBN 10, ISBN 13, or B*ASIN. Spaces, hyphens, etc. are fine.
     """
-    if not identifier:
+    if not identifier or not (affiliate_server := get_settings().affiliate_server):
         return None
     try:
-        r = session.get(f"http://{affiliate_server_url}/isbn/{identifier}?high_priority=true&stage_import=true")
+        r = session.get(f"http://{affiliate_server}/isbn/{identifier}?high_priority=true&stage_import=true")
         r.raise_for_status()
         if data := r.json().get("hit"):
             return data
@@ -718,7 +714,7 @@ def split_amazon_title(full_title: str) -> tuple[str, str | None]:
 
 def clean_amazon_metadata_for_load(metadata: dict) -> dict:
     """This is a bootstrapping helper method which enables us to take the
-    results of get_amazon_metadata() and create an OL book catalog record.
+    results of get_amazon_metadata_async() and create an OL book catalog record.
 
     :param dict metadata: Metadata representing an Amazon product.
     :return: A dict representing a book suitable for importing into OL.
@@ -760,23 +756,12 @@ def clean_amazon_metadata_for_load(metadata: dict) -> dict:
     return conforming_metadata
 
 
-def create_edition_from_amazon_metadata(id_: str, id_type: Literal["asin", "isbn"] = "isbn") -> str | None:
-    """Fetches Amazon metadata by id from Amazon Product Advertising API, attempts to
-    create OL edition from metadata, and returns the resulting edition key `/key/OL..M`
-    if successful or None otherwise.
-
-    :param str id_: The item id: isbn (10/13), or Amazon ASIN.
-    :param str id_type: 'isbn' or 'asin'.
-    :return: Edition key '/key/OL..M' or None
-    """
-
-    md = get_amazon_metadata(id_, id_type=id_type)
-
-    if md and md.get("product_group") == "Book":
-        with accounts.RunAs("ImportBot"):
-            reply = load(clean_amazon_metadata_for_load(md), account_key="account/ImportBot")
-            if reply and reply.get("success"):
-                return reply["edition"].get("key")
+def import_edition_from_amazon_metadata(metadata: dict[str, Any]) -> str | None:
+    """Import a book using Amazon metadata the caller has already fetched."""
+    with accounts.RunAs("ImportBot"):
+        reply = load(clean_amazon_metadata_for_load(metadata), account_key="account/ImportBot")
+        if reply and reply.get("success"):
+            return reply["edition"].get("key")
     return None
 
 
@@ -837,7 +822,7 @@ async def _get_betterworldbooks_metadata(
     """
 
     url = BETTERWORLDBOOKS_API_URL + isbn
-    response = await get_async_session().get(url, timeout=3)
+    response = await get_async_session().get(url, timeout=3, extensions={"server_timing": "bwb"})
     if response.status_code != requests.codes.ok:
         return {"error": response.text, "code": response.status_code}
     text = response.text

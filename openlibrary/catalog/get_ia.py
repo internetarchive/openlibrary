@@ -4,25 +4,27 @@ import lxml.etree
 import requests
 from lxml import etree
 
-from infogami import config
 from openlibrary.catalog.marc.marc_binary import MarcBinary
 from openlibrary.catalog.marc.marc_xml import MarcXml
 from openlibrary.core import ia
+from openlibrary.utils import server_timing
 
-IA_BASE_URL = config.get("ia_base_url")
-IA_DOWNLOAD_URL = f"{IA_BASE_URL}/download/"
+IA_DOWNLOAD_URL = f"{ia.IA_BASE_URL}/download/"
 MAX_MARC_LENGTH = 100000
 
 
 def urlopen_keep_trying(url: str, headers=None, **kwargs):
     """Tries to request the url three times, raises HTTPError if 403, 404, or 416.  Returns a requests.Response"""
+    kwargs.setdefault("timeout", 10)
     for i in range(3):
         try:
-            resp = requests.get(url, headers=headers, **kwargs)
+            with server_timing.timed("ia-download") as call:
+                resp = requests.get(url, headers=headers, **kwargs)
+                call.failed = resp.status_code >= 500
             resp.raise_for_status()
             return resp
         except requests.HTTPError as error:
-            if error.response and error.response.status_code in (403, 404, 416):
+            if error.response is not None and error.response.status_code in (403, 404, 416):
                 raise
         sleep(2)
 
@@ -72,23 +74,20 @@ def get_from_archive_bulk(locator):
     locator = locator.removeprefix("marc:")
     filename, offset, length = locator.split(":")
     offset = int(offset)
-    length = int(length)
+    length = min(int(length), MAX_MARC_LENGTH)
 
     r0, r1 = offset, offset + length - 1
     # get the next record's length in this request
     r1 += 5
     url = IA_DOWNLOAD_URL + filename
 
-    assert 0 < length < MAX_MARC_LENGTH
-
-    response = urlopen_keep_trying(url, headers={"Range": "bytes=%d-%d" % (r0, r1)})
-    data = None
+    response = urlopen_keep_trying(url, headers={"Range": f"bytes={r0}-{r1}"})
+    data = next_offset = next_length = None
     if response:
-        # this truncates the data to MAX_MARC_LENGTH, but is probably not necessary here?
-        data = response.content[:MAX_MARC_LENGTH]
+        data = response.content
         len_in_rec = int(data[:5])
         if len_in_rec != length:
-            data, next_offset, next_length = get_from_archive_bulk("%s:%d:%d" % (filename, offset, len_in_rec))
+            data, next_offset, next_length = get_from_archive_bulk(f"{filename}:{offset}:{len_in_rec}")
         else:
             next_length = data[length:]
             data = data[:length]

@@ -125,17 +125,17 @@ $:macros.HiddenSaveButton("addWork")
                     </div>
                 </fieldset>
 
-                $if ctx.user and ctx.user.is_super_librarian_or_higher():
-                    <fieldset class="major" id="identifiers">
+                $if ctx.user and ctx.user.is_librarian_or_higher():
+                    <fieldset class="major" id="series">
                         <legend>$_("Work Series")</legend>
-                        <div class="ol-message ol-message--warning">
-                            $_("Series are currently in beta, and this section is only visible to super librarians and admins, like you! Any series you set will be visible by everyone, however. Please report any issues you have on Slack or GitHub.")
+                        <div class="ol-message ol-message--info">
+                            $_("New: librarians can now add works to series! Series are still new, so please report any issues you run into on Slack or GitHub.")
                         </div>
                         <div class="formBack">
                             <div class="formElement">
                                 <div class="label">
                                     <label for="select-id">$_("Is this work part of a larger series?")</label>
-                                    <span class="tip">$_("E.g. Harry Potter, The Sword of Truth")</span>
+                                    <span class="tip">$_("E.g. Harry Potter, The Sword of Truth") <a href="/help/faq/editing#work-series" target="_blank" rel="noopener noreferrer">$_("Help")</a></span>
                                 </div>
                             </div>
                         </div>
