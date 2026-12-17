@@ -1125,6 +1125,11 @@ class User(Thing):
             if ocaid == loan["ocaid"]:
                 return loan
 
+    async def has_borrowed_async(self, book) -> bool:
+        """Returns True if this user has borrowed given book, reading the loans afresh."""
+        loans = await lending.get_loans_of_user_async(self.key)
+        return any(loan["ocaid"] == book.ocaid for loan in loans)
+
     def get_waiting_loan_for(self, ocaid):
         """
         :param str or None ocaid: edition ocaid

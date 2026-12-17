@@ -3,6 +3,7 @@
 import datetime as dt
 from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -120,7 +121,7 @@ def test_growth_lines_up_with_the_day_the_lists_were_made():
 
 def test_json_series(fastapi_client, monkeypatch):
     docs = {TODAY.isoformat(): list_docs(1)[0]}
-    monkeypatch.setattr(list_stats, "_count_docs_by_day", lambda: docs)
+    monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     body = fastapi_client.get("/stats/lists.json", params={"days": 2}).json()
     assert body["series"]["added"] == [None, 100]
     assert body["series"]["people"] == [None, 120]

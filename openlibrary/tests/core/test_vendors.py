@@ -61,7 +61,7 @@ def test_clean_amazon_metadata_for_load_non_ISBN():
         },
     }
     result = clean_amazon_metadata_for_load(amazon)
-    # this result is passed to load() from vendors.create_edition_from_amazon_metadata()
+    # this result is passed to load() from vendors.import_edition_from_amazon_metadata()
     assert isinstance(result["publishers"], list)
     assert result["publishers"][0] == "Dutton"
     assert result["cover"] == "https://images-na.ssl-images-amazon.com/images/I/31aTq%2BNA1EL.jpg"

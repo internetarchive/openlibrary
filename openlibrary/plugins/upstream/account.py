@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 from warnings import deprecated
 
-import requests
 import web
 from markupsafe import escape
 
@@ -52,7 +51,6 @@ from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 
@@ -718,50 +716,6 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
-class account_validation(delegate.page):
-    path = "/account/validate"
-
-    @staticmethod
-    def ia_username_exists(username):
-        url = "https://archive.org/metadata/@%s" % username
-        try:
-            with server_timing.timed("ia-username") as call:
-                response = requests.get(url)
-                call.failed = response.status_code >= 500
-            return bool(response.json())
-        except (OSError, ValueError):  # fmt: skip
-            return
-
-    @staticmethod
-    def validate_username(username):
-        ol_account = OpenLibraryAccount.get_by_username(username)
-        if ol_account:
-            return _("Username unavailable")
-
-        ia_account = account_validation.ia_username_exists(username)
-        if ia_account:
-            return _("Username unavailable")
-
-    @staticmethod
-    def validate_email(email):
-        ol_account = OpenLibraryAccount.get_by_email(email)
-        if ol_account:
-            return _("Email already registered")
-
-        ia_account = InternetArchiveAccount.get(email=email)
-        if ia_account:
-            return _("An Internet Archive account already exists with this email")
-
-    def GET(self):
-        i = web.input()
-        errors = {"email": None, "username": None}
-        if i.get("email") is not None:
-            errors["email"] = self.validate_email(i.email)
-        if i.get("username") is not None:
-            errors["username"] = self.validate_username(i.username)
-        return delegate.RawText(json.dumps(errors), content_type="application/json")
-
-
 class account_verify(delegate.page):
     path = "/account/verify"
 
@@ -796,9 +750,6 @@ class account_ia_email_forgot(delegate.page):
         body = render_jinja_template("account/email/forgot-ia.html.jinja", email=email, err=err)
         # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
         return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
-
-    def GET(self):
-        return self.render_page()
 
     def POST(self):
         i = web.input(email="", password="")
@@ -1368,54 +1319,6 @@ class account_waitlist(delegate.page):
 #
 #     def GET(self, path):
 #         return render.notfound(path, create=False)
-
-
-class account_verify_human(delegate.page):
-    """Endpoint for human verification challenge.
-
-    GET renders the challenge page; POST sets a signed cookie and returns JSON.
-    TODO: Retire once production routes /verify_human to FastAPI (``openlibrary/fastapi/account.py``).
-    """
-
-    path = "/verify_human"
-
-    # Cookie expires in 30 days
-    VERIFICATION_COOKIE_EXPIRES_SECONDS = 30 * 24 * 60 * 60
-
-    def GET(self):
-        # Local imports: this handler is temporary.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-        from openlibrary.core.jinja import render_jinja_template
-
-        next_url = web.input(next="/").next
-        # Only allow same-origin redirects
-        if not is_safe_redirect(next_url):
-            next_url = "/"
-        stats.increment("ol.verify_human.challenged")
-        context.disable_analytics = True
-        body = render_jinja_template("verify_human.html.jinja", next_url=next_url)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Human Verification")))
-
-    def POST(self):
-        from openlibrary.accounts.model import create_verification_cookie_value
-
-        cookie_value = create_verification_cookie_value()
-
-        web.setcookie(
-            "vf",
-            cookie_value,
-            expires=self.VERIFICATION_COOKIE_EXPIRES_SECONDS,
-            secure=True,
-            httponly=True,
-        )
-
-        stats.increment("ol.verify_human.verified")
-
-        web.header("Content-Type", "application/json")
-        return json.dumps({"success": True})
 
 
 def as_admin(f):
