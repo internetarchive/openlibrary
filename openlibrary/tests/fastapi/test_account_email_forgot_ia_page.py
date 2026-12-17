@@ -105,21 +105,11 @@ def test_the_linked_email_is_escaped(client, accounts):
     assert "ia<script>@archive.org" not in response.text
 
 
-def test_the_query_string_is_the_fallback_for_the_form(client, accounts):
-    """web.py's web.input() merged the form with the query string."""
+def test_the_query_string_is_ignored(client, accounts):
     response = client.post(URL, params={"email": "linked@example.org", "password": "right"})
 
-    assert "<strong>ia@archive.org</strong>" in response.text
-
-
-def test_the_form_beats_the_query_string(client, accounts):
-    response = client.post(
-        URL,
-        params={"email": "nobody@example.org", "password": "wrong"},
-        data={"email": "linked@example.org", "password": "right"},
-    )
-
-    assert "<strong>ia@archive.org</strong>" in response.text
+    assert "ia@archive.org" not in response.text
+    assert '<div class="note">Please enter a valid Open Library email</div>' in response.text
 
 
 def test_the_lookup_does_not_read_webpy_ctx(client, accounts, webpy_leftovers):

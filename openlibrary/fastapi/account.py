@@ -861,18 +861,14 @@ async def account_email_forgot_ia() -> SitePage:
 
 @pages.post("/account/email/forgot-ia")
 def account_email_forgot_ia_lookup(
-    request: Request,
-    email: Annotated[str | None, Form()] = None,
-    password: Annotated[str | None, Form()] = None,
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
 ) -> SitePage:
     """Show the archive.org email linked to an Open Library account, once its password checks out.
 
-    The query string is the fallback for both fields, as web.py's web.input() merged it
-    with the form. Every failure re-renders the form with its message.
+    Both fields come from the form body only, so a password never travels in the URL.
+    Every failure re-renders the form with its message.
     """
-    email = email if email is not None else request.query_params.get("email", "")
-    password = password if password is not None else request.query_params.get("password", "")
-
     linked_email = ""
     err = ""
     if valid_email(email):
