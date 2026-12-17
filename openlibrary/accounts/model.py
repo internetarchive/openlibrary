@@ -375,20 +375,17 @@ class Account(web.storage):
         site.get().update_account(self.username, email=email)
 
     def activate(self) -> None:
-        """Activate the account.
+        """Activate the account, retrying the 409 or 5xx Infogami raises when requests activate it at once.
 
-        When several requests activate one account at once, Infogami fails all but one with a 409
-        conflict or a 500. Activating again is safe (an existing profile is kept), so retry.
+        Activating again is safe: Infogami keeps an existing profile.
         """
-        attempts = 4
-        for attempt in range(attempts):
+        for attempt in range(4):
             try:
                 site.get().activate_account(username=self.username)
                 return
             except ClientException as e:
-                if attempt == attempts - 1 or not str(e.status).startswith(("409", "5")):
+                if attempt == 3 or not e.status.startswith(("409", "5")):
                     raise
-                # Random, so the requests that lost don't collide again.
                 time.sleep(random.uniform(0.1, 0.5))
 
     def block(self) -> None:
@@ -657,7 +654,6 @@ class OpenLibraryAccount(Account):
                 displayname=displayname,
                 test=True,
             )
-        lost_race = False
         try:
             site.get().register(
                 username=username,
@@ -666,56 +662,28 @@ class OpenLibraryAccount(Account):
                 displayname=displayname,
             )
         except ClientException:
-            # A concurrent registration may have created this account
-            # between our existence checks and the server-side insert.
-            # Check whether the account now exists with the same identity.
-            # get_by_username queries the store directly, bypassing memcache.
-            # The register request also invalidates the relevant account and
-            # email cache entries, so get_by_email can be used for the
-            # conflicting-email check.
-            try:
-                existing = cls.get_by_username(username)
-
-                if existing:
-                    if existing.get("username") == username and (existing.get("email") or "").strip().lower() == email.strip().lower():
-                        # The competing request registered the same account.
-                        lost_race = True
-                    else:
-                        # The username belongs to a different account.
-                        ve = ValueError("username_registered")
-                        ve.value = username
-                        raise ve
-
-                elif cls.get_by_email(email):
-                    # The email belongs to a different account.
-                    raise ValueError("email_registered")
-
-                else:
-                    # No matching account was found, so this was likely
-                    # an unrelated registration failure.
-                    raise ValueError("something_went_wrong")
-
-            except ClientException:
-                # We couldn't verify whether the competing request succeeded.
+            # A concurrent first login may have registered this same account already. That request
+            # writes the verify link and preferences; writing them again would fail.
+            ol_account = cls.get_by_email(email)
+            if not ol_account or ol_account.username != username:
                 raise ValueError("something_went_wrong")
+            if verified:
+                ol_account.activate()
+            return ol_account
 
-        # The request that registered the account writes its verify link and preferences. The same
-        # inserts from a request that lost the race would fail.
         if verified:
-            if not lost_race:
-                key = f"account/{username}/verify"
-                doc = create_link_doc(key, username, email)
-                site.get().store[key] = doc
+            key = f"account/{username}/verify"
+            doc = create_link_doc(key, username, email)
+            site.get().store[key] = doc
             cls(_key=f"account/{username}").activate()
 
         ol_account = cls.get_by_email(email)
 
-        if not lost_race:
-            # Update user preferences; reading log public by default
-            from openlibrary.accounts import RunAs
+        # Update user preferences; reading log public by default
+        from openlibrary.accounts import RunAs
 
-            with RunAs(username):
-                ol_account.get_user().save_preferences({"public_readlog": "yes"})
+        with RunAs(username):
+            ol_account.get_user().save_preferences({"public_readlog": "yes"})
 
         return ol_account
 

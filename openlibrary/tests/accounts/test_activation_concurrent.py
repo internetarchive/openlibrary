@@ -1,4 +1,3 @@
-import json
 from unittest import mock
 
 import pytest
@@ -6,9 +5,9 @@ import pytest
 from infogami.infobase.client import ClientException
 from openlibrary.accounts import OpenLibraryAccount, model
 
-CONFLICT = ClientException("409 Conflict", "conflict", json.dumps({"error": "conflict"}))
-INTERNAL = ClientException("500 Internal Server Error", "internal error", json.dumps({"error": "internal_error"}))
-NOT_FOUND = ClientException("400 Bad Request", "Account activation failed.", json.dumps({"error": "bad_data"}))
+CONFLICT = ClientException("409 Conflict", "conflict")
+INTERNAL = ClientException("500 Internal Server Error", "internal error")
+NOT_FOUND = ClientException("400 Bad Request", "Account activation failed.")
 
 
 @pytest.fixture
