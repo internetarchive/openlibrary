@@ -1402,9 +1402,6 @@ async def random_author_search_async(limit=10) -> SearchResponse:
     )
 
 
-random_author_search = async_bridge.wrap(random_author_search_async)
-
-
 def rewrite_list_query(q: str, page, offset, limit, params: dict):
     """Takes a solr query. If it doesn't contain a /lists/ key, then
     return the query, unchanged, exactly as it entered the
