@@ -602,6 +602,16 @@ async def login(
     return response
 
 
+@router.post("/account/login.json", include_in_schema=False)
+async def login_json(request: Request, client_ip: ClientIpDep) -> Response:
+    """Log in with S3 keys from a JSON body, as archive.org does.
+
+    web.py's ``account_login_json`` served this URL and parsed the body as JSON
+    regardless of its content type; the .json suffix keeps that contract.
+    """
+    return await _login_json(request, client_ip)
+
+
 @nonblocking
 @router.post("/account/logout")
 async def logout(request: Request) -> Response:
