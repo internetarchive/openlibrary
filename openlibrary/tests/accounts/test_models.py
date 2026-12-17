@@ -6,7 +6,6 @@ import pytest
 import web
 from requests.models import Response
 
-from infogami.infobase.client import ClientException
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, model
 
 
@@ -205,55 +204,6 @@ def test_get(mock_web, mock_site):
     key = f"test/{retrieved_username}"
     retrieved_account = OpenLibraryAccount.get_by_key(key)
     assert retrieved_account
-
-
-# --- OpenLibraryAccount.create() concurrent registration races ---
-
-
-def _lose_register_race(mock_site, username, email):
-    """register() fails because a concurrent request just registered `username` with `email`."""
-    docs = {}
-    api = mock_site.get.return_value
-    api.store.get.side_effect = docs.get
-    api.store.values.return_value = []
-
-    def register(**kwargs):
-        if username:
-            docs[f"account/{username}"] = {"_key": f"account/{username}", "username": username, "email": email}
-            docs[f"account-email/{email.lower()}"] = {"username": username}
-        raise ClientException("400 Bad Data", "User already exists")
-
-    api.register.side_effect = register
-    return api
-
-
-def _create():
-    return OpenLibraryAccount.create(username="racer", email="racer@example.com", password="password", verified=True)
-
-
-@pytest.mark.parametrize("winner_email", ["racer@example.com", "Racer@Example.com"])
-@mock.patch("openlibrary.accounts.RunAs")
-@mock.patch("openlibrary.accounts.model.time.sleep")
-@mock.patch("openlibrary.accounts.model.site")
-def test_create_uses_the_account_a_concurrent_request_registered(mock_site, mock_sleep, mock_run_as, winner_email):
-    api = _lose_register_race(mock_site, "racer", winner_email)
-    api.activate_account.side_effect = [ClientException("409 Conflict", "conflict"), None]
-
-    assert _create().username == "racer"
-    assert api.activate_account.call_count == 2
-    # The request that registered the account writes the verify link and preferences.
-    api.store.__setitem__.assert_not_called()
-    mock_run_as.assert_not_called()
-
-
-@pytest.mark.parametrize("winner", [None, "someone-else", "Racer"])
-@mock.patch("openlibrary.accounts.model.site")
-def test_create_fails_when_register_fails_for_another_account(mock_site, winner):
-    api = _lose_register_race(mock_site, winner, "racer@example.com")
-
-    with pytest.raises(ValueError, match="something_went_wrong"):
-        _create()
-    api.activate_account.assert_not_called()
 
 
 # --- InternetArchiveAccount.verify() ---

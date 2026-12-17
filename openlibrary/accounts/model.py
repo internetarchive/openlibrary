@@ -397,18 +397,7 @@ class Account(web.storage):
         site.get().update_account(self.username, email=email)
 
     def activate(self) -> None:
-        """Activate the account, retrying the 409 or 5xx Infogami raises when requests activate it at once.
-
-        Activating again is safe: Infogami keeps an existing profile.
-        """
-        for attempt in range(4):
-            try:
-                site.get().activate_account(username=self.username)
-                return
-            except ClientException as e:
-                if attempt == 3 or not e.status.startswith(("409", "5")):
-                    raise
-                time.sleep(random.uniform(0.1, 0.5))
+        site.get().activate_account(username=self.username)
 
     def block(self) -> None:
         """Blocks this account."""
@@ -698,20 +687,13 @@ class OpenLibraryAccount(Account):
                 displayname=displayname,
             )
         except ClientException:
-            # A concurrent first login may have registered this same account already. That request
-            # writes the verify link and preferences; writing them again would fail.
-            ol_account = cls.get_by_email(email)
-            if not ol_account or ol_account.username != username:
-                raise ValueError("something_went_wrong")
-            if verified:
-                ol_account.activate()
-            return ol_account
+            raise ValueError("something_went_wrong")
 
         if verified:
             key = f"account/{username}/verify"
             doc = create_link_doc(key, username, email)
             site.get().store[key] = doc
-            cls(_key=f"account/{username}").activate()
+            site.get().activate_account(username=username)
 
         ol_account = cls.get_by_email(email)
 
