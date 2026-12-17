@@ -893,7 +893,7 @@ class ActivityFeed:
                 return user and user.preferences().get("public_readlog", "no") == "yes"
             return False
 
-        logged_books = Bookshelves.get_recently_logged_books(
+        logged_books = Bookshelves.get_recently_logged_books_sync(
             shelf_ids=[
                 Bookshelves.PRESET_BOOKSHELVES["Want to Read"],
                 Bookshelves.PRESET_BOOKSHELVES["Currently Reading"],

@@ -140,7 +140,7 @@ class Bookshelves(db.CommonExtras):
         ]
 
     @classmethod
-    def most_logged_books(
+    async def most_logged_books(
         cls,
         shelf_ids: list[int] | None = None,
         limit: int = 10,
@@ -148,7 +148,7 @@ class Bookshelves(db.CommonExtras):
         page: int = 1,
         sort_by_count: bool = True,
         minimum: int = 0,
-    ) -> list:
+    ) -> list[dict]:
         """Returns a ranked list of work OLIDs (in the form of an integer --
         i.e. OL123W would be 123) which have been most logged by
         users. This query can be limited to specific shelf_ids (e.g. [1, 2]
@@ -156,18 +156,16 @@ class Bookshelves(db.CommonExtras):
         """
         page = int(page or 1)
         offset = (page - 1) * limit
-        oldb = db.get_db()
-
         query = f"""
             SELECT work_id, count(*) AS cnt
             FROM bookshelves_books
             WHERE
-                {"bookshelf_id IN $shelf_ids" if shelf_ids else "bookshelf_id IS NOT NULL"}
-                {"AND created >= $since" if since else ""}
-            GROUP BY work_id {"HAVING COUNT(*) > $minimum" if minimum else ""}
+                {"bookshelf_id = ANY(%(shelf_ids)s)" if shelf_ids else "bookshelf_id IS NOT NULL"}
+                {"AND created >= %(since)s" if since else ""}
+            GROUP BY work_id {"HAVING COUNT(*) > %(minimum)s" if minimum else ""}
             {"ORDER BY cnt DESC" if sort_by_count else ""}
-            LIMIT $limit
-            OFFSET $offset
+            LIMIT %(limit)s
+            OFFSET %(offset)s
         """
         data = {
             "shelf_ids": shelf_ids,
@@ -177,7 +175,19 @@ class Bookshelves(db.CommonExtras):
             "minimum": minimum,
         }
 
-        return list(oldb.query(query, vars=data))
+        return await fetch_all(query, data)
+
+    @classmethod
+    def most_logged_books_sync(
+        cls,
+        shelf_ids: list[int] | None = None,
+        limit: int = 10,
+        since: date | None = None,
+        page: int = 1,
+        sort_by_count: bool = True,
+        minimum: int = 0,
+    ) -> list[web.storage]:
+        return [web.storage(row) for row in async_bridge.run(cls.most_logged_books(shelf_ids, limit, since, page, sort_by_count, minimum))]
 
     @staticmethod
     async def add_solr_works_async(readinglog_items, fields: Iterable[str] | None = None) -> None:
@@ -740,22 +750,30 @@ class Bookshelves(db.CommonExtras):
             yield from books
 
     @classmethod
-    def get_recently_logged_books(
+    async def get_recently_logged_books(
         cls,
         shelf_ids: list[int] | None = None,
         limit: int = 50,
         page: int = 1,
-    ) -> list:
-        oldb = db.get_db()
+    ) -> list[dict]:
         page = int(page or 1)
         data = {
             "shelf_ids": shelf_ids,
             "limit": limit,
             "offset": limit * (page - 1),
         }
-        where = "WHERE bookshelf_id IN $shelf_ids" if shelf_ids else ""
-        query = f"SELECT * FROM bookshelves_books {where} ORDER BY updated DESC LIMIT $limit OFFSET $offset"
-        return list(oldb.query(query, vars=data))
+        where = "WHERE bookshelf_id = ANY(%(shelf_ids)s)" if shelf_ids else ""
+        query = f"SELECT * FROM bookshelves_books {where} ORDER BY updated DESC LIMIT %(limit)s OFFSET %(offset)s"
+        return await fetch_all(query, data)
+
+    @classmethod
+    def get_recently_logged_books_sync(
+        cls,
+        shelf_ids: list[int] | None = None,
+        limit: int = 50,
+        page: int = 1,
+    ) -> list[web.storage]:
+        return [web.storage(row) for row in async_bridge.run(cls.get_recently_logged_books(shelf_ids, limit, page))]
 
     @classmethod
     async def get_users_read_status_of_work(cls, username: str, work_id: str | int) -> int | None:
