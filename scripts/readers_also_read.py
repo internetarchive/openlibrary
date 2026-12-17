@@ -1,40 +1,39 @@
 """Rebuild the "Readers also read" table.
 
-trending_updater.py runs this nightly. Run it by hand to rebuild now, or with
---dry-run to print the coverage numbers without writing anything:
+Run it nightly as the readers-also-read CronJob, or by hand to rebuild now.
+With --dry-run it prints the coverage numbers without writing anything:
 
-    python scripts/solr_updater/readers_also_read.py conf/openlibrary.yml --dry-run
+    python scripts/readers_also_read.py --ol-config conf/openlibrary.yml --dry-run
 
 A dry run builds temporary tables, so it needs a writable database, not a read replica.
 """
 
-from time import monotonic
+import logging
 
 from openlibrary.config import load_config
 from openlibrary.core import async_db
-from openlibrary.core.readers_also_read import ReadersAlsoRead, RebuildConfig, RebuildSummary
+from openlibrary.core.readers_also_read import ReadersAlsoRead, RebuildConfig
+from openlibrary.utils.job_metrics import JobMetrics
 from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 
 _DEFAULTS = RebuildConfig()
 
 
-async def run_readers_also_read_update(config: RebuildConfig | None = None, dry_run: bool = False) -> RebuildSummary | None:
-    started = monotonic()
+async def rebuild(config: RebuildConfig, metrics: JobMetrics, dry_run: bool = False) -> None:
     summary = await ReadersAlsoRead.rebuild(config, dry_run=dry_run)
     if summary is None:
-        print("Readers also read: another rebuild is running, so this one was skipped.", flush=True)
-        return None
-    print(
-        f"Readers also read: {summary.eligible_works} works eligible, {summary.works_with_related} with related works,"
-        f" {summary.works_with_carousel} with enough to show a carousel, {summary.rows} rows,"
-        f" in {monotonic() - started:.0f}s{' (dry run, nothing written)' if dry_run else ''}.",
-        flush=True,
-    )
-    return summary
+        metrics.summary(skipped=True)
+        return
+    metrics.set("eligible_works", summary.eligible_works)
+    metrics.set("works_with_related", summary.works_with_related)
+    metrics.set("works_with_carousel", summary.works_with_carousel)
+    metrics.set("rows", summary.rows)
+    if dry_run:
+        metrics.summary(dry_run=True)
 
 
 async def main(
-    ol_config: str,
+    ol_config: str | None = None,
     min_weighted_entries: float = _DEFAULTS.min_weighted_entries,
     max_books_per_reader: int = _DEFAULTS.max_books_per_reader,
     want_to_read_weight: float = _DEFAULTS.want_to_read_weight,
@@ -47,7 +46,7 @@ async def main(
     """
     Rebuild the "Readers also read" table now.
 
-    :param ol_config: Path to openlibrary.yml
+    :param ol_config: Path to openlibrary.yml; without it, settings come from OL_* env vars
     :param min_weighted_entries: Score only works with at least this many weighted reading log and list entries
     :param max_books_per_reader: Leave out readers who have logged more books than this
     :param want_to_read_weight: How much a Want to Read entry counts next to Already Read (1.0)
@@ -57,6 +56,7 @@ async def main(
     :param max_runtime_minutes: Roll back and stop if the rebuild takes longer than this
     :param dry_run: Print the coverage numbers, then roll back instead of writing
     """
+    logging.basicConfig(level=logging.INFO)
     load_config(ol_config)
     config = RebuildConfig(
         min_weighted_entries=min_weighted_entries,
@@ -67,10 +67,11 @@ async def main(
         include_private_reading_logs=include_private_reading_logs,
         max_runtime_minutes=max_runtime_minutes,
     )
-    try:
-        await run_readers_also_read_update(config, dry_run=dry_run)
-    finally:
-        await async_db.close_pool()
+    with JobMetrics("readers-also-read") as metrics:
+        try:
+            await rebuild(config, metrics, dry_run=dry_run)
+        finally:
+            await async_db.close_pool()
 
 
 if __name__ == "__main__":
