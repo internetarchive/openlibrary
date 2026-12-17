@@ -691,7 +691,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+#: openlibrary/fastapi/snippets.py snippets.html.jinja
 msgid "Snippets"
 msgstr ""
 
@@ -779,7 +779,7 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py verify_human.html.jinja
+#: openlibrary/fastapi/account.py verify_human.html.jinja
 msgid "Human Verification"
 msgstr ""
 
@@ -922,7 +922,7 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
@@ -935,7 +935,7 @@ msgstr ""
 msgid "Searching solr took %(count)s seconds"
 msgstr ""
 
-#: about/index.html.jinja openlibrary/fastapi/about.py openlibrary/plugins/openlibrary/code.py
+#: about/index.html.jinja openlibrary/fastapi/about.py
 msgid "The Open Library Team"
 msgstr ""
 
@@ -1712,7 +1712,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -7496,7 +7496,7 @@ msgstr ""
 msgid "Add this tag now"
 msgstr ""
 
-#: openlibrary/fastapi/tags.py openlibrary/plugins/upstream/addtag.py type/tag/index.html.jinja
+#: openlibrary/fastapi/tags.py type/tag/index.html.jinja
 msgid "Tags"
 msgstr ""
 
@@ -11506,7 +11506,7 @@ msgstr ""
 msgid "Read ebook from Internet Archive"
 msgstr ""
 
-#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py openlibrary/plugins/upstream/code.py
+#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py
 msgid "Library Explorer"
 msgstr ""
 
@@ -11863,7 +11863,7 @@ msgstr ""
 msgid "Forgot Your Email?"
 msgstr ""
 
-#: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
+#: openlibrary/fastapi/barcodescanner.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
 
@@ -12990,6 +12990,26 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "We couldn't find any books with ISBNs in that file, so there's nothing to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "Choose your Goodreads export to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is empty. Export your library from Goodreads again and upload the new file."
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py

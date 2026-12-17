@@ -23,8 +23,7 @@ infobase_config_file: infobase.yml
 
 ia_access_secret: foobar
 
-# No memcached, as in production: every cache is in the valkey service.
-memcache_servers: []
+# Local Valkey is shared by the web processes and scripts.
 async_cache_url: redis://valkey:6379/
 infobase_cache_to_valkey: true
 
@@ -93,9 +92,6 @@ sentry_cron_jobs:
     # Dummy endpoint; where sentry logs are sent to
     dsn: 'https://examplePublicKey@o0.ingest.sentry.io/0'
     environment: 'local'
-
-# Observations cache settings:
-observation_cache_duration: 86400
 
 # Proxy configuration.
 # http_proxy is used for all outbound service calls (Amazon Creators API, reCAPTCHA).

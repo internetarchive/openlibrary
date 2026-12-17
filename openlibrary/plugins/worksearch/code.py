@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import functools
-import itertools
 import logging
 import re
 import time
@@ -23,12 +22,11 @@ from infogami.utils import delegate
 from infogami.utils.context import context
 from infogami.utils.view import public, safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.core import cache
 from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
-from openlibrary.core.models import Edition
+from openlibrary.core.models import Edition, ThingKey
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
@@ -37,7 +35,6 @@ from openlibrary.plugins.upstream.utils import (
     get_language_name,
     safeget,
     urlencode,
-    vue_component_html,
 )
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
@@ -54,7 +51,7 @@ from openlibrary.settings import get_settings
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
-from openlibrary.utils.request_context import get_request_lang, req_context, set_context_from_legacy_web_py, site
+from openlibrary.utils.request_context import get_request_lang, req_context, site
 from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
@@ -759,20 +756,6 @@ def get_doc(doc: SolrDocument):
     return result
 
 
-class scan(delegate.page):
-    """
-    Experimental EAN barcode scanner page to scan and add/view books by their barcodes.
-    """
-
-    path = "/barcodescanner"
-
-    def GET(self):
-        context.setdefault("show_ol_shell", False)
-        body = render_jinja_template("barcodescanner.html.jinja", vue_component_html=vue_component_html)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Barcode Scanner (Beta)")))
-
-
 # Params whose repeated values the page reads as a list, as web.input()'s list defaults do.
 SEARCH_LIST_PARAMS = (
     "author_key",
@@ -1417,10 +1400,7 @@ async def random_author_search_async(limit=10) -> SearchResponse:
     )
 
 
-random_author_search = async_bridge.wrap(random_author_search_async)
-
-
-def rewrite_list_query(q: str, page, offset, limit, params: dict):
+async def rewrite_list_query(q: str, page, offset, limit, params: dict):
     """Takes a solr query. If it doesn't contain a /lists/ key, then
     return the query, unchanged, exactly as it entered the
     function. If it does contain a lists key, then use the pagination
@@ -1435,26 +1415,11 @@ def rewrite_list_query(q: str, page, offset, limit, params: dict):
     text, which is expensive for long key lists and does not support
     `{!terms}` syntax.
     """
-    from openlibrary.core.lists.model import List
-
-    def cached_get_list_book_keys(key: str, offset: int | None, limit: int | None):
-        offset = offset or 0
-        limit = limit or 100
-
-        # make cacheable
-        if "env" not in web.ctx:
-            delegate.fakeload()
-            set_context_from_legacy_web_py()
-        list_doc = site.get().get(key)
-        if list_doc is None:
-            return []
-
-        lst = cast(List, list_doc)
-        return list(itertools.islice(lst.get_work_keys(), offset, offset + limit))
+    from openlibrary.core.lists.model import get_work_keys_async
 
     if list_key_match := re.match(r"^(/people/[^/]+)?/lists/OL\d+L", q):
         # we're making an assumption that q is just a list key
-        book_keys = cache.background_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
+        book_keys = await get_work_keys_async(list_key_match.group(0), offset or 0, limit or 100)
 
         # {!terms} avoids parsing every key as a BooleanQuery clause; an
         # empty list must match nothing. Append rather than overwrite so any
@@ -1506,7 +1471,7 @@ async def _process_solr_search_response(response: SearchResponse, fields: str) -
     return processed_response
 
 
-def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
+async def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
     """
     Prepares the query by making a deep copy and rewriting list queries,
     returning a structured dataclass.
@@ -1516,7 +1481,7 @@ def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) 
     prepared_query_dict["wt"] = "json"
 
     # Deal with special /lists/ key queries
-    q_val, new_page, new_offset, new_limit = rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
+    q_val, new_page, new_offset, new_limit = await rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
     prepared_query_dict["q"] = q_val
 
     return PreparedQuery(
@@ -1540,7 +1505,7 @@ async def work_search_async(
     lang: str | None = None,
     solr_internals_params: SolrInternalsParams | None = None,
 ) -> dict:
-    prepared = _prepare_work_search_query(query, page, offset, limit)
+    prepared = await _prepare_work_search_query(query, page, offset, limit)
     scheme = WorkSearchScheme(lang=lang, solr_editions=req_context.get().solr_editions)
     resp = await run_solr_query_async(
         scheme,
@@ -1568,6 +1533,40 @@ def validate_search_json_query(q: str | None) -> str | None:
         return (f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}",)
 
     return None
+
+
+def get_solr_edition_keys_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> list[ThingKey]:
+    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+    if not work_key:
+        return []
+
+    work_olid = work_key.removeprefix("/works/")
+    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    if ebooks_only:
+        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+
+    rows = limit if limit is not None else 10000
+
+    response = run_solr_query(
+        EditionSearchScheme(),
+        {"q": "*:*"},
+        offset=0,
+        rows=rows,
+        fields=["key"],
+        sort=sort,
+        facet=False,
+        extra_params=extra_params,
+        request_label="WORK_EDITIONS_TABLE",
+    )
+    if response.error or response.num_found is None:
+        raise RuntimeError(response.error or "Solr edition key query failed")
+    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
 
 
 def setup():

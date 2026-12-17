@@ -1,9 +1,4 @@
-"""Infobase's document cache in Valkey, behind the ``infobase_cache_to_valkey`` setting.
-
-Both layers that cache documents by key, e.g. "/works/OL1W", use a ``Client``: ``MemcacheMiddleware``
-(openlibrary/plugins/openlibrary/connection.py) and Infobase's global cache (``MemcachedDict`` in
-openlibrary/plugins/ol_infobase.py).
-"""
+"""Infobase document cache. Both Infobase and the connection middleware share the ib: namespace."""
 
 import threading
 import time
@@ -25,11 +20,7 @@ _compressor = OLCompressor()
 
 
 def to_valkey() -> bool:
-    """Whether documents are read from Valkey: the setting is on, ``async_cache_url`` is a Valkey server, and
-    ``valkey_cache`` isn't skipping it. Memcached, which every write still updates, serves otherwise.
-
-    Code on ``async_bridge``'s thread also uses memcached: ``valkey_cache`` can't wait on that thread's own loop.
-    """
+    """Whether this process can read and invalidate the shared document cache."""
     settings = _loaded_settings()
     return bool(
         settings
@@ -40,27 +31,44 @@ def to_valkey() -> bool:
     )
 
 
+async def get_multi_async(keys: list[str]) -> dict[str, str]:
+    """``Client.get_multi`` for async code: the documents' JSON found in Valkey, or nothing unless the running loop
+    can await Valkey directly (``async_cache.is_valkey_here()``)."""
+    if not (keys and to_valkey() and async_cache.is_valkey_here()):
+        return {}
+    values: tuple[Any, ...] = await valkey_cache._run_async(lambda c: c.get_many(*(KEY_PREFIX + k for k in keys)), ())
+    return {k: _compressor.decompress(v) for k, v in zip(keys, values) if isinstance(v, bytes)}
+
+
 def _key(key: str | bytes) -> str:
     return key.decode() if isinstance(key, bytes) else key
 
 
 class Client:
-    """An ``olmemcache.Client`` that reads documents from Valkey while ``to_valkey()``, compressed as in memcached.
+    """Store compressed Infobase documents in Valkey."""
 
-    Every write and delete still goes to memcached: the Solr updater on ol-home0, which can't reach Valkey, reads
-    documents there, and it serves again when the setting goes off.
-    """
-
-    def __init__(self, memcache):
-        self.memcache = memcache
+    def __init__(self):
         self.types: dict[str, tuple[float, str]] = {}
 
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.memcache, name)
+    def __getitem__(self, key):
+        if (value := self.get(key)) is None:
+            raise KeyError(key)
+        return value
+
+    def __setitem__(self, key, value):
+        self.set(key, value)
+
+    def update(self, mapping):
+        self.set_multi(mapping)
+
+    def clear(self):
+        self.types.clear()
+        if to_valkey():
+            valkey_cache._run(lambda c: c.delete_match(KEY_PREFIX + "*"), None)
 
     def get(self, key):
         if not to_valkey():
-            return self.memcache.get(key)
+            return None
         if (entry := self.types.get(_key(key))) and entry[0] > time.monotonic():
             return entry[1]
         value = self.get_multi([key]).get(_key(key))
@@ -69,8 +77,8 @@ class Client:
         return value
 
     def get_multi(self, keys):
-        if not to_valkey():
-            return self.memcache.get_multi(keys)
+        if not keys or not to_valkey():
+            return {}
         keys = [_key(k) for k in keys]
         values = valkey_cache._run(lambda c: c.get_many(*(KEY_PREFIX + k for k in keys)), ())
         return {k: _compressor.decompress(v) for k, v in zip(keys, values) if isinstance(v, bytes)}
@@ -79,32 +87,18 @@ class Client:
         return self.set_multi({key: val}, time)
 
     def set_multi(self, mapping, time=0):
-        self._set_valkey(mapping, time)
-        return self.memcache.set_multi(mapping, time)
-
-    def add(self, key, val, time=0):
-        # Only for a document at a given revision, which never changes, so Valkey can just set it.
-        self._set_valkey({key: val}, time)
-        return self.memcache.add(key, val, time)
-
-    def delete(self, key, *args, **kwargs):
-        self._delete_valkey([key])
-        return self.memcache.delete(key, *args, **kwargs)
-
-    def delete_multi(self, keys, *args, **kwargs):
-        self._delete_valkey(keys)
-        return self.memcache.delete_multi(keys, *args, **kwargs)
-
-    def _delete_valkey(self, keys):
-        if keys and to_valkey():
-            keys = [_key(k) for k in keys]
-            for k in keys:
-                self.types.pop(k, None)
-            valkey_cache._run(lambda c: c.delete_many(*(KEY_PREFIX + k for k in keys)), None)
-
-    def _set_valkey(self, mapping, time):
-        if to_valkey():
-            for k in mapping:
-                self.types.pop(_key(k), None)
+        for key in mapping:
+            self.types.pop(_key(key), None)
+        if mapping and to_valkey():
             values = {KEY_PREFIX + _key(k): _compressor.compress(v) for k, v in mapping.items()}
             valkey_cache._run(lambda c: c.set_many(values, expire=time or EXPIRES), None)
+
+    def delete(self, key):
+        self.delete_multi([key])
+
+    def delete_multi(self, keys):
+        keys = [_key(key) for key in keys]
+        for key in keys:
+            self.types.pop(key, None)
+        if keys and to_valkey():
+            valkey_cache._run(lambda c: c.delete_many(*(KEY_PREFIX + key for key in keys)), None)

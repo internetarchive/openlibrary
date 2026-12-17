@@ -7,34 +7,11 @@
 
 services:
   web:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    restart: unless-stopped
-    hostname: "$HOSTNAME"
-    ports:
-      - ${WEB_PORT:-8080}:8080
-    environment:
-      - GUNICORN_OPTS= --workers 22 --timeout 300 --max-requests 1500
-      - OL_DEPLOYMENT_NAME=production
-      - OL_CONFIG=/olsystem/etc/openlibrary.yml
-    volumes:
-      - ../olsystem:/olsystem
-      - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
+    # openlibrary.org's web app runs in Kubernetes
+    profiles: ["ol-never"]
 
   fast_web:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    restart: unless-stopped
-    hostname: "$HOSTNAME"
-    ports:
-      - ${FAST_WEB_PORT:-18080}:8080
-    environment:
-      - GUNICORN_OPTS= --workers 10 --timeout 300 --max-requests 5000 --max-requests-jitter 500
-      - OL_DEPLOYMENT_NAME=production
-      - OL_CONFIG=/olsystem/etc/openlibrary.yml
-    volumes:
-      - ../olsystem:/olsystem
-      - ../olsystem/etc/ia.ini:/home/openlibrary/.config/ia.ini
+    profiles: ["ol-never"]
 
   solr:
     # Disabled until next solr reindex due to solr version upgrade
@@ -106,8 +83,6 @@ services:
       - GUNICORN_OPTS= --workers 20 --timeout 300 --max-requests 5000 --max-requests-jitter 500
       - COVERSTORE_CONFIG=/olsystem/etc/coverstore.yml
       - COVERSTORE_LOOKUP_DISK_CACHE=true
-      # No memcached: lookups that miss the disk cache read Postgres.
-      - OL_MEMCACHE_SERVERS=[]
     volumes:
       - ../olsystem:/olsystem
       - /1:/1
@@ -300,10 +275,8 @@ services:
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
       - OSP_DUMP=1
-      # No memcached: with no servers, both document cache layers are off and documents come from Postgres.
-      # (infobase.yml's cache type must stay memcache: type none fails, because Infobase still passes it the servers.)
-      - OL_MEMCACHE_SERVERS=[]
-      - OL_INFOBASE__CACHE__SERVERS=[]
+      # The updater reads committed documents directly from Postgres.
+      - OL_INFOBASE_CACHE_TO_VALKEY=false
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing
@@ -328,7 +301,6 @@ services:
       - OL_SOLR_BASE_URL=http://ol-solr1:8983/solr/openlibrary
       - OL_SOLR_NEXT=true
       - STATE_FILE=solr-next-update.offset
-      - TRENDING_OFFSET_FILE=trending-next-update.offset
       - OSP_DUMP=1
       - OL_SENTRY_ENVIRONMENT=testing
     volumes:
@@ -359,7 +331,7 @@ services:
   # This job runs various monitoring/grafana checks across the entire cluster.
   # It has access to the other nodes via the docker socket.
   monitoring:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
+    profiles: ["ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
     build:
       context: .
       dockerfile: scripts/monitoring/Dockerfile
@@ -388,7 +360,7 @@ services:
         max-file: "4"
 
   node-exporter:
-    profiles: ["ol-web0", "ol-web1", "ol-web2", "ol-web3", "ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
+    profiles: ["ol-covers1", "ol-www1", "ol-solr0", "ol-solr1", "ol-solr2", "ol-home0"]
     image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     hostname: "$HOSTNAME"

@@ -64,6 +64,8 @@ logger = logging.getLogger("openlibrary.account")
 
 USERNAME_RETRIES = 3
 RESULTS_PER_PAGE: Final = 25
+MAX_GOODREADS_CSV_SIZE: Final = 10 * 1024 * 1024
+GOODREADS_CSV_REQUIRED_HEADERS: Final = frozenset({"ISBN", "ISBN13", "Book Id"})
 
 
 def get_login_error(error_key):
@@ -372,9 +374,9 @@ def _otp_error(operation: str, code: str, service_ip: str = "", email: str = "",
     on top.
 
     The log line is the point. Requests to these endpoints fan out across
-    ol-web0..3 behind haproxy, so without a greppable record naming the
-    `service_ip` the request actually presented, there is no way to tell which
-    head served a given call or why it was refused.
+    many web pods, so without a greppable record naming the `service_ip` the
+    request actually presented, there is no way to tell which pod served a
+    given call or why it was refused.
     """
     web.ctx.status = OTP_ERROR_STATUS.get(code, "400 Bad Request")
     logger.warning(
@@ -434,7 +436,7 @@ class otp_service_issue(delegate.page):
         # Logged so an issue can be correlated with its later redeem. `service_ip`
         # is an ingredient of the OTP's HMAC, so when a redeem fails with
         # otp_mismatch, comparing this value against the redeem's is the first
-        # thing worth checking — and requests fan across ol-web0..3, so without a
+        # thing worth checking — and requests fan across many web pods, so without a
         # log line there is nothing to compare.
         logger.info(
             "otp issue ok: service_ip=%r email=%s ip=%r sendmail=%s",
@@ -795,9 +797,6 @@ class account_ia_email_forgot(delegate.page):
         # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
         return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
 
-    def GET(self):
-        return self.render_page()
-
     def POST(self):
         i = web.input(email="", password="")
         err = ""
@@ -931,7 +930,14 @@ class fetch_goodreads(delegate.page):
 
     @require_login
     def POST(self):
-        books, books_wo_isbns = process_goodreads_csv(web.input(csv={}))
+        try:
+            books, books_wo_isbns = process_goodreads_csv(web.input(csv={}))
+        except GoodreadsCSVError as error:
+            add_flash_message("error", str(error))
+            raise web.seeother("/account/import")
+        if not books:
+            add_flash_message("error", _("We couldn't find any books with ISBNs in that file, so there's nothing to import."))
+            raise web.seeother("/account/import")
         return render["account/import"](books, books_wo_isbns)
 
 
@@ -1361,54 +1367,6 @@ class account_waitlist(delegate.page):
 #         return render.notfound(path, create=False)
 
 
-class account_verify_human(delegate.page):
-    """Endpoint for human verification challenge.
-
-    GET renders the challenge page; POST sets a signed cookie and returns JSON.
-    TODO: Retire once production routes /verify_human to FastAPI (``openlibrary/fastapi/account.py``).
-    """
-
-    path = "/verify_human"
-
-    # Cookie expires in 30 days
-    VERIFICATION_COOKIE_EXPIRES_SECONDS = 30 * 24 * 60 * 60
-
-    def GET(self):
-        # Local imports: this handler is temporary.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-        from openlibrary.core.jinja import render_jinja_template
-
-        next_url = web.input(next="/").next
-        # Only allow same-origin redirects
-        if not is_safe_redirect(next_url):
-            next_url = "/"
-        stats.increment("ol.verify_human.challenged")
-        context.disable_analytics = True
-        body = render_jinja_template("verify_human.html.jinja", next_url=next_url)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Human Verification")))
-
-    def POST(self):
-        from openlibrary.accounts.model import create_verification_cookie_value
-
-        cookie_value = create_verification_cookie_value()
-
-        web.setcookie(
-            "vf",
-            cookie_value,
-            expires=self.VERIFICATION_COOKIE_EXPIRES_SECONDS,
-            secure=True,
-            httponly=True,
-        )
-
-        stats.increment("ol.verify_human.verified")
-
-        web.header("Content-Type", "application/json")
-        return json.dumps({"success": True})
-
-
 def as_admin(f):
     """Infobase allows some requests only from admin user. This decorator logs in as admin, executes the function and clears the admin credentials."""
 
@@ -1422,23 +1380,79 @@ def as_admin(f):
     return g
 
 
+class GoodreadsCSVError(ValueError):
+    """An uploaded Goodreads CSV is missing, too large, or malformed."""
+
+
+def not_a_goodreads_export() -> GoodreadsCSVError:
+    return GoodreadsCSVError(
+        _("This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you.")
+    )
+
+
 def process_goodreads_csv(i):
-    csv_payload = i.csv if isinstance(i.csv, str) else i.csv.value
-    csv_file = csv.reader(csv_payload.splitlines(), delimiter=",", quotechar='"')
-    header = next(csv_file)
-    books = {}
-    books_wo_isbns = {}
-    for book in list(csv_file):
-        _book = dict(zip(header, book))
-        isbn = _book["ISBN"] = _book["ISBN"].replace('"', "").replace("=", "")
-        isbn_13 = _book["ISBN13"] = _book["ISBN13"].replace('"', "").replace("=", "")
-        if isbn != "":
-            books[isbn] = _book
-        elif isbn_13 != "":
-            books[isbn_13] = _book
-            books[isbn_13]["ISBN"] = isbn_13
+    csv_upload = getattr(i, "csv", None)
+    if csv_upload is None or (isinstance(csv_upload, dict) and not csv_upload):
+        raise GoodreadsCSVError(_("Choose your Goodreads export to import."))
+
+    try:
+        if isinstance(csv_upload, bytes):
+            csv_size = len(csv_upload)
+            csv_payload = csv_upload.decode("utf-8-sig")
+        elif isinstance(csv_upload, str):
+            csv_payload = csv_upload.removeprefix("\ufeff")
+            csv_size = len(csv_upload.encode("utf-8"))
         else:
-            books_wo_isbns[_book["Book Id"]] = _book
+            csv_size = getattr(csv_upload, "size", None)
+            if csv_size is not None and csv_size > MAX_GOODREADS_CSV_SIZE:
+                raise GoodreadsCSVError(_("That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."))
+
+            csv_payload = csv_upload.value
+            if isinstance(csv_payload, bytes):
+                if csv_size is None:
+                    csv_size = len(csv_payload)
+                csv_payload = csv_payload.decode("utf-8-sig")
+            elif isinstance(csv_payload, str):
+                if csv_size is None:
+                    csv_size = len(csv_payload.encode("utf-8"))
+                csv_payload = csv_payload.removeprefix("\ufeff")
+            else:
+                raise not_a_goodreads_export()
+    except (AttributeError, UnicodeError) as error:
+        raise not_a_goodreads_export() from error
+
+    if csv_size > MAX_GOODREADS_CSV_SIZE:
+        raise GoodreadsCSVError(_("That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."))
+    if not csv_payload.strip():
+        raise GoodreadsCSVError(_("That file is empty. Export your library from Goodreads again and upload the new file."))
+
+    try:
+        csv_file = csv.reader(io.StringIO(csv_payload, newline=""), delimiter=",", quotechar='"', strict=True)
+        header = next(csv_file, None)
+        if not header or not GOODREADS_CSV_REQUIRED_HEADERS.issubset(header):
+            raise not_a_goodreads_export()
+
+        books = {}
+        books_wo_isbns = {}
+        for book in csv_file:
+            if not book:
+                continue
+            if len(book) != len(header):
+                raise not_a_goodreads_export()
+
+            _book = dict(zip(header, book))
+            isbn = _book["ISBN"] = _book["ISBN"].replace('"', "").replace("=", "")
+            isbn_13 = _book["ISBN13"] = _book["ISBN13"].replace('"', "").replace("=", "")
+            if isbn != "":
+                books[isbn] = _book
+            elif isbn_13 != "":
+                books[isbn_13] = _book
+                books[isbn_13]["ISBN"] = isbn_13
+            else:
+                books_wo_isbns[_book["Book Id"]] = _book
+    except csv.Error as error:
+        raise not_a_goodreads_export() from error
+
     return books, books_wo_isbns
 
 

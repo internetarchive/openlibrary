@@ -1,13 +1,14 @@
 """Admin functionality."""
 
 import calendar
+import json
 import random
 from datetime import UTC, date, datetime, timedelta
 
 import requests
 
 from openlibrary.core import async_cache, cache
-from openlibrary.core.async_db import fetch_val
+from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.helpers import commify, format_date
 from openlibrary.utils.request_context import site as site_context
@@ -184,6 +185,15 @@ def read_count_docs(site, ndays: int) -> list[dict]:
     dates = [today - timedelta(days=i) for i in reversed(range(ndays))]
     docs = [site.store.get(d.strftime("counts-%Y-%m-%d")) for d in dates]
     return [d for d in docs if d]
+
+
+async def read_count_docs_by_day(ndays: int) -> dict[str, dict]:
+    """Read the public daily count documents in one awaited store query."""
+    today = date.today()
+    keys = [f"counts-{today - timedelta(days=i):%Y-%m-%d}" for i in reversed(range(ndays))]
+    rows = await fetch_all("SELECT key, id, json FROM store WHERE key = ANY(%(keys)s) ORDER BY key", {"keys": keys})
+    # Infobase's store.get() adds these metadata fields to the stored JSON.
+    return {row["key"].removeprefix("counts-"): json.loads(row["json"]) | {"_key": row["key"], "_rev": str(row["id"])} for row in rows}
 
 
 # The flat keys a count doc held before the stats job counted every initiative, by the nested key that replaced each.
