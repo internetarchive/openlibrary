@@ -201,6 +201,9 @@ def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | Non
             authors = [{"key": "/authors/" + key, "name": name} for key, name in zip(doc["author_key"], doc["author_name"])]
     if not authors:
         return None
+    if doc_type.startswith("infogami_"):
+        # Author objects: `get` of a field they lack, such as "url", queries their backreferences.
+        return [{"name": a.get("name"), "url": a.key} for a in authors]
     return [
         {
             "name": a.get("name") or a.get("author", {}).get("name"),
@@ -309,7 +312,10 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     full_title = selected_ed.get("title", "") + (": " + selected_ed["subtitle"] if selected_ed.get("subtitle") else "")
     if doc_type == "infogami_edition" and edition_work:
-        full_work_title = edition_work.get("title", "") + (": " + edition_work["subtitle"] if edition_work.get("subtitle") else "")
+        # Most works have no subtitle, and Infogami's `get` looks a work's missing field up as a backreference query.
+        # `in` would iterate the Thing's data without loading it; `keys()` loads it.
+        work_subtitle = edition_work["subtitle"] if "subtitle" in edition_work.keys() else None  # noqa: SIM118
+        full_work_title = edition_work.get("title", "") + (": " + work_subtitle if work_subtitle else "")
     else:
         full_work_title = doc.get("title", "") + (": " + doc["subtitle"] if doc.get("subtitle") else "")
 

@@ -360,6 +360,7 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
 
         edition_keys = list(site.get().things({"type": "/type/edition", "ocaid": ocaids, "limit": len(ocaids)}))
         editions = site.get().get_many(edition_keys)
+        preload_works_and_authors(editions)
         # Keyed by ocaid so hits sharing an ocaid all get their edition.
         editions_by_ocaid = {ed.ocaid: ed for ed in editions}
         for hit, ocaid in zip(hits, ocaids):
@@ -370,3 +371,16 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
 
 
 fulltext_search = async_bridge.wrap(fulltext_search_async)
+
+
+def preload_works_and_authors(editions: list[Any]) -> None:
+    """Load the editions' works, then their authors, one batch each.
+
+    A hit's search row reads its edition's work and authors; loaded here, those
+    lazy references come from the site's cache instead of one request per row.
+    """
+    work_keys = list(dict.fromkeys(works[0].key for ed in editions if (works := getattr(ed, "works", None))))
+    works = site.get().get_many(work_keys)
+    author_keys = [a.author.key for work in works for a in (getattr(work, "authors", None) or []) if getattr(a, "author", None)]
+    author_keys += [a.key for ed in editions for a in (getattr(ed, "authors", None) or [])]
+    site.get().get_many(list(dict.fromkeys(author_keys)))
