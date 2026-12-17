@@ -10,7 +10,6 @@ from collections.abc import Iterable
 from collections.abc import Set as AbstractSet
 
 import web
-from fastapi.concurrency import run_in_threadpool
 
 from infogami.utils import stats
 from infogami.utils.delegate import register_exception
@@ -35,14 +34,13 @@ async def get_solr_fields_for_works(
 
 
 async def get_ia_metadata_concurrently(iaids: Iterable[str], max_in_flight: int = 6) -> dict[str, dict]:
-    """Map each archive.org identifier to its ``ia.get_metadata`` result."""
-    # ia.get_metadata makes blocking Valkey and archive.org calls, so each runs on a worker thread. The cap keeps one
-    # request for a work with hundreds of scans from taking over the shared threadpool.
+    """Map each archive.org identifier to its ``ia.get_metadata_async`` result."""
+    # A work can have hundreds of scans; the cap keeps one request from sending archive.org hundreds of requests at once.
     limit = asyncio.Semaphore(max_in_flight)
 
     async def fetch(iaid: str) -> dict:
         async with limit:
-            return await run_in_threadpool(ia.get_metadata, iaid)
+            return await ia.get_metadata_async(iaid)
 
     unique_iaids = list(dict.fromkeys(iaids))
     return dict(zip(unique_iaids, await asyncio.gather(*(fetch(iaid) for iaid in unique_iaids)), strict=True))
