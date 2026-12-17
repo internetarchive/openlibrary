@@ -5,25 +5,25 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack, cast
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
 from cashews import NOT_NONE
 from markupsafe import Markup
 from pydantic import BaseModel, BeforeValidator, Field
-from starlette.concurrency import run_in_threadpool
 
 from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
-from openlibrary.core import async_cache
+from openlibrary.core import async_cache, infobase_async
 from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
-from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
+from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc, urlsafe
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
+from openlibrary.core.lists.model import ListDict, get_list_owner_key, get_patron_showcase_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
     BetterWorldBooksMetadata,
@@ -35,7 +35,6 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres, home_member
 from openlibrary.plugins.openlibrary.code import is_bot
 from openlibrary.plugins.openlibrary.lists import (
-    convert_list,
     get_lists_async,
     get_user_lists,
 )
@@ -730,7 +729,7 @@ class BookPageListCard(TypedDict):
 
     url: str
     showcase: dict[str, Any]
-    owner: Any | None
+    owner: dict[str, str] | None
     own_list: bool
     is_public: bool
     is_subscribed: int
@@ -742,31 +741,28 @@ class BookPageListsPartial:
     LIMIT = 5
     RENDER_FALLBACK = "Unable to render this page."
 
-    @classmethod
-    async def get_list_card(cls, lst: Any, user: AuthenticatedUser | None) -> BookPageListCard:
-        card = await run_in_threadpool(cls._get_list_card_data, lst, user)
-        if user and card["owner"] and not card["own_list"]:
-            owner_username = card["owner"].key.split("/")[-1]
-            card["is_subscribed"] = 1 if await PubSub.is_subscribed(user.username, owner_username) else 0
-        return card
-
     @staticmethod
-    def _get_list_card_data(lst: Any, user: AuthenticatedUser | None) -> BookPageListCard:
-        own_list = bool(user and lst.owner and lst.owner.key == user.user_key)
-        converted = convert_list(lst.key)
+    async def get_list_card(lst: dict[str, Any], user: AuthenticatedUser | None) -> BookPageListCard:
+        key = lst["key"]
+        showcase = await get_patron_showcase_async(cast(ListDict, lst))
+
+        owner_key = get_list_owner_key(key)
+        owner = await infobase_async.get(owner_key) if owner_key else None
+        if owner and owner.get("type") == {"key": "/type/delete"}:
+            owner = None
+        own_list = bool(user and owner and owner_key == user.user_key)
         card: BookPageListCard = {
-            "url": converted.get_url(),
-            "showcase": converted.get_patron_showcase(),
-            "owner": lst.owner,
+            "url": f"{key}/{urlsafe(lst.get('name') or 'unnamed')}",
+            "showcase": showcase,
+            "owner": {"key": owner_key} if owner and owner_key else None,
             "own_list": own_list,
             "is_public": False,
             "is_subscribed": 0,
         }
-        if lst.owner and not own_list:
-            owner_username = lst.owner.key.split("/")[-1]
-            owner_account = get_user_object(owner_username)
-            settings = owner_account.get_users_settings()
-            card["is_public"] = bool(settings and settings.get("public_readlog", "no") == "yes")
+        if owner and owner_key and not own_list:
+            card["is_public"] = await infobase_async.is_reading_log_public(owner_key)
+            if user:
+                card["is_subscribed"] = int(await PubSub.is_subscribed(user.username, owner_key.rsplit("/", 1)[-1]))
         return card
 
     @classmethod
@@ -790,8 +786,7 @@ class BookPageListsPartial:
                 except Exception:  # noqa: BLE001  # one bad list shouldn't break the whole section
                     continue
             try:
-                html = await run_in_threadpool(
-                    render_jinja_template,
+                html = render_jinja_template(
                     "lists/carousel.html.jinja",
                     cards=cards,
                     current_user_key=user.user_key if user else None,
