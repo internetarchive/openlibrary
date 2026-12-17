@@ -457,7 +457,7 @@ class CommunityEditsQueue:
 
 @public
 def cached_get_counts_by_mode(mode: ApiMode = "all", reviewer="", **kwargs):
-    return cache.memcache_memoize(
+    return cache.background_memoize(
         CommunityEditsQueue.get_counts_by_mode,
         f"librarian_queue_counts_{mode}",
         timeout=dateutil.MINUTE_SECS,

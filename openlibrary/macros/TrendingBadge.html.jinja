@@ -1,0 +1,14 @@
+{# djlint:off H021 #}
+{# A librarian's view of how a work is trending. `badge` is a TrendingBadge. #}
+{% macro trending_badge(badge) %}
+    <div class="trending-badge"
+         title="{{ _('This is only visible to librarians.') }}">
+        {{ badge.arrow }}
+        {{ _('Trending: %(score).2f', score=badge.z_score) }}
+        <span class="trending-badge__chart">
+            {% for score, height in badge.bars %}
+                <span title="{{ score }}" style="height: {{ height }}px;"></span>
+            {% endfor %}
+        </span>
+    </div>
+{% endmacro %}

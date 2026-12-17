@@ -53,7 +53,15 @@
   flex: 1;
 }
 
-.olform .mia__input + .mia__input {
+.olform .mia__drop-placeholder {
+  box-sizing: border-box;
+  border: 1px dotted var(--color-primary);
+  background: var(--color-control-selected-bg);
+}
+
+.olform .mia__input + .mia__input,
+.olform .mia__input + .mia__drop-placeholder,
+.olform .mia__drop-placeholder + .mia__input {
   margin-top: var(--spacing-stack-xs);
 }
 
@@ -64,9 +72,11 @@
 }
 
 .olform .mia__input .mia__reorder {
-  cursor: move;
+  cursor: grab;
   min-width: 24px;
   text-align: center;
+  touch-action: none;
+  user-select: none;
 }
 
 .olform .mia__input .mia__remove {
@@ -76,9 +86,28 @@
   text-align: center;
 }
 
-/* Weird glitch where while dragging the element is very offset */
-.olform .mia__input.ui-sortable-helper {
-  margin-top: -20px;
+.olform .mia__input.mia__dragging {
+  opacity: 0.55;
+}
+
+.olform .mia__input.mia__drop-before {
+  box-shadow: 0 -2px var(--color-focus-ring);
+}
+
+.olform .mia__input.mia__drop-after {
+  box-shadow: 0 2px var(--color-focus-ring);
+}
+
+.olform .mia__input.mia__drag-helper {
+  box-sizing: border-box;
+  position: fixed;
+  top: var(--mia-drag-top);
+  left: var(--mia-drag-left);
+  min-width: var(--mia-drag-width);
+  max-width: var(--mia-drag-width);
+  z-index: var(--z-index-fixed);
+  margin: 0;
+  pointer-events: none;
 }
 
 .olform .links-form {

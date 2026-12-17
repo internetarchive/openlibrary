@@ -14,8 +14,6 @@ describe('Share popover actions', () => {
 
     beforeAll(() => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-        vi.stubGlobal('$', undefined);
-        vi.stubGlobal('jQuery', undefined);
         vi.stubGlobal('archive_analytics', {
             set_up_event_tracking: vi.fn(),
             get_data_packets: () => [],

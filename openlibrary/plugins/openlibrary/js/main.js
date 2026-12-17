@@ -1,9 +1,6 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
-import { initHeaderDropdowns } from './header-dropdowns.js';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
@@ -14,9 +11,6 @@ import { initRecentValues } from './recent-values-boot.js';
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
 exposeGlobally();
-
-window.jQuery = $;
-window.$ = $;
 
 // Global listener for login intent buttons
 document.addEventListener(
@@ -51,16 +45,15 @@ initServiceWorker();
 // because it sends the initial pageview to analytics.
 initAnalytics();
 
-// Initialise some things
-$(function () {
-    const $autocomplete = $('.multi-input-autocomplete');
-    if ($autocomplete.length) {
-        import('./autocomplete').then(module => module.init());
-    }
-
+function initPage() {
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
+    }
+
+    // Empty fields a reader can fill in from the book page
+    if (document.querySelector('[data-book-fill-drawer]')) {
+        import('./book-fill').then(module => module.init());
     }
 
     // A many-tags field as chips: Tasks and the book edit page (forms/tag_chips.html.jinja)
@@ -177,8 +170,9 @@ $(function () {
     }
 
     // conditionally load submission js for login form
-    if (document.querySelector('form[name=login]')) {
-        import('./signup.js').then(module => module.initLoginForm());
+    const loginForm = document.querySelector('form[name=login]');
+    if (loginForm) {
+        import('./signup.js').then(module => module.initLoginForm(loginForm));
     }
 
     // Book page subject rows collapse to one line with a "+N" chip
@@ -330,6 +324,11 @@ $(function () {
         import('./SearchFilterBar').then(module => module.initSearchFilterBar(searchFilterBar));
     }
 
+    const solrEditionsToggle = document.querySelector('[data-solr-editions-toggle]');
+    if (solrEditionsToggle) {
+        import('./solr-editions-toggle').then(module => module.initSolrEditionsToggle(solrEditionsToggle));
+    }
+
     // Page-local availability toggles (author pages, reading log). Unlike the
     // search filter bar above, these don't share state across pages.
     const resultsFilterToggles = document.querySelectorAll('.results-filter-toggle');
@@ -383,10 +382,6 @@ $(function () {
                     });
                 });
             });
-        // Import ile then the datatable to apply clickable classes to all listed editions
-        if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
-            import('./editions-table').then(module => module.initEditionsTable());
-        }
     }
     // conditionally load functionality based on what's in the page
     if (document.getElementsByClassName('editions-table--progressively-enhanced').length) {
@@ -432,7 +427,9 @@ $(function () {
         });
     });
 
-    initHeaderDropdowns();
+    if (document.querySelector('.header-dropdown > details')) {
+        import('./header-dropdowns').then(module => module.initHeaderDropdowns());
+    }
 
     // Header hamburger menu:
     const hamburgerTrigger = document.querySelector('.hamburger-trigger');
@@ -655,4 +652,12 @@ $(function () {
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }
-});
+}
+
+// Keep page initialization asynchronous when the DOM is already ready.
+const schedulePageInit = () => setTimeout(initPage, 0);
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', schedulePageInit, { once: true });
+} else {
+    schedulePageInit();
+}
