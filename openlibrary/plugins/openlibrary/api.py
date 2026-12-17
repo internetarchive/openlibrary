@@ -6,12 +6,13 @@ its experience. This does not include public facing APIs with LTS
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections import defaultdict
-from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal
 from warnings import deprecated
+from weakref import WeakValueDictionary
 
 import web
 from starlette.concurrency import run_in_threadpool
@@ -26,15 +27,15 @@ from openlibrary import accounts
 from openlibrary.accounts.model import (
     OpenLibraryAccount,  # noqa: F401 side effects may be needed
 )
-from openlibrary.core import cache
+from openlibrary.core import cache, infobase_async
 from openlibrary.core.auth import ExpiredTokenError, HMACToken
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.models import Booknotes
 from openlibrary.core.observations import Observations
 from openlibrary.core.vendors import (
-    create_edition_from_amazon_metadata,
     get_amazon_metadata_async,
     get_betterworldbooks_metadata,
+    import_edition_from_amazon_metadata,
 )
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.code import can_write
@@ -49,7 +50,7 @@ if TYPE_CHECKING:
     from openlibrary.core.models import Work
 
 logger = logging.getLogger(__name__)
-_price_edition_import_lock = Lock()
+_price_edition_import_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, str, str], asyncio.Lock] = WeakValueDictionary()
 
 
 @deprecated("migrated to fastapi")
@@ -201,42 +202,31 @@ async def get_price_data_async(isbn: str, asin: str) -> dict[str, Any]:
     id_type_short: Literal["asin", "isbn"] = "asin" if asin else "isbn"
     id_ = asin or (normalize_isbn(isbn) or isbn)
 
-    metadata: dict = {
-        "amazon": await get_amazon_metadata_async(id_, id_type=id_type_short) or {},
+    amazon = await get_amazon_metadata_async(id_, id_type=id_type_short)
+    metadata: dict[str, Any] = {
+        "amazon": amazon or {},
         "betterworldbooks": {},
     }
     if id_type_short == "isbn":
         metadata["betterworldbooks"] = await get_betterworldbooks_metadata(id_)
 
-    metadata.update(await run_in_threadpool(_get_price_edition_metadata, id_, id_type_short, bool(metadata["amazon"])))
+    id_field = "asin" if asin else "isbn_13" if len(id_) == 13 else "isbn_10"
+    query = {"type": "/type/edition", id_field: id_}
+    matches = await infobase_async.things(query)
+    book_key = matches[0] if matches else None
+    if not book_key and amazon and amazon.get("product_group") == "Book":
+        # Wait on the event loop and recheck after an import of the same identifier.
+        lock_key = (asyncio.get_running_loop(), id_field, id_)
+        lock = _price_edition_import_locks.setdefault(lock_key, asyncio.Lock())
+        async with lock:
+            matches = await infobase_async.things(query)
+            book_key = matches[0] if matches else await run_in_threadpool(import_edition_from_amazon_metadata, amazon)
+
+    if book_key and (edition := await infobase_async.get(book_key)) and edition.get("type") != {"key": "/type/delete"}:
+        metadata["key"] = book_key
+        if ocaid := edition.get("ocaid"):
+            metadata["ocaid"] = ocaid
     return metadata
-
-
-def _find_price_edition(id_: str, id_field: str) -> str | None:
-    matches = site.get().things(
-        {
-            "type": "/type/edition",
-            id_field: id_,
-        }
-    )
-    return matches[0] if matches else None
-
-
-def _get_price_edition_metadata(id_: str, id_type: Literal["asin", "isbn"], create_if_missing: bool) -> dict[str, str]:
-    id_field = "asin" if id_type == "asin" else "isbn_13" if len(id_) == 13 else "isbn_10"
-    book_key = _find_price_edition(id_, id_field)
-
-    if not book_key and create_if_missing:
-        with _price_edition_import_lock:
-            # Another request may have imported the edition while this request waited.
-            book_key = _find_price_edition(id_, id_field) or create_edition_from_amazon_metadata(id_, id_type=id_type)
-
-    if book_key and (edition := site.get().get(book_key)):
-        metadata = {"key": edition.key}
-        if edition.ocaid:
-            metadata["ocaid"] = edition.ocaid
-        return metadata
-    return {}
 
 
 class patrons_observations(delegate.page):
