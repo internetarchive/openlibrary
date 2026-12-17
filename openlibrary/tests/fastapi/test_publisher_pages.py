@@ -1,8 +1,6 @@
-"""`/publishers` and `/publishers/<name>` pages on FastAPI, and their web.py handlers.
+"""`/publishers` and `/publishers/<name>` pages on FastAPI.
 
-Both servers render the same Jinja templates until ops routes these paths to
-FastAPI in production. The shell around the pages is tested in
-`test_site_page.py`.
+The shell around the pages is tested in `test_site_page.py`.
 """
 
 import json
@@ -16,11 +14,7 @@ from fastapi.testclient import TestClient
 # The web.py plugin setup, which loads plugins.openlibrary.partials before
 # fastapi.publishers imports its carousel helper from there.
 import openlibrary.plugins.openlibrary.code  # noqa: F401
-from openlibrary.core.helpers import commify
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.publishers import pages
-from openlibrary.plugins.openlibrary.partials import query_carousel
-from openlibrary.plugins.worksearch import publishers as publishers_code
 
 
 @pytest.fixture
@@ -60,7 +54,7 @@ def test_index_page(client):
     assert response.status_code == 200
     html = response.text
     assert "<h1>Publishers</h1>" in html
-    # No explicit title, so the shell uses the path, as web.py does
+    # No explicit title, so the shell uses the path
     assert "<title>publishers | Open Library</title>" in html
     assert 'action="/search/publishers"' in html
     assert 'name="q"' in html
@@ -112,24 +106,8 @@ def test_publisher_without_works_is_404(client, monkeypatch):
     assert "find any books published by Penguin Books" in html
     # The "Try something else?" search box has an accessible name
     assert 'aria-label="Search publishers"' in html
-    # No explicit title, so the shell uses the path, as web.py does
+    # No explicit title, so the shell uses the path
     assert "<title>publishers/Penguin_Books | Open Library</title>" in html
-
-
-def test_webpy_handlers_render_the_fastapi_bodies(monkeypatch, request_context_fixture):
-    """Until web.py's handlers are retired, both servers render the same page bodies."""
-    request_context_fixture(lang="en")
-    subject = publisher_subject()
-    monkeypatch.setattr("openlibrary.plugins.worksearch.publishers.subjects.get_subject", lambda *args, **kwargs: subject)
-    for key, value in {"path": "/publishers/Penguin_Books", "env": {"QUERY_STRING": "", "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-    body = str(publishers_code.publishers().GET("/publishers/Penguin_Books"))
-    expected = render_jinja_template("publishers/view.html.jinja", page=subject, commify=commify, query_carousel=query_carousel)
-    assert body == expected
-    assert "<title>" not in body  # the shell adds it, from the handler's title
-
-    assert str(publishers_code.index().GET()) == render_jinja_template("publishers/index.html.jinja")
 
 
 def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):

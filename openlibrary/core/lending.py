@@ -638,6 +638,17 @@ def get_loans_of_user(user_key: str) -> list[Loan]:
     return loans
 
 
+async def get_loans_of_user_async(user_key: str) -> list[Loan]:
+    account = OpenLibraryAccount.get_by_username(user_key.rsplit("/", maxsplit=1)[-1])
+
+    loans = []
+    if account and account.itemname:
+        ia_loans = await ia_lending_api.find_loans_async(userid=account.itemname)
+        loans = [Loan.from_ia_loan(d) for d in ia_loans]
+    await cache.in_shared_cache(lambda: get_cached_loans_of_user.cache_set((user_key,), {}, loans, time.time()))
+    return loans
+
+
 get_cached_loans_of_user = cache.background_memoize(
     get_loans_of_user,
     key_prefix="lending.cached_loans",
@@ -746,6 +757,12 @@ class IA_Lending_API:
         except JSONDecodeError:
             return []
 
+    async def find_loans_async(self, **kw):
+        try:
+            return (await self._post_async(method="loan.query", **kw)).get("result", [])
+        except JSONDecodeError:
+            return []
+
     def create_loan(self, identifier, userid, format, ol_key):
         response = self._post(
             method="loan.create",
@@ -788,6 +805,27 @@ class IA_Lending_API:
 
         try:
             resp = ia.session.post(
+                config_ia_loan_api_url,
+                data=payload,
+                timeout=config_http_request_timeout,
+                extensions={"server_timing": "ia-loans"},
+            )
+            jsontext = resp.json()
+            logger.info("POST response: %s", jsontext)
+            return jsontext
+        except JSONDecodeError:
+            logger.exception("POST failed to openlibrary.php, no json")
+            return {}
+        except Exception:  # TODO: Narrow exception scope
+            logger.exception("POST failed")
+            raise
+
+    async def _post_async(self, **payload):
+        logger.info("POST %s %s", config_ia_loan_api_url, payload)
+        payload["token"] = config_ia_ol_shared_key
+
+        try:
+            resp = await ia.get_async_session().post(
                 config_ia_loan_api_url,
                 data=payload,
                 timeout=config_http_request_timeout,

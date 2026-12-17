@@ -13,7 +13,5 @@ pages = APIRouter(route_class=SitePageRoute)
 
 @pages.get("/explore")
 async def library_explorer() -> SitePage:
-    # TODO: Retire the web.py `library_explorer` handler (it still serves /explore
-    # in production) once production routes /explore here.
     body = render_jinja_template("library_explorer.html.jinja", vue_component_html=vue_component_html)
     return SitePage(body, page=PageMeta(title=_("Library Explorer"), bodyclass=("full-width", "library-explorer")))

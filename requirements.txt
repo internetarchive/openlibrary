@@ -6,6 +6,7 @@ beautifulsoup4==4.14.3
 cashews[diskcache,redis] @ git+https://github.com/Krukov/cashews.git@5790733d7a260d16d34bf45b6e659c9441e5effb
 certifi>=2026.10.23
 cryptography==50.0.0
+duckdb==2.0.1
 eventer==0.1.1
 fastapi==0.143.0
 feedparser==6.0.12

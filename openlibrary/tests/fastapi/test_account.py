@@ -402,6 +402,30 @@ def test_login_json_username_password_refused_outside_local_dev(fastapi_client, 
     assert not any(c.startswith(f"{LOGIN_COOKIE_NAME}=") for c in response.headers.get_list("set-cookie"))
 
 
+def test_login_json_route_with_s3_keys(fastapi_client):
+    """POST /account/login.json logs in with S3 keys, as web.py's account_login_json did."""
+    with (
+        patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
+        patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email", return_value=None),
+    ):
+        mock_audit.return_value = {"ol_username": "testuser"}
+        mock_gen_code.return_value = "token"
+
+        response = fastapi_client.post(
+            "/account/login.json",
+            json={"access": "ak", "secret": "sk"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 200
+        _, kwargs = mock_audit.call_args
+        assert kwargs["email"] is None
+        assert kwargs["s3_access_key"] == "ak"
+        assert kwargs["s3_secret_key"] == "sk"
+        set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
+        assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=") for header in set_cookies)
+
+
 def test_login_missing_username_redirects_to_login_not_422(fastapi_client):
     """Missing username/password goes through the audit error path (like web.py),
     not a 422 validation error."""
