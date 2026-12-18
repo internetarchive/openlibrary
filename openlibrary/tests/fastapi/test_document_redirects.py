@@ -31,7 +31,7 @@ def fetch_document(monkeypatch):
 def test_redirect_location(fastapi_client, fetch_document, method, location, expected):
     fetch_document.return_value = json.dumps({"location": location})
     response = fastapi_client.request(
-        method, "/nested/short", headers={"X-Scheme": "https", "Accept": "application/json;q=0.5, text/html"}, follow_redirects=False
+        method, "/nested/short", headers={"X-Scheme": "https", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}, follow_redirects=False
     )
     assert response.status_code == 301
     assert response.headers["cache-control"] == "max-age=3600"
@@ -79,6 +79,7 @@ def test_non_redirect_fallback(monkeypatch, fetch_document, local_dev, deploymen
         ("POST", "", {}),
         ("GET", "", {"Accept": "application/json"}),
         ("HEAD", "", {"Accept": "application/json"}),
+        ("GET", "", {"Accept": "application/json, text/javascript, */*; q=0.01"}),
         ("GET", "/", {}),
     ],
 )

@@ -253,9 +253,9 @@ def _is_current_document_view(request: Request) -> bool:
     # web.py redirects a trailing slash away before it looks up a document.
     if request.url.path.endswith("/"):
         return False
-    # API clients asking for JSON get the redirect document itself from web.py.
-    accept = request.headers.get("accept", "")
-    return not accept or "text/html" in accept or "*/*" in accept
+    # API clients asking for JSON get the redirect document itself from web.py. Clients list the type they want first.
+    preferred = request.headers.get("accept", "").split(",")[0].split(";")[0].strip()
+    return preferred in ("", "*/*") or preferred.startswith("text/html")
 
 
 def create_app() -> FastAPI | None:
