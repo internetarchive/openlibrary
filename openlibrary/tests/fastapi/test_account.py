@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import threading
 import time
 from contextlib import nullcontext
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,7 +19,7 @@ from infogami import config
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.core.env import get_ol_env
-from openlibrary.fastapi.account import _audit_accounts_sync
+from openlibrary.fastapi.account import _audit_accounts, _audit_accounts_sync
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
@@ -715,6 +716,25 @@ def test_audit_accounts_does_not_see_a_previous_requests_cookies_on_the_same_thr
         _audit_accounts_sync(_CLIENT_IP, "pda=bard")
         _audit_accounts_sync(_CLIENT_IP, "")
     assert seen == ["bard", None]
+
+
+def test_logins_of_one_patron_run_one_at_a_time():
+    """Concurrent first logins would both create the patron's OL account."""
+    running = []
+
+    def fake_audit(**kwargs):
+        running.append(kwargs["email"])
+        threading.Event().wait(0.05)
+        assert running == [kwargs["email"]]
+        running.remove(kwargs["email"])
+        return {}
+
+    async def two_logins():
+        request = MagicMock(headers={})
+        await asyncio.gather(*(_audit_accounts(request, _CLIENT_IP, email=email, s3_access_key=None) for email in ("Racer@example.com", "racer@example.com")))
+
+    with patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit):
+        asyncio.run(two_logins())
 
 
 class TestAnonymizeAccount:
