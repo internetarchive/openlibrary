@@ -11,7 +11,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from math import ceil
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 from urllib.parse import unquote, urlencode, urlparse
 
 import httpx
@@ -22,6 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from infogami import config
 from openlibrary import accounts
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
@@ -33,6 +34,7 @@ from openlibrary.accounts.model import (
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import async_cache, ia, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
+from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
@@ -637,6 +639,157 @@ def login_otp_issue(
     if result.get("code", 200) == 429:
         return JSONResponse({"error": "rate_limited"}, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
     return JSONResponse({"error": result.get("error", "otp_issue_failed")})
+
+
+#: HTTP status for each way a lending partner's OTP request can be refused.
+OTP_ERROR_STATUS: Final = {
+    "missing_or_invalid_authorization": status.HTTP_401_UNAUTHORIZED,
+    "unauthorized": status.HTTP_401_UNAUTHORIZED,
+    "auth_service_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
+    "missing_keys": status.HTTP_400_BAD_REQUEST,
+    "challenge_failed": status.HTTP_403_FORBIDDEN,
+    "ratelimit": status.HTTP_429_TOO_MANY_REQUESTS,
+    "otp_mismatch": status.HTTP_401_UNAUTHORIZED,
+}
+
+
+def _mask_email(email: str) -> str:
+    """`alice@example.org` -> `al***@example.org`, so a log line is useful for
+    support without writing a patron's full address into the request logs."""
+    local, _, domain = (email or "").partition("@")
+    return f"{local[:2]}***@{domain}" if domain else "***"
+
+
+def _otp_error(operation: str, code: str, service_ip: str = "", email: str = "", **extra) -> JSONResponse:
+    """Refuse an OTP request: set a real HTTP status, log it, return the body.
+
+    The JSON body keeps exactly the shape it had before, so existing callers that
+    only read `error` are unaffected; the status code and the log line are added
+    on top.
+
+    The log line is the point. Requests to these endpoints fan out across
+    many web pods, so without a greppable record naming the `service_ip` the
+    request actually presented, there is no way to tell which pod served a
+    given call or why it was refused.
+    """
+    logger.warning(
+        "otp %s refused: error=%s service_ip=%r email=%s extra=%s",
+        operation,
+        code,
+        service_ip,
+        _mask_email(email),
+        extra or "-",
+    )
+    return JSONResponse(
+        {"error": code, **extra},
+        status_code=OTP_ERROR_STATUS.get(code, status.HTTP_400_BAD_REQUEST),
+    )
+
+
+def _parse_low_auth_header(header: str) -> tuple[str, str]:
+    """Parse 'Authorization: LOW access:secret'.
+    Returns (access, secret) or raises ValueError if missing/malformed/empty."""
+    if not header.startswith("LOW "):
+        raise ValueError("Missing or invalid Authorization header")
+    _, keys = header.split("LOW ", 1)
+    if ":" not in keys:
+        raise ValueError("Malformed authorization keys")
+    access, secret = keys.split(":", 1)
+    access, secret = access.strip(), secret.strip()
+    if not access or not secret:
+        raise ValueError("Empty access or secret key")
+    return access, secret
+
+
+async def _require_s3_auth(request: Request, operation: str) -> JSONResponse | None:
+    """Validate the request's IA S3 credentials. Returns None on success or an error response."""
+    service_ip = request.headers.get("x-forwarded-for", "")
+    try:
+        s3_access, s3_secret = _parse_low_auth_header(request.headers.get("authorization", ""))
+    except ValueError:
+        return _otp_error(operation, "missing_or_invalid_authorization", service_ip)
+    result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    if "error" in result:
+        if result.get("code", 400) >= 500:
+            return _otp_error(operation, "auth_service_unavailable", service_ip)
+        return _otp_error(operation, "unauthorized", service_ip)
+    return None
+
+
+@router.post("/account/otp/issue")
+async def otp_service_issue(
+    request: Request,
+    email: Annotated[str | None, Form()] = None,
+    ip: Annotated[str | None, Form()] = None,
+    challenge_url: Annotated[str | None, Form()] = None,
+    sendmail: Annotated[str | None, Form()] = None,
+) -> JSONResponse:
+    """Issue a one-time password to a lending partner's patron."""
+    if err := await _require_s3_auth(request, "issue"):
+        return err
+
+    q = request.query_params
+    email = (email if email is not None else q.get("email", "")).replace(" ", "+").lower()
+    ip = ip if ip is not None else q.get("ip", "")
+    challenge_url = challenge_url if challenge_url is not None else q.get("challenge_url", "")
+    should_send = (sendmail if sendmail is not None else q.get("sendmail", "true")).lower() == "true"
+    service_ip = request.headers.get("x-forwarded-for") or ""
+
+    values = {"email": email, "ip": ip, "service_ip": service_ip}
+    if missing_fields := [key for key in ("email", "ip", "service_ip") if not values[key]]:
+        return _otp_error("issue", "missing_keys", service_ip, email, missing_keys=missing_fields)
+
+    # Challenge currently does not work due to Firewall/Proxy limitations
+    if challenge_url and not await run_in_threadpool(OTP.verify_service, service_ip, challenge_url):
+        return _otp_error("issue", "challenge_failed", service_ip, email)
+    if error := await run_in_threadpool(OTP.is_ratelimited, service_ip=service_ip, email=email, ip=ip):
+        return _otp_error("issue", "ratelimit", service_ip, email, ratelimit=error["ratelimit"])
+
+    otp = OTP.generate(service_ip, email, ip)
+    if should_send:
+        await run_in_threadpool(
+            web.sendmail,
+            config.from_address,
+            email,
+            subject="Your One Time Password",
+            message=web.safestr(f"Your one time password is: {otp.upper()}"),
+        )
+    # Logged so an issue can be correlated with its later redeem. `service_ip`
+    # is an ingredient of the OTP's HMAC, so when a redeem fails with
+    # otp_mismatch, comparing this value against the redeem's is the first
+    # thing worth checking — and requests fan across many web pods, so without a
+    # log line there is nothing to compare.
+    logger.info("otp issue ok: service_ip=%r email=%s ip=%r sendmail=%s", service_ip, _mask_email(email), ip, should_send)
+    return JSONResponse({"success": "issued"})
+
+
+@router.post("/account/otp/redeem")
+async def otp_service_redeem(
+    request: Request,
+    email: Annotated[str | None, Form()] = None,
+    ip: Annotated[str | None, Form()] = None,
+    otp: Annotated[str | None, Form()] = None,
+) -> JSONResponse:
+    """Redeem a one-time password a lending partner's patron submitted."""
+    if err := await _require_s3_auth(request, "redeem"):
+        return err
+
+    q = request.query_params
+    email = (email if email is not None else q.get("email", "")).replace(" ", "+").lower()
+    ip = ip if ip is not None else q.get("ip", "")
+    otp = otp if otp is not None else q.get("otp", "")
+    service_ip = request.headers.get("x-forwarded-for") or ""
+
+    values = {"email": email, "ip": ip, "service_ip": service_ip, "otp": otp}
+    if missing_fields := [key for key in ("email", "ip", "service_ip", "otp") if not values[key]]:
+        return _otp_error("redeem", "missing_keys", service_ip, email, missing_keys=missing_fields)
+    if OTP.is_valid(email, ip, service_ip, otp):
+        logger.info("otp redeem ok: service_ip=%r email=%s ip=%r", service_ip, _mask_email(email), ip)
+        return JSONResponse({"success": "redeemed"})
+    # A mismatch is usually a typo, but it is also what a `service_ip` that
+    # differed between issue and redeem looks like — same payload, different
+    # HMAC. Log both so the two cases can be told apart.
+    return _otp_error("redeem", "otp_mismatch", service_ip, email)
 
 
 @nonblocking
