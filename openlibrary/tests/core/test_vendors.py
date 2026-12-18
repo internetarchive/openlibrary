@@ -1,12 +1,15 @@
 import importlib
+import json
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from openlibrary.core import cache
 from openlibrary.core.vendors import (
+    AFFILIATE_SERVER_TIMEOUT,
     AmazonAPI,
     AmazonCreatorsAPI,
     amazon_affiliate_url,
@@ -32,6 +35,39 @@ def test_stage_bookworm_metadata_without_affiliate_server_makes_no_request(monke
     with patch("openlibrary.core.vendors.session") as session:
         assert stage_bookworm_metadata("059035342X") is None
     session.get.assert_not_called()
+
+
+def _affiliate_response(status_code: int, hit: dict | None = None) -> requests.Response:
+    response = requests.Response()
+    response.status_code = status_code
+    response._content = json.dumps({"hit": hit}).encode()
+    return response
+
+
+def test_stage_bookworm_metadata_sets_a_timeout(affiliate_server):
+    with patch("openlibrary.core.vendors.session") as session:
+        session.get.return_value = _affiliate_response(200, {"title": "A"})
+        assert stage_bookworm_metadata("059035342X") == {"title": "A"}
+    assert session.get.call_args.kwargs["timeout"] == AFFILIATE_SERVER_TIMEOUT
+
+
+@pytest.mark.parametrize("error", [requests.ConnectionError(), requests.Timeout()])
+def test_stage_bookworm_metadata_unreachable_server(affiliate_server, error):
+    with patch("openlibrary.core.vendors.session") as session:
+        session.get.side_effect = error
+        assert stage_bookworm_metadata("059035342X") is None
+        with pytest.raises(type(error)):
+            stage_bookworm_metadata("059035342X", raise_on_error=True)
+
+
+def test_stage_bookworm_metadata_404_is_a_miss_but_500_is_an_error(affiliate_server):
+    with patch("openlibrary.core.vendors.session") as session:
+        session.get.return_value = _affiliate_response(404)
+        assert stage_bookworm_metadata("059035342X", raise_on_error=True) is None
+        session.get.return_value = _affiliate_response(500)
+        assert stage_bookworm_metadata("059035342X") is None
+        with pytest.raises(requests.HTTPError):
+            stage_bookworm_metadata("059035342X", raise_on_error=True)
 
 
 def test_clean_amazon_metadata_for_load_non_ISBN():

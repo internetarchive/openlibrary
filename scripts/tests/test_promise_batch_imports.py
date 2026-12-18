@@ -1,12 +1,23 @@
+import io
+import json
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 # promise_batch_imports imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from ..promise_batch_imports import format_date, map_book_to_olbook
+from ..promise_batch_imports import (
+    MAX_CONSECUTIVE_LOOKUP_ERRORS,
+    batch_import,
+    find_promise_ids,
+    format_date,
+    map_book_to_olbook,
+    stage_incomplete_records_for_import,
+    write_pallet_dates,
+)
 
 TEST_BOOK_NO_ASIN = {
     "BookBarcode": "S0-FPI-987",
@@ -50,3 +61,75 @@ def test_map_book_to_olbook():
         "publish_date": "2015-12-15",
     }
     assert map_book_to_olbook(TEST_BOOK_NO_ASIN, promise_id="bwb_daily_pallets_2026-01-09") == expected
+
+
+def incomplete_books(n: int) -> list[dict]:
+    return [{"isbn_13": [f"97800000000{i:02d}"], "title": "T"} for i in range(n)]
+
+
+@pytest.fixture
+def lookup():
+    with patch("scripts.promise_batch_imports.stage_bookworm_metadata") as stage, patch("scripts.promise_batch_imports.stats"):
+        yield stage
+
+
+def test_stage_incomplete_records_counts_hits_misses_and_errors(lookup):
+    lookup.side_effect = [{"title": "T"}, None, requests.ConnectionError(), {"title": "T"}]
+    metrics = MagicMock()
+    stage_incomplete_records_for_import(incomplete_books(4), metrics)
+    assert [c.kwargs["result"] for c in metrics.inc.call_args_list if c.args[0] == "lookups"] == ["hit", "miss", "error", "hit"]
+    assert lookup.call_args.kwargs["raise_on_error"] is True
+
+
+def test_stage_incomplete_records_reports_progress_for_every_record(lookup):
+    lookup.return_value = None
+    complete = {"title": "T", "authors": [{"name": "A"}], "publish_date": "2020"}
+    metrics = MagicMock()
+    stage_incomplete_records_for_import([complete, *incomplete_books(2)], metrics)
+    assert [c.args for c in metrics.progress.call_args_list] == [(1, 3), (2, 3), (3, 3)]
+
+
+def test_stage_incomplete_records_gives_up_when_the_server_is_down(lookup):
+    lookup.side_effect = requests.ConnectionError()
+    with pytest.raises(RuntimeError, match="in a row failed"):
+        stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS + 5), MagicMock())
+    assert lookup.call_count == MAX_CONSECUTIVE_LOOKUP_ERRORS
+
+
+def test_stage_incomplete_records_keeps_going_when_errors_are_scattered(lookup):
+    lookup.side_effect = ([requests.Timeout()] * (MAX_CONSECUTIVE_LOOKUP_ERRORS - 1) + [None]) * 2
+    stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS * 2), MagicMock())
+
+
+def test_batch_import_counts_added_and_already_present():
+    pallet = json.dumps([{"BookSKUB": f"S{i}", "ISBN": "9780990697091"} for i in range(3)]).encode()
+    response = MagicMock(raw=io.BytesIO(pallet))
+    batch = MagicMock()
+    batch.add_items.return_value = 1
+    metrics = MagicMock()
+    with (
+        patch("scripts.promise_batch_imports.requests.get", return_value=response) as get,
+        patch("scripts.promise_batch_imports.stage_incomplete_records_for_import"),
+        patch("scripts.promise_batch_imports.Batch") as Batch,
+    ):
+        Batch.find.return_value = batch
+        assert batch_import("bwb_daily_pallets_2026-12-17", metrics) == 3
+    assert get.call_args.kwargs["timeout"] == (10, 60)
+    assert [c.args for c in metrics.inc.call_args_list] == [("added", 1), ("already_present", 2)]
+
+
+def test_find_promise_ids_defaults_to_the_past_week():
+    response = MagicMock()
+    response.json.return_value = {"response": {"docs": [{"identifier": "bwb_daily_pallets_2026-12-17"}]}}
+    with patch("scripts.promise_batch_imports.requests.get", return_value=response) as get:
+        assert find_promise_ids("") == ["bwb_daily_pallets_2026-12-17"]
+    assert "publicdate" in get.call_args.args[0]
+    assert get.call_args.kwargs["timeout"] == (10, 60)
+
+
+def test_write_pallet_dates(tmp_path):
+    ids = ["bwb_daily_pallets_2026-12-17", "bwb_daily_pallets_2026-12-16"]
+    out = tmp_path / "pallets"
+    with patch("scripts.promise_batch_imports.find_promise_ids", return_value=ids):
+        write_pallet_dates(None, str(out))
+    assert json.loads(out.read_text()) == ["2026-12-17", "2026-12-16"]
