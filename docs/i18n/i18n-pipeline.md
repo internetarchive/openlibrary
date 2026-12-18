@@ -1,8 +1,9 @@
 # i18n Translation Pipeline — which repo is authoritative
 
 > How Open Library's UI translations are stored, generated, and shipped to production. Companion:
-> [[i18n-rendering]] covers *how* a translated string reaches the page (Templetor, Jinja, the
-> `data-i18n` JS bridge); this page is *where translations live* and how they flow.
+> [i18n](i18n.md) covers how to write translatable strings and [i18n-rendering](i18n-rendering.md) the server-side internals; this page is *where translations live* and how they flow.
+
+**Don't edit `.po` files in openlibrary PRs.** New strings are translated in `openlibrary-i18n` after the PR merges.
 
 **Before editing a `.po` file, know which repo owns it.** Two repositories hold Open Library's
 translations, and which one you touch depends on what you are doing.
@@ -24,7 +25,8 @@ there silently fails.
 ## The live pipeline, end to end
 
 Four stages: **source strings change → the translation repo is notified → an AI job fills the gaps
-and self-merges → the result is baked into the deploy image.** Each is a real, linkable artifact.
+and self-merges → the result is baked into the deploy image.** Each is a real, linkable artifact. Item 4
+below is the instructions file the AI job in item 3 follows.
 
 1. **Strings are extracted to a template.** Open Library's source strings live in
    `openlibrary/i18n/messages.pot`. A pre-commit/CI hook (`generate-pot`) regenerates it, so after
@@ -66,10 +68,11 @@ and self-merges → the result is baked into the deploy image.** Each is a real,
    file; a pinned `I18N_REF` ships an exact, verified set. The baked set is recorded in the image at
    `openlibrary/i18n/openlibrary-i18n.txt` (ref + per-locale installed/kept).
 
-**Human contributions** come in through a shared self-hosted **Weblate** instance (openlibrary-i18n#116):
-contributors edit in a UI, which opens PRs on a `weblate/*` branch of `openlibrary-i18n` (never `main`,
-and outside `i18n/` so the AI pipeline neither auto-merges nor pauses on them). AI fills gaps; humans
-correct.
+**Human contributions** come in through a shared self-hosted **Weblate** instance at [openlibrary.org/translate](https://openlibrary.org/translate) (openlibrary-i18n#116):
+contributors edit in a UI, and Weblate opens a sync PR from the `weblate` branch of `openlibrary-i18n`
+(never `main`, and outside `i18n/` so the AI pipeline neither picks it up nor pauses on it).
+`weblate-review.yml` runs an AI abuse review plus file and deploy checks on that PR, then merges it
+automatically so Weblate is never left stuck. AI fills gaps; humans correct.
 
 ### Replicating this for another app (e.g. archive.org)
 
@@ -150,6 +153,8 @@ translations. A `make i18n-sync` or equivalent has to exist first.
 
 ## Plural entries — gotchas
 
+The browser uses the same `Plural-Forms` rule as the server, exposed as `window.OL_I18N_PLURAL_RULE`; see "Plurals" in [i18n](i18n.md).
+
 - **An empty plural form renders English, silently.** Babel's `write_mo` substitutes the English
   msgid for an empty form, so a partly-filled plural shows English at the n values whose form is
   empty. The AI run does not fill them: `_untranslated_from_catalog` uses `any(msg.string)`, so a
@@ -226,5 +231,6 @@ msgids in openlibrary's `messages.pot`. Exit codes: 0 clean, 1 gating findings, 
 
 ## See also
 
-- [[i18n-rendering]] — how strings get translated in templates and JS
-- [[README]] — index
+- [i18n](i18n.md) — how to write translatable strings (server and browser)
+- [i18n-rendering](i18n-rendering.md) — server-side internals
+- [README](../README.md) — index

@@ -12,13 +12,17 @@ from datetime import datetime
 
 import requests
 
-from openlibrary.core import db
+from openlibrary.core import db  # noqa: TID251
 from openlibrary.core.helpers import days_since
+from openlibrary.utils import server_timing
 
 logger = logging.getLogger("core.wikidata")
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/rest.php/wikibase/v1/entities/items/"
 WIKIDATA_CACHE_TTL_DAYS = 30
+# Wikimedia rate-limits clients whose User-Agent has no contact details to 10 requests a minute:
+# https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits
+WIKIDATA_USER_AGENT = f"OpenLibrary/1.0 (https://openlibrary.org/; openlibrary@archive.org) {requests.utils.default_user_agent()}"
 
 # TODO: Pull the icon, label, and base_url from wikidata itself
 SOCIAL_PROFILE_CONFIGS = [
@@ -194,9 +198,11 @@ def get_wikidata_entity(qid: str, bust_cache: bool = False, fetch_missing: bool 
 
 
 def _get_from_web(id: str) -> WikidataEntity | None:
-    headers = {"User-Agent": "OpenLibrary.org Wikidata Integration"}
+    headers = {"User-Agent": WIKIDATA_USER_AGENT}
     try:
-        response = requests.get(f"{WIKIDATA_API_URL}{id}", headers=headers)
+        with server_timing.timed("wikidata") as call:
+            response = requests.get(f"{WIKIDATA_API_URL}{id}", headers=headers)
+            call.failed = response.status_code >= 500
         response.raise_for_status()
         if response.status_code == 200:
             entity = WikidataEntity.from_dict(response=response.json(), updated=datetime.now())
@@ -234,18 +240,16 @@ def _get_from_cache(id: str) -> WikidataEntity | None:
 
 
 def _add_to_cache(entity: WikidataEntity) -> None:
-    # TODO: after we upgrade to postgres 9.5+ we should use upsert here
     oldb = db.get_db()
     json_data = entity.to_wikidata_api_json_format()
 
-    if _get_from_cache(entity.id):
-        return oldb.update(
-            "wikidata",
-            where="id=$id",
-            vars={"id": entity.id},
-            data=json_data,
-            updated=entity._updated,
-        )
-    else:
-        # We don't provide the updated column on insert because postgres defaults to the current time
-        return oldb.insert("wikidata", id=entity.id, data=json_data)
+    oldb.query(
+        """
+        INSERT INTO wikidata (id, data, updated)
+        VALUES ($id, $data, $updated)
+        ON CONFLICT (id) DO UPDATE SET
+            data = EXCLUDED.data,
+            updated = EXCLUDED.updated
+        """,
+        vars={"id": entity.id, "data": json_data, "updated": entity._updated},
+    )

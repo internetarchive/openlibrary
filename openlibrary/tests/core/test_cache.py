@@ -4,12 +4,11 @@ import time
 import pytest
 
 from openlibrary.core import cache
-from openlibrary.mocks import mock_memcache
 
 
-class Test_memcache_memoize:
+class TestBackgroundMemoize:
     def test_encode_args(self):
-        m = cache.memcache_memoize(None, key_prefix="foo")
+        m = cache.background_memoize(None, key_prefix="foo")
 
         assert m.encode_args([]) == ""
         assert m.encode_args(["a"]) == '"a"'
@@ -22,11 +21,11 @@ class Test_memcache_memoize:
         def foo():
             pass
 
-        m = cache.memcache_memoize(foo)
+        m = cache.background_memoize(foo)
         assert m.key_prefix[:4] == "foo_"
 
     def test_random_string(self):
-        m = cache.memcache_memoize(None, "foo")
+        m = cache.background_memoize(None, "foo")
         assert m._random_string(0) == ""
 
         s1 = m._random_string(1)
@@ -41,8 +40,7 @@ class Test_memcache_memoize:
         def square(x):
             return x * x
 
-        m = cache.memcache_memoize(square, key_prefix="square")
-        m._memcache = mock_memcache.Client([])
+        m = cache.background_memoize(square, key_prefix="square")
         return m
 
     def test_call(self):
@@ -61,7 +59,20 @@ class Test_memcache_memoize:
         m.update_async(20)
         m.join_threads()
 
-        assert m.memcache_get([20], {})[0] == 400
+        assert m.cache_get([20], {})[0] == 400
+        assert m.active_threads == {}
+
+    def test_contended_refresh_removes_thread_without_deleting_flag(self):
+        m = self.square_memoize()
+        flag = m.compute_key((20,), {}) + "/flag"
+        cache.valkey_cache.add(flag, "another worker")
+
+        m.update_async(20)
+        m.join_threads()
+
+        assert m.active_threads == {}
+        assert cache.valkey_cache.get(flag) == "another worker"
+        assert m.cache_get((20,), {}) is None
 
     def test_timeout(self, monkeytime):
         m = self.square_memoize()
@@ -76,6 +87,7 @@ class Test_memcache_memoize:
 
         time.sleep(0.01)
         assert m(10) == 100
+        m.join_threads()
         assert [s.calls, s.hits, s.updates, s.async_updates] == [3, 2, 1, 1]
 
     def test_delete(self):
@@ -86,7 +98,7 @@ class Test_memcache_memoize:
         assert m.stats.updates == 1
 
         # this should clear the cache and the next call should update the cache.
-        m.memcache_delete_by_args(10)
+        m.cache_delete_by_args(10)
         m(10)
 
         m(10)
@@ -94,26 +106,28 @@ class Test_memcache_memoize:
 
 
 class Test_memoize:
-    def teardown_method(self, method):
-        cache.memory_cache.clear()
+    @pytest.fixture(autouse=True)
+    def shared_cache(self, monkeypatch):
+        self.cache = cache.MemoryCache()
+        monkeypatch.setattr(cache, "shared_cache", lambda: self.cache)
 
     def get(self, key):
-        return cache.memory_cache.get(key)
+        return self.cache.get(key)
 
     def set(self, key, value):
-        cache.memory_cache.set(key, value)
+        self.cache.set(key, value)
 
     def test_signatures(self):
         def square(x):
             """Returns square x."""
             return x * x
 
-        msquare = cache.memoize(engine="memory", key="square")(square)
+        msquare = cache.memoize(key="square")(square)
         assert msquare.__name__ == square.__name__
         assert msquare.__doc__ == square.__doc__
 
     def test_cache(self):
-        @cache.memoize(engine="memory", key="square")
+        @cache.memoize(key="square")
         def square(x):
             return x * x
 
@@ -125,11 +139,11 @@ class Test_memoize:
         assert square(42) == 43
 
     def test_cache_with_tuple_keys(self):
-        @cache.memoize(engine="memory", key=lambda x: (str(x), "square"))
+        @cache.memoize(key=lambda x: (str(x), "square"))
         def square(x):
             return x * x
 
-        @cache.memoize(engine="memory", key=lambda x: (str(x), "double"))
+        @cache.memoize(key=lambda x: (str(x), "double"))
         def double(x):
             return x + x
 
@@ -149,7 +163,7 @@ class Test_memoize:
             """Returns async square x."""
             return x * x
 
-        msquare = cache.memoize(engine="memory", key="asquare")(asquare)
+        msquare = cache.memoize(key="asquare")(asquare)
 
         # Check that it is still a coroutine function
         assert inspect.iscoroutinefunction(msquare)
@@ -163,7 +177,7 @@ class Test_memoize:
         # We use a side_effect to prove the function isn't called on cache hits
         call_count = 0
 
-        @cache.memoize(engine="memory", key="asquare")
+        @cache.memoize(key="asquare")
         async def asquare(x):
             nonlocal call_count
             call_count += 1
@@ -190,7 +204,7 @@ class Test_memoize:
     async def test_async_tuple_keys(self):
         """Ensure async works with complex tuple keys."""
 
-        @cache.memoize(engine="memory", key=lambda x: (str(x), "async_val"))
+        @cache.memoize(key=lambda x: (str(x), "async_val"))
         async def get_val(x):
             return x + 1
 
@@ -209,11 +223,11 @@ class Test_memoize:
         This proves they can interoperate.
         """
 
-        @cache.memoize(engine="memory", key="parity_check")
+        @cache.memoize(key="parity_check")
         def sync_f(x):
             return x + 1
 
-        @cache.memoize(engine="memory", key="parity_check")
+        @cache.memoize(key="parity_check")
         async def async_f(x):
             return x + 1
 

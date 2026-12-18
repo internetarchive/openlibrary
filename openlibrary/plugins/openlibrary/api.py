@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from warnings import deprecated
 
 import web
+from starlette.concurrency import run_in_threadpool
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.infobase.client import ClientException
@@ -24,15 +25,15 @@ from openlibrary import accounts
 from openlibrary.accounts.model import (
     OpenLibraryAccount,  # noqa: F401 side effects may be needed
 )
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache, infobase_async
 from openlibrary.core.auth import ExpiredTokenError, HMACToken
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.models import Booknotes
 from openlibrary.core.observations import Observations
 from openlibrary.core.vendors import (
-    create_edition_from_amazon_metadata,
     get_amazon_metadata_async,
     get_betterworldbooks_metadata,
+    import_edition_from_amazon_metadata,
 )
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.code import can_write
@@ -47,42 +48,6 @@ if TYPE_CHECKING:
     from openlibrary.core.models import Work
 
 logger = logging.getLogger(__name__)
-
-
-class ratings:
-    @staticmethod
-    def get_ratings_summary(work_id):
-        from openlibrary.core.ratings import Ratings
-
-        if stats := Ratings.get_work_ratings_summary(work_id):
-            return {
-                "summary": {
-                    "average": stats["ratings_average"],
-                    "count": stats["ratings_count"],
-                    "sortable": stats["ratings_sortable"],
-                },
-                "counts": {
-                    "1": stats["ratings_count_1"],
-                    "2": stats["ratings_count_2"],
-                    "3": stats["ratings_count_3"],
-                    "4": stats["ratings_count_4"],
-                    "5": stats["ratings_count_5"],
-                },
-            }
-        else:
-            return {
-                "summary": {
-                    "average": None,
-                    "count": 0,
-                },
-                "counts": {
-                    "1": 0,
-                    "2": 0,
-                    "3": 0,
-                    "4": 0,
-                    "5": 0,
-                },
-            }
 
 
 @deprecated("migrated to fastapi")
@@ -114,10 +79,10 @@ class booknotes(delegate.page):
             return delegate.RawText(json.dumps({status: msg}), content_type="application/json")
 
         if i.notes is None:
-            Booknotes.remove(username, work_id, edition_id=edition_id)
+            Booknotes.remove_sync(username, work_id, edition_id=edition_id)
             return response("removed note")
 
-        Booknotes.add(username=username, work_id=work_id, notes=i.notes, edition_id=edition_id)
+        Booknotes.add_sync(username=username, work_id=work_id, notes=i.notes, edition_id=edition_id)
 
         if i.redir:
             raise web.seeother("/works/%s" % work_id)
@@ -125,20 +90,20 @@ class booknotes(delegate.page):
         return response("note added")
 
 
-def get_bookshelves_summary(work_id):
+async def get_bookshelves_summary(work_id):
     from openlibrary.core.models import Bookshelves
 
-    return {"counts": Bookshelves.get_work_summary(str(work_id))}
+    return {"counts": await Bookshelves.get_work_summary(str(work_id))}
 
 
-def process_work_bookshelves(username, work_id, bookshelf_id, edition_id=None, dont_remove=False):
+async def process_work_bookshelves(username, work_id, bookshelf_id, edition_id=None, dont_remove=False):
     from openlibrary.core.models import Bookshelves
 
     if bookshelf_id is None:
         return {"error": "Invalid bookshelf"}
 
     work_id_str = str(work_id)
-    current_status = Bookshelves.get_users_read_status_of_work(username, work_id_str)
+    current_status = await Bookshelves.get_users_read_status_of_work(username, work_id_str)
 
     try:
         bookshelf_id_val = int(bookshelf_id)
@@ -149,19 +114,16 @@ def process_work_bookshelves(username, work_id, bookshelf_id, edition_id=None, d
         return {"error": "Invalid bookshelf"}
 
     if ((not dont_remove) and bookshelf_id_val == current_status) or bookshelf_id_val == -1:
-        from openlibrary.core.bookshelves_events import BookshelvesEvents
-
-        work_bookshelf = Bookshelves.remove(
+        work_bookshelf = await Bookshelves.remove(
             username=username,
             work_id=work_id_str,
             bookshelf_id=str(current_status) if current_status else None,
         )
-        BookshelvesEvents.delete_by_username_and_work(username, work_id_str)
     else:
         from openlibrary.utils import extract_numeric_id_from_olid
 
         resolved_edition_id = int(extract_numeric_id_from_olid(edition_id)) if edition_id else None
-        work_bookshelf = Bookshelves.add(
+        work_bookshelf = await Bookshelves.add(
             username=username,
             bookshelf_id=str(bookshelf_id_val),
             work_id=work_id_str,
@@ -237,37 +199,28 @@ async def get_price_data_async(isbn: str, asin: str) -> dict[str, Any]:
     id_type_short: Literal["asin", "isbn"] = "asin" if asin else "isbn"
     id_ = asin or (normalize_isbn(isbn) or isbn)
 
-    metadata: dict = {
-        "amazon": await get_amazon_metadata_async(id_, id_type=id_type_short) or {},
+    amazon = await get_amazon_metadata_async(id_, id_type=id_type_short)
+    metadata: dict[str, Any] = {
+        "amazon": amazon or {},
         "betterworldbooks": {},
     }
     if id_type_short == "isbn":
         metadata["betterworldbooks"] = await get_betterworldbooks_metadata(id_)
 
-    # fetch book by isbn if it exists
-    # TODO: perform existing OL lookup by ASIN if supplied, if possible
-    id_type_long = "asin" if asin else "isbn_13" if len(id_) == 13 else "isbn_10"
-    matches = site.get().things(
-        {
-            "type": "/type/edition",
-            id_type_long: id_,
-        }
-    )
-
+    id_field = "asin" if asin else "isbn_13" if len(id_) == 13 else "isbn_10"
+    query = {"type": "/type/edition", id_field: id_}
+    matches = await infobase_async.things(query)
     book_key = matches[0] if matches else None
+    if not book_key and amazon and amazon.get("product_group") == "Book":
+        # One import per book across processes; recheck in case another request imported it while this one waited.
+        async with async_cache.cache.lock(f"price_edition_import:{id_field}:{id_}", expire=60, check_interval=0.2):
+            matches = await infobase_async.things(query)
+            book_key = matches[0] if matches else await run_in_threadpool(import_edition_from_amazon_metadata, amazon)
 
-    # if no OL edition for isbn, attempt to create
-    if (not book_key) and metadata.get("amazon"):
-        book_key = create_edition_from_amazon_metadata(id_, id_type=id_type_short)
-
-    # include ol edition metadata in response, if available
-    if book_key:
-        ed = site.get().get(book_key)
-        if ed:
-            metadata["key"] = ed.key
-            if getattr(ed, "ocaid"):  # noqa: B009
-                metadata["ocaid"] = ed.ocaid
-
+    if book_key and (edition := await infobase_async.get(book_key)):
+        metadata["key"] = book_key
+        if ocaid := edition.get("ocaid"):
+            metadata["ocaid"] = ocaid
     return metadata
 
 
@@ -337,7 +290,7 @@ class work_delete(delegate.page):
         offset = 0
 
         while True:
-            keys: list = web.ctx.site.things(
+            keys: list = site.get().things(
                 {
                     "type": "/type/edition",
                     "works": work.key,
@@ -362,7 +315,7 @@ class work_delete(delegate.page):
             else:
                 break
 
-        return web.ctx.site.get_many(all_keys, raw=True)
+        return site.get().get_many(all_keys, raw=True)
 
     def POST(self, work_id: str):
         if not can_write():
@@ -372,7 +325,7 @@ class work_delete(delegate.page):
 
         comment = web_input.get("comment")
 
-        work: Work = web.ctx.site.get(f"/works/{work_id}")
+        work: Work = site.get().get(f"/works/{work_id}")
         if work is None:
             return web.HTTPError(status="404 Not Found")
 
@@ -380,7 +333,7 @@ class work_delete(delegate.page):
         keys_to_delete: list = [el.get("key") for el in [*editions, work.dict()]]
         delete_payload: list[dict] = [{"key": key, "type": {"key": "/type/delete"}} for key in keys_to_delete]
 
-        web.ctx.site.save_many(delete_payload, comment, action="bulk-delete-books")
+        site.get().save_many(delete_payload, comment, action="bulk-delete-books")
         return delegate.RawText(
             json.dumps(
                 {
@@ -399,7 +352,7 @@ class bestbook_award:
     """
 
     @staticmethod
-    def process_bestbook_award(work_id, op, edition_key, topic, comment, username):
+    async def process_bestbook_award(work_id, op, edition_key, topic, comment, username):
         OPS = ["add", "remove", "update"]
         edition_id = edition_key and int(extract_numeric_id_from_olid(edition_key))
         errors = []
@@ -409,11 +362,11 @@ class bestbook_award:
                 if op in ["add", "update"]:
                     # Make sure the topic is free
                     if op == "update":
-                        Bestbook.remove(username, topic=topic)
-                        Bestbook.remove(username, work_id=work_id)
+                        await Bestbook.remove(username, topic=topic)
+                        await Bestbook.remove(username, work_id=work_id)
                     return {
                         "success": True,
-                        "award": Bestbook.add(
+                        "award": await Bestbook.add(
                             username=username,
                             work_id=work_id,
                             edition_id=edition_id or None,
@@ -425,7 +378,7 @@ class bestbook_award:
                     # Remove any award this patron has given this work_id
                     return {
                         "success": True,
-                        "rows": Bestbook.remove(username, work_id=work_id),
+                        "rows": await Bestbook.remove(username, work_id=work_id),
                     }
                 else:
                     errors.append(f"Invalid op {op}: valid ops are {OPS}")
@@ -633,11 +586,11 @@ class opds_home(delegate.page):
             if is_bot():
                 key += ".bot"
 
-            mc = cache.memcache_memoize(build_homepage, key, timeout=five_minutes, prethread=caching_prethread())
+            mc = cache.background_memoize(build_homepage, key, timeout=five_minutes, prethread=caching_prethread())
             page = mc()
 
             if not page:
-                mc.memcache_delete_by_args()
+                mc.cache_delete_by_args()
                 mc()
 
             return page
@@ -676,13 +629,13 @@ class unlink_ia_ol(delegate.page):
         ocaid, _ts = parts
 
         # Fetch affected editions
-        edition_keys = web.ctx.site.things({"type": "/type/edition", "ocaid": ocaid})
-        edition_keys.extend(web.ctx.site.things({"type": "/type/edition", "source_records": f"ia:{ocaid}"}))
+        edition_keys = site.get().things({"type": "/type/edition", "ocaid": ocaid})
+        edition_keys.extend(site.get().things({"type": "/type/edition", "source_records": f"ia:{ocaid}"}))
         edition_keys = list(set(edition_keys))
         if not edition_keys:
             raise web.HTTPError("404 Not Found", {"Content-Type": "application/json"})
 
-        editions = web.ctx.site.get_many(edition_keys)
+        editions = site.get().get_many(edition_keys)
         logger.info(f"Disassociating {ocaid} from the following editions: {', '.join(edition_keys)}")
 
         # Update records
@@ -710,7 +663,7 @@ class unlink_ia_ol(delegate.page):
             del data["source_records"]
         with accounts.RunAs("ImportBot"):
             web.ctx.ip = web.ctx.ip or "127.0.0.1"
-            web.ctx.site.save(
+            site.get().save(
                 data,
                 comment or DEFAULT_UNLINK_COMMENT,
                 action="edit-edition-ocaid",

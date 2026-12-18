@@ -7,17 +7,19 @@ and parsing request data for both web.py and FastAPI frameworks.
 
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote
 
 import web
 
-from infogami import config
 from infogami.utils import delegate
 from infogami.utils.delegate import create_site
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 if TYPE_CHECKING:
     from fastapi import Request
@@ -48,67 +50,128 @@ req_context: ContextVar[RequestContextVars] = ContextVar("req_context")
 # TODO: Create an async and stateless version of site so we don't have to do this
 site: ContextVar[Site] = ContextVar("site")
 
+# Each request owns a fresh set; copied worker/task contexts share that set.
+rendered_keys: ContextVar[set[str] | None] = ContextVar("rendered_keys", default=None)
 
-# Keep in sync with scripts/obfi.sh (obfi_grep_bots) and docker/web_nginx.conf ($is_sus_user_agent).
-# cdrini to DRY obfi.sh side.
-USER_AGENT_BOTS = [
-    "360spider",
-    "ahrefsbot",
-    "amazonbot",
-    "applebot",
-    "baiduspider",
-    "behloolbot",
-    "bingbot",
-    "brightbot",
-    "bytespider",
-    "buzzbot",
-    "claudebot",
-    "coccocbot",
-    "dataforseobot",
-    "discordbot",
-    "donkeybot",
-    "dotbot",
-    "dubbotbot",
-    "equellaurlbot",
-    "femtosearchbot",
-    "focuseekbot",
-    "googlebot",
-    "gptbot",
-    "iaskbot",
-    "icc-crawler",
-    "kazbtbot",
-    "laserlikebot",
-    "linkdexbot",
-    "meta-externalagent",
-    "mj12bot",
-    "mojeekbot",
-    "monsidobot",
-    "musobot",
-    "nsrbot",
-    "paperlibot",
-    "parsijoobot",
-    "perplexitybot",
-    "petalbot",
-    "pinterestbot",
-    "qwantbot",
-    "redditbot",
-    "semanticscholarbot",
-    "semrushbot",
-    "seznambot",
-    "sputnikbot",
-    "startmebot",
-    "tiktokspider",
-    "toutiaospider",
-    "ttspider",
-    "uptimerobot",
-    "yandex.com/bots",
-    "yandexaccessibilitybot",
-    "yandexbot",
-    "yandexmobilebot",
-    "yandexrenderresourcesbot",
-    "yoozbot",
-    "yoozbotadsbot",
-]
+
+@dataclass
+class Visitor:
+    """Who made the request, for the ``visitor`` label of the request metrics.
+    Mutable, so a worker thread or task running the route can mark the user a librarian."""
+
+    user_key: str | None  # None without a valid session cookie
+    is_librarian: bool = False  # set by User.is_librarian_or_higher(), which every HTML page's header calls
+    is_bot: bool = False  # RequestContextVars.is_bot
+    ai_agent: str | None = None  # a key of AI_AGENT_KINDS
+
+    @property
+    def label(self) -> Literal["anonymous", "bot", "logged_in", "librarian"]:
+        """``bot`` is a logged-out request ``is_bot`` flags, the rule that also keeps it out of Matomo.
+        ``logged_in`` means logged in but not a librarian; ``librarian`` is librarian or higher."""
+        if not self.user_key:
+            return "bot" if self.is_bot else "anonymous"
+        return "librarian" if self.is_librarian else "logged_in"
+
+
+visitor: ContextVar[Visitor | None] = ContextVar("visitor", default=None)
+
+
+def _visitor(cookie_value: str | None, is_bot: bool, user_agent: str | None = None) -> Visitor:
+    """The visitor for a session cookie. Only checks the cookie's signature; looks nothing up."""
+    from openlibrary.fastapi.auth import authenticate_user_from_cookie  # noqa: PLC0415
+
+    user = authenticate_user_from_cookie(cookie_value)
+    return Visitor(user_key=user.user_key if user else None, is_bot=is_bot, ai_agent=ai_agent(user_agent))
+
+
+USER_AGENT_BOTS = [line for line in Path(__file__).with_name("bot_user_agents.txt").read_text().splitlines() if line and not line.startswith("#")]
+
+
+# AI agent -> kind: ``user`` is a fetch a person triggered, ``search`` an AI search indexer, ``training`` a training crawler
+AI_AGENT_KINDS: dict[str, Literal["user", "search", "training"]] = {
+    **dict.fromkeys(
+        (
+            "chatgpt-user",
+            "claude-user",
+            "perplexity-user",
+            "mistralai-user",
+            "duckassistbot",
+            "meta-externalfetcher",
+            "amzn-user",
+            "kimi-user",
+            "google-agent",
+            "googleagent-urlcontext",
+            "google-notebooklm",
+            "gemini-deep-research",
+            "claude-agent",
+            "shap-user",
+            "opencode-user",
+            "cohere-ai",
+            "manus-user",
+            "exauser",
+            "diffbot-user",
+            "kagi-fetcher",
+            "tongyibot",
+            "yiyanbot",
+        ),
+        "user",
+    ),
+    **dict.fromkeys(
+        (
+            "oai-searchbot",
+            "claude-searchbot",
+            "perplexitybot",
+            "keenablebot",
+            "azureai-searchbot",
+            "amzn-searchbot",
+            "mistralai-index",
+            "grokbot",
+            "kimi-searchbot",
+            "exasearchbot",
+            "youbot",
+            "shapbot",
+        ),
+        "search",
+    ),
+    **dict.fromkeys(
+        (
+            "gptbot",
+            "claudebot",
+            "ccbot",
+            "meta-externalagent",
+            "amazonbot",
+            "applebot",
+            "bytespider",
+            "google-cloudvertexbot",
+            "elevenlabscrawler",
+            "hyspider",
+            "deepseekbot",
+            "mistralai-training",
+            "cohere-training-data-crawler",
+        ),
+        "training",
+    ),
+}
+_AI_AGENT_ALIASES = {"googleagent": "google-agent", "grok-bot": "grokbot"}
+# Longest tokens first, so a token that begins with another one (``googleagent-urlcontext``) wins.
+# A token preceded by a letter, digit, "." or "-", or followed by a letter or digit, is another tool's name (``cursor-grokbot``, ``ClaudeBotX``).
+_AI_AGENT = re.compile(
+    r"(?<![a-z0-9.\-])(" + "|".join(re.escape(name) for name in sorted([*AI_AGENT_KINDS, *_AI_AGENT_ALIASES], key=len, reverse=True)) + ")(?![a-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def ai_agent(user_agent: str | None) -> str | None:
+    """The AI agent (a key of ``AI_AGENT_KINDS``) a User-Agent names, or None.
+
+    >>> ai_agent("Mozilla/5.0 AppleWebKit/537.36; compatible; GPTBot/1.2; +https://openai.com/gptbot")
+    'gptbot'
+    >>> ai_agent("Mozilla/5.0 (Macintosh) Firefox/120.0")
+    """
+    if user_agent and (match := _AI_AGENT.search(user_agent)):
+        name = match[1].lower()
+        return _AI_AGENT_ALIASES.get(name, name)
+    return None
 
 
 def _compute_is_recognized_bot(user_agent: str) -> bool:
@@ -194,6 +257,8 @@ def set_context_from_legacy_web_py() -> None:
     )
 
     site.set(web.ctx.site)
+    rendered_keys.set(set())
+    visitor.set(_visitor(web.cookies().get(LOGIN_COOKIE_NAME), is_bot, web.ctx.env.get("HTTP_USER_AGENT")))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=web.ctx.env.get("HTTP_X_FORWARDED_FOR"),
@@ -212,7 +277,7 @@ def set_context_from_legacy_web_py() -> None:
 def caching_prethread():
     """Return a callback that re-establishes request context on a worker thread.
 
-    Memcache-memoized fetches (homepage, carousels, featured subjects, cached
+    Background-memoized fetches (homepage, carousels, featured subjects, cached
     macros) can be computed on a background thread where the `web.ctx.*` globals
     are stale or unset. The returned callback copies the language, host, and bot
     flag captured on the main thread onto the worker thread before the fetch runs.
@@ -249,17 +314,20 @@ def set_context_from_fastapi(request: Request) -> None:
     provider_pref = request.query_params.get("providerPref")
 
     # Compute is_bot once during request setup
+    is_recognized_bot = _compute_is_recognized_bot(user_agent=request.headers.get("User-Agent", ""))
     is_bot = _compute_is_bot(
         user_agent=request.headers.get("User-Agent"),
         hhcl=request.headers.get("X-HHCL"),
     )
 
     s = create_site()
-    cookie_name = config.get("login_cookie_name", "session")
+    cookie_name = LOGIN_COOKIE_NAME
     if cookie_value := request.cookies.get(cookie_name):
         s._conn.set_auth_token(unquote(cookie_value))
 
     site.set(s)
+    rendered_keys.set(set())
+    visitor.set(_visitor(cookie_value, is_bot, request.headers.get("User-Agent")))
     req_context.set(
         RequestContextVars(
             x_forwarded_for=request.headers.get("X-Forwarded-For"),
@@ -268,6 +336,7 @@ def set_context_from_fastapi(request: Request) -> None:
             solr_editions=solr_editions,
             print_disabled=bool(request.cookies.get("pd", False)),
             sfw=bool(request.cookies.get("sfw", "")),
+            is_recognized_bot=is_recognized_bot,
             is_bot=is_bot,
             provider_pref=provider_pref,
         )
@@ -323,6 +392,21 @@ def get_provider_pref() -> str | None:
         return req_context.get().provider_pref
     except LookupError:
         return None
+
+
+def get_print_disabled() -> bool:
+    """Whether the patron has the print-disabled (``pd``) cookie.
+
+    Reads the unified request context so it works under both web.py and
+    FastAPI. FastAPI has no ``web.ctx``, so ``web.cookies()`` there returns
+    nothing; going through ``req_context`` is what keeps print-disabled
+    patrons eligible for Special Access on FastAPI-rendered partials.
+    Defaults to False outside a request (scripts, cron).
+    """
+    try:
+        return req_context.get().print_disabled
+    except LookupError:
+        return False
 
 
 def get_request_lang() -> str:

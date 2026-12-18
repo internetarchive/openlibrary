@@ -49,6 +49,8 @@ def test_create_list_doc(wildcard):
         ("https://evil.example/path", False),
         ("//evil.example/path", False),
         ("/\\evil.example/path", False),
+        ("\\evil.example/path", False),
+        ("javascript:alert(1)", False),
         ("", False),
     ],
 )
@@ -172,13 +174,35 @@ class TestGoodReadsImport:
         assert books == self.expected_books
         assert books_wo_isbns == self.expected_books_wo_isbns
 
-    @pytest.mark.xfail
     def test_process_goodreads_csv_with_bytes(self):
-        # Note: In Python2, reading data as bytes returns a string, which should
-        # also be supported by account.process_goodreads_csv()
         books, books_wo_isbns = account.process_goodreads_csv(web.storage({"csv": self.csv_data}))
         assert books == self.expected_books
         assert books_wo_isbns == self.expected_books_wo_isbns
+
+    def test_process_goodreads_csv_rejects_missing_upload(self):
+        with pytest.raises(account.GoodreadsCSVError):
+            account.process_goodreads_csv(web.storage({"csv": {}}))
+
+    @pytest.mark.parametrize("csv_data", ["", "Title,Author\nA book,An author\n"])
+    def test_process_goodreads_csv_rejects_empty_or_incompatible_csv(self, csv_data):
+        with pytest.raises(account.GoodreadsCSVError):
+            account.process_goodreads_csv(web.storage({"csv": csv_data}))
+
+    def test_process_goodreads_csv_rejects_rows_missing_columns(self):
+        csv_data = "ISBN,ISBN13,Book Id\n12345\n"
+        with pytest.raises(account.GoodreadsCSVError):
+            account.process_goodreads_csv(web.storage({"csv": csv_data}))
+
+    def test_process_goodreads_csv_rejects_oversized_upload_before_reading(self):
+        class OversizedUpload:
+            size = account.MAX_GOODREADS_CSV_SIZE + 1
+
+            @property
+            def value(self):
+                pytest.fail("Oversized upload should be rejected before reading its content")
+
+        with pytest.raises(account.GoodreadsCSVError):
+            account.process_goodreads_csv(web.storage({"csv": OversizedUpload()}))
 
 
 # --- account_verify.GET ---
@@ -354,6 +378,35 @@ class TestAccountLoginRedirect:
         mock_web.seeother.assert_called_with("/account/books")
 
 
+class TestAccountLoginOtpRedeemRedirect:
+    """The redirect returned by /account/login/otp/redeem is navigated to by the
+    OTP login component, so it must stay on this site."""
+
+    @pytest.mark.parametrize(
+        ("redirect", "expected"),
+        [
+            ("/works/OL1W", "/works/OL1W"),
+            ("/\\evil.example", "/account/books"),
+            ("//evil.example", "/account/books"),
+            ("https://evil.example", "/account/books"),
+            ("/account/login", "/account/books"),
+            ("", "/account/books"),
+        ],
+    )
+    @mock.patch("openlibrary.plugins.upstream.account._set_login_cookies")
+    @mock.patch("openlibrary.plugins.upstream.account.OpenLibraryAccount")
+    @mock.patch("openlibrary.plugins.upstream.account.audit_accounts")
+    @mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_redirect_is_sanitized(self, mock_web, mock_ia, mock_audit, mock_ol_account, mock_set_cookies, redirect, expected):
+        mock_web.ctx.env = {}
+        mock_web.input.return_value = web.storage(email="test@example.com", otp="123456", redirect=redirect)
+        mock_ia.redeem_otp.return_value = {"success": True, "values": {"s3": {"access": "a", "secret": "s"}}}
+        mock_audit.return_value = {"ia_email": "test@example.com"}
+        result = account.account_login_otp_redeem().POST()
+        assert json.loads(result.rawtext) == {"success": True, "redirect": expected}
+
+
 class TestOtpServiceS3Auth:
     """Tests for S3 key validation on /account/otp/issue and /account/otp/redeem."""
 
@@ -457,8 +510,8 @@ class TestOtpFailuresAreVisible:
     These endpoints used to answer `200 {"error": ...}` for every failure. A 200
     is not an exception, so Sentry never saw one; it is not an error status, so
     request logs and the load balancer did not flag it either. Requests also fan
-    across ol-web0..3 behind haproxy, so with nothing logged there was no way to
-    tell which head served a call or why it refused.
+    across many web pods, so with nothing logged there was no way to tell which
+    pod served a call or why it refused.
     """
 
     def _env(self, **extra):

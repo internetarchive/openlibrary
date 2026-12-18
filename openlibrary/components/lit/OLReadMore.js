@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import './OlIcon.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 /**
  * OLReadMore - A web component for expandable/collapsible content
@@ -72,7 +73,7 @@ export class OLReadMore extends LitElement {
             position: relative;
             color: var(--ol-readmore-link-color);
             font-family: inherit;
-            font-weight: 500;
+            font-weight: var(--font-weight-medium);
             text-align: center;
             width: 100%;
             padding: var(--spacing-inset-lg) var(--spacing-md) var(--spacing-md) var(--spacing-md);
@@ -128,7 +129,7 @@ export class OLReadMore extends LitElement {
         }
 
         .toggle-btn.small {
-            font-size: 12px;
+            font-size: var(--font-size-label-medium);
             padding-top: var(--spacing-inset-md);
             padding-bottom: var(--spacing-inset-sm);
         }
@@ -137,8 +138,8 @@ export class OLReadMore extends LitElement {
     constructor() {
         super();
         this.maxHeight = '80px';
-        this.moreText = 'Read More';
-        this.lessText = 'Read Less';
+        this.moreText = _('Read More');
+        this.lessText = _('Read Less');
         this.backgroundColor = null;
         this.labelSize = 'medium';
         this._expanded = false;

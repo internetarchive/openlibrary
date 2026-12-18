@@ -1,10 +1,9 @@
 """Lists implementation."""
 
 import json
-import random
 from collections.abc import Generator
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from urllib.parse import parse_qs
 
 import web
@@ -17,7 +16,7 @@ from infogami.utils import delegate
 from infogami.utils.app import find_mode
 from infogami.utils.view import public, query_param, render_template, require_login, safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.core import cache, formats
+from openlibrary.core import cache, formats, infobase_async
 from openlibrary.core.lending import get_availabilities
 from openlibrary.core.lists.model import (
     AnnotatedSeedDict,
@@ -25,6 +24,7 @@ from openlibrary.core.lists.model import (
     SeedSubjectString,
     Series,
     ThingReferenceDict,
+    patron_showcase_cache_key,
 )
 from openlibrary.core.lists.model import Seed as ListSeed
 from openlibrary.core.models import (
@@ -187,14 +187,6 @@ class SpamListError(ValueError):
     """Raised when a list is detected as spam."""
 
 
-class lists_home(delegate.page):
-    path = "/lists"
-
-    def GET(self):
-        delegate.context.setdefault("cssfile", "lists")
-        return render_template("lists/home")
-
-
 SeedType = Literal["subject", "author", "work", "edition"]
 
 
@@ -251,7 +243,7 @@ def evict_user_lists(user_key: str) -> None:
 
     The infobase edit hook evicts the same entry, but not reliably in every environment.
     """
-    cache.memcache_cache.delete("d" + user_key)
+    cache.shared_cache().delete("d" + user_key)
 
 
 @public
@@ -259,7 +251,7 @@ def get_user_lists(seed_info):
     user = get_current_user()
     if not user:
         return []
-    # The default limit is the memcached path; the list write paths below evict it.
+    # The default limit is the cached path; the list write paths below evict it.
     user_lists = user.get_lists(sort=True)
     seed = seed_info["seed"] if seed_info else None
     return [get_list_data(user_list, seed, include_cover_url=False) for user_list in user_lists]
@@ -267,9 +259,9 @@ def get_user_lists(seed_info):
 
 @public
 def convert_list(list):
-    site = web.ctx.site
-    data = site._load(list)
-    newList = List(site, list, data)
+    _site = site.get()
+    data = _site._load(list)
+    newList = List(_site, list, data)
     return newList
 
 
@@ -302,13 +294,13 @@ class lists(delegate.page):
 
     def get_doc(self, key):
         if key.startswith("/subjects/"):
-            s = subjects.get_subject(key)
+            s = subjects.get_subject(key, request_label="SUBJECT_LISTS")
             if s.work_count > 0:
                 return s
             else:
                 return None
         else:
-            return web.ctx.site.get(key)
+            return site.get().get(key)
 
 
 class lists_edit(delegate.page):
@@ -321,14 +313,14 @@ class lists_edit(delegate.page):
             return web.badrequest("Invalid URL.")
 
         key = (user_key or "") + f"/{list_type_plural}/{list_id}"
-        if not web.ctx.site.can_write(key):
+        if not site.get().can_write(key):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
                 f"Permission denied to edit {key}.",
             )
 
-        lst = cast(List | None, web.ctx.site.get(key))
+        lst = cast(List | None, site.get().get(key))
         if lst is None:
             raise web.notfound()
         return render_template("type/list/edit", lst, list_type=list_type, new=False)
@@ -336,7 +328,7 @@ class lists_edit(delegate.page):
     def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"], list_id: str | None):  # type: ignore[override]
         list_key = (user_key or "") + f"/{list_type_plural}/{list_id or ''}"
 
-        if not web.ctx.site.can_write(list_key):
+        if not site.get().can_write(list_key):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
@@ -353,7 +345,7 @@ class lists_edit(delegate.page):
 
         # Creating a new list
         if not list_id:
-            list_num = web.ctx.site.seq.next_value("list")
+            list_num = site.get().seq.next_value("list")
             list_key += f"OL{list_num}L"
             list_record.key = list_key
 
@@ -369,12 +361,12 @@ class lists_edit(delegate.page):
 
             works_to_remove: set[str] = set()
             if list_id:
-                old_series = cast(Series, web.ctx.site.get(list_key))
+                old_series = cast(Series, site.get().get(list_key))
                 works_to_remove = {seed.key for seed in old_series.get_seeds() if seed.key not in work_key_to_list_seed}
 
             works = cast(
                 list[Work],
-                web.ctx.site.get_many(list(work_key_to_list_seed) + list(works_to_remove)),
+                site.get().get_many(list(work_key_to_list_seed) + list(works_to_remove)),
             )
             for work in works:
                 if work.key in works_to_remove:
@@ -404,7 +396,7 @@ class lists_edit(delegate.page):
                 records_to_save.append(cast(dict, work.dict()))
 
         action = "create-series" if list_type_plural == "series" else "create-list"
-        web.ctx.site.save_many(
+        site.get().save_many(
             records_to_save,
             action=action,
             comment=web.input(_comment="")._comment or None,
@@ -445,14 +437,20 @@ class lists_add(delegate.page):
             # Not allowed to have user-specific series
             return web.badrequest("Invalid URL.")
 
-        if user_key and not web.ctx.site.can_write(user_key):
+        if user_key and not site.get().can_write(user_key):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
                 f"Permission denied to edit {user_key}.",
             )
         list_record = ListRecord.from_input()
-        return render_template("type/list/edit", list_record, list_type=list_type, new=True)
+        return render_template(
+            "type/list/edit",
+            list_record,
+            list_type=list_type,
+            new=True,
+            community=list_type == "list" and not user_key,
+        )
 
     def POST(self, user_key: str | None, list_type_plural: Literal["lists", "series"]):  # type: ignore[override]
         return lists_edit().POST(user_key, list_type_plural, None)
@@ -467,9 +465,8 @@ class lists_delete:
 
     @staticmethod
     def process_delete(doc, key: str):
-        # Deletes list preview from memcache, if it exists
-        cache_key = "core.patron_lists.%s" % web.safestr(doc.key)
-        cache.memcache_cache.delete(cache_key)
+        # Deletes list preview from Valkey, if it exists
+        cache.shared_cache().delete(patron_showcase_cache_key(doc.key))
 
         delete_doc = {"key": key, "type": {"key": "/type/delete"}}
         site.get().save(delete_doc, action="delete-list", comment="Deleted list.")
@@ -524,7 +521,7 @@ class lists_json:
         query_path: str | None = None,
     ) -> dict | None:
         if path.startswith("/subjects/"):
-            doc = subjects.get_subject(path)
+            doc = subjects.get_subject(path, request_label="SUBJECT_LISTS")
         else:
             doc = site.get().get(path)
 
@@ -667,7 +664,7 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
     if not seeds:
         return []
 
-    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True)
+    solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True, request_label="LIST_SEEDS")
     first_edition = {key: work_doc["editions"]["docs"][0] for key, work_doc in solr_works.items() if work_doc and work_doc.get("editions", {}).get("docs")}
 
     def doc_for(seed: ListSeed) -> dict | Thing | None:
@@ -685,6 +682,20 @@ def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
         availability = availabilities.get(av_doc["key"]) if av_doc else None
         items.append(ResolvedListItem(seed=seed, doc=doc, availability=availability))
     return items
+
+
+def sort_list_seeds(seeds: list[ListSeed], sort: str | None) -> list[ListSeed]:
+    """Reorder list seeds for display; unknown sorts preserve list order."""
+    if sort == "added":
+        return seeds[::-1]
+    if sort == "title":
+        books = [seed for seed in seeds if seed.type in ("work", "edition")]
+        others = [seed for seed in seeds if seed.type not in ("work", "edition")]
+        # str(): legacy records can hold a non-string title.
+        return sorted(books, key=lambda seed: utils.strip_accents(str(seed.title)).casefold()) + others
+    if sort == "last_modified":
+        return h.safesort(seeds, reverse=True, key=lambda seed: seed.last_update)
+    return seeds
 
 
 class list_view(delegate.page):
@@ -727,10 +738,11 @@ class list_view(delegate.page):
             web.redirect(lst.location)
 
         page = safeint(query_param("page"), 1) - 1
-        sort = query_param("sort", None)
+        # A series always stays in volume order.
+        sort = None if lst.type.key == "/type/series" else query_param("sort", None)
         page_size = LIST_VIEW_PAGE_SIZE
 
-        seeds = lst.get_seeds(sort=(sort == "last_modified"), resolve_redirects=True)
+        seeds = sort_list_seeds(lst.get_seeds(resolve_redirects=True), sort)
         page_seeds = seeds[page * page_size : page * page_size + page_size]
         items = _resolve_list_view_items(page_seeds)
 
@@ -909,7 +921,7 @@ class lists_embed(delegate.page):
     path = r"((?:/people/[^/]+)?/(?:lists|series)/OL\d+L)/embed"
 
     def GET(self, key):
-        doc = web.ctx.site.get(key)
+        doc = site.get().get(key)
         if doc is None or doc.type.key != "/type/list":
             raise web.notfound()
         return render_template("type/list/embed", doc)
@@ -919,7 +931,7 @@ class export(delegate.page):
     path = r"((?:/people/[^/]+)?/(?:lists|series)/OL\d+L)/export"
 
     def GET(self, key):
-        lst = cast(List | None, web.ctx.site.get(key))
+        lst = cast(List | None, site.get().get(key))
         if not lst:
             raise web.notfound()
 
@@ -996,8 +1008,9 @@ class export(delegate.page):
         return export_data
 
     def make_doc(self, rawdata):
-        data = web.ctx.site._process_dict(common.parse_query(rawdata))
-        doc = client.create_thing(web.ctx.site, data["key"], data)
+        _site = site.get()
+        data = _site._process_dict(common.parse_query(rawdata))
+        doc = client.create_thing(_site, data["key"], data)
         return doc
 
 
@@ -1005,7 +1018,7 @@ class feeds(delegate.page):
     path = r"((?:/people/[^/]+)?/lists/OL\d+L)/feeds/(updates).(atom)"
 
     def GET(self, key, name, fmt):
-        lst = cast(List | None, web.ctx.site.get(key))
+        lst = cast(List | None, site.get().get(key))
         if lst is None:
             raise web.notfound()
         text = getattr(self, "GET_" + name + "_" + fmt)(lst)
@@ -1020,99 +1033,7 @@ def setup():
     pass
 
 
-def _get_recently_modified_lists(limit, offset=0):
-    """Returns the most recently modified lists as list of dictionaries.
-
-    This function is memoized for better performance.
-    """
-    # this function is memozied with background=True option.
-    # web.ctx must be initialized as it won't be available to the background thread.
-    if "env" not in web.ctx:
-        delegate.fakeload()
-
-    keys = web.ctx.site.things(
-        {
-            "type": "/type/list",
-            "sort": "-last_modified",
-            "limit": limit,
-            "offset": offset,
-        }
-    )
-    lists = web.ctx.site.get_many(keys)
-
-    return [lst.dict() for lst in lists]
-
-
-def get_cached_recently_modified_lists(limit, offset=0):
-    f = cache.memcache_memoize(
-        _get_recently_modified_lists,
-        key_prefix="lists.get_recently_modified_lists",
-        timeout=0,
-    )  # dateutil.HALF_HOUR_SECS)
-    return f(limit, offset=offset)
-
-
-def _preload_lists(lists):
-    """Preloads all referenced documents for each list.
-    List can be either a dict of a model object.
-    """
-    keys = set()
-
-    for xlist in lists:
-        if not isinstance(xlist, dict):
-            xlist = xlist.dict()
-
-        owner = xlist["key"].rsplit("/lists/", 1)[0]
-        if owner:
-            keys.add(owner)
-
-        for seed in xlist.get("seeds", []):
-            if isinstance(seed, dict) and "key" in seed:
-                keys.add(seed["key"])
-
-    web.ctx.site.get_many(list(keys))
-
-
-def _get_active_lists_in_random(limit=20, preload=True):
-    if "env" not in web.ctx:
-        delegate.fakeload()
-
-    lists = []
-    offset = 0
-
-    while len(lists) < limit:
-        result = get_cached_recently_modified_lists(limit * 5, offset=offset)
-        if not result:
-            break
-
-        offset += len(result)
-        # ignore lists with 4 or less seeds
-        lists += [xlist for xlist in result if len(xlist.get("seeds", [])) > 4]
-
-    if len(lists) > limit:
-        lists = random.sample(lists, limit)
-
-    if preload:
-        _preload_lists(lists)
-
-    return lists
-
-
-@public
-def get_active_lists_in_random(limit=20, preload=True):
-    f = cache.memcache_memoize(
-        _get_active_lists_in_random,
-        key_prefix="lists.get_active_lists_in_random",
-        timeout=0,
-    )
-    lists = f(limit=limit, preload=preload)
-    # convert rawdata into models.
-    return [web.ctx.site.new(xlist["key"], xlist) for xlist in lists]
-
-
-async def get_lists_async(keys: list[str]):
-    # Fetches and caches the lists through Solr, rather than through the DB.
-    from openlibrary.core.lists.model import List
+async def get_lists_async(keys: list[str]) -> list[dict[str, Any]]:
     from openlibrary.plugins.worksearch.code import run_solr_query_async
     from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
 
@@ -1127,9 +1048,9 @@ async def get_lists_async(keys: list[str]):
         sort="last_modified desc",
         request_label="LIST_CAROUSEL",
     )
-    lists = cast(list[List], site.get().get_many([doc["key"] for doc in response.docs]))
-
-    return [get_list_data(lst, None, include_cover_url=False) for lst in lists]
+    list_keys = [doc["key"] for doc in response.docs]
+    documents = await infobase_async.get_many(list_keys)
+    return [documents[key] for key in list_keys if key in documents and documents[key]["type"]["key"] in ("/type/list", "/type/series")]
 
 
 class lists_preview(delegate.page):

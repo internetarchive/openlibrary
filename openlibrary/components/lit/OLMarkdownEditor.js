@@ -1,12 +1,16 @@
 import { LitElement, html, css } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import './OlIcon.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 /**
  * A WYSIWYG markdown editor built on Tiptap.
  *
  * Syncs its output to a hidden target element (textarea or input) identified by `target-id`.
  * The target element must exist in the DOM before the editor connects.
+ *
+ * Put constraints such as `required` on the target, not the editor. The browser can't
+ * show a message on a hidden control, so the editor shows it inline and takes focus.
  *
  * @element ol-markdown-editor
  *
@@ -66,6 +70,7 @@ export class OLMarkdownEditor extends LitElement {
         showImagePopover: { state: true },
         imageUrlValue: { state: true },
         _errorMsg: { state: true },
+        _invalidMessage: { state: true },
         showOverflowMenu: { state: true },
         showSource: { state: true },
         enableHtmlBlock: { type: Boolean, attribute: 'enable-html-block' },
@@ -131,17 +136,17 @@ export class OLMarkdownEditor extends LitElement {
             outline: none;
             flex-grow: 1;
             font-family: var(--font-family-body);
-            font-size: var(--font-size-body, 0.875rem);
+            font-size: var(--font-size-body-medium);
             line-height: var(--line-height-body);
         }
 
         .editor-input .tiptap h1 {
-            font-size: var(--font-size-h1, 1.5rem);
+            font-size: var(--font-size-headline-medium);
             margin: 0 0 0.5em;
         }
 
         .editor-input .tiptap h2 {
-            font-size: var(--font-size-h2, 1.25rem);
+            font-size: var(--font-size-headline-small);
             margin: 0 0 0.45em;
         }
 
@@ -180,9 +185,9 @@ export class OLMarkdownEditor extends LitElement {
             padding: 4px 8px;
             background: var(--color-surface-header);
             border-bottom: 1px dashed var(--color-border-muted);
-            font-size: 0.7rem;
+            font-size: var(--font-size-label-small);
             font-family: monospace;
-            font-weight: 600;
+            font-weight: var(--font-weight-semibold);
             color: var(--color-text);
         }
 
@@ -192,7 +197,7 @@ export class OLMarkdownEditor extends LitElement {
             border: none;
             padding: 8px;
             font-family: monospace;
-            font-size: 0.8rem;
+            font-size: var(--font-size-body-small);
             resize: vertical;
             min-height: 40px;
             box-sizing: border-box;
@@ -220,6 +225,8 @@ export class OLMarkdownEditor extends LitElement {
             border-radius: var(--border-radius-input);
             padding: 0.1em 0.3em;
             font-family: monospace;
+            /* Relative so inline code tracks the heading or paragraph around it. */
+            /* stylelint-disable-next-line declaration-property-value-allowed-list */
             font-size: 0.85em;
         }
 
@@ -231,7 +238,7 @@ export class OLMarkdownEditor extends LitElement {
             margin: 0 0 0.55em;
             overflow-x: auto;
             font-family: monospace;
-            font-size: 0.85em;
+            font-size: var(--font-size-body-small);
         }
 
         .editor-input .tiptap pre code {
@@ -362,6 +369,17 @@ export class OLMarkdownEditor extends LitElement {
             margin-bottom: var(--spacing-stack-sm);
         }
 
+        .editor-wrapper.is-invalid {
+            border-color: var(--color-border-error);
+        }
+
+        .validation-message {
+            margin: var(--spacing-stack-xs) 0 0;
+            color: var(--color-error-fg);
+            font-family: var(--font-family-body);
+            font-size: var(--font-size-body-medium);
+        }
+
         .overflow-secondary {
             display: contents;
         }
@@ -393,7 +411,7 @@ export class OLMarkdownEditor extends LitElement {
             background: var(--white);
             color: var(--color-text);
             font-family: monospace;
-            font-size: 0.75rem;
+            font-size: var(--font-size-body-small);
             line-height: 1.5;
             resize: vertical;
             outline: none;
@@ -444,9 +462,11 @@ export class OLMarkdownEditor extends LitElement {
         this.showImagePopover = false;
         this.imageUrlValue = '';
         this._errorMsg = null;
+        this._invalidMessage = '';
         this.showOverflowMenu = false;
         this.showSource = false;
         this._handleDocumentClick = this._handleDocumentClick.bind(this);
+        this._handleTargetInvalid = this._handleTargetInvalid.bind(this);
     }
 
     connectedCallback() {
@@ -460,6 +480,7 @@ export class OLMarkdownEditor extends LitElement {
 
         if (this.targetElement) {
             this.targetElement.style.display = '';
+            this.targetElement.removeEventListener('invalid', this._handleTargetInvalid);
             if (this._associatedLabel && this._labelClickHandler) {
                 this._associatedLabel.removeEventListener('click', this._labelClickHandler);
             }
@@ -498,7 +519,7 @@ export class OLMarkdownEditor extends LitElement {
         this.editor = createEditor({
             element: editorRoot,
             content: initialContent,
-            placeholder: this.placeholder || 'Write something...',
+            placeholder: this.placeholder || _('Write something...'),
             enableCode: this.enableCode,
             onUpdate: ({ editor }) => {
                 let markdownOutput = editor.storage.markdown.getMarkdown();
@@ -512,9 +533,7 @@ export class OLMarkdownEditor extends LitElement {
                     return `${newIndent}${marker} `;
                 });
 
-                if (this.targetElement) {
-                    this.targetElement.value = markdownOutput;
-                }
+                markdownOutput = this._setTargetValue(markdownOutput);
 
                 this.dispatchEvent(
                     new CustomEvent('ol-markdown-editor-change', {
@@ -530,6 +549,8 @@ export class OLMarkdownEditor extends LitElement {
         });
 
         this.targetElement.style.display = 'none';
+        this.targetElement.addEventListener('invalid', this._handleTargetInvalid);
+        if (this.targetElement.required) this.editor.view.dom.setAttribute('aria-required', 'true');
 
         const associatedLabel = document.querySelector(`label[for="${this.targetId}"]`);
         if (associatedLabel) {
@@ -564,6 +585,60 @@ export class OLMarkdownEditor extends LitElement {
         if (!this.editor) return;
         if (e && e.target.closest('.html-block')) return;
         if (!this.editor.isFocused) this.editor.commands.focus();
+    }
+
+    /**
+     * The target is hidden, so the browser can't focus it to report a failed
+     * constraint: Chrome logs "An invalid form control is not focusable" and shows
+     * nothing. Cancelling the event drops that report but still blocks submission;
+     * the editor shows the target's own message instead, on the surface in view.
+     */
+    _handleTargetInvalid(e) {
+        e.preventDefault();
+        this._invalidMessage = this.targetElement.validationMessage;
+        if (!this._isFirstInvalidControl()) return;
+        // Deferred past the browser's own report, which would move focus on to the next invalid control.
+        setTimeout(() => {
+            if (this.showSource) {
+                this.shadowRoot.querySelector('.source-textarea')?.focus();
+            } else {
+                this._focusEditor();
+            }
+            this.shadowRoot.getElementById('validation-message')?.scrollIntoView({ block: 'nearest' });
+        }, 0);
+    }
+
+    /** Whether the target is its form's first invalid control, the one a browser would focus. */
+    _isFirstInvalidControl() {
+        const form = this.targetElement.form;
+        if (!form) return true;
+        return Array.from(form.elements).find(el => el.willValidate && !el.validity.valid) === this.targetElement;
+    }
+
+    /**
+     * Whitespace alone is written as an empty value, so a `required` target rejects it.
+     * @returns {string} The value written.
+     */
+    _setTargetValue(markdown) {
+        const value = markdown.trim() ? markdown : '';
+        if (this.targetElement) this.targetElement.value = value;
+        if (this._invalidMessage && this.targetElement?.validity.valid) this._invalidMessage = '';
+        return value;
+    }
+
+    updated(changedProperties) {
+        super.updated?.(changedProperties);
+        // Tiptap owns the contenteditable, so it can't take these from the template.
+        if (changedProperties.has('_invalidMessage') && this.editor) {
+            const dom = this.editor.view.dom;
+            if (this._invalidMessage) {
+                dom.setAttribute('aria-invalid', 'true');
+                dom.setAttribute('aria-describedby', 'validation-message');
+            } else {
+                dom.removeAttribute('aria-invalid');
+                dom.removeAttribute('aria-describedby');
+            }
+        }
     }
 
     formatHeading(level) {
@@ -679,8 +754,7 @@ export class OLMarkdownEditor extends LitElement {
         if (this.showSource) {
             const textarea = this.shadowRoot.querySelector('.source-textarea');
             if (textarea) {
-                const newValue = textarea.value;
-                if (this.targetElement) this.targetElement.value = newValue;
+                const newValue = this._setTargetValue(textarea.value);
                 this.editor.commands.setContent(newValue, false);
             }
             this.showSource = false;
@@ -703,10 +777,10 @@ export class OLMarkdownEditor extends LitElement {
     }
 
     _handleSourceInput(e) {
-        if (this.targetElement) this.targetElement.value = e.target.value;
+        const value = this._setTargetValue(e.target.value);
         this.dispatchEvent(
             new CustomEvent('ol-markdown-editor-change', {
-                detail: { value: e.target.value },
+                detail: { value },
                 bubbles: true,
                 composed: true
             })
@@ -750,10 +824,10 @@ export class OLMarkdownEditor extends LitElement {
         }
 
         const secondaryButtons = html`
-            ${this._renderButton({ title: 'Heading 1', icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
-            ${this._renderButton({ title: 'Heading 2', icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
+            ${this._renderButton({ title: _('Heading 1'), icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
+            ${this._renderButton({ title: _('Heading 2'), icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
             ${this._renderButton({
-                title: 'Image',
+                title: _('Image'),
                 icon: ICONS.image,
                 action: () => {
                     this.showOverflowMenu = false;
@@ -761,15 +835,15 @@ export class OLMarkdownEditor extends LitElement {
                 },
                 isActive: this.showImagePopover
             })}
-            ${this._renderButton({ title: 'Blockquote', icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
-            ${this._renderButton({ title: 'Divider', icon: ICONS.hr, action: this.insertRule.bind(this) })}
-            ${this.enableCode ? this._renderButton({ title: 'Inline Code', icon: ICONS.codeInline, action: this.formatInlineCode.bind(this), isActive: this._isActive('code') }) : ''}
-            ${this.enableCode ? this._renderButton({ title: 'Code Block', icon: ICONS.codeBlock, action: this.formatCodeBlock.bind(this), isActive: this._isActive('codeBlock') }) : ''}
-            ${this.enableHtmlBlock ? this._renderButton({ title: 'HTML Block', icon: ICONS.code, action: this.insertHtmlBlock.bind(this) }) : ''}
+            ${this._renderButton({ title: _('Blockquote'), icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
+            ${this._renderButton({ title: _('Divider'), icon: ICONS.hr, action: this.insertRule.bind(this) })}
+            ${this.enableCode ? this._renderButton({ title: _('Inline Code'), icon: ICONS.codeInline, action: this.formatInlineCode.bind(this), isActive: this._isActive('code') }) : ''}
+            ${this.enableCode ? this._renderButton({ title: _('Code Block'), icon: ICONS.codeBlock, action: this.formatCodeBlock.bind(this), isActive: this._isActive('codeBlock') }) : ''}
+            ${this.enableHtmlBlock ? this._renderButton({ title: _('HTML Block'), icon: ICONS.code, action: this.insertHtmlBlock.bind(this) }) : ''}
             ${
                 !this.showSource
                     ? this._renderButton({
-                          title: 'View source',
+                          title: _('View source'),
                           icon: ICONS.source,
                           action: () => {
                               this.showOverflowMenu = false;
@@ -781,21 +855,21 @@ export class OLMarkdownEditor extends LitElement {
         `;
 
         return html`
-            <div class="editor-wrapper">
+            <div class="editor-wrapper ${this._invalidMessage ? 'is-invalid' : ''}">
                 <div class="toolbar" @mousedown="${this._handleToolbarMouseDown}">
                     <div class="toolbar-formatting" ?inert="${this.showSource}">
-                        ${this._renderButton({ title: 'Undo', icon: ICONS.undo, action: () => this.editor.chain().focus().undo().run(), isDisabled: !this.editor || !this.editor.can().undo() })}
-                        ${this._renderButton({ title: 'Redo', icon: ICONS.redo, action: () => this.editor.chain().focus().redo().run(), isDisabled: !this.editor || !this.editor.can().redo() })}
+                        ${this._renderButton({ title: _('Undo'), icon: ICONS.undo, action: () => this.editor.chain().focus().undo().run(), isDisabled: !this.editor || !this.editor.can().undo() })}
+                        ${this._renderButton({ title: _('Redo'), icon: ICONS.redo, action: () => this.editor.chain().focus().redo().run(), isDisabled: !this.editor || !this.editor.can().redo() })}
                         <div class="toolbar-divider overflow-secondary"></div>
                         <span class="overflow-secondary">
-                            ${this._renderButton({ title: 'Heading 1', icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
-                            ${this._renderButton({ title: 'Heading 2', icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
+                            ${this._renderButton({ title: _('Heading 1'), icon: ICONS.h1, action: () => this.formatHeading(1), isActive: this._isActive('heading', { level: 1 }) })}
+                            ${this._renderButton({ title: _('Heading 2'), icon: ICONS.h2, action: () => this.formatHeading(2), isActive: this._isActive('heading', { level: 2 }) })}
                         </span>
                         <div class="toolbar-divider"></div>
-                        ${this._renderButton({ title: 'Bold', icon: ICONS.bold, action: () => this.formatText('bold'), isActive: this._isActive('bold') })}
-                        ${this._renderButton({ title: 'Italic', icon: ICONS.italic, action: () => this.formatText('italic'), isActive: this._isActive('italic') })}
+                        ${this._renderButton({ title: _('Bold'), icon: ICONS.bold, action: () => this.formatText('bold'), isActive: this._isActive('bold') })}
+                        ${this._renderButton({ title: _('Italic'), icon: ICONS.italic, action: () => this.formatText('italic'), isActive: this._isActive('italic') })}
                         <div class="link-popover-wrapper">
-                            ${this._renderButton({ title: 'Link', icon: ICONS.link, action: this.toggleLinkPopover.bind(this), isActive: this._isActive('link') || this.showLinkPopover, isPressed: this._isActive('link'), isExpanded: this.showLinkPopover })}
+                            ${this._renderButton({ title: _('Link'), icon: ICONS.link, action: this.toggleLinkPopover.bind(this), isActive: this._isActive('link') || this.showLinkPopover, isPressed: this._isActive('link'), isExpanded: this.showLinkPopover })}
                             ${
                                 this.showLinkPopover
                                     ? html`
@@ -808,8 +882,8 @@ export class OLMarkdownEditor extends LitElement {
                                                   @input="${this.handleLinkInput}"
                                                   @keydown="${this.handleLinkKeydown}"
                                               />
-                                              ${this._renderButton({ title: 'Save Link', icon: ICONS.save, action: this.applyLink.bind(this) })}
-                                              ${this._isActive('link') ? this._renderButton({ title: 'Remove Link', icon: ICONS.remove, action: this.removeLink.bind(this), customColor: 'var(--color-destructive)' }) : ''}
+                                              ${this._renderButton({ title: _('Save Link'), icon: ICONS.save, action: this.applyLink.bind(this) })}
+                                              ${this._isActive('link') ? this._renderButton({ title: _('Remove Link'), icon: ICONS.remove, action: this.removeLink.bind(this), customColor: 'var(--color-destructive)' }) : ''}
                                           </div>
                                       `
                                     : ''
@@ -817,7 +891,7 @@ export class OLMarkdownEditor extends LitElement {
                         </div>
                         <div class="link-popover-wrapper">
                             <span class="overflow-secondary">
-                                ${this._renderButton({ title: 'Image', icon: ICONS.image, action: this.toggleImagePopover.bind(this), isActive: this.showImagePopover, isPressed: null, isExpanded: this.showImagePopover })}
+                                ${this._renderButton({ title: _('Image'), icon: ICONS.image, action: this.toggleImagePopover.bind(this), isActive: this.showImagePopover, isPressed: null, isExpanded: this.showImagePopover })}
                             </span>
                             ${
                                 this.showImagePopover
@@ -831,26 +905,26 @@ export class OLMarkdownEditor extends LitElement {
                                                   @input="${this.handleImageInput}"
                                                   @keydown="${this.handleImageKeydown}"
                                               />
-                                              ${this._renderButton({ title: 'Insert Image', icon: ICONS.save, action: this.applyImage.bind(this) })}
+                                              ${this._renderButton({ title: _('Insert Image'), icon: ICONS.save, action: this.applyImage.bind(this) })}
                                           </div>
                                       `
                                     : ''
                             }
                         </div>
                         <div class="toolbar-divider"></div>
-                        ${this._renderButton({ title: 'Bullet List', icon: ICONS.ul, action: () => this.formatList('bullet'), isActive: this._isActive('bulletList') })}
-                        ${this._renderButton({ title: 'Numbered List', icon: ICONS.ol, action: () => this.formatList('number'), isActive: this._isActive('orderedList') })}
+                        ${this._renderButton({ title: _('Bullet List'), icon: ICONS.ul, action: () => this.formatList('bullet'), isActive: this._isActive('bulletList') })}
+                        ${this._renderButton({ title: _('Numbered List'), icon: ICONS.ol, action: () => this.formatList('number'), isActive: this._isActive('orderedList') })}
                         <div class="toolbar-divider"></div>
                         <span class="overflow-secondary">
-                            ${this._renderButton({ title: 'Blockquote', icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
-                            ${this._renderButton({ title: 'Divider', icon: ICONS.hr, action: this.insertRule.bind(this) })}
-                            ${this.enableCode ? this._renderButton({ title: 'Inline Code', icon: ICONS.codeInline, action: this.formatInlineCode.bind(this), isActive: this._isActive('code') }) : ''}
-                            ${this.enableCode ? this._renderButton({ title: 'Code Block', icon: ICONS.codeBlock, action: this.formatCodeBlock.bind(this), isActive: this._isActive('codeBlock') }) : ''}
-                            ${this.enableHtmlBlock ? this._renderButton({ title: 'HTML Block', icon: ICONS.code, action: this.insertHtmlBlock.bind(this) }) : ''}
+                            ${this._renderButton({ title: _('Blockquote'), icon: ICONS.quote, action: this.formatQuote.bind(this), isActive: this._isActive('blockquote') })}
+                            ${this._renderButton({ title: _('Divider'), icon: ICONS.hr, action: this.insertRule.bind(this) })}
+                            ${this.enableCode ? this._renderButton({ title: _('Inline Code'), icon: ICONS.codeInline, action: this.formatInlineCode.bind(this), isActive: this._isActive('code') }) : ''}
+                            ${this.enableCode ? this._renderButton({ title: _('Code Block'), icon: ICONS.codeBlock, action: this.formatCodeBlock.bind(this), isActive: this._isActive('codeBlock') }) : ''}
+                            ${this.enableHtmlBlock ? this._renderButton({ title: _('HTML Block'), icon: ICONS.code, action: this.insertHtmlBlock.bind(this) }) : ''}
                         </span>
                         <div class="overflow-menu-wrapper overflow-toggle" @keydown="${this._handleOverflowKeydown}">
                             ${this._renderButton({
-                                title: 'More',
+                                title: _('More'),
                                 icon: ICONS.more,
                                 action: () => {
                                     this.showOverflowMenu = !this.showOverflowMenu;
@@ -870,7 +944,7 @@ export class OLMarkdownEditor extends LitElement {
                     <span class="${this.showSource ? 'toolbar-right-slot' : 'overflow-secondary'}">
                         <div class="toolbar-spacer"></div>
                         <div class="toolbar-divider"></div>
-                        ${this._renderButton({ title: this.showSource ? 'View formatted' : 'View source', icon: ICONS.source, action: this._toggleSource.bind(this), isActive: this.showSource })}
+                        ${this._renderButton({ title: this.showSource ? _('View formatted') : _('View source'), icon: ICONS.source, action: this._toggleSource.bind(this), isActive: this.showSource })}
                     </span>
                 </div>
 
@@ -880,7 +954,7 @@ export class OLMarkdownEditor extends LitElement {
                     style="${this.height ? `min-height:${this.height}` : ''}"
                     @click="${this._focusEditor}"
                 >
-                    ${!this.editor ? html`<span class="loading-placeholder">${this.placeholder || 'Write something...'}</span>` : ''}
+                    ${!this.editor ? html`<span class="loading-placeholder">${this.placeholder || _('Write something...')}</span>` : ''}
                 </div>
                 ${
                     this.showSource
@@ -889,6 +963,9 @@ export class OLMarkdownEditor extends LitElement {
                                   class="source-textarea"
                                   spellcheck="false"
                                   style="min-height:${this._sourceModeHeight || this.height || '200px'}"
+                                  aria-required="${ifDefined(this.targetElement?.required ? 'true' : undefined)}"
+                                  aria-invalid="${ifDefined(this._invalidMessage ? 'true' : undefined)}"
+                                  aria-describedby="${ifDefined(this._invalidMessage ? 'validation-message' : undefined)}"
                                   .value="${this.targetElement?.value || ''}"
                                   @input="${this._handleSourceInput}"
                               ></textarea>
@@ -896,6 +973,7 @@ export class OLMarkdownEditor extends LitElement {
                         : ''
                 }
             </div>
+            ${this._invalidMessage ? html`<p id="validation-message" class="validation-message">${this._invalidMessage}</p>` : ''}
         `;
     }
 }

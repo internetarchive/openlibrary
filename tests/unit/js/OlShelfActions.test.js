@@ -4,8 +4,8 @@
  * toggle, create, and the recently-used lists it leans on). Network is stubbed
  * at `fetch`.
  */
-import { DEFAULT_LABELS, OlShelfActions, resetWorkEditionsCache } from '../../../openlibrary/components/lit/OlShelfActions.js';
-import { fmt, plural, translate } from '../../../openlibrary/components/lit/utils/labels.js';
+import { STRINGS, OlShelfActions, resetWorkEditionsCache } from '../../../openlibrary/components/lit/OlShelfActions.js';
+import { fmt, lookup } from '../../../openlibrary/plugins/openlibrary/js/i18n.js';
 import { SHELF } from '../../../openlibrary/components/lit/utils/books-api.js';
 import { quickYears } from '../../../openlibrary/components/lit/utils/dates.js';
 import { getLists, resetListsStore } from '../../../openlibrary/components/lit/utils/lists-store.js';
@@ -107,36 +107,10 @@ describe('fmt', () => {
     });
 });
 
-describe('plural labels', () => {
-    const FORMS = { one: '%(count)s item', other: '%(count)s items' };
-
-    afterEach(() => {
-        document.documentElement.removeAttribute('lang');
-    });
-
-    test('picks the form for the count', () => {
-        expect(plural(FORMS, 1)).toBe('%(count)s item');
-        expect(plural(FORMS, 0)).toBe('%(count)s items');
-        expect(plural(FORMS, 12)).toBe('%(count)s items');
-    });
-
-    test('translate resolves a plural set and interpolates it', () => {
-        expect(translate({}, { itemsInList: FORMS }, 'itemsInList', { count: 1 })).toBe('1 item');
-        expect(translate({}, { itemsInList: FORMS }, 'itemsInList', { count: 2 })).toBe('2 items');
-        expect(translate({}, DEFAULT_LABELS, 'onLists', { count: 1 })).toBe('On 1 list');
-        expect(translate({}, DEFAULT_LABELS, 'onLists', { count: 3 })).toBe('On 3 lists');
-    });
-
-    test("uses the page language's rules, and falls back to other", () => {
-        // Russian: 1 → one, 3 → few, 5 → many, 21 → one.
-        document.documentElement.lang = 'ru';
-        const ru = { one: 'один', few: 'несколько', many: 'много', other: 'other' };
-        expect(plural(ru, 1)).toBe('один');
-        expect(plural(ru, 3)).toBe('несколько');
-        expect(plural(ru, 5)).toBe('много');
-        expect(plural(ru, 21)).toBe('один');
-        // A translation that only supplies the forms it has still resolves.
-        expect(plural({ other: 'x' }, 3)).toBe('x');
+describe('lookup', () => {
+    test('calls a count function and interpolates it', () => {
+        expect(lookup(STRINGS, 'onLists', { count: 1 })).toBe('On 1 list');
+        expect(lookup(STRINGS, 'onLists', { count: 3 })).toBe('On 3 lists');
     });
 });
 
@@ -269,7 +243,7 @@ describe('ol-shelf-actions lists pane', () => {
         // Neither row is ticked: OL2L holds the book with no edition named, so
         // it carries the label instead of the tick.
         expect(rows.map(r => r.querySelector('input').checked)).toEqual([false, false]);
-        expect(rows.map(r => r.querySelector('.other-form')?.textContent ?? null)).toEqual([null, 'Any edition']);
+        expect(rows.map(r => r.querySelector('.other-form')?.textContent ?? null)).toEqual([null, 'Already on this list']);
         expect(rows.map(r => r.querySelector('.count').textContent)).toEqual(['1', '1']);
     });
 
@@ -426,7 +400,7 @@ describe('ol-shelf-actions lists pane', () => {
         expect(q(el, '.loading')).toBeNull();
         // OL2L holds the work, which this button names itself, so that much is
         // still known without the fetch — only sibling editions go unseen.
-        expect(qa(el, '.list-row')[1].querySelector('.other-form').textContent).toBe('Any edition');
+        expect(qa(el, '.list-row')[1].querySelector('.other-form').textContent).toBe('Already on this list');
     });
 
     test('a list holding the book with no edition named says so', async () => {
@@ -438,9 +412,21 @@ describe('ol-shelf-actions lists pane', () => {
         // writes an edition, so the row is unticked and labelled.
         const [, second] = qa(el, '.list-row');
         expect(second.querySelector('input').checked).toBe(false);
-        expect(second.querySelector('.other-form').textContent).toBe('Any edition');
+        expect(second.querySelector('.other-form').textContent).toBe('Already on this list');
         // It still counts as the book being on a list.
         expect(el._listCount).toBe(1);
+    });
+
+    test('ticking a list that already holds the book drops the note', async () => {
+        stubFetch();
+        const el = await mount();
+        q(el, '.group:last-child .row').click();
+        await tick(el);
+        const input = qa(el, '.list-row')[1].querySelector('input');
+        input.checked = true;
+        input.dispatchEvent(new Event('change'));
+        await tick(el);
+        expect(qa(el, '.list-row')[1].querySelector('.other-form')).toBeNull();
     });
 
     test('a list with neither the book nor any edition of it is bare', async () => {
@@ -697,7 +683,7 @@ describe('ol-shelf-actions recent lists', () => {
 
         shortcut.click();
         await tick(next);
-        const post = calls.filter(c => c.url === '/people/tester/lists/OL1L/seeds.json').pop();
+        const post = calls.findLast(c => c.url === '/people/tester/lists/OL1L/seeds.json');
         expect(JSON.parse(post.init.body)).toEqual({ add: [{ key: '/books/OL8M' }] });
         expect(q(next, '.row.shortcut').getAttribute('aria-pressed')).toBe('true');
     });
@@ -1937,6 +1923,34 @@ describe('ol-shelf-actions analytics labels', () => {
         expect(events()).toEqual([['ReadingLog', 'CurrentlyReading', 'menu']]);
     });
 
+    // The server shelves a rated book only off no shelf or Want to Read, and once.
+    test.each([
+        [
+            'an unshelved book',
+            null,
+            [
+                ['StarRating', 'BookRated'],
+                ['ReadingLog', 'AlreadyRead', 'rating']
+            ]
+        ],
+        [
+            'a Want to Read book',
+            SHELF.WANT_TO_READ,
+            [
+                ['StarRating', 'BookRated'],
+                ['ReadingLog', 'AlreadyRead', 'rating']
+            ]
+        ],
+        ['an Already Read book', SHELF.ALREADY_READ, [['StarRating', 'BookRated']]],
+        ['a Currently Reading book', SHELF.CURRENTLY_READING, [['StarRating', 'BookRated']]]
+    ])('rating %s reports a shelf move only when there is one', async (_label, shelf, expected) => {
+        stubFetch();
+        const el = await mount({ shelf });
+        qa(el, '.star')[3].click();
+        await tick(el);
+        expect(events()).toEqual(expected);
+    });
+
     test('a failed request reports the operation and status, and no save', async () => {
         stubFetch({ failWith: 500 });
         const el = await mount();
@@ -1959,5 +1973,25 @@ describe('ol-shelf-actions analytics labels', () => {
         qa(el, '.group.shelves .row[data-shelf]')[0].click();
         await tick(el);
         expect(events()).toEqual([['ShelfActions', 'Error', 'shelf:no-response']]);
+    });
+});
+
+describe('ol-shelf-actions lists-only', () => {
+    test('an edition with no work says why the shelves and stars are missing', async () => {
+        stubFetch();
+        const el = await mount({ listsOnly: true, book: { key: '/books/OL7M', title: 'An orphan' } });
+        await tick(el);
+        expect(q(el, '.note').textContent).toContain('has no work record yet');
+        expect(q(el, '.header .heading').textContent).toBe('An orphan');
+        expect(q(el, '.lists-title')).toBeNull();
+        expect(q(el, '.group.shelves')).toBeNull();
+    });
+
+    test('an author needs no explanation', async () => {
+        stubFetch();
+        const el = await mount({ listsOnly: true, book: { key: '/authors/OL9A', title: 'An author' } });
+        await tick(el);
+        expect(q(el, '.lists-title').textContent).toBe('An author');
+        expect(q(el, '.note')).toBeNull();
     });
 });

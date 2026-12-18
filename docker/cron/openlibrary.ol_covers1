@@ -1,0 +1,9 @@
+# Cron files apparently don't get the normal PATH the rest
+# of the OS gets, so force set it here otherwise python
+# won't be findable.
+PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Archive Covers, hourly (#8278). Self-locks (archive.py archival_lock); a stacked
+# run fails fast. Combined finalize deletes a batch's local files only after
+# archive.org holds a byte-identical copy.
+0 * * * * su openlibrary -c "PYTHONPATH=/openlibrary python /openlibrary/scripts/cron_wrapper.py cover-archival /openlibrary/openlibrary/coverstore/archive.py /olsystem/etc/openlibrary.yml /olsystem/etc/coverstore.yml" > /proc/1/fd/1 2>/proc/1/fd/2

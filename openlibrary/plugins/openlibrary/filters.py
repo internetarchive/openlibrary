@@ -9,7 +9,7 @@ logger = logging.getLogger("openlibrary.stats_filters")
 
 import web
 
-from infogami import config
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 
 def all(**params):
@@ -25,8 +25,8 @@ def url(**params):
 def loggedin(**kw):
     """Returns True if any user is logged in."""
     # Assuming that presence of cookie is an indication of logged-in user.
-    # Avoiding validation or calling web.ctx.site.get_user() as they are expensive.
-    return config.login_cookie_name in web.cookies()
+    # Avoiding validation or calling site.get().get_user() as they are expensive.
+    return LOGIN_COOKIE_NAME in web.cookies()
 
 
 def not_loggedin(**kw):

@@ -4,14 +4,18 @@
 
 import json
 import sys
+import time
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
+import web
+from cashews import Cache
 
 # TODO: Can we remove _init_path someday :(
 sys.modules["_init_path"] = MagicMock()
 from openlibrary.mocks.mock_infobase import mock_site  # noqa: F401
+from openlibrary.utils.async_utils import async_bridge
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
     Priority,
@@ -70,7 +74,7 @@ def test_get_editions_for_books(mock_site):  # noqa: F811
     Attempting to save many ol editions and then get them back...
     """
     start = len(mock_site.docs)
-    mock_site.save_many(ol_editions.values())
+    mock_site.save_many(list(ol_editions.values()))
     assert len(mock_site.docs) - start == len(ol_editions)
     editions = get_editions_for_books(amz_books.values())
     assert len(editions) == len(ol_editions)
@@ -85,7 +89,7 @@ def test_get_pending_books(mock_site):  # noqa: F811
     assert len(get_pending_books(amz_books.values())) == len(amz_books)
     # Save corresponding ol editions into the mock site
     start = len(mock_site.docs)
-    mock_site.save_many(ol_editions.values())  # Save the ol editions
+    mock_site.save_many(list(ol_editions.values()))  # Save the ol editions
     assert len(mock_site.docs) - start == len(ol_editions)
     books = get_pending_books(amz_books.values())
     assert len(books) == 6  # Only 6 books are missing covers, titles, authors, etc.
@@ -376,10 +380,11 @@ class TestLoadConfigRequiresCreatorsAPI:
             cfg["amazon_api"] = legacy
 
         with (
-            patch("scripts.affiliate_server.openlibrary_load_config"),
+            patch("scripts.affiliate_server.setup_for_script"),
             patch("scripts.affiliate_server.stats"),
             patch("scripts.affiliate_server.config", new=cfg),
             patch("scripts.affiliate_server.AmazonCreatorsAPI") as creators_cls,
+            patch.object(web, "amazon_api", None, create=True),  # load_config() sets it
         ):
             load_config("openlibrary.yml")
             return creators_cls
@@ -396,3 +401,15 @@ class TestLoadConfigRequiresCreatorsAPI:
         """One missing key must fail loudly, not half-configure or revert to legacy."""
         with pytest.raises(RuntimeError, match="missing required amazon_creators_api"):
             self._load({"key": "ck", "secret": None, "id": "ci"}, self.LEGACY)
+
+
+def test_product_cache_round_trip_and_expiry(tmp_path):
+    cache = Cache()
+    cache.setup(f"disk://?directory={tmp_path}")
+    product = {"title": "A Book", "isbn_13": ["9780000000002"], "authors": ["Ünï"]}
+    async_bridge.run(cache.set("k", product, expire=60))
+    assert async_bridge.run(cache.get("k")) == product
+    assert async_bridge.run(cache.get("missing")) is None
+    async_bridge.run(cache.set("short", product, expire=0.1))
+    time.sleep(0.2)
+    assert async_bridge.run(cache.get("short")) is None

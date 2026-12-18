@@ -1,26 +1,48 @@
 import functools
 import logging
+import sys
 import time
 import typing
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Literal, TypedDict, TypeVar, cast, override
+from datetime import datetime
+from typing import Literal, TypedDict, TypeIs, TypeVar, cast, override
 from urllib import parse
 
-import web
 from web import uniq
 
 from openlibrary.app import render_template
 from openlibrary.core.provider_loans import get_provider_loan
-from openlibrary.plugins.upstream.models import Edition
 from openlibrary.plugins.upstream.utils import get_coverstore_public_url
 from openlibrary.utils import OrderedEnum, multisort_best
-from openlibrary.utils.request_context import get_provider_pref
+from openlibrary.utils.request_context import get_provider_pref, site
 
 if typing.TYPE_CHECKING:
     from web.template import TemplateResult
 
+    from openlibrary.plugins.upstream.models import Edition
+
 logger = logging.getLogger("openlibrary.book_providers")
+
+
+def _is_edition(obj: object) -> TypeIs[Edition]:
+    # Looked up rather than imported: the upstream models pull in most of the web app,
+    # which the solr updater otherwise never loads. If they aren't loaded, obj can't be one.
+    models = sys.modules.get("openlibrary.plugins.upstream.models")
+    return models is not None and isinstance(obj, models.Edition)
+
+
+def is_safe_provider_url(url: str | None) -> bool:
+    """A provider URL is safe to store and render only if it is an absolute
+    http(s) URL with a host. Blocks javascript:, data:, and scheme-relative
+    URLs, which can otherwise reach an unescaped href on the borrow
+    interstitial. A scheme obfuscated with HTML character references fails
+    this check too, since urlparse never sees the literal scheme."""
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = parse.urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
 
 AcquisitionAccessLiteral = Literal["sample", "buy", "open-access", "borrow", "subscribe"]
 
@@ -84,6 +106,15 @@ class Acquisition:
     price: str | None
     url: str
     provider_name: str | None = None
+    # The OPDS `rel="self"` link: this publication on the provider's own feed.
+    # Distinct from `url`, which is the acquisition link -- what a reader
+    # follows to buy, borrow or read. A consumer that wants the source record
+    # needs this one, and today reverse-engineers it per provider.
+    source_url: str | None = None
+    # The provider's human-readable name ("Project Gutenberg"), where
+    # `provider_name` is a slug ("gutenberg"). Filled from the provider's
+    # `long_name` by `get_acquisitions`.
+    feed_name: str | None = None
 
     @property
     def ebook_access(self) -> EbookAccess:
@@ -106,6 +137,8 @@ class Acquisition:
             access = json.get("access", "open-access")
             if access in html_access:
                 access = html_access[access]
+            if not is_safe_provider_url(json["url"]):
+                raise ValueError(f"Unsafe acquisition URL scheme: {json['url']!r}")
             # Pressbooks/OL-style
             return Acquisition(
                 access=access,
@@ -113,6 +146,8 @@ class Acquisition:
                 price=json.get("price"),
                 url=json["url"],
                 provider_name=json.get("provider_name"),
+                source_url=json.get("source_url"),
+                feed_name=json.get("feed_name"),
             )
         else:
             raise ValueError(f"Unknown ebook acquisition format: {json}")
@@ -150,6 +185,8 @@ class Acquisition:
         else:
             price = None
 
+        if not is_safe_provider_url(json["href"]):
+            raise ValueError(f"Unsafe acquisition URL scheme: {json['href']!r}")
         return Acquisition(
             access=json["rel"].split("/")[-1],
             format=fmt,
@@ -157,6 +194,30 @@ class Acquisition:
             url=json["href"],
             provider_name=json.get("name"),
         )
+
+
+@dataclass(frozen=True)
+class ProviderReadButton:
+    """What a provider's read button renders from, with its lookups already done."""
+
+    acquisition: Acquisition
+    provider_name: str
+    provider_loan: dict[str, typing.Any] | None
+
+    @property
+    def loan_expiry(self) -> datetime | None:
+        """When the patron's loan ends, as naive UTC (lenny.provider_loans normalises it)."""
+        expiry = self.provider_loan.get("expiry") if self.provider_loan else None
+        return datetime.fromisoformat(expiry) if expiry else None
+
+    @property
+    def read_url(self) -> str | None:
+        return self.provider_loan["read_url"] if self.provider_loan else None
+
+    @property
+    def return_url(self) -> str | None:
+        """The Open Library route that ends the loan; a loan cached before it was stored has none."""
+        return self.provider_loan.get("return_url") if self.provider_loan else None
 
 
 class IALiteMetadata(TypedDict):
@@ -185,7 +246,7 @@ class AbstractBookProvider[TProviderMetadata]:
         return self.identifier_key or self.short_name
 
     def get_olids(self, identifier: str) -> list[str]:
-        return web.ctx.site.things({"type": "/type/edition", self.db_selector: identifier})
+        return site.get().things({"type": "/type/edition", self.db_selector: identifier})
 
     @property
     def editions_query(self):
@@ -223,40 +284,24 @@ class AbstractBookProvider[TProviderMetadata]:
     def get_template_path(self, typ: Literal["read_button", "download_options"]) -> str:
         return f"book_providers/{self.short_name}_{typ}.html"
 
-    def render_read_button(
-        self,
-        edition_key: str,
-        ed_or_solr: Edition | dict,
-        analytics_attr: Callable[[str], str],
-        show_locate: bool = False,
-        check_loan_status: bool = False,
-    ) -> TemplateResult | str:
-        acq_sorted = sorted(
-            (p for p in self.get_acquisitions(ed_or_solr) if p.ebook_access >= EbookAccess.PRINTDISABLED),
-            key=lambda p: p.ebook_access,
-            reverse=True,
-        )
-        if not acq_sorted:
-            return ""
+    def get_read_acquisition(self, ed_or_solr: Edition | dict) -> Acquisition | None:
+        """The acquisition the read button offers: the most open one, if any is readable."""
+        readable = [p for p in self.get_acquisitions(ed_or_solr) if p.ebook_access >= EbookAccess.PRINTDISABLED]
+        return max(readable, key=lambda p: p.ebook_access, default=None)
 
-        acquisition = acq_sorted[0]
-        # Asked here rather than in the template so the lookup needs no template
-        # global, and only when the caller says this page is worth asking on --
-        # see LoanStatus.html, which keeps it off carousels and search results.
+    def read_button_context(self, ed_or_solr: Edition | dict, check_loan_status: bool = False) -> ProviderReadButton | None:
+        """The data the provider's read button renders from, or None when it has no acquisition.
+
+        The provider loan lookup only runs when the caller says this page is worth asking on
+        (book pages), which keeps the Return control off carousels, lists and search results.
+        """
+        if not (acquisition := self.get_read_acquisition(ed_or_solr)):
+            return None
         provider_loan = get_provider_loan(ed_or_solr.get("key"), None) if check_loan_status else None
         # pre-process acquisition.url so ParseResult.netloc is always the domain. Only netloc is used.
         url = "https://" + acquisition.url if not acquisition.url.startswith("http") else acquisition.url
-        parsed_url = parse.urlparse(url)
-        domain = parsed_url.netloc
-        return render_template(
-            "book_providers/read_button.html",
-            edition_key,
-            acquisition,
-            self.long_name or domain,
-            analytics_attr,
-            show_locate=show_locate,
-            provider_loan=provider_loan,
-        )
+        domain = parse.urlparse(url).netloc
+        return ProviderReadButton(acquisition, self.long_name or domain, provider_loan)
 
     def render_download_options(self, edition: Edition, extra_args: list | None = None) -> TemplateResult:
         return render_template(
@@ -929,7 +974,7 @@ def get_cover_url(ed_or_solr: Edition | dict) -> str | None:
     size = "M"
 
     # Editions
-    if isinstance(ed_or_solr, Edition):
+    if _is_edition(ed_or_solr):
         cover = ed_or_solr.get_cover()
         return cover.url(size) if cover else None
 
@@ -1014,7 +1059,7 @@ def get_book_providers(ed_or_solr: Edition | dict) -> Iterator[AbstractBookProvi
     # copies of all editions aggregated, it's more difficult.
     # So we do some ugly ocaid sniffing to try to guess :/ Idea being that we ignore
     # OCAIDs that look like they're from other providers.
-    has_edition = isinstance(ed_or_solr, Edition) or ed_or_solr["key"].startswith("/books/")
+    has_edition = _is_edition(ed_or_solr) or ed_or_solr["key"].startswith("/books/")
     prefer_ia = not has_edition
     if prefer_ia:
         ia_ocaids = [
@@ -1039,9 +1084,18 @@ def get_acquisitions(solr_edition: dict, edition: Edition) -> list[Acquisition]:
     acquisitions: list[Acquisition] = []
     for provider in get_book_providers(edition):
         if isinstance(provider, InternetArchiveProvider):
-            acquisitions.extend(provider.get_acquisitions(solr_edition, db_edition=edition))
+            provider_acquisitions = provider.get_acquisitions(solr_edition, db_edition=edition)
         else:
-            acquisitions.extend(provider.get_acquisitions(edition))
+            provider_acquisitions = provider.get_acquisitions(edition)
+        # Stamped here rather than inside each provider's `get_acquisitions`:
+        # the name belongs to the provider, not to one acquisition, and this
+        # is the only place that holds both. An acquisition that already
+        # carries a name keeps it -- `DirectProvider` reads `Edition.providers`,
+        # where the name came from the record rather than from a provider class.
+        for acquisition in provider_acquisitions:
+            if acquisition.feed_name is None:
+                acquisition.feed_name = provider.long_name
+        acquisitions.extend(provider_acquisitions)
     return acquisitions
 
 

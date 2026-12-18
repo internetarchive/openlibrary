@@ -32,15 +32,18 @@ $set_share_links(url=request.canonical_url, title=title, view_context=ctx)
 $jsdef render_seed_count(seed_count):
     $ungettext("%(count)d item", "%(count)d items", seed_count, count=seed_count)
 
+$def list_count():
+    <p class="collapse sansserif">
+        $ component_times['render_seed_count'] = time()
+        <span class="darkgreen" id="list-items-count" data-seed-count="$len(list.seeds)"><strong>$:render_seed_count(len(list.seeds))</strong></span>
+        $ component_times['render_seed_count'] = time() - component_times['render_seed_count']
+    </p>
+
 $if not is_owner:
     <div id="contentHead" style="margin-bottom:0;">
         $:macros.databarView(list, edit=not list.key.startswith('/people/'))
         <h1>$list.name</h1>
-        <p class="collapse sansserif">
-            $ component_times['render_seed_count'] = time()
-            <span class="darkgreen" id="list-items-count"><strong>$:render_seed_count(len(list.seeds))</strong></span>
-            $ component_times['render_seed_count'] = time() - component_times['render_seed_count']
-        </p>
+        $:list_count()
     </div>
 
 $def remove_item_link():
@@ -58,7 +61,7 @@ $def seed_meta_line(seed):
 
     $if sort == 'last_modified' and seed.last_update:
         <span class="time">
-            $:_('Last modified <span>%(date)s</span>', date=datestr(seed.last_update))
+            $:_('Edited <span>%(date)s</span>', date=datestr(seed.last_update))
         </span>
 
 $def seed_attrs(seed):
@@ -66,13 +69,11 @@ $def seed_attrs(seed):
     data-list-key="$list.key"
 
 <div id="contentBody">
-    $# Confirmation strings for ListViewBody.js; see confirm-template.js
-    <template id="remove-seed-dialog"
-              data-i18n="$json_encode({'title': _('Remove from this list?'), 'confirm': _('Remove'), 'cancel': _('Cancel'), 'close': _('Close')})">
+    $# Confirmation message for ListViewBody.js; see confirm-template.js
+    <template id="remove-seed-dialog">
         $_('This item will be removed from the list.')
     </template>
-    <template id="delete-list-dialog"
-              data-i18n="$json_encode({'title': _('Delete this list?'), 'confirm': _('Delete list'), 'cancel': _('Cancel'), 'close': _('Close')})">
+    <template id="delete-list-dialog">
         $_('This is the last item in the list. Removing it will delete the whole list.')
     </template>
 
@@ -84,14 +85,16 @@ $def seed_attrs(seed):
                 <a href="$a.url()" class="results">$a.name</a>$cond(loop.last, "", ", ")
 
     <div class="mybooks-list">
+        $if is_owner:
+            $:list_count()
 
         $if list.description:
-            $:format(list.description)
+            $:format_user_text(list.description)
             <div class="clearfix"></div>
 
         <div class="search-results-stats">
             $if not list.key.startswith('/series/'):
-                $:render_template("search/sort_options.html", selected_sort=sort, default_sort='index', search_scheme="lists_seeds")
+                $:render_jinja_template("search/sort_options.html.jinja", menu=sort_menu(sort, default_sort='index', scheme="lists_seeds"))
             $ layout = get_remembered_layout()
             $:render_template("search/layout_options.html", selected_layout=layout)
         </div>
@@ -118,7 +121,7 @@ $def seed_attrs(seed):
         $for item in items:
             $ seed = item.seed
             $if seed.type in ['edition', 'work']:
-                $:macros.SearchResultsWork(item.doc, attrs=seed_attrs(seed), availability=item.availability, decorations=remove_item_link(), extra=seed_meta_line(seed), include_dropper=True, reading_states=reading_states, layout=layout, footer=seed.notes and sanitize(format(seed.notes)), seq_index=loop.index0)
+                $:macros.SearchResultsWork(item.doc, attrs=seed_attrs(seed), availability=item.availability, decorations=remove_item_link(), extra=seed_meta_line(seed), include_dropper=True, reading_states=reading_states, layout=layout, footer=seed.notes and format_user_text(seed.notes), seq_index=loop.index0)
             $else:
                 $ default_image = "https://openlibrary.org/static/images/icons/avatar_book-sm.png"
                 $ cover = seed.get_cover()
@@ -147,7 +150,7 @@ $def seed_attrs(seed):
                     </div>
                     $if seed.notes:
                         <hr>
-                        $:sanitize(format(seed.notes))
+                        $:format_user_text(seed.notes)
                 </li>
         </ul>
     </div>

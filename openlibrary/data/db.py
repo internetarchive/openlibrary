@@ -6,7 +6,6 @@ How to use:
     from openlibrary.data import db
 
     db.setup_database(db='openlibrary', user='anand', pw='')
-    db.setup_memcache(['host1:port1', 'host2:port2'])
 
     # get a set of docs
     docs = db.get_docs(['/sandbox'])
@@ -20,7 +19,7 @@ How to use:
 Each doc is a storage object with "id", "key", "revision" and "data".
 """
 
-import datetime
+import datetime as dt
 import functools
 import json
 import sys
@@ -28,36 +27,24 @@ import time
 
 import web
 
-from openlibrary.utils import olmemcache
-
 __all__ = [
     "iterdocs",
     "longquery",
     "setup_database",
-    "setup_memcache",
     "update_docs",
 ]
 
 db_parameters = None
 db = None
-mc = None
 
 
 def setup_database(**db_params):
     """Setup the database. This must be called before using any other functions in this module."""
     global db, db_parameters
     db_params.setdefault("dbn", "postgres")
-    db = web.database(**db_params)
+    db = web.database(**db_params)  # noqa: TID251
     db.printing = False
     db_parameters = db_params
-
-
-def setup_memcache(servers):
-    """Setup the memcached servers.
-    This must be called along with setup_database, if memcached servers are used in the system.
-    """
-    global mc
-    mc = olmemcache.Client(servers)
 
 
 def iterdocs(type=None):
@@ -87,7 +74,7 @@ def longquery(query, vars, chunk_size=10000):
     """
     # DB cursor is valid only in the transaction
     # Create a new database to avoid this transaction interfere with the application code
-    db = web.database(**db_parameters)
+    db = web.database(**db_parameters)  # noqa: TID251
     db.printing = False
 
     tx = db.transaction()
@@ -104,7 +91,7 @@ def longquery(query, vars, chunk_size=10000):
 
 
 def _fill_data(docs):
-    """Add `data` to all docs by querying memcache/database."""
+    """Add `data` to all docs by querying Postgres."""
 
     def get(keys):
         if not keys:
@@ -120,12 +107,7 @@ def _fill_data(docs):
 
     keys = [doc.key for doc in docs]
 
-    d = (mc and mc.get_multi(keys)) or {}
-    debug(f"{len(d)}/{len(keys)} found in memcache")
-
-    keys = [doc.key for doc in docs if doc.key not in d]
-    for row in get(keys):
-        d[row.key] = row.data
+    d = {row.key: row.data for row in get(keys)}
 
     for doc in docs:
         doc.data = json.loads(d[doc.key])
@@ -153,7 +135,7 @@ def update_docs(docs, comment, author, ip="127.0.0.1"):
 
     This doesn't update the index tables. Avoid this function if you have any change that requires updating the index tables.
     """
-    now = datetime.datetime.utcnow()
+    now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
     author_id = get_thing_id(author)
     t = db.transaction()
     try:
@@ -205,10 +187,6 @@ def update_docs(docs, comment, author, ip="127.0.0.1"):
     else:
         t.commit()
         debug("COMMIT")
-
-        mapping = {doc.key: d.data for doc, d in zip(docs, data)}
-        mc and mc.set_multi(mapping)
-        debug("MC SET")
 
 
 def debug(*a):

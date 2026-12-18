@@ -3,6 +3,7 @@ Bibliographic API, but also includes information about loans and other
 editions of the same work that might be available.
 """
 
+import asyncio
 import re
 import sys
 from collections.abc import Iterable
@@ -14,6 +15,7 @@ from infogami.utils import stats
 from infogami.utils.delegate import register_exception
 from openlibrary.core import helpers, ia, lending
 from openlibrary.plugins.books import dynlinks
+from openlibrary.utils.request_context import site
 
 
 def key_to_olid(key):
@@ -27,13 +29,27 @@ async def get_solr_fields_for_works(
 ) -> dict[str, list[str]]:
     from openlibrary.plugins.worksearch.search import get_solr
 
-    docs = await get_solr().get_many_async(wkeys, fields=["key", field])
+    docs = await get_solr().get_many_async(wkeys, fields=["key", field], request_label="READ_API")
     return {doc["key"]: doc.get(field, [])[:clip_limit] for doc in docs}
 
 
+async def get_ia_metadata_concurrently(iaids: Iterable[str], max_in_flight: int = 6) -> dict[str, dict]:
+    """Map each archive.org identifier to its ``ia.get_metadata_async`` result."""
+    # A work can have hundreds of scans; the cap keeps one request from sending archive.org hundreds of requests at once.
+    limit = asyncio.Semaphore(max_in_flight)
+
+    async def fetch(iaid: str) -> dict:
+        async with limit:
+            return await ia.get_metadata_async(iaid)
+
+    unique_iaids = list(dict.fromkeys(iaids))
+    return dict(zip(unique_iaids, await asyncio.gather(*(fetch(iaid) for iaid in unique_iaids)), strict=True))
+
+
 class ReadProcessor:
-    def __init__(self, options):
+    def __init__(self, options, base_url: str | None = None):
         self.options = options
+        self.base_url = base_url
         self.checked_out_ocaids: AbstractSet[str] = frozenset()
 
     def get_item_status(self, ekey, iaid, collections) -> str:
@@ -213,12 +229,12 @@ class ReadProcessor:
         # filter out 'id:foo' before passing to dynlinks
         bib_keys = [k for k in bib_keys if k[:3].lower() != "id:"]
 
-        self.docs = await dynlinks.add_availability(dynlinks.query_docs(bib_keys))
+        self.docs = await dynlinks.add_availability(await dynlinks.query_docs(bib_keys))
         if not self.options.get("no_details"):
-            self.detailss = dynlinks.process_result_for_details(self.docs)
+            self.detailss = dynlinks.process_result_for_details(self.docs, self.base_url)
         else:
             self.detailss = {}
-        dp = dynlinks.DataProcessor(await dynlinks.get_checked_out_ocaids(self.docs.values()))
+        dp = dynlinks.DataProcessor(await dynlinks.get_checked_out_ocaids(self.docs.values()), self.base_url)
         self.datas = dp.process(self.docs)
         self.works = dp.works
 
@@ -227,7 +243,7 @@ class ReadProcessor:
         # Note that it's available thru above works/docs
         self.wkey_to_iaids = await get_solr_fields_for_works("ia", self.works, 500)
         iaids = [value for sublist in self.wkey_to_iaids.values() for value in sublist]
-        self.iaid_to_meta = {iaid: ia.get_metadata(iaid) for iaid in iaids}
+        self.iaid_to_meta = await get_ia_metadata_concurrently(iaids)
         lendable_iaids = [iaid for iaid, meta in self.iaid_to_meta.items() if meta and "inlibrary" in meta.get("collection", [])]
         self.checked_out_ocaids = await lending.get_checked_out_async(lendable_iaids)
 
@@ -243,7 +259,7 @@ class ReadProcessor:
                 "type": "/type/edition",
                 "ocaid": iaids,
             }
-            result = web.ctx.site.things(query)
+            result = site.get().things(query)
             return result
 
         ekeys = lookup_iaids(iaids)
@@ -276,7 +292,7 @@ class ReadProcessor:
         return result
 
 
-async def readlinks(req: str, options: dict):
+async def readlinks(req: str, options: dict, base_url: str | None = None):
     try:
         dbstr = "debug|"
         if req.startswith(dbstr):
@@ -288,7 +304,7 @@ async def readlinks(req: str, options: dict):
                 "show_all_items": True,
             }
             req = req[len(dbstr) :]
-        rp = ReadProcessor(options)
+        rp = ReadProcessor(options, base_url)
 
         if options.get("listofworks"):
             """For load-testing, handle a special syntax"""

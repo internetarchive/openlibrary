@@ -7,6 +7,28 @@ ENV MODSECURITY_TAG=${MODSECURITY_TAG}
 COPY scripts/build_modsecurity.sh /tmp/build_modsecurity.sh
 RUN bash /tmp/build_modsecurity.sh
 
+# Builds the frontend. Production never runs node, so only the build output is
+# copied into the final image; docker/Dockerfile.oldev installs node for local dev.
+FROM node:26-slim AS assets
+
+RUN apt-get -qq update && apt-get install -y --no-install-recommends make \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /openlibrary
+COPY package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN make frontend
+
+# psycopg2 has no Linux wheel on PyPI, so it's compiled here against Debian's libpq
+# and libssl. The final image installs this wheel and needs no compiler.
+FROM python:3.14.5-slim-trixie AS psycopg2-wheel
+
+RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential libpq-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /tmp/
+RUN pip wheel --no-deps --wheel-dir /wheels "$(grep -E '^psycopg2==' /tmp/requirements.txt)"
+
 FROM python:3.14.5-slim-trixie
 
 ENV LANG=en_US.UTF-8
@@ -24,30 +46,29 @@ RUN groupadd --system --gid 999 openlibrary \
 
 # Misc OL dependencies
 RUN apt-get -qq update && apt-get install -y \
+# Listed so they're upgraded from trixie-security, not kept at the base image's version
+# (ca-certificates >= 20250419+deb13u1 drops emSign ECC Root CA - G3; libbrotli1 >= 1.1.0-2+deb13u1 fixes CVE-2026-111497)
+    ca-certificates \
+    libbrotli1 \
     postgresql-client \
-    build-essential \
+# psycopg2 links against it
+    libpq5 \
     git \
-    libpq-dev \
-    libxml2-dev \
-    libxslt-dev \
-    libffi-dev \
+    make \
     curl \
     screen \
 # fail2ban used for monitoring nginx logs and banning abusive IPs
     fail2ban \
 # Editors (for our convenience)
     vim \
-    emacs \
+    mg \
 # util for running things in parallel
     parallel \
 # automatic import pipeline dependencies
     zip \
     unzip \
-    lftp
-
-# Install LTS version of node.js
-COPY scripts/install_nodejs.sh ./
-RUN ./install_nodejs.sh && rm ./install_nodejs.sh
+    lftp \
+ && rm -rf /var/lib/apt/lists/*
 
 # Install nginx
 USER root
@@ -74,15 +95,28 @@ ENV UV_SYSTEM_PYTHON=1
 # Util to make scripts like copydocs work without needing to manually specify PYTHONPATH
 ENV PYTHONPATH=/openlibrary
 USER root
-RUN uv pip install --upgrade wheel
-RUN uv pip install -r requirements.txt
+RUN uv pip install --upgrade wheel "pip>=26.2.2"
+# icukit-pyicu also ships ICU's developer kit, unused: the icu module loads its own ICU from pyicu.libs.
+# Its files are hardlinked into the uv cache, so that copy has to go too.
+RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
+    uv pip install --find-links /wheels -r requirements.txt \
+ && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
+ && test -n "$ICUKIT" \
+ && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /usr/local/bin/icukit-config \
+ && uv cache clean icukit-pyicu
 
 USER openlibrary
-
-COPY --chown=openlibrary:openlibrary package*.json ./
-RUN npm ci --no-audit
+# So jobs read and write S3 without downloading DuckDB's extension at run time
+RUN python -c "import duckdb; duckdb.sql('INSTALL httpfs')"
 
 COPY --chown=openlibrary:openlibrary . /openlibrary
+
+COPY --from=assets --chown=openlibrary:openlibrary /openlibrary/static/build /openlibrary/static/build
+COPY --from=assets --chown=openlibrary:openlibrary /openlibrary/static/icons/sprite.svg /openlibrary/static/icons/sprite.svg
+COPY --from=assets --chown=openlibrary:openlibrary \
+    /openlibrary/openlibrary/components/lit/custom-elements.json \
+    /openlibrary/openlibrary/components/lit/icons.generated.js \
+    /openlibrary/openlibrary/components/lit/
 
 # Translations come from openlibrary-i18n at I18N_REF (a branch, tag or full SHA).
 # olbase.yaml always passes I18N_REF (resolved to one SHA for both architectures), so
@@ -93,8 +127,8 @@ COPY --chown=openlibrary:openlibrary . /openlibrary
 # openlibrary/i18n/openlibrary-i18n.txt.
 ARG I18N_REF=main
 
-# run make to initialize git submodules, build css and js files
-# (translations are pulled first so make compiles them; the pull imports infogami)
+# Initialize git submodules and compile translations (pulled first so make compiles
+# them; the pull imports infogami)
 RUN ln -s vendor/infogami/infogami infogami \
  && ./scripts/i18n-pull-translations.sh "$I18N_REF" \
- && make
+ && make git i18n

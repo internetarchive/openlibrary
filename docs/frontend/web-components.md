@@ -124,7 +124,7 @@ The *Type* column is `type.text` copied verbatim out of the JSDoc, so `@prop {St
 Where the line falls:
 
 - **Closed set of string literals** → union (`variant`, `size`, `mode`, `placement`, `appearance`, `type`). One legal value is still a union: `@prop {"floating"} elevation`, `@prop {"button"} variant` — omitting the attribute is the other state.
-- **Open-ended string** → `{String}` (`label`, `href`, `name`, every `label*` i18n override, a CSS length like `maxHeight`).
+- **Open-ended string** → `{String}` (`label`, `href`, `name`, `label*` properties, a CSS length like `maxHeight`).
 - **Composed grammar rather than a fixed list** → `{String}`, with the grammar spelled out in the description. `ol-popover` / `ol-tooltip` `placement` is `"{side}"` or `"{side}-{align}"`; enumerating all 16 combinations would be noise in the table. Prefer the union whenever the list is short enough to read at a glance (roughly six or fewer).
 - **State the default in the description** (`Default: "medium"`), never in the type — the manifest reads the *Default* column from the field's initializer, and repeating it in the type just makes the type wrong.
 - **Don't restate the values in the description** once they're in the type. That duplication is exactly what drifts.
@@ -168,7 +168,7 @@ npm run watch:lit-manifest          # regenerate on change during dev
 - Use `aria-live` regions for dynamic announcements.
 - Use `aria-busy` during loading states.
 - Use `aria-expanded`, `aria-selected`, `aria-current`, etc. to reflect interactive state.
-- Support translatable labels via attribute overrides (see the `label-*` props on `OlPagination` for the pattern).
+- Translate every user-visible string, ARIA labels included, with `_()` from `i18n.js` (see [i18n](../i18n/i18n.md), including its rule for `_()` inside `${…}`): the component calls `_()` for its own defaults, e.g. `this.labelClose = _('Close')`. Don't add `label-*` properties for translation; add one only for a caller that needs different text than the default (see `labelClose` in `olConfirm`).
 
 ```js
 // aria-live for dynamic content
@@ -254,8 +254,9 @@ A shadow-DOM component that is server-rendered can still look right before upgra
 - Shadow-DOM components: scope all styles via Lit's `static styles`.
 - Light-DOM components: tag-scoped rules in `static/css/components/<tag>.css`, registered in `ol-components.css`.
 - Use OL design tokens where possible. Token files live in `static/css/tokens/`.
+- **The shared control looks are fragments in `openlibrary/components/lit/control-styles.js`** — `raised`, `pressable`, `focusRing`, `focusRingLayered`, `menuRow`. Compose them *ahead of* the component's own `css` in `static styles` (so the component wins every specificity tie) and put the matching class on the element: `static styles = [raised, pressable, focusRing, css\`…\`]` with `<button class="control raised pressable focus-ring">`. Each fragment reads at most one private knob the component sets (`--_press-scale` for the press tier, `--_focus-offset` to pull a ring inside a clipped container); a control that needs more than that isn't the pattern — write the rule locally and say why.
 - Avoid outer margins on reusable components — spacing between elements is the parent's responsibility.
-- **Buttons inside a shadow root: compose `<ol-button>`, don't hand-copy its CSS.** `ol-button` renders in shadow DOM, so it works inside any other component's template (`ol-dialog` and `ol-toast` use it for their close controls). Add `import './OLButton.js';` at the top of the component so the element is registered whenever the component is — this is safe *within the Lit bundle* (ES modules evaluate once; the "never side-effect import from page JS" rule in [Registration](#registration) is about a second copy of the page bundle). Use `variant` / `size` / `shape` and the `icon-start` / `icon-end` slots for a leading or trailing SVG; only the glyph size (`.close-button svg { width … }`) belongs in the host component's styles. If the control genuinely isn't a button shape (pagination items, carousel arrows), keep a raw `<button>` and take the focus-ring / press-feedback rules from `ol-button` as the reference.
+- **Buttons inside a shadow root: compose `<ol-button>`, don't hand-copy its CSS.** `ol-button` renders in shadow DOM, so it works inside any other component's template (`ol-dialog` and `ol-toast` use it for their close controls). Add `import './OLButton.js';` at the top of the component so the element is registered whenever the component is — this is safe *within the Lit bundle* (ES modules evaluate once; the "never side-effect import from page JS" rule in [Registration](#registration) is about a second copy of the page bundle). Use `variant` / `size` / `shape` and the `icon-start` / `icon-end` slots for a leading or trailing SVG; only the glyph size (`.close-button svg { width … }`) belongs in the host component's styles. If the control genuinely isn't a button shape (pagination items, carousel arrows), keep a raw `<button>` and compose `pressable` and `focusRing` from `control-styles.js`, as `ol-segmented-control` does for its segments.
 
 ## Overlays and the top layer
 
@@ -291,7 +292,7 @@ Browsers without the Popover API (Safari < 17, below [the Lit layer's floor](#fo
 |---|---|---|
 | Anchored to a trigger (`ol-popover`, `ol-tooltip`) | Popover API via `utils/top-layer.js` | Top layer; containing block is always the viewport |
 | Modal (`ol-dialog`) | native `<dialog>.showModal()` | Promoted to the top layer by the browser — nothing to add |
-| Viewport-fixed, unanchored (`ol-toast-region`, `OpenLibraryOTP`) | portal to `document.body` | No transformed ancestor exists on that path — **an invariant, not an accident**: mount these on `body`, never inside page content |
+| Viewport-fixed, unanchored (`ol-toast-region`, `OpenLibraryOTP`, `ol-drawer[modeless]`) | portal to `document.body` | No transformed ancestor exists on that path — **an invariant, not an accident**: mount these on `body`, never inside page content |
 | Small panel anchored *inside* the component's own box (`OLMarkdownEditor`'s link/image/overflow menus) | in-flow `position: absolute` against a `position: relative` wrapper | Never reads viewport coordinates, so the containing-block trap cannot apply — but see the conditions below |
 
 Composed components (`ol-menu-popover`, `ol-select-popover`, `ol-options-popover`) render through `ol-popover` and inherit the fix — don't add a second panel.
@@ -352,7 +353,7 @@ customElements.define('ol-my-widget', OlMyWidget);
 
 **`ol-components.js` is the single registration site for every `<ol-*>` custom element.** It is built from `openlibrary/components/lit/index.js` (which re-exports every component, running each `define()` as a side effect) and loaded site-wide from `openlibrary/templates/site/footer.html`.
 
-If you need to drive a Lit component from the page-JS bundle (e.g., the search-modal entrypoint), import the component's exported class only if you need the class identifier — and never as a bare side-effect import. Re-running `customElements.define()` from a second bundle throws `NotSupportedError: this name has already been used with this registry`, which surfaces as a blank page with no obvious cause. The component will already be registered by `ol-components.js` before any page-JS handler (jQuery `DOMContentLoaded`) runs.
+If you need to drive a Lit component from the page-JS bundle (e.g., the search-modal entrypoint), import the component's exported class only if you need the class identifier — and never as a bare side-effect import. Re-running `customElements.define()` from a second bundle throws `NotSupportedError: this name has already been used with this registry`, which surfaces as a blank page with no obvious cause. The component will already be registered by `ol-components.js` before DOM-ready page initialization runs.
 
 ## Focus and Shadow DOM
 

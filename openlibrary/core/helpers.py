@@ -23,6 +23,7 @@ from infogami.infobase.client import Nothing
 # handy utility to parse ISO date strings
 from infogami.infobase.utils import parse_datetime
 from infogami.utils.view import safeint
+from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
     from babel.core import Locale
@@ -129,7 +130,7 @@ def datestr(
     relative: bool = True,
 ) -> str:
     """Internationalized version of web.datestr."""
-    lang = lang or web.ctx.lang
+    lang = lang or get_request_lang()
     if relative:
         if now is None:
             now = datetime.now()
@@ -143,10 +144,11 @@ def datetimestr_utc(then):
     return then.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def format_date(date: datetime | None, lang: str | None = None) -> str:
-    lang = lang or web.ctx.lang
+def format_date(date: datetime | None, lang: str | None = None, format: str = "long") -> str:
+    """``format`` is a Babel width: "long" is "November 3, 2026", "medium" "Nov 3, 2026" in English."""
+    lang = lang or get_request_lang()
     locale = _get_babel_locale(lang)
-    return babel.dates.format_date(date, format="long", locale=locale)
+    return babel.dates.format_date(date, format=format, locale=locale)
 
 
 def _get_babel_locale(lang: str) -> Locale:
@@ -181,7 +183,7 @@ def cond(pred: Any, true_value: Any, false_value: Any = "") -> Any:
 def commify(number, lang=None):
     """localized version of web.commify"""
     try:
-        lang = lang or web.ctx.get("lang") or "en"
+        lang = lang or get_request_lang()
         return babel.numbers.format_decimal(int(number), locale=lang)
     except Exception:
         return str(number)
@@ -190,7 +192,7 @@ def commify(number, lang=None):
 def format_decimal(number, decimal_places=1, lang=None):
     """Locale-aware decimal number formatting."""
     try:
-        lang = lang or web.ctx.get("lang") or "en"
+        lang = lang or get_request_lang()
         fmt = "#,##0." + "0" * decimal_places
         return babel.numbers.format_decimal(number, format=fmt, locale=lang)
     except Exception:
@@ -208,7 +210,13 @@ def truncate(text: str, limit: int) -> str:
 
 def urlsafe(path: str) -> str:
     """Replaces the unsafe chars from path with underscores."""
-    return _get_safepath_re().sub("_", path).strip("_")[:100]
+    safe = _get_safepath_re().sub("_", path).strip("_")[:100]
+    # "." and ".." are dot-segments: a browser resolves "/works/OL1W/.." to
+    # "/works", so a work titled ".." could never be reached (#6856). Percent-encoding
+    # doesn't help, since "%2E%2E" is a dot-segment too.
+    if safe in (".", ".."):
+        return "_"
+    return safe
 
 
 @functools.cache
@@ -293,8 +301,15 @@ def uniq(values, key=None):
     return result
 
 
+AFFILIATE_IDS = {
+    "amazon": "internetarchi-20",
+    "betterworldbooks": "8196539",
+    "bookshop-org": "3112",
+}
+
+
 def affiliate_id(affiliate):
-    return config.get("affiliate_ids", {}).get(affiliate, "")
+    return AFFILIATE_IDS.get(affiliate, "")
 
 
 def bookreader_host() -> str:

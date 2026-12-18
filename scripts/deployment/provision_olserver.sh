@@ -134,7 +134,7 @@ if [[ $MANUAL_NODE_EXPORTER == 'true' ]]; then
       -v /:/host:ro \
       --log-opt max-size=512m \
       --log-opt max-file=4 \
-      prom/node-exporter:v1.12.1 \
+      prom/node-exporter:v1.13.1 \
       --path.procfs=/host/proc \
       --path.sysfs=/host/sys \
       --path.rootfs=/host \
@@ -147,18 +147,18 @@ echo "Next, you will need to run the deploy script to get olsystem and openlibra
 echo "onto the server."
 echo ""
 echo "For olsystem, run:"
-echo "SERVERS=ol-web3 ./scripts/deployment/deploy.sh olsystem"
+echo "SERVERS=<server> ./scripts/deployment/deploy.sh olsystem"
 echo ""
 echo "For openlibrary, you will need to choose the tag for the last deploy to"
 echo "pass the olbase image check. Find that at https://github.com/internetarchive/openlibrary/releases ,"
 echo "and then run:"
-echo "SERVERS=ol-web3 GIT_BRANCH='deploy-2026-04-21-at-19-56' ./scripts/deployment/deploy.sh openlibrary"
+echo "SERVERS=<server> GIT_BRANCH='deploy-2026-04-21-at-19-56' ./scripts/deployment/deploy.sh openlibrary"
 wait_yn "Enter 'y' once you have run the deploy script and have olsystem and openlibrary on the server."
 
-echo "Next, you will need to patch deploy the PR where you add ol-web3 to the compose files."
+echo "Next, you will need to patch deploy the PR that adds <server> to the compose files' profiles."
 echo "Run:"
-echo "SERVERS=ol-web3 PATCH_ON=host ./scripts/deployment/patchdeploy.sh 12433"
-wait_yn "Enter 'y' once you have patch deployed the PR to add ol-web3 to the compose files."
+echo "SERVERS=<server> PATCH_ON=host ./scripts/deployment/patchdeploy.sh <pr_number>"
+wait_yn "Enter 'y' once you have patch deployed the PR that adds <server> to the compose files."
 
 # Setup docker ferm rules for internal-only servers
 # Note: This is a bit of an anti-pattern ; we should be using docker, not ferm to manage
@@ -176,7 +176,7 @@ if [[ $PUBLIC_FACING != 'true' ]]; then
 fi
 
 echo "To start everything up, run:"
-echo "SERVERS=ol-web3 ./scripts/deployment/deploy.sh images"
-echo "SERVERS=ol-web3 ./scripts/deployment/restart_servers.sh"
+echo "SERVERS=<server> ./scripts/deployment/deploy.sh images"
+echo "SERVERS=<server> ./scripts/deployment/restart_servers.sh"
 
-# TODO: For ol-www0 and ol-home0, follow instructions in https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing#setting-up-trending-nginx-log-access
+# TODO: For ol-www1 and ol-home0, follow instructions in https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing#setting-up-trending-nginx-log-access

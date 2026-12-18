@@ -1,8 +1,11 @@
+from datetime import datetime
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
-from openlibrary.core.lists.model import List, Seed, ThingReferenceDict
+from openlibrary.core import infobase_async
+from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_work_keys_async
 
 
 def test_seed_with_string():
@@ -87,3 +90,76 @@ def test_list_add_seed_with_blank_annotated_seed():
     # AnnotatedSeedDict with blank key should raise ValueError
     with pytest.raises(ValueError, match="Seed key cannot be empty"):
         lst.add_seed({"thing": {"key": ""}, "notes": "some notes"})
+
+
+class TestListCard:
+    """`List.card` only reads plain attributes, so a stand-in for the list is enough."""
+
+    @staticmethod
+    def _preview(viewer=None, *, owner_name="Jane", description="", cover=None):
+        owner = SimpleNamespace(key="/people/jane", name=owner_name)
+        lst = SimpleNamespace(
+            key="/people/jane/lists/OL1L",
+            name="Dogs",
+            seeds=[object(), object()],
+            last_modified=datetime(2020, 1, 15),
+            description=description,
+            get_owner=lambda: owner,
+            get_cover=lambda: cover,
+            get_default_cover=lambda: None,
+        )
+        return List.card(cast(List, lst), viewer)
+
+    def test_values(self):
+        preview = self._preview("/people/bob", description="**bold**")
+        assert preview.key == "/people/jane/lists/OL1L"
+        assert preview.name == "Dogs"
+        assert preview.cover_url == "/static/images/icons/avatar_book-sm.png"
+        assert (preview.owner_key, preview.owner_name, preview.is_owner) == ("/people/jane", "Jane", False)
+        assert preview.item_count == 2
+        assert preview.modified == "January 15, 2020"
+        assert "<strong>bold</strong>" in preview.description_html
+
+    def test_cover_url_comes_from_the_cover(self):
+        cover = SimpleNamespace(url=lambda size: f"/covers/{size}.jpg")
+        assert self._preview(cover=cover).cover_url == "/covers/M.jpg"
+
+    def test_viewer_is_the_owner(self):
+        assert self._preview("/people/jane").is_owner
+        assert not self._preview(None).is_owner
+
+    def test_owner_name_is_truncated_for_the_byline(self):
+        assert self._preview(owner_name="N" * 60).owner_name == "N" * 40 + "..."
+
+    def test_no_description(self):
+        assert self._preview().description_html == ""
+
+
+@pytest.mark.asyncio
+async def test_get_work_keys_async(monkeypatch):
+    docs = {
+        "/people/a/lists/OL1L": {
+            "type": {"key": "/type/list"},
+            "seeds": [
+                {"key": "/works/OL1W"},
+                "subject:fiction",
+                {"key": "/books/OL1M"},
+                {"thing": {"key": "/books/OL2M"}, "notes": "annotated"},
+                {"key": "/authors/OL1A"},
+                {"key": "/books/OL3M"},
+            ],
+        },
+        "/books/OL1M": {"works": [{"key": "/works/OL10W"}]},
+        "/books/OL2M": {"works": [{"key": "/works/OL20W"}]},
+        "/books/OL3M": {},
+        "/people/a/lists/OL2L": {"type": {"key": "/type/redirect"}, "location": "/people/a/lists/OL1L"},
+    }
+
+    async def get_many(keys):
+        return {key: docs[key] for key in keys if key in docs}
+
+    monkeypatch.setattr(infobase_async, "get_many", get_many)
+    assert await get_work_keys_async("/people/a/lists/OL1L", 0, 100) == ["/works/OL1W", "/works/OL10W", "/works/OL20W", "/books/OL3M"]
+    assert await get_work_keys_async("/people/a/lists/OL1L", 1, 2) == ["/works/OL10W", "/works/OL20W"]
+    assert await get_work_keys_async("/people/a/lists/OL2L", 0, 100) == []
+    assert await get_work_keys_async("/people/a/lists/OL9L", 0, 100) == []

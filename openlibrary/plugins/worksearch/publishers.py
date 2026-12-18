@@ -1,71 +1,9 @@
 """Publisher pages"""
 
-import logging
 from dataclasses import dataclass
 from typing import override
 
-import web
-
-from infogami.utils import delegate
-from infogami.utils.view import render_template
-
 from . import search, subjects
-
-logger = logging.getLogger("openlibrary.worksearch")
-
-
-class publishers(subjects.subjects):
-    path = "(/publishers/[^/]+)"
-
-    def GET(self, key):
-        key = key.replace("_", " ")
-        page = subjects.get_subject(
-            key,
-            details=True,
-            request_label="SUBJECT_ENGINE_PAGE",
-        )
-
-        if not page or page.work_count == 0:
-            web.ctx.status = "404 Not Found"
-            return render_template("publishers/notfound.tmpl", key)
-
-        return render_template("publishers/view", page)
-
-
-class index(delegate.page):
-    path = "/publishers"
-
-    def GET(self):
-        return render_template("publishers/index")
-
-
-class publisher_search(delegate.page):
-    path = "/search/publishers"
-
-    def GET(self):
-        i = web.input(q="")
-        result = search.get_solr().select(
-            {"publisher": i.q, "type": "work"},
-            facets=["publisher_facet"],
-            facet_mincount=1,
-            facet_limit=25,
-            facet_contains=i.q,
-            facet_contains_ignoreCase="true",
-            rows=0,
-        )
-        result = self.process_result(result)
-        return render_template("search/publishers", i.q, result)
-
-    def process_result(self, result):
-        publisher_facets = result["facets"]["publisher_facet"]
-        return [
-            web.storage(
-                name=p.value,
-                key="/publishers/" + p.value.replace(" ", "_"),
-                count=p.count,
-            )
-            for p in publisher_facets
-        ]
 
 
 @dataclass
