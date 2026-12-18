@@ -8,6 +8,7 @@ GET /account/loans.json
 GET /account/validate
 GET /account/validate.json
 GET /account/verify
+GET /account/waitlist
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
@@ -86,6 +87,7 @@ GET /trending
 GET /verify_human
 HEAD /about/team
 HEAD /account/email/forgot-ia
+HEAD /account/waitlist
 HEAD /advancedsearch
 HEAD /authors
 HEAD /barcodescanner

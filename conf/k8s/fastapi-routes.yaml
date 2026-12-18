@@ -5,6 +5,7 @@ fastapiRoutes:
     # Pages (SitePageRoute)
     - GET HEAD /about/team
     - GET HEAD POST /account/email/forgot-ia
+    - GET HEAD /account/waitlist
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
