@@ -199,6 +199,59 @@ UNTRACKED_EVENTS: dict[str, int] = {
     "star_rating": EVENT_POINTS["star_rating"],
 }
 
+# Features whose use is tracked as Matomo events, each scored as its own daily
+# `feature.<slug>` series so the dashboard can load one feature at a time. The
+# slug is a Graphite path segment, so it must stay [a-z0-9_]. An action of None
+# matches every action in the category. Impressions (events fired because
+# something was shown, like CheckInPrompt|Shown) are left out on purpose: a
+# feature's patrons are the ones who acted on it.
+FEATURES: dict[str, dict] = {
+    "readable_only_toggle": {
+        "label": "Search: readable-only toggle",
+        "events": (
+            ("SearchFilter", "AvailabilityOn"),
+            ("SearchFilter", "AvailabilityOff"),
+            ("ResultsFilter", "AvailabilityOn"),
+            ("ResultsFilter", "AvailabilityOff"),
+        ),
+    },
+    "search_modal": {"label": "Search modal", "events": (("SearchModal", None),)},
+    "search_sort": {"label": "Search: sort order", "events": (("SearchSort", None),)},
+    "search_layout": {"label": "Search: grid/details layout", "events": (("SearchLayout", None),)},
+    "shelf_menu": {"label": "Shelf menu", "events": (("ShelfActions", "Open"),)},
+    "star_rating": {"label": "Star rating", "events": (("StarRating", "BookRated"),)},
+    "lists": {"label": "Add to list / create list", "events": (("Lists", "AddSeed"), ("Lists", "CreateList"))},
+    "check_in_prompt": {
+        "label": "Check-in date prompt",
+        "events": (("CheckInPrompt", "EditDate"), ("CheckInPrompt", "SetDateCustom"), ("CheckInPrompt", "Skip")),
+    },
+    "cover_manager": {"label": "Cover manager", "events": (("CoverManager", "Open"), ("CoverManager", "Save"))},
+    "browse_stacks": {"label": "Browse the stacks", "events": (("BrowseStacks", "Open"), ("BrowseStacks", "RailNext"))},
+    "book_fill": {"label": "Book fill (missing fields)", "events": (("BookFill", None),)},
+    "contribute_tasks": {"label": "Contribute task form", "events": (("TaskForm", None),)},
+    "book_options": {"label": "Book options: preview / search inside", "events": (("BookOptions", None),)},
+    "carousel_sort": {"label": "Carousel sort", "events": (("CarouselSort", None),)},
+    "home_member": {"label": "Member home page", "events": (("HomeMember", "CoverClick"), ("HomeMember", "TitleClick"))},
+    "preserve_intent": {"label": "Preserve intent banner", "events": (("PreserveIntent", None),)},
+    "share": {"label": "Share", "events": (("Share", None),)},
+    "download": {"label": "Download", "events": (("Download", None),)},
+    "patron_exports": {"label": "Patron exports", "events": (("PatronExports", None),)},
+}
+
+# Classes whose patrons count as having come back, for a feature's returning_share.
+RETURNING_CLASSES = ("returning", "retained")
+
+
+def _feature_lookup() -> dict[tuple[str, str | None], list[str]]:
+    lookup: dict[tuple[str, str | None], list[str]] = {}
+    for slug, info in FEATURES.items():
+        for key in info["events"]:
+            lookup.setdefault(key, []).append(slug)
+    return lookup
+
+
+FEATURE_LOOKUP = _feature_lookup()
+
 
 def _utcnow() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
@@ -233,6 +286,19 @@ def _score_visit(visit: dict) -> dict[str, int]:
         if name:
             earned[name] = EVENT_POINTS[name]
     return earned
+
+
+def _visit_features(visit: dict) -> dict[str, int]:
+    """Return the FEATURES used in one visit, as {slug: number of matching events}."""
+    used: dict[str, int] = {}
+    for action in visit.get("actionDetails") or []:
+        if action.get("type") != "event":
+            continue
+        category = action.get("eventCategory", "")
+        slugs = FEATURE_LOOKUP.get((category, action.get("eventAction", "")), []) + FEATURE_LOOKUP.get((category, None), [])
+        for slug in slugs:
+            used[slug] = used.get(slug, 0) + 1
+    return used
 
 
 def _score_page_url(url: str) -> str | None:
@@ -321,6 +387,7 @@ class RetentionAccumulator:
         self._missing_dimension = 0
         self._unknown_cohort = 0
         self._unidentified_patrons = 0
+        self._features: dict[str, dict] = {slug: {"events": 0, "score": 0.0, "patrons": set(), "returning": set()} for slug in FEATURES}
 
     def add(self, visit: dict) -> None:
         self.visits += 1
@@ -343,11 +410,26 @@ class RetentionAccumulator:
             # all their points, inflating E_tau for this cohort.
             self._unidentified_patrons += 1
 
-        for name, points in _score_visit(visit).items():
+        earned = _score_visit(visit)
+        for name, points in earned.items():
             self._weighted_totals[cohort] += points
             entry = self._events.setdefault(name, {"count": 0, "points": points, "total": 0})
             entry["count"] += 1
             entry["total"] += points
+
+        if used := _visit_features(visit):
+            cls = _cohort_to_class(cohort)
+            # The visit's own w_tau x points, so a feature's scores over a window
+            # add up to the part of R_total earned in visits that used it.
+            visit_score = PATRON_CLASSES[cls]["weight"] * sum(earned.values())
+            for slug, count in used.items():
+                feature = self._features[slug]
+                feature["events"] += count
+                feature["score"] += visit_score
+                if patron:
+                    feature["patrons"].add(patron)
+                    if cls in RETURNING_CLASSES:
+                        feature["returning"].add(patron)
 
     def summarize(
         self,
@@ -408,6 +490,17 @@ class RetentionAccumulator:
             # Which engagement events actually produced the score, most valuable
             # first. This is what makes R_total explainable rather than just a number.
             "events": dict(sorted(self._events.items(), key=lambda kv: -kv[1]["total"])),
+            "features": {
+                slug: {
+                    "label": FEATURES[slug]["label"],
+                    "events": data["events"],
+                    "patrons": len(data["patrons"]),
+                    "score": data["score"],
+                    "per_patron": data["score"] / len(data["patrons"]) if data["patrons"] else 0.0,
+                    "returning_share": len(data["returning"]) / len(data["patrons"]) if data["patrons"] else 0.0,
+                }
+                for slug, data in self._features.items()
+            },
             "r_total": r_total,
             "r_per_patron": r_total / total_patrons if total_patrons else 0.0,
             "total_patrons": total_patrons,
@@ -650,6 +743,18 @@ def retention_gauges(rscores: dict, period: str = "hourly") -> dict[str, float]:
     # score is the signature of instrumentation breaking, not engagement falling.
     for name, value in rscores["data_quality"].items():
         gauges[f"{RETENTION_EVENT_PREFIX}.quality.{name}.{period}"] = int(value)
+
+    # Daily only: unique patrons per feature can't be summed from hours, and an
+    # hourly copy would cost len(FEATURES) x 5 gauges every hour. Unused features
+    # are still written as 0, so the dashboard lists every feature and a wiring
+    # break reads as a drop to 0 rather than as a series that stopped.
+    if period == "daily":
+        for slug, data in rscores.get("features", {}).items():
+            gauges[f"{RETENTION_EVENT_PREFIX}.feature.{slug}.events.daily.total"] = data["events"]
+            gauges[f"{RETENTION_EVENT_PREFIX}.feature.{slug}.patrons.daily.total"] = data["patrons"]
+            gauges[f"{RETENTION_EVENT_PREFIX}.feature.{slug}.score.daily"] = data["score"]
+            gauges[f"{RETENTION_EVENT_PREFIX}.feature.{slug}.per_patron.daily"] = data["per_patron"]
+            gauges[f"{RETENTION_EVENT_PREFIX}.feature.{slug}.returning_share.daily"] = data["returning_share"]
     return gauges
 
 

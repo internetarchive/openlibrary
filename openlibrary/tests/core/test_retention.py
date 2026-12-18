@@ -13,6 +13,7 @@ import datetime as dt
 import json as jsonlib
 import pathlib
 import random
+import re
 import subprocess
 import sys
 from typing import ClassVar
@@ -660,7 +661,7 @@ class TestRetentionGauges:
         scores = _gather([_visit(dimension1="d0", visitor_id="a", events=[("CTAClick", "Read")])])
         hourly = retention.retention_gauges(scores, "hourly")
         daily = retention.retention_gauges(scores, "daily")
-        assert len(daily) == len(hourly)
+        assert len(daily) == len(hourly) + 5 * len(retention.FEATURES)
         assert all(".daily" in key for key in daily)
         assert not any(".hourly" in key for key in daily)
         assert daily["stats.ol.retention.total_score.daily"] == scores["r_total"]
@@ -668,12 +669,69 @@ class TestRetentionGauges:
     def test_daily_gauges_mirror_the_hourly_names(self):
         scores = _gather([])
         hourly = retention.retention_gauges(scores, "hourly")
-        assert set(retention.retention_gauges(scores, "daily")) == {key.replace(".hourly", ".daily") for key in hourly}
+        daily = {key for key in retention.retention_gauges(scores, "daily") if ".feature." not in key}
+        assert daily == {key.replace(".hourly", ".daily") for key in hourly}
 
     @pytest.mark.parametrize("period", ["weekly", "Daily", "", "hourly.total"])
     def test_an_unknown_period_is_rejected(self, period):
         with pytest.raises(ValueError, match="period must be one of"):
             retention.retention_gauges(_gather([]), period)
+
+
+class TestFeatures:
+    def test_slugs_are_single_graphite_path_segments(self):
+        for slug in retention.FEATURES:
+            assert re.fullmatch(r"[a-z0-9_]+", slug), slug
+
+    def test_readable_only_toggle_counts_both_search_surfaces(self):
+        visit = _visit(events=[("SearchFilter", "AvailabilityOn"), ("ResultsFilter", "AvailabilityOff"), ("SearchSort", "Relevance")])
+        assert retention._visit_features(visit) == {"readable_only_toggle": 2, "search_sort": 1}
+
+    def test_a_none_action_matches_every_action_in_the_category(self):
+        assert retention._visit_features(_visit(events=[("SearchModal", "Open"), ("SearchModal", "ResultClick")])) == {"search_modal": 2}
+
+    def test_impressions_and_page_views_are_not_use(self):
+        visit = _visit(events=[("CheckInPrompt", "Shown"), ("HomeMember", "View")], urls=["https://openlibrary.org/search?q=x"])
+        assert retention._visit_features(visit) == {}
+
+    def test_scores_only_the_visits_that_used_the_feature(self):
+        scores = _gather(
+            [
+                _visit(dimension1="d90+", visitor_id="a", events=[("SearchFilter", "AvailabilityOn"), ("CTAClick", "Read")]),
+                _visit(dimension1="d90+", visitor_id="a", events=[("SearchFilter", "AvailabilityOff")]),
+                _visit(dimension1="visitor", visitor_id="b", events=[("SearchFilter", "AvailabilityOn")], urls=["https://openlibrary.org/works/OL1W"]),
+                _visit(dimension1="d0", visitor_id="c", events=[("CTAClick", "Read")]),
+            ]
+        )
+        toggle = scores["features"]["readable_only_toggle"]
+        assert toggle["events"] == 3
+        assert toggle["patrons"] == 2
+        assert toggle["score"] == pytest.approx(1.0 * 100 + 0.01 * 5)
+        assert toggle["per_patron"] == pytest.approx(toggle["score"] / 2)
+        assert toggle["returning_share"] == pytest.approx(0.5)
+        assert scores["features"]["search_modal"] == {
+            "label": "Search modal",
+            "events": 0,
+            "patrons": 0,
+            "score": 0.0,
+            "per_patron": 0.0,
+            "returning_share": 0.0,
+        }
+
+    def test_feature_scores_never_exceed_r_total(self):
+        scores = _gather(_synthetic_visits(count=300))
+        for data in scores["features"].values():
+            assert data["score"] <= scores["r_total"] + 1e-9
+
+    def test_feature_gauges_are_daily_only_and_cover_every_feature(self):
+        scores = _gather([_visit(dimension1="d7+", visitor_id="a", events=[("SearchFilter", "AvailabilityOn")])])
+        assert not any(".feature." in key for key in retention.retention_gauges(scores, "hourly"))
+        daily = retention.retention_gauges(scores, "daily")
+        for slug in retention.FEATURES:
+            for name in ("events.daily.total", "patrons.daily.total", "score.daily", "per_patron.daily", "returning_share.daily"):
+                assert f"stats.ol.retention.feature.{slug}.{name}" in daily
+        assert daily["stats.ol.retention.feature.readable_only_toggle.patrons.daily.total"] == 1
+        assert daily["stats.ol.retention.feature.readable_only_toggle.returning_share.daily"] == 1.0
 
 
 class TestSanityWarnings:

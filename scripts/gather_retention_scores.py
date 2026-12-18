@@ -25,6 +25,9 @@ gauge series a scheduled job feeds. Pass --statsd when you do want it recorded.
     # Re-score a specific past day, e.g. after a failed night; printed only
     ./scripts/gather_retention_scores.py conf/openlibrary.yml --date 2026-12-01
 
+    # The same day with the per-feature table (patrons, score, returning share)
+    ./scripts/gather_retention_scores.py conf/openlibrary.yml --date 2026-12-01 --verbose
+
 Flags come from the signature of main() via FnToCLI, so booleans also accept
 their --no- form (e.g. --no-statsd).
 
@@ -87,6 +90,19 @@ def print_report(scores: dict, verbose: bool) -> None:
         print("  " + "-" * 54)
         for name, event in scores["events"].items():
             print(f"  {name:<28} {event['count']:>8,} {event['points']:>6} {event['total']:>10,}")
+
+    if verbose and (features := scores.get("features")):
+        used = sorted((item for item in features.items() if item[1]["events"]), key=lambda kv: -kv[1]["patrons"])
+        if used:
+            print(f"\n  {'FEATURE':<24} {'PATRONS':>8} {'EVENTS':>8} {'SCORE':>11} {'/PATRON':>9} {'RETURNING':>9}")
+            print("  " + "-" * 74)
+            for slug, feature in used:
+                print(
+                    f"  {slug:<24} {feature['patrons']:>8,} {feature['events']:>8,} {feature['score']:>11,.2f} "
+                    f"{feature['per_patron']:>9.2f} {feature['returning_share']:>9.0%}"
+                )
+        if unused := [slug for slug, feature in features.items() if not feature["events"]]:
+            print(f"\n  Features with no events in this window: {', '.join(unused)}")
 
     if untracked := ", ".join(f"{name} ({points}pts)" for name, points in UNTRACKED_EVENTS.items()):
         print(f"\n  No working Matomo source, scoring 0 (#12366): {untracked}")
