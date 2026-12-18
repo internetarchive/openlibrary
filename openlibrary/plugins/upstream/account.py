@@ -119,77 +119,6 @@ class internal_audit(delegate.page):
         return delegate.RawText(json.dumps(result), content_type="application/json")
 
 
-class account_migration(delegate.page):
-    path = "/internal/account/migration"
-
-    def GET(self):
-        i = web.input(username="", email="", key="")
-        if i.key != lending.config_internal_tests_api_key:
-            return delegate.RawText(
-                json.dumps({"error": "Authentication failed for private API"}),
-                content_type="application/json",
-            )
-        try:
-            if i.username:
-                ol_account = OpenLibraryAccount.get_by_username(i.username)
-            elif i.email:
-                ol_account = OpenLibraryAccount.get_by_email(i.email)
-        except Exception:
-            return delegate.RawText(json.dumps({"error": "bad-account"}), content_type="application/json")
-        if ol_account:
-            ol_account.enc_password = "REDACTED"
-            if ol_account.itemname:
-                return delegate.RawText(
-                    json.dumps(
-                        {
-                            "status": "link-exists",
-                            "username": ol_account.username,
-                            "itemname": ol_account.itemname,
-                            "email": ol_account.email.lower(),
-                        }
-                    ),
-                    content_type="application/json",
-                )
-            if not ol_account.itemname:
-                ia_account = InternetArchiveAccount.get(email=ol_account.email.lower())
-                if ia_account:
-                    ol_account.link(ia_account.itemname)
-                    return delegate.RawText(
-                        json.dumps(
-                            {
-                                "username": ol_account.username,
-                                "status": "link-found",
-                                "itemname": ia_account.itemname,
-                                "ol-itemname": ol_account.itemname,
-                                "email": ol_account.email.lower(),
-                                "ia": ia_account,
-                            }
-                        ),
-                        content_type="application/json",
-                    )
-
-                password = OpenLibraryAccount.generate_random_password(16)
-                ia_account = InternetArchiveAccount.create(
-                    ol_account.username or ol_account.displayname,
-                    ol_account.email,
-                    password,
-                    verified=True,
-                    retries=USERNAME_RETRIES,
-                )
-                return delegate.RawText(
-                    json.dumps(
-                        {
-                            "username": ol_account.username,
-                            "email": ol_account.email,
-                            "itemname": ia_account.itemname,
-                            "password": password,
-                            "status": "link-created",
-                        }
-                    ),
-                    content_type="application/json",
-                )
-
-
 class account(delegate.page):
     """Account preferences."""
 
@@ -664,27 +593,6 @@ class account_verify(delegate.page):
         if i.redirect:
             kwargs["redirect"] = i.redirect
         return account_login().login(**kwargs)
-
-
-class account_audit(delegate.page):
-    path = "/account/audit"
-
-    def POST(self):
-        """When the user attempts a login, an audit is performed to determine
-        whether their account is already linked (in which case we can
-        proceed to log the user in), whether there is an error
-        authenticating their account, or whether a /account/connect
-        must first performed.
-
-        Note: Emails are case sensitive behind the scenes and
-        functions which require them as lower will make them so
-        """
-        i = web.input(email="", password="")
-        test = i.get("test", "").lower() == "true"
-        email = i.get("email")
-        password = i.get("password")
-        result = audit_accounts(email, password, test=test)
-        return delegate.RawText(json.dumps(result), content_type="application/json")
 
 
 class account_privacy(delegate.page):

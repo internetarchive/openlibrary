@@ -21,6 +21,7 @@ GET /docs/oauth2-redirect
 GET /explore
 GET /health
 GET /import/preview.json
+GET /internal/account/migration
 GET /languages
 GET /languages.json
 GET /lists
@@ -117,6 +118,7 @@ HEAD /tasks/faq
 HEAD /trending
 HEAD /verify_human
 POST /account/anonymize.json
+POST /account/audit
 POST /account/email/forgot-ia
 POST /account/login
 POST /account/login.json
