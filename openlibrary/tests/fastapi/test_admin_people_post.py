@@ -164,7 +164,7 @@ def test_anonymize_account(client, account):
             "type": "info",
             "message": (
                 "Account anonymized. New username: anonymous-123. Notes deleted: 1. "
-                "Ratings updated: 2. Observations updated: 3. Bookshelves updated: 4.Merge requests updated: 5"
+                "Ratings updated: 2. Observations updated: 3. Bookshelves updated: 4. Merge requests updated: 5"
             ),
         }
     ]

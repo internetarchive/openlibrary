@@ -101,7 +101,7 @@ def people_view_post(
             f"Notes deleted: {results['booknotes_count']}. "
             f"Ratings updated: {results['ratings_count']}. "
             f"Observations updated: {results['observations_count']}. "
-            f"Bookshelves updated: {results['bookshelves_count']}."
+            f"Bookshelves updated: {results['bookshelves_count']}. "
             f"Merge requests updated: {results['merge_request_count']}"
         )
         return _redirect(request, "info", message)
