@@ -118,7 +118,7 @@ test('offers sorting alone on a three-edition work', async () => {
     expect(visibleIds()).toEqual(['edition-1', 'edition-2', 'edition-3']);
 });
 
-test('lazily fetches pages, search queries, and sorts from Solr while retaining selections', async () => {
+function renderLazyTable() {
     document.body.innerHTML = `<main id="test-body-mobile">
         <div id="editions-controls" hidden>
             <label><select><option value="3">3</option><option value="10">10</option></select></label>
@@ -146,6 +146,10 @@ test('lazily fetches pages, search queries, and sorts from Solr while retaining 
         <output id="editions-info" hidden></output>
         <div id="editions-pagination" hidden><ol-pagination></ol-pagination></div>
     </main>`;
+}
+
+test('lazily fetches pages, search queries, and sorts from Solr while retaining selections', async () => {
+    renderLazyTable();
 
     const fetchMock = vi.spyOn(window, 'fetch').mockImplementation(async url => {
         const parsed = new URL(String(url));
@@ -226,4 +230,44 @@ test('lazily fetches pages, search queries, and sorts from Solr while retaining 
     // Server failure displays clean error row without crashing
     await page.getByRole('searchbox').fill('fail');
     await expect.element(page.getByText('Failed to load editions. Please try again.')).toBeVisible();
+});
+
+test('aborts in-flight fetch when clearing search box so stale response cannot overwrite local rows', async () => {
+    renderLazyTable();
+
+    let resolveFetch;
+    let capturedSignal;
+    const fetchMock = vi.spyOn(window, 'fetch').mockImplementation(
+        (_url, init) =>
+            new Promise(resolve => {
+                resolveFetch = resolve;
+                capturedSignal = init?.signal;
+            })
+    );
+
+    initEditionsTable();
+    const search = page.getByRole('searchbox');
+    await search.fill('spanish');
+    await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
+    expect(capturedSignal.aborted).toBe(false);
+    await expect.element(page.elementLocator(document.getElementById('editions'))).toHaveAttribute('aria-busy', 'true');
+
+    await search.fill('');
+    expect(capturedSignal.aborted).toBe(true);
+    expect(visibleIds()).toEqual(['edition-1', 'edition-2', 'edition-3']);
+    await expect.element(page.elementLocator(document.getElementById('editions'))).not.toHaveAttribute('aria-busy');
+
+    // Resolve with a stale response (even ignoring AbortSignal) to ensure it never overwrites cleared rows.
+    resolveFetch(
+        new Response(
+            JSON.stringify({
+                rows: `<tr id="edition-7"><td class="book" data-sort="01"><div class="cover"><a href="/books/OL7M">Cover</a></div><div class="title"><a href="/books/OL7M">Stale Spanish Match</a></div><span class="published">Salamandra</span></td><td data-sort="bbbb">Read</td></tr>`,
+                num_found: 1
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(visibleIds()).toEqual(['edition-1', 'edition-2', 'edition-3']);
+    await expect.element(page.getByText('Showing 1 to 3 of 8 entries')).toBeVisible();
 });

@@ -1284,29 +1284,6 @@ def _normalize_edition_table_query(q: str) -> str:
     return " ".join(tokens) or "*:*"
 
 
-def _build_work_editions_query_args(
-    work_key: ThingKey,
-    *,
-    q: str = "",
-    ebooks_only: bool = False,
-    limit: int | None = 10,
-) -> tuple[dict[str, str], int, list[tuple[str, Any]]]:
-    work_olid = work_key.removeprefix("/works/")
-    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
-    if ebooks_only:
-        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
-    rows = limit if limit is not None else 10000
-    param = {"q": _normalize_edition_table_query(q)}
-    return param, rows, extra_params
-
-
-def _extract_work_editions_result(response: SearchResponse) -> SolrWorkEditionsResult:
-    if response.error or response.num_found is None:
-        raise RuntimeError(response.error or "Solr edition key query failed")
-    keys = [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
-    return SolrWorkEditionsResult(keys=keys, num_found=int(response.num_found))
-
-
 def query_solr_editions_for_work(
     work_key: ThingKey,
     *,
@@ -1321,10 +1298,14 @@ def query_solr_editions_for_work(
     if not work_key:
         return SolrWorkEditionsResult(keys=[], num_found=0)
 
-    param, rows, extra_params = _build_work_editions_query_args(work_key, q=q, ebooks_only=ebooks_only, limit=limit)
+    work_olid = work_key.removeprefix("/works/")
+    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    if ebooks_only:
+        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+    rows = limit if limit is not None else 10000
     response = run_solr_query(
         EditionSearchScheme(),
-        param,
+        {"q": _normalize_edition_table_query(q)},
         offset=offset,
         rows=rows,
         fields=["key"],
@@ -1333,7 +1314,10 @@ def query_solr_editions_for_work(
         extra_params=extra_params,
         request_label="WORK_EDITIONS_TABLE",
     )
-    return _extract_work_editions_result(response)
+    if response.error or response.num_found is None:
+        raise RuntimeError(response.error or "Solr edition key query failed")
+    keys = [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+    return SolrWorkEditionsResult(keys=keys, num_found=int(response.num_found))
 
 
 def get_solr_edition_keys_for_work(
