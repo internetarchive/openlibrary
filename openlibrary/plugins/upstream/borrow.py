@@ -18,24 +18,21 @@ from pydantic import BaseModel, Field
 from infogami import config
 from infogami.infobase.utils import parse_datetime
 from infogami.utils import delegate
-from infogami.utils.view import (
-    add_flash_message,
-    public,
-)
+from infogami.utils.view import public
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import (
+    cache,
     lending,
     models,  # noqa: F401 side effects may be needed
     stats,
-    vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils import dateutil
-from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:
@@ -79,34 +76,6 @@ bookreader_stream_base = f"https://{bookreader_host}/stream"
 # ######### Page Handlers
 
 
-# Handler for /books/{bookid}/{title}/borrow
-class checkout_with_ocaid(delegate.page):
-    path = "/borrow/ia/(.*)"
-
-    def GET(self, ocaid):
-        """Redirect shim: Translate an IA identifier into an OL identifier and
-        then redirects user to the canonical OL borrow page.
-        """
-        i = web.input()
-        params = urllib.parse.urlencode(i)
-        ia_edition = site.get().get("/books/ia:%s" % ocaid)
-        if not ia_edition:
-            raise web.notfound()
-        edition = site.get().get(ia_edition.location)
-        url = "%s/x/borrow" % edition.key
-        raise web.seeother(url + "?" + params)
-
-    def POST(self, ocaid):
-        """Redirect shim: Translate an IA identifier into an OL identifier and
-        then forwards a borrow request to the canonical borrow
-        endpoint with this OL identifier.
-        """
-        ia_edition = site.get().get("/books/ia:%s" % ocaid)
-        if not ia_edition:
-            raise web.notfound()
-        borrow().POST(ia_edition.location)
-
-
 class BorrowParams(BaseModel):
     model_config = {"populate_by_name": True}
 
@@ -119,23 +88,11 @@ class BorrowParams(BaseModel):
     q: str = ""
     redirect: str = ""
 
-    @staticmethod
-    def from_web_input(i) -> BorrowParams:
-        return BorrowParams(
-            action=i.action,
-            format=i.format,
-            auto_read_aloud=i._autoReadAloud,
-            q=i.q,
-            redirect=i.redirect,
-        )
-
 
 @dataclass
 class BorrowRedirect:
     """A redirect outcome of handle_borrow_async(). The actual redirect, flash
-    message, and cookie side effects are performed by whichever
-    framework-specific caller invoked it (web.py or FastAPI), since those are
-    done differently in each.
+    message, and cookie side effects are performed by the FastAPI route.
     """
 
     url: str
@@ -152,15 +109,13 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False, fastapi: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
-    """Shared /borrow logic for both the web.py handler (via the
-    handle_borrow sync bridge) and the FastAPI route (awaits directly).
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
+    """Shared /borrow logic for the FastAPI routes.
 
     Returns an outcome object rather than performing the redirect/flash/
     cookie side effects itself, since those differ by framework -- except
     the interstitial render, which has no such side effect to bridge, so
-    it's rendered directly here; `fastapi` tells it which framework this
-    is, since it's the one thing this function can't otherwise infer.
+    it's rendered directly here. The route wraps it in the site shell.
 
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
@@ -225,7 +180,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             url=url,
             book_provider=book_provider,
             wait=5,
-            fastapi=fastapi,
         )
 
     archive_url = get_bookreader_stream_url(edition.ocaid) + "?ref=ol"
@@ -258,8 +212,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
-        lending.get_cached_loans_of_user.memcache_delete(user.key, {})  # invalidate cache for user loans
-        home_member.invalidate_cache(user.key.split("/")[-1])  # the home page shows those loans
+        await cache.in_shared_cache(lambda: lending.get_cached_loans_of_user.cache_delete_by_args(user.key))
+        await cache.in_shared_cache(lambda: home_member.invalidate_cache(user.key.split("/")[-1]))  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
         return_path = f"{edition_redirect}/borrow?action={action}"
         redirect_url = f"/account/login?redirect={urllib.parse.quote(return_path, safe='')}"
@@ -274,26 +228,26 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         title = edition.title or _("this book")
 
         flash: tuple[FlashType, str]
-        if user.has_borrowed(edition):
+        if await user.has_borrowed_async(edition):
             flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
         else:
             stats.increment("ol.loans.return")
             flash = ("success", _("%s has been returned.") % title)
         return BorrowRedirect(edition_redirect, flash=flash)
     elif action == "join-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
         stats.increment("ol.loans.joinWaitlist")
         # 303, not 301: this is the result of a POST, so the redirect is
         # per-request and must not be cached against the borrow URL.
         return BorrowRedirect(edition_redirect)
     elif action == "leave-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
+        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
         stats.increment("ol.loans.leaveWaitlist")
         return BorrowRedirect(edition_redirect)
 
-    elif action in ("borrow", "browse") and not user.has_borrowed(edition):
+    elif action in ("borrow", "browse") and not await user.has_borrowed_async(edition):
         borrow_access = await user_can_borrow_edition_async(user, edition)
 
         if not (s3_keys and borrow_access):
@@ -320,7 +274,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             bookPath += "?_autoReadAloud=show"
 
         # Look for loans for this book
-        loans = lending.get_loans_of_user(user.key)
+        loans = await lending.get_loans_of_user_async(user.key)
         for loan in loans:
             if loan["book"] == edition.key:
                 return BorrowRedirect(
@@ -336,51 +290,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
     return BorrowRedirect(error_redirect)
 
 
-# Sync wrapper so web.py's borrow.POST (below) can call this without needing
-# to be async itself; the FastAPI route awaits handle_borrow_async directly.
-handle_borrow = async_bridge.wrap(handle_borrow_async)
-
-
-# Handler for /books/{bookid}/{title}/borrow
-class borrow(delegate.page):
-    path = "(/books/.*)/borrow"
-
-    def GET(self, key):
-        # GET is not just POST: the core keeps its state-changing actions off
-        # GET (CSRF, GHSA-f6c7-fpxc-7r63), so the method must be passed through.
-        return self._borrow(key, is_post=False)
-
-    def POST(self, key):
-        return self._borrow(key, is_post=True)
-
-    def _borrow(self, key, *, is_post):
-        """Called when the user wants to borrow the edition"""
-
-        i = web.input(
-            action="borrow",
-            format=None,
-            _autoReadAloud=None,
-            q="",
-            redirect="",
-        )
-        params = BorrowParams.from_web_input(i)
-        s3_cookie = web.cookies().get("s3")
-        result = handle_borrow(key, params, s3_cookie=s3_cookie, is_post=is_post)
-
-        match result:
-            case BorrowNotFound():
-                raise web.notfound()
-            case BorrowRedirect():
-                if result.clear_login_cookie:
-                    web.setcookie(config.login_cookie_name, "", expires=-1)
-                if result.flash:
-                    add_flash_message(*result.flash)
-                raise (web.redirect if result.permanent else web.seeother)(result.url)
-            case _:
-                # The interstitial render_template() result, passed through as-is.
-                return result
-
-
 # Handler for /books/{bookid}/{title}/_borrow_status
 class borrow_status(delegate.page):
     path = "(/books/.*)/_borrow_status"
@@ -388,6 +297,8 @@ class borrow_status(delegate.page):
     def GET(self, key):
 
         i = web.input(callback=None)
+        if i.callback and not JS_CALLBACK_RE.match(i.callback):
+            raise web.badrequest("Invalid callback")
 
         edition = site.get().get(key)
 
@@ -416,6 +327,7 @@ class borrow_status(delegate.page):
         if i.callback:
             content_type = "text/javascript"
             output_text = f"{i.callback} ( {output_text} );"
+            web.header("X-Content-Type-Options", "nosniff")
 
         return delegate.RawText(output_text, content_type=content_type)
 
@@ -542,4 +454,3 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
 
 
 lending.setup(config)
-vendors.setup(config)

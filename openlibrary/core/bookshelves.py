@@ -140,7 +140,7 @@ class Bookshelves(db.CommonExtras):
         ]
 
     @classmethod
-    def most_logged_books(
+    async def most_logged_books(
         cls,
         shelf_ids: list[int] | None = None,
         limit: int = 10,
@@ -148,7 +148,7 @@ class Bookshelves(db.CommonExtras):
         page: int = 1,
         sort_by_count: bool = True,
         minimum: int = 0,
-    ) -> list:
+    ) -> list[dict]:
         """Returns a ranked list of work OLIDs (in the form of an integer --
         i.e. OL123W would be 123) which have been most logged by
         users. This query can be limited to specific shelf_ids (e.g. [1, 2]
@@ -156,18 +156,16 @@ class Bookshelves(db.CommonExtras):
         """
         page = int(page or 1)
         offset = (page - 1) * limit
-        oldb = db.get_db()
-
         query = f"""
             SELECT work_id, count(*) AS cnt
             FROM bookshelves_books
             WHERE
-                {"bookshelf_id IN $shelf_ids" if shelf_ids else "bookshelf_id IS NOT NULL"}
-                {"AND created >= $since" if since else ""}
-            GROUP BY work_id {"HAVING COUNT(*) > $minimum" if minimum else ""}
+                {"bookshelf_id = ANY(%(shelf_ids)s)" if shelf_ids else "bookshelf_id IS NOT NULL"}
+                {"AND created >= %(since)s" if since else ""}
+            GROUP BY work_id {"HAVING COUNT(*) > %(minimum)s" if minimum else ""}
             {"ORDER BY cnt DESC" if sort_by_count else ""}
-            LIMIT $limit
-            OFFSET $offset
+            LIMIT %(limit)s
+            OFFSET %(offset)s
         """
         data = {
             "shelf_ids": shelf_ids,
@@ -177,7 +175,19 @@ class Bookshelves(db.CommonExtras):
             "minimum": minimum,
         }
 
-        return list(oldb.query(query, vars=data))
+        return await fetch_all(query, data)
+
+    @classmethod
+    def most_logged_books_sync(
+        cls,
+        shelf_ids: list[int] | None = None,
+        limit: int = 10,
+        since: date | None = None,
+        page: int = 1,
+        sort_by_count: bool = True,
+        minimum: int = 0,
+    ) -> list[web.storage]:
+        return [web.storage(row) for row in async_bridge.run(cls.most_logged_books(shelf_ids, limit, since, page, sort_by_count, minimum))]
 
     @staticmethod
     async def add_solr_works_async(readinglog_items, fields: Iterable[str] | None = None) -> None:
@@ -385,8 +395,9 @@ class Bookshelves(db.CommonExtras):
         change has committed, or a page built in between could cache the old shelf
         under the new version. Work merges (CommonExtras.update_work_id) don't call
         this; affected shelves catch up when their order expires (SHELF_ORDER_TTL).
+        Async code calls it through ``cache.in_shared_cache``.
         """
-        cache.get_memcache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
+        cache.shared_cache().set(cls._reading_log_version_key(username), uuid4().hex, expires=cls.READING_LOG_VERSION_TTL)
 
     @classmethod
     def reading_log_version(cls, username: str) -> str:
@@ -397,10 +408,10 @@ class Bookshelves(db.CommonExtras):
     def _reading_log_version(cls, username: str) -> str:
         """
         The version of `username`'s reading log that cached shelf orders are keyed
-        on. When memcache has none, a new random one is stored, so a version that
+        on. When the shared cache has none, a new random one is stored, so a version that
         was evicted never comes back and serves the orders cached under it.
         """
-        mc = cache.get_memcache()
+        mc = cache.shared_cache()
         key = cls._reading_log_version_key(username)
         if version := mc.get(key):
             return version
@@ -468,17 +479,17 @@ class Bookshelves(db.CommonExtras):
                 work_keys = sorted_keys + [key for key in work_keys if key not in in_sorted]
             return [work_ids[key] for key in work_keys]
 
-        version = cls._reading_log_version(username)
+        version = await cache.in_shared_cache(lambda: cls._reading_log_version(username))
         cache_key = "bookshelves.shelf_order." + hashlib.md5(json.dumps([username, bookshelf_id, sort, fq, version]).encode()).hexdigest()
-        mc = cache.get_memcache()
-        if (order := mc.get(cache_key)) is not None:
+        mc = cache.shared_cache()
+        if (order := await cache.in_shared_cache(lambda: mc.get(cache_key))) is not None:
             return order
         try:
             order = await build_order()
         except ShelfOrderError as e:
             logger.error(f"Reading log sort {sort!r} with filters {fq} failed: {e}")
             return None
-        mc.set(cache_key, order, expires=cls.SHELF_ORDER_TTL)
+        await cache.in_shared_cache(lambda: mc.set(cache_key, order, expires=cls.SHELF_ORDER_TTL))
         return order
 
     @classmethod
@@ -739,22 +750,21 @@ class Bookshelves(db.CommonExtras):
             yield from books
 
     @classmethod
-    def get_recently_logged_books(
+    async def get_recently_logged_books(
         cls,
         shelf_ids: list[int] | None = None,
         limit: int = 50,
         page: int = 1,
-    ) -> list:
-        oldb = db.get_db()
+    ) -> list[dict]:
         page = int(page or 1)
         data = {
             "shelf_ids": shelf_ids,
             "limit": limit,
             "offset": limit * (page - 1),
         }
-        where = "WHERE bookshelf_id IN $shelf_ids" if shelf_ids else ""
-        query = f"SELECT * FROM bookshelves_books {where} ORDER BY updated DESC LIMIT $limit OFFSET $offset"
-        return list(oldb.query(query, vars=data))
+        where = "WHERE bookshelf_id = ANY(%(shelf_ids)s)" if shelf_ids else ""
+        query = f"SELECT * FROM bookshelves_books {where} ORDER BY updated DESC LIMIT %(limit)s OFFSET %(offset)s"
+        return await fetch_all(query, data)
 
     @classmethod
     async def get_users_read_status_of_work(cls, username: str, work_id: str | int) -> int | None:
@@ -808,7 +818,7 @@ class Bookshelves(db.CommonExtras):
                     params,
                 )
                 rowcount = insert.rowcount
-        cls.reading_log_changed(username)
+        await cache.in_shared_cache(lambda: cls.reading_log_changed(username))
         return rowcount
 
     @classmethod
@@ -827,7 +837,7 @@ class Bookshelves(db.CommonExtras):
                 "DELETE FROM bookshelves_events WHERE username = %(username)s AND work_id = %(work_id)s",
                 {"username": username, "work_id": int(work_id)},
             )
-        cls.reading_log_changed(username)
+        await cache.in_shared_cache(lambda: cls.reading_log_changed(username))
         return deleted.rowcount or None
 
     @classmethod

@@ -10,9 +10,7 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 from warnings import deprecated
 
-import requests
 import web
-from markupsafe import escape
 
 import infogami.core.code as core  # noqa: F401 side effects may be needed
 from infogami import config
@@ -27,27 +25,22 @@ from openlibrary.accounts import (
     InternetArchiveAccount,
     OLAuthenticationError,
     OpenLibraryAccount,
-    RunAs,
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
-    valid_email,
 )
+from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
 from openlibrary.core import lending, stats
-from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins import openlibrary as olib
 from openlibrary.plugins.openlibrary.pd import get_pd_options
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
@@ -62,9 +55,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("openlibrary.account")
 
-CONFIG_IA_DOMAIN: Final = config.get("ia_base_url", "https://archive.org")
 USERNAME_RETRIES = 3
 RESULTS_PER_PAGE: Final = 25
+MAX_GOODREADS_CSV_SIZE: Final = 10 * 1024 * 1024
+GOODREADS_CSV_REQUIRED_HEADERS: Final = frozenset({"ISBN", "ISBN13", "Book Id"})
 
 
 def get_login_error(error_key):
@@ -274,58 +268,6 @@ class account_create(delegate.page):
 del delegate.pages["/account/register"]
 
 
-class account_login_json(delegate.page):
-    encoding = "json"
-    path = "/account/login"
-
-    def POST(self):
-        """Overrides `account_login` and infogami.login to prevent users from
-        logging in with Open Library username and password if the
-        payload is json. Instead, if login attempted w/ json
-        credentials, requires Archive.org s3 keys.
-        """
-
-        d = json.loads(web.data())
-        access = d.get("access", None)
-        secret = d.get("secret", None)
-        test = d.get("test", False)
-
-        # Try S3 authentication first, fallback to infogami user, pass
-        if access and secret:
-            audit = audit_accounts(
-                None,
-                None,
-                require_link=True,
-                s3_access_key=access,
-                s3_secret_key=secret,
-                test=test,
-            )
-            error = audit.get("error")
-            if error:
-                resp = {
-                    "error": error,
-                    "errorDisplayString": get_login_error(error),
-                }
-                raise olib.code.BadRequest(json.dumps(resp))
-            email = audit.get("ia_email") or audit.get("ol_email")
-            ol_account = OpenLibraryAccount.get_by_email(email) if email else None
-            _set_login_cookies(audit, ol_account)
-        # Fallback to infogami user/pass
-        else:
-            # The native-password login is for local development only (e.g.
-            # scripts and e2e tests); elsewhere JSON logins require S3 keys.
-            if not get_ol_env().LOCAL_DEV:
-                resp = {
-                    "error": "undefined_error",
-                    "errorDisplayString": get_login_error("undefined_error"),
-                }
-                raise olib.code.BadRequest(json.dumps(resp))
-
-            from infogami.plugins.api.code import login as infogami_login
-
-            infogami_login().POST()
-
-
 def _parse_low_auth_header():
     """Parse 'Authorization: LOW access:secret' from the current request.
     Returns (access, secret) tuple or raises ValueError if missing/malformed/empty."""
@@ -373,9 +315,9 @@ def _otp_error(operation: str, code: str, service_ip: str = "", email: str = "",
     on top.
 
     The log line is the point. Requests to these endpoints fan out across
-    ol-web0..3 behind haproxy, so without a greppable record naming the
-    `service_ip` the request actually presented, there is no way to tell which
-    head served a given call or why it was refused.
+    many web pods, so without a greppable record naming the `service_ip` the
+    request actually presented, there is no way to tell which pod served a
+    given call or why it was refused.
     """
     web.ctx.status = OTP_ERROR_STATUS.get(code, "400 Bad Request")
     logger.warning(
@@ -435,7 +377,7 @@ class otp_service_issue(delegate.page):
         # Logged so an issue can be correlated with its later redeem. `service_ip`
         # is an ingredient of the OTP's HMAC, so when a redeem fails with
         # otp_mismatch, comparing this value against the redeem's is the first
-        # thing worth checking — and requests fan across ol-web0..3, so without a
+        # thing worth checking — and requests fan across many web pods, so without a
         # log line there is nothing to compare.
         logger.info(
             "otp issue ok: service_ip=%r email=%s ip=%r sendmail=%s",
@@ -485,7 +427,7 @@ def _set_login_cookies(
     # the CSRF control several state-changing endpoints rely on (e.g.
     # /import/batch/approve). The FastAPI login path already sets this; web.py
     # had omitted it. See GHSA-wq89-ph2h-pp44.
-    _setcookie(config.login_cookie_name, web.ctx.conn.get_auth_token(), samesite="Lax")
+    _setcookie(LOGIN_COOKIE_NAME, web.ctx.conn.get_auth_token(), samesite="Lax")
     _setcookie("pd", "1" if audit.get("special_access") else "")
 
     if s3_keys := audit.get("s3_keys"):
@@ -496,25 +438,6 @@ def _set_login_cookies(
         _setcookie("sfw", "yes" if ol_user.get_safe_mode() == "yes" else "")
         if pref_key := ol_user.preferences().get("yrg_banner_pref"):
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
-
-
-class account_login_otp_issue(delegate.page):
-    path = "/account/login/otp/issue"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        i = web.input(email="")
-        if not i.email:
-            return delegate.RawText(json.dumps({"error": "missing_email"}))
-        originating_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR") or web.ctx.ip
-        result = InternetArchiveAccount.issue_otp(i.email, originating_ip=originating_ip)
-        if result.get("success"):
-            return delegate.RawText(json.dumps({"success": True}))
-        code = result.get("code", 200)
-        if code == 429:
-            web.ctx.status = "429 Too Many Requests"
-            return delegate.RawText(json.dumps({"error": "rate_limited"}))
-        return delegate.RawText(json.dumps({"error": result.get("error", "otp_issue_failed")}))
 
 
 class account_login_otp_redeem(delegate.page):
@@ -717,47 +640,6 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
-class account_validation(delegate.page):
-    path = "/account/validate"
-
-    @staticmethod
-    def ia_username_exists(username):
-        url = "https://archive.org/metadata/@%s" % username
-        try:
-            return bool(requests.get(url).json())
-        except (OSError, ValueError):  # fmt: skip
-            return
-
-    @staticmethod
-    def validate_username(username):
-        ol_account = OpenLibraryAccount.get_by_username(username)
-        if ol_account:
-            return _("Username unavailable")
-
-        ia_account = account_validation.ia_username_exists(username)
-        if ia_account:
-            return _("Username unavailable")
-
-    @staticmethod
-    def validate_email(email):
-        ol_account = OpenLibraryAccount.get_by_email(email)
-        if ol_account:
-            return _("Email already registered")
-
-        ia_account = InternetArchiveAccount.get(email=email)
-        if ia_account:
-            return _("An Internet Archive account already exists with this email")
-
-    def GET(self):
-        i = web.input()
-        errors = {"email": None, "username": None}
-        if i.get("email") is not None:
-            errors["email"] = self.validate_email(i.email)
-        if i.get("username") is not None:
-            errors["username"] = self.validate_username(i.username)
-        return delegate.RawText(json.dumps(errors), content_type="application/json")
-
-
 class account_verify(delegate.page):
     path = "/account/verify"
 
@@ -782,40 +664,6 @@ class account_verify(delegate.page):
         if i.redirect:
             kwargs["redirect"] = i.redirect
         return account_login().login(**kwargs)
-
-
-class account_ia_email_forgot(delegate.page):
-    path = "/account/email/forgot-ia"
-
-    @staticmethod
-    def render_page(email="", err=""):
-        body = render_jinja_template("account/email/forgot-ia.html.jinja", email=email, err=err)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
-
-    def GET(self):
-        return self.render_page()
-
-    def POST(self):
-        i = web.input(email="", password="")
-        err = ""
-
-        if valid_email(i.email):
-            act = OpenLibraryAccount.get_by_email(i.email)
-            if act:
-                if OpenLibraryAccount.authenticate(i.email, i.password) == "ok":
-                    ia_act = act.get_linked_ia_account()
-                    if ia_act:
-                        return self.render_page(email=ia_act.email)
-                    else:
-                        err = "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
-                else:
-                    err = "Incorrect password"
-            else:
-                err = "Sorry, this Open Library account does not exist"
-        else:
-            err = "Please enter a valid Open Library email"
-        return self.render_page(err=err)
 
 
 class account_audit(delegate.page):
@@ -929,7 +777,14 @@ class fetch_goodreads(delegate.page):
 
     @require_login
     def POST(self):
-        books, books_wo_isbns = process_goodreads_csv(web.input(csv={}))
+        try:
+            books, books_wo_isbns = process_goodreads_csv(web.input(csv={}))
+        except GoodreadsCSVError as error:
+            add_flash_message("error", str(error))
+            raise web.seeother("/account/import")
+        if not books:
+            add_flash_message("error", _("We couldn't find any books with ISBNs in that file, so there's nothing to import."))
+            raise web.seeother("/account/import")
         return render["account/import"](books, books_wo_isbns)
 
 
@@ -1293,7 +1148,6 @@ class account_loans(delegate.page):
             history_docs=loan_history_data["docs"],
             current_page=page,
             show_next=loan_history_data["show_next"],
-            ia_base_url=CONFIG_IA_DOMAIN,
             provider_unreachable=provider.unreachable,
             provider_unauthorized=provider.unauthorized,
         )
@@ -1360,109 +1214,6 @@ class account_waitlist(delegate.page):
 #         return render.notfound(path, create=False)
 
 
-@deprecated("migrated to fastapi")
-class account_anonymization_json(delegate.page):
-    path = "/account/anonymize"
-    encoding = "json"
-
-    def POST(self):
-        i = web.input(test="false", digest="", msg="")
-        test = i.test == "true"
-        digest = i.digest
-        msg = i.msg
-
-        try:
-            if not HMACToken.verify(digest, msg, "ia_sync_secret", delimiter=":", unix_time=True):
-                raise web.HTTPError("401 Unauthorized", {"Content-Type": "application/json"})
-        except ValueError:
-            raise web.HTTPError("400 Bad Request", {"Content-Type": "application/json"})
-        except ExpiredTokenError:
-            raise web.HTTPError("401 Unauthorized", {"Content-Type": "application/json"})
-        except MissingKeyError:
-            raise web.HTTPError("503 Service Unavailable", {"Content-Type": "application/json"})
-
-        # Get S3 keys from request header
-        try:
-            s3_access, s3_secret = self._parse_auth_header()
-        except ValueError:
-            raise web.HTTPError("400 Bad Request", {"Content-Type": "application/json"})
-
-        # Fetch and anonymize account
-        xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
-        if "error" in xauthn_response:
-            raise web.HTTPError("404 Not Found", {"Content-Type": "application/json"})
-
-        ol_account = OpenLibraryAccount.get_by_link(xauthn_response.get("itemname", ""))
-        if not ol_account:
-            raise web.HTTPError("404 Not Found", {"Content-Type": "application/json"})
-
-        try:
-            with RunAs(ol_account.username):
-                result = ol_account.anonymize_sync(test=test)
-        except Exception as e:
-            logger.error(e)
-            raise web.HTTPError("500 Internal Server Error", {"Content-Type": "application/json"})
-
-        raise web.HTTPError("200 OK", {"Content-Type": "application/json"}, data=json.dumps(result))
-
-    def _parse_auth_header(self):
-        header_value = web.ctx.env.get("HTTP_AUTHORIZATION", "")
-        try:
-            _, keys = header_value.split("LOW ", 1)
-            s3_access, s3_secret = keys.split(":", 1)
-            return s3_access.strip(), s3_secret.strip()
-        except ValueError:
-            raise ValueError("Malformed Authorization Header")
-
-
-class account_verify_human(delegate.page):
-    """Endpoint for human verification challenge.
-
-    GET renders the challenge page; POST sets a signed cookie and returns JSON.
-    TODO: Retire once production routes /verify_human to FastAPI (``openlibrary/fastapi/account.py``).
-    """
-
-    path = "/verify_human"
-
-    # Cookie expires in 30 days
-    VERIFICATION_COOKIE_EXPIRES_SECONDS = 30 * 24 * 60 * 60
-
-    def GET(self):
-        # Local imports: this handler is temporary.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-        from openlibrary.core.jinja import render_jinja_template
-
-        next_url = web.input(next="/").next
-        # Only allow same-origin redirects
-        if not is_safe_redirect(next_url):
-            next_url = "/"
-        stats.increment("ol.verify_human.challenged")
-        context.disable_analytics = True
-        body = render_jinja_template("verify_human.html.jinja", next_url=next_url)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Human Verification")))
-
-    def POST(self):
-        from openlibrary.accounts.model import create_verification_cookie_value
-
-        cookie_value = create_verification_cookie_value()
-
-        web.setcookie(
-            "vf",
-            cookie_value,
-            expires=self.VERIFICATION_COOKIE_EXPIRES_SECONDS,
-            secure=True,
-            httponly=True,
-        )
-
-        stats.increment("ol.verify_human.verified")
-
-        web.header("Content-Type", "application/json")
-        return json.dumps({"success": True})
-
-
 def as_admin(f):
     """Infobase allows some requests only from admin user. This decorator logs in as admin, executes the function and clears the admin credentials."""
 
@@ -1476,23 +1227,79 @@ def as_admin(f):
     return g
 
 
+class GoodreadsCSVError(ValueError):
+    """An uploaded Goodreads CSV is missing, too large, or malformed."""
+
+
+def not_a_goodreads_export() -> GoodreadsCSVError:
+    return GoodreadsCSVError(
+        _("This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you.")
+    )
+
+
 def process_goodreads_csv(i):
-    csv_payload = i.csv if isinstance(i.csv, str) else i.csv.value
-    csv_file = csv.reader(csv_payload.splitlines(), delimiter=",", quotechar='"')
-    header = next(csv_file)
-    books = {}
-    books_wo_isbns = {}
-    for book in list(csv_file):
-        _book = dict(zip(header, book))
-        isbn = _book["ISBN"] = _book["ISBN"].replace('"', "").replace("=", "")
-        isbn_13 = _book["ISBN13"] = _book["ISBN13"].replace('"', "").replace("=", "")
-        if isbn != "":
-            books[isbn] = _book
-        elif isbn_13 != "":
-            books[isbn_13] = _book
-            books[isbn_13]["ISBN"] = isbn_13
+    csv_upload = getattr(i, "csv", None)
+    if csv_upload is None or (isinstance(csv_upload, dict) and not csv_upload):
+        raise GoodreadsCSVError(_("Choose your Goodreads export to import."))
+
+    try:
+        if isinstance(csv_upload, bytes):
+            csv_size = len(csv_upload)
+            csv_payload = csv_upload.decode("utf-8-sig")
+        elif isinstance(csv_upload, str):
+            csv_payload = csv_upload.removeprefix("\ufeff")
+            csv_size = len(csv_upload.encode("utf-8"))
         else:
-            books_wo_isbns[_book["Book Id"]] = _book
+            csv_size = getattr(csv_upload, "size", None)
+            if csv_size is not None and csv_size > MAX_GOODREADS_CSV_SIZE:
+                raise GoodreadsCSVError(_("That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."))
+
+            csv_payload = csv_upload.value
+            if isinstance(csv_payload, bytes):
+                if csv_size is None:
+                    csv_size = len(csv_payload)
+                csv_payload = csv_payload.decode("utf-8-sig")
+            elif isinstance(csv_payload, str):
+                if csv_size is None:
+                    csv_size = len(csv_payload.encode("utf-8"))
+                csv_payload = csv_payload.removeprefix("\ufeff")
+            else:
+                raise not_a_goodreads_export()
+    except (AttributeError, UnicodeError) as error:
+        raise not_a_goodreads_export() from error
+
+    if csv_size > MAX_GOODREADS_CSV_SIZE:
+        raise GoodreadsCSVError(_("That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."))
+    if not csv_payload.strip():
+        raise GoodreadsCSVError(_("That file is empty. Export your library from Goodreads again and upload the new file."))
+
+    try:
+        csv_file = csv.reader(io.StringIO(csv_payload, newline=""), delimiter=",", quotechar='"', strict=True)
+        header = next(csv_file, None)
+        if not header or not GOODREADS_CSV_REQUIRED_HEADERS.issubset(header):
+            raise not_a_goodreads_export()
+
+        books = {}
+        books_wo_isbns = {}
+        for book in csv_file:
+            if not book:
+                continue
+            if len(book) != len(header):
+                raise not_a_goodreads_export()
+
+            _book = dict(zip(header, book))
+            isbn = _book["ISBN"] = _book["ISBN"].replace('"', "").replace("=", "")
+            isbn_13 = _book["ISBN13"] = _book["ISBN13"].replace('"', "").replace("=", "")
+            if isbn != "":
+                books[isbn] = _book
+            elif isbn_13 != "":
+                books[isbn_13] = _book
+                books[isbn_13]["ISBN"] = isbn_13
+            else:
+                books_wo_isbns[_book["Book Id"]] = _book
+    except csv.Error as error:
+        raise not_a_goodreads_export() from error
+
     return books, books_wo_isbns
 
 

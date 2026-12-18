@@ -7,7 +7,6 @@ from typing import Literal, cast
 from urllib.parse import parse_qs
 
 import web
-from markupsafe import escape
 from pydantic import BaseModel
 from starlette.datastructures import URL
 
@@ -18,7 +17,6 @@ from infogami.utils.app import find_mode
 from infogami.utils.view import public, query_param, render_template, require_login, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache, formats
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import get_availabilities
 from openlibrary.core.lists.model import (
     AnnotatedSeedDict,
@@ -37,7 +35,6 @@ from openlibrary.core.models import (
 )
 from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary.lists_landing import landing_context
 from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
@@ -189,17 +186,6 @@ class SpamListError(ValueError):
     """Raised when a list is detected as spam."""
 
 
-class lists_home(delegate.page):
-    path = "/lists"
-
-    def GET(self):
-        delegate.context.setdefault("cssfile", "lists-home")
-        delegate.context.setdefault("bodyclass", []).append("full-width")
-        body = render_jinja_template("lists/home.html.jinja", **landing_context(get_current_user()))
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Lists")))
-
-
 SeedType = Literal["subject", "author", "work", "edition"]
 
 
@@ -256,7 +242,7 @@ def evict_user_lists(user_key: str) -> None:
 
     The infobase edit hook evicts the same entry, but not reliably in every environment.
     """
-    cache.memcache_cache.delete("d" + user_key)
+    cache.shared_cache().delete("d" + user_key)
 
 
 @public
@@ -264,7 +250,7 @@ def get_user_lists(seed_info):
     user = get_current_user()
     if not user:
         return []
-    # The default limit is the memcached path; the list write paths below evict it.
+    # The default limit is the cached path; the list write paths below evict it.
     user_lists = user.get_lists(sort=True)
     seed = seed_info["seed"] if seed_info else None
     return [get_list_data(user_list, seed, include_cover_url=False) for user_list in user_lists]
@@ -478,9 +464,9 @@ class lists_delete:
 
     @staticmethod
     def process_delete(doc, key: str):
-        # Deletes list preview from memcache, if it exists
+        # Deletes list preview from Valkey, if it exists
         cache_key = "core.patron_lists.%s" % web.safestr(doc.key)
-        cache.memcache_cache.delete(cache_key)
+        cache.shared_cache().delete(cache_key)
 
         delete_doc = {"key": key, "type": {"key": "/type/delete"}}
         site.get().save(delete_doc, action="delete-list", comment="Deleted list.")

@@ -1,9 +1,8 @@
 """`/search/authors` HTML page on FastAPI.
 
-It renders `search/authors.html.jinja`; the web.py handler renders the same
-template until ops routes /search/authors to FastAPI in production. The shell
-around the page is tested in `test_site_page.py` and the JSON API in
-`test_search.py`; these test the page's own body.
+It renders `search/authors.html.jinja`. The shell around the page is tested in
+`test_site_page.py` and the JSON API in `test_search.py`; these test the page's
+own body.
 """
 
 from contextlib import ExitStack
@@ -60,7 +59,7 @@ def test_authors_page_without_query(client):
         solr_mock = patched_search(stack, _solr_response())
         response = client.get("/search/authors")
 
-    # Like web.py, a bare form doesn't query Solr
+    # A bare form doesn't query Solr
     solr_mock.assert_not_called()
     assert response.status_code == 200
     html = response.text

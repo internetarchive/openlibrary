@@ -1,35 +1,28 @@
+from __future__ import annotations
+
 import asyncio
 import copy
 import functools
-import itertools
 import logging
 import re
 import time
-import urllib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from math import ceil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, cast
 from unicodedata import normalize
 
 import web
-from markupsafe import escape
+from markupsafe import Markup
 
 from infogami import config
 from infogami.infobase.client import storify
-from infogami.utils import delegate
-from infogami.utils.context import context
-from infogami.utils.view import public, render, safeint
-from openlibrary.accounts import get_current_user
-from openlibrary.core import cache
-from openlibrary.core.env import get_ol_env
+from infogami.utils.view import public
 from openlibrary.core.fulltext import is_passage_query
-from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
-from openlibrary.core.models import Edition
-from openlibrary.fastapi.models import SolrInternalsParams
+from openlibrary.core.models import Edition, ThingKey
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.upstream.utils import (
@@ -37,13 +30,10 @@ from openlibrary.plugins.upstream.utils import (
     get_language_name,
     safeget,
     urlencode,
-    vue_component_html,
 )
-from openlibrary.plugins.worksearch.author_suggestion import derive_authors
+from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
-from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
-from openlibrary.plugins.worksearch.schemes.subjects import SubjectSearchScheme
 from openlibrary.plugins.worksearch.schemes.works import (
     WorkSearchScheme,
 )
@@ -52,12 +42,17 @@ from openlibrary.plugins.worksearch.sort_menu import SortMenu
 from openlibrary.solr.query_utils import fully_escape_query
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
-from openlibrary.utils.request_context import get_request_lang, req_context, set_context_from_legacy_web_py, site
+from openlibrary.utils.request_context import get_request_lang, req_context, site
 from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from requests import Response
 
+    from openlibrary.accounts.model import User
+    from openlibrary.core.reading_state import ReadingState
+    from openlibrary.fastapi.models import SolrInternalsParams
+    from openlibrary.fastapi.search import SearchNav
+    from openlibrary.fastapi.status import SearchStatus
     from openlibrary.plugins.worksearch.schemes import SearchScheme
     from openlibrary.solr.solr_types import SolrDocument
     from openlibrary.utils.solr import SolrRequestLabel
@@ -577,7 +572,7 @@ def load_stopwords(lang: str = "en") -> set[str]:
 
 @dataclass
 class SearchResponse:
-    facet_counts: dict[str, list[tuple[str, str, int]]]
+    facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
     docs: list
     num_found: int
@@ -753,170 +748,276 @@ def get_doc(doc: SolrDocument):
     return result
 
 
-class scan(delegate.page):
+# Params whose repeated values the page reads as a list, as web.input()'s list defaults do.
+SEARCH_LIST_PARAMS = (
+    "author_key",
+    "language",
+    "first_publish_year",
+    "publisher_facet",
+    "subject_facet",
+    "person_facet",
+    "place_facet",
+    "time_facet",
+    "public_scan_b",
+)
+
+# Results per page, for the page and the Solr query behind it.
+SEARCH_ROWS = 20
+
+# The request params that reach Solr; every other param is preserved in links only.
+SEARCH_QUERY_PARAMS = (
+    "q",
+    "title",
+    "author",
+    "page",
+    "sort",
+    "isbn",
+    "oclc",
+    "contributor",
+    "publish_place",
+    "lccn",
+    "ia",
+    "first_sentence",
+    "publisher",
+    "author_key",
+    "debug",
+    "subject",
+    "place",
+    "person",
+    "time",
+    "editions.sort",
+    # Availability filters. These are defined in WorkSearchScheme.facet_rewrites
+    # (mapping to ebook_access:* Solr clauses) but are not facet_fields, so they
+    # must be whitelisted here for the availability filter to take effect.
+    "public_scan",
+    "print_disabled",
+    *sorted(WorkSearchScheme.facet_fields),
+)
+
+
+def clean_search_input(i: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
+    """NFC-normalise and strip each param, renaming the plural aliases; empty values become None.
+
+    Returns the cleaned params, in the input's order, and whether anything changed, so the
+    caller can redirect to the cleaned URL instead of rendering it.
     """
-    Experimental EAN barcode scanner page to scan and add/view books by their barcodes.
+    params: dict[str, Any] = {}
+    changed = False
+    for k, v in i.items():
+        if k in plurals:
+            params[k] = None
+            k = plurals[k]
+            changed = True
+        clean: Any
+        if isinstance(v, list):
+            if not v:
+                # An absent repeated param stays an empty list, as web.input() leaves it.
+                params[k] = []
+                continue
+            clean = [normalize("NFC", b.strip()) for b in v]
+            if clean != v:
+                changed = True
+            if len(clean) == 1 and clean[0] == "":
+                clean = None
+        else:
+            clean = normalize("NFC", v.strip())
+            if clean == "":
+                changed = True
+                clean = None
+            if clean != v:
+                changed = True
+        params[k] = clean
+    return params, changed
+
+
+def edition_path(isbn_param: str | None) -> str | None:
+    """The edition's path for an ISBN, or None when no edition has that ISBN."""
+    if not isbn_param:
+        return None
+    if (isbn := normalize_isbn(isbn_param)) and (ed := Edition.from_isbn(isbn)):
+        return ed.key
+    return None
+
+
+def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[dict[str, Any], str | None]:
+    """Normalise /search's input for the page.
+
+    Returns the cleaned params and, when the request should be redirected before rendering,
+    the URL to send instead: in order, the q/q2 merge, the full-text checkbox, the wisbn
+    alias, the cleanup redirect, and the ISBN/OLID targets. `i` maps a param to its string,
+    or to the list of its values for SEARCH_LIST_PARAMS.
+
+    Edition lookups hit infobase, so a caller on an event loop runs this in a worker thread.
     """
+    # Local import: openlibrary.plugins.openlibrary.code imports this module's callers.
+    from openlibrary.plugins.openlibrary.code import changequery
 
-    path = "/barcodescanner"
+    # Enable patrons to search for query q2 within collection q
+    # q2 param gets removed and prepended to q via a redirect
+    q = str(i.get("q") or "").strip()
+    if q and (q2 := str(i.get("q2") or "").strip()):
+        query = {k: v for k, v in i.items() if v != []}
+        return {}, changequery(query=query, _path=path, q=f"{q2} {q}", q2=None)
 
-    def GET(self):
-        context.setdefault("show_ol_shell", False)
-        body = render_jinja_template("barcodescanner.html.jinja", vue_component_html=vue_component_html)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Barcode Scanner (Beta)")))
+    # Send to full-text Search Inside if checkbox checked
+    if i.get("search-fulltext"):
+        return {}, "/search/inside?" + urlencode({"q": i.get("q", "")})
+
+    params = dict(i)
+    if params.get("wisbn"):
+        params["isbn"] = params["wisbn"]
+
+    cleaned, changed = clean_search_input(params)
+    if changed:
+        # The redirect keeps the params it found values for, so an absent repeated param
+        # doesn't leave a trailing "?". The params are passed rather than read from web.input().
+        query = {k: v for k, v in cleaned.items() if v != []}
+        return {}, changequery(query={}, _path=path, **query)
+
+    if redirect := edition_path(cleaned.get("isbn")):
+        return {}, redirect
+
+    if q := str(cleaned.get("q") or "").strip():
+        if m := re_olid.match(q):
+            return {}, f"/{OLID_URLS[m.group(1)]}/{q}"
+        if (m := re_isbn_field.match(q)) and (redirect := edition_path(m.group(1))):
+            return {}, redirect
+
+    return cleaned, None
 
 
-class search(delegate.page):
-    def redirect_if_needed(self, i):
-        params = {}
-        need_redirect = False
-        for k, v in i.items():
-            if k in plurals:
-                params[k] = None
-                k = plurals[k]
-                need_redirect = True
-            if isinstance(v, list):
-                if v == []:
-                    continue
-                clean = [normalize("NFC", b.strip()) for b in v]
-                if clean != v:
-                    need_redirect = True
-                if len(clean) == 1 and clean[0] == "":
-                    clean = None
-            else:
-                clean = normalize("NFC", v.strip())
-                if clean == "":
-                    need_redirect = True
-                    clean = None
-                if clean != v:
-                    need_redirect = True
-            params[k] = clean
-        if need_redirect:
-            raise web.seeother(web.changequery(**params))
+def search_param(i: Mapping[str, Any]) -> dict[str, Any]:
+    """The params the page and Solr use, in SEARCH_QUERY_PARAMS order."""
+    param = {p: i[p] for p in SEARCH_QUERY_PARAMS if i.get(p)}
+    # A lone has_fulltext only narrows to ebooks; the page shows its empty state instead.
+    return {} if set(param) == {"has_fulltext"} else param
 
-    def isbn_redirect(self, isbn_param):
-        isbn = normalize_isbn(isbn_param)
-        if not isbn:
-            return
 
-        if ed := Edition.from_isbn(isbn):
-            web.seeother(ed.key)
+def search_q_list(i: Mapping[str, Any]) -> list[str]:
+    """What the search box shows: the query, then its fielded terms (title:, author:, ...)."""
+    q_list = []
+    if q := str(i.get("q") or "").strip():
+        q_list.append(q)
+    for k in ("title", "author", "isbn", "subject", "place", "person", "publisher"):
+        if i.get(k):
+            q_list.append(f"{k}:{fully_escape_query(str(i[k]).strip())}")
+    return q_list
 
-    def GET(self):
-        # Enable patrons to search for query q2 within collection q
-        # q2 param gets removed and prepended to q via a redirect
-        _i = web.input(q="", q2="")
-        if _i.q.strip() and _i.q2.strip():
-            _i.q = _i.q2.strip() + " " + _i.q.strip()
-            _i.pop("q2")
-            raise web.seeother("/search?" + urllib.parse.urlencode(_i))
 
-        i = web.input(
-            author_key=[],
-            language=[],
-            first_publish_year=[],
-            publisher_facet=[],
-            subject_facet=[],
-            person_facet=[],
-            place_facet=[],
-            time_facet=[],
-            public_scan_b=[],
+def build_search_rows(
+    *,
+    works: list[Any],
+    search_response: SearchResponse,
+    layout: str,
+    show_librarian_extras: bool,
+    reading_states: dict[str, ReadingState],
+    user: User | None,
+    debug: bool,
+) -> list[SearchResultRow]:
+    """One result row per work, in the order the page lists them.
+
+    The reader, their reading states and the `?debug` flag are passed in, so building
+    and rendering the rows look nothing up.
+    """
+    # The subject keys are only in a doc when the patron has a sfw cookie.
+    subject_keys = [doc.get("subject", []) for doc in search_response.docs]
+    return [
+        build_search_result_row(
+            work,
+            user=user,
+            show_librarian_extras=show_librarian_extras,
+            include_dropper=True,
+            reading_states=reading_states,
+            layout=layout,
+            blur=any(s.startswith("content_warning:") for s in subjects),
+            highlighting=(search_response.highlighting or {}).get(work.key),
+            seq_index=seq_index,
+            debug=debug,
         )
+        for seq_index, (work, subjects) in enumerate(zip(works, subject_keys))
+    ]
 
-        # Send to full-text Search Inside if checkbox checked
-        if i.get("search-fulltext"):
-            raise web.seeother("/search/inside?" + urllib.parse.urlencode({"q": i.get("q", "")}))
 
-        if i.get("wisbn"):
-            i.isbn = i.wisbn
+@dataclass(frozen=True)
+class WorkSearchPageData:
+    """Everything /search's page body renders, built by the /search route."""
 
-        self.redirect_if_needed(i)
+    q: str
+    q_param: str
+    search_response: SearchResponse
+    works: list[Any]
+    param: dict[str, Any]
+    page: int
+    rows: int
+    readable_count: int | None
+    author_suggestions: list[dict[str, str]]
+    reading_states: dict[str, ReadingState]
+    user: User | None
+    layout: str
+    nav: SearchNav
+    sort_menu: SortMenu
+    quality_criteria: list[dict[str, str]]
+    is_librarian: bool
+    is_admin: bool
+    has_solr_editions_enabled: bool
+    debug: bool
+    debug_fulltext: bool
+    # Only FastAPI fills it; the notice above the results needs it.
+    search_status: SearchStatus | None = None
 
-        if "isbn" in i:
-            self.isbn_redirect(i.isbn)
 
-        q_list = []
-        if q := i.get("q", "").strip():
-            m = re_olid.match(q)
-            if m:
-                raise web.seeother(f"/{OLID_URLS[m.group(1)]}/{q}")
-            m = re_isbn_field.match(q)
-            if m:
-                self.isbn_redirect(m.group(1))
-            q_list.append(q)
-        for k in ("title", "author", "isbn", "subject", "place", "person", "publisher"):
-            if k in i:
-                q_list.append(f"{k}:{fully_escape_query(i[k].strip())}")
+def render_work_search_body(data: WorkSearchPageData) -> str:
+    """Render /search's page body from its results.
 
-        web_input = i
-        param = {}
-        for p in {
-            "q",
-            "title",
-            "author",
-            "page",
-            "sort",
-            "isbn",
-            "oclc",
-            "contributor",
-            "publish_place",
-            "lccn",
-            "ia",
-            "first_sentence",
-            "publisher",
-            "author_key",
-            "debug",
-            "subject",
-            "place",
-            "person",
-            "time",
-            "editions.sort",
-            # Availability filters. These are defined in WorkSearchScheme.facet_rewrites
-            # (mapping to ebook_access:* Solr clauses) but are not facet_fields, so they
-            # must be whitelisted here for the availability filter to take effect.
-            "public_scan",
-            "print_disabled",
-        } | WorkSearchScheme.facet_fields:
-            if web_input.get(p):
-                param[p] = web_input[p]
-        if list(param) == ["has_fulltext"]:
-            param = {}
+    Every request-derived value is in `data`: the template reads none itself, and the
+    facet partials get the path and query they build their links from.
+    """
+    # Local import: openlibrary.plugins.worksearch.facets imports this module.
+    from openlibrary.plugins.worksearch.facets import (
+        render_search_facets,
+        render_selected_search_facets,
+    )
 
-        page = int(param.get("page", 1))
-        sort = param.get("sort")
-        rows = 20
-
-        if get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS:
-            solr_internals_params = SolrInternalsParams.model_validate(dict(web_input))
-        else:
-            solr_internals_params = None
-
-        if param:
-            search_response, works, readable_count = async_bridge.run(
-                _run_work_search_async(param, rows=rows, page=page, sort=sort, solr_internals_params=solr_internals_params)
-            )
-        else:
-            search_response = SearchResponse(facet_counts=None, sort="", docs=[], num_found=0, solr_select="")
-            works, readable_count = [], None
-
-        # Surface an author row above the results when the query names the author
-        # of one of the top works (see author_suggestion.derive_authors). No extra
-        # Solr round-trip: it reuses the docs this same search already returned.
-        q_joined = " ".join(q_list)
-        author_suggestions = derive_authors(search_response.docs, q_joined)
-
-        return render.work_search(
-            q_joined,
-            search_response,
-            works,
-            param,
-            page,
-            rows,
-            readable_count,
-            author_suggestions,
-            has_solr_editions_enabled=req_context.get().solr_editions,
-        )
+    has_results = bool(data.param and not data.search_response.error and data.search_response.docs)
+    selected_facets = render_selected_search_facets(data.param, data.search_response, data.q_param, path="/search", query=data.param)
+    facets = render_search_facets(data.param, facet_counts=data.search_response.facet_counts, path="/search", query=data.param) if has_results else ""
+    return render_jinja_template(
+        "work_search.html.jinja",
+        q=data.q,
+        q_param=data.q_param,
+        search_response=data.search_response,
+        param=data.param,
+        page=data.page,
+        rows=data.rows,
+        readable_count=data.readable_count,
+        author_suggestions=data.author_suggestions,
+        layout=data.layout,
+        nav=data.nav,
+        sort_menu=data.sort_menu,
+        quality_criteria=data.quality_criteria,
+        is_librarian=data.is_librarian,
+        is_admin=data.is_admin,
+        has_solr_editions_enabled=data.has_solr_editions_enabled,
+        debug=data.debug,
+        debug_fulltext=data.debug_fulltext,
+        search_status=data.search_status,
+        passage_query=is_passage_query(data.q),
+        fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
+        total_pages=ceil((data.search_response.num_found or 0) / data.rows),
+        result_rows=build_search_rows(
+            works=data.works,
+            search_response=data.search_response,
+            layout=data.layout,
+            show_librarian_extras=data.is_librarian,
+            reading_states=data.reading_states,
+            user=data.user,
+            debug=data.debug,
+        ),
+        selected_facets_html=Markup(selected_facets.html),
+        facets_html=Markup(facets),
+        urlsafe=urlsafe,
+        coverstore_url=get_coverstore_public_url(),
+    )
 
 
 async def works_by_author_async(
@@ -977,155 +1078,6 @@ def top_books_from_author(akey: str, rows=5) -> SearchResponse:
     )
 
 
-class advancedsearch(delegate.page):
-    """Retire once production routes /advancedsearch to FastAPI (``openlibrary/fastapi/search.py``)."""
-
-    path = "/advancedsearch"
-
-    def GET(self):
-        # Local imports: openlibrary.fastapi.search imports this module, and this handler is temporary.
-        from markupsafe import escape
-
-        from openlibrary.fastapi.search import AdvancedSearchForm, SearchNav
-
-        params = web.input(_method="get")
-        form = AdvancedSearchForm.model_validate(dict(params))
-        body = render_jinja_template("search/advancedsearch.html.jinja", form=form, nav=SearchNav.from_query(web.ctx.path, params))
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Advanced Search")))
-
-
-@dataclass
-class ListSearchRequest:
-    q: str
-    offset: int
-    limit: int
-    page: int
-    fields: str
-    sort: str
-    api: Literal["", "next"]
-    list_type: str = "all"
-
-    @staticmethod
-    def from_web_input(i: web.storage) -> ListSearchRequest:
-        offset = safeint(i.get("offset", 0), 0)
-        limit = safeint(i.get("limit", 20), 20)
-        fields = i.get("fields", "")
-        if i.get("api") != "next":
-            limit = min(1000, limit)
-            fields = "key"  # Just need the key since the old API fetches from DB
-            if i.get("sort"):
-                raise ValueError("sort not supported in the old API")
-
-        if i.get("page"):
-            page = safeint(i.page, 1)
-            offset = limit * (page - 1)
-        else:
-            page = offset // limit + 1
-
-        return ListSearchRequest(
-            q=i.get("q", ""),
-            offset=offset,
-            limit=limit,
-            page=page,
-            fields=fields,
-            sort=i.get("sort", ""),
-            api=i.get("api", ""),
-            list_type=i.get("type", "all"),
-        )
-
-
-# searches for lists and returns results in html format
-class list_search(delegate.page):
-    path = "/search/lists"
-
-    def GET(self):
-        req = ListSearchRequest.from_web_input(web.input(api="next"))
-        # Can't set fields when rendering html
-        req.fields = "key"
-        resp = self.get_results(req, "LIST_SEARCH")
-        lists = list(site.get().get_many([doc["key"] for doc in resp.docs]))
-
-        # Local import: openlibrary.fastapi.search imports this module.
-        from openlibrary.fastapi.search import SearchNav, lists_search_title
-
-        body = render_jinja_template(
-            "search/lists.html.jinja",
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            q=req.q,
-            sort_menu=sort_menu(req.sort, scheme="lists"),
-            type_menu=sort_menu(req.list_type, scheme="list_types", param="type", default_sort="all"),
-            search_response=resp,
-            previews=[lst.card(user.key if (user := get_current_user()) else None) for lst in lists],
-            commified_num_found=commify(resp.num_found),
-            page=req.page,
-            total_pages=ceil(resp.num_found / req.limit),
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(lists_search_title(req.q)))
-
-    def get_results(
-        self,
-        req: ListSearchRequest,
-        request_label: Literal["LIST_SEARCH", "LIST_SEARCH_API"],
-    ):
-        return run_solr_query(
-            ListSearchScheme(),
-            # A type picked without a query browses every list of that type
-            {"q": req.q or ("*:*" if req.list_type != "all" else ""), "type": req.list_type},
-            offset=req.offset,
-            rows=req.limit,
-            fields=req.fields,
-            sort=req.sort,
-            request_label=request_label,
-        )
-
-
-class subject_search(delegate.page):
-    path = "/search/subjects"
-
-    def GET(self):
-        i = web.input(q="", page=None)
-        q = i.q.strip()
-        results_per_page = 100
-        page = safeint(i.page, 1) if i.page else 1
-        offset = (page - 1) * results_per_page
-        response = self.get_results(q, offset=offset, limit=results_per_page, request_label="SUBJECT_SEARCH") if q else None
-
-        # Local import: openlibrary.fastapi.search imports this module.
-        from openlibrary.fastapi.search import SearchNav, subjects_search_title
-
-        body = render_jinja_template(
-            "search/subjects.html.jinja",
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            q=q,
-            search_response=response,
-            commified_num_found=commify(response.num_found) if response and response.num_found is not None else "",
-            page=page,
-            total_pages=ceil((response.num_found or 0) / results_per_page) if response else 0,
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(subjects_search_title(q)))
-
-    def get_results(
-        self,
-        q,
-        request_label: Literal["SUBJECT_SEARCH", "SUBJECT_SEARCH_API"],
-        offset=0,
-        limit=100,
-    ):
-        response = run_solr_query(
-            SubjectSearchScheme(),
-            {"q": q},
-            offset=offset,
-            rows=limit,
-            sort="work_count desc",
-            request_label=request_label,
-        )
-
-        return response
-
-
 @public
 def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
     """The sort menu for the web.py page being served; Templetor renders it with search/sort_options.html.jinja.
@@ -1144,73 +1096,6 @@ def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
     )
 
 
-class author_search(delegate.page):
-    path = "/search/authors"
-
-    def GET(self):
-        i = web.input(q="", page=None, sort=None)
-        q = i.q.strip()
-        results_per_page = 100
-        page = safeint(i.page, 1) if i.page else 1
-        offset = (page - 1) * results_per_page
-        sort = i.sort or ""
-        resp = (
-            self.get_results(
-                q,
-                offset=offset,
-                limit=results_per_page,
-                sort=sort,
-                request_label="AUTHOR_SEARCH",
-            )
-            if q
-            else None
-        )
-        # An empty query renders the bare search form, so there is no response to read;
-        # num_found is None when Solr errors.
-        num_found = (resp.num_found or 0) if resp else 0
-        user = site.get().get_user()
-
-        # Local import: openlibrary.fastapi.search imports this module.
-        from openlibrary.fastapi.search import SearchNav, authors_search_title
-
-        body = render_jinja_template(
-            "search/authors.html.jinja",
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            q=q,
-            sort_menu=sort_menu(sort, scheme="authors"),
-            search_response=resp,
-            can_merge=bool(user and user.is_librarian_or_higher()),
-            urlsafe=urlsafe,
-            coverstore_url=get_coverstore_public_url(),
-            commified_num_found=commify(num_found),
-            page=page,
-            total_pages=ceil(num_found / results_per_page),
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(authors_search_title(q)))
-
-    def get_results(
-        self,
-        q,
-        request_label: Literal["AUTHOR_SEARCH", "AUTHOR_SEARCH_API"],
-        offset=0,
-        limit=100,
-        fields="*",
-        sort="",
-    ):
-        resp = run_solr_query(
-            AuthorSearchScheme(),
-            {"q": q},
-            offset=offset,
-            rows=limit,
-            fields=fields,
-            sort=sort,
-            request_label=request_label,
-        )
-
-        return resp
-
-
 async def random_author_search_async(limit=10) -> SearchResponse:
     return await run_solr_query_async(
         AuthorSearchScheme(),
@@ -1221,10 +1106,7 @@ async def random_author_search_async(limit=10) -> SearchResponse:
     )
 
 
-random_author_search = async_bridge.wrap(random_author_search_async)
-
-
-def rewrite_list_query(q: str, page, offset, limit, params: dict):
+async def rewrite_list_query(q: str, page, offset, limit, params: dict):
     """Takes a solr query. If it doesn't contain a /lists/ key, then
     return the query, unchanged, exactly as it entered the
     function. If it does contain a lists key, then use the pagination
@@ -1239,26 +1121,11 @@ def rewrite_list_query(q: str, page, offset, limit, params: dict):
     text, which is expensive for long key lists and does not support
     `{!terms}` syntax.
     """
-    from openlibrary.core.lists.model import List
-
-    def cached_get_list_book_keys(key: str, offset: int | None, limit: int | None):
-        offset = offset or 0
-        limit = limit or 100
-
-        # make cacheable
-        if "env" not in web.ctx:
-            delegate.fakeload()
-            set_context_from_legacy_web_py()
-        list_doc = site.get().get(key)
-        if list_doc is None:
-            return []
-
-        lst = cast(List, list_doc)
-        return list(itertools.islice(lst.get_work_keys(), offset, offset + limit))
+    from openlibrary.core.lists.model import get_work_keys_async
 
     if list_key_match := re.match(r"^(/people/[^/]+)?/lists/OL\d+L", q):
         # we're making an assumption that q is just a list key
-        book_keys = cache.memcache_memoize(cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60)(list_key_match.group(0), offset, limit)
+        book_keys = await get_work_keys_async(list_key_match.group(0), offset or 0, limit or 100)
 
         # {!terms} avoids parsing every key as a BooleanQuery clause; an
         # empty list must match nothing. Append rather than overwrite so any
@@ -1310,7 +1177,7 @@ async def _process_solr_search_response(response: SearchResponse, fields: str) -
     return processed_response
 
 
-def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
+async def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
     """
     Prepares the query by making a deep copy and rewriting list queries,
     returning a structured dataclass.
@@ -1320,7 +1187,7 @@ def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) 
     prepared_query_dict["wt"] = "json"
 
     # Deal with special /lists/ key queries
-    q_val, new_page, new_offset, new_limit = rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
+    q_val, new_page, new_offset, new_limit = await rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
     prepared_query_dict["q"] = q_val
 
     return PreparedQuery(
@@ -1344,7 +1211,7 @@ async def work_search_async(
     lang: str | None = None,
     solr_internals_params: SolrInternalsParams | None = None,
 ) -> dict:
-    prepared = _prepare_work_search_query(query, page, offset, limit)
+    prepared = await _prepare_work_search_query(query, page, offset, limit)
     scheme = WorkSearchScheme(lang=lang, solr_editions=req_context.get().solr_editions)
     resp = await run_solr_query_async(
         scheme,
@@ -1374,16 +1241,48 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
+def get_solr_edition_keys_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> list[ThingKey]:
+    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+    if not work_key:
+        return []
+
+    work_olid = work_key.removeprefix("/works/")
+    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    if ebooks_only:
+        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+
+    rows = limit if limit is not None else 10000
+
+    response = run_solr_query(
+        EditionSearchScheme(),
+        {"q": "*:*"},
+        offset=0,
+        rows=rows,
+        fields=["key"],
+        sort=sort,
+        facet=False,
+        extra_params=extra_params,
+        request_label="WORK_EDITIONS_TABLE",
+    )
+    if response.error or response.num_found is None:
+        raise RuntimeError(response.error or "Solr edition key query failed")
+    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+
+
 def setup():
     from openlibrary.plugins.worksearch import (
         autocomplete,
-        bulk_search,
         languages,
         publishers,
         subjects,
     )
 
-    bulk_search.setup()
     autocomplete.setup()
     subjects.setup()
     publishers.setup()

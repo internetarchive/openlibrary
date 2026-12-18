@@ -41,9 +41,9 @@ from starlette.responses import Response
 
 from infogami.utils import app as infogami_app
 from infogami.utils import types
-from openlibrary.utils import server_timing
+from openlibrary.utils import pageviews, server_timing
 from openlibrary.utils.prometheus_multiprocess import metrics_registry
-from openlibrary.utils.request_context import visitor
+from openlibrary.utils.request_context import AI_AGENT_KINDS, visitor
 from openlibrary.utils.sentry import InfogamiRoute, find_infogami_route
 
 if TYPE_CHECKING:
@@ -60,6 +60,8 @@ LATENCY_BUCKETS = (0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5, 5, 10, 30, 60
 LATENCY_HIGHR_BUCKETS = (0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 7.5, 10, 30, 60)
 # Regexes, searched for in the handler name, as the instrumentator does
 EXCLUDED_HANDLERS = ("/health", "/metrics")
+# FastAPI's route that proxies to web.py in local dev and on testing
+WEBPY_PROXY_HANDLER = "/{path:path}"
 
 # A request's total time in one backend, from a single cache hit up to many slow queries
 BACKEND_BUCKETS = (0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5)
@@ -81,12 +83,24 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
     ``response_type`` (see ``response_type``) labels on the request count and per-route latency.
     ``metrics.default``'s labels can only have fixed values, and per-request ones aren't planned:
     https://github.com/trallnag/prometheus-fastapi-instrumentator/discussions/256
+
+    Also counts requests from known AI agents in ``ol_ai_agent_requests_total``, labelled ``agent``, ``kind``, ``server`` and
+    ``response_type``; other requests add nothing.
+
+    Also labels this process's ``ol_backend_call_seconds`` with ``server``.
     """
+    server_timing.set_server(server)
     try:
         total = Counter(
             "http_requests_total",
             "Total number of requests by method, status and handler.",
             ("method", "status", "handler", "server", "visitor", "response_type"),
+            registry=registry,
+        )
+        ai_agent_total = Counter(
+            "ol_ai_agent_requests_total",
+            "Requests from known AI agents, by agent and kind (user, search or training).",
+            ("agent", "kind", "server", "response_type"),
             registry=registry,
         )
         in_size = Summary("http_request_size_bytes", "Content length of incoming requests by handler.", ("handler", "server"), registry=registry)
@@ -109,12 +123,20 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
     def instrumentation(info: metrics.Info) -> None:
         handler = info.modified_handler
         label = v.label if (v := visitor.get()) else "anonymous"
-        kind = response_type(info.modified_status, info.response.headers.get("content-type", "") if info.response else "")
+        content_type = info.response.headers.get("content-type", "") if info.response else ""
+        kind = response_type(info.modified_status, content_type)
         total.labels(info.method, info.modified_status, handler, server, label, kind).inc()
+        if (v := visitor.get()) and v.ai_agent:
+            ai_agent_total.labels(v.ai_agent, AI_AGENT_KINDS[v.ai_agent], server, kind).inc()
         in_size.labels(handler, server).observe(int(info.request.headers.get("Content-Length", 0)))
         out_size.labels(handler, server).observe(int(info.response.headers.get("Content-Length", 0)) if info.response else 0)
         latency_highr.observe(info.modified_duration)
         latency.labels(info.method, handler, server, label, kind).observe(info.modified_duration)
+        if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages FastAPI proxies to it
+            try:
+                pageviews.count(info.request, info.modified_status, content_type, handler, logged_in=bool(v and v.user_key))
+            except Exception:
+                logger.exception("Failed to count a page view")
 
     return instrumentation
 
@@ -136,17 +158,17 @@ def response_type(status: str, content_type: str) -> Literal["redirect", "html",
 
 
 def backend(name: str) -> str | None:
-    """The backend service a timing is for: ``infobase``, ``memcache``, ``db``, ``solr`` or ``ia``; None if it isn't one.
+    """The backend service a timing is for: ``infobase``, ``valkey``, ``db``, ``solr`` or ``ia``; None if it isn't one.
 
-    ``name`` is a web.py infogami stat (``memcache.get``, ``infobase``, ``db``) or a Server-Timing metric
-    (``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
+    ``name`` is a web.py infogami stat (``infobase``, ``db``) or a Server-Timing metric
+    (``valkey``, ``solr``, ``db-legacy``, ``ia-loans``). ``archive.org`` is None: ``ia.get_api_response`` times its
     request as ``ia-metadata`` too. So is ``db-checkout``, waiting for a pool connection, which isn't a query.
 
-    >>> backend("memcache.get_multi"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
-    ('memcache', 'db', 'ia', None)
+    >>> backend("valkey"), backend("db-legacy"), backend("ia-loans"), backend("render-jinja")
+    ('valkey', 'db', 'ia', None)
     """
     name = name.split(".", maxsplit=1)[0]
-    if name in ("infobase", "memcache", "solr", "db"):
+    if name in ("infobase", "valkey", "solr", "db"):
         return name
     if name == "db-legacy":
         return "db"
@@ -169,8 +191,8 @@ def record_backend_times(server: Literal["fastapi", "webpy"], timings: Iterable[
 
 
 def webpy_backend_times(timings: server_timing.RequestTimings) -> list[tuple[str, int, float]]:
-    """A web.py request's timings: infogami's stats (infobase, memcache, legacy DB) in ``web.ctx.stats``,
-    and the Server-Timing ones (Solr, the async DB pool, archive.org), which record into ``timings``."""
+    """A web.py request's timings: infogami's stats (Infobase, legacy DB) in ``web.ctx.stats``,
+    and the Server-Timing ones (Valkey, Solr, the async DB pool, archive.org), which record into ``timings``."""
     stats = [(s.name, 1, s.time) for s in web.ctx.get("stats", [])]
     return stats + [(name, calls, seconds) for name, (calls, seconds, _) in timings.snapshot().items()]
 
@@ -414,6 +436,8 @@ class WebPyPrometheusProcessor:
 
     def __call__(self, handler):
         requested_path = web.ctx.path  # before e.g. ReadableUrlProcessor rewrites it
+        # Before the handler: rendering a page can replace web.ctx.env
+        request = _request_scope(requested_path)
         visitor.set(None)  # so a request that ends before setup_contextvars, like a redirect, doesn't reuse the previous request's
         # Collects the timings of the code that records Server-Timing in FastAPI, e.g. Solr calls
         timings, token = server_timing.start_request()
@@ -426,24 +450,23 @@ class WebPyPrometheusProcessor:
             duration = max(default_timer() - start, 0.0)
             server_timing.end_request(token)
             try:
-                self._record(requested_path, body, duration, timings)
+                self._record(requested_path, request, body, duration, timings)
             except Exception:
                 logger.exception("Failed to record Prometheus request metrics")
 
-    def _record(self, requested_path: str, body, duration: float, timings: server_timing.RequestTimings) -> None:
+    def _record(self, requested_path: str, request: dict, body, duration: float, timings: server_timing.RequestTimings) -> None:
         handler = webpy_route_name(requested_path)
         if any(re.search(pattern, handler) for pattern in EXCLUDED_HANDLERS):
             return
 
         status = web.ctx.status.split(" ", maxsplit=1)[0]
-        request_headers = [(b"content-length", web.ctx.env["CONTENT_LENGTH"].encode())] if web.ctx.env.get("CONTENT_LENGTH") else []
         response = Response(status_code=int(status))
         response.headers["content-length"] = str(_response_size(body))
         if content_type := _response_header("Content-Type"):
             response.headers["content-type"] = content_type
         self.instrumentation(
             metrics.Info(
-                request=Request({"type": "http", "method": web.ctx.method, "path": web.ctx.path, "headers": request_headers}),
+                request=Request(request),
                 response=response,
                 method=web.ctx.method,
                 modified_handler=handler,
@@ -453,6 +476,17 @@ class WebPyPrometheusProcessor:
             )
         )
         record_backend_times("webpy", webpy_backend_times(timings))
+
+
+def _request_scope(path: str) -> dict:
+    """The current web.py request as an ASGI scope, for the instrumentation's ``Request``."""
+    env = web.ctx.env
+    headers = [
+        (name[5:].replace("_", "-").lower().encode("latin-1"), value.encode("latin-1", "replace")) for name, value in env.items() if name.startswith("HTTP_")
+    ]
+    if env.get("CONTENT_LENGTH"):
+        headers.append((b"content-length", env["CONTENT_LENGTH"].encode()))
+    return {"type": "http", "method": web.ctx.method, "path": path, "query_string": env.get("QUERY_STRING", "").encode("latin-1", "replace"), "headers": headers}
 
 
 def _response_header(name: str) -> str | None:

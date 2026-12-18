@@ -3,54 +3,64 @@
 fastapiRoutes:
   default:
     # Pages (SitePageRoute)
-    - GET /about/team
-    - GET /account/email/forgot-ia
-    - GET /advancedsearch
-    - GET /authors
-    - GET /barcodescanner
-    - GET /explore
-    - GET /languages
-    - GET /lists
-    - GET /people/{username}/followers
-    - GET /people/{username}/following
-    - GET /publishers
-    - GET /publishers/{name}
-    - GET /recentchanges
-    - GET /search/authors
-    - GET /search/bulk
-    - GET /search/inside
-    - GET /search/lists
-    - GET /search/publishers
-    - GET /search/subjects
-    - GET /show-marc/{param:path}
-    - GET /show-records/amazon:{asin}
-    - GET /show-records/bwb:{isbn}
-    - GET /show-records/google_books:{isbn}
-    - GET /show-records/ia:{ia}
-    - GET /show-records/{filename:path}:{offset:int}:{length:int}
-    - GET /snippets
-    - GET /stats/lists
-    - GET /stats/merges
-    - GET /stats/series
-    - GET /status
-    - GET /tag/add
-    - GET /tags
-    - GET /tasks/admin
-    - GET POST /tasks/admin/new
-    - GET /tasks/admin/{slug}
+    - GET HEAD /about/team
+    - GET HEAD POST /account/email/forgot-ia
+    - GET HEAD /advancedsearch
+    - GET HEAD /authors
+    - GET HEAD /barcodescanner
+    - GET HEAD POST /books/{olid}/{slug}/borrow
+    - POST /borrow/ia/{ocaid}
+    - GET HEAD /explore
+    - GET HEAD /languages
+    - GET HEAD /lists
+    - GET HEAD /people/{username}/followers
+    - GET HEAD /people/{username}/following
+    - GET HEAD /publishers
+    - GET HEAD /publishers/{name}
+    - GET HEAD /recentchanges
+    - GET HEAD /search
+    - GET HEAD /search/authors
+    - GET HEAD /search/bulk
+    - GET HEAD /search/inside
+    - GET HEAD /search/lists
+    - GET HEAD /search/publishers
+    - GET HEAD /search/subjects
+    - GET HEAD /show-marc/{param:path}
+    - GET HEAD /show-records/amazon:{asin}
+    - GET HEAD /show-records/bwb:{isbn}
+    - GET HEAD /show-records/google_books:{isbn}
+    - GET HEAD /show-records/ia:{ia}
+    - GET HEAD /show-records/{filename:path}:{offset:int}:{length:int}
+    - GET HEAD /snippets
+    - GET HEAD /stats/lists
+    - GET HEAD /stats/merges
+    - GET HEAD /stats/readinglog
+    - GET HEAD /stats/series
+    - GET HEAD /status
+    - GET HEAD /tag/add
+    - GET HEAD /tags
+    - GET HEAD /tasks/admin
+    - GET HEAD POST /tasks/admin/new
+    - GET HEAD /tasks/admin/{slug}
     - POST /tasks/admin/{slug}/delete
     - POST /tasks/admin/{slug}/edit
     - POST /tasks/admin/{slug}/headline
     - POST /tasks/admin/{slug}/hide
     - POST /tasks/admin/{slug}/stop
     - POST /tasks/admin/{slug}/unhide
-    - GET /tasks/faq
-    - GET /verify_human
+    - GET HEAD /tasks/faq
+    - GET HEAD /trending
+    - GET HEAD /trending/{period}
+    - GET HEAD /verify_human
     # JSON / API
     - POST /account/anonymize.json
     - GET /account/loan-history.json
     - GET /account/loans.json
     - POST /account/login
+    - POST /account/login.json
+    - POST /account/login/otp/issue
+    - GET /account/validate
+    - GET /account/validate.json
     - GET /api/books
     - GET /api/books.json
     - POST /api/link
@@ -67,23 +77,19 @@ fastapiRoutes:
     - GET POST /availability/v2
     - GET /books/OL{edition_id}M/lists.json
     - GET POST /books/{olid}/covers.json
-    - GET POST /books/{olid}/{slug}/borrow
-    - GET POST /borrow/ia/{ocaid}
+    - GET /borrow/ia/{ocaid}
     - GET /browse.json
-    - GET /cdn/graphite/{name}
-    - GET /cdn/snippets/{annotation_id}
-    - GET /docs
-    - GET /docs/oauth2-redirect
+    - GET HEAD /docs
+    - GET HEAD /docs/oauth2-redirect
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
-    - GET /languages.json
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
-    - GET /openapi.json
+    - GET HEAD /openapi.json
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json
     - GET /partials/CarouselLoadMore.json
@@ -110,24 +116,24 @@ fastapiRoutes:
     - GET /prices.json
     - GET /publishers/{key:path}.json
     - GET /qrcode
-    - GET /redoc
+    - GET HEAD /redoc
     - GET /search.json
     - GET /search/editions.json
     - GET /search/facets.json
     - GET /search/inside.json
     - GET /search/lists.json
+    - GET POST /search/status.json
     - GET /series/{list_id}.json
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
-    - GET /stats/lists.json
-    - GET /stats/series.json
-    - GET /stats/tasks.json
     - GET /status.json
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json
     - GET /tasks/feed.json
+    - GET POST /tasks/fill/{olid}/{field}
+    - POST /tasks/fill/{olid}/{field}/undo
     - GET /tasks/rows
     - GET /trending/{period}.json
     - POST /works/OL{work_id}W/bookshelves.json
@@ -140,13 +146,20 @@ fastapiRoutes:
     - POST /account/logout
     - GET /awards/count.json
     - GET /cdn/archive.org/{filename}
+    - GET /cdn/graphite/{name}
+    - GET /cdn/snippets/{annotation_id}
     - DELETE /check-ins/{check_in_id}
+    - GET /languages.json
     - GET /observations.json
     - GET /partials/ReadingState.json
     - GET /people/{username}/follows.json
     - GET POST /reading-goal.json
     - GET /search/authors.json
     - GET /search/subjects.json
+    - GET /stats/lists.json
+    - GET /stats/readinglog.json
+    - GET /stats/series.json
+    - GET /stats/tasks.json
     - POST /verify_human
     - POST /works/OL{work_id}W/awards.json
     - GET /works/OL{work_id}W/bookshelves.json

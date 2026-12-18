@@ -45,7 +45,7 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
-- **`fast_web` must be in your `up` list.** `docker compose up -d web infobase db memcached home
+- **`fast_web` must be in your `up` list.** `docker compose up -d web db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
   at: http://0.0.0.0:8080` while `curl` returns `000`, because nothing is mapped. Check `docker ps`
@@ -57,8 +57,8 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - The same commit removed `openlibrary/plugins/openlibrary/deprecated_handler.py` and reworked
   `openlibrary/asgi_app.py`; the proxy's tests are in `openlibrary/tests/fastapi/test_proxy.py`.
 
-**Book/edition pages need solr *and* mockservices**, which arrive via the dependency graph (`web` →
-`db`, `infobase`, `mockservices`; `home` → `db`, `solr`). Trimming the stack with `--no-deps` to dodge
+**Book/edition pages need solr *and* mockservices.** `home` brings up solr (`home` → `db`, `solr`), but
+nothing depends on mockservices, so name it in your `up` list (`web` → `db`, `valkey` only). Trimming the stack with `--no-deps` to dodge
 port collisions makes missing containers masquerade as application bugs: an edition page 500s with
 `httpx.ConnectError` to `http://solr:8983/solr/openlibrary/get?id=...` without solr, and with an
 `UnboundLocalError` referencing `http://mockservices:8090/services/loans/loan/` without mockservices.
@@ -66,9 +66,11 @@ Shift the ports, not the dependency graph.
 
 **Cover images 404 locally?** Set `coverstore_public_url: https://covers.openlibrary.org/` in `conf/openlibrary.yml` to pull from production instead.
 
-**Cache not clearing?** `docker compose restart memcached`
+**Cache not clearing?** See [Local Valkey cache](#local-valkey-cache).
 
 **Config file:** `conf/openlibrary.yml` — add to `.git/info/exclude` so local changes don't show as dirty.
+
+**Typed settings:** settings declared in `openlibrary/settings.py` (so far only `from_address`) have a default in code. A value in `openlibrary.yml` overrides the default, and an env var named `OL_` + the setting name in upper case (e.g. `OL_FROM_ADDRESS`) overrides both. The loaded values are copied onto infogami's `config`, so `config.from_address` still works.
 
 ---
 
@@ -207,19 +209,30 @@ psql -U openlibrary openlibrary < scripts/dev-instance/dev_db.pg_dump   # 2. res
 
 ---
 
-## Memcache
+## Local Valkey cache
 
-Infobase queries are cached in memcache. To inspect in local dev:
+Local Docker Compose stores Infobase documents in Valkey with an `ib:` key prefix.
+From the repository root with the dev stack running, request the example author
+to populate its cache entry, then list document keys and check the entry's TTL.
 
-```python
-docker compose run --rm home python
->>> import yaml
->>> from openlibrary.utils import olmemcache
->>> with open('/openlibrary/conf/openlibrary-docker.yml') as f:
-...     y = yaml.safe_load(f)
->>> mc = olmemcache.Client(y['memcache_servers'])
->>> mc.get('/authors/OL18319A')    # get cached value
->>> mc.delete('/authors/OL18319A') # bust cache entry
+```bash
+curl -fsS http://localhost:8080/authors/OL18319A.json >/dev/null
+docker compose exec -T valkey valkey-cli --scan --pattern 'ib:*'
+docker compose exec -T valkey valkey-cli TTL 'ib:/authors/OL18319A'
+```
+
+`TTL` returns the remaining seconds or `-2` when the key is missing. To evict the
+author's cached document, delete its Valkey key. The next request can repopulate it.
+
+```bash
+docker compose exec -T valkey valkey-cli DEL 'ib:/authors/OL18319A'
+```
+
+To clear the local Valkey cache, restart the service. The default Compose
+configuration disables Valkey persistence.
+
+```bash
+docker compose restart valkey
 ```
 
 ---

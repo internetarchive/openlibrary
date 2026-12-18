@@ -1,36 +1,3 @@
 $def with(author_data, limit=None, overflow_url=None, attrs='', show_years=False)
 
-$def render_author_link(author):
-  $ name = author.get('name')
-  $ url = author.get('url')
-  $ rendered_name = cond(name, truncate(name, 40), _("Unknown author"))
-
-  $if show_years:
-    $ birth_year = extract_year(author.get('birth_date') or '', int_only=False)
-    $ death_year = extract_year(author.get('death_date') or '', int_only=False)
-
-    $if birth_year or death_year:
-      $ rendered_name += ' (%s – %s)' %(birth_year, death_year)
-
-  $if url:
-    <a href="$url" $:attrs>$rendered_name</a>
-  $else:
-    <span $:attrs>$rendered_name</span>
-
-$def render_overflow_link(remaining_authors, overflow_url):
-  <small><em><a href="$overflow_url" $:attrs>$ungettext('%(n)s other', '%(n)s others', remaining_authors, n=remaining_authors)</a></em></small>
-
-$code:
-  if limit is None:
-    limit = len(author_data)
-
-  remaining_authors = max(0, len(author_data) - limit)
-  render_items = [render_author_link(author) for author in author_data][:limit]
-
-  if remaining_authors > 0:
-    render_items.append(render_overflow_link(remaining_authors, overflow_url))
-
-$if render_items:
-  $:_("by %(name)s", name=commify_list(render_items))
-$else:
-  $:_("by an <em>unknown author</em>")
+$:render_jinja_macro("BookByline.html.jinja", "book_byline", author_data=author_data, limit=limit, overflow_url=overflow_url, attrs=attrs or '', show_years=show_years)

@@ -1,4 +1,4 @@
-$def with (user, loans, history_docs=None, current_page=1, show_next=False, ia_base_url="", provider_unreachable=[], provider_unauthorized=[])
+$def with (user, loans, history_docs=None, current_page=1, show_next=False, provider_unreachable=[], provider_unauthorized=[])
 
 $ _x = ctx.setdefault('bodyclass', []).append('account-loans-page')
 
@@ -127,7 +127,6 @@ $if provider_unauthorized:
                           </div>
                           <div class="smallest lightgreen sansserif waitrank">
                               $if status == "waiting":
-                                  $ wsize = book.get_waitinglist_size()
                                   $ pos = record.get_position()
                                   $if pos == 1:
                                       $_("You are the next person to receive this book.")
@@ -176,7 +175,7 @@ $if provider_unauthorized:
     <ul class="list-books">
       $for idx, doc in enumerate(history_docs):
         $if doc.get('ia_only'):
-          $:macros.IABook(doc=doc, ia_base_url=ia_base_url)
+          $:macros.IABook(doc=doc)
         $else:
           $:macros.SearchResultsWork(doc, availability=doc.get('availability'), rating=None, seq_index=loop.index0)
     </ul>

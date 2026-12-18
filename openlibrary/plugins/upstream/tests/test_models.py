@@ -8,8 +8,9 @@ import pytest
 import web
 
 from infogami.infobase import client
-from openlibrary.core.cache import _get_cache
+from openlibrary import i18n
 from openlibrary.mocks.mock_infobase import MockSite
+from openlibrary.utils.request_context import RequestContextVars, req_context
 from openlibrary.utils.request_context import site as site_context
 
 from .. import models
@@ -63,7 +64,7 @@ class TestModels:
         # assert work.revision is None  # Fails!
         # assert not work.revision('data')  # Fails!
 
-    def test_work_with_data(self):
+    def test_work_with_data(self, monkeypatch):
         work = models.Work(site_context.get(), "/works/OL42679M", web.Storage())
         assert repr(work) == str(work) == "<Work: '/works/OL42679M'>"
         assert isinstance(work, client.Thing)
@@ -91,6 +92,7 @@ class TestModels:
         assert repr(work.data) == "<Nothing>"
         assert str(work.data) == ""
 
+        monkeypatch.setattr(models.Work, "_solr_data", None)
         assert callable(work.get_sorted_editions)  # Issue #3633
         assert work.get_sorted_editions() == []
 
@@ -134,7 +136,6 @@ class TestGetAvatarUrl:
     def setup_method(self, method):
         web.ctx.site = MockSite()
         site_context.set(web.ctx.site)
-        _get_cache("memcache").memcache.flush_all()
 
     def test_returns_correct_avatar_url(self):
         site_context.get().save({"key": "/people/testuser", "type": {"key": "/type/user"}})
@@ -261,6 +262,28 @@ class TestEdition:
         ed.set_physical_dimensions(submitted and web.storage(submitted))
         assert ed.physical_dimensions == expected
 
+    def test_get_weight_and_dimensions_display_translate_the_unit(self, monkeypatch):
+        class Translations:
+            def ugettext(self, message):
+                return {"grams": "gramos", "centimeters": "centímetros"}.get(message, message)
+
+        monkeypatch.setattr(i18n, "load_translations", lambda lang: Translations())
+        req_token = req_context.set(RequestContextVars(None, "pytest-agent", "es", False, False))
+        try:
+            ed = self._make_edition()
+            ed.weight = "270 grams"
+            ed.physical_dimensions = "21 x 14 x 2 centimeters"
+            assert ed.get_weight_display() == "270 gramos"
+            assert ed.get_physical_dimensions_display() == "21 x 14 x 2 centímetros"
+            # Values the edit form didn't write keep their text, units included.
+            for stored in [None, "about 2 lbs", "1,5 kg", "300 Grams"]:
+                ed.weight = stored
+                assert ed.get_weight_display() == stored
+            ed.physical_dimensions = "24 cm"
+            assert ed.get_physical_dimensions_display() == "24 cm"
+        finally:
+            req_context.reset(req_token)
+
     def test_get_ia_meta_fields_no_external_identifier(self):
         ed = self._make_edition(ocaid="testitem00archive")
         with patch("openlibrary.core.ia.get_metadata", return_value={"collection": ["inlibrary"]}):
@@ -290,6 +313,7 @@ class TestSiteContextMigration:
         current.quicksave("/books/OL2M", "/type/edition", title="Newer", works=[{"key": work.key}], publish_date="2020", covers=[1])
         work._solr_data = {"cover_edition_key": "OL1M"}
         monkeypatch.setattr(models.lending, "get_availability", lambda *args: {})
+        monkeypatch.setattr(models, "get_solr_edition_keys_for_work", lambda **kw: ["/books/OL2M", "/books/OL1M"])
         assert [cover.id for cover in work.get_covers_from_solr()] == [2]
         assert [ed.key for ed in work.get_sorted_editions()] == ["/books/OL2M", "/books/OL1M"]
         assert [(ed.key, cover.id) for ed, cover in work.get_edition_covers()] == [("/books/OL1M", 2)]
