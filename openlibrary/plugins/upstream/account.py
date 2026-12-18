@@ -224,47 +224,6 @@ def _set_login_cookies(
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
 
 
-class account_login_otp_redeem(delegate.page):
-    path = "/account/login/otp/redeem"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        i = web.input(email="", otp="", redirect="")
-        if not i.email or not i.otp:
-            return delegate.RawText(json.dumps({"error": "missing_fields"}))
-        originating_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR") or web.ctx.ip
-        result = InternetArchiveAccount.redeem_otp(i.email, i.otp, originating_ip=originating_ip)
-        if not result.get("success"):
-            return delegate.RawText(json.dumps({"error": result.get("error", "invalid_otp")}))
-        values = result.get("values", {})
-        # Graceful migration: use S3 keys if redeem_otp returned them directly (current
-        # xauthn behavior); fall through to issue_key once #12942 is deployed to prod.
-        if not (s3_keys := values.get("s3")):
-            token = values.get("token")
-            s3_keys = InternetArchiveAccount.issue_s3_key(email=i.email, token=token)
-        if not s3_keys:
-            return delegate.RawText(json.dumps({"error": "otp_redeem_incomplete"}))
-        access = s3_keys["access"]
-        secret = s3_keys["secret"]
-        audit = audit_accounts(
-            None,
-            None,
-            require_link=True,
-            s3_access_key=access,
-            s3_secret_key=secret,
-        )
-        if error := audit.get("error"):
-            return delegate.RawText(json.dumps({"error": error}))
-        email = audit.get("ia_email") or audit.get("ol_email")
-        _set_login_cookies(audit, OpenLibraryAccount.get_by_email(email))
-        redirect = i.redirect
-        # Reject non-path redirects (open redirect prevention) and login loops
-        _blacklist = ["/account/login", "/account/create"]
-        if not is_safe_redirect(redirect) or any(path in redirect for path in _blacklist):
-            redirect = "/account/books"
-        return delegate.RawText(json.dumps({"success": True, "redirect": redirect}))
-
-
 class account_login(delegate.page):
     """Account login.
 
