@@ -7,7 +7,7 @@ import typing
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cached_property
-from typing import NotRequired, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 import web
 
@@ -39,7 +39,7 @@ from openlibrary.plugins.upstream.models import (
 )
 from openlibrary.plugins.upstream.utils import get_markdown
 from openlibrary.plugins.worksearch.search import get_solr
-from openlibrary.plugins.worksearch.subjects import get_subject
+from openlibrary.plugins.worksearch.subjects import get_subject, get_subject_async
 from openlibrary.utils.request_context import site
 from openlibrary.utils.solr import Solr
 
@@ -96,6 +96,56 @@ class ListPreview:
     description_html: str  # rendered markdown, trusted HTML; empty without a description
 
 
+PATRON_SHOWCASE_TTL = 60 * 10
+
+
+def patron_showcase_cache_key(key: str) -> str:
+    return f"core.patron_lists.{key}"
+
+
+def get_list_owner_key(key: str) -> str | None:
+    match = re.match(r"(/people/[^/]+)/lists/OL\d+L", key)
+    return match.group(1) if match else None
+
+
+_SHOWCASE_IMAGE_FIELDS = {
+    "/type/work": ("w", "covers"),
+    "/type/edition": ("b", "covers"),
+    "/type/author": ("a", "photos"),
+}
+
+
+async def get_patron_showcase_async(lst: ListDict) -> dict:
+    """Load a list preview with the same stored seeds and cache entry as the legacy carousel."""
+    cache_key = patron_showcase_cache_key(lst["key"])
+    if cached := (await cache.shared_get_multi([cache_key])).get(cache_key):
+        return cached
+
+    seeds = lst.get("seeds", [])
+    preview_seeds = seeds[:3]
+    references = {
+        index: cast(AnnotatedSeedDict, seed)["thing"]["key"] if "thing" in seed else cast(ThingReferenceDict, seed)["key"]
+        for index, seed in enumerate(preview_seeds)
+        if isinstance(seed, dict)
+    }
+    documents = await infobase_async.get_many(references.values()) if references else {}
+    covers: list[str | Literal[False]] = []
+    for index, seed in enumerate(preview_seeds):
+        if isinstance(seed, str):
+            subject = await get_subject_async(f"/subjects/{seed.removeprefix('subject:')}", request_label="LIST_SEED_SUBJECT", raise_on_error=False)
+            cover = subject.get_default_cover()
+        else:
+            document = documents.get(references[index], {})
+            category, field = _SHOWCASE_IMAGE_FIELDS.get(document.get("type", {}).get("key"), ("", ""))
+            cover_id = next((cid for cid in document.get(field, []) if cid and cid > 0), None)
+            cover = Image(None, category, cover_id) if cover_id else None
+        covers.append(cover.url("s") if cover else False)
+
+    showcase = {"title": lst.get("name") or "Unnamed List", "count": len(seeds), "covers": covers}
+    await cache.shared_set_multi({cache_key: showcase}, PATRON_SHOWCASE_TTL)
+    return showcase
+
+
 class List(Thing):
     """Class to represent /type/list objects in OL.
 
@@ -120,8 +170,7 @@ class List(Thing):
         return self.name or "unnamed"
 
     def get_owner(self) -> User | None:
-        if match := re.compile(r"(/people/[^/]+)/lists/OL\d+L").match(self.key):
-            key = match.group(1)
+        if key := get_list_owner_key(self.key):
             return cast(User, self._site.get(key))
         else:
             return None
@@ -367,8 +416,8 @@ class List(Thing):
         # These functions cache and retrieve the 'my lists' section for mybooks.
 
     @cache.memoize(
-        key=lambda self: "core.patron_lists.%s" % web.safestr(self.key),
-        expires=60 * 10,
+        key=lambda self: patron_showcase_cache_key(self.key),
+        expires=PATRON_SHOWCASE_TTL,
     )
     def get_patron_showcase(self, limit=3):
         return self._get_uncached_patron_showcase(limit=limit)

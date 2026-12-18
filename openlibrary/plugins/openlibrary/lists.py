@@ -3,7 +3,7 @@
 import json
 from collections.abc import Generator
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from urllib.parse import parse_qs
 
 import web
@@ -16,7 +16,7 @@ from infogami.utils import delegate
 from infogami.utils.app import find_mode
 from infogami.utils.view import public, query_param, render_template, require_login, safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.core import cache, formats
+from openlibrary.core import cache, formats, infobase_async
 from openlibrary.core.lending import get_availabilities
 from openlibrary.core.lists.model import (
     AnnotatedSeedDict,
@@ -24,6 +24,7 @@ from openlibrary.core.lists.model import (
     SeedSubjectString,
     Series,
     ThingReferenceDict,
+    patron_showcase_cache_key,
 )
 from openlibrary.core.lists.model import Seed as ListSeed
 from openlibrary.core.models import (
@@ -465,8 +466,7 @@ class lists_delete:
     @staticmethod
     def process_delete(doc, key: str):
         # Deletes list preview from Valkey, if it exists
-        cache_key = "core.patron_lists.%s" % web.safestr(doc.key)
-        cache.shared_cache().delete(cache_key)
+        cache.shared_cache().delete(patron_showcase_cache_key(doc.key))
 
         delete_doc = {"key": key, "type": {"key": "/type/delete"}}
         site.get().save(delete_doc, action="delete-list", comment="Deleted list.")
@@ -1033,9 +1033,7 @@ def setup():
     pass
 
 
-async def get_lists_async(keys: list[str]):
-    # Fetches and caches the lists through Solr, rather than through the DB.
-    from openlibrary.core.lists.model import List
+async def get_lists_async(keys: list[str]) -> list[dict[str, Any]]:
     from openlibrary.plugins.worksearch.code import run_solr_query_async
     from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
 
@@ -1050,9 +1048,9 @@ async def get_lists_async(keys: list[str]):
         sort="last_modified desc",
         request_label="LIST_CAROUSEL",
     )
-    lists = cast(list[List], site.get().get_many([doc["key"] for doc in response.docs]))
-
-    return [get_list_data(lst, None, include_cover_url=False) for lst in lists]
+    list_keys = [doc["key"] for doc in response.docs]
+    documents = await infobase_async.get_many(list_keys)
+    return [documents[key] for key in list_keys if key in documents and documents[key]["type"]["key"] in ("/type/list", "/type/series")]
 
 
 class lists_preview(delegate.page):
