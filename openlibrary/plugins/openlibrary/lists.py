@@ -973,54 +973,6 @@ def make_list_export_doc(rawdata):
     return client.create_thing(_site, data["key"], data)
 
 
-class export(delegate.page):
-    path = r"((?:/people/[^/]+)?/(?:lists|series)/OL\d+L)/export"
-
-    def GET(self, key):
-        lst = cast(List | None, site.get().get(key))
-        if not lst:
-            raise web.notfound()
-
-        format = web.input(format="html").format
-
-        if format == "html":
-            data = self.get_exports(lst)
-            html = render_template(
-                "lists/export_as_html",
-                lst,
-                data["editions"],
-                data["works"],
-                data["authors"],
-            )
-            return delegate.RawText(html)
-        elif format == "bibtex":
-            data = self.get_exports(lst)
-            html = render_template(
-                "lists/export_as_bibtex",
-                lst,
-                data["editions"],
-                data["works"],
-                data["authors"],
-            )
-            return delegate.RawText(html)
-        elif format == "json":
-            data = self.get_exports(lst, raw=True)
-            web.header("Content-Type", "application/json")
-            return delegate.RawText(json.dumps(data))
-        elif format == "yaml":
-            data = self.get_exports(lst, raw=True)
-            web.header("Content-Type", "application/yaml")
-            return delegate.RawText(formats.dump_yaml(data))
-        else:
-            raise web.notfound()
-
-    def get_exports(self, lst: List, raw: bool = False) -> dict[str, list]:
-        return get_list_exports(lst, raw=raw)
-
-    def make_doc(self, rawdata):
-        return make_list_export_doc(rawdata)
-
-
 class feeds(delegate.page):
     path = r"((?:/people/[^/]+)?/lists/OL\d+L)/feeds/(updates).(atom)"
 
