@@ -600,7 +600,6 @@ class AmazonCreatorsAPI:
 
 
 @cache.memoize(
-    engine="valkey",
     key="get_amazon_metadata_async",
     expires=dateutil.WEEK_SECS,
     cacheable=lambda key, value: value is not None,
