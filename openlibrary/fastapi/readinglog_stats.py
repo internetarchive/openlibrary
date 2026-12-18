@@ -8,17 +8,16 @@ from dataclasses import dataclass
 from fastapi import APIRouter
 
 from openlibrary.admin.numbers import READING_LOG_TOP, READING_LOG_TOP_DAYS, SHELVES, STARS
-from openlibrary.core.admin import get_count_docs
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.list_stats import (
-    WINDOW_DAYS,
     ActivitySeries,
     Bar,
     Card,
     Counts,
     DaysParam,
     Part,
+    StatsWindowDep,
     TopRow,
     _dates,
     activity_count,
@@ -130,8 +129,7 @@ def build_readinglog_page(docs: list[dict], today: dt.date) -> ReadingLogPage:
 
 
 @pages.get("/stats/readinglog")
-def readinglog_stats() -> SitePage:
-    docs = get_count_docs(WINDOW_DAYS)
-    page = build_readinglog_page(docs, dt.datetime.now(dt.UTC).date())
+def readinglog_stats(window: StatsWindowDep) -> SitePage:
+    page = build_readinglog_page(window.docs, window.today)
     body = render_jinja_template("stats/readinglog.html.jinja", page=page, top_days=READING_LOG_TOP_DAYS)
     return SitePage(body, page=PageMeta(title=_("Reading Log Stats"), cssfile="admin", robots="noindex"))

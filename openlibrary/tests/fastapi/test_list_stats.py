@@ -49,7 +49,8 @@ def shell_user(is_librarian: bool) -> ShellUser:
 
 @pytest.fixture
 def client_as(site_page_app, monkeypatch):
-    monkeypatch.setattr(list_stats, "get_count_docs", lambda days: list_docs())
+    docs = {doc["_key"].removeprefix("counts-"): doc for doc in list_docs()}
+    monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=FakeSite))
 
     def build(user: ShellUser | None) -> TestClient:

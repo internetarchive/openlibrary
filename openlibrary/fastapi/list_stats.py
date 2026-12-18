@@ -7,11 +7,10 @@ import logging
 from dataclasses import dataclass, field
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from openlibrary.admin.numbers import LARGEST_SERIES, LIST_GROWTH_DAYS, MOST_ACTIVE_LISTS
-from openlibrary.core.admin import get_count_docs
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
@@ -64,8 +63,8 @@ def growth_series(docs: dict[str, dict], dates: list[str]) -> dict[str, Counts]:
     return {f"growth_{name}": [g.get(name) for g in growth] for name in ("created", "two", "five")}
 
 
-def _dates(days: int) -> list[str]:
-    today = dt.datetime.now(dt.UTC).date()
+def _dates(days: int, today: dt.date | None = None) -> list[str]:
+    today = today or dt.datetime.now(dt.UTC).date()
     return [(today - dt.timedelta(days=i)).isoformat() for i in reversed(range(days))]
 
 
@@ -238,21 +237,34 @@ def build_series_page(docs: list[dict], today: dt.date) -> StatsPage:
     )
 
 
-# Plain defs: the count docs are read with blocking I/O, so these routes run in the threadpool.
+@dataclass(frozen=True)
+class StatsWindow:
+    today: dt.date
+    docs: list[dict]
+
+
+async def _recent_count_docs() -> StatsWindow:
+    today = dt.datetime.now(dt.UTC).date()
+    docs = await _count_docs_by_day()
+    return StatsWindow(today, [docs[day] for day in _dates(WINDOW_DAYS, today) if day in docs])
+
+
+StatsWindowDep = Annotated[StatsWindow, Depends(_recent_count_docs)]
+
+
+# The dependency awaits the counts on the serving loop. The pages render and look up titles in a worker thread.
 @pages.get("/stats/lists")
-def list_stats(user: CurrentUserDep) -> SitePage:
-    docs = get_count_docs(WINDOW_DAYS)
+def list_stats(user: CurrentUserDep, window: StatsWindowDep) -> SitePage:
     # Librarians only: list titles are written by members, and a member's list URL holds their username.
     show_lists = bool(user and user.is_librarian)
-    rows = top_rows(latest(docs, "most_active_lists") or [], "/type/list", MOST_ACTIVE_LISTS) if show_lists else []
-    page = build_lists_page(docs, dt.datetime.now(dt.UTC).date())
+    rows = top_rows(latest(window.docs, "most_active_lists") or [], "/type/list", MOST_ACTIVE_LISTS) if show_lists else []
+    page = build_lists_page(window.docs, window.today)
     body = render_jinja_template("stats/lists.html.jinja", page=page, rows=rows, show_lists=show_lists, growth_days=LIST_GROWTH_DAYS)
     return SitePage(body, page=PageMeta(title=_("List Stats"), cssfile="admin", robots="noindex"))
 
 
 @pages.get("/stats/series")
-def series_stats() -> SitePage:
-    docs = get_count_docs(WINDOW_DAYS)
-    rows = top_rows((latest(docs, "series_sizes") or {}).get("largest") or [], "/type/series", LARGEST_SERIES)
-    body = render_jinja_template("stats/series.html.jinja", page=build_series_page(docs, dt.datetime.now(dt.UTC).date()), rows=rows)
+def series_stats(window: StatsWindowDep) -> SitePage:
+    rows = top_rows((latest(window.docs, "series_sizes") or {}).get("largest") or [], "/type/series", LARGEST_SERIES)
+    body = render_jinja_template("stats/series.html.jinja", page=build_series_page(window.docs, window.today), rows=rows)
     return SitePage(body, page=PageMeta(title=_("Series Stats"), cssfile="admin", robots="noindex"))
