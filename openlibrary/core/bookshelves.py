@@ -767,15 +767,6 @@ class Bookshelves(db.CommonExtras):
         return await fetch_all(query, data)
 
     @classmethod
-    def get_recently_logged_books_sync(
-        cls,
-        shelf_ids: list[int] | None = None,
-        limit: int = 50,
-        page: int = 1,
-    ) -> list[web.storage]:
-        return [web.storage(row) for row in async_bridge.run(cls.get_recently_logged_books(shelf_ids, limit, page))]
-
-    @classmethod
     async def get_users_read_status_of_work(cls, username: str, work_id: str | int) -> int | None:
         """Return a user's reading-log shelf for a work, if present."""
         query = "SELECT bookshelf_id FROM bookshelves_books WHERE bookshelf_id = ANY(%(bookshelf_ids)s) AND username = %(username)s AND work_id = %(work_id)s"
