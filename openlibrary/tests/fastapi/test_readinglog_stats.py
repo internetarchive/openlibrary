@@ -43,7 +43,8 @@ class FakeSite:
 
 @pytest.fixture
 def client(site_page_app, monkeypatch):
-    monkeypatch.setattr(readinglog_stats, "get_count_docs", lambda days: readinglog_docs())
+    docs = {doc["_key"].removeprefix("counts-"): doc for doc in readinglog_docs()}
+    monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=FakeSite))
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: None)
     return TestClient(site_page_app(pages))
@@ -73,7 +74,7 @@ def test_most_shelved_books_show_titles_and_skip_redirects(client):
 
 
 def test_the_page_shows_dashes_until_counts_exist(site_page_app, monkeypatch):
-    monkeypatch.setattr(readinglog_stats, "get_count_docs", lambda days: [])
+    monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value={}))
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: None)
     response = TestClient(site_page_app(pages)).get("/stats/readinglog")
     assert response.status_code == 200
