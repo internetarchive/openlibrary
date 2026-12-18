@@ -74,7 +74,8 @@ export class OLMarkdownEditor extends LitElement {
         showOverflowMenu: { state: true },
         showSource: { state: true },
         enableHtmlBlock: { type: Boolean, attribute: 'enable-html-block' },
-        enableCode: { type: Boolean, attribute: 'enable-code' }
+        enableCode: { type: Boolean, attribute: 'enable-code' },
+        preserveSource: { type: Boolean, attribute: 'preserve-source' }
     };
 
     static styles = css`
@@ -467,6 +468,7 @@ export class OLMarkdownEditor extends LitElement {
         this.showSource = false;
         this._handleDocumentClick = this._handleDocumentClick.bind(this);
         this._handleTargetInvalid = this._handleTargetInvalid.bind(this);
+        this.preserveSource = false;
     }
 
     connectedCallback() {

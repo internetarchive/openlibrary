@@ -27,7 +27,7 @@ $:render_template("lib/edit_head", page)
         <div class="label"><label for="page--body">$_('Document Body:')</label></div>
         <div class="input">
             <textarea id="page--body" name="body">$page.body</textarea>
-            <ol-markdown-editor target-id="page--body" enable-html-block enable-code></ol-markdown-editor>
+            <ol-markdown-editor target-id="page--body" enable-html-block enable-code preserve-source></ol-markdown-editor>
         </div>
     </div>
 
