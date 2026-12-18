@@ -680,8 +680,9 @@ def stage_bookworm_metadata(identifier: str | None, *, raise_on_error: bool = Fa
     `stage` metadata, if found. into `import_item` via BookWorm.
 
     :param str identifier: ISBN 10, ISBN 13, or B*ASIN. Spaces, hyphens, etc. are fine.
-    :param raise_on_error: Raise when the Affiliate Server can't be reached or answers with a
-        server error, instead of returning None as if the id had no hit. A 404 is still a miss.
+    :param raise_on_error: Raise when the Affiliate Server can't be reached, answers with a 5xx or
+        throttles us (429), instead of returning None as if the id had no hit. Any other 4xx,
+        such as a 404, is about this identifier and is still a miss.
     """
     if not identifier or not (affiliate_server := get_settings().affiliate_server):
         return None
@@ -701,7 +702,7 @@ def stage_bookworm_metadata(identifier: str | None, *, raise_on_error: bool = Fa
             raise
     except requests.exceptions.HTTPError as e:
         logger.exception(f"Affiliate Server: id {identifier} not found")
-        if raise_on_error and e.response.status_code != 404:
+        if raise_on_error and (e.response.status_code >= 500 or e.response.status_code == 429):
             raise
     return None
 

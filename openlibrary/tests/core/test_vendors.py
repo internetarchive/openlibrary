@@ -60,11 +60,17 @@ def test_stage_bookworm_metadata_unreachable_server(affiliate_server, error):
             stage_bookworm_metadata("059035342X", raise_on_error=True)
 
 
-def test_stage_bookworm_metadata_404_is_a_miss_but_500_is_an_error(affiliate_server):
+@pytest.mark.parametrize("status_code", [400, 404])
+def test_stage_bookworm_metadata_client_errors_are_misses(affiliate_server, status_code):
     with patch("openlibrary.core.vendors.session") as session:
-        session.get.return_value = _affiliate_response(404)
+        session.get.return_value = _affiliate_response(status_code)
         assert stage_bookworm_metadata("059035342X", raise_on_error=True) is None
-        session.get.return_value = _affiliate_response(500)
+
+
+@pytest.mark.parametrize("status_code", [429, 500, 503])
+def test_stage_bookworm_metadata_server_errors_and_throttling_raise(affiliate_server, status_code):
+    with patch("openlibrary.core.vendors.session") as session:
+        session.get.return_value = _affiliate_response(status_code)
         assert stage_bookworm_metadata("059035342X") is None
         with pytest.raises(requests.HTTPError):
             stage_bookworm_metadata("059035342X", raise_on_error=True)
