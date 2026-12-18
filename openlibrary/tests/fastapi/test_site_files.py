@@ -27,3 +27,14 @@ def test_opensearch_xml_answers_head(client):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/plain"
     assert response.headers["content-length"] == str(len((STATIC_DIR / "opensearch.xml").read_bytes()))
+
+
+def test_opensearch_xml_redirects_the_trailing_slash(client):
+    response = client.get("/opensearch.xml/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "http://testserver/opensearch.xml"
+
+
+@pytest.mark.parametrize("suffix", [".json", ".yml", ".rdf"])
+def test_opensearch_xml_does_not_serve_format_suffixes(client, suffix):
+    assert client.get(f"/opensearch.xml{suffix}").status_code == 404
