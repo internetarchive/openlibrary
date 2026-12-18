@@ -23,7 +23,6 @@ from infogami.utils.view import (
 from openlibrary import accounts
 from openlibrary.accounts import (
     InternetArchiveAccount,
-    OLAuthenticationError,
     OpenLibraryAccount,
     audit_accounts,
     clear_cookies,
@@ -41,8 +40,6 @@ from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary.pd import get_pd_options
-from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -197,75 +194,6 @@ class account(delegate.page):
     def GET(self):
         user = accounts.get_current_user()
         return render.account(user)
-
-
-class account_create(delegate.page):
-    """New account creation.
-
-    Account remains in the pending state until the email is activated.
-    """
-
-    path = "/account/create"
-
-    def GET(self):
-        f = self.get_form()
-        return render["account/create"](f, pd_options=get_pd_options())
-
-    def get_form(self) -> forms.RegisterForm:
-        f = forms.Register()
-        recap = self.get_recap()
-        f.has_recaptcha = recap is not None
-        if f.has_recaptcha:
-            f.inputs = list(f.inputs) + [recap]
-        return f
-
-    def get_recap(self):
-        public_key = config.plugin_invisible_recaptcha.public_key
-        private_key = config.plugin_invisible_recaptcha.private_key
-        if public_key and private_key:
-            return recaptcha.Recaptcha(public_key, private_key)
-
-    def POST(self):
-        f: forms.RegisterForm = self.get_form()
-
-        if f.validates(web.input(email="")):
-            try:
-                # Create ia_account: require they activate via IA email
-                # and then login to OL. Logging in after activation with
-                # IA credentials will auto create and link OL account.
-
-                """NOTE: the values for the notifications must be kept in sync
-                with the values in the `MAILING_LIST_KEYS` array in
-                https://git.archive.org/ia/petabox/blob/master/www/common/MailSync/Settings.inc
-                Currently, per the fundraising/development team, the
-                "announcements checkbox" should map to BOTH `ml_best_of` and
-                `ml_updates`
-                """  # nopep8
-                mls = ["ml_best_of", "ml_updates"]
-                notifications = mls if "ia_newsletter" in web.input() else []
-                InternetArchiveAccount.create(
-                    screenname=f.username.value,
-                    email=f.email.value,
-                    password=f.password.value,
-                    notifications=notifications,
-                    verified=False,
-                    retries=USERNAME_RETRIES,
-                )
-                if "pd_request" in web.input() and web.input().get("pd_program"):
-                    web.setcookie("pda", web.input().get("pd_program"))
-                return render["account/verify"](username=f.username.value, email=f.email.value)
-            except OLAuthenticationError as e:
-                f.note = get_login_error(e.__str__())
-                from openlibrary.plugins.openlibrary.sentry import sentry
-
-                if sentry.enabled:
-                    extra = {"response": e.response} if hasattr(e, "response") else None
-                    sentry.capture_exception(e, extras=extra)
-
-        return render["account/create"](f, pd_options=get_pd_options())
-
-
-del delegate.pages["/account/register"]
 
 
 def _parse_low_auth_header():
