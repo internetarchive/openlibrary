@@ -7,16 +7,18 @@ import pytest
 import web
 
 from openlibrary.plugins.upstream.recentchanges import index
+from openlibrary.utils.request_context import site as site_context
 
 
 @pytest.fixture
 def site(monkeypatch):
     site = mock.Mock()
     site.recentchanges.return_value = []
-    monkeypatch.setattr(web.ctx, "site", site, raising=False)
     monkeypatch.setattr(web.ctx, "status", "200 OK", raising=False)
     monkeypatch.setattr(web.ctx, "headers", [], raising=False)
-    return site
+    token = site_context.set(site)
+    yield site
+    site_context.reset(token)
 
 
 def get_feed(monkeypatch, **params):
