@@ -46,7 +46,7 @@ from openlibrary.fastapi.auth import (
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
-from openlibrary.fastapi.shared.utils import set_flash_cookie
+from openlibrary.fastapi.shared.utils import FlashType, set_flash_cookie, set_flash_cookies
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
@@ -490,7 +490,13 @@ async def _perform_post_login_action(response: Response, action: str, ol_account
         set_flash_cookie(response, "note", f"You are now following {publisher_name}!")
 
 
-def _login_error_response(redirect: str, action: str, username: str, message: str) -> Response:
+def _login_error_response(
+    redirect: str,
+    action: str,
+    username: str,
+    message: str,
+    flashes: list[tuple[FlashType, str]] | None = None,
+) -> Response:
     """Redirect back to the login form with the error shown as a flash banner.
 
     Mirrors web.py's render_error (form re-shown, inputs preserved, message
@@ -504,7 +510,7 @@ def _login_error_response(redirect: str, action: str, username: str, message: st
         status_code=status.HTTP_303_SEE_OTHER,
         headers={"Location": f"/account/login?{urlencode(params)}"},
     )
-    set_flash_cookie(response, "error", message)
+    set_flash_cookies(response, [*(flashes or []), ("error", message)])
     return response
 
 
@@ -637,6 +643,85 @@ def login_otp_issue(
     if result.get("code", 200) == 429:
         return JSONResponse({"error": "rate_limited"}, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
     return JSONResponse({"error": result.get("error", "otp_issue_failed")})
+
+
+@router.get("/account/verify")
+async def account_verify(
+    request: Request,
+    client_ip: ClientIpDep,
+    t: Annotated[str, Query()] = "",
+    redirect: Annotated[str, Query()] = "",
+) -> Response:
+    """Verify the token in a signup email, then log the patron in."""
+    if not t:
+        return Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/create"})
+
+    result = await run_in_threadpool(InternetArchiveAccount.verify, token=t)
+    if "error" in result:
+        stats.increment("ol.account.verify.fail")
+        if await run_in_threadpool(accounts.get_current_user):
+            return Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/books"})
+        response = Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/create"})
+        set_flash_cookie(
+            response,
+            "error",
+            _("Verification failed. The link may be invalid or expired. Please try registering again."),
+        )
+        return response
+
+    stats.increment("ol.account.verify.success")
+    flashes: list[tuple[FlashType, str]] = [("success", _("Your email has been verified. You are now logged in."))]
+
+    audit = await _audit_accounts(
+        request,
+        client_ip,
+        email=None,
+        password=None,
+        require_link=True,
+        s3_access_key=result["s3"]["access"],
+        s3_secret_key=result["s3"]["secret"],
+        test=False,
+    )
+    if error := audit.get("error"):
+        response = _login_error_response(redirect, "", "", get_login_error(error), flashes=flashes)
+        response.set_cookie("ol_activation", "1", max_age=300)
+        return response
+    if not (ol_username := audit.get("ol_username")):
+        response = _login_error_response(redirect, "", "", get_login_error("undefined_error"), flashes=flashes)
+        response.set_cookie("ol_activation", "1", max_age=300)
+        return response
+
+    blacklist = ["/account/login", "/account/create", "/account/verify"]
+    redirect_url = _safe_redirect(redirect, default="")
+    is_valid_redirect = True
+    if not redirect_url or any(path in redirect_url for path in blacklist):
+        is_valid_redirect = False
+        redirect_url = "/account/books"
+
+    response = Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": redirect_url})
+    if is_valid_redirect:
+        response.delete_cookie("pending_action")
+
+    audit_email = audit.get("ia_email") or audit.get("ol_email") or ""
+    ol_account = _set_login_cookies_on_response(response, audit, ol_username, email=audit_email)
+    response.set_cookie("ol_activation", "1", max_age=300)
+
+    if ol_account and request.cookies.get("pda"):
+        flashes.append(
+            (
+                "info",
+                _(
+                    "Thank you for registering an Open Library account and "
+                    "requesting special print disability access. You should receive "
+                    "an email detailing next steps in the process."
+                ),
+            )
+        )
+        response.delete_cookie("pda")
+    set_flash_cookies(response, flashes)
+
+    stats.increment("ol.account.xauth.login")
+    return response
 
 
 @nonblocking
