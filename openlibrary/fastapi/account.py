@@ -7,11 +7,12 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from math import ceil
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
 import httpx
@@ -22,8 +23,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from infogami import config
 from openlibrary import accounts
-from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
+from openlibrary.accounts import InternetArchiveAccount, OLAuthenticationError, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
@@ -45,16 +47,23 @@ from openlibrary.fastapi.auth import (
 )
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.fastapi.shared.nonblocking import nonblocking
-from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary.pd import get_pd_options
+from openlibrary.plugins.openlibrary.sentry import sentry
+from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import account as legacy_account
+from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.account import get_login_error
 from openlibrary.plugins.upstream.forms import vlogin
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
-from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.plugins.upstream.utils import icon_sprite_url, is_safe_redirect
 from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
+
+if TYPE_CHECKING:
+    from openlibrary.core.shell.user import ShellUser
 
 logger = logging.getLogger("openlibrary.fastapi.account")
 
@@ -927,3 +936,90 @@ def account_email_forgot_ia_lookup(
     except _LookupFailed as e:
         body = render_jinja_template(page, email="", err=str(e))
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+def _recaptcha() -> recaptcha.Recaptcha | None:
+    recap_config = getattr(config, "plugin_invisible_recaptcha", None)
+    if recap_config and recap_config.public_key and recap_config.private_key:
+        return recaptcha.Recaptcha(recap_config.public_key, recap_config.private_key)
+    return None
+
+
+def _third_party_login_url(request: Request) -> str:
+    origin = str(request.base_url).rstrip("/").replace("http:", "https:", 1)
+    dev_host = request.query_params.get("dev_host", "")
+    host = f"{dev_host}.archive.org" if re.match(r"^[a-zA-Z0-9-.]+$", dev_host) else "archive.org"
+    return f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
+
+
+def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
+    displayname = ""
+    if user:
+        account = accounts.get_current_user()
+        displayname = getattr(account, "displayname", None) or user.key.split("/")[-1]
+    body = render_jinja_template(
+        "account/create.html.jinja",
+        form=form,
+        pd_options=get_pd_options(),
+        user=user,
+        displayname=displayname,
+        third_party_login_url=_third_party_login_url(request),
+        icon_sprite=icon_sprite_url(),
+        recaptcha_public_key=recap.public_key if recap else None,
+    )
+    return SitePage(body, page=PageMeta(title=_("Sign Up to Open Library"), cssfile="signup"))
+
+
+@pages.get("/account/create")
+def account_create_form(request: Request, user: CurrentUserDep) -> SitePage:
+    return _render_create(forms.Register(), request, user, _recaptcha())
+
+
+@pages.post("/account/create")
+def account_create(
+    request: Request,
+    response: Response,
+    user: CurrentUserDep,
+    email: Annotated[str, Form()] = "",
+    username: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+    ia_newsletter: Annotated[str | None, Form()] = None,
+    pd_request: Annotated[str | None, Form()] = None,
+    pd_program: Annotated[str, Form()] = "",
+    g_recaptcha_response: Annotated[str | None, Form(alias="g-recaptcha-response")] = None,
+) -> SitePage:
+    """Create the Internet Archive account, then show the check-your-email page."""
+    form = forms.Register()
+    recap = _recaptcha()
+    valid = form.validates({"email": email, "username": username, "password": password})
+    if valid and recap is not None:
+        remoteip = request.client.host if request.client else None
+        valid = recap.validate_response(g_recaptcha_response, remoteip=remoteip)
+    if not valid:
+        return _render_create(form, request, user, recap)
+
+    try:
+        # The values here must stay in sync with IA's MAILING_LIST_KEYS; the
+        # announcements checkbox subscribes to both lists.
+        notifications = ["ml_best_of", "ml_updates"] if ia_newsletter is not None else []
+        InternetArchiveAccount.create(
+            screenname=form.username.value,
+            email=form.email.value,
+            password=form.password.value,
+            notifications=notifications,
+            verified=False,
+            retries=legacy_account.USERNAME_RETRIES,
+        )
+    except OLAuthenticationError as e:
+        form.note = get_login_error(str(e))
+        if sentry and sentry.enabled:
+            extra = {"response": e.response} if hasattr(e, "response") else None
+            sentry.capture_exception(e, extras=extra)
+        return _render_create(form, request, user, recap)
+
+    if pd_request is not None and pd_program:
+        response.set_cookie("pda", pd_program)
+    return SitePage(
+        render_jinja_template("account/verify.html.jinja", username=form.username.value, email=form.email.value),
+        page=PageMeta(title=_("Verification email sent")),
+    )

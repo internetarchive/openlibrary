@@ -2,6 +2,7 @@
 # Regenerate: uv run --with-requirements requirements_test.txt python -m scripts.generate_fastapi_routes
 # HAProxy pattern file: the method and path pairs to send to FastAPI, matched against the request's method and path.
 GET /about/team
+GET /account/create
 GET /account/email/forgot-ia
 GET /account/loan-history.json
 GET /account/loans.json
@@ -83,6 +84,7 @@ GET /tasks/rows
 GET /trending
 GET /verify_human
 HEAD /about/team
+HEAD /account/create
 HEAD /account/email/forgot-ia
 HEAD /advancedsearch
 HEAD /authors
@@ -117,6 +119,7 @@ HEAD /tasks/faq
 HEAD /trending
 HEAD /verify_human
 POST /account/anonymize.json
+POST /account/create
 POST /account/email/forgot-ia
 POST /account/login
 POST /account/login.json

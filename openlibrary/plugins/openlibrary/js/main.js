@@ -1,6 +1,6 @@
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
-import initAnalytics from './ol.analytics';
+import initAnalytics, { trackEvent } from './ol.analytics';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
@@ -46,6 +46,15 @@ initServiceWorker();
 initAnalytics();
 
 function initPage() {
+    // Page-view analytics events a page declares in a JSON block:
+    // <script type="application/json" id="page-view-events">[["Category", "Action"]]</script>
+    const pageViewEvents = document.getElementById('page-view-events');
+    if (pageViewEvents) {
+        for (const [category, action, label] of JSON.parse(pageViewEvents.textContent)) {
+            trackEvent(category, action, label);
+        }
+    }
+
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());

@@ -540,16 +540,16 @@ msgstr ""
 msgid "Log in to use your free Open Library card to borrow digital books from the nonprofit Internet Archive"
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html account/create.html.jinja login.html
 msgid "OR"
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html account/create.html.jinja login.html
 #, python-format
 msgid "You are already logged into Open Library as %(user)s."
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html account/create.html.jinja login.html
 msgid "If you'd like to create a new, different Open Library account, you'll need to <a href=\"javascript:;\" onclick=\"document.forms['hamburger-logout'].submit()\">log out</a> and start the signup process afresh."
 msgstr ""
 
@@ -573,7 +573,7 @@ msgstr ""
 msgid "Forgot your Password?"
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html account/create.html.jinja login.html
 msgid "Toggle Password Visibility"
 msgstr ""
 
@@ -995,59 +995,59 @@ msgstr ""
 msgid "If you volunteer with Open Library and would like to be listed as part of the team, then complete the <a href=\"https://forms.gle/zPyuXGf4Bg6RzbDA7\">Open Library team information form</a>."
 msgstr ""
 
-#: account/create.html
+#: account/create.html openlibrary/fastapi/account.py
 msgid "Sign Up to Open Library"
 msgstr ""
 
-#: account/create.html shell/header.html.jinja
+#: account/create.html account/create.html.jinja shell/header.html.jinja
 msgid "Sign Up"
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "Get your free Open Library card and borrow digital books from the nonprofit Internet Archive"
 msgstr ""
 
-#: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html librarian-dashboard/index.js librarian_dashboard/data_quality_table.html.jinja search/work_search_facets.html.jinja signup.js
+#: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html account/create.html.jinja librarian-dashboard/index.js librarian_dashboard/data_quality_table.html.jinja search/work_search_facets.html.jinja signup.js
 msgid "Loading..."
 msgstr ""
 
-#: account/create.html merge/authors.html
+#: account/create.html account/create.html.jinja merge/authors.html
 msgid "Success!"
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "Your URL"
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "screenname"
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "I want to receive news, announcements, and resources from the <a href=\"https://archive.org/\">Internet Archive</a>, the non-profit that runs Open Library."
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "I want to apply* for <a href=\"https://help.archive.org/help/program-overview/\" target=\"_blank\" rel=\"noopener noreferrer\">special print disability access</a> through a qualifying program."
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "Select qualifying program"
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "* Please use the email address associated with this qualifying program. You will receive an email after activation with next steps."
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "Sign Up with Email"
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "By signing up, you agree to the Internet Archive's <a class=\"ol-signup-form__link\" href=\"//archive.org/about/terms.php\" target=\"_blank\" rel=\"noopener noreferrer\">Terms of Service</a>."
 msgstr ""
 
-#: account/create.html
+#: account/create.html account/create.html.jinja
 msgid "Already have an account? <a href=\"/account/login\">Log in</a>"
 msgstr ""
 
@@ -1101,7 +1101,7 @@ msgstr ""
 msgid "There is nothing to see here yet."
 msgstr ""
 
-#: account/ia_thirdparty_logins.html
+#: account/ia_thirdparty_logins.html.jinja
 msgid "Sign in with a third-party account"
 msgstr ""
 
@@ -1759,21 +1759,21 @@ msgstr ""
 msgid "Menu"
 msgstr ""
 
-#: account/verify.html
+#: account/verify.html openlibrary/fastapi/account.py
 msgid "Verification email sent"
 msgstr ""
 
-#: account/verify.html
+#: account/verify.html account/verify.html.jinja
 #, python-format
 msgid "Hi, %(user)s"
 msgstr ""
 
-#: account/verify.html
+#: account/verify.html account/verify.html.jinja
 #, python-format
 msgid "We’ve sent an email to %(email)s containing a link to verify your account. Click/tap on the link to finish creating your Internet Archive account."
 msgstr ""
 
-#: account/verify.html
+#: account/verify.html account/verify.html.jinja
 msgid "Then, come back to Open Library and find some great books!"
 msgstr ""
 
