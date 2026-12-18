@@ -19,6 +19,7 @@ from openlibrary.plugins.upstream.table_of_contents import TableOfContents
 from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
 from openlibrary.plugins.worksearch.code import (
     get_solr_edition_keys_for_work,
+    query_solr_editions_for_work,
     works_by_author,
     works_by_author_async,
 )
@@ -38,6 +39,26 @@ from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.upstream")
+
+
+def hydrate_editions(edition_keys: list[str], *, preserve_order: bool = False) -> list[Edition]:
+    """Hydrate Edition records from Infobase and attach bulk lending availability."""
+    ordered_keys = uniq(edition_keys)
+    editions = site.get().get_many(ordered_keys) if ordered_keys else []
+    if preserve_order:
+        rank = {key: idx for idx, key in enumerate(ordered_keys)}
+        editions.sort(key=lambda ed: rank.get(ed.key, len(ordered_keys)))
+    else:
+        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+
+    # 2022-03 Once we know the availability-type of editions (e.g. open)
+    # via editions-search, we can sidestep get_availability to only
+    # check availability for borrowable editions
+    ocaids = [ed.ocaid for ed in editions if ed.ocaid]
+    availability = lending.get_availability("identifier", ocaids)
+    for ed in editions:
+        ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+    return editions
 
 
 def follow_redirect(doc):
@@ -754,18 +775,37 @@ class Work(models.Work):
             edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=limit)
 
         edition_keys.extend(keys or [])
-        editions = site.get().get_many(uniq(edition_keys))
-        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+        return hydrate_editions(edition_keys)
 
-        # 2022-03 Once we know the availability-type of editions (e.g. open)
-        # via editions-search, we can sidestep get_availability to only
-        # check availability for borrowable editions
-        ocaids = [ed.ocaid for ed in editions if ed.ocaid]
-        availability = lending.get_availability("identifier", ocaids)
-        for ed in editions:
-            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+    def get_sorted_editions_page(
+        self,
+        *,
+        ebooks_only: bool = False,
+        solr_limit: int | None = 10,
+        db_limit: int | None = None,
+        keys: list[str] | None = None,
+    ) -> tuple[list[Edition], int | None]:
+        """Get one SSR page of editions plus total Solr hit count when indexed.
 
-        return editions
+        Returns `(editions, num_found)` when served via Solr so the editions table
+        can paginate lazily without hydrating every record upfront, or
+        `(editions, None)` when falling back to Infogami DB.
+        """
+        try:
+            if self._solr_data:
+                result = query_solr_editions_for_work(
+                    work_key=self.key,
+                    ebooks_only=ebooks_only,
+                    limit=solr_limit,
+                )
+                edition_keys = [*result.keys, *(keys or [])]
+                return hydrate_editions(edition_keys), result.num_found
+        except Exception:
+            logger.exception("Failed to fetch paginated Solr edition keys for work %s, falling back to DB", self.key)
+
+        edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=db_limit)
+        edition_keys.extend(keys or [])
+        return hydrate_editions(edition_keys), None
 
     def _get_sorted_edition_keys_db(
         self,

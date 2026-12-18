@@ -1382,7 +1382,7 @@ msgstr ""
 msgid "Publish date unknown"
 msgstr ""
 
-#: account/notes.html books/edition-sort.html lists/export_as_html.html type/work/editions.html
+#: EditionSortRow.html.jinja account/notes.html lists/export_as_html.html type/work/editions.html
 msgid "Publisher unknown"
 msgstr ""
 
@@ -3528,31 +3528,6 @@ msgstr ""
 msgid "These identifiers apply to all editions of this work, for example Wikidata work identifiers. For edition-specific identifiers, like ISBN or LCCN, go to the edition tab."
 msgstr ""
 
-#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja books/edition-sort.html jsdef/LazyWorkPreview.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
-#, python-format
-msgid "Cover of: %(title)s"
-msgstr ""
-
-#: books/edition-sort.html
-#, python-format
-msgid "%(title)s: %(subtitle)s"
-msgstr ""
-
-#: books/edition-sort.html
-#, python-format
-msgid "Publish date unknown, %(publisher)s"
-msgstr ""
-
-#: books/edition-sort.html type/work/editions.html
-#, python-format
-msgid "in %(languagelist)s"
-msgstr ""
-
-#: books/edition-sort.html
-#, python-format
-msgid "translated by %(translator)s"
-msgstr ""
-
 #: books/series-autocomplete.html
 msgid "Add a new series"
 msgstr ""
@@ -5137,6 +5112,11 @@ msgstr ""
 
 #: jsdef/LazyWorkPreview.html
 msgid "Select this work"
+msgstr ""
+
+#: EditionSortRow.html.jinja FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja jsdef/LazyWorkPreview.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
+#, python-format
+msgid "Cover of: %(title)s"
 msgstr ""
 
 #: jsdef/LazyWorkPreview.html
@@ -7683,6 +7663,18 @@ msgstr ""
 msgid "Title missing"
 msgstr ""
 
+#: EditionSortRow.html.jinja type/work/editions.html
+#, python-format
+msgid "in %(languagelist)s"
+msgstr ""
+
+#: type/work/editions_datatable.html
+#, python-format
+msgid "Showing %(count)d readable edition."
+msgid_plural "Showing %(count)d readable editions."
+msgstr[0] ""
+msgstr[1] ""
+
 #: type/work/editions_datatable.html
 #, python-format
 msgid "Showing %(count)d featured edition."
@@ -7863,6 +7855,21 @@ msgstr ""
 
 #: EditionNavBar.html
 msgid "Go to next section"
+msgstr ""
+
+#: EditionSortRow.html.jinja
+#, python-format
+msgid "%(title)s: %(subtitle)s"
+msgstr ""
+
+#: EditionSortRow.html.jinja
+#, python-format
+msgid "Publish date unknown, %(publisher)s"
+msgstr ""
+
+#: EditionSortRow.html.jinja
+#, python-format
+msgid "translated by %(translator)s"
 msgstr ""
 
 #: FormatExpiry.html.jinja
@@ -10392,6 +10399,10 @@ msgstr ""
 
 #: editions-table/index.js
 msgid "No matching records found"
+msgstr ""
+
+#: editions-table/index.js
+msgid "Failed to load editions. Please try again."
 msgstr ""
 
 #: editions-table/index.js

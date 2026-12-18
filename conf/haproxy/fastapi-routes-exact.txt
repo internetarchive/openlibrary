@@ -41,6 +41,7 @@ GET /partials/SearchFacets.json
 GET /partials/SubjectPublishingHistory.json
 GET /partials/SubjectRelated.json
 GET /partials/WorkEditions.json
+GET /partials/WorkEditionsTable.json
 GET /prices.json
 GET /publishers
 GET /qrcode

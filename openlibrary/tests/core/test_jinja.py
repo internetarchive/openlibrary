@@ -30,6 +30,7 @@ from openlibrary.core.shell import PageMeta, ShellRequest
 from openlibrary.core.shell.head import _javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
+from openlibrary.plugins.upstream.edition_row import EditionRow
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.worksearch.results import FulltextHit, TrendingBadge, build_search_result_row
 from openlibrary.utils.request_context import req_context
@@ -502,6 +503,31 @@ def _sample_fulltext_hit() -> dict[str, Any]:
     return {"hit": FulltextHit(row, build_search_result_row(row.edition, user=None, cta=False)), "phrase": '"whale"'}
 
 
+def _sample_edition_row() -> dict[str, Any]:
+    doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00"}
+    return {
+        "row": EditionRow(
+            key="/books/OL1M",
+            url="/books/OL1M/A_Book",
+            cover_url="/static/images/icons/avatar_book-sm.png",
+            title="A Book",
+            subtitle="First Edition",
+            publish_date="2020",
+            publishers=("Example Press",),
+            physical_format="paperback",
+            languages=("English",),
+            translators=("Example <Translator>",),
+            edition_name="Special",
+            filter_isbns="0123456789 9780123456786",
+            edition_sort_key="01",
+            availability_class="bbbb",
+            active=True,
+            is_selected=True,
+            loan_status=LoanStatus.build(doc, user=None, lending_state="open", is_book_page=False),
+        )
+    }
+
+
 # Macro files hold only definitions, so each macro is called with representative arguments.
 SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str, Any]]] = {
     ("BookByline.html.jinja", "book_byline"): {
@@ -514,6 +540,8 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
     ("CarouselSkeleton.html.jinja", "carousel_skeleton"): {"title": "Trending", "title_link": True, "header": True, "see_all": True},
     ("CheckWorldcat.html.jinja", "check_worldcat"): {"edition_key": "OL1M"},
     ("CodeBlock.html.jinja", "code_block"): {"caller": lambda: "<p>An example</p>"},
+    ("EditionSortRow.html.jinja", "edition_sort_cells"): _sample_edition_row,
+    ("EditionSortRow.html.jinja", "edition_sort_row"): _sample_edition_row,
     ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
     ("FulltextHit.html.jinja", "fulltext_hit"): _sample_fulltext_hit,
     ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,

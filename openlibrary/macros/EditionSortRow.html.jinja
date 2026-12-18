@@ -1,0 +1,58 @@
+{# Renders one row (or pair of cells) of the work page's editions table. `row` is an EditionRow. #}
+{% from "LoanStatus.html.jinja" import loan_status %}
+{% macro edition_sort_cells(row) %}
+    <td class="book"
+        data-sort="{{ row.edition_sort_key }}"
+        data-isbns="{{ row.filter_isbns }}">
+        <div class="cover">
+            <a href="{{ row.url }}">
+                <img src="{{ row.cover_url }}"
+                     alt="{{ _('Cover of: %(title)s', title=row.title) }}"
+                     title="{{ _('Cover of: %(title)s', title=row.title) }}"
+                     loading="lazy" />
+            </a>
+        </div>
+        <div class="title">
+            {% if row.title %}
+                <a href="{{ row.url }}">
+                    {% if row.subtitle %}
+                        {{ _('%(title)s: %(subtitle)s', title=row.title, subtitle=row.subtitle) }}
+                    {% else %}
+                        {{ row.title }}
+                    {% endif %}
+                </a>
+            {% endif %}
+            <div class="published">
+                {% if row.publishers and row.publish_date %}
+                    {{ row.publish_date }}, {{ row.publishers | join(", ") }}
+                {% elif row.publish_date %}
+                    {{ row.publish_date }}
+                {% elif row.publishers %}
+                    {{ _('Publish date unknown, %(publisher)s', publisher=(row.publishers | join(', '))) }}
+                {% else %}
+                    {{ _("Publisher unknown") }}
+                {% endif %}
+            </div>
+            <div class="format">
+                {{ row.physical_format }}
+                {% if row.languages %}{{ _('in %(languagelist)s', languagelist=(row.languages | commify_list)) }}{% endif %}
+                {% if row.translators %}
+                    {% if row.languages %}•{% endif %}
+                    {{ _('translated by %(translator)s', translator=(row.translators | commify_list)) }}
+                {% endif %}
+                {% if row.edition_name %}- {{ row.edition_name }}{% endif %}
+            </div>
+        </div>
+    </td>
+    <td class="icon read {{ '' if row.active else 'inact' }}"
+        data-sort="{{ row.availability_class }}">
+        <div class="links">
+            <ul class="read">
+                <li class="read-option">{{ loan_status(row.loan_status) }}</li>
+            </ul>
+        </div>
+    </td>
+{% endmacro %}
+{% macro edition_sort_row(row) %}
+    <tr{% if row.is_selected %} class="highlight"{% endif %}>{{ edition_sort_cells(row) }}</tr>
+{% endmacro %}
