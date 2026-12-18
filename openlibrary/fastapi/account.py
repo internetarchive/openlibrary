@@ -31,7 +31,7 @@ from openlibrary.accounts.model import (
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import async_cache, ia, stats
+from openlibrary.core import async_cache, ia, lending, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
@@ -853,6 +853,82 @@ async def anonymize_account(
     if not test_mode:
         stats.increment("ol.account.anonymize.success")
     return AnonymizeResponse(**result)
+
+
+@router.get(
+    "/internal/account/migration",
+    tags=["internal"],
+    include_in_schema=SHOW_INTERNAL_IN_SCHEMA,
+)
+def account_migration(
+    client_ip: ClientIpDep,
+    username: Annotated[str, Query()] = "",
+    email: Annotated[str, Query()] = "",
+    key: Annotated[str, Query()] = "",
+) -> Response:
+    """Link or create the archive.org account for an Open Library account.
+
+    Internal test API, authenticated with the configured ``internal_tests_api_key``.
+    """
+    if key != lending.config_internal_tests_api_key:
+        return JSONResponse({"error": "Authentication failed for private API"})
+
+    if not username and not email:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
+
+    with web_ctx_ip(client_ip):
+        try:
+            if username:
+                ol_account = OpenLibraryAccount.get_by_username(username)
+            else:
+                ol_account = OpenLibraryAccount.get_by_email(email)
+        except Exception:  # noqa: BLE001 - any lookup failure answers bad-account
+            return JSONResponse({"error": "bad-account"})
+
+        if not ol_account:
+            return Response()
+
+        ol_account.enc_password = "REDACTED"
+        if ol_account.itemname:
+            return JSONResponse(
+                {
+                    "status": "link-exists",
+                    "username": ol_account.username,
+                    "itemname": ol_account.itemname,
+                    "email": ol_account.email.lower(),
+                }
+            )
+
+        if ia_account := InternetArchiveAccount.get(email=ol_account.email.lower()):
+            ol_account.link(ia_account.itemname)
+            return JSONResponse(
+                {
+                    "username": ol_account.username,
+                    "status": "link-found",
+                    "itemname": ia_account.itemname,
+                    "ol-itemname": ol_account.itemname,
+                    "email": ol_account.email.lower(),
+                    "ia": ia_account,
+                }
+            )
+
+        password = OpenLibraryAccount.generate_random_password(16)
+        ia_account = InternetArchiveAccount.create(
+            ol_account.username or ol_account.displayname,
+            ol_account.email,
+            password,
+            verified=True,
+            retries=legacy_account.USERNAME_RETRIES,
+        )
+        return JSONResponse(
+            {
+                "username": ol_account.username,
+                "email": ol_account.email,
+                "itemname": ia_account.itemname,
+                "password": password,
+                "status": "link-created",
+            }
+        )
 
 
 # Not @nonblocking, only because it renders Jinja templates (the body and the site shell) on the event loop: the

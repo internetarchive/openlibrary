@@ -84,6 +84,7 @@ fastapiRoutes:
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
+    - GET /internal/account/migration
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
     - GET /lists/{olid}/editions.json
