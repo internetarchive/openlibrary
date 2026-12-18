@@ -569,6 +569,27 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
+class account_audit(delegate.page):
+    path = "/account/audit"
+
+    def POST(self):
+        """When the user attempts a login, an audit is performed to determine
+        whether their account is already linked (in which case we can
+        proceed to log the user in), whether there is an error
+        authenticating their account, or whether a /account/connect
+        must first performed.
+
+        Note: Emails are case sensitive behind the scenes and
+        functions which require them as lower will make them so
+        """
+        i = web.input(email="", password="")
+        test = i.get("test", "").lower() == "true"
+        email = i.get("email")
+        password = i.get("password")
+        result = audit_accounts(email, password, test=test)
+        return delegate.RawText(json.dumps(result), content_type="application/json")
+
+
 class account_verify(delegate.page):
     path = "/account/verify"
 
